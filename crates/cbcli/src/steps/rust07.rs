@@ -27,6 +27,7 @@
 use super::{say_text, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_setup::redaction::MIN_TERM;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
@@ -206,14 +207,14 @@ fn example_files(base: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Option<()> 
 
 /// True when `privacy.sensitive_terms` finds no term in this
 /// `sensitive-terms.txt` text (lines that are empty, comments, or shorter
-/// than three characters).
+/// than two characters).
 fn no_terms_in_list(text: &str) -> bool {
-    careerbrew_setup::redaction::term_lines(text, 3).is_empty()
+    careerbrew_setup::redaction::term_lines(text, MIN_TERM).is_empty()
 }
 
 /// True when `privacy.sensitive_terms` takes no term from this
 /// `profile.yaml` text: name, employer and email are absent, short, not
-/// text, or placeholders, and `sensitive` holds no text of three or more.
+/// text, or placeholders, and `sensitive` holds no text of two or more.
 fn no_terms_in_profile(text: &str) -> bool {
     let Ok(value) = careerbrew_vault::json_yaml::yaml_read(text) else {
         return false;
@@ -235,7 +236,7 @@ fn no_terms_in_profile(text: &str) -> bool {
         match key.as_str() {
             "name" | "employer" | "email" => {
                 if let Canon::Str(text) = value {
-                    if text.chars().count() >= 3 && !PLACEHOLDERS.contains(&text.as_str()) {
+                    if text.chars().count() >= MIN_TERM && !PLACEHOLDERS.contains(&text.as_str()) {
                         return false;
                     }
                 }
@@ -243,10 +244,9 @@ fn no_terms_in_profile(text: &str) -> bool {
             "sensitive" => match value {
                 Canon::Null | Canon::Bool(false) => {}
                 Canon::List(extra) => {
-                    if extra
-                        .iter()
-                        .any(|item| matches!(item, Canon::Str(text) if text.chars().count() >= 3))
-                    {
+                    if extra.iter().any(
+                        |item| matches!(item, Canon::Str(text) if text.chars().count() >= MIN_TERM),
+                    ) {
                         return false;
                     }
                 }

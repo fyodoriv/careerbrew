@@ -67,7 +67,7 @@ pub fn read_terms(path: &Path) -> Result<Vec<String>, &'static str> {
     let mut out: Vec<String> = py_splitlines(&text)
         .into_iter()
         .map(py_trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#') && l.chars().count() >= 3)
+        .filter(|l| !l.starts_with('#') && l.chars().count() >= crate::redaction::MIN_TERM)
         .map(str::to_string)
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -262,6 +262,12 @@ impl Pattern {
         }
         let p = p + 1;
         if i + 1 == self.atoms.len() {
+            if !self.spaced
+                && self.atoms.len() == 2
+                && !careerbrew_policy::canary::whole_pair(text, p)
+            {
+                return None;
+            }
             return Some(p);
         }
         let mut most = 0;
@@ -1758,6 +1764,7 @@ mod tests {
 
     #[test]
     fn short_terms_match_only_literally() {
+        assert_eq!(hits("Li", "link plain Ali éli Li文 (LI)"), 1);
         assert_eq!(hits("qzx", "QZX"), 1);
         assert_eq!(hits("qzx", "q-z-x"), 0);
     }

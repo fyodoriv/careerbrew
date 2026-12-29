@@ -1541,6 +1541,31 @@ fn a_job_hunt_goal_blocks_the_corporate_role_until_its_file_is_gone() {
     home.ok(NOW, &switch);
 }
 
+// Intentional difference from Python (#3253): two-character terms count as words.
+#[test]
+fn short_names_and_terms_match_only_whole_words() {
+    let home = Home::new(&[
+        QUIET,
+        ("profile.yaml", "sensitive: [Zq]\n"),
+        ("sensitive-terms.txt", "Qx\n"),
+    ]);
+    home.ok(NOW, &["data", "set", "profile.yaml", "--name", "Li"]);
+    let file = home.base.join("draft.md");
+    let scan = ["privacy", "scan", "--file", file.to_str().unwrap()];
+    for draft in ["Li", "(LI).", "Zq", "Qx"] {
+        std::fs::write(&file, draft).unwrap();
+        let (code, out) = said(&home, &[], &scan);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains("1 finding(s)"), "{out}");
+        assert!(
+            !out.replace(file.to_str().unwrap(), "").contains(draft),
+            "{out}"
+        );
+    }
+    std::fs::write(&file, "link plain Ali li2 _li li_ éli Li文 Zqq Qxx").unwrap();
+    assert!(home.ok(NOW, &scan).contains("0 finding(s)"));
+}
+
 // Intentional difference from Python (#3253): a CV alone blocks the switch.
 #[test]
 fn a_cv_keeps_the_machine_personal() {
