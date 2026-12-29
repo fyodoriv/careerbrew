@@ -17,9 +17,9 @@ CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
 documentation, source, story, leak, secret, task and merge checks. Both
 matrices skip these PRs. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
-A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
-and `e2e-2`. It skips `native`, the four `native-cli` jobs, and `xtask`. A mixed or
-empty diff runs all nine jobs. Pushes to `main`, scheduled CI, manual
+A PR whose changed paths are all under `web/` runs `checks` on one machine
+and both browser shares on another. A mixed or empty diff runs all nine
+parts on five machines. Pushes to `main`, scheduled CI, manual
 `part=all` dispatches, and macOS nightly retain full coverage. A missing decision
 fails the required check.
 
@@ -95,12 +95,13 @@ so that replay keeps its own machine. A batch never reports `local-gate`.
 
 ### Replacing a manual run
 
-A new branch dispatch cancels older queued or running CI dispatches with
-the same selection title on that branch and a different commit. A repeated
-run on the same commit lets the active run finish. GitHub's concurrency
-expression sees only the incoming commit. A separate job compares both
-commits before cancellation. Only that job has Actions write access and it
-does no checkout. Push and pull request policies stay unchanged.
+Each manual run has its own concurrency group. The dispatch job can cancel
+an older queued, waiting or running dispatch only on the same non-default
+branch at a different commit. The title includes the part, batch list,
+suites and every switch. A different or truncated title prevents cancellation.
+Runs on the default branch, tags and the same commit stay independent.
+If cancellation fails, the job checks that the run finished in the meantime.
+Only the dispatch job has Actions write access. It does no checkout.
 
 ### Stories without Python
 
@@ -637,9 +638,23 @@ A changed argument must fail the planted stale-record test. See the
 [recording steps](rust-migration.md#release-and-leak-check-replay-1236-package-1).
 
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
-Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
+Each machine with gate steps runs `scripts/setup.sh` once. Each part then
+runs `scripts/check.sh` with its own `CHECK_STEPS`. Replay skips setup.
+
+| Full Linux gate machine | First part | Second part |
+|---|---|---|
+| Browser | `e2e-1` | `e2e-2` |
+| Rust workspace | `xtask` | `native` |
+| CLI share 1 | `native-cli-1` | `native-cli-census` |
+| CLI share 2 | `native-cli-2` | `checks` |
+| Replay | `native-cli-replay` | None |
+
+The extra no-Python pass uses separate browser machines. The scheduled
+damaged-input jobs also run separately. The table below lists the test
+contents of each part.
+
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
-Linux `checks`, `native`, `native-cli-census`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
+Linux `checks`, `native`, `xtask`, `native-cli-census`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
 `SETUP_SKIP_RELEASE=1`. Setup still fetches the locked Rust dependencies, and
 each part builds its test binaries. Normal setup and all other gate parts
 build the release CLI; the e2e parts run every story with it.
@@ -660,7 +675,7 @@ rules and the native action registry without starting a Python process.
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
 | `native-cli-1` and `native-cli-2` (Linux only) | `rust-test` | Remaining CLI tests in two shares, including new-user and doc tests in share 1 |
-| `native-cli-census` (Linux only) | `rust-test` | The settings census on its own runner |
+| `native-cli-census` (Linux only) | `rust-test` | The settings census follows CLI share 1 on the same runner |
 | `broken-inputs-1` to `broken-inputs-6` (Linux only; the schedule of `main` and `part=broken-inputs` only) | `rust-test` | The [damaged input files](rust-migration.md#damaged-input-files-2073) suite, a sixth of the copies each. A pull request runs no damaged copy |
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
@@ -702,7 +717,7 @@ The same by hand: use the target and module prefix together, for example `cargo 
 Plain `cargo test --test <group>` without a module filter is unsupported.
 Suites can change the process clock and home directory. Use `cargo nextest run -p careerbrew-cli --test replay_01` for the whole group.
 The recorder keeps the original file name and strips the outer module from case keys.
-The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs separately, so the four parts add up to the whole run.
+The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs as a separate step after share 1, so the four parts add up to the whole run.
 A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
 A suite whose cases grade an exercise asks the same question (`rows_2088_component_answers`), so those cases run in a share, where the guard lets the exact practice harness through.
 The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.

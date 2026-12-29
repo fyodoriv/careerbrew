@@ -452,7 +452,7 @@ fn push_ci_replaces_pending_runs_and_lets_running_runs_finish() {
     let concurrency = &workflow(CI)["concurrency"];
     assert_eq!(
         text(&concurrency["group"]),
-        "ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.event_name == 'workflow_dispatch' && format('{0}:{1}:{2}:{3}', github.ref, inputs.part, inputs.parts, github.sha) || github.run_id }}"
+        "ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.run_id }}"
     );
     assert_eq!(
         text(&concurrency["cancel-in-progress"]),
@@ -3315,6 +3315,7 @@ fi
         &[
             ("PATH", &path),
             ("GITHUB_REPOSITORY", "example/repo"),
+            ("RUN_TITLE", "CI checks"),
             ("GITHUB_RUN_ID", "9"),
             ("GITHUB_REF_NAME", "topic"),
             ("GITHUB_SHA", "new"),
@@ -3412,6 +3413,10 @@ fn the_default_branch_never_replaces_manual_runs() {
 fn manual_runs_distinguish_suites_and_every_option() {
     let ci = workflow(CI);
     let title = text(&ci["run-name"]);
+    assert_eq!(
+        text(&ci_step("dispatch", "Replace obsolete dispatches")["env"]["RUN_TITLE"]),
+        title
+    );
     for input in keys(&ci["on"]["workflow_dispatch"]["inputs"]) {
         assert!(
             title.contains(&format!("toJSON(inputs.{input})")),

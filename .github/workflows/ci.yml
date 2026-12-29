@@ -1,5 +1,12 @@
 name: CI
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' || inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' || inputs.part == 'native-cli' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || inputs.part == 'batch' && format('CI batch {0}: {1}', inputs.parts, inputs.suites) || inputs.part && format('CI {0}', inputs.part) || '' }}"
+run-name: &dispatch-title >-
+  ${{ github.event_name == 'workflow_dispatch' &&
+  format('{0} {1} part={2} parts={3} suites={4} rehearse={5} cold={6} no_python={7} rust_cache={8}',
+  inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' ||
+  inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' ||
+  inputs.part == 'record-steps' && 'Record step answers' || 'CI',
+  github.ref_type, toJSON(inputs.part), toJSON(inputs.parts), toJSON(inputs.suites),
+  toJSON(inputs.rehearse), toJSON(inputs.cold), toJSON(inputs.no_python), toJSON(inputs.rust_cache)) || '' }}
 
 # The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
 # the same commands a contributor runs, split into parts that run in parallel
@@ -65,9 +72,7 @@ concurrency:
   # Main pushes replace the pending run and let the running gate finish.
   group: >-
     ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref
-    || github.event.pull_request.number
-    || github.event_name == 'workflow_dispatch' && format('{0}:{1}:{2}:{3}', github.ref, inputs.part, inputs.parts, github.sha)
-    || github.run_id }}
+    || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Parallel read-only Git calls must leave the index stable for the terms scan.
@@ -114,8 +119,9 @@ jobs:
           printf 'native=%s\nchecks=%s\ncli=%s\n' "$native" "$checks" "$cli" >> "$GITHUB_OUTPUT"
 
       - name: Replace obsolete dispatches
-        if: github.ref_type == 'branch'
+        if: github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
         env:
+          RUN_TITLE: *dispatch-title
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
@@ -123,13 +129,15 @@ jobs:
           gh api "$runs/workflows/ci.yml/runs" --method GET --paginate \
             -f event=workflow_dispatch -f branch="$GITHUB_REF_NAME" -F per_page=100 |
             jq -sr --argjson id "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF_NAME" '
-              [.[].workflow_runs[]] as $runs |
-              ($runs[] | select(.id == $id) | .display_title) as $title |
-              $runs[] | select(.id < $id and .head_sha != $sha and .head_branch == $ref and
-                .display_title == $title and (.status == "in_progress" or .status == "queued")) | .id
+              .[].workflow_runs[] | select(.id < $id and .head_sha != $sha and .head_branch == $ref and
+                .display_title == env.RUN_TITLE and
+                (.status == "in_progress" or .status == "queued" or .status == "waiting")) | .id
             ' > obsolete
           while read -r id; do
-            gh api "$runs/runs/$id/cancel" --method POST
+            if ! gh api "$runs/runs/$id/cancel" --method POST; then
+              # A run can finish between the list and cancel requests.
+              [[ $(gh api "$runs/runs/$id" --jq .status) == completed ]] || exit 1
+            fi
           done < obsolete
 
   restic:
