@@ -82,11 +82,14 @@ const WORDS: &str = "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleve
 const UNITS: &str = r"percent|pct|x|times|ms|s|secs?|seconds?|mins?|minutes?|hrs?|hours?|(?:days?|weeks?|months?|years?)(?!\s+over\b)|k|m|bn|dollars?|euros?|pounds?|usd|eur|gbp";
 const PREPS: &str = "to|from|by|at|in|into|over|under|across|of|with|within|between|than|per|around|about|for|after|before|on";
 
-const COUNT: &str = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|hundred";
+const COUNT: &str = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozen|hundred";
 
 #[test]
 fn plugin_guide_lists_the_public_metrics_number_words() {
-    let guide = include_str!("../../../docs/plugins.md");
+    let guide = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/plugins.md"),
+    )
+    .unwrap();
     for (label, words) in [
         ("Standalone number words", WORDS),
         ("Headcount words", COUNT),
@@ -108,8 +111,13 @@ fn plugin_guide_lists_the_public_metrics_number_words() {
 fn any() -> String {
     // Only the compound itself decides whether a number word is a headcount.
     const ROLE: &str = "person|people|member|engineer|developer|designer|manager|analyst|scientist|researcher|tester|writer|strong";
+    const TENS: &str = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
+    const ONES: &str = "one|two|three|four|five|six|seven|eight|nine";
+    let count = format!(r"(?:{COUNT}|(?:{TENS})-(?:{ONES}))");
     let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
-    format!(r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b(?:{COUNT})-(?:{ROLE})s?\b|(?<!no ){joined}\b(?!-)")
+    format!(
+        r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b{count}-(?:{ROLE})s?\b(?!-)|(?<!no ){joined}\b(?!-)"
+    )
 }
 
 fn any_num() -> Re {

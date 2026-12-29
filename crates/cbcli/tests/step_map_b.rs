@@ -772,6 +772,11 @@ fn proof_pack_omits_hyphenated_team_size_when_metrics_are_private() {
 #[test]
 fn the_block_and_proof_pack_use_the_same_headcount_rule() {
     for (role, expected) in [
+        // Intentional difference from Python: remove complete headcounts only.
+        ("twenty-one-person team", "team"),
+        ("ninety engineers", "engineers"),
+        ("ninety-engineer team", "team"),
+        ("two-person-review gate", "two-person-review gate"),
         ("Lead of a five-designer team", "Lead"),
         ("Lead of a five-designer engineering team", "Lead"),
         ("Lead of the zero-trust team", "Lead of the zero-trust team"),
@@ -806,7 +811,7 @@ fn the_block_and_proof_pack_use_the_same_headcount_rule() {
         assert!(page.contains(&format!("{expected} |")), "{role}");
         assert!(page.contains(&format!("{expected}. I focus on")), "{role}");
         if role != expected {
-            assert!(!block.contains("five-designer") && !page.contains("five-designer"));
+            assert!(!block.contains(role) && !page.contains(role), "{role}");
         }
     }
 }
