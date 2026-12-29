@@ -866,7 +866,11 @@ fn write(root: &Path, run: &Run, terms: &[String]) -> Option<PathBuf> {
     let now = careerbrew_feed::now();
     let at = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let when = now.format("%a %b %-d, %H:%M").to_string();
-    let writer = run_page::LockedPage::open(&folder, run.run, &at).ok()?;
+    // Checkup must still report problems when an older summary is unreadable.
+    let writer = run_page::LockedPage::open_with(&folder, run.run, &at, |folder| {
+        Some(super::unowned::summaries(folder).unwrap_or_default())
+    })
+    .ok()?;
     let (id, seq) = (&writer.id, writer.seq);
     let path = folder.join(format!("{id}.html"));
     let html = render(run, id, &when);

@@ -216,8 +216,17 @@ pub(crate) struct LockedPage<'a> {
 
 impl<'a> LockedPage<'a> {
     pub(crate) fn open(folder: &'a Path, run: &'a str, at: &str) -> std::io::Result<Self> {
+        Self::open_with(folder, run, at, summaries)
+    }
+
+    pub(super) fn open_with(
+        folder: &'a Path,
+        run: &'a str,
+        at: &str,
+        read: impl FnOnce(&Path) -> Option<Vec<Summary>>,
+    ) -> std::io::Result<Self> {
         let lock = careerbrew_vault::lock::acquire_parent(&folder.join("latest.json"))?;
-        let kept = summaries(folder).ok_or(std::io::ErrorKind::InvalidData)?;
+        let kept = read(folder).ok_or(std::io::ErrorKind::InvalidData)?;
         let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
         let id = new_id(&kept, folder, run, at, seq).ok_or(std::io::ErrorKind::InvalidData)?;
         Ok(Self {

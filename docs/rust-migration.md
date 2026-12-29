@@ -7,6 +7,8 @@ Intentional differences from Python (#3137). Recorded answers stay unchanged.
   latest HTML and JSON files, then prunes old pages before unlocking. Start releases the lock before
   asking questions. Proof pack already locks the same directory through pruning and keeps its private
   storage writer. Taking a second lock there would block the command on its own lock.
+  Only `__report-html` treats an unreadable summary list as empty so checkup can still publish.
+  It checks for an existing page on disk while holding the lock.
 - After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
   Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
 - If a later PagerDuty request fails, collection saves actions from earlier pages and reports the incomplete list.
