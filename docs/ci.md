@@ -81,6 +81,9 @@ can follow.
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
 
+`E2E_COLD=1 E2E_STORIES=us-01-setup scripts/e2e.sh` installs from a temporary
+clone of the current commit. Commit changes first. Fast mode includes local edits.
+
 ### Stories without Python
 
 The exercise stories keep direct interpreter calls blocked. Only the isolated

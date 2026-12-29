@@ -7,16 +7,20 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/e2e-setup.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 
-# Other stories run beside this one (scripts/e2e.sh) and write test-results and
-# __pycache__ files; a file removed mid-copy fails tar, and a fresh clone has neither.
-tar -C "$root" --exclude=.git --exclude=node_modules --exclude=.venv --exclude=target \
-  --exclude=private --exclude=.env --exclude=.metrics \
-  --exclude=test-results --exclude=playwright-report --exclude=__pycache__ -cf - . | tar -C "$scratch" -xf -
+skip=1
+if [ "${E2E_COLD:-0}" = 1 ]; then
+  # The native build reads HEAD and the index. Borrow only Git objects.
+  skip=0
+  git clone -q --shared --no-tags --template= "$root" "$scratch"
+else
+  # Keep local edits and built pages in fast mode. Skip other stories' output.
+  tar -C "$root" --exclude=.git --exclude=node_modules --exclude=.venv --exclude=target \
+    --exclude=private --exclude=.env --exclude=.metrics \
+    --exclude=test-results --exclude=playwright-report --exclude=__pycache__ -cf - . | tar -C "$scratch" -xf -
+fi
 # Dummy values for required env keys, so the doctor can pass in the copy.
 [ -f "$scratch/.env.example" ] && sed -E 's/^([A-Z][A-Z0-9_]*)=[^#]*# required/\1=e2e-dummy # required/' \
   "$scratch/.env.example" > "$scratch/.env"
-# Fast mode reuses nothing and installs nothing; E2E_COLD=1 runs the full stranger install.
-skip=1; [ "${E2E_COLD:-0}" = 1 ] && skip=0
 # The doctor compiles offline-doctor without network. The client home below is empty, so name the
 # real package folder in fast mode, and keep the copy's compiled packages in a folder of their own:
 # the checkout's build holds its own paths. The cold install starts with neither.
