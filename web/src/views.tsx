@@ -1057,7 +1057,7 @@ export function WorkView() {
       {(d) => (
         <div className="grid">
           <Section title={`Promotion case: ${d.promo.level_label ?? d.promo.level ?? ""}`} block="promotion">
-            {d.promo.error ? <p className="callout callout-error">{d.promo.error}</p> : (
+            {d.promo.error ? <BlockError label="the promotion case" error="Check your promotion ladder and target level in Settings, then retry." retry={q.reload} busy={q.loading} /> : (
               <>
                 <p className="big-number">{pct(d.promo.overall)} <span className="muted small">covered on <code>{d.promo.ladder}</code></span></p>
                 <div className="shares">{d.promo.competencies.map((c) => <div key={c.id} className="share"><span>{c.name}</span><Bar value={c.coverage} label={`${c.name} coverage`} /></div>)}</div>
@@ -1065,7 +1065,7 @@ export function WorkView() {
             )}
           </Section>
           <Section title="What is missing (highest priority first)" block="gaps">
-            {d.gaps.length ? (
+            {d.promo.error ? <p>Gaps are unavailable. Fix the promotion case and retry.</p> : d.gaps.length ? (
               <ol className="rows">{d.gaps.map((g) => <li key={g.id}><div className="row-head"><strong>{g.name}</strong><span className="muted small">{pct(g.coverage)} · priority {g.priority}</span></div><div className="muted small">{g.how_to_close}</div></li>)}</ol>
             ) : <Empty>No gaps.</Empty>}
           </Section>

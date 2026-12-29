@@ -857,6 +857,18 @@ describe("views", () => {
     expect(await screen.findByText(/careerbrew work project import/)).toBeInTheDocument();
   });
 
+  it.each([true, false])("Work shows no gaps only after a successful assessment (failed: %s)", async (failed) => {
+    mockApi({ promo: { competencies: [], error: failed ? "synthetic ladder details" : undefined }, gaps: [], tasks: [], evidence: [], projects: [] });
+    render(<WorkView />);
+    if (failed) {
+      expect(await screen.findByText(/Check your promotion ladder and target level/)).toBeVisible();
+      expect(screen.queryByText(/synthetic ladder details|No gaps/)).toBeNull();
+      expect(screen.getByText(/Gaps are unavailable/)).toBeVisible();
+    } else {
+      expect(await screen.findByText("No gaps.")).toBeVisible();
+    }
+  });
+
   it("Job hunt shows each career-ops suggestion's 1-5 score, not the strategy's Want (score x 20)", async () => {
     const row = (company: string, title: string, want: number, id: string) => ({ company, title, want, p_offer: 0.1, ev: 1, url: "", posting_id: id });
     mockApi({ strategy: { phase: "learn", steps: [], tiers: { dream: [], target: [], practice: [] }, suggested: { dream: [row("Northwind", "Staff Software Engineer, Platform", 96, "1")], target: [], practice: [row("Contoso", "Senior Backend Engineer", 82, "3")] } }, board: [] });
