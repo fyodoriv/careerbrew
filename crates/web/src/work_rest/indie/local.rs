@@ -171,21 +171,29 @@ pub(super) fn cache(
         Canon::Bool(gh.is_some()),
     ];
     let file = cache_path(&ctx.root, &key).ok()?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()?
-        .as_secs_f64();
+    let clock = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs_f64())
+    };
+    let now = clock()?;
     if !refresh && file.exists() {
         let entry = ctx.store().read_json(&file, Canon::Null, false).ok()?;
         let fields = super::fields(&entry)?;
-        let written = match mget(fields, "at")? {
-            Canon::Float(value) => *value,
-            Canon::Int(value) => value.to_string().parse().ok()?,
-            _ => return None,
+        let timestamp = |name| match mget(fields, name)? {
+            Canon::Float(value) => Some(*value),
+            Canon::Int(value) => value.to_string().parse().ok(),
+            _ => None,
         };
-        if now - written < 6.0 * 3600.0
-            && !matches!(mget(fields, "stripe_failed"), Some(Canon::Bool(true)))
-        {
+        let stripe_failed = matches!(mget(fields, "stripe_failed"), Some(Canon::Bool(true)));
+        let fresh = if stripe_failed {
+            // Older failed entries have no retry time. Retry those immediately.
+            timestamp("stripe_failed_at").is_some_and(|at| (0.0..300.0).contains(&(now - at)))
+        } else {
+            now - timestamp("at")? < 6.0 * 3600.0
+        };
+        if fresh {
             let value = super::fields(mget(fields, "value")?)?;
             let github = match mget(value, "github") {
                 Some(Canon::Map(pairs)) if !pairs.is_empty() => {
@@ -195,7 +203,7 @@ pub(super) fn cache(
                 _ => return None,
             };
             return Some(Cache {
-                stripe_failed: false,
+                stripe_failed,
                 read_at: super::string(value, "read_at")
                     .unwrap_or_default()
                     .to_owned(),
@@ -278,6 +286,7 @@ pub(super) fn cache(
     let mut fields = vec![(string("at"), at), (string("value"), value)];
     if stripe_failed {
         fields.push((string("stripe_failed"), Canon::Bool(true)));
+        fields.push((string("stripe_failed_at"), Canon::Float(clock()?)));
     }
     Some(Cache {
         stripe_failed,

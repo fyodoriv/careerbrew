@@ -347,14 +347,35 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     assert_eq!(sample["field"], "users");
     assert_eq!(sample["value"].as_f64(), Some(5432.0));
     fs::write(subscription, answer(15000)).unwrap();
-    let recovered = board(false);
+    let before_retry = calls();
+    let waiting = board(false);
+    assert_eq!(calls(), before_retry);
     for id in ["alpha", "beta"] {
-        assert_eq!(
-            project(&recovered, id)["mrr"]["value"].as_f64(),
-            Some(150.0)
-        );
+        let row = project(&waiting, id);
+        assert_eq!(row["cached"], true);
+        assert!(row["attention"]["reasons"]
+            .to_string()
+            .contains("Stripe unavailable"));
     }
+    assert_eq!(facts(), after);
+    // Age only alpha. Beta must still wait until explicitly refreshed.
+    let mut aged = entry();
+    aged["stripe_failed_at"] = json!(aged["stripe_failed_at"].as_f64().unwrap() - 300.0);
+    fs::write(&file, aged.to_string()).unwrap();
+    let recovered = board(false);
+    assert_eq!(calls(), format!("{before_retry}call\n"));
+    assert_eq!(
+        project(&recovered, "alpha")["mrr"]["value"].as_f64(),
+        Some(150.0)
+    );
+    assert_eq!(project(&recovered, "beta")["cached"], true);
     assert!(entry().get("stripe_failed").is_none());
+    assert!(entry().get("stripe_failed_at").is_none());
+    let forced = project(&board(true), "beta");
+    assert_eq!(forced["mrr"]["value"].as_f64(), Some(150.0));
+    assert!(!forced["attention"]["reasons"]
+        .to_string()
+        .contains("Stripe unavailable"));
     std::env::set_var("PATH", old_path);
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
     std::env::remove_var("SYNTHETIC_STRIPE_KEY");
