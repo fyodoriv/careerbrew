@@ -233,14 +233,6 @@ jobs:
           dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
           rustc --version
 
-      # `cargo fmt` finds a file only through a `mod` line, and a macro declares
-      # these modules. A draft skips the test that covers them (#1402).
-      - name: Format of the command step files
-        id: command-format
-        if: (contains(inputs.steps, 'rust-fmt') && !inputs.skip_native) || inputs.partner == 'native'
-        continue-on-error: ${{ inputs.partner == 'native' || inputs.batch_cli || inputs.partner == 'checks' }}
-        run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
-
       - name: Cache compiled Rust dependencies
         if: ${{ (inputs.rust_cache || inputs.pr_suites) && !inputs.cold }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -301,6 +293,7 @@ jobs:
           cargo nextest --version
 
       - name: Pin native Lefthook for Git hook qualification
+        id: lefthook
         if: startsWith(inputs.rust_group, 'xtask')
         run: |
           case "$RUNNER_OS-$RUNNER_ARCH" in
@@ -316,8 +309,9 @@ jobs:
 
       - name: Replay release checks without Python
         id: release-check
-        continue-on-error: ${{ inputs.partner == 'native' }}
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        if: >-
+          (inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest') &&
+          !cancelled() && steps.lefthook.outcome == 'success'
         env:
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
@@ -328,8 +322,9 @@ jobs:
 
       - name: Replay component comparisons without Python
         id: component-check
-        continue-on-error: ${{ inputs.partner == 'native' }}
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        if: >-
+          (inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest') &&
+          !cancelled() && steps.lefthook.outcome == 'success'
         env:
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
@@ -338,8 +333,9 @@ jobs:
 
       - name: Replay native web answers without Python
         id: web-check
-        continue-on-error: ${{ inputs.partner == 'native' }}
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        if: >-
+          (inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest') &&
+          !cancelled() && steps.lefthook.outcome == 'success'
         env:
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
@@ -348,8 +344,9 @@ jobs:
 
       - name: Replay the xtask source guard without Python
         id: source-check
-        continue-on-error: ${{ inputs.partner == 'native' }}
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        if: >-
+          (inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest') &&
+          !cancelled() && steps.lefthook.outcome == 'success'
         env:
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
@@ -421,7 +418,9 @@ jobs:
 
       - name: Setup (scripts/setup.sh)
         id: setup
-        if: inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs'
+        if: >-
+          inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' &&
+          (success() || (!cancelled() && inputs.partner == 'native' && steps.lefthook.outcome == 'success'))
         env:
           SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
         # Keep the launcher out of the runner's real bin folder. The doctor
@@ -457,7 +456,9 @@ jobs:
       - name: Gate part (scripts/check.sh)
         id: gate
         timeout-minutes: 90
-        if: inputs.rust_group != 'cli-replay' && !inputs.skip_native
+        if: >-
+          inputs.rust_group != 'cli-replay' && !inputs.skip_native &&
+          (success() || (!cancelled() && inputs.partner == 'native' && steps.setup.outcome == 'success'))
         env:
           CHECK_STEPS: ${{ inputs.steps }}
           REHEARSE: ${{ inputs.rehearse }}
@@ -506,6 +507,14 @@ jobs:
           fi
           scripts/check.sh
 
+      # Run format after the test commands so a red step cannot skip its partner.
+      - name: Format of the command step files
+        id: command-format
+        if: >-
+          !cancelled() && steps.setup.outcome == 'success' &&
+          ((contains(inputs.steps, 'rust-fmt') && !inputs.skip_native) || inputs.partner == 'native')
+        run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
+
       - name: Require native format and xtask replays
         if: >-
           always() && inputs.partner == 'native' &&
@@ -520,7 +529,7 @@ jobs:
           ((!inputs.skip_native && steps.gate.outcome != 'success') ||
           (inputs.partner != '' && steps.partner.outcome != 'success') ||
           (inputs.batch_cli && steps.batch-cli.outcome != 'success') ||
-          steps.command-format.outcome == 'failure')
+          (inputs.rust_group == 'workspace-libs' && !inputs.skip_native && steps.command-format.outcome != 'success'))
         run: exit 1
 
       # A report, never a gate: it prints how many story files pass (#2246).

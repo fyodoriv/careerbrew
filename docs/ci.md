@@ -564,6 +564,9 @@ extra pass. The README proof and macOS jobs keep their original scope.
 
 Full gates run native after xtask, the settings census after CLI share 1,
 and checks after CLI share 2. Each step keeps its test group and Python policy.
+A failed xtask replay stays red. The remaining replays, setup and native
+tests still run after that failure. The command file format check runs
+after the test commands and reports its own result.
 The replay job stays separate. Web-only changes still run checks alone alongside
 the browser job. Only the full gate suppresses the standalone native and
 census jobs. A focused dispatch selects by the part's manual name and omits
@@ -941,7 +944,7 @@ The 25-minute retry allows more time than the slowest completed checkout (1,253 
 The job allows 30 minutes for shared preparation plus 90 minutes per gate
 command. Each command has its own 90-minute timeout. A timed-out first step
 leaves the second step its budget. Cancelling the workflow stops both.
-The workflow logs free workspace space in KiB after checkout and after tests.
+The workflow logs available disk space in KiB after checkout and after tests.
 On failure, the runner moves the partial tree outside the workspace before retrying.
 Cancellation skips recovery. A successful action, the event SHA at HEAD and a non-shallow repository are all required before setup.
 

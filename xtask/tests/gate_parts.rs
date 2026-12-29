@@ -1635,11 +1635,11 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     let setup = position("name", "Setup (scripts/setup.sh)");
     assert_eq!(
         steps[setup]["if"].as_str(),
-        Some("inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs'")
+        Some("inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && (success() || (!cancelled() && inputs.partner == 'native' && steps.lefthook.outcome == 'success'))")
     );
     assert_eq!(
         steps[gate]["if"].as_str(),
-        Some("inputs.rust_group != 'cli-replay' && !inputs.skip_native")
+        Some("inputs.rust_group != 'cli-replay' && !inputs.skip_native && (success() || (!cancelled() && inputs.partner == 'native' && steps.setup.outcome == 'success'))")
     );
     let cache = position("name", "Expose the restored cache at the default uv path");
     assert!(text(&steps[cache]["if"]).contains("inputs.rust_group != 'broken-inputs'"));
@@ -1812,7 +1812,7 @@ fn linux_runs_the_python_guard_by_default() {
         .filter(|step| {
             step["if"].as_str().is_some_and(|condition| {
                 condition.contains("xtask-nextest")
-                    && condition.starts_with("inputs.rust_group == 'xtask' ")
+                    && condition.starts_with("(inputs.rust_group == 'xtask' ")
             }) || step["id"].as_str() == Some("yaml-replay")
         })
         .collect();
