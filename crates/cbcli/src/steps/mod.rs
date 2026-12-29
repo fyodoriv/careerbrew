@@ -24,7 +24,38 @@ use crate::registry::{Json, Registry};
 use crate::{Env, Outcome};
 use careerbrew_setup::scan::pathlib_str;
 pub use careerbrew_setup::scan::say_text;
+use careerbrew_web::actions_run::DayStage;
 use std::path::PathBuf;
+
+thread_local! {
+    // First failed read on this handler thread. Reset before dispatch and
+    // consumed only for a refused web day action. Never store input values.
+    static DAY_FAILURE: std::cell::Cell<Option<DayStage>> = const { std::cell::Cell::new(None) };
+}
+
+trait DayRead {
+    fn at(self, stage: DayStage) -> Self;
+}
+
+impl<T> DayRead for Option<T> {
+    fn at(self, stage: DayStage) -> Self {
+        if self.is_none() && DAY_FAILURE.get().is_none() {
+            DAY_FAILURE.set(Some(stage));
+        }
+        self
+    }
+}
+
+/// Metadata for a listed day input. Shared by both day planners.
+#[doc(hidden)]
+pub fn day_entry(path: &std::path::Path) -> std::io::Result<Option<std::fs::Metadata>> {
+    // A vault temp name can disappear between read_dir and this lookup.
+    let name = path.file_name().and_then(|s| s.to_str());
+    if name.is_some_and(careerbrew_vault::atomic::is_tmp_name) {
+        return Ok(None);
+    }
+    std::fs::symlink_metadata(path).map(Some)
+}
 
 /// Test seam (#1835): the watcher's evidence source on the home of this
 /// process, with `between` run after its plan and before its writes.
@@ -622,6 +653,7 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
     };
     crate::handover::clear_blame();
     crate::handover::clear_started();
+    DAY_FAILURE.set(None);
     let view = match saved_settings::prepare(&ctx, name, &parsed) {
         Ok(view) => view,
         Err(stop) => return Some(stop),
@@ -663,7 +695,17 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         if name.starts_with("day.") && !crate::handover::blamed() && closed_home(&ctx.root) {
             crate::handover::blame::<()>("cannot write to its data folder");
         }
-        refuse(name, ctx.reason.get().unwrap_or("handler"))
+        let mut refusal = refuse(name, ctx.reason.get().unwrap_or("handler"));
+        if matches!(name, "day.check" | "day.plan")
+            && refusal.code == crate::UNSUPPORTED
+            && std::env::var("CAREERBREW_NATIVE_VIA").as_deref() == Ok("ui")
+        {
+            if let Some(stage) = DAY_FAILURE.take() {
+                let label = stage.label();
+                refusal.stderr.push_str(&format!("day read: {label}\n"));
+            }
+        }
+        refusal
     });
     // Name CLI lists after redaction. Keep the row bytes and HTTP views intact.
     // cards next --answer already returns an object.

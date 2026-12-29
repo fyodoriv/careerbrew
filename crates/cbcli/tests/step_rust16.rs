@@ -1230,8 +1230,9 @@ work_steps:
     assert!(saved["next_at"].is_string());
 }
 
+#[cfg(debug_assertions)]
 #[test]
-fn day_loop_accepts_a_bare_work_end_hour_between_passes() {
+fn day_loop_accepts_a_bare_work_end_hour_between_passes() -> std::io::Result<()> {
     strict(NOW);
     const STEPS: &str = r#"timezone: Etc/UTC
 work_steps:
@@ -1244,28 +1245,55 @@ work_steps:
         files: &[(".plaintext", ""), ("settings.yaml", STEPS)],
     });
     native_watch_checkout(&mut home);
-    restore(&home);
-    let root = home.data.clone();
-    let stop = std::thread::spawn(move || {
-        let state = root.join("day/loops.json");
-        let native_pass = finish_test_watch_run(&state, 1, "2026-11-19T09:00+00:00", || {
-            std::fs::write(
-                root.join("settings.yaml"),
-                format!("{STEPS}work_end: '18'\n"),
-            )
-            .unwrap();
-        });
-        let resumed_pass = finish_test_watch_run(&state, 2, "2026-11-20T09:00+00:00", || {});
-        native_pass && resumed_pass
-    });
-    let got = observe_current(&home, &["day", "loop", "run"], &Side::Native);
-    assert!(stop.join().unwrap(), "{got:?}");
-    assert_eq!(got.code, Some(0), "{got:?}");
-    assert_eq!(got.stdout, "watch loop ended after 2 pass(es)\n");
-    assert_eq!(
-        std::fs::read_to_string(home.data.join("cycle-runs")).unwrap(),
-        "pass\npass\n"
-    );
+    use careerbrew_vault::atomic::write_bytes;
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    with_env(&mut home, "CAREERBREW_TEST_WATCH_CLOCK", "step");
+    let state = home.data.join("day/loops.json");
+    for attempt in 1..=3 {
+        restore(&home);
+        mark_test_owner(&home.data);
+        let mut child = native_command(&home, &["day", "loop", "run"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut input = child.stdin.take().unwrap();
+        let start = std::time::Instant::now();
+        let mut times = Vec::new();
+        for date in ["2026-11-19", "2026-11-20"] {
+            // A saved pass signals readiness. An early exit closes stdout.
+            let event = lines.next().transpose()?;
+            if event.as_deref() != Some("watch waiting") {
+                drop(input);
+                let exit = child.wait()?;
+                panic!("run {attempt}, passes at {times:?}, got {event:?}, exit {exit}");
+            }
+            times.push(start.elapsed());
+            let lock = careerbrew_vault::lock::lock_path(&state);
+            let held = careerbrew_vault::lock::acquire_exact(&lock)?;
+            let mut saved: Value = serde_json::from_slice(&std::fs::read(&state)?)?;
+            assert_eq!(saved["passes"].as_array().unwrap().len(), times.len());
+            if times.len() == 1 {
+                let settings = format!("{STEPS}work_end: '18'\n");
+                write_bytes(&home.data.join("settings.yaml"), settings.as_bytes())?;
+            }
+            saved["ended"] = format!("{date}T09:00+00:00").into();
+            write_bytes(&state, saved.to_string().as_bytes())?;
+            drop(held);
+            input.write_all(b"+")?;
+        }
+        drop(input);
+        let output = lines.collect::<std::io::Result<Vec<_>>>()?;
+        let exit = child.wait()?.code();
+        assert_eq!(exit, Some(0), "{attempt}: {times:?}, {output:?}");
+        assert_eq!(output, ["watch loop ended after 2 pass(es)"]);
+        let cycles = std::fs::read_to_string(home.data.join("cycle-runs"))?;
+        assert_eq!(cycles, "pass\npass\n");
+    }
+    Ok(())
 }
 
 #[test]

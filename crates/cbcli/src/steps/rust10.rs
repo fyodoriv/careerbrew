@@ -2418,10 +2418,9 @@ pub(super) mod hunt {
                 "the plugin policy allowed_hosts does not list that host; use an allowed address",
             ));
         }
-        let Some(page) = save_page(ctx, &transport, allowed.as_deref(), url)? else {
-            return Some(refused(
-                "the page could not be fetched; check the address and your network connection",
-            ));
+        let page = match save_page(ctx, &transport, allowed.as_deref(), url)? {
+            Ok(page) => page,
+            Err(reason) => return Some(refused(reason)),
         };
         let said = if page.changed {
             "CHANGED since last fetch"
@@ -2449,19 +2448,23 @@ pub(super) mod hunt {
         at: String,
     }
 
-    /// Fetch `url` and save its record, as `research.page` does. The inner
-    /// None: the page could not be fetched, and nothing is written. The
-    /// outer None: the saved record cannot be read or written.
+    /// A fetch error leaves the record untouched. None means the saved
+    /// record cannot be read or written.
     pub(in crate::steps) fn save_page(
         ctx: &Ctx,
         transport: &careerbrew_sources::transport::Transport,
         allowed: Option<&[String]>,
         url: &str,
-    ) -> Option<Option<Page>> {
+    ) -> Option<Result<Page, &'static str>> {
         let Ok(bytes) = transport.get_page(url, AGENT, allowed) else {
-            return Some(None);
+            return Some(Err(
+                "the page could not be fetched; check the address and your network connection",
+            ));
         };
         let text = visible_text(&String::from_utf8_lossy(&bytes))?;
+        if text.is_empty() {
+            return Some(Err("the research page returned no readable text"));
+        }
         let text = careerbrew_policy::outputs::cut(&text, 20_000, &ctx.say_terms()?);
         let sha = careerbrew_day::sha256_hex(&text);
         let vault = vault()?;
@@ -2497,7 +2500,7 @@ pub(super) mod hunt {
             "research.page",
             &[("status", quote(if changed { "changed" } else { "ok" }))],
         );
-        Some(Some(Page {
+        Some(Ok(Page {
             sha,
             changed,
             chars,

@@ -26,7 +26,7 @@ export interface Act {
   clear: () => void;
 }
 
-export function useAct(): Act {
+export function useAct(describeError = explain): Act {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
@@ -38,13 +38,13 @@ export function useAct(): Act {
     try {
       return await fn();
     } catch (e) {
-      setError(explain(e));
+      setError(describeError(e));
       return undefined;
     } finally {
       running.current = false;
       setBusy(false);
     }
-  }, []);
+  }, [describeError]);
   const clear = useCallback(() => setError(null), []);
   return { busy, error, run, clear };
 }

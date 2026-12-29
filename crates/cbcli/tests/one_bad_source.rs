@@ -328,6 +328,46 @@ fn pagerduty_keeps_a_hundred_acknowledgements_before_a_503() {
     assert_eq!(home.read("work/evidence.jsonl").lines().count(), 100);
 }
 
+/// Intentional difference from Python (#3206): a partial count cannot replace a complete one.
+#[test]
+fn github_keeps_the_complete_daily_review_count() {
+    let second = std::sync::atomic::AtomicBool::new(false);
+    let (api, _) = serve(move |line, own| {
+        if line.contains("reviewed-by") {
+            ok(&format!(
+                r#"{{"items":[{{"repository_url":"{own}/repos/synth/app","number":1}},{{"repository_url":"{own}/repos/synth/app","number":2}}]}}"#
+            ))
+        } else if line.contains("/pulls/2/reviews") && page_of(line) == 1 {
+            ok(&format!(
+                "[{}]",
+                vec![r#"{"user":{"login":"other"}}"#; 100].join(",")
+            ))
+        } else if line.contains("/pulls/2/reviews")
+            && second.swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            unavailable()
+        } else if line.contains("/reviews") {
+            ok(r#"[{"user":{"login":"synth"},"submitted_at":"2026-10-20T08:00:00Z"}]"#)
+        } else {
+            ok(r#"{"items":[]}"#)
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    sources(&home, &[&api]);
+    for failed in [false, true] {
+        let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(
+            out.contains(&format!("github: the list of reviews {CUT_BY_503}")),
+            failed,
+            "{out}"
+        );
+        let saved = home.read("work/evidence.jsonl");
+        assert!(saved.contains("Reviewed 2 pull requests"), "{saved}");
+        assert!(!saved.contains("Reviewed 1 pull requests"));
+    }
+}
+
 #[test]
 fn github_keeps_the_pages_read_before_a_failed_one() {
     let (api, _) = serve(|line, own| {
