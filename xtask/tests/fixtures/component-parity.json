@@ -1805,7 +1805,7 @@
       ["ladder-grade", "/again", "eq", {"int": "0"}],
       ["ladder-grade", "/stored/*/at", "all:eq", "2026-11-02T18:00:00-05:00"],
       ["ladder-grade", "/unknown", "eq", []],
-      ["linkedin-block", "/terms_count", "eq", {"int": "1"}],
+      ["linkedin-block", "/terms_count", "eq", {"int": "2"}],
       ["linkedin-block", "/built/bullets", "eq", {"int": "4"}],
       ["linkedin-block", "/since/bullets", "eq", {"int": "1"}],
       ["linkedin-block", "/built/text", "starts", "Senior engineer. Focused on impact, design, ownership.\n\n• "],
