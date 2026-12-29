@@ -210,10 +210,17 @@ fn local_plugin_home(old_step: &str) -> Home {
 #[cfg(target_os = "linux")]
 #[test]
 fn evidence_watch_counts_a_read_that_leaves_the_file_unchanged() {
-    let file = tempfile::NamedTempFile::new().unwrap();
-    std::fs::write(file.path(), b"{}\n").unwrap();
-    let watch = port_home::watch_reads(file.path());
-    assert_eq!(std::fs::read(file.path()).unwrap(), b"{}\n");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("evidence.jsonl");
+    std::fs::write(&file, b"{}\n").unwrap();
+    let watch = port_home::watch_reads(&file);
+    // As in the update test, wait for the reader to exit before counting closes.
+    let read = std::process::Command::new("cat")
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(read.status.success());
+    assert_eq!(read.stdout, b"{}\n");
     assert_eq!(port_home::read_count(watch), 1);
 }
 
