@@ -282,3 +282,31 @@ fn a_task_keeps_the_whole_of_its_old_link() {
     assert!(saved.contains("impact: 2"), "{saved}");
     assert!(saved.contains(&link), "{saved}");
 }
+
+#[test]
+fn live_gives_both_events_with_a_shared_prefix_a_verdict() {
+    // Intentional difference from Python: both stored IDs reach follow-up.
+    let home = home(&[("work/live/state.json", r#"{"running":true}"#)]);
+    let inbox = home.base.join("chat.json");
+    let prefix = "a".repeat(195);
+    let event = |suffix: &str, title: &str| {
+        json!({
+            "id": format!("{prefix}{suffix}"), "at":"2026-10-20T08:59:00Z", "title":title
+        })
+    };
+    std::fs::write(
+        &inbox,
+        json!([event("1", "A"), event("2", "B")]).to_string(),
+    )
+    .unwrap();
+    home.write(
+        "work/live-sources.yaml",
+        &format!(
+            "sources:\n- {{name: chat, kind: chat, adapter: file, inbox: {}}}\n",
+            inbox.display()
+        ),
+    );
+    home.ok(NOW, &["work", "live", "cycle"]);
+    let cycle: Value = serde_json::from_str(&home.read("work/live/cycles.jsonl")).unwrap();
+    assert_eq!(cycle["verdicts"].as_object().unwrap().len(), 2, "{cycle}");
+}
