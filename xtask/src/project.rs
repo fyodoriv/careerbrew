@@ -59,13 +59,31 @@ fn holds_python(folder: &Path) -> bool {
     })
 }
 
+/// Only the dependency-free December sync bridge may remain (#3240).
+fn no_python_package(root: &Path) -> bool {
+    let text = match fs::read_to_string(root.join(PYTHON)) {
+        Ok(text) => text,
+        Err(error) => return error.kind() == std::io::ErrorKind::NotFound,
+    };
+    let Ok(mut manifest) = toml::from_str::<Table>(&text) else {
+        return false;
+    };
+    let Some(Value::Table(mut project)) = manifest.remove("project") else {
+        return false;
+    };
+    matches!(project.remove("version"), Some(Value::String(_)))
+        && project.len() == 1
+        && project.get("name").and_then(Value::as_str) == Some("careerbrew")
+        && manifest == toml::from_str::<Table>("[tool.uv]\npackage = false").unwrap()
+}
+
 /// True once #304 removed the Python package: the Cargo manifests name the project,
-/// there is no `pyproject.toml`, and no `.py` file is tracked anywhere or left
+/// no installable project remains and no `.py` file is tracked anywhere or left
 /// in [`PYTHON_TREES`]. An unreadable Git index keeps the checks active.
 /// Checks that only compare with Python retire then. Any other tree (a test fixture,
 /// a half-done delete, a damaged checkout) is still checked.
 pub fn python_retired(root: &Path) -> bool {
-    !root.join(PYTHON).exists()
+    no_python_package(root)
         && fs::read_to_string(root.join(ROOT))
             .is_ok_and(|text| text.contains("\n[workspace.metadata.careerbrew]\n"))
         && !PYTHON_TREES

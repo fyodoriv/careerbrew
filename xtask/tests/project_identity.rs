@@ -23,24 +23,11 @@ fn the_cargo_manifests_and_lock_agree() {
         .map(|p| &p["version"])
         .collect();
     assert_eq!(versions, [&native["version"]]);
-    if root.join(PYTHON).exists() {
-        let python: Table = toml::from_str(&read(PYTHON).unwrap()).unwrap();
-        assert_eq!(python["project"]["version"], native["version"]);
-        assert_eq!(
-            python["project"]["scripts"]["careerbrew"].as_str(),
-            Some("careerbrew.console:main")
-        );
-        if root.join("uv.lock").exists() {
-            let lock: Table = toml::from_str(&read("uv.lock").unwrap()).unwrap();
-            let versions: Vec<_> = lock["package"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|p| p["name"].as_str() == Some("careerbrew"))
-                .map(|p| &p["version"])
-                .collect();
-            assert_eq!(versions, [&native["version"]]);
-        }
+    if let Some(text) = read(PYTHON) {
+        let bridge: Table = toml::from_str(&text).unwrap();
+        assert_eq!(bridge["project"]["version"], native["version"]);
+        assert_eq!(bridge["tool"]["uv"]["package"].as_bool(), Some(false));
+        assert!(project::python_retired(root));
     }
 }
 
@@ -90,6 +77,19 @@ fn one_python_file_left_keeps_the_python_checks() {
         assert!(!project::python_retired(tree.path()), "{left}");
         std::fs::remove_file(tree.path().join(left)).unwrap();
     }
+    let bridge =
+        "[project]\nname = \"careerbrew\"\nversion = \"0.1.0\"\n[tool.uv]\npackage = false\n";
+    write(PYTHON, bridge);
+    assert!(project::python_retired(tree.path()));
+    for extra in [
+        "[project.scripts]\napp = 'app:main'",
+        "[build-system]\nrequires = []",
+        "[dependency-groups]\ndev = ['fixture']",
+    ] {
+        write(PYTHON, &format!("{bridge}{extra}"));
+        assert!(!project::python_retired(tree.path()), "{extra}");
+    }
+    write(PYTHON, bridge);
     write("scripts/x.py", "");
     assert!(project::python_retired(tree.path()));
     git(&["add", "-f", "--", "scripts/x.py"]);

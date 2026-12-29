@@ -493,7 +493,8 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 
 Root JavaScript checks apply only to repositories with a root `package.json`. The web app runs its own type, lint, unit and build checks.
 
-The `python-retired` step checks Cargo metadata and rejects a checkout with `pyproject.toml` or application Python files under `src/careerbrew`.
+The `python-retired` step checks Cargo metadata and rejects tracked Python, application Python under `src/careerbrew` and any Python manifest except the dependency-free update bridge (#3240).
+The first Linux e2e shard tests the December updater after the story guard exits. It uses a disposable home, bare remote and local release built from the tested head. The control drops the bridge manifest. Only the bridged checkout must replace the launcher and run both native commands with uv blocked.
 When the Linux guard is absent, the same four exercise stories can run only the exact isolated harness or Ruff command through the story blocker. Other interpreter attempts still fail the story.
 For US-45, US-46, US-49 and the first US-72 shard, prepare the exercise grader from the checkout root. If the interpreter is missing, those stories stop before starting and print this command.
 

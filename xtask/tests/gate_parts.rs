@@ -1693,9 +1693,20 @@ fn the_replay_part_saves_no_shared_cache() {
     // It runs no setup, so what it downloads is only a part of each cache.
     let flow = workflow("gate-part.yml");
     let steps = list(&flow["jobs"]["part"]["steps"]);
-    assert!(!steps.iter().any(|s| s["uses"]
-        .as_str()
-        .is_some_and(|u| u.starts_with("astral-sh/setup-uv@"))));
+    let bridge = "runner.os == 'Linux' && inputs.steps == 'e2e' && inputs.shard == '1/2'";
+    let installers: Vec<_> = steps
+        .iter()
+        .filter(|s| {
+            s["uses"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("astral-sh/setup-uv@"))
+        })
+        .collect();
+    assert_eq!(installers.len(), 1);
+    assert_eq!(text(&installers[0]["if"]), bridge);
+    let upgrade = named_step(&flow["jobs"]["part"], "name", "December launcher upgrade");
+    assert_eq!(text(&upgrade["if"]), bridge);
+    assert_eq!(text(&upgrade["run"]), "bash scripts/december-upgrade.sh");
     let grader = named_step(
         &flow["jobs"]["part"],
         "name",

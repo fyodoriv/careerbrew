@@ -1,0 +1,7 @@
+# Let December updaters finish uv sync and install the native launcher. Remove no earlier than 1 July 2027.
+[project]
+name = "careerbrew"
+version = "0.1.0"
+
+[tool.uv]
+package = false

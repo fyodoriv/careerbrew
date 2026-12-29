@@ -410,6 +410,17 @@ jobs:
         run: |
           E2E_NO_PYTHON_DIRS="$(tr : ' ' <<<"$PATH") /usr/bin /usr/local/bin $(echo /opt/hostedtoolcache/Python/*/*/bin "${UV_PYTHON_INSTALL_DIR:-/nonexistent}"/*/bin)" scripts/e2e.sh
 
+      # Only the old checkout needs uv. Keep it out of replay and the story guard.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: runner.os == 'Linux' && inputs.steps == 'e2e' && inputs.shard == '1/2'
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+      - name: December launcher upgrade
+        if: runner.os == 'Linux' && inputs.steps == 'e2e' && inputs.shard == '1/2'
+        timeout-minutes: 12
+        run: bash scripts/december-upgrade.sh
+
       # After the quick checks, in the same job and build folder: no second run for a draft.
       - name: Tests of the suites named in the pull request
         if: steps.pr.outputs.suites != ''

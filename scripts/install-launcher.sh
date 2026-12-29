@@ -45,6 +45,12 @@ if [ -n "$asked" ] || { [ -e "$launcher" ] && grep -qx 'chosen=yes' "$launcher";
   chosen=yes
 fi
 mode="$default"
+# The December updater only runs uv sync before this script. It has no
+# native build step. Use the normal release and machine-role checks.
+if [ -f "$launcher" ] && ! grep -q '^mode=' "$launcher" &&
+  grep -Fxq 'exec uv run --project "$root" careerbrew "$@"' "$launcher"; then
+  bash "$root/scripts/native-program.sh"
+fi
 # Older updaters still run this repair after a failed download or build.
 if { [ -e "$launcher" ] || [ "$asked" = native ]; } &&
   ! "$root/target/release/careerbrew-native" --version </dev/null >/dev/null 2>&1; then
