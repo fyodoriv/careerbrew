@@ -322,10 +322,8 @@ fn off_by_default_and_silent_with_no_standup() {
 /// after that hand-over, so it has written nothing when Python starts.
 #[test]
 fn a_turn_handed_to_python_builds_the_page_only_after_it() {
-    // The cycle reads this switch and only Python takes a text there.
-    let home = Home::new(&format!(
-        "{ON}watch_weekends: maybe\nwatch_interval_s: 3600\n"
-    ));
+    // The native turn accepts only a boolean for start_web, even on Thursday.
+    let home = Home::new(&format!("{ON}start_web: maybe\nwatch_interval_s: 3600\n"));
     home.meeting("1000", "1015");
     let script = home.dir.path().join("python");
     fs::write(

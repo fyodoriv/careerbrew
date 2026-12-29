@@ -1,7 +1,8 @@
-//! Local privacy scan launcher. No Cargo dependencies on the warm path.
+//! Local privacy scan launcher. No Cargo invocation on the warm path.
 //! It builds and saves `careerbrew-scan` (`crates/setup`), which answers only
 //! a scan that finishes; `careerbrew-native` answers the rest (#3179), and
 //! only this checkout's: the saved key does not cover its command line.
+use sha2::{Digest, Sha256};
 use std::env;
 use std::fs;
 use std::io::{self, Error};
@@ -27,12 +28,10 @@ fn key() -> io::Result<String> {
 }
 
 fn stamp(path: &Path, key: &str) -> io::Result<String> {
-    let hash = output(
-        Command::new("shasum")
-            .args(["-a", "256"])
-            .stdin(fs::File::open(path)?),
-    )?;
-    Ok(format!("{key} {hash}\n"))
+    let mut hash = Sha256::new();
+    io::copy(&mut fs::File::open(path)?, &mut hash)?;
+    // Preserve the stdin checksum format of existing scanner stamps.
+    Ok(format!("{key} {:x}  -\n", hash.finalize()))
 }
 
 // Pin the checked inode until exec, even if another build replaces the original.

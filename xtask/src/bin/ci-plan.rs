@@ -52,7 +52,11 @@ fn fetch(remote: &str, reference: &str) -> Option<String> {
 fn gate_file(path: &str) -> bool {
     matches!(
         path,
-        "scripts/check.sh" | "scripts/input-key.sh" | "scripts/e2e.sh" | "tests/e2e/lib.sh"
+        "scripts/check.sh"
+            | "scripts/input-key.sh"
+            | "scripts/checksum.sh"
+            | "scripts/e2e.sh"
+            | "tests/e2e/lib.sh"
     ) || (path.starts_with("web/playwright") && path.ends_with(".config.ts"))
 }
 

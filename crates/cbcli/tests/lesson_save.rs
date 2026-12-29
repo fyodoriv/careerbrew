@@ -74,9 +74,9 @@ impl Home {
     }
 
     /// The private lessons file, opened with this home's key.
-    fn private_text(&self) -> String {
+    fn private_text(&self, path: &Path) -> String {
         let key = std::fs::read_to_string(self.base().join("key/backup.key")).unwrap();
-        let sealed = std::fs::read(self.private()).unwrap();
+        let sealed = std::fs::read(path).unwrap();
         String::from_utf8(careerbrew_vault::open(Some(key.trim()), &sealed).unwrap()).unwrap()
     }
 
@@ -125,7 +125,7 @@ fn a_pull_only_checkout_stays_clean_after_three_lessons() {
     // A repeat of the second lesson adds nothing and drops nothing.
     let (code, said) = home.lesson("synthetic lesson 2");
     assert_eq!(code, 0, "{said}");
-    let kept = home.private_text();
+    let kept = home.private_text(&home.private());
     for n in 1..=3 {
         let line = format!("synthetic lesson {n}");
         assert_eq!(kept.matches(&line).count(), 1, "{kept}");
@@ -134,6 +134,47 @@ fn a_pull_only_checkout_stays_clean_after_three_lessons() {
     let (code, said) = home.run(&["privacy", "scan", "--repo", repo.to_str().unwrap()]);
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("0 finding(s)"), "{said}");
+}
+
+#[test]
+fn corporate_skills_direct_lessons_to_private_storage() {
+    let home = Home::new("https://github.example.com/a/b.git", "corporate");
+    for skill in ["corporate-setup", "corporate-plugin"] {
+        let folder = format!("skills/careerbrew-{skill}");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(&folder);
+        let guide = std::fs::read_to_string(source.join("SKILL.md")).unwrap();
+        let command = format!(r#"careerbrew day handoff add lessons "<line>" --skill {skill}"#);
+        assert!(guide.contains(&command), "{skill}");
+        assert!(!guide.contains(&format!("Append one dated line to `{folder}/LESSONS.md`")));
+
+        let target = home.repo().join(folder);
+        std::fs::create_dir_all(&target).unwrap();
+        let tracked = target.join("LESSONS.md");
+        std::fs::write(&tracked, BEFORE).unwrap();
+        let (code, said) = home.run(&[
+            "day",
+            "handoff",
+            "add",
+            "lessons",
+            "synthetic lesson",
+            "--skill",
+            skill,
+        ]);
+        assert_eq!(code, 0, "{said}");
+        assert_eq!(std::fs::read_to_string(tracked).unwrap(), BEFORE);
+        let path = home.data().join(format!("lessons/{skill}.md"));
+        assert_sealed(&path);
+        let saved = home.private_text(&path);
+        assert_eq!(
+            saved
+                .lines()
+                .filter(|line| line.ends_with(": synthetic lesson"))
+                .count(),
+            1
+        );
+    }
 }
 
 #[test]

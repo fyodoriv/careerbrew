@@ -437,8 +437,15 @@ impl PythonPractice {
     /// The runner starts from an empty folder, so the path is absolute.
     pub fn find(repo: &Path) -> Option<Self> {
         let path = std::env::var_os("PATH").unwrap_or_default();
+        // Skip only the story's direct-call guard. Keep the hosted interpreter
+        // checks and the learner process's original PATH in place.
+        let blocker = std::env::var_os("E2E_PRACTICE_BLOCKER");
         std::iter::once(repo.join(".venv/bin/python"))
-            .chain(std::env::split_paths(&path).map(|folder| folder.join("python3")))
+            .chain(
+                std::env::split_paths(&path)
+                    .map(|folder| folder.join("python3"))
+                    .filter(|file| Some(file.as_os_str()) != blocker.as_deref()),
+            )
             .filter(|file| {
                 file.metadata()
                     .is_ok_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0)
@@ -488,8 +495,11 @@ impl PythonPractice {
         let rows: Vec<Value> = serde_json::from_str(&done.stdout).ok()?;
         let mut codes: Vec<_> = rows
             .iter()
-            .filter_map(|r| r["code"].as_str().map(String::from))
-            .collect();
+            .map(|r| r["code"].as_str().map(String::from))
+            .collect::<Option<_>>()?;
+        if done.returncode != i32::from(!codes.is_empty()) {
+            return None;
+        }
         codes.sort();
         codes.dedup();
         Some(codes)
@@ -498,9 +508,8 @@ impl PythonPractice {
     pub fn grade(&self, exercise: &Value, code: &str, outcome: &Value) -> Value {
         let grade = decide::grade(exercise, outcome, &[]);
         if grade["correct"] == true {
-            if let Some(codes) = self.readability(code).filter(|codes| !codes.is_empty()) {
-                return decide::grade(exercise, outcome, &codes);
-            }
+            let style = self.readability(code);
+            return decide::grade_with_style(exercise, outcome, style.as_deref());
         }
         grade
     }

@@ -252,6 +252,12 @@ enum Atom {
     Class(&'static [char]),
 }
 
+/// Two-character terms must stand alone in both drafts and repository text.
+pub fn whole_pair(chars: &[char], end: usize) -> bool {
+    let word = |&c: &char| c == '_' || text::is_alnum(c);
+    !(end >= 3 && word(&chars[end - 3]) || chars.get(end).is_some_and(word))
+}
+
 /// One compiled `term_pattern`.
 struct Pattern<'r> {
     rules: &'r Rules,
@@ -326,6 +332,9 @@ impl<'r> Pattern<'r> {
         }
         let p = p + 1;
         if i + 1 == self.atoms.len() {
+            if !self.spaced && self.atoms.len() == 2 && !whole_pair(text_in, p) {
+                return None;
+            }
             return Some(p);
         }
         let mut most = 0;

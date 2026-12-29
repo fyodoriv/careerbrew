@@ -27,6 +27,7 @@
 use super::{say_text, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_setup::redaction::MIN_TERM;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
@@ -206,14 +207,14 @@ fn example_files(base: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Option<()> 
 
 /// True when `privacy.sensitive_terms` finds no term in this
 /// `sensitive-terms.txt` text (lines that are empty, comments, or shorter
-/// than three characters).
+/// than two characters).
 fn no_terms_in_list(text: &str) -> bool {
-    careerbrew_setup::redaction::term_lines(text, 3).is_empty()
+    careerbrew_setup::redaction::term_lines(text, MIN_TERM).is_empty()
 }
 
 /// True when `privacy.sensitive_terms` takes no term from this
 /// `profile.yaml` text: name, employer and email are absent, short, not
-/// text, or placeholders, and `sensitive` holds no text of three or more.
+/// text, or placeholders, and `sensitive` holds no text of two or more.
 fn no_terms_in_profile(text: &str) -> bool {
     let Ok(value) = careerbrew_vault::json_yaml::yaml_read(text) else {
         return false;
@@ -235,7 +236,7 @@ fn no_terms_in_profile(text: &str) -> bool {
         match key.as_str() {
             "name" | "employer" | "email" => {
                 if let Canon::Str(text) = value {
-                    if text.chars().count() >= 3 && !PLACEHOLDERS.contains(&text.as_str()) {
+                    if text.chars().count() >= MIN_TERM && !PLACEHOLDERS.contains(&text.as_str()) {
                         return false;
                     }
                 }
@@ -243,10 +244,9 @@ fn no_terms_in_profile(text: &str) -> bool {
             "sensitive" => match value {
                 Canon::Null | Canon::Bool(false) => {}
                 Canon::List(extra) => {
-                    if extra
-                        .iter()
-                        .any(|item| matches!(item, Canon::Str(text) if text.chars().count() >= 3))
-                    {
+                    if extra.iter().any(
+                        |item| matches!(item, Canon::Str(text) if text.chars().count() >= MIN_TERM),
+                    ) {
                         return false;
                     }
                 }
@@ -303,7 +303,7 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     let mut plan: Vec<(PathBuf, String, String)> = Vec::new();
     for relative in files {
         let first = relative.components().next()?.as_os_str().to_str()?;
-        if corporate && careerbrew_setup::machine::PERSONAL_DIRS.contains(&first) {
+        if corporate && careerbrew_setup::machine::personal_dirs().any(|dir| dir == first) {
             continue;
         }
         let target = ctx.root.join(&relative);
@@ -386,16 +386,29 @@ const PROFILE_FILE: &str = "profile.yaml";
 /// `store.write_yaml`. The output line goes through `privacy.redact`;
 /// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let transition = if role == "corporate" {
+        match corporate_transition(ctx)? {
+            Ok(plan) => Some(plan),
+            Err(message) => {
+                return Some(
+                    ctx.python_error("machine.set", "roleerror", &message)
+                        .unwrap_or_else(|| super::recovery(MACHINE_RECOVERY)),
+                )
+            }
+        }
+    } else {
+        None
+    };
     if !matches!(role, "personal" | "corporate") || !env_is_plain() {
         return None;
     }
-    let terms = ctx.say_terms()?;
     let label = args.text("label").unwrap_or("");
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
     let store = vault.store();
+    let terms = ctx.say_terms()?;
     let path = ctx.root.join("machine.yaml");
     let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
     if !super::regular_or_missing(&path) {
@@ -410,14 +423,6 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Canon::Map(items) => items,
         value if !super::rust24::truthy(&value) => Vec::new(),
         _ => return None,
-    };
-    let transition = if role == "corporate" {
-        match corporate_transition(ctx, &store)? {
-            Ok(plan) => Some(plan),
-            Err(message) => return ctx.python_error("machine.set", "roleerror", &message),
-        }
-    } else {
-        None
     };
     let new_label = if label.is_empty() {
         super::rust24::get(&pairs, "label")
@@ -481,12 +486,48 @@ impl CorporateTransition {
     }
 }
 
-pub(super) fn corporate_transition(
-    ctx: &Ctx,
-    store: &careerbrew_vault::store::Store,
-) -> Option<Result<CorporateTransition, String>> {
+/// Only hand YAML to Python after checking every personal folder and output.
+pub(super) fn corporate_transition(ctx: &Ctx) -> Option<Result<CorporateTransition, String>> {
     use careerbrew_setup::machine;
 
+    let Some(vault) = careerbrew_vault::transfer::Context::from_env()
+        .ok()
+        .filter(|v| v.root == ctx.root)
+    else {
+        return Some(Err(
+            "cannot check the personal data folder before switching roles".into(),
+        ));
+    };
+    let store = vault.store();
+
+    let Some(examples) = examples_dir() else {
+        return Some(Err(
+            "cannot check personal folders against profile/examples".into(),
+        ));
+    };
+    let mut plan = CorporateTransition {
+        profile: None,
+        templates: Vec::new(),
+        disposable: Vec::new(),
+        folders: Vec::new(),
+    };
+    for name in machine::personal_dirs() {
+        let folder = ctx.root.join(name);
+        if absent(&folder) == Some(true) {
+            continue;
+        }
+        if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir())
+            || corporate_templates(ctx, &store, &examples, &folder, &mut plan) != Some(true)
+        {
+            return Some(Err(format!(
+                "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
+            )));
+        }
+    }
+    match machine::personal_outputs(&ctx.root) {
+        Ok(outputs) => plan.disposable.extend(outputs),
+        Err(error) => return Some(Err(error.message)),
+    }
     let profile = ctx.root.join(PROFILE_FILE);
     if !super::regular_or_missing(&profile) {
         return None;
@@ -496,7 +537,7 @@ pub(super) fn corporate_transition(
     if careerbrew_vault::json_yaml::stray_mark(&text) {
         return None;
     }
-    let example = std::fs::read_to_string(examples_dir()?.join(PROFILE_FILE)).ok()?;
+    let example = std::fs::read_to_string(examples.join(PROFILE_FILE)).ok()?;
     let untouched = text.trim() == example.trim();
     if !untouched && machine::has_job_hunt_fields(&text) {
         return Some(Err(format!(
@@ -519,60 +560,7 @@ pub(super) fn corporate_transition(
     if goals > 0 {
         return Some(Err("job-hunt goals found in goals.yaml (interview or job-search, upcoming or past); move the file to your personal machine, then retry".into()));
     }
-    let examples = examples_dir()?;
-    let mut plan = CorporateTransition {
-        profile: untouched.then(|| machine::work_profile(&text)),
-        templates: Vec::new(),
-        disposable: Vec::new(),
-        folders: Vec::new(),
-    };
-    for name in machine::PERSONAL_DIRS {
-        let folder = ctx.root.join(name);
-        if absent(&folder)? {
-            continue;
-        }
-        if !std::fs::symlink_metadata(&folder).ok()?.is_dir() {
-            return None;
-        }
-        if !corporate_templates(ctx, store, &examples, &folder, &mut plan)? {
-            return Some(Err(format!(
-                "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
-            )));
-        }
-    }
-    let report_recovery = || {
-        Some(Err("a job-hunt report path is not a regular file; move it out of the reports folder and retry".into()))
-    };
-    let out = ctx.root.join("out");
-    if !absent(&out)? {
-        if !std::fs::symlink_metadata(&out).ok()?.is_dir() {
-            return None;
-        }
-        for entry in std::fs::read_dir(out).ok()? {
-            let entry = entry.ok()?;
-            let basename = entry.file_name();
-            let name = basename.to_str()?;
-            if name == "reports" {
-                if !entry.file_type().ok()?.is_dir() {
-                    return report_recovery();
-                }
-                for report in std::fs::read_dir(entry.path()).ok()? {
-                    let report = report.ok()?;
-                    if !report.file_type().ok()?.is_file() {
-                        return report_recovery();
-                    }
-                    plan.disposable.push(report.path());
-                }
-            } else if matches!(name, "strategy.md" | "progress.html")
-                || (name.starts_with("interview-") && name.ends_with(".md"))
-            {
-                if !entry.file_type().ok()?.is_file() {
-                    return report_recovery();
-                }
-                plan.disposable.push(entry.path());
-            }
-        }
-    }
+    plan.profile = untouched.then(|| machine::work_profile(&text));
     Some(Ok(plan))
 }
 
@@ -607,7 +595,8 @@ fn corporate_templates(
             }
             plan.templates.push((path, expected));
         } else {
-            return None;
+            // A link is never a template. Refuse here without following it.
+            return Some(false);
         }
     }
     plan.folders.push(folder.to_path_buf());

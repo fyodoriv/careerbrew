@@ -513,3 +513,44 @@ fn the_manifest_checks_each_live_file() {
         assert!(why.contains(error), "{live_key}: {why}");
     }
 }
+
+/// A home whose history is saved, after one idle cycle.
+fn idle() -> Home {
+    let h = started();
+    put(&h, "chat", None);
+    put(&h, "tickets", None);
+    cycle(&h);
+    let rec = cycle(&h);
+    assert!(rec.get("health").is_none(), "{rec}");
+    h
+}
+
+/// #3242: damage is named in the first idle cycle after it, until the repair.
+#[test]
+fn an_idle_cycle_names_a_damaged_history_file() {
+    let h = idle();
+    for name in ["events.jsonl", "originals.jsonl"] {
+        let file = format!("work/feed/{name}");
+        let path = h.root.join(&file);
+        let good = fs::read(&path).unwrap();
+        let bad = [good.as_slice(), b"{broken\n"].concat();
+        fs::write(&path, bad).unwrap();
+        for _ in 0..2 {
+            let rec = cycle(&h);
+            assert_eq!(rec["health"]["damaged"], json!([file]), "{rec}");
+            assert!(rec["actions"].to_string().contains(&file), "{rec}");
+        }
+        fs::write(&path, &good).unwrap();
+        let rec = cycle(&h);
+        assert!(rec.get("health").is_none(), "{rec}");
+    }
+}
+
+/// #3242: Python saves no history record, so an absent file leaves none.
+#[test]
+fn a_cycle_without_history_files_saves_no_history_record() {
+    let h = started();
+    cycle(&h);
+    let state = careerbrew_live::live::state(&h.root).unwrap();
+    assert!(state.get("history").is_none(), "{state}");
+}
