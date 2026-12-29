@@ -396,15 +396,14 @@ mod standup_step;
 
 type SuggestionNotifier<'a> = &'a dyn Fn(&Path, &str) -> Option<()>;
 
-/// The turn in Rust. None refuses before any write. Some(rows) once
-/// it ran; a failed write ends it with a line in the log, since a second
-/// run could repeat a write.
+/// None refuses before any write. Failed turns can have written data.
+/// Retry them on the next scheduled turn.
 fn native_turn(
     ctx: &Ctx,
     interval: bool,
     hours: &Settings,
     notify: SuggestionNotifier<'_>,
-) -> Option<u64> {
+) -> Option<Turn> {
     let root = ctx.root.as_path();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
@@ -437,12 +436,12 @@ fn native_turn(
                 || rel == "work/feed/originals.jsonl"
         };
         return Some(match cycle.run_with_notifier(ctx, &store, &extra, notify) {
-            Ok(stats) => stats.added as u64,
+            Ok(stats) => Turn::Completed(stats.added as u64),
             Err(step) => {
                 log(&format!(
                     "watcher: the {step} step failed; the next turn tries again"
                 ));
-                0
+                Turn::Failed
             }
         });
     }
@@ -457,16 +456,17 @@ fn native_turn(
             log(&format!(
                 "watcher: the {step} step failed; the next turn tries again"
             ));
-            return Some(0);
+            return Some(Turn::Failed);
         }
     };
-    if workday
-        && cycle.calendar_error.is_none()
-        && maybe_plan(ctx, &store, &today, &plan, notify).is_none()
-    {
-        log("watcher: the plan step failed; the next turn tries again");
+    if cycle.calendar_error.is_some() {
+        return Some(Turn::Failed);
     }
-    Some(stats.added as u64)
+    if workday && maybe_plan(ctx, &store, &today, &plan, notify).is_none() {
+        log("watcher: the plan step failed; the next turn tries again");
+        return Some(Turn::Failed);
+    }
+    Some(Turn::Completed(stats.added as u64))
 }
 
 /// Keep Python-only interpretations separate from damage. A plugin may
@@ -517,7 +517,7 @@ fn work_turn(
     workday: bool,
     interval: bool,
     notify: SuggestionNotifier<'_>,
-) -> Option<u64> {
+) -> Option<Turn> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
     }
@@ -563,12 +563,15 @@ fn work_turn(
             log(&format!(
                 "watcher: the {step} step failed; the next turn tries again"
             ));
-            return Some(0);
+            return Some(Turn::Failed);
         }
     };
     // Collection can run on a day off without plan or suggestion notices.
-    if cycle.calendar_error.is_some() || !workday {
-        return Some(stats.added as u64);
+    if cycle.calendar_error.is_some() {
+        return Some(Turn::Failed);
+    }
+    if !workday {
+        return Some(Turn::Completed(stats.added as u64));
     }
     // A promise in a message learned just now makes the project file.
     let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
@@ -576,21 +579,24 @@ fn work_turn(
     let promo_failed = crate::steps::rust28c::watch_promo_fails(&store, root);
     let Ok(snapshot) = cycle.calendar_snapshot(ctx, &store) else {
         log("watcher: the calendar step failed; the next turn tries again");
-        return Some(stats.added as u64);
+        return Some(Turn::Failed);
     };
     if let Some(read) = snapshot {
         super::refresh::save_standup_read(ctx, &store, today, read);
     }
+    let mut result = Turn::Completed(stats.added as u64);
     if !planned
         && !promo_failed
         && plan_work(ctx, &store, today, &learned, snapshot, notify).is_none()
     {
         log("watcher: the plan step failed; the next turn tries again");
+        result = Turn::Failed;
     }
     if suggest(ctx, &store, &learned, notify, promo_failed, snapshot).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
+        result = Turn::Failed;
     }
-    Some(stats.added as u64)
+    Some(result)
 }
 
 /// `watch._maybe_plan` where no plan is saved by the cycle: `planner.build`,
@@ -880,6 +886,7 @@ fn maybe_plan(
 
 enum Turn {
     Completed(u64),
+    Failed,
     Refused,
 }
 
@@ -887,7 +894,7 @@ impl Turn {
     fn wait(self, base: u64, every: u64) -> u64 {
         match self {
             Self::Completed(added) => next_wait(base, every, added),
-            Self::Refused => base,
+            Self::Refused | Self::Failed => base,
         }
     }
 }
@@ -896,6 +903,7 @@ impl Turn {
 fn refusals_retry_at_the_base_interval() {
     assert_eq!(Turn::Completed(0).wait(60, 60), 120);
     assert_eq!(Turn::Refused.wait(60, 120), 60);
+    assert_eq!(Turn::Failed.wait(60, 120), 60);
 }
 
 fn refused_turn() -> Turn {
@@ -981,7 +989,7 @@ fn cycle(
     if rows.is_some() {
         crate::steps::rust21::remind_daily_lesson(ctx, vault);
     }
-    Some(rows.map(Turn::Completed).unwrap_or_else(refused_turn))
+    Some(rows.unwrap_or_else(refused_turn))
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the
