@@ -670,17 +670,42 @@ fn doctor_skips_python_checks_for_the_installed_program() {
         return;
     }
     let machine = checkout_machine(false);
+    script(&machine.fake.join("node"), "echo v22.13.0");
+    script(
+        &machine.fake.join("npm"),
+        r#"set -eu
+if [ "$1" = ci ]; then
+  for dep in remark-parse unified; do
+    mkdir -p "node_modules/$dep"
+    echo '{}' > "node_modules/$dep/package.json"
+  done
+else
+  while [ "$1" != --outDir ]; do shift; done
+  mkdir -p "$2"
+  echo synthetic > "$2/index.html"
+fi"#,
+    );
     machine.install();
+    assert!(!machine.checkout.join(".metrics").exists());
     script(
         &machine.fake.join("uv"),
         r#"echo invoked > "$HOME/doctor-uv-call"; exit 1"#,
     );
     let doctor = machine
         .command("bash")
+        .env(
+            "PATH",
+            format!(
+                "{}:{}:{SYSTEM}",
+                machine.launcher().parent().unwrap().display(),
+                machine.fake.display()
+            ),
+        )
         .arg("scripts/doctor.sh")
         .output()
         .unwrap();
     let out = text(&doctor);
+    assert!(doctor.status.success(), "{out}");
     assert!(out.contains("ok    git installed"), "{out}");
     assert!(!out.contains("python deps"), "{out}");
     assert!(!machine.home.join("doctor-uv-call").exists(), "{out}");
@@ -695,11 +720,13 @@ fn doctor_skips_python_checks_for_the_installed_program() {
     let missing = machine
         .command("/bin/bash")
         .env("PATH", tools)
-        .arg("scripts/doctor.sh")
+        .args(["scripts/doctor.sh", "--contributor"])
         .output()
         .unwrap();
     let out = text(&missing);
     assert_eq!(missing.status.code(), Some(1), "{out}");
+    assert!(out.contains("FAIL  .metrics/ missing"), "{out}");
+    assert!(out.contains("FAIL  gitleaks missing"), "{out}");
     assert!(out.lines().any(|line| line == "FAIL  Node missing or unsupported -> fix: install Node 22.13+ on 22.x, or 23.4+ (brew install node)"),"{out}");
     assert!(!out.contains("python deps"), "{out}");
 }

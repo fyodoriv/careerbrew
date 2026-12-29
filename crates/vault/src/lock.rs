@@ -11,6 +11,12 @@ use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
+/// Compare the whole record read before waiting with the one under the lock.
+/// A record that appeared during the wait was never reviewed.
+pub fn unchanged<T: PartialEq>(reviewed: Option<&T>, locked: &T) -> bool {
+    reviewed == Some(locked)
+}
+
 /// The sibling lock file Python uses: `.{name}.lock`.
 pub fn lock_path(path: &Path) -> PathBuf {
     let name = path

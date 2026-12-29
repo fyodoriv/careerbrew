@@ -969,3 +969,28 @@ fn dashboard_and_terminal_ranks_add_up() {
         check_sum(&out, promo, project, growth);
     }
 }
+
+#[test]
+fn experiment_counts_a_failed_rerun_saved_before_the_index() {
+    // Intentional difference from Python: the committed day wins over the index.
+    let home = Home::new(&[("day/work-history.json", &history(&[(10, 5)]))]);
+    let (code, said) = peer(&home, STARTED_AT, &start("Verify each work step", ""));
+    assert!(code == 0 && said.contains("baseline 0.5"), "{said}");
+    home.write(
+        "day/work-history.json",
+        r#"{"days":{"2026-11-22":{"build":{"status":"done"}}}}"#,
+    );
+    home.write(
+        "day/work-2026-11-22.json",
+        r#"{"rows":[{"step":"build","status":"failed"}]}"#,
+    );
+    let (code, said) = peer(
+        &home,
+        "2026-11-22T10:00:00+00:00",
+        &["experiment", "--side", "work", "--close", "--json"],
+    );
+    assert_eq!(code, 0, "{said}");
+    let got: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(got["value"], 1.0, "{said}");
+    assert_eq!(got["verdict"], "REVERT", "{said}");
+}

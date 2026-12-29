@@ -53,7 +53,10 @@ if [ "${CAREERBREW_CHECK_ARTIFACT_PREFLIGHT:-0}" = 1 ]; then
   fi
 fi
 # End optional artifact source-preflight tooling.
-need gitleaks "brew install gitleaks"
+if [ "${1:-}" = --contributor ]; then
+  need gitleaks "brew install gitleaks"
+  [ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "scripts/setup.sh"
+fi
 if command -v jq >/dev/null 2>&1; then ok "jq installed"; else echo "note  jq missing: scripts/batch-gate.sh needs it (fix: brew install jq)"; fi
 if command -v lsof >/dev/null 2>&1; then ok "lsof installed (careerbrew open finds a careerbrew server on its port that nothing tracks)"; else ok "lsof missing: careerbrew open cannot stop an untracked careerbrew server on its port (optional: install lsof)"; fi
 [ -f package.json ] && need node "mise use node@lts"
@@ -101,7 +104,6 @@ fi
 if command -v careerbrew >/dev/null 2>&1 && [ -d "$(careerbrew where 2>/dev/null)/skills" ]; then ok "careerbrew command on PATH ($(careerbrew where))"
 elif [ -f .git ]; then echo "note  careerbrew command missing (fine in a linked worktree; the main checkout installs it)"
 else fail "careerbrew command missing (commands and skills need it)" "scripts/install-launcher.sh, and add ~/.local/bin to PATH"; fi
-[ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "scripts/setup.sh"
 [ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/setup.sh"
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
 if [ -f .venv/bin/careerbrew ]; then

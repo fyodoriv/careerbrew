@@ -1202,7 +1202,20 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
         return (want, served);
     }
     let case = replay_case(home, args, label);
-    let direct = common::observe(home, args, &Side::Native);
+    // Intentional difference (#3202). Replay the recorded decision after
+    // the native preview. The Python answers and signed inputs stay intact.
+    let direct = if let ["day", "accept-all" | "dismiss-all", _, "--yes", ..] = args {
+        common::restore(home);
+        let preview = common::native_command(home, &args[..3])
+            .env("CAREERBREW_EVENTS", "off")
+            .output()
+            .unwrap();
+        let code = common::review_code(&preview.stdout);
+        let confirmed = [args, &["--review", code]].concat();
+        common::observe_current(home, &confirmed, &Side::Native)
+    } else {
+        common::observe(home, args, &Side::Native)
+    };
     if args.first() == Some(&"checkup") && common::repo().join("web/dist/index.html").is_file() {
         return checkup_with_a_web_build(&case, direct, label);
     }

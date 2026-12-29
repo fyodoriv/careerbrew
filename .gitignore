@@ -329,6 +329,7 @@ __pycache__/
 !/crates/cbcli/src/checkup_runs.rs
 !/crates/cbcli/src/interrupt.rs
 !/crates/cbcli/src/linkedin_mcp.rs
+!/crates/cbcli/src/linkedin-tools-4.31.0.json
 !/crates/cbcli/src/main.rs
 !/crates/cbcli/src/bin/
 /crates/cbcli/src/bin/*

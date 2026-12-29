@@ -1251,7 +1251,7 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .replace("\r\n", "\n")
                 .replace('\r', "\n");
             lp::note(root, project, rel, Some(&text)).ok()?;
-            if consume {
+            if consume && separate_input(source, &target)? {
                 // After the write: a failure here sends the run to Python,
                 // which writes the same note again and prints its error.
                 std::fs::remove_file(source).ok()?;
@@ -2475,7 +2475,10 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .write_text(&decks.join("concepts.yaml"), &plan.deck)
         .ok()?;
     emit_concepts(ctx, rows.len());
-    if consume {
+    if consume
+        && separate_input(file, &folder.join("concepts.yaml"))?
+        && separate_input(file, &decks.join("concepts.yaml"))?
+    {
         std::fs::remove_file(file).ok()?;
     }
     let mut sections: Vec<&str> = Vec::new();
@@ -2491,4 +2494,9 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         rows.len(),
         sections.len()
     ))
+}
+
+// Resolve both paths after saving so aliases of a destination survive --consume.
+fn separate_input(input: &str, saved: &Path) -> Option<bool> {
+    Some(Path::new(input).canonicalize().ok()? != saved.canonicalize().ok()?)
 }

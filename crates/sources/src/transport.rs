@@ -2221,6 +2221,10 @@ pub fn check_backend(kind: &str) -> Result<()> {
 }
 
 fn user() -> Result<String> {
+    user_within(SECRET_TOOL_LIMIT)
+}
+
+fn user_within(limit: Duration) -> Result<String> {
     ["LOGNAME", "USER", "LNAME", "USERNAME"]
         .iter()
         .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
@@ -2228,7 +2232,7 @@ fn user() -> Result<String> {
         .or_else(|| {
             let mut command = Command::new("/usr/bin/id");
             command.arg("-un");
-            match run(command, None, SECRET_TOOL_LIMIT) {
+            match run(command, None, limit) {
                 Ok((true, text)) if !text.trim().is_empty() => Some(text.trim().to_owned()),
                 _ => None,
             }
@@ -2274,6 +2278,8 @@ pub fn secret_waiting(reference: &str) -> Result<String> {
 }
 
 fn secret_bounded(reference: &str, limit: Duration) -> Result<String> {
+    let start = Instant::now();
+    let left = || limit.checked_sub(start.elapsed()).ok_or_else(timed_out);
     let kind = careerbrew_vault::secrets::backend_of(reference)?;
     check_backend(kind)?;
     let value = match kind {
@@ -2285,10 +2291,10 @@ fn secret_bounded(reference: &str, limit: Duration) -> Result<String> {
                 "-s",
                 &reference[9..],
                 "-a",
-                &user()?,
+                &user_within(left()?.min(SECRET_TOOL_LIMIT))?,
                 "-w",
             ],
-            limit,
+            left()?,
         )?,
         _ => tool_within("op", &["read", reference], limit)?,
     };
