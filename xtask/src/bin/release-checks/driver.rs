@@ -1,5 +1,7 @@
 //! Each invocation owns its checkout path, output destination and polling deadline.
-use super::{checks, latest_tag, plan, reject_trigger, valid_repo, workflow, Commit, Run};
+use super::{
+    checks, latest_tag, plan, reject_trigger, reports_later, valid_repo, workflow, Commit, Run,
+};
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -246,6 +248,34 @@ impl Driver {
             .collect::<std::result::Result<_, _>>()?)
     }
 
+    /// The check suites of the unfinished push runs whose end starts this gate again.
+    fn starting_suites(&self, tip: &str) -> Result<Vec<u64>> {
+        let data = api(&[
+            "api",
+            "-X",
+            "GET",
+            &format!("repos/{}/actions/runs", self.repo),
+            "-f",
+            &format!("head_sha={tip}"),
+            "-f",
+            "event=push",
+            "-f",
+            "per_page=100",
+        ])?;
+        let starts = [
+            ".github/workflows/ci.yml",
+            ".github/workflows/public-readiness.yml",
+        ];
+        Ok(data["workflow_runs"]
+            .as_array()
+            .ok_or("missing workflow runs")?
+            .iter()
+            .filter(|run| run["status"] != "completed" && run["event"] == "push")
+            .filter(|run| run["path"].as_str().is_some_and(|p| starts.contains(&p)))
+            .filter_map(|run| run["check_suite_id"].as_u64())
+            .collect())
+    }
+
     fn gate(&self, event: &str, path: &str, wait: Duration, interval: Duration) -> Result<()> {
         let payload: Value = if path.is_empty() {
             Value::Null
@@ -292,6 +322,13 @@ impl Driver {
             let Ok(runs) = self.runs(&tip) else {
                 return unavailable();
             };
+            let waited = start.elapsed() >= wait;
+            let later = waited && {
+                let Ok(suites) = self.starting_suites(&tip) else {
+                    return unavailable();
+                };
+                reports_later(&runs, &suites)
+            };
             let check = checks(runs, required.clone());
             let detail = check[1].as_str().unwrap();
             if status[0] == true && check[0] == "pass" {
@@ -305,9 +342,10 @@ impl Driver {
             if check[0] == "blocked" {
                 return self.skip("release", detail);
             }
-            if start.elapsed() >= wait {
-                // With CI green this run had to release. Without it, the end of CI starts another.
-                if status[0] != true {
+            if waited {
+                // Red only when no later run of the gate comes. The end of CI or public-readiness
+                // starts another one.
+                if status[0] != true || later {
                     return self.skip("release", &format!("still waiting: {detail}"));
                 }
                 let reason = format!("the wait time is over: {detail}");

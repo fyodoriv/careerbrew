@@ -12,6 +12,13 @@ struct Run {
     name: String,
     status: String,
     conclusion: Option<String>,
+    #[serde(default)]
+    check_suite: Option<Suite>,
+}
+
+#[derive(Deserialize)]
+struct Suite {
+    id: u64,
 }
 
 const DEFAULT_CHECKS: [&str; 2] = ["local-gate", "public-readiness"];
@@ -21,6 +28,20 @@ const DEFAULT_CHECKS: [&str; 2] = ["local-gate", "public-readiness"];
 fn release_job(name: &str) -> bool {
     matches!(name, "release-on-need" | "add the ready programs")
         || name.starts_with("ready program (")
+}
+
+/// Whether a later run of the gate still comes: `suites` holds the unfinished push runs of the
+/// workflows that start it, and each unfinished check is one of theirs.
+fn reports_later(runs: &[Run], suites: &[u64]) -> bool {
+    !suites.is_empty()
+        && runs
+            .iter()
+            .filter(|run| run.status != "completed" && !release_job(&run.name))
+            .all(|run| {
+                run.check_suite
+                    .as_ref()
+                    .is_some_and(|suite| suites.contains(&suite.id))
+            })
 }
 
 fn checks(mut runs: Vec<Run>, required: Option<Vec<String>>) -> Value {
