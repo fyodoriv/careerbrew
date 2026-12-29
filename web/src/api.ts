@@ -281,24 +281,26 @@ export function hasToken(): boolean {
 export async function keepSignIn(): Promise<void> {
   const token = sessionStorage.getItem(TOKEN_KEY);
   if (!token) return;
-  const res = await fetch("/api/session", { method: "POST", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
+  const { res } = await request("/api/session", { method: "POST", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
   if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 }
 
 // Sign this tab in from the HttpOnly cookie (the server returns the token to this app's own pages only).
 export async function signIn(): Promise<SignIn> {
-  let res: Response;
+  let answer;
   try {
-    res = await fetch("/api/session");
-  } catch {
+    answer = await request("/api/session");
+  } catch (error) {
+    if (error instanceof ApiError) return { error: error.message };
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
   }
+  const { res } = answer;
   // Only a refused cookie calls for a new sign-in. Keep the server's repair instructions.
   if (!res.ok && res.status !== 401) {
-    const failure = await res.json().catch(() => null) as { error?: string } | null;
+    const failure = answer.body as { error?: string } | null;
     return { error: failure?.error || res.statusText || `Request failed (${res.status})` };
   }
-  const body = res.ok ? ((await res.json().catch(() => ({}))) as { token?: string }) : {};
+  const body = res.ok ? ((answer.body ?? {}) as { token?: string }) : {};
   if (!body.token) {
     sessionStorage.removeItem(TOKEN_KEY);  // a rotated or expired token never comes back
     return "signed-out";
@@ -310,11 +312,11 @@ export async function signIn(): Promise<SignIn> {
 // The sign-in page's button: the server opens a signed-in tab in the default browser, as `careerbrew open` does. Null when it did.
 export async function openSignedInTab(view: string): Promise<string | null> {
   try {
-    const res = await fetch("/api/session/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
+    const { res, body } = await request("/api/session/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
     if (res.ok) return null;
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    return body.error ?? res.statusText;
-  } catch {
+    return (body as { error?: string } | undefined)?.error ?? res.statusText;
+  } catch (error) {
+    if (error instanceof ApiError) return error.message;
     return "the web app does not answer; run `careerbrew open` in a terminal";
   }
 }
@@ -327,10 +329,46 @@ export class ApiError extends Error {
   }
 }
 
+// Allow the server time to finish and return the result. rust19ops gives each of
+// four git commands and npm a day, and web scripts 900 seconds. Profession reads
+// public postings for up to 600 seconds. Collection can run several tools in series.
+function requestLimit(path: string, write: boolean): number {
+  if (path === "/api/actions/ops.install") return 5 * 86_400_000 + 60_000;
+  if (path === "/api/actions/ops.run") return 960_000;
+  if (path === "/api/jobs/profession" && write) return 660_000;
+  if (path === "/api/indie" || /^\/api\/actions\/(jobs\.profession|indie\.(dashboard|scan|run|measure)|work\.(collect|feed\.pull|feed\.cycle)|plugin\.(add|update|refresh)|backup\.(create|verify|restore)|day\.(start|run))$/.test(path)) return 660_000;
+  return write ? 120_000 : 30_000;
+}
+
+// One timer per request, including body reads. A caller can still cancel a live poll.
+async function request(path: string, init?: RequestInit) {
+  const write = !!init?.method && init.method !== "GET";
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (init?.signal?.aborted) cancel();
+  else init?.signal?.addEventListener("abort", cancel);
+  let expired = false;
+  const timer = setTimeout(() => {
+    expired = true;
+    cancel();
+  }, requestLimit(path, write));
+  try {
+    const res = await fetch(path, { ...init, signal: controller.signal });
+    const body: unknown = await res.json().catch(() => undefined);
+    controller.signal.throwIfAborted();
+    return { res, body };
+  } catch (error) {
+    if (!expired) throw error;
+    throw new ApiError(408, write ? "We have no answer. Check whether the change was saved before you try again." : "This takes too long. Retry.");
+  } finally {
+    clearTimeout(timer);
+    init?.signal?.removeEventListener("abort", cancel);
+  }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
-  const res = await fetch(path, { ...init, headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json", "X-Careerbrew-Labels": "1", ...(init?.headers ?? {}) } });
-  const body = await res.json().catch(() => undefined);
+  const { res, body } = await request(path, { ...init, headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json", "X-Careerbrew-Labels": "1", ...(init?.headers ?? {}) } });
   if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
   if (!res.ok) throw new ApiError(res.status, (body as { error?: string } | undefined)?.error ?? res.statusText);
   if (body === undefined) throw new ApiError(res.status, "the server sent a response that is not valid JSON");
@@ -339,9 +377,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 // Python's HTTP server names itself in the `Server` header of every answer; the Rust server does not send that name.
 async function servedByPython(): Promise<boolean> {
-  const res = await fetch("/api/ping", { headers: { "X-Careerbrew-Token": sessionStorage.getItem(TOKEN_KEY) ?? "" } })
+  const answer = await request("/api/ping", { headers: { "X-Careerbrew-Token": sessionStorage.getItem(TOKEN_KEY) ?? "" } })
     .catch(() => undefined);
-  return /\bPython\//.test(res?.headers.get("Server") ?? "");
+  return /\bPython\//.test(answer?.res.headers.get("Server") ?? "");
 }
 
 // A GET view whose path keys the page's cache of the last answer (issue #142).

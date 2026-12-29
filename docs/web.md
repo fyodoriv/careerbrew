@@ -167,6 +167,13 @@ Actions gives the event date field room for the full date and optional time hint
 
 Nothing scrolls sideways at any width (issue #67): not the page, and not any part of it. Long text (URLs, paths, ids, code) wraps. A table stacks into one block per row, each value beside its column name, when its box is narrower than 560 px; build every table with `DataTable` (`web/src/views.tsx`), which labels the cells. `web/e2e/app.spec.ts` ("fits its width") opens every view, a company page, a library page with code, and an action's output at 375, 768, and 1280 px, opens every `<details>`, and fails on any element whose content is wider than its box.
 
+## Recovering from a failed request (#3275)
+
+A read normally stops after 30 seconds. A write stops waiting after 120 seconds.
+Check whether the change was saved before trying again. The browser never repeats the write.
+Profession research, project scans, collection, backups, plugin updates and day runs get 11 minutes.
+Career-ops scripts get 16 minutes. Installation allows a day per Git or npm step plus a minute for the response.
+
 ## Architecture
 
 - `web/`: TypeScript, React 19, Vite. Hash routing (`#/dashboard` is the default, `#/today`, `#/interviews/<company>`). Typed client in `web/src/api.ts`.
