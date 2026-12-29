@@ -228,7 +228,7 @@ const TWO_SOURCES: (&str, &str) = ("work/sources.yaml", "sources:\n- kind: gh\n-
 /// The first source of the first collect runs a whole second collect, in a
 /// later second than the first one started. Then the second source reads
 /// the newer title.
-const LATE_SOURCE: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  start=$(date +%s)\n  while [ \"$(date +%s)\" = \"$start\" ]; do :; done\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  cp \"$dir/new.json\" \"$dir/answer.json\"\n  printf '[]'\nelse\n  cat \"$dir/answer.json\"\nfi";
+const LATE_SOURCE: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  start=$(date +%s)\n  turns=0\n  while [ \"$(date +%s)\" = \"$start\" ]; do\n    turns=$((turns+1))\n    [ $turns -lt 20000 ] || exit 1\n  done\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  cp \"$dir/new.json\" \"$dir/answer.json\"\n  printf '[]'\nelse\n  cat \"$dir/answer.json\"\nfi";
 
 #[test]
 fn a_source_read_after_another_save_wins_without_a_fixed_time() {
@@ -304,12 +304,12 @@ fn collect_on_the_real_clock(h: &Home) -> String {
     out
 }
 
-/// One read of two pages. Between them, in a later second than the read
-/// began, a second collect reads and saves the old title.
-const PAGES: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  printf '['\n  cat \"$dir/page1.json\"\n  start=$(date +%s)\n  while [ \"$(date +%s)\" = \"$start\" ]; do :; done\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  printf ','\n  cat \"$dir/page2.json\"\n  printf ']'\nelse\n  cat \"$dir/old.json\"\nfi";
+/// One read that takes longer than a second: one `gh` process prints a part,
+/// waits while a second collect saves the old title, then prints the rest.
+const PAGES: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  printf '['\n  cat \"$dir/page1.json\"\n  start=$(date +%s)\n  turns=0\n  while [ \"$(date +%s)\" = \"$start\" ]; do\n    turns=$((turns+1))\n    [ $turns -lt 20000 ] || exit 1\n  done\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  printf ','\n  cat \"$dir/page2.json\"\n  printf ']'\nelse\n  cat \"$dir/old.json\"\nfi";
 
 #[test]
-fn a_title_from_a_later_page_wins_over_a_save_made_during_the_read() {
+fn a_title_printed_late_in_a_long_read_wins_over_a_save_made_during_it() {
     let h = setup("collect-3297-pages", &[QUIET, PLAIN, SOURCES], PAGES);
     let bin = h._dir.path().join("fake-bin");
     for (file, rows) in [
@@ -327,7 +327,7 @@ fn a_title_from_a_later_page_wins_over_a_save_made_during_the_read() {
 
 /// The first source answers. The second source waits for the next second,
 /// then runs a second collect, which reads the new title.
-const AFTER_THE_READ: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ] && [ -f \"$dir/first-read\" ]; then\n  rm \"$dir/overlap\"\n  start=$(date +%s)\n  while [ \"$(date +%s)\" = \"$start\" ]; do :; done\n  cp \"$dir/new.json\" \"$dir/answer.json\"\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  printf '[]'\nelse\n  : > \"$dir/first-read\"\n  cat \"$dir/answer.json\"\nfi";
+const AFTER_THE_READ: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ] && [ -f \"$dir/first-read\" ]; then\n  rm \"$dir/overlap\"\n  start=$(date +%s)\n  turns=0\n  while [ \"$(date +%s)\" = \"$start\" ]; do\n    turns=$((turns+1))\n    [ $turns -lt 20000 ] || exit 1\n  done\n  cp \"$dir/new.json\" \"$dir/answer.json\"\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  printf '[]'\nelse\n  : > \"$dir/first-read\"\n  cat \"$dir/answer.json\"\nfi";
 
 #[test]
 fn a_row_read_after_our_read_ended_stays() {
