@@ -762,6 +762,45 @@ fn cargo_and_playwright_restore_on_prs_but_save_only_on_the_default_branch() {
 }
 
 #[test]
+fn only_linux_browser_jobs_build_a_disposable_cli() {
+    let flow = workflow("gate-part.yml");
+    let job = &flow["jobs"]["part"];
+    let profile = named_step(job, "name", "Configure the disposable Linux browser CLI");
+    let setup = named_step(job, "id", "setup");
+    let steps = list(&job["steps"]);
+    let index = |step: &Yaml| steps.iter().position(|item| item == step).unwrap();
+    assert!(index(profile) < index(setup));
+    assert!(text(&profile["run"]).contains(".github/browser-cargo.toml"));
+    assert_eq!(text(&flow["env"]["E2E_JOBS"]), "2");
+    for (os, steps, browser) in [
+        ("ubuntu-24.04", "e2e", true),
+        ("ubuntu-24.04", "rust-test", false),
+        ("macos-15", "e2e", false),
+    ] {
+        let ctx = json!({"inputs":{"steps":steps, "os":os}});
+        assert_eq!(truthy(&expr(text(&profile["if"]), &ctx)), browser);
+    }
+    let config = fs::read_to_string(root().join(".github/browser-cargo.toml")).unwrap();
+    let settings: toml::Value = toml::from_str(&config).unwrap();
+    let packages = settings["profile"]["release"]["package"]
+        .as_table()
+        .unwrap();
+    assert_eq!(
+        packages["careerbrew-cli"]["opt-level"].as_integer(),
+        Some(0)
+    );
+    assert!(!packages.contains_key("careerbrew-setup"));
+    // Cargo only warns about a name that no crate has any more.
+    for name in packages.keys() {
+        let folder = name.strip_prefix("careerbrew-").unwrap();
+        let folder = if folder == "cli" { "cbcli" } else { folder };
+        let manifest =
+            fs::read_to_string(root().join("crates").join(folder).join("Cargo.toml")).unwrap();
+        assert!(manifest.contains(&format!("name = \"{name}\"")), "{name}");
+    }
+}
+
+#[test]
 fn only_parts_that_run_no_stories_skip_the_release_build() {
     let skipping = |os: &str| -> BTreeSet<String> {
         parts(os)
