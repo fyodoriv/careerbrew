@@ -2216,6 +2216,15 @@ fn collect(
     let new = match save {
         // At most one addition for each row, bounded above before writing.
         Ok((added, _)) => added as i64,
+        // The feed is read again under the lock, so name it, not the save.
+        Err(careerbrew_vault::atomic::StoreError::Codec("feed")) => {
+            let mut failed = save_error("work evidence", None);
+            failed.stderr = say(
+                "error: could not read the work feed (work/feed/events.jsonl), so no work evidence was saved. Check that file and collect again",
+                &terms,
+            );
+            return Some(failed);
+        }
         Err(error) => return Some(store_failure("work evidence", error)),
     };
     let total = existing + new;

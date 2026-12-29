@@ -52,6 +52,7 @@ fn start_behind_lock(
     base(&mut command, h);
     let mut child = command
         .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
     #[cfg(target_os = "linux")]
@@ -390,4 +391,22 @@ fn a_day_refresh_saves_the_title_the_feed_has_when_it_holds_the_lock() {
     drop(held);
     assert!(child.wait().unwrap().success());
     assert!(stored(&h).contains("Third title"), "{}", stored(&h));
+}
+
+/// #3309: the feed stops being readable while collect waits to save. The
+/// message names the feed, not the evidence file.
+#[test]
+fn a_feed_that_cannot_be_read_again_is_named() {
+    let h = setup(
+        "collect-3297-personal",
+        &[ZONE, PLAIN, SOURCES, FEED],
+        "printf '[]'",
+    );
+    let (held, child) = start_behind_lock(&h, "work/evidence.jsonl", &["work", "collect"]);
+    std::fs::write(h.data.join("work/feed/events.jsonl"), "[]\n").unwrap();
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("could not read the work feed"), "{out:?}");
 }
