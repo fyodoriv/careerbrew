@@ -171,7 +171,20 @@ fn emit(root: &Path, event: &str, status: &str, items: Option<usize>) {
 // ---------- run pages (`report.py`) ----------
 
 const NO_PAGES: &str = "no run pages yet: run scripts/checkup.sh, `careerbrew`, or `careerbrew review` (the run_pages setting must be on)";
-const NO_PAGES_TEXT: &str = "no run pages yet: turn them on with `careerbrew config set run_pages true`, then run scripts/checkup.sh, `careerbrew`, or `careerbrew review`";
+
+fn no_pages_text(ctx: &Ctx) -> &'static str {
+    let settings = super::rust18::peek_map_yaml(&ctx.root.join("settings.yaml"));
+    if settings
+        .as_ref()
+        .and_then(|map| map.get("run_pages"))
+        .and_then(serde_json::Value::as_bool)
+        == Some(false)
+    {
+        "no run pages yet: run `careerbrew review` to make a page. Pages are off, so first run `careerbrew config set run_pages true`."
+    } else {
+        "no run pages yet: run `careerbrew review` to make a page."
+    }
+}
 
 fn digits(text: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
@@ -478,14 +491,20 @@ fn report_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         out.push_str(&crate::render::py_dumps(&array));
         out.push('\n');
     } else {
-        for s in rows {
-            let id = text_of(s.get("id"))?;
-            let name = text_of(s.get("run"))
-                .filter(|run| run_word(run))
-                .unwrap_or("report");
+        let names = rows
+            .iter()
+            .map(|s| {
+                let id = text_of(s.get("id"))?;
+                let name = text_of(s.get("run"))
+                    .filter(|run| run_word(run))
+                    .unwrap_or("report");
+                Some(format!("{} [{id}]", report_word(name, terms)))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let width = names.iter().map(String::len).max().unwrap_or(0);
+        for (s, name) in rows.iter().zip(names) {
             out.push_str(&format!(
-                "{} [{id}] {:<8} {} done, {} blocker(s), {} next\n",
-                report_word(name, terms),
+                "{name:<width$} {:<8} {} done, {} blocker(s), {} next\n",
                 report_word(text_of(s.get("status"))?, terms),
                 items(s.get("done"))?.len(),
                 items(s.get("blockers"))?.len(),
@@ -493,7 +512,7 @@ fn report_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ));
         }
         if rows.is_empty() {
-            out.push_str(NO_PAGES_TEXT);
+            out.push_str(no_pages_text(ctx));
         } else {
             out.push_str(&format!(
                 "{} run page(s) in {root}/out/reports; open one: careerbrew open --report <id>",
@@ -533,7 +552,7 @@ fn report_latest(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
                     )
                 }
                 _ if json => NO_PAGES.to_owned(),
-                _ => NO_PAGES_TEXT.to_owned(),
+                _ => no_pages_text(ctx).to_owned(),
             };
             (format!("{line}\n"), 1)
         }
@@ -1627,7 +1646,20 @@ fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut kpis = Vec::new();
     let mut text = Vec::new();
     let (mut keeps, mut watches, mut pivots, mut empty) = (0_usize, 0_usize, 0_usize, 0_usize);
-    for row in &review.rows {
+    let metrics: Vec<_> = review
+        .rows
+        .iter()
+        .map(|row| {
+            let name = report_word(&row.metric, terms);
+            format!("{name} [{}]", row.metric)
+        })
+        .collect();
+    let width = metrics
+        .iter()
+        .map(|metric| metric.chars().count())
+        .max()
+        .unwrap_or(0);
+    for (row, metric) in review.rows.iter().zip(metrics) {
         let value = row.value.map_or_else(|| "None".to_owned(), |v| v.text());
         let success = goal_text(&row.goal, "success", "None")?;
         let pivot = goal_text(&row.goal, "pivot", "None")?;
@@ -1644,9 +1676,8 @@ fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ""
         };
         lines.push_str(&format!(
-            "{:<8} {:<24} {value:<8} {shown}\n",
-            row.status,
-            report_word(&row.metric, terms)
+            "{:<8} {metric:<width$} {value:<8} {shown}\n",
+            row.status
         ));
         if row.value.is_some() {
             kpis.push((row.metric.replace('_', " "), value.clone()));

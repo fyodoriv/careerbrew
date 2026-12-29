@@ -1159,21 +1159,25 @@ pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     // review changes. Compare all values, actions and stored files as before.
     if args.first() == Some(&"review") {
         if let Some(table) = case["python"]["stdout"].as_str() {
+            let column = |line: &str| {
+                let status = line.get(..9)?.trim();
+                if !matches!(status, "no-data" | "KEEP" | "WATCH" | "PIVOT") {
+                    return None;
+                }
+                let id = line.get(9..33)?.trim();
+                Some(format!("{} [{id}]", careerbrew_web::label(id)))
+            };
+            let width = table
+                .lines()
+                .filter_map(column)
+                .map(|s| s.len())
+                .max()
+                .unwrap_or(0);
             let shown: String = table
                 .split_inclusive('\n')
                 .map(|line| {
-                    if matches!(
-                        line.get(..9).map(str::trim),
-                        Some("no-data" | "KEEP" | "WATCH" | "PIVOT")
-                    ) {
-                        if let Some(metric) = line.get(9..33) {
-                            return format!(
-                                "{}{:24}{}",
-                                &line[..9],
-                                careerbrew_web::label(metric.trim()),
-                                &line[33..]
-                            );
-                        }
+                    if let Some(metric) = column(line) {
+                        return format!("{}{metric:<width$}{}", &line[..9], &line[33..]);
                     }
                     line.to_owned()
                 })

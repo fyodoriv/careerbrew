@@ -573,6 +573,12 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
         return None;
     }
     let rows = careerbrew_setup::team_settings::effective_rows(&vault, &settings, rows)?;
+    let width = rows
+        .iter()
+        .filter_map(|row| map_text(row, "key"))
+        .map(|key| choice_line(key, "", "", &[], |name, _, _| name.to_owned()).len())
+        .max()
+        .unwrap_or(0);
     let mut out = String::new();
     for row in &rows {
         let key = map_text(row, "key")?;
@@ -580,7 +586,7 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
         let source = map_text(row, "source")?;
         let help = map_text(row, "help")?;
         let line = choice_line(key, &value, help, terms, |key, value, help| {
-            format!("{key:<18} {value:<24} {source:<14} {help}")
+            format!("{key:<width$} {value:<24} {source:<14} {help}")
         });
         if !line.is_ascii() && !super::unowned::utf8_stdout() {
             return None;
