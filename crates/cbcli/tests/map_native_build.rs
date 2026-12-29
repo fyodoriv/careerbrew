@@ -848,3 +848,25 @@ esac"#;
         assert_eq!(recent, !old, "{id}");
     }
 }
+
+#[test]
+fn a_reused_pid_does_not_hold_the_build_lock() {
+    shell(
+        r#"
+        mkdir target
+        ln -s "$PPID:ThuJan100:00:001970" target/native-build.lock
+        tool ps 'echo "Tue Dec 29 12:00:00 2026"'
+        sleep() { exit 91; }
+        export -f sleep
+        build
+        builds 1
+        [ ! -L target/native-build.lock ]
+        # Legacy PID-only lock predates the live process.
+        ln -s "$PPID" target/native-build.lock
+        touch -h -t 200001010000 target/native-build.lock
+        pull
+        build
+        builds 2
+        [ ! -L target/native-build.lock ]"#,
+    );
+}
