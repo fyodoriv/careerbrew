@@ -220,7 +220,29 @@ fn a_saved_reply_with_a_lone_surrogate_is_merged_as_python_does() {
         "--token",
         "env:LEVELS_TOKEN",
     ];
-    assert_same(&home, &args, true, "a saved reply");
+    let label = "a saved reply";
+    if oracle::recording() {
+        assert_same(&home, &args, true, label);
+        return;
+    }
+    // Intentional difference (#3212). The recording used a future date to
+    // keep the cache fresh. Verify that input, then give Rust a fresh reply.
+    let case = oracle::replay_case(&home, &args, label);
+    restore(&home);
+    let cache = careerbrew_vault::helpers::cache_path(&home.data, &parts).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let fresh = entry.replacen("4000000000", &now.to_string(), 1);
+    std::fs::write(&cache, &fresh).unwrap();
+    let mut got = observe_current(&home, &args, &Side::Native);
+    // The entire entry must survive unchanged. Normalize only its test time.
+    let rel = cache.strip_prefix(&home.data).unwrap().to_str().unwrap();
+    let line = file_line(rel, fresh.as_bytes());
+    let cached = got.files.iter_mut().find(|row| **row == line).unwrap();
+    *cached = file_line(rel, entry.as_bytes());
+    oracle::compare(&case, &got, true, label);
 }
 
 /// The saved reply has expired, and the new one holds a lone surrogate too:
