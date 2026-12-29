@@ -7,3 +7,4 @@ Signed-in web requests ignore retired Python overrides for actions and the watch
 The posting check returns HTTP 400 with the career-ops install command when no reader is installed.
 A failed update points to the previous native executable and the rebuild command.
 The launcher regression checks that a missing program stops refresh with exit 1 and leaves every byte of the installed launcher intact.
+Web refresh tests keep a working native executable in both checkout layouts so that a failed page build tests page recovery independently.
