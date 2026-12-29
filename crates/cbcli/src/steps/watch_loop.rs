@@ -48,9 +48,9 @@ pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
     settings_for_turn(store, false, false)
 }
 
-/// An explicit interval bypasses the weekend switch. Only the recovery
+/// After the hours gate, the weekend switch is no longer needed. Only the recovery
 /// cycle for invalid hours relaxes validation of the other settings.
-fn settings_for_turn(store: &Store<'_>, interval: bool, invalid_hours: bool) -> Option<bool> {
+fn settings_for_turn(store: &Store<'_>, skip_weekends: bool, invalid_hours: bool) -> Option<bool> {
     let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
         return Some(false);
     };
@@ -59,8 +59,7 @@ fn settings_for_turn(store: &Store<'_>, interval: bool, invalid_hours: bool) -> 
         let Canon::Str(name) = name else {
             return false;
         };
-        // An interval turn checks only the keys that it consumes.
-        if (interval && name == "watch_weekends")
+        if (skip_weekends && name == "watch_weekends")
             || (invalid_hours && !refresh::GAP_KEYS.contains(&name.as_str()))
         {
             return true;
@@ -336,7 +335,7 @@ struct Settings {
 /// `planner.settings()`: the saved settings over the plugin and team
 /// defaults. None with layers Rust cannot read or a value of another type:
 /// Python then decides the turn.
-fn settings(ctx: &Ctx, store: &Store<'_>, interval: bool) -> Option<Settings> {
+fn settings(ctx: &Ctx, store: &Store<'_>, check_weekends: bool) -> Option<Settings> {
     let layers = ctx.team_layers()?;
     let saved = careerbrew_vault::settings::read_settings(store).ok()?;
     let text = |name: &str, default: &str| match crate::steps::rust28a::field(&saved, name)
@@ -348,7 +347,7 @@ fn settings(ctx: &Ctx, store: &Store<'_>, interval: bool) -> Option<Settings> {
         Some(_) => Some(String::new()),
     };
     let weekends =
-        match crate::steps::rust28a::field(&saved, "watch_weekends").filter(|_| !interval) {
+        match crate::steps::rust28a::field(&saved, "watch_weekends").filter(|_| check_weekends) {
             None => false,
             Some(Canon::Bool(on)) => *on,
             Some(_) => return None,
@@ -455,10 +454,10 @@ fn native_turn(
         });
     }
     if work_home(ctx, &store)? {
-        return work_turn(ctx, &vault, &examples, workday, interval, notify);
+        return work_turn(ctx, &vault, &examples, workday, notify);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
-    let cycle = prepare_cycle(ctx, &vault, &examples, &extra, interval)?;
+    let cycle = prepare_cycle(ctx, &vault, &examples, &extra, true)?;
     let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
         Ok(stats) => stats,
         Err(step) => {
@@ -523,7 +522,6 @@ fn work_turn(
     vault: &careerbrew_vault::transfer::Context,
     examples: &[(String, String)],
     workday: bool,
-    interval: bool,
     notify: SuggestionNotifier<'_>,
 ) -> Option<u64> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
@@ -532,7 +530,7 @@ fn work_turn(
     let root = ctx.root.as_path();
     let store = vault.store();
     unedited(&store, root, examples, false, |_| {
-        settings_for_turn(&store, interval, false)
+        settings_for_turn(&store, true, false)
     })?;
     let promo_failed = read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
@@ -776,7 +774,7 @@ fn prepare_cycle(
     vault: &careerbrew_vault::transfer::Context,
     examples: &[(String, String)],
     extra: &dyn Fn(&str) -> bool,
-    interval: bool,
+    skip_weekends: bool,
 ) -> Option<refresh::Refresh> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
@@ -785,7 +783,7 @@ fn prepare_cycle(
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples, false, |_| {
-        settings_for_turn(&store, interval, false)
+        settings_for_turn(&store, skip_weekends, false)
     })?;
     read_as_python(ctx, &store)?;
     if work_home(ctx, &store)? {
@@ -1000,15 +998,20 @@ fn cycle(
     notify: SuggestionNotifier<'_>,
 ) -> Option<u64> {
     let store = &vault.store();
-    let Some(s) = settings(ctx, store, interval.is_some()) else {
+    use chrono::Datelike;
+    let now = match interval {
+        None => Some(crate::steps::rust18::py_now(ctx)?.naive_local()),
+        Some(_) => None,
+    };
+    let weekend = now.is_some_and(|time| time.weekday().number_from_monday() > 5);
+    let Some(s) = settings(ctx, store, weekend) else {
         if let Some(problem) = careerbrew_web::watch_input::plugin_lock(store, &ctx.root) {
             log(&problem);
             return Some(0);
         }
         return python_turn(store, &ctx.root, interval, lock);
     };
-    if interval.is_none() {
-        let now = crate::steps::rust18::py_now(ctx)?.naive_local();
+    if let Some(now) = now {
         match in_work_hours(now, &s.start, &s.end, s.weekends, &s.schedule) {
             Some(true) => {}
             Some(false) => return None,

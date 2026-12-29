@@ -1773,14 +1773,16 @@ fn held() -> Home {
 fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
     home.write("settings.yaml", "watch_interval_s: 1\nwatch_weekends: 1\n");
-    fs::write(home.dir.path().join("added"), "1").unwrap();
     let mut cmd = home.command(&["__day-watch", "--turns=2"]);
+    cmd.env("CAREERBREW_NOW", "2026-11-30T10:00:00");
     let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
     // With the default of 300 s the second turn would not come.
     until("the second turn", || {
         watcher.0.try_wait().unwrap().is_some()
     });
-    assert_eq!(home.python_starts().len(), 2);
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 2);
+    assert!(home.state()["last_cycle"].is_object());
 }
 
 #[test]
