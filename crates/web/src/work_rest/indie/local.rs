@@ -224,6 +224,7 @@ pub(super) fn cache(
         super::PROXY_STOP.set(true);
         return None;
     }
+    let users = run_number(path, users_command);
     let (mrr, source) = if stripe.is_empty() {
         (run_number(path, mrr_command), "command")
     } else {
@@ -238,7 +239,6 @@ pub(super) fn cache(
         };
         (Some(amount), "stripe")
     };
-    let users = run_number(path, users_command);
     let sampled = [("users", users, "command"), ("mrr", mrr, source)];
     let github = gh
         .as_deref()
