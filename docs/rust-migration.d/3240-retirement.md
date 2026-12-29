@@ -11,3 +11,4 @@ Web refresh tests keep a working native executable in both checkout layouts so t
 Standup converts unquoted YAML dates and timestamps to text throughout rows, talking points, extra actions and proof before validation.
 Saved proof uses a space between date and time. At five minutes ahead the gate still accepts it. One second later the gate hides the row.
 The upgrade check runs `careerbrew start --no-watch --no-refresh` against a tracked pre-update server. It checks the stop notice, the old process exit, the new native server record and a successful ping.
+`work project set billing --g team` still sets the group. Spell `--goal` in full to set the separate goal.
