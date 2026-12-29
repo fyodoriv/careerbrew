@@ -18,6 +18,7 @@ use super::{has, mget, Pairs};
 
 pub(super) struct Cache {
     pub read_at: String,
+    pub stripe_failed: bool,
     pub github: Option<Value>,
     pub pending: Option<Pending>,
 }
@@ -105,9 +106,7 @@ fn stripe_mrr(transport: &Transport, reference: &str) -> Option<f64> {
             .within(Duration::from_secs(30))
             .get_json(&url, &headers, allowed.as_deref())
             .ok()?;
-        let Some(subscriptions) = page["data"].as_array() else {
-            break;
-        };
+        let subscriptions = page["data"].as_array()?;
         for subscription in subscriptions {
             if let Some(items) = subscription["items"]["data"].as_array() {
                 for item in items {
@@ -130,7 +129,7 @@ fn stripe_mrr(transport: &Transport, reference: &str) -> Option<f64> {
                 }
             }
         }
-        if page["has_more"] != true || subscriptions.is_empty() {
+        if page["has_more"] != true {
             return total
                 .is_finite()
                 .then(|| careerbrew_projects::python_round(total, 2));
@@ -176,7 +175,10 @@ pub(super) fn cache(
         .duration_since(UNIX_EPOCH)
         .ok()?
         .as_secs_f64();
-    if !refresh && file.exists() {
+    let previous = |stripe_failed: bool| {
+        if !file.exists() {
+            return Some(None);
+        }
         let entry = ctx.store().read_json(&file, Canon::Null, false).ok()?;
         let fields = super::fields(&entry)?;
         let written = match mget(fields, "at")? {
@@ -184,7 +186,7 @@ pub(super) fn cache(
             Canon::Int(value) => value.to_string().parse().ok()?,
             _ => return None,
         };
-        if now - written < 6.0 * 3600.0 {
+        if stripe_failed || now - written < 6.0 * 3600.0 {
             let value = super::fields(mget(fields, "value")?)?;
             let github = match mget(value, "github") {
                 Some(Canon::Map(pairs)) if !pairs.is_empty() => {
@@ -193,13 +195,20 @@ pub(super) fn cache(
                 Some(Canon::Null | Canon::Map(_)) | None => None,
                 _ => return None,
             };
-            return Some(Cache {
+            return Some(Some(Cache {
+                stripe_failed,
                 read_at: super::string(value, "read_at")
                     .unwrap_or_default()
                     .to_owned(),
                 github,
                 pending: None,
-            });
+            }));
+        }
+        Some(None)
+    };
+    if !refresh {
+        if let Some(hit) = previous(false)? {
+            return Some(hit);
         }
     }
     let setting = |key| match mget(bet, key) {
@@ -215,12 +224,21 @@ pub(super) fn cache(
         super::PROXY_STOP.set(true);
         return None;
     }
-    let users = run_number(path, users_command);
     let (mrr, source) = if stripe.is_empty() {
         (run_number(path, mrr_command), "command")
     } else {
-        (stripe_mrr(&transport, stripe), "stripe")
+        let Some(amount) = stripe_mrr(&transport, stripe) else {
+            // Keep both the previous facts and the original expiry.
+            return Some(previous(true)?.unwrap_or(Cache {
+                stripe_failed: true,
+                read_at: String::new(),
+                github: None,
+                pending: None,
+            }));
+        };
+        (Some(amount), "stripe")
     };
+    let users = run_number(path, users_command);
     let sampled = [("users", users, "command"), ("mrr", mrr, source)];
     let github = gh
         .as_deref()
@@ -264,6 +282,7 @@ pub(super) fn cache(
         (string("value"), value),
     ]);
     Some(Cache {
+        stripe_failed: false,
         read_at,
         github,
         pending: Some(Pending {

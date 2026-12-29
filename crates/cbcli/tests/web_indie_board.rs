@@ -267,6 +267,57 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
         assert_eq!(alpha[field]["source"], source, "{field}");
     }
     backend(&changed, "gamma", "tasks-md", "Agentfile.yaml");
+
+    // Intentional difference from Python (#3206): a 401 cannot renew an expired board.
+    let recorded = temp.path().join("stripe-http");
+    let subscription = careerbrew_sources::http::fixture_path(
+        &recorded,
+        "https://api.stripe.com/v1/subscriptions?status=active&limit=100",
+        ".json",
+    )
+    .unwrap();
+    fs::create_dir_all(subscription.parent().unwrap()).unwrap();
+    let answer = |cents| {
+        json!({"data":[{"items":{"data":[{"price":{"unit_amount":cents,"recurring":{"interval":"month"}}}]}}],"has_more":false}).to_string()
+    };
+    fs::write(&subscription, answer(12000)).unwrap();
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", &recorded);
+    let good = project(&board(true), "alpha");
+    assert_eq!(good["mrr"]["value"].as_f64(), Some(120.0));
+    let bet = &bets["bets"]["alpha"];
+    let head =
+        careerbrew_sources::transport::git_read(&temp.path().join("alpha"), &["rev-parse", "HEAD"])
+            .unwrap();
+    let key = [
+        json!("indie-dashboard"),
+        json!(1),
+        json!("alpha"),
+        bet["origin"].clone(),
+        bet["path"].clone(),
+        json!(head),
+        bet["users_command"].clone(),
+        json!(""),
+        bet["mrr_stripe"].clone(),
+        json!(true),
+    ]
+    .map(|v| careerbrew_setup::value::to_canon(&v));
+    let file = careerbrew_vault::helpers::cache_path(&root, &key).unwrap();
+    let mut entry: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    entry["at"] = json!(1);
+    fs::write(&file, entry.to_string()).unwrap();
+    fs::write(&subscription, r#"{"__status":401}"#).unwrap();
+    let failed = project(&board(true), "alpha");
+    assert!(failed["attention"]["reasons"]
+        .to_string()
+        .contains("Stripe unavailable"));
+    assert_eq!(failed["mrr"], good["mrr"]);
+    assert_eq!(failed["read_at"], good["read_at"]);
+    assert_eq!(fs::read_to_string(file).unwrap(), entry.to_string());
+    fs::write(subscription, answer(15000)).unwrap();
+    assert_eq!(
+        project(&board(false), "alpha")["mrr"]["value"].as_f64(),
+        Some(150.0)
+    );
     std::env::set_var("PATH", old_path);
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
     std::env::remove_var("SYNTHETIC_STRIPE_KEY");
