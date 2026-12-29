@@ -6,7 +6,7 @@
 use careerbrew_setup::{entry, scan};
 use std::io::Write;
 
-/// Also named in `crates/cbcli/src/scan_cache.rs`.
+/// Also named in `crates/setup/src/bin/scan_cache.rs`.
 const FULL: i32 = 75;
 
 #[derive(Default)]

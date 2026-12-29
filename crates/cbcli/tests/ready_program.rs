@@ -140,6 +140,17 @@ fn checkout_machine(python_project: bool) -> Machine {
     machine
 }
 
+fn write_checksum(out: &Path, file: &str) {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    std::io::copy(&mut std::fs::File::open(out.join(file)).unwrap(), &mut hash).unwrap();
+    std::fs::write(
+        out.join(format!("{file}.sha256")),
+        format!("{:x}  {file}\n", hash.finalize()),
+    )
+    .unwrap();
+}
+
 impl Machine {
     fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
         let mut command = Command::new(program);
@@ -177,10 +188,7 @@ impl Machine {
             tar.arg("-czf");
         }
         ok(tar.arg(out.join(&file)).arg("-C").arg(&files).arg("."));
-        let sum = ok(Command::new("shasum")
-            .args(["-a", "256", &file])
-            .current_dir(&out));
-        std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
+        write_checksum(&out, &file);
     }
 
     fn install(&self) {
@@ -913,7 +921,6 @@ else
 fi"#,
     );
     machine.install();
-    assert!(!machine.checkout.join(".metrics").exists());
     script(
         &machine.fake.join("uv"),
         r#"echo invoked > "$HOME/doctor-uv-call"; exit 1"#,
@@ -933,6 +940,17 @@ fi"#,
         .unwrap();
     let out = text(&doctor);
     assert!(doctor.status.success(), "{out}");
+    assert!(out.contains("doctor: all checks passed"), "{out}");
+    use std::os::unix::fs::PermissionsExt;
+    let mode = machine
+        .checkout
+        .join("private")
+        .metadata()
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700);
+    std::fs::remove_dir_all(machine.checkout.join(".metrics")).unwrap();
     assert!(out.contains("ok    git installed"), "{out}");
     assert!(!out.contains("python deps"), "{out}");
     assert!(!machine.home.join("doctor-uv-call").exists(), "{out}");
@@ -952,7 +970,10 @@ fi"#,
         .unwrap();
     let out = text(&missing);
     assert_eq!(missing.status.code(), Some(1), "{out}");
-    assert!(out.contains("FAIL  .metrics/ missing"), "{out}");
+    assert!(
+        out.contains("FAIL  .metrics/ missing -> fix: mkdir -p .metrics"),
+        "{out}"
+    );
     assert!(out.contains("FAIL  gitleaks missing"), "{out}");
     assert!(out.lines().any(|line| line == "FAIL  Node missing or unsupported -> fix: install Node 22.13+ on 22.x, or 23.4+ (brew install node)"),"{out}");
     assert!(!out.contains("python deps"), "{out}");
@@ -1032,10 +1053,7 @@ fn a_plugin_refresh_refusal_never_retries_through_uv() {
         .arg("-C")
         .arg(&files)
         .arg("."));
-    let sum = ok(Command::new("shasum")
-        .args(["-a", "256", &file])
-        .current_dir(&out));
-    std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
+    write_checksum(&out, &file);
     let done = machine
         .command(machine.checkout.join("target/release/careerbrew-native"))
         .args(["update", "--json"])

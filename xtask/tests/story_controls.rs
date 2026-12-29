@@ -326,6 +326,26 @@ done"#,
 }
 
 #[test]
+fn the_exercise_story_still_blocks_a_direct_python_call() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join(".e2e-runner"), "").unwrap();
+    let mut cmd = library(
+        dir,
+        r#"[ "$E2E_PRACTICE_BLOCKER" = "$SCRATCH/bin/python3" ]
+[ "$(command -v python3)" = "$E2E_PRACTICE_BLOCKER" ]
+code=0
+python3 -I -c '' || code=$?
+[ "$code" = 127 ]"#,
+    );
+    run(cmd.arg("us-46-exercises.sh").env("E2E_LOGS", dir), 10, 0);
+    assert_eq!(
+        fs::read_to_string(dir.join("us-46-exercises.handovers")).unwrap(),
+        "python3\tdirect start\n"
+    );
+}
+
+#[test]
 fn browser_story_reuses_only_a_current_release() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
@@ -566,6 +586,53 @@ fn fixture(dir: &Path, name: &str) -> Command {
         .env("CAREERBREW_BIN_DIR", &bin)
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
     cmd
+}
+
+#[test]
+fn cold_setup_can_read_the_build_key_in_a_fresh_checkout() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut cmd = fixture(dir, "us-01-setup.sh");
+    let source = dir.join("story-source");
+    for file in ["scripts/input-key.sh", "scripts/checksum.sh"] {
+        fs::copy(root().join(file), source.join(file)).unwrap();
+    }
+    stub(
+        &source.join("scripts/setup.sh"),
+        r#"[ "$SETUP_SKIP_DEPS" = 0 ]
+[ ! -e local-only ]
+[ -d .git ]
+git rev-parse --verify HEAD
+key=$(bash scripts/input-key.sh scripts/setup.sh)
+[ "${#key}" = 16 ]
+mkdir .metrics
+echo 'doctor: all checks passed'"#,
+    );
+    for args in [
+        &["init", "-q", "--template="][..],
+        &["add", "scripts", "tests"],
+        &["commit", "-qm", "fixture"],
+    ] {
+        run(
+            command(dir, "git")
+                .current_dir(&source)
+                .args([
+                    "-c",
+                    "user.name=Example",
+                    "-c",
+                    "user.email=test@example.com",
+                ])
+                .args(args),
+            10,
+            0,
+        );
+    }
+    fs::write(source.join("local-only"), "").unwrap();
+    run(
+        cmd.arg("tests/e2e/us-01-setup.sh").env("E2E_COLD", "1"),
+        20,
+        0,
+    );
 }
 
 #[test]

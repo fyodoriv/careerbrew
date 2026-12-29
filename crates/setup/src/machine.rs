@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-pub const PERSONAL_DIRS: &[&str] = &["jobs", "tutor", "prep", "linkedin"];
+pub use careerbrew_vault::backup::personal_dirs;
 pub const JOB_HUNT_FIELDS: &[&str] = &["target_salary", "remote_preference", "want_to_learn"];
 pub const PER_USER_CHECK: &str =
     "the company plugin evidence file holds no per-person values (emails, logins, home paths)";
@@ -62,20 +62,49 @@ pub fn role() -> Result<String> {
         .to_owned())
 }
 
-fn data_files(folder: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return;
-    };
-    for path in entries.flatten().map(|entry| entry.path()) {
-        if path.is_dir() {
-            data_files(&path, out);
-        } else if path.is_file() {
+fn linked_path(root: &Path, path: &Path) -> SetupError {
+    let relative = path.strip_prefix(root).expect("path under the data root");
+    SetupError::role(format!(
+        "{}: this is a link. Move it out of the data folder before switching roles",
+        relative.display()
+    ))
+}
+
+fn checked_folder(root: &Path, folder: &Path) -> Result<bool> {
+    match std::fs::symlink_metadata(folder) {
+        Ok(meta) if meta.is_dir() => Ok(true),
+        Ok(meta) if meta.is_symlink() => Err(linked_path(root, folder)),
+        Ok(_) => Err(SetupError::role(format!(
+            "{} is not a folder. Move the file before switching roles",
+            folder
+                .strip_prefix(root)
+                .expect("path under the data root")
+                .display()
+        ))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn data_files(folder: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        let path = entry.path();
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            data_files(&path, out)?;
+        } else if kind.is_file() {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             if name != ".DS_Store" && !(name.starts_with('.') && name.ends_with(".lock")) {
                 out.push(path);
             }
+        } else {
+            return Err(SetupError::role(
+                "move links and special files out of personal folders before switching roles",
+            ));
         }
     }
+    Ok(())
 }
 
 fn profile_state() -> Result<(PathBuf, String, bool)> {
@@ -93,49 +122,77 @@ fn profile_state() -> Result<(PathBuf, String, bool)> {
 fn clear_personal_dirs() -> Result<()> {
     let ctx = context()?;
     let examples = std::env::current_dir()?.join("profile/examples");
-    for name in PERSONAL_DIRS {
+    let mut folders = Vec::new();
+    for name in personal_dirs() {
         let folder = ctx.root.join(name);
-        if !folder.exists() {
+        if !checked_folder(&ctx.root, &folder)? {
             continue;
         }
         let mut files = Vec::new();
-        data_files(&folder, &mut files);
+        data_files(&folder, &mut files)?;
         for file in files {
             let example = examples.join(file.strip_prefix(&ctx.root).unwrap());
-            let current = ctx.store().read_text(&file, None, true)?;
             if !example.exists()
-                || std::fs::read_to_string(example).ok().as_ref() != current.as_ref()
+                || std::fs::read_to_string(example)?
+                    != ctx.store().read_text_nofollow(&file, true)?
             {
                 return Err(SetupError::role(format!(
                     "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
                 )));
             }
         }
+        folders.push(folder);
+    }
+    let outputs = personal_outputs(&ctx.root)?;
+    for folder in folders {
         std::fs::remove_dir_all(folder)?;
     }
-    let out = ctx.root.join("out");
-    if out.exists() {
-        for entry in std::fs::read_dir(&out)? {
-            let path = entry?.path();
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            if path.is_file()
-                && (matches!(name.as_ref(), "strategy.md" | "progress.html")
-                    || (name.starts_with("interview-") && name.ends_with(".md")))
-            {
-                std::fs::remove_file(path)?;
-            }
-        }
-    }
-    let reports = out.join("reports");
-    if reports.exists() {
-        for entry in std::fs::read_dir(reports)? {
-            let path = entry?.path();
-            if path.is_file() {
-                std::fs::remove_file(path)?;
-            }
-        }
+    for file in outputs {
+        std::fs::remove_file(file)?;
     }
     Ok(())
+}
+
+/// Validate all output paths before either corporate switch removes anything.
+pub fn personal_outputs(root: &Path) -> Result<Vec<PathBuf>> {
+    use careerbrew_vault::backup::{personal_output, REPORTS_DIR};
+    let out = root.join("out");
+    let mut files = Vec::new();
+    if !checked_folder(root, &out)? {
+        return Ok(files);
+    }
+    let mut collect = |entry: std::fs::DirEntry| -> Result<()> {
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            return Err(linked_path(root, &entry.path()));
+        }
+        if !kind.is_file() {
+            return Err(SetupError::role(format!(
+                "{}: a job-hunt report path is not a regular file; move it and retry",
+                entry
+                    .path()
+                    .strip_prefix(root)
+                    .expect("path under the data root")
+                    .display()
+            )));
+        }
+        files.push(entry.path());
+        Ok(())
+    };
+    for entry in std::fs::read_dir(&out)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name == REPORTS_DIR {
+            if checked_folder(root, &entry.path())? {
+                for report in std::fs::read_dir(entry.path())? {
+                    collect(report?)?;
+                }
+            }
+        } else if personal_output(&name.to_string_lossy()) {
+            collect(entry)?;
+        }
+    }
+    Ok(files)
 }
 
 pub fn job_hunt_goals(data: &Value) -> usize {

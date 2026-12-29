@@ -286,6 +286,23 @@ fn without_manual_asks(got: &mut Value) {
     }
 }
 
+// Intentional difference (#3242): the native state also records the history
+// files it last read. step_rust14 checks that record.
+fn without_history_record(got: &mut Value) {
+    use careerbrew_vault::{canon::Canon, json_yaml};
+    let Some(file) = got["files"].get_mut("work/live/state.json") else {
+        return;
+    };
+    let Ok(Canon::Map(mut state)) = json_yaml::json_read(file.as_str().unwrap()) else {
+        return;
+    };
+    let before = state.len();
+    state.retain(|(name, _)| *name != Canon::Str("history".into()));
+    if state.len() < before {
+        *file = json!(json_yaml::json_write(&Canon::Map(state)).unwrap());
+    }
+}
+
 /// Compares the whole flow with Python and returns the native answer.
 fn same(flow: Flow) -> Value {
     let inputs = json!([
@@ -304,6 +321,7 @@ fn same(flow: Flow) -> Value {
     if matches!(&*flow.name, "313-cycle" | "269-claimed") {
         without_manual_asks(&mut got);
     }
+    without_history_record(&mut got);
     flow_before_session_contract(&mut got);
     assert_eq!(got, want, "{}", flow.name);
     got

@@ -114,6 +114,9 @@ fn the_reader_answers_as_python_does_or_stops() {
         .collect();
     assert_eq!(json!(shown), want["shown"]);
     terms.sort();
+    // Intentional difference (#3253): the two-character word `ab` counts too.
+    assert!(terms.iter().any(|term| term == "ab"), "{terms:?}");
+    terms.retain(|term| term != "ab");
     assert_eq!(json!(terms), want["terms"]);
 
     // A terms file that is gone: no list, and both repair commands.

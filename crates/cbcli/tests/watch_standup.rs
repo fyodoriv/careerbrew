@@ -321,9 +321,8 @@ fn off_by_default_and_silent_with_no_standup() {
 /// A malformed cycle setting no longer hands the turn to Python (#2767).
 #[test]
 fn a_refused_cycle_still_builds_the_standup_page_natively() {
-    let home = Home::new(&format!(
-        "{ON}watch_weekends: maybe\nwatch_interval_s: 3600\n"
-    ));
+    // The native turn accepts only a boolean for start_web, even on Thursday.
+    let home = Home::new(&format!("{ON}start_web: maybe\nwatch_interval_s: 3600\n"));
     home.meeting("1000", "1015");
     home.watch_until("09:30:00+00:00", || home.page().exists());
     assert!(!home.dir.path().join("python.log").exists());

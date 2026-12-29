@@ -96,13 +96,28 @@ fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `git config` reads it makes first only fill values it never prints here.
 /// With one company plugin, the usual run is native (`rust28b_newuser.rs`).
 fn machine_new_user(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Check before any plugin work or hand-over. A refusal writes no event.
+    let plan = if careerbrew_setup::machine::role().is_ok_and(|role| role == "corporate") {
+        None
+    } else {
+        match super::rust07::corporate_transition(ctx)? {
+            Ok(plan) => Some(plan),
+            Err(message) => {
+                let reason = ctx.say_terms().map_or_else(
+                    || "cannot check personal files before switching roles".to_owned(),
+                    |terms| careerbrew_policy::outputs::redact(&message, &terms),
+                );
+                return Some(super::recovery(&reason));
+            }
+        }
+    };
     if !super::rust14::event_version_ok() {
         return None;
     }
     match std::fs::symlink_metadata(ctx.root.join("plugins.lock.json")) {
         Err(error)
             if error.kind() == std::io::ErrorKind::NotFound && args.text("plugin").is_none() => {}
-        _ => return newuser::run(args, ctx),
+        _ => return newuser::run(args, ctx, plan),
     }
     Some(super::rust14::cli_error(
         ctx,

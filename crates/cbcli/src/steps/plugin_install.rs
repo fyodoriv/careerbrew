@@ -673,7 +673,10 @@ impl Prepared {
                 if path.exists() {
                     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
                     let text = vault.store().read_text(&path, None, false).ok()??;
-                    terms.extend(careerbrew_setup::redaction::term_lines(&text, 3));
+                    terms.extend(careerbrew_setup::redaction::term_lines(
+                        &text,
+                        careerbrew_setup::redaction::MIN_TERM,
+                    ));
                 }
             }
             Some(_) => return None,

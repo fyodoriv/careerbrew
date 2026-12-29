@@ -1322,7 +1322,47 @@ pub fn observed_files(home: &Home) -> Vec<String> {
             );
         }
     }
+    for line in &mut files {
+        if line.starts_with("work/live/state.json ") {
+            without_history_record(home, line);
+        }
+    }
     files
+}
+
+/// Intentional difference (#3242): the native live state also records the
+/// history files it last read; Python wrote no such key. `step_rust14` checks
+/// that record, and the file comparisons leave it out.
+fn without_history_record(home: &Home, line: &mut String) {
+    use careerbrew_vault::{canon::Canon, json_yaml};
+    const STATE: &str = "work/live/state.json";
+    let Ok(raw) = std::fs::read(home.data.join(STATE)) else {
+        return;
+    };
+    let key = raw.starts_with(careerbrew_vault::MAGIC).then(|| {
+        careerbrew_vault::synthetic::key_for_data(&home.data, Path::new(&home.key), false).unwrap()
+    });
+    let plain = match &key {
+        Some(key) => careerbrew_vault::open(Some(key), &raw).unwrap(),
+        None => raw,
+    };
+    let Ok(Ok(Canon::Map(mut state))) = std::str::from_utf8(&plain).map(json_yaml::json_read)
+    else {
+        return;
+    };
+    let before = state.len();
+    state.retain(|(name, _)| *name != Canon::Str("history".into()));
+    if state.len() == before {
+        return;
+    }
+    let text = json_yaml::json_write(&Canon::Map(state)).unwrap();
+    *line = match &key {
+        Some(key) => file_line(
+            STATE,
+            &careerbrew_vault::seal(key, text.as_bytes()).unwrap(),
+        ),
+        None => file_line(STATE, text.as_bytes()),
+    };
 }
 
 pub fn observation(home: &Home, output: std::process::Output) -> Observed {

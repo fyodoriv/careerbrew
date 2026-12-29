@@ -12,6 +12,7 @@
 # rust-tooling: calls the build and ships nothing itself (xtask/tests/rust_layout.rs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/checksum.sh
 
 program=target/release/careerbrew-native
 marker=$program.release
@@ -28,7 +29,7 @@ tags() { git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname 2>/dev/null | 
 rust_here() { (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1; }
 downloaded() { [ -f "$marker" ] && "$program" --version >/dev/null 2>&1 </dev/null; }
 sha256() {
-  if command -v shasum >/dev/null; then shasum -a 256 "$1"; else sha256sum "$1"; fi | awk '{print $1}'
+  "${sha256_cmd[@]}" "$1" | awk '{print $1}'
 }
 
 data="${CAREERBREW_HOME:-$PWD/private}"
@@ -132,7 +133,7 @@ for tag in $([ -z "$name" ] || tags); do
   work="$(mktemp -d target/release/.download.XXXXXX)"
   get "$work/$file" "$base/$tag/$file" && get "$work/$file.sha256" "$base/$tag/$file.sha256" || continue
   # The hash of the file that was asked for; the .sha256 file does not choose what is checked.
-  if [ "$(sha256 "$work/$file")" != "$(awk 'NR==1{print $1}' "$work/$file.sha256")" ]; then
+  if ! digest="$(sha256 "$work/$file")" || [ -z "$digest" ] || [ "$digest" != "$(awk 'NR==1{print $1}' "$work/$file.sha256")" ]; then
     echo "native program not installed: the checksum of $file ($tag) is wrong; nothing was changed" >&2
     exit 1
   fi
