@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 source scripts/checksum.sh
 
 # One hash over the names and content of the files `find` selects.
-tree() { find "$@" -print0 | LC_ALL=C sort -z | xargs -0 "${sha256_cmd[@]}" | "${sha256_cmd[@]}"; }
+tree() { find "$@" -print0 | LC_ALL=C sort -z | xargs -0 "${cache_cmd[@]}" | "${cache_cmd[@]}"; }
 
 key() { # What the build reads: everything it can bundle, without the tests.
   local path inputs=()
@@ -77,7 +77,7 @@ mkdir -p web/.dist-build
 
 # `npm ci` removes node_modules first: run it only when the dependencies changed.
 installed=web/node_modules/.careerbrew-lock
-lock="$(cat web/package.json web/package-lock.json | "${sha256_cmd[@]}")"
+lock="$(cat web/package.json web/package-lock.json | "${cache_cmd[@]}")"
 if [ "$(cat "$installed" 2>/dev/null)" != "$lock" ]; then
   (cd web && npm ci --no-audit --no-fund --loglevel=error) </dev/null || failed "npm ci failed"
   printf '%s\n' "$lock" >"$installed"

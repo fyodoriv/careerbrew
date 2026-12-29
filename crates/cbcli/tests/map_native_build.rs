@@ -17,7 +17,7 @@ use std::process::Command;
 // produce nothing, or change the source while it runs.
 const SETUP: &str = r##"set -euo pipefail
 mkdir -p tools checkout/scripts checkout/crates/cbcli/src; cd checkout
-for name in checksum.sh build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
+for name in checksum.sh build-native.sh publish-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
 cp "$REPO/rust-toolchain.toml" .
 listed="$(sed -n '/^sources=(/,/)$/p' scripts/build-native.sh | tr '\n' ' ')"; listed="${listed#*(}"
 for name in ${listed%%)*}; do
@@ -26,11 +26,12 @@ done
 : >crates/cbcli/Cargo.toml; : >crates/cbcli/src/lib.rs; git init -q
 pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"; echo "$pin" >"$HOME/pin"
 tool() { printf '#!/bin/sh\n%s\n' "$2" >"$HOME/tools/$1"; chmod +x "$HOME/tools/$1"; }
-tool rustc 'pin="$(cat "$HOME/pin")"; case "$1" in -Vv|-vV) echo "release: $pin"; echo "host: fixture-host" ;; --edition) cp "$HOME/selector" "$5" ;; *) echo "rustc $pin (fixture)" ;; esac'
+tool rustc 'pin="$(cat "$HOME/pin")"; case "$1" in -Vv|-vV) echo "release: $pin"; echo "host: fixture-host" ;; *) echo "rustc $pin (fixture)" ;; esac'
 tool rustfmt "echo 'rustfmt 1'"; tool clippy-driver "echo 'clippy 1'"
 tool cargo 'case "$1" in --version) echo "cargo $(cat "$HOME/pin") (fixture)" ;;
 fetch) echo "$*" >>"$HOME/fetches"; [ ! -f "$HOME/no-network" ] || exit 101 ;;
-build) echo build >>"$HOME/builds"
+build) case "$*" in *" --bin scan_cache") mkdir -p target/debug; cp "$HOME/selector" target/debug/scan_cache; exit ;; esac
+  echo build >>"$HOME/builds"
   if [ -f "$HOME/pause" ]; then
     touch "$HOME/building"
     for i in $(seq 100); do
@@ -86,14 +87,22 @@ fn shell(case: &str) -> tempfile::TempDir {
 fn fixture(case: &str, compile_selector: bool) -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
     if compile_selector {
-        assert!(Command::new("rustc")
-            .args(["--edition", "2021"])
-            .arg(repo().join("crates/cbcli/src/scan_cache.rs"))
-            .arg("-o")
-            .arg(temp.path().join("selector"))
-            .status()
-            .unwrap()
-            .success());
+        let built = Command::new("bash")
+            .current_dir(repo())
+            .args(["scripts/build-native.sh", "--scan-selector"])
+            .env("XDG_CACHE_HOME", temp.path())
+            .output()
+            .unwrap();
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+        fs::copy(
+            String::from_utf8(built.stdout).unwrap().trim(),
+            temp.path().join("selector"),
+        )
+        .unwrap();
     }
     let mut command = Command::new("bash");
     command
@@ -420,7 +429,8 @@ fn local_scans_still_work_without_rust_or_a_writable_cache() {
         r#"
         mkdir -p crates/{setup,vault,policy,purevec,sources}/src crates/cbcli/registry
         touch crates/cbcli/build.rs crates/{setup,vault,policy,purevec,sources}/Cargo.toml
-        cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
+        mkdir -p crates/setup/src/bin
+        cp "$REPO/crates/setup/src/bin/scan_cache.rs" crates/setup/src/bin/
         cp "$REPO/scripts/native.sh" scripts/
         scan() { bash scripts/native.sh privacy scan --staged; }
         # A regular file blocks cache creation even as root.
@@ -456,7 +466,8 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         mkdir -p crates/{setup,vault,policy,purevec,sources,teacher}/src crates/cbcli/registry
         touch crates/{setup,vault,policy,purevec,sources,teacher}/{Cargo.toml,src/lib.rs}
         touch crates/setup/src/leak_check.rs crates/cbcli/{build.rs,registry/registry.json}
-        cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
+        mkdir -p crates/setup/src/bin
+        cp "$REPO/crates/setup/src/bin/scan_cache.rs" crates/setup/src/bin/
         cp "$REPO/scripts/native.sh" scripts/
         git add .
         git -c user.name=fixture -c user.email=test@example.com commit -qm initial
@@ -469,7 +480,8 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
             if [ -d "$REPO/$name" ]; then mkdir -p "$name"; fi
         done
         tool rustc 'exit 93'
-        tool cargo 'echo build >>"$HOME/builds"
+        tool cargo 'case "$*" in *" --bin scan_cache") mkdir -p target/debug; cp "$HOME/selector" target/debug/scan_cache; exit ;; esac
+            echo build >>"$HOME/builds"
             if [ "$1" = run ]; then echo hosted; exit 0; fi
             [ ! -f "$HOME/break-build" ] || exit 101
             mkdir -p target/debug

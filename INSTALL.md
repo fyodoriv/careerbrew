@@ -300,6 +300,8 @@ To choose a mode yourself:
 
 1. Build it: `scripts/build-native.sh`. The build stages all executables before
    replacing a working release. If a helper copy fails, free disk space and retry.
+   Concurrent builds wait for the same checkout lock. The next builder checks
+   freshness again and removes staging folders left by interrupted builds.
 2. Switch: `scripts/install-launcher.sh --native`.
 
 Daily refresh keeps explicitly chosen modes (`chosen=yes`). Other launchers follow the default.

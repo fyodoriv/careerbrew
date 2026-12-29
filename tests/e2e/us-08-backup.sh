@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # US-08: encrypted, verified backups I can restore.
 source "$(dirname "$0")/lib.sh"
+source "$ROOT/scripts/checksum.sh"
 seed_jobs
 # The app gives restic the resolved path; on a Mac, /var is a link to /private/var.
 export RESTIC_PASSWORD_FILE="$(cd "$SCRATCH" && pwd -P)/repository-password"
@@ -17,7 +18,7 @@ if ! command -v restic >/dev/null; then
   esac
   curl --fail --silent --show-error --location --retry 3 --max-time 90 \
     "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_${asset}.bz2" -o "$SCRATCH/restic.bz2"
-  printf '%s  %s\n' "$digest" "$SCRATCH/restic.bz2" | shasum -a 256 -c -
+  printf '%s  %s\n' "$digest" "$SCRATCH/restic.bz2" | "${sha256_cmd[@]}" -c -
   bunzip2 -c "$SCRATCH/restic.bz2" > "$SCRATCH/bin/restic"
   chmod 700 "$SCRATCH/bin/restic"
 fi
@@ -133,7 +134,7 @@ mkdir "$SCRATCH/real-archive"
 mkdir "$SCRATCH/pack"
 printf note > "$SCRATCH/note.txt"
 tar -czf "$SCRATCH/pack/bundle.tar.gz" -C "$SCRATCH" note.txt
-digest="$(shasum -a 256 "$SCRATCH/pack/bundle.tar.gz" | cut -c1-12)"
+digest="$("${sha256_cmd[@]}" "$SCRATCH/pack/bundle.tar.gz" | cut -c1-12)"
 CAREERBREW_HOME="$SCRATCH/pack" cb data encrypt >/dev/null
 archive="$SCRATCH/real-archive/careerbrew-20260101T000000-$digest.cbk"
 tail -c +6 "$SCRATCH/pack/bundle.tar.gz" > "$archive"
