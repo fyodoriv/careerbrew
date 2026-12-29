@@ -802,6 +802,16 @@ fn save<T>(
     let reads = week_reads(focus_planner, &today)?;
     let items = i64::try_from(done_count(&saved.day)).ok()?;
     let path = root.join(format!("day/log-{}.md", report_clock.day));
+    // The web check can save a PM draft too. Hold the mode through the
+    // final log rename so neither write can race the decrypt scan.
+    let _mode = if web {
+        match careerbrew_vault::bulk::lock_encryption_mode(root) {
+            Ok(lock) => Some(lock),
+            Err(_) => return Some(None),
+        }
+    } else {
+        None
+    };
     // A dated request must keep a log another writer saved while we built it.
     let lock = if log {
         match careerbrew_vault::lock::acquire_parent(&path) {

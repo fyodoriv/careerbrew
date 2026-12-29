@@ -775,6 +775,33 @@ mod tests {
     }
 
     #[test]
+    fn a_web_log_cannot_be_sealed_between_decrypt_scan_and_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let writer = Store::new(root, true, &keys);
+        writer
+            .write_text(&root.join("profile.yaml"), "synthetic")
+            .unwrap();
+        let log = root.join("day/log-2026-11-30.md");
+        // The key is requested after enumeration. Simulate the cache writer
+        // at precisely that point, without timing a second process.
+        let during_rewrite = |_: bool| {
+            let dir = std::fs::File::open(root).unwrap();
+            if dir.try_lock().is_ok() {
+                writer.write_text(&log, "today").unwrap();
+            }
+            Ok(KEY.to_owned())
+        };
+        let reader = Store::new(root, true, &during_rewrite);
+        assert_eq!(crate::bulk::decrypt_all(&reader).unwrap(), 1);
+        let _lock = crate::bulk::lock_encryption_mode(root).unwrap();
+        writer.write_text_if_changed(&log, "today").unwrap();
+        assert_eq!(std::fs::read(log).unwrap(), b"today");
+        assert_eq!(crate::bulk::status(&reader).unwrap().sealed, 0);
+    }
+
+    #[test]
     fn upsert_is_one_transaction_with_python_order_and_counts() {
         let root = scratch("upsert");
         let keys = |_: bool| Ok(KEY.to_owned());

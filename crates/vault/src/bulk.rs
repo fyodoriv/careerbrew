@@ -312,7 +312,13 @@ pub fn decrypt_files(store: &Store) -> Result<Vec<PathBuf>, BulkError> {
     files_with(store, true)
 }
 
+/// Web log saves and bulk decryption share the marker's parent directory.
+pub fn lock_encryption_mode(root: &Path) -> std::io::Result<std::fs::File> {
+    crate::lock::acquire_parent(&root.join(MARKER))
+}
+
 pub fn decrypt_all(store: &Store) -> Result<usize, BulkError> {
+    let _mode = lock_encryption_mode(&store.root)?;
     let targets = decrypt_files(store)?;
     decrypt_all_with_targets(store, &targets, |_, _| Ok(()))
 }
