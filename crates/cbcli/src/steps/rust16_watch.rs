@@ -1,8 +1,8 @@
 //! CLI dispatch for a watch pass, a catch-up claim, and the self-rearming loop.
 
 use super::{
-    add_team_hours, check_wrap_clock, fail, out, pin_local_clock, read_loop_store, restore_now,
-    zone_settings, Value,
+    add_team_hours, check_wrap_clock, export_now, fail, out, pin_local_clock, read_loop_store,
+    restore_now, zone_settings, Value,
 };
 use crate::args::Parsed;
 use crate::steps::rust15::end_first::{clock_end, clock_end_ready, records_readable, Wrap};
@@ -333,7 +333,7 @@ impl Prepared {
                     // using the last known clock plus the measured time.
                     let elapsed = chrono::Duration::from_std(start.elapsed()).unwrap_or_default();
                     let at = started_at + elapsed;
-                    restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
+                    export_now(careerbrew_workexec::iso_auto(&at));
                     at.into()
                 },
                 tick: &mut || tick(ctx, pin, &self.links, deliver),

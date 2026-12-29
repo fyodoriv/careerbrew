@@ -570,6 +570,7 @@ impl Inbox {
         // Outside the lock, as `regenerate` asks its connectors.
         let mut fresh = self.fresh.clone();
         let mut keep_tickets = false;
+        let mut status = "ok";
         if let Some(tickets) = &self.tickets {
             match tickets.search.send(ctx, &tickets.tracked) {
                 Ok(assigned) => {
@@ -578,6 +579,15 @@ impl Inbox {
                 Err("Unavailable") => keep_tickets = true,
                 Err("InvalidTicketList") => {
                     eprintln!("error: {}", super::TICKET_LOOKUP_FAILED);
+                    super::emit(
+                        ctx,
+                        "day.source.error",
+                        &[
+                            ("source_kind", Field::Id("inbox")),
+                            ("error", Field::Id("invalidticketlist")),
+                        ],
+                    );
+                    status = "partial";
                     keep_tickets = true;
                 }
                 Err(class) => return Err(class),
@@ -604,7 +614,7 @@ impl Inbox {
             "day.inbox",
             &[
                 ("items", Field::Int(proposals + questions)),
-                ("status", Field::Id("ok")),
+                ("status", Field::Id(status)),
             ],
         );
         if expired + maybe > 0 {

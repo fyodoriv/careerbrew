@@ -406,6 +406,40 @@ const ASSIGNED_JIRA: &str =
     r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
 
 #[test]
+fn invalid_assignments_record_a_failed_inbox_step() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    home.write("work/connectors.yaml", "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n");
+    let fixtures = home.dir.path().join("replies");
+    let jira = fixtures.join("jira.example.invalid");
+    fs::create_dir_all(&jira).unwrap();
+    fs::write(jira.join("rest_api_3_myself.json"), "{}").unwrap();
+    fs::write(jira.join("rest_api_3_search_jql.json"), "{}").unwrap();
+    let out = home
+        .command(&["day", "watch", "once"])
+        .env("CAREERBREW_HTTP_FIXTURES", &fixtures)
+        .env("CB_SYNTH_ITEM", "synthetic")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("Ticket lookup failed"),
+        "{out:?}"
+    );
+    assert!(home
+        .events()
+        .iter()
+        .any(|row| row["event"] == "day.source.error"
+            && row["source_kind"] == "inbox"
+            && row["error"] == "invalidticketlist"));
+    assert!(home
+        .events()
+        .iter()
+        .any(|row| row["event"] == "day.inbox" && row["status"] == "partial"));
+}
+
+#[test]
 fn missing_ticket_list_keeps_assignments_and_adds_an_impact_question() {
     let home = Home::new();
     home.write("work/tasks.yaml", ONE_TASK);
@@ -4128,4 +4162,79 @@ fn a_bad_score_is_reported_once_and_the_next_turn_retries() {
     until("a successful retry", || home.cycles() == 1);
     assert!(home.python_starts().is_empty());
     assert_eq!(said(&log, error), 1);
+}
+
+/// #3298: a manual turn that skips a source keeps the check another watcher
+/// saved for it while the turn ran. The test holds the cursor lock, as that
+/// watcher does, and sees that the turn saved nothing before the lock. Linux
+/// can see the wait.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_manual_turn_keeps_a_source_check_saved_meanwhile() {
+    let home = Home::new();
+    let (fresh, newer) = ("2099-12-03T08:00:00", "2099-12-03T08:00:02");
+    let earlier = "2020-12-03T08:00:00";
+    let saved = serde_json::json!({"feed": {"at": fresh, "ok": true},
+        "mail": {"at": earlier, "ok": true}});
+    home.write("day/cursors.json", &saved.to_string());
+    let path = home.data().join("day/cursors.json");
+    let read = || -> Value { serde_json::from_slice(&fs::read(&path).unwrap()).unwrap() };
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let child = home
+        .command(&["day", "watch", "once"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &lock);
+    let early = read();
+    home.write(
+        "day/cursors.json",
+        &serde_json::json!({"feed": {"at": newer, "ok": true},
+            "mail": {"at": earlier, "ok": true}})
+        .to_string(),
+    );
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting && out.status.success(), "{out:?}");
+    assert_eq!(
+        early["mail"]["at"], earlier,
+        "saved before the lock: {early}"
+    );
+    let after = read();
+    assert_eq!(after["feed"]["at"], newer, "{after}");
+    assert_ne!(after["mail"]["at"], earlier, "{after}");
+}
+
+/// #3298: a `day loop run` from before an update holds the `day` folder shared
+/// for its whole life. A manual turn that finds no new result must still end
+/// when today's log is saved. (Writing the log or the plan takes the folder's
+/// own lock.) The limit only stops a hang: the turn ends long before it.
+#[test]
+fn a_manual_turn_ends_while_an_older_loop_holds_the_day_folder() {
+    let home = Home::new();
+    let earlier = "2020-12-03T08:00:00";
+    let saved = serde_json::json!({"mail": {"at": earlier, "ok": true}});
+    home.write("day/cursors.json", &saved.to_string());
+    home.write("day/log-2026-12-03.md", "# Day\n");
+    let day = home.data().join("day");
+    let old_loop = fs::File::open(&day).unwrap();
+    old_loop.lock_shared().unwrap();
+    let child = home
+        .command(&["day", "watch", "once"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (send, ended) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn(move || send.send(child.wait_with_output().unwrap()));
+    let out = ended.recv_timeout(std::time::Duration::from_secs(60));
+    drop(old_loop);
+    waiter.join().unwrap().ok();
+    let out = out.expect("the turn waited for the day folder");
+    assert!(out.status.success(), "{out:?}");
+    let after = fs::read(day.join("cursors.json")).unwrap();
+    let after: Value = serde_json::from_slice(&after).unwrap();
+    assert_ne!(after["mail"]["at"], earlier, "{after}");
 }

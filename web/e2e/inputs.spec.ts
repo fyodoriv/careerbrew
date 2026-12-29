@@ -669,7 +669,7 @@ test("Teach me: written feedback reaches the teacher's list", async ({ page }) =
 test("Sign-in page: Try again checks the sign-in again, and signs the tab in once the browser has the cookie", async ({ page }) => {
   const offline = (route: Route) => route.abort("connectionrefused");
   await page.route("**/api/session", offline);
-  await page.evaluate(() => sessionStorage.clear());  // no token in this tab
+  await page.evaluate(() => { sessionStorage.clear(); localStorage.removeItem("careerbrew-proof"); });
   await page.goto("about:blank");
   await page.context().clearCookies();  // after the page that asked for the cookie is gone
   expect(await page.context().cookies()).toEqual([]);
@@ -687,10 +687,11 @@ test("Sign-in page: Try again checks the sign-in again, and signs the tab in onc
   // Another tab signed in (it set the cookie): Try again signs this tab in, and the view loads its data.
   const res = await page.request.post("/api/session", { headers: HEADERS, data: {} });
   expect(await res.json()).toMatchObject({ signed_in: true, cookie: true });
+  await page.evaluate((proof) => localStorage.setItem("careerbrew-proof", proof), res.headers()["x-careerbrew-proof"]);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "Update for your PM" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to careerbrew" })).toHaveCount(0);
-  expect(await page.evaluate(() => sessionStorage.getItem("careerbrew-token"))).toBe(TOKEN);
+  expect(await page.evaluate((token) => sessionStorage.getItem("careerbrew-token") === token, TOKEN)).toBe(true);
 });
 
 // ---------- Setup ----------
