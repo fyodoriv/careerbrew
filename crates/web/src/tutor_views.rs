@@ -184,7 +184,14 @@ fn serve_post(
     }
     match path.split('/').collect::<Vec<_>>().as_slice() {
         ["", "api", "explanations", id, "flag"] => flag(ctx, dist, &unquote(id)?, body),
-        ["", "api", "cards", id, "review"] => card_review(ctx, dist, &unquote(id)?, body),
+        ["", "api", "cards", id, "review"] => match unquote(id) {
+            Some(id) => card_review(ctx, dist, &id, body),
+            // Without the id we cannot check the schedule before forwarding.
+            None if body.get("queue_only") == Some(&Value::Bool(true)) => Some(bad_request(
+                "cannot decode the card ID. Refresh Practice before grading again.",
+            )),
+            None => None,
+        },
         _ => None,
     }
 }
