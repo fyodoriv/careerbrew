@@ -928,9 +928,11 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
     let locks = match args[..] {
         ["career", "gain", "add" | "judge", ..] => vec![sibling("career/gains.jsonl")],
         ["work", "feed", "mark", ..] => vec![sibling("work/evidence.jsonl")],
-        ["machine", "new-user", ..] | ["plugin", "new", ..] => {
-            vec![sibling("settings.yaml")]
+        // #3298: setup saves the profile under the lock of `data set`.
+        ["machine", "new-user", ..] => {
+            vec![sibling("settings.yaml"), ".profile-set.lock".to_owned()]
         }
+        ["plugin", "new", ..] => vec![sibling("settings.yaml")],
         ["data", "edit", file] => vec![sibling(file)],
         // #3142: a sync import saves the settings under their lock.
         ["sync", "import", ..] => vec![sibling("settings.yaml")],

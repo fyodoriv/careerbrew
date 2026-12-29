@@ -670,3 +670,48 @@ exec /usr/bin/git "$@"
         assert!(!h.home.join("command-sync").exists());
     }
 }
+
+/// #3298: a profile correction that finishes while setup runs stays. Linux can
+/// see the wait, so a setup that takes no lock fails every time.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_name_corrected_while_setup_runs_stays() {
+    strict(NOW);
+    let h = home(
+        "rust28b-newuser-corrected",
+        &[&[
+            "plugin",
+            "new",
+            "Zyxquo",
+            "--connect",
+            "github,jira",
+            "--no-prompt",
+        ]],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("profile.yaml", "name: Alex\n"),
+        ],
+    );
+    plant_repos(&h);
+    restore(&h);
+    let lock = h.data.join(".profile-set.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let child = native_command(&h, &args(&[]))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = waiting_on_lock(&child, &lock);
+    let profile = h.data.join("profile.yaml");
+    std::fs::write(&profile, "name: Sam\n").unwrap();
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting, "setup must wait for {lock:?}: {out:?}");
+    let saved = std::fs::read_to_string(&profile).unwrap();
+    assert!(
+        saved.contains("name: Sam") && saved.contains("employer:"),
+        "{saved}"
+    );
+}
