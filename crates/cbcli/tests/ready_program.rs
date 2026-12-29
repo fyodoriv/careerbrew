@@ -398,6 +398,7 @@ printf '%s\n' "$CAREERBREW_HOME" "$CAREERBREW_NATIVE_REPO" "$1""#,
             "release",
         ]);
         let pin = git(&["rev-parse", "HEAD"]);
+        git(&["tag", "v2.0.0"]);
         git(&[
             "-c",
             "user.name=Fixture",
@@ -659,6 +660,27 @@ fn sealed_personal_rollback_stages_away_from_the_installed_launcher() {
 }
 
 #[test]
+fn rollback_needs_a_release_tag_on_the_pin_only_for_downloads() {
+    let fixture = Rollback::new("client");
+    ok(fixture.command("git").args(["tag", "-d", "v2.0.0"]));
+    ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
+    ok(fixture.command("git").args(["tag", "v3.0.0", "main"]));
+    script(&fixture.bin.join("uv"), r#"touch "$HOME/sync-started""#);
+    let stopped = fixture.install().output().unwrap();
+    assert!(!stopped.status.success());
+    assert!(
+        text(&stopped).contains("No release tag points to the rollback pin"),
+        "{}",
+        text(&stopped)
+    );
+    assert!(!fixture.repo.parent().unwrap().join("sync-started").exists());
+    assert!(!fixture.bin.join("careerbrew").exists());
+    script(&fixture.bin.join("cargo"), "exit 0");
+    ok(&mut fixture.install());
+    assert!(fixture.bin.join("careerbrew").is_file());
+}
+
+#[test]
 fn rollback_refuses_a_working_download_older_than_the_pin() {
     let fixture = Rollback::new("test home");
     script(
@@ -666,7 +688,6 @@ fn rollback_refuses_a_working_download_older_than_the_pin() {
         "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
     );
     ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
-    ok(fixture.command("git").args(["tag", "v2.0.0", "main^"]));
     let old = fixture
         .install()
         .env("FIXTURE_RELEASE", "v1.0.0")

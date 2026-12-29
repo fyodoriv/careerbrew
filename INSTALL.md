@@ -336,7 +336,8 @@ If a helper copy fails, free disk space and retry `scripts/build-native.sh`. The
 
 ### Roll back to the previous release
 
-The [rollback pin](config/rollback-commit.txt) selects the last main revision before removal. It checks saved command approvals and accepts older proof IDs.
+The [rollback pin](config/rollback-commit.txt) selects the revision that checks saved command approvals and accepts older proof IDs.
+Without Rust, that exact commit needs a release tag and a program for your platform. Until a release is available, install the pinned Rust tools to build locally.
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
@@ -405,6 +406,14 @@ The old server needs its own web pages. Build them in the rollback checkout and 
       read -r role && [ "$role" = personal ] || exit 1
     fi
   fi
+  if ! (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 &&
+     ! bash scripts/build-native.sh --check-source; then
+    hint='No release tag points to the rollback pin. Fetch release tags with git fetch --tags origin or install the pinned Rust toolchain and retry.'
+    if [ -z "$(git tag --points-at "$pin" --list 'v[0-9]*')" ]; then
+      GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin
+      test -n "$(git tag --points-at "$pin" --list 'v[0-9]*')"
+    fi
+  fi
   hint='Check the network and disk space, then retry from the original checkout.'
   if [ "${UV_OFFLINE:-}" = 1 ]; then
     hint='Offline dependencies are missing. Obtain approval before enabling downloads with git config careerbrew.allowDownload true and retry.'
@@ -420,7 +429,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
     hint='The download does not contain the rollback pin or its tag cannot be verified. Install the pinned Rust toolchain and repeat the block from the original checkout.'
     tag=$(cat "$marker_file")
     git check-ref-format "refs/tags/$tag"
-    git merge-base --is-ancestor "$pin" "refs/tags/$tag^{commit}"
+    test "$(git rev-parse --verify "refs/tags/$tag^{commit}")" = "$pin"
   fi
   target/release/careerbrew-native --version
   hint='Install Node.js with npm if missing, then retry from the original checkout with a network connection.'
