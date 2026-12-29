@@ -13,8 +13,10 @@ expect "$out" "2 passed" "friendly day labels"
 #    Three app.spec tests run first, as in the gate: they grade a card, set goals, and approve the promotion goal,
 #    the crowded state where text spilled out of the Week columns and a number broke in Review before.
 #    (Only those three: the whole app.spec beside the gate's other stories timed out a Teach me wait.)
+# The four comfort budget cases run only here, not in US-72: web/suite-cover.cjs holds the pattern and the check.
+us76_runs="$(node suite-cover.cjs us76-runs)" || fail "the case pattern"
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS npx playwright test --reporter=line e2e/app.spec.ts e2e/comfort.spec.ts \
-  -g "Practice: recall|Goals: only the owner|goal approval in the UI|comfort budget|Menu opens the views|tap budget|do not cover each other|sidebar shows every link" 2>&1)" || { echo "$out"; fail "comfort budget e2e"; }
+  -g "$us76_runs" 2>&1)" || { echo "$out"; fail "comfort budget e2e"; }
 expect "$out" "12 passed" "3 state builders, 4 modes within budget, neighbour links, the desktop sidebar, the phone menu, tap budget, and context cleanup"
 for m in phone-light phone-dark desktop-light desktop-dark; do [ -s "$CAREERBREW_E2E_OUT/comfort/$m/today.png" ] || fail "screenshot $m/today"; done
 [ -s "$CAREERBREW_E2E_OUT/phone-menu.png" ] || fail "screenshot of the phone menu"

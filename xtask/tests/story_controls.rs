@@ -40,12 +40,12 @@ const RECEIPTS: &str = r#"browser_shard_receipts "$out""#;
 
 fn discovery(shard: &str) -> String {
     format!(
-        r#"env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/discovery.json" npx playwright test --shard={shard} --list --reporter=json >/dev/null || fail "machine-readable test discovery""#
+        r#"env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/discovery.json" npx playwright test --shard={shard} --grep-invert "$out_of_us72" --list --reporter=json >/dev/null || fail "machine-readable test discovery""#
     )
 }
 fn execution(shard: &str) -> String {
     format!(
-        r#"out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/execution.json" npx playwright test --shard={shard} --reporter=line,json 2>&1)" || {{ echo "$out"; fail "browser suite shard {shard}"; }}"#
+        r#"out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/execution.json" npx playwright test --shard={shard} --grep-invert "$out_of_us72" --reporter=line,json 2>&1)" || {{ echo "$out"; fail "browser suite shard {shard}"; }}"#
     )
 }
 

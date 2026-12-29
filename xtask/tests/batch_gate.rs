@@ -238,6 +238,27 @@ fn only_the_stub_can_receive_merge_requests() {
 }
 
 #[test]
+fn a_changed_us_72_story_also_starts_the_comfort_story() {
+    let b = Batch::new();
+    executable(
+        b.root().join("repo/tests/e2e/us-76-comfort-budget.sh"),
+        STORY,
+    );
+    b.git(&["add", "tests"]);
+    b.git(&["commit", "-qm", "comfort story"]);
+    b.git(&["-C", "../origin", "fetch", "-q", "../repo", "HEAD:main"]);
+    b.git(&["fetch", "-q", "origin", "main"]);
+    b.pr(11, &[("tests/e2e/us-72-more-controls.sh", STORY)]);
+    b.run(&["11"], 0);
+    let stories = b.gates("story");
+    assert_eq!(stories.len(), 2, "{stories:?}");
+    assert!(
+        stories[1].ends_with("us-76-comfort-budget.sh"),
+        "{stories:?}"
+    );
+}
+
+#[test]
 fn one_combined_check_then_merge_in_order() {
     let b = Batch::new();
     b.one(11, "a.txt");
