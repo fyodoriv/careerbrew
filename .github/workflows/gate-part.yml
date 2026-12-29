@@ -470,8 +470,7 @@ jobs:
           RUST_TEST_GROUP: ${{ inputs.rust_group }}
           NATIVE_SUITES: ${{ steps.quick.outputs.suites || inputs.suites }}
           NATIVE_QUICK: ${{ inputs.suites == 'quick' && '1' || '' }}
-          # One weight-ordered queue avoids waiting for the slowest story halfway through.
-          E2E_SHARD: ${{ inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e' && !inputs.no_python && '1/1' || inputs.shard }}
+          E2E_SHARD: ${{ inputs.shard }}
           E2E_STORIES: ${{ inputs.stories }}
           NATIVE_SHARD: ${{ (inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs') && inputs.shard || '' }}
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
@@ -504,6 +503,7 @@ jobs:
           RUST_TEST_GROUP: ${{ inputs.partner_group }}
           REHEARSE: ${{ inputs.rehearse && inputs.partner != 'checks' }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
+          E2E_SHARD: ${{ inputs.partner == 'e2e-2' && '2/2' || '' }}
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: |-
           if [[ $REHEARSE == true ]]; then

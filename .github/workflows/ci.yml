@@ -322,13 +322,17 @@ jobs:
       # Pinned standard images; never a larger runner. Only the Linux parts compare
       # approved pictures: CAREERBREW_VISUAL_PICTURES in gate-part.yml (docs/ci.md).
       os: ubuntu-24.04
-      # Only the extra no-Python pass needs a second machine.
+      # The optional second pass without Python still needs two machines.
       # A pull request has no inputs: an empty value here fails the part without a log.
       selected: >-
         ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
         (matrix.part.name != 'checks' || inputs.part == 'checks' || needs.classify.outputs.web_only == 'true') &&
         (matrix.part.name != 'e2e-2' || ((github.event_name == 'schedule' || inputs.no_python == true) &&
         (inputs.part != 'e2e' || inputs.suites == '' || inputs.suites == 'all'))) }}
+      partner: >-
+        ${{ matrix.part.name == 'e2e-1' && github.event_name != 'schedule' && !inputs.no_python &&
+        (inputs.part != 'e2e' || inputs.suites == '' || inputs.suites == 'all') && 'e2e-2' || '' }}
+      partner_steps: e2e
       # Only a one-part e2e run can be short, so no run that reports local-gate skips a story.
       stories: ${{ inputs.part == 'e2e' && inputs.suites != 'all' && inputs.suites || '' }}
       rehearse: ${{ matrix.part.steps == 'e2e' || (inputs.rehearse == true && inputs.part == 'checks') }}

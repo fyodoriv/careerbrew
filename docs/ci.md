@@ -18,7 +18,7 @@ documentation, source, story, leak, secret, task and merge checks. Both
 matrices skip these PRs. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
 A PR whose changed paths are all under `web/` runs `checks` on one machine
-and all browser stories on another. A mixed or empty diff runs eight
+and both browser shares on another. A mixed or empty diff runs all nine
 parts on five machines. Pushes to `main`, scheduled CI, manual
 `part=all` dispatches, and macOS nightly retain full coverage. A missing decision
 fails the required check.
@@ -77,7 +77,7 @@ can follow.
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part; the schedule adds the six `broken-inputs` jobs | Yes |
 | `workflow_dispatch` with `part=batch` | validation and one shared test job for [several parts](#run-several-parts-together) | No |
-| `workflow_dispatch` with one `part` | that part only (`e2e` means all stories, `native-cli` the replay and both shares, `native-cli-census` the settings census alone, `broken-inputs` its six jobs); `native-cli` is a [quick run](#quick-runs) unless `suites` says `all` or [names suites](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` the replay and both shares, `native-cli-census` the settings census alone, `broken-inputs` its six jobs); `native-cli` is a [quick run](#quick-runs) unless `suites` says `all` or [names suites](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
@@ -270,7 +270,7 @@ The comfort walk waits for late page openings before closing its contexts.
 
 Browser stories log `using current release CLI` when the release matches the source key. The story stages that key beside the CLI. A missing or stale release falls back to the debug CLI.
 
-A whole `e2e` part runs every story file. `suites` can name story
+A whole `e2e` part runs every story file in two shares. `suites` can name story
 files of `tests/e2e/` without `.sh`, separated by spaces:
 
 ```sh
@@ -280,7 +280,7 @@ gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-62-notifications
 - A short run is one job, `e2e-1`. It builds once and runs only the named files.
 - A wrong name fails before setup and the build. A name must match
   `^us-[0-9a-z-]+$` and be a file.
-- An empty value or `all` runs every story.
+- An empty value or `all` runs both shares.
 - A short run reports no `local-gate`. A pull request never takes the choice.
 
 - **Hypothesis**: With one named story, a fix is proven before the full gate starts.
@@ -570,11 +570,10 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ### Browser job budget (#3056)
 
-The two-machine trial used 32 minutes 51 seconds across both runners
-(run 52557601258). Linux uses one weight-ordered queue instead.
-`E2E_SHARD=1/1` schedules every story once. Free workers can start
-the next story while the longest one finishes. Both US-72 Playwright
-shards still run. Named runs keep the requested list.
+Keep the two story groups on one machine. The two-machine trial used
+32 minutes 51 seconds across both runners (run 52557601258).
+Starting all the heavy browser stories together saved only 40 seconds
+over the 26 minute 31 second baseline (run 52561444074).
 
 Linux browser jobs run four independent stories at a time. Each browser
 suite keeps its own server, port and output folder. Serial stories still
@@ -587,7 +586,7 @@ applies only to the disposable Linux browser jobs.
 - **Hypothesis**: Reducing repeated setup and idle time across the browser
   stories saves at least one runner minute with all checks intact.
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-72-every-control us-72-more-controls"`.
-  Compare the phases, repeat changed stories three times and compare job
+  Compare the phases, repeat the full browser part with `-f suites=all` three times and compare job
   durations from `gh run view <run> --json jobs` with run 52533134571.
 - **Success**: At most 15 minutes for the browser job and 85 runner minutes
   overall. Keep all stories, both control inventories and every test.
@@ -602,8 +601,8 @@ cancelled step. Reject the change on one missed result or one wrong
 cancellation. Compare `gh run view <run> --json jobs` with the baseline
 below and remove any pair reaching 35 minutes.
 
-The browser job runs all stories in one queue (#3056). A failed story
-fails the job after the remaining stories finish.
+Linux runs both browser shares in one job. The second step runs after a first
+failure. A skipped or failed share fails the job. Named stories still run once.
 The nightly and optional no-Python reports retain separate machines for their
 extra pass. The README proof and macOS jobs keep their original scope.
 
@@ -691,7 +690,7 @@ runs `scripts/check.sh` with its own `CHECK_STEPS`. Replay skips setup.
 
 | Full Linux gate machine | First part | Second part |
 |---|---|---|
-| Browser | `e2e-1` (all stories) | None |
+| Browser | `e2e-1` | `e2e-2` |
 | Rust workspace | `xtask` | `native` |
 | CLI share 1 | `native-cli-1` | `native-cli-census` |
 | CLI share 2 | `native-cli-2` | `checks` |
@@ -726,7 +725,7 @@ rules and the native action registry without starting a Python process.
 | `native-cli-census` (Linux only) | `rust-test` | The settings census follows CLI share 1 on the same runner |
 | `broken-inputs-1` to `broken-inputs-6` (Linux only; the schedule of `main` and `part=broken-inputs` only) | `rust-test` | The [damaged input files](rust-migration.md#damaged-input-files-2073) suite, a sixth of the copies each. A pull request runs no damaged copy |
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
-| Browser | `e2e` with `E2E_SHARD=1/1` on Linux, or `1/2` and `2/2` on macOS and for the extra no-Python pass | None |
+| `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
 Both checkup suites use one synthetic architecture probe. They compare the
 check name and outcome and replace only the matching CPU names in its detail.
@@ -864,8 +863,8 @@ Without `RUST_TEST_GROUP`, the local gate runs Cargo tests for the rest of the w
 - `E2E_SHARD=i/n` runs one share of the story files. A story's line
   `# e2e: weight: <seconds>` gives its usual time on a hosted runner (no line
   means 10). The heaviest story goes first, each to the share with the least
-  weight so far. The two US-72 stories have the largest weights, so they
-  start first in a single queue or on separate machines in a two-share run.
+  weight so far. The two US-72 stories have the largest weights, so each
+  hosted e2e job gets one share of the functional browser suite.
   Run 52442002627 measured 522 seconds for every-control and 271 for more-controls (#3235).
 - For a US-72 sign-in timeout, inspect the e2e job log for the failed
   attempt. The final Today visit starts in a new tab and refuses session
@@ -874,10 +873,7 @@ Without `RUST_TEST_GROUP`, the local gate runs Cargo tests for the rest of the w
   `gh run view <run-id> --attempt <number> --log-failed`.
 - `xtask/tests/gate_parts.rs` fails when the parts do not run every gate
   step, when a package group or story shard is missing, or when a pull-request
-  or push job could ask for a macOS runner. It also reads the Linux browser
-  Cargo settings and checks which jobs apply them. The repository controls
-  count the workflow references to `inputs.suites` to catch new uses.
-  Add a new gate step to one part in
+  or push job could ask for a macOS runner. Add a new gate step to one part in
   `ci.yml` and one part in `macos-nightly.yml`.
 - The summary checks `local-gate` (in `ci.yml`) and `nightly (macos-15)` (in
   `macos-nightly.yml`, never required) are small jobs that wait for their OS's
@@ -1008,6 +1004,7 @@ corporate rehearsal (US-40) then bundles a `main` that has no parents and
 cannot be cloned.
 
 The Linux browser jobs use `E2E_JOBS=4`. Other jobs keep `E2E_JOBS=2`.
+The unit test setting stays at `UNIT_JOBS=2`.
 
 ## Crate layers and affected crates
 
