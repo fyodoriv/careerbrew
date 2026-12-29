@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AgentActivity } from "./agents";
+import { NotificationsView } from "./notifications";
 import { CHANGED_EVENT } from "./live";
 import { clearCache } from "./cache";
 import { keepDates } from "./text";
@@ -688,6 +690,21 @@ describe("views", () => {
     cleanup();  // the next test counts every alert on the page
   });
 
+  it.each([
+    { view: <AgentActivity />, message: "Cannot read agent activity. Check file access and retry." },
+    { view: <NotificationsView />, message: "Cannot read notifications. Check file access and retry." },
+    { view: <SetupView />, message: "The setup view cannot be built. Inspect work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show. Check access or repair the file, then retry." },
+  ])("keeps the specific repair without a diagnostic path: $message", async ({ view, message }) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).includes("/api/overview")
+      ? Response.json({ watcher: { state: "off", running: false, reloads: 0 } })
+      : Response.json({ error: message }, { status: 500 })));
+    render(view);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert).not.toHaveTextContent("scripts/doctor.sh");
+    expect(within(alert).getByRole("button", { name: "Retry" })).toBeVisible();
+  });
+
   it("Setup lists the steps for a connector that is not ready", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.includes("/api/setup")
       ? { role: "corporate", plugins: [], policy: {}, connectors: [{ kind: "jira", origin: "plugin:acme", secret: "keychain", secret_ok: false, missing: ["email"], ready: false, steps: ["Create a token at https://id.atlassian.com/x", "Run in your terminal: careerbrew connect jira --base-url <base_url> --email <email>"] }] }
@@ -704,17 +721,24 @@ describe("views", () => {
     expect(screen.getByText(/keep ≤ 1.3 · pivot > 2/)).toBeInTheDocument();
   });
 
-  const mockHandovers = (server: string) => {
+  const mockHandovers = (server: string, incomplete = false) => {
     const paths: string[] = [];
     vi.stubGlobal("fetch", vi.fn((url: string) => {
       paths.push(String(url));
       const body = String(url).includes("/api/handovers")
-        ? { calls: 40, handed: 3, share: 92.5, commands: [{ command: "day plan", count: 2 }, { command: "work collect", count: 1 }] }
+        ? incomplete ? { ...NO_HANDOVERS, incomplete } : { calls: 40, handed: 3, share: 92.5, commands: [{ command: "day plan", count: 2 }, { command: "work collect", count: 1 }] }
         : String(url).includes("/api/ping") ? { ok: true } : { metrics: [] };
       return Promise.resolve(new Response(JSON.stringify(body), { headers: { Server: server } }));
     }));
     return paths;
   };
+
+  it("Review warns when unreadable days make a zero count incomplete", async () => {
+    mockHandovers("native", true);
+    render(<ReviewView />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check access to the daily logs");
+    expect(screen.queryByText(/No hand-over/)).toBeNull();
+  });
 
   it("Review lists the commands that still needed Python (issue #1682)", async () => {
     mockHandovers("native");
@@ -850,6 +874,38 @@ describe("views", () => {
     expect(await screen.findByText(/careerbrew work project import/)).toBeInTheDocument();
   });
 
+  it.each(["unknown ladder demo; have ['engineering']", "level demo not in ['staff']", ""])("Work preserves valid promotion choices and avoids false gaps: %s", async (error) => {
+    mockApi({ promo: { competencies: [], error }, gaps: [], tasks: [], evidence: [], projects: [] });
+    render(<WorkView />);
+    if (error) {
+      const repair = await screen.findByText(/Check your promotion ladder and target level/);
+      expect(repair).toHaveTextContent(error);
+      expect(screen.queryByText(/No gaps/)).toBeNull();
+      expect(screen.getByText(/Gaps are unavailable/)).toBeVisible();
+    } else {
+      expect(await screen.findByText("No gaps.")).toBeVisible();
+    }
+  });
+
+  it("Job hunt reloads saved choices when the strategy page write fails", async () => {
+    const row = { company: "Example", title: "Engineer", posting_id: "1", want: 80, ev: 1 };
+    const warning = "Choice saved. The strategy page could not be written. Check write access and run `careerbrew jobs strategy`.";
+    let saved = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).endsWith("/api/jobs/choose")) {
+        saved = true;
+        return Response.json({ chosen: { "1": "dream" }, warning });
+      }
+      const tiers = { dream: saved ? [row] : [], target: [], practice: [] };
+      return Response.json({ strategy: { tiers, suggested: { dream: saved ? [] : [row] } }, board: [] });
+    }));
+    render(<JobsView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose Example as dream" }));
+    expect(await screen.findByRole("button", { name: "Remove" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Choice saved");
+    expect(screen.getByRole("alert")).toHaveTextContent("careerbrew jobs strategy");
+  });
+
   it("Job hunt shows each career-ops suggestion's 1-5 score, not the strategy's Want (score x 20)", async () => {
     const row = (company: string, title: string, want: number, id: string) => ({ company, title, want, p_offer: 0.1, ev: 1, url: "", posting_id: id });
     mockApi({ strategy: { phase: "learn", steps: [], tiers: { dream: [], target: [], practice: [] }, suggested: { dream: [row("Northwind", "Staff Software Engineer, Platform", 96, "1")], target: [], practice: [row("Contoso", "Senior Backend Engineer", 82, "3")] } }, board: [] });
@@ -858,6 +914,24 @@ describe("views", () => {
     expect(within(suggestions).getByText("Northwind").closest("tr")!).toHaveTextContent("4.8/5");
     expect(within(suggestions).getByText("Contoso").closest("tr")!).toHaveTextContent("4.1/5");
     expect(screen.queryByRole("region", { name: /Postings that pass your criteria/ })).toBeNull();
+  });
+
+  it.each([true, false])("Library distinguishes a missing file (%s) from an empty page", async (missing) => {
+    const page = { id: "p1", title: "Notes", section: "Notes", markdown: "" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).endsWith("/api/library")) return Response.json({ pages: [page] });
+      return missing ? Response.json({ error: "The saved page is missing. Run `careerbrew import notion` and retry." }, { status: 404 }) : Response.json(page);
+    }));
+    render(<LibraryView pageId="p1" />);
+    if (missing) {
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("careerbrew import notion");
+      expect(alert).not.toHaveTextContent("it no longer exists");
+      expect(alert).not.toHaveTextContent("(empty page)");
+      expect(screen.queryByText("(empty page)")).toBeNull();
+    } else {
+      expect(await screen.findByText("(empty page)")).toBeVisible();
+    }
   });
 
   it("Library writes a study topic that is an acronym in capitals (US-75 visual review)", async () => {

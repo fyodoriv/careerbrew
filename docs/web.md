@@ -75,6 +75,14 @@ Success: Both mount orders issue 1 day-log read, leave 0 note rows on a cold vis
 Pivot: Revisit cache handling if either order adds 1 row or any PM control moves by more than 0 px.
 Anchor: https://web.dev/articles/cls (2020).
 
+## Read errors (#3274)
+
+Notifications, Agent activity and Setup show a retry step when records cannot be read.
+Reports counts skipped summaries. Review flags incomplete hand-over totals.
+Library distinguishes a missing import from an empty page.
+Work only reports no gaps after a successful assessment.
+Job hunt reloads saved choices even when the strategy page needs to be rebuilt.
+
 ## Design
 
 Today and Standup share `feedHealth.tsx`. It reads uncached

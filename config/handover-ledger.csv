@@ -618,10 +618,10 @@ telemetry.status;telemetry.on,"Telemetry cannot read its files here, so check ma
 telemetry.send,"Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.",crates/cbcli/src/steps/rust24.rs::telemetry_send,rare,refuse,
 *,A missing required argument or a wrong value at any terminal width,crates/cbcli/src/steps/mod.rs::run,normal,done,#1939
 *,A shortened flag that names one flag,crates/cbcli/src/steps/mod.rs::run,normal,done,#1939
-GET /api/setup,"The setup view cannot be built, so check work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show.",crates/web/src/setup_views.rs::setup,rare,refuse,
+GET /api/setup,"The setup view cannot be built. Inspect work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show. Check access or repair the file, then retry.",crates/web/src/setup_views.rs::setup,rare,refuse,
 GET /api/checklist,"The checklist cannot be built, so check settings.yaml, goals.yaml, work/tasks.yaml, day/inbox.json and day/watch.json with careerbrew data show.",crates/web/src/work_views.rs::get,rare,refuse,
 GET /api/review,"The review cannot be built, so check goals.yaml, tutor/attempts.jsonl, metrics.jsonl and work/evidence.jsonl with careerbrew data show.",crates/web/src/review_view.rs::read,rare,refuse,
-GET /api/reports;GET /api/reports/*,"A run page record cannot be read, so remove the damaged file in out/reports and retry.",crates/web/src/reads.rs::reports_get,rare,refuse,
+GET /api/reports;GET /api/reports/*,"The run page cannot be built. Check access to out/reports or repair the damaged record, then retry.",crates/web/src/reads.rs::reports_get,rare,refuse,
 GET /api/time-saved,"Time saved cannot be counted, so check settings.yaml and logs/events.jsonl with careerbrew data show.",crates/web/src/work_views.rs::get,rare,refuse,
 POST /api/actions/*,"The careerbrew program beside the web server cannot start, so reinstall careerbrew.",crates/web/src/actions_run.rs::post,state,refuse,
 POST /api/actions/*,"The action stopped before it finished, so check what it changed before you run it again.",crates/web/src/actions_run.rs::post,state,refuse,

@@ -6,6 +6,8 @@ Snapshot coverage is 43 workflows, 286 registered actions, 18 web views, 129 use
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
+[Read errors](web.md#read-errors-3274) lists the views that distinguish unavailable records from empty results.
+
 ## Source maps
 
 - CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Read `.actions` from `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.

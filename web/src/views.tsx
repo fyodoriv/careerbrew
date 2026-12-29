@@ -778,12 +778,20 @@ function openSuggestions(s: Jobs["strategy"]): { tier: (typeof TIERS)[number]; r
 export function JobsView() {
   const q = useData(api.jobs);
   const act = useAct();
-  const pick = (fn: () => Promise<unknown>) => void act.run(fn).then((r) => r && q.reload());
+  const [warning, setWarning] = useState<string | null>(null);
+  const pick = (fn: () => ReturnType<typeof api.chooseJob>) => {
+    setWarning(null);
+    void act.run(fn).then((result) => {
+      if (!result) return;
+      setWarning(result.warning ?? null);
+      q.reload();
+    });
+  };
   return (
     <State q={q} label="your job search">
       {(d) => (
         <div className="stack">
-          <ActStatus act={act} label="Saving your choice…" />
+          <ActStatus act={{ busy: act.busy, error: act.error ?? warning }} label="Saving your choice…" />
           <Unread files={d.unread_reports} />
           <Section title="Season strategy" block="strategy" action={d.strategy.phase ? <div className="readiness"><span className="muted small">Readiness</span><Bar value={d.strategy.readiness ?? 0} label="Readiness" /></div> : undefined}>
             {d.strategy.phase ? (
@@ -1057,7 +1065,7 @@ export function WorkView() {
       {(d) => (
         <div className="grid">
           <Section title={`Promotion case: ${d.promo.level_label ?? d.promo.level ?? ""}`} block="promotion">
-            {d.promo.error ? <p className="callout callout-error">{d.promo.error}</p> : (
+            {d.promo.error ? <BlockError label="the promotion case" error={`${d.promo.error}. Check your promotion ladder and target level in Settings, then retry.`} retry={q.reload} busy={q.loading} /> : (
               <>
                 <p className="big-number">{pct(d.promo.overall)} <span className="muted small">covered on <code>{d.promo.ladder}</code></span></p>
                 <div className="shares">{d.promo.competencies.map((c) => <div key={c.id} className="share"><span>{c.name}</span><Bar value={c.coverage} label={`${c.name} coverage`} /></div>)}</div>
@@ -1065,7 +1073,7 @@ export function WorkView() {
             )}
           </Section>
           <Section title="What is missing (highest priority first)" block="gaps">
-            {d.gaps.length ? (
+            {d.promo.error ? <p>Gaps are unavailable. Fix the promotion case and retry.</p> : d.gaps.length ? (
               <ol className="rows">{d.gaps.map((g) => <li key={g.id}><div className="row-head"><strong>{g.name}</strong><span className="muted small">{pct(g.coverage)} · priority {g.priority}</span></div><div className="muted small">{g.how_to_close}</div></li>)}</ol>
             ) : <Empty>No gaps.</Empty>}
           </Section>
@@ -1146,8 +1154,10 @@ function HandoversCard() {
   if (!d) return q.error && !q.loading ? <BlockError label="hand-overs" error={q.error} retry={q.reload} /> : null;
   return (
     <Section title="Hand-overs to Python" block="handovers">
+      <RefreshError q={q} label="hand-overs" />
+      {d.incomplete && <BlockError label="all hand-overs" error="The count is incomplete. Check access to the daily logs and retry." retry={q.reload} busy={q.loading} />}
       {d.share !== null && <p className="big-number">{d.share}% <span className="muted small">of {d.calls} calls stayed native</span></p>}
-      {d.handed === 0 ? <Empty>No hand-over in the last 7 days.</Empty> : (
+      {d.handed === 0 ? !d.incomplete && <Empty>No hand-over in the last 7 days.</Empty> : (
         <DataTable>
           <thead><tr><th>Command</th><th className="num">Hand-overs</th></tr></thead>
           <tbody>{d.commands.map((c) => <tr key={c.command}><td><code>{c.command}</code></td><td className="num">{c.count}</td></tr>)}</tbody>

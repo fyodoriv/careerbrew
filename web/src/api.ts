@@ -221,7 +221,7 @@ export interface Action { name_label?: string; name: string; command: string; he
 export interface ActionResult { action: string; argv: string[]; exit: number; output: string }
 export interface Metric { metric_label?: string; status_label?: string; metric: string; value: number | null; status: Status; success: number; pivot: number; question: string; action: string; higher_is_better: boolean }
 export interface Review { metrics: Metric[] }
-export interface Handovers { calls: number; handed: number; share: number | null; commands: { command: string; count: number }[] }
+export interface Handovers { incomplete?: boolean; calls: number; handed: number; share: number | null; commands: { command: string; count: number }[] }
 // A run page's content-free summary (`careerbrew report latest --json`); the page itself comes from /api/reports/<id>.
 export interface RunItem { id: string; label: string; evidence?: string; why?: string; command: string }
 export interface RunSummary { status_label?: string; id: string; run: string; title: string; at: string; status: "ok" | "blocked"; personal: boolean; counts: Record<string, number>; commands: string[]; done: RunItem[]; blockers: RunItem[]; next: RunItem[] }
@@ -430,7 +430,7 @@ export const api = {
     async (): Promise<Handovers | null> => (await servedByPython() ? null : call<Handovers>("/api/handovers")),
     { key: "/api/handovers" },
   ),
-  reports: view<{ reports: RunSummary[] }>("/api/reports"),
+  reports: view<{ reports: RunSummary[]; unread?: number }>("/api/reports"),
   report: (id: string) => call<{ summary: RunSummary; html: string }>(`/api/reports/${encodeURIComponent(id)}`),
   setup: view<Setup>("/api/setup"),
   workday: view<WorkDay>("/api/workday"),
@@ -453,8 +453,8 @@ export const api = {
   growth: view<GrowthReport>("/api/growth"),
   // `seen` is the list the save was built on: the server refuses a save on an old one.
   saveGoals: (body: { upcoming?: Goal | null; queue?: Goal[]; long_term?: Goals["long_term"]; seen?: { queue?: Goal[]; long_term?: Goals["long_term"] } }) => call<Goals>("/api/goals", { method: "POST", body: JSON.stringify(body, dropLabels) }),
-  chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string> }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
-  unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string> }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),
+  chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string>; warning?: string }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
+  unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string>; warning?: string }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),
   flagExplanation: (id: string, note: string) => call<{ flag: { note: string; at: string } }>(`/api/explanations/${encodeURIComponent(id)}/flag`, { method: "POST", body: JSON.stringify({ note }) }),
   watch: (action: "on" | "off" | "pause" | "resume" | "reload") => call<{ watcher: { state: string; state_label?: string; running: boolean } }>(`/api/watch/${action}`, { method: "POST", body: "{}" }),
 };
