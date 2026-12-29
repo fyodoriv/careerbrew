@@ -876,7 +876,10 @@ Without `RUST_TEST_GROUP`, the local gate runs Cargo tests for the rest of the w
   `gh run view <run-id> --attempt <number> --log-failed`.
 - `xtask/tests/gate_parts.rs` fails when the parts do not run every gate
   step, when a package group or story shard is missing, or when a pull-request
-  or push job could ask for a macOS runner. Add a new gate step to one part in
+  or push job could ask for a macOS runner. It also reads the Linux browser
+  Cargo settings and checks which jobs apply them. The repository controls
+  count the workflow references to `inputs.suites` to catch new uses.
+  Add a new gate step to one part in
   `ci.yml` and one part in `macos-nightly.yml`.
 - The summary checks `local-gate` (in `ci.yml`) and `nightly (macos-15)` (in
   `macos-nightly.yml`, never required) are small jobs that wait for their OS's

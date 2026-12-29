@@ -765,10 +765,8 @@ fn only_linux_browser_jobs_build_a_disposable_cli() {
             if browser { "4" } else { "2" }
         );
     }
-    let settings: toml::Value = fs::read_to_string(root().join(".github/browser-cargo.toml"))
-        .unwrap()
-        .parse()
-        .unwrap();
+    let config = fs::read_to_string(root().join(".github/browser-cargo.toml")).unwrap();
+    let settings: toml::Value = toml::from_str(&config).unwrap();
     let packages = settings["profile"]["release"]["package"]
         .as_table()
         .unwrap();
