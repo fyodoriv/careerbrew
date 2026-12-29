@@ -26,6 +26,26 @@ const TODAY = {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("views", () => {
+  it("Week accepts six minutes and enforces the server's hours range", async () => {
+    mockApi({ days: [] });
+    render(<WeekView />);
+    const hours = screen.getByLabelText("Hours");
+    for (const value of ["0.04", "200.01"]) {
+      fireEvent.change(hours, { target: { value } });
+      expect(hours).toBeInvalid();
+    }
+    for (const value of ["0.05", "200", "0.123", "0.1"]) {
+      fireEvent.change(hours, { target: { value } });
+      expect(hours).toBeValid();
+    }
+    const title = "Send status update";
+    fireEvent.change(screen.getByLabelText("New task"), { target: { value: title } });
+    fireEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/tasks", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ title, hours: 0.1 }),
+    })));
+  });
+
   it.each(["copy-update", "pm-update"])("keeps a cold Today free of a cache note when %s mounts first", async (first) => {
     mockApi(TODAY);
     function Visit({ both }: { both: boolean }) {

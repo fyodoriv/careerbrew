@@ -16,7 +16,8 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 ## Notifications about important new events
 
 - Turn on only when the user asks: `careerbrew config set notify_events true`. Then `careerbrew notify status` and report the rules (priority threshold, quiet hours, daily cap) and how pop-ups show here (alerter, terminal-notifier, or osascript).
-- Too many: raise `notify_min_priority` (5: pages only), widen `notify_quiet_hours`, lower `notify_daily_cap`, or raise `notify_batch_minutes`. Too few: lower `notify_min_priority` to 3. Change one setting at a time with `careerbrew config set`, and say what it changes.
+- At priority 5 you can still get more than unacknowledged pages. Open direct messages and review requests on your rank-1 project gain one point from `project_priority`, taking them from 4 to 5.
+- Too many: raise `notify_min_priority`, widen `notify_quiet_hours`, lower `notify_daily_cap`, or raise `notify_batch_minutes`. Too few: lower `notify_min_priority` to 3. Change one setting at a time with `careerbrew config set`, and say what it changes.
 - Clickable pop-ups need `brew install terminal-notifier` (a click opens careerbrew) or alerter (buttons). Give the command; the user installs it.
 - What is open: `careerbrew notify list` (no titles to you). Accept or dismiss a suggestion with `careerbrew notify act <id> accept|dismiss` only when the user says so.
 

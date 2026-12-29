@@ -332,6 +332,21 @@ fn an_accept_click_plans_the_task() {
 }
 
 #[test]
+fn priority_five_includes_direct_messages_on_the_top_project() {
+    let desk = Desk::new("notify_min_priority: 5\nproject_priority: ['billing=*invoice*']");
+    let invoice = json!({"title": "Can you check the invoice?"});
+    desk.feed(NOW, &[ev("slack:C3:3.0", "dm", invoice)]);
+    desk.check(NOW);
+    assert_eq!(desk.items()[0]["priority"], 5);
+    assert_eq!(arg(&desk.calls()[0], "-subtitle"), DM);
+
+    let skill = include_str!("../../../skills/careerbrew-day-watch/SKILL.md");
+    assert!(!skill.contains("5: pages only"));
+    assert!(skill.contains("priority 5") && skill.contains("rank-1 project"));
+    assert!(skill.contains("direct messages and review requests"));
+}
+
+#[test]
 fn a_popup_never_names_your_project_or_the_plugin() {
     let desk = Desk::new("notify_min_priority: 3\nproject_priority: ['nightjar=*invoice*']");
     let plugin = desk.home.base.join("acme");
