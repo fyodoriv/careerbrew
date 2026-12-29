@@ -82,10 +82,21 @@ fn unhex(value: &str) -> Result<String, String> {
 /// One complete record. `None` for a start that failed or never returned.
 fn call(record: &str) -> Result<Option<Exec>, String> {
     let (name, rest) = record.split_once('(').ok_or("not a call")?;
+    // A process that ends before `strace` reads its call has no name.
+    if name == "????" && rest.ends_with(" = ?") {
+        return Ok(None);
+    }
     let skip = match name {
         "execve" => 0,
         "execveat" => 1,
-        _ => return Err("not an exec call".into()),
+        _ => {
+            let name: String = name
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .take(40)
+                .collect();
+            return Err(format!("not an exec call: {name}"));
+        }
     };
     let (arguments, result) = rest.rsplit_once(" = ").ok_or("no result")?;
     if result != "0" {
@@ -180,6 +191,14 @@ fn is_built(relative: &str) -> bool {
         .any(|part| matches!(part, "target" | "node_modules" | ".venv"))
 }
 
+/// The row a relative path names. The trace does not say from which folder.
+fn row_of<'a>(inventory: &'a BTreeSet<String>, path: &str) -> Option<&'a String> {
+    let tail = format!("/{path}");
+    inventory
+        .iter()
+        .find(|row| *row == path || row.ends_with(&tail))
+}
+
 /// The script an interpreter was asked to run, not inline code or a module.
 fn script_of(exec: &Exec) -> Option<&str> {
     let name = file_name(&exec.path);
@@ -241,7 +260,10 @@ impl Report {
         for exec in execs {
             let relative = below(&exec.path);
             let python = is_python(file_name(&exec.path))
-                || relative.as_deref().is_some_and(|r| r.starts_with(".venv/"))
+                || relative
+                    .as_deref()
+                    .unwrap_or_else(|| exec.path.trim_start_matches("./"))
+                    .starts_with(".venv/")
                 || shebang(&exec.path).is_some_and(|line| {
                     line.strip_prefix("#!")
                         .is_some_and(|line| line.contains("python"))
@@ -260,13 +282,8 @@ impl Report {
                 self.target(story, script, below(script), inventory);
                 continue;
             }
-            // A relative argument: the trace does not say from which folder.
             let script = script.trim_start_matches("./");
-            let tail = format!("/{script}");
-            if let Some(row) = inventory
-                .iter()
-                .find(|row| **row == *script || row.ends_with(&tail))
-            {
+            if let Some(row) = row_of(inventory, script) {
                 self.assigned.insert(row.clone());
             } else if !is_built(script) {
                 self.unresolved
@@ -284,8 +301,20 @@ impl Report {
         relative: Option<String>,
         inventory: &BTreeSet<String>,
     ) {
+        if !path.starts_with('/') {
+            let path = path.trim_start_matches("./");
+            if is_built(path) {
+                self.built.insert(path.into());
+            } else if let Some(row) = row_of(inventory, path) {
+                self.assigned.insert(row.clone());
+            } else {
+                let by = self.unassigned.entry(path.into()).or_default();
+                by.insert(story.into());
+            }
+            return;
+        }
         // A path that is not plain cannot be mapped: it fails closed.
-        let plain = path.starts_with('/') && !path.split('/').any(|p| p == "." || p == "..");
+        let plain = !path.split('/').any(|p| p == "." || p == "..");
         match relative {
             Some(relative) if plain && is_built(&relative) => {
                 self.built.insert(relative);
