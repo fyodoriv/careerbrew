@@ -835,6 +835,37 @@ fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
     );
 }
 
+#[test]
+fn an_interrupted_download_never_falls_back_to_an_older_archive() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    ok(machine.command("git").args(["tag", "v9.9.10"]));
+    // The rename succeeded, but only the previous release is reachable.
+    let program = machine.checkout.join("target/release/careerbrew-native");
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    script(&program, "echo 'careerbrew 9.9.10'");
+    let marker = program.with_extension("release");
+    std::fs::write(&marker, "unfinished\n").unwrap();
+    let before = std::fs::read(&program).unwrap();
+    ok(machine
+        .command("git")
+        .args(["config", "careerbrew.allowDownload", "true"]));
+    let done = machine
+        .command("bash")
+        .env("CAREERBREW_MACHINE_ROLE", "corporate")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    let out = text(&done);
+    assert_eq!(done.status.code(), Some(1), "{out}");
+    assert!(out.contains("Download interrupted. Keeping the working program until the newer release is available."), "{out}");
+    assert!(!out.contains("downloaded v"), "{out}");
+    assert_eq!(std::fs::read(&program).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "unfinished\n");
+}
+
 /// A run that stops after the program is in place and before its release is
 /// written down fetches the release again (#2518).
 #[test]

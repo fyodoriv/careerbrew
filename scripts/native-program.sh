@@ -123,7 +123,19 @@ if [ ! -f "$marker" ] && "$program" --version >/dev/null 2>&1 </dev/null; then
     built_at="$(date -r "$program" +%s)"
   }
 fi
+# After an interrupted rename the marker cannot tell us which program runs.
+# Retry the newest archive only, and never go below the running version.
+interrupted() {
+  echo "Download interrupted. Keeping the working program until the newer release is available." >&2
+  exit 1
+}
+retry=""
+if downloaded && [ "$(cat "$marker")" = unfinished ]; then
+  version="$("$program" --version </dev/null)"
+  retry="v${version#careerbrew }"
+fi
 for tag in $([ -z "$name" ] || tags); do
+  if [ -n "$retry" ] && [ "$(printf '%s\n' "$retry" "$tag" | sort -V | tail -1)" != "$tag" ]; then interrupted; fi
   [ -z "$local_commit" ] || git merge-base --is-ancestor "$local_commit" "$tag" 2>/dev/null || continue
   [ -z "$built_at" ] || [ "$(git log -1 --format=%ct "$tag^{commit}")" -gt "$built_at" ] || continue
   if downloaded && [ "$(cat "$marker")" = "$tag" ]; then exit 0; fi
@@ -131,7 +143,10 @@ for tag in $([ -z "$name" ] || tags); do
   mkdir -p target/release
   rm -rf "$work"
   work="$(mktemp -d target/release/.download.XXXXXX)"
-  get "$work/$file" "$base/$tag/$file" && get "$work/$file.sha256" "$base/$tag/$file.sha256" || continue
+  if ! get "$work/$file" "$base/$tag/$file" || ! get "$work/$file.sha256" "$base/$tag/$file.sha256"; then
+    [ -z "$retry" ] || interrupted
+    continue
+  fi
   # The hash of the file that was asked for; the .sha256 file does not choose what is checked.
   if ! digest="$(sha256 "$work/$file")" || [ -z "$digest" ] || [ "$digest" != "$(awk 'NR==1{print $1}' "$work/$file.sha256")" ]; then
     echo "native program not installed: the checksum of $file ($tag) is wrong; nothing was changed" >&2
