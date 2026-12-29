@@ -55,15 +55,15 @@ export function DataTable({ children }: { children: ReactNode }) {
   return <div className="table-wrap"><table ref={ref}>{children}</table></div>;
 }
 
-// Every block of a page loads, fails, and refreshes on its own (issue #142). While it loads: a visible
-// "Loading <label>…", with the seconds once it takes 3 s or more. When it fails: an error with its fix and a
-// Retry button, and the rest of the page stays. With the last answer cached: that answer at once, marked
 // A retry does not make the previous answer current. Keep its warning until a fresh answer arrives.
 export function RefreshError({ q, label }: { q: Loadable<unknown>; label: string }) {
   if (!q.error || q.data === null) return null;
   return <BlockError label={label} error={`This information is outdated. ${q.error}`} retry={q.reload} busy={q.loading} />;
 }
 
+// Every block of a page loads, fails, and refreshes on its own (issue #142). While it loads: a visible
+// "Loading <label>…", with the seconds once it takes 3 s or more. When it fails: an error with its fix and a
+// Retry button, and the rest of the page stays. With the last answer cached: that answer at once, marked
 // "Updated hh:mm", while the fresh one loads.
 export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
