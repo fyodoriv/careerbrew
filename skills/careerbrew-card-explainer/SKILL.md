@@ -1,11 +1,13 @@
 ---
 name: careerbrew-card-explainer
-description: Grows and improves the public study deck in knowledge/cards/. It writes a detailed, easy-to-follow explanation for every interview flashcard, keeps personal questions private, and rewrites cards when the prompt improves, a card fails the bar, or learners keep failing it. Use when the user says "explain my flashcards", "improve the study cards", "grow the public deck", or after a Notion import adds cards. Don't use to review cards (use careerbrew-interview-drill) or on a corporate-role machine.
+description: Write public flashcard explanations. Use when asked to "explain my flashcards" or "grow the public deck". Improve weak explanations. Don't use for recall practice.
 ---
 
 # Card explainer
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Stop on a corporate-role machine. After a Notion import, explain new cards in the public deck. Keep personal questions private. For recall practice use `careerbrew-interview-drill`.
 
 1. `careerbrew cards explain-queue` shows how many cards need writing or rewriting and why.
 2. Split the queue into batches of 40–90 cards by topic (`--topic`, `--offset`, `--count`). Large queues go to parallel subagents, one batch and one output file each. Every subagent reads `prompts/card-explainer.md` first and follows it exactly.

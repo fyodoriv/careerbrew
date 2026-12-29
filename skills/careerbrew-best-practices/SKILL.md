@@ -1,6 +1,6 @@
 ---
 name: careerbrew-best-practices
-description: The careerbrew house rules every other careerbrew skill loads first - privacy, sources and freshness, machine roles, never sending, measuring outcomes, and how to iterate at the end. Use when starting any careerbrew action, or when the user asks "how should careerbrew handle X". Don't use on its own for a task - load it, then follow the task's skill.
+description: Apply privacy and sourcing rules. Use when starting any careerbrew action or asked "how should careerbrew handle this". Load first, then follow the task skill.
 ---
 
 # careerbrew best practices

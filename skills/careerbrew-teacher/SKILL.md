@@ -1,11 +1,13 @@
 ---
 name: careerbrew-teacher
-description: Keeps careerbrew's teacher mode current. It reads predicted and written feedback, fixes lessons, hints, pitfalls, exercises and cards before the owner has to ask, refreshes the teaching rules from best practice, and checks the step order still serves the owner's upcoming goal. Use when the user says "improve the teacher", "update teacher mode", "the teacher is wrong about X", after a goal change, or weekly. Don't use to set goals, choose jobs, send anything, or approve on the owner's behalf; only the owner does those.
+description: Fix lessons from learner feedback. Use when asked to "improve the teacher" or "update teacher mode". Check hints, exercises and step order weekly and after a goal change.
 ---
 
 # Teacher
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Review feedback weekly and after a goal change. Fix hints as well as lessons and exercises. Never send anything for the owner.
 
 1. `careerbrew goals show` and `careerbrew teach next`. The upcoming goal belongs to the owner: read it, never change it. If there is none, suggest one in chat and point to Goals in the web app.
 2. `careerbrew teach improvements`. Every line is a predicted or written complaint with a proposed fix. Lines marked `applied:` were already fixed automatically by the teacher (watch-out tips, worked examples, lesson examples, suspended leeches); check the fix worked and fix the root cause in the content. Fix each other line at its source:

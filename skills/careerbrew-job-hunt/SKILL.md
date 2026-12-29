@@ -1,11 +1,13 @@
 ---
 name: careerbrew-job-hunt
-description: Runs the job-hunt pipeline. career-ops scans job boards and scores each job; careerbrew turns its reports into the season strategy (learn, practice companies, target, dream), the pipeline and the search measure. Use when the user wants a new job, asks "find me jobs", "which companies should I apply to", "score these jobs", or "what is my job search plan". Don't use on a corporate-role machine, for interview practice itself (use careerbrew-interview-drill), or for questions about the current job.
+description: Rank openings and track applications. Use when asked to "find me a job" or "score these jobs". Show the search pipeline and next companies to approach.
 ---
 
 # Job hunt
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Stop on a corporate-role machine. Use `careerbrew-interview-drill` for practice and `careerbrew-work-companion` for current work.
 
 The constraint that shapes everything: each company gives about one interview loop per season. The order of applications matters more than their count.
 

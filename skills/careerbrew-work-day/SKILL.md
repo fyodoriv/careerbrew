@@ -1,11 +1,13 @@
 ---
 name: careerbrew-work-day
-description: Runs the user's work day with careerbrew's `/work` runner. Reads the day plan (`careerbrew day run --json`), runs each step in order, keeps one status row per step (`careerbrew day update`), saves every question as a record and asks them once at the end after a recheck, keeps watching, and ends the day by clock with careerbrew's PM draft, a handoff, and the day's page (`careerbrew day end`); runs one long-lived session per pressing project (`careerbrew work session`). Use when the user says "/work", "run my work day", "start the work day", or "end of day". Don't use for planning time blocks (use careerbrew-day-planner), for the morning start alone (use careerbrew-start-session), or on a job-hunt-only day.
+description: Run the work day from start to handoff. Use when the user says "start my day", "/work" or "run my work day". Track each step and prepare the end of day PM draft. Don't use for time blocks alone.
 ---
 
 # Work day
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Skip this track on job-hunt-only days. Use `careerbrew-start-session` for startup alone and `careerbrew-day-planner` for time blocks.
 
 careerbrew owns the work day: every work-day feature lives here because it is career work. Run careerbrew from anywhere as `careerbrew …` (the launcher `scripts/setup.sh` installs).
 

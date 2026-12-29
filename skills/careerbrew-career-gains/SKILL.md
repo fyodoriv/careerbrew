@@ -1,11 +1,13 @@
 ---
 name: careerbrew-career-gains
-description: Records a career gain (a reply, a screen, a passed round, an offer, staff-level evidence) that one of the owner's tools (careerbrew, agentbrew, dotfiles, tasks-md) led to, and has three blind judges decide whether the tool caused it. Confirmed gains are the measure of the four `/work indie` enabler bets. Use when the owner says "this tool got me a reply", "log a career gain", "did agentbrew help with that screen?", "judge my gains", or when `/work indie` reads an enabler bet. Don't use to log job-search hours or application stages (use careerbrew-job-hunt) or to pick a bet's hypothesis (use careerbrew-bet-options).
+description: Check a tool's impact. Use when asked to "log a career gain" or told "this tool got me a reply". Record a recruiter screen, offer or other result and judge what caused it.
 ---
 
 # Career gains
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Use `careerbrew-job-hunt` for search hours and application stages. Use `careerbrew-bet-options` to choose a hypothesis.
 
 The owner's four tools serve one goal: a remote staff+ job by 2027-08-01. A tool's bet counts only gains that blind judges confirm the tool caused, with no extra job-search hours and no tool spend over $100 a month.
 

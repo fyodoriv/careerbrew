@@ -1,11 +1,13 @@
 ---
 name: careerbrew-ai-lessons
-description: Teaches the person AI engineering in a chat, one short step at a time, as the lesson lane of `/work`. Asks the teacher for the next step (`careerbrew teach next --json`), explains it, waits for the person's own answer, records it (`careerbrew teach complete <id>`), and links what they learned to today's work. Use when the day plan's `growth.lane` is `open`, or the user says "/work teach", "/work lesson", "teach me AI engineering", or "today's AI lesson". Don't use to fix the teacher's content (use careerbrew-teacher), to practise for an interview (use careerbrew-interview-drill), or without a growth goal the person set.
+description: Give a short AI lesson in chat. Use when asked to "teach me AI engineering" or for "/work teach" and "/work lesson". Link practice to today's work. Don't use to fix the teacher.
 ---
 
 # AI lessons
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Use the open lesson lane for a goal the person set. Send content fixes to `careerbrew-teacher` and interview practice to `careerbrew-interview-drill`.
 
 Run careerbrew from anywhere as `careerbrew …`.
 

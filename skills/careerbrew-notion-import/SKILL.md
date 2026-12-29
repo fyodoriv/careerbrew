@@ -1,11 +1,13 @@
 ---
 name: careerbrew-notion-import
-description: Copies the user's Notion career workspace (career pages, jobs board, flashcards, skills, STAR stories, job search plan, past-job 1:1 notes) into careerbrew's private data with the Notion connector, read-only, then runs `careerbrew import notion`. Use when the user says "import my Notion", "merge my Notion career pages", "sync my flashcards from Notion", or after they edit those pages in Notion. Don't use to write anything to Notion, on a corporate-role machine, or for live two-way sync.
+description: Copy Notion career pages into private records. Use when asked to "import my Notion" or "sync my flashcards from Notion". Read only, with no two-way sync.
 ---
 
 # Notion import
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+After edits in Notion, import again in one direction only. Never run on a corporate-role machine.
 
 1. Check the role: `careerbrew machine show`. On a corporate machine, stop: the import is personal-only.
    Run only on the owner's own machine. In a cloud or remote session (a container, not the owner's laptop), stop: fetched page text would sit on someone else's disk.

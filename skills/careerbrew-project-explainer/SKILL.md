@@ -1,11 +1,13 @@
 ---
 name: careerbrew-project-explainer
-description: Explains a software project or repo in layers, with a citation on every claim, and ships the doc only when the checker passes. Deep mode also runs the project, checks the doc, offers a PR, and drafts a PRD (requirements, decisions, estimates in dev weeks, and pushback when the plan slot is too small). Use when the user says "explain project X", "give me the five-minute version", "what is X and where is its code", "run it and explain it", "write a PRD for X", or "is this plan big enough". Don't use for teaching and quizzing over days (use careerbrew-learn-project), for pushing a tracked project forward (use careerbrew-project-push), or for interview practice (use interview-drill or teacher).
+description: Write a cited project guide or PRD. Use when asked to "explain this project" or "write a PRD". Offer a five-minute overview or a deep dive. Don't use for ongoing lessons and quizzes.
 ---
 
 # Explain a project
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Release the document only after the checker passes. Route project progress to `careerbrew-project-push` and interview practice to `careerbrew-interview-drill` or `careerbrew-teacher`.
 
 Run `careerbrew …` from any folder (`scripts/setup.sh` installs that command). Docs go to
 careerbrew's private `out/` folder, in plaintext by design (delete a doc there when you are done with it). Never write into the explained repo

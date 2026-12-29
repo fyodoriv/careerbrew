@@ -1,11 +1,13 @@
 ---
 name: careerbrew-indie
-description: Runs the owner's independent day with the indie track of careerbrew's `/work` (what `/work` runs on a personal machine). Treats each personal repo as an income bet with a hypothesis, a metric, a success line and a pivot line; reads the day plan (`careerbrew indie run --json`), asks the owner for missing hypotheses in one batch, runs one session per ranked bet, measures each bet, records hours and asks (`careerbrew indie end`), and reviews outcomes per agent-hour by week (`careerbrew indie review`). Use when `/work` runs its indie track, or the user says "/work indie", "run my indie day", "work on my projects", "which project should I work on", or "indie review". Don't use for the employer's work day (use careerbrew-work-day) or for a job search (use careerbrew-job-hunt).
+description: Rank and measure personal income bets. Use when the user says "/work indie" or "run my indie day". Report outcomes per agent-hour.
 ---
 
 # Indie day
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Route employer work to `careerbrew-work-day` and job searches to `careerbrew-job-hunt`.
 
 The goal: the owner replaces their salary with income from their own software, as an independent software writer or a founder. Every pass of this skill must leave them closer, at a lower cost per outcome than the pass before.
 

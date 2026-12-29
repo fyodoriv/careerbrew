@@ -1,11 +1,13 @@
 ---
 name: careerbrew-switch-strategy
-description: Builds the owner's job-switch strategy and dated plan. It interviews the owner (track, pay floor, where they can work, start date, weekly hours, company kinds), checks the track against the code they actually shipped in the last year, compares two or three strategies, recommends one, and writes a private HTML strategy page with a week-by-week plan. Use when the owner says "plan my job switch", "what is my job search strategy", "which role should I aim for", "help me switch jobs", or "should I go for staff". Don't use to scan or rate postings (use careerbrew-job-hunt), to research one company's loop (use careerbrew-company-research), or on a corporate-role machine.
+description: Compare strategies for a new role. Use when asked to "plan my job switch" or "help me switch jobs". Recommend a target and a week-by-week plan. Don't use to rate individual postings.
 ---
 
 # Job-switch strategy
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Stop on a corporate-role machine. Route scans and ratings to `careerbrew-job-hunt` and single-company interview research to `careerbrew-company-research`.
 
 The owner is not sure that a new profession is realistic? Use `careerbrew-profession-switch` first, then come back with the meaning they picked.
 

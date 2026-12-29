@@ -1,11 +1,13 @@
 ---
 name: careerbrew-company-shortlist
-description: Proposes real companies that match the owner's job criteria (remote rules, where they may work, pay floor, track, company kinds) and explains each one's interview loop with sources. Every company row shows why it fits, the remote-hiring evidence, a pay estimate with its source, the loop steps, the AI-in-interview rule, its goal fit, and when to apply. Re-checks every company live, including ones an older list ruled out. Use when the owner asks "which companies match me", "propose companies", "how does X interview" for a list of companies, or when careerbrew-switch-strategy needs the company list. Don't use to scan live postings (use careerbrew-job-hunt) or to write one company's knowledge file (use careerbrew-company-research).
+description: Rank employers by remote rules and pay. Use when asked "which companies match me" or "propose companies". Compare interview rounds and when to apply. Don't use to scan openings.
 ---
 
 # Company shortlist
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Recheck every company live, even those an earlier list ruled out. Use `careerbrew-job-hunt` for a search for open positions.
 
 ## Steps
 

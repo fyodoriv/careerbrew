@@ -1,11 +1,13 @@
 ---
 name: careerbrew-learn-project
-description: Teaches you a software project, repo, or body of knowledge so it sticks, and measures that it stuck. Two depths. Quick hands off to the careerbrew-project-explainer skill (a cited five-minute explanation). Deep stages the sources, builds cited concepts, then runs predict, read, explain, and quiz rounds with spaced reviews and retests at +1 and +7 days, all kept by `careerbrew learn`. Use when the user says "teach me this project", "onboard me on X", "tutor me", or "quiz me on X". Don't use for a one-off explanation, a deep run, or a PRD (use careerbrew-project-explainer), for interview practice (use interview-drill or teacher), or to push a tracked project forward (use careerbrew-project-push).
+description: Teach a repo through quizzes and spaced reviews. Use when asked to "teach me this project" or "onboard me". Check recall after one and seven days. Don't use for a one-off explanation or PRD.
 ---
 
 # Learn a project
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Route interview practice to `careerbrew-interview-drill` or `careerbrew-teacher` and project progress to `careerbrew-project-push`.
 
 careerbrew keeps all learning state under `learn/<project>/` in its private data
 folder, encrypted. Never write notes, decks, or staging folders into the repo being

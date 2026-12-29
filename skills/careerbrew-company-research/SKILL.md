@@ -1,11 +1,13 @@
 ---
 name: careerbrew-company-research
-description: Researches a company's public interview loop, values, local presence, and remote policy, and writes a sourced knowledge/companies/<id>.yaml that passes cargo xtask check-sources. Every fact cites an official page first (careers site, interview guide, engineering blog), a well-known public guide second. Use when the user says "research how X interviews", "add X to the interview guides", or when `careerbrew interview` shows the shared default loop for a target company. Don't use for promotion criteria (use careerbrew-promo-research) or to guess a loop without sources.
+description: Build a sourced interview guide. Use when asked to "research how X interviews" or "add this company to the interview guides", or when only the default loop exists. Don't use for promotion criteria.
 ---
 
 # Company research
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+When a target has only the default loop, check values, local presence and remote policy too. Cite official sources first, including the engineering blog, then established public guides. Never guess a round. Use `careerbrew-promo-research` for promotion criteria.
 
 1. Search the company's careers site and official interview guide first. Open each page you cite. For pages that need JavaScript, follow the `careerbrew-browser-research` skill.
 2. Build the loop from the shared step ids in `knowledge/interview/steps.yaml` only. Add 1–2 sentences of company notes per step.

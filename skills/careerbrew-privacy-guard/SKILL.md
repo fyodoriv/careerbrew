@@ -1,11 +1,13 @@
 ---
 name: careerbrew-privacy-guard
-description: Keeps the user's personal and business data inside careerbrew's private folder. Runs leak scans, explains a blocked commit or refused output, adds sensitive terms, and refuses to paste private data into chat, issues, or public text. Use when a commit is blocked by the leak check, when the user asks "is this safe to share", "add a codename to sensitive terms", "why was --show refused", or before publishing anything. Don't use for normal feature work or for writing the LinkedIn block itself (use careerbrew-linkedin-profile).
+description: Explain a blocked commit or leak check. Use when asked "is this safe to share" or "why was --show refused". Protect sensitive terms before publishing.
 ---
 
 # Privacy guard
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Check before publishing. Keep personal and business data in the private folder. Never paste it into chat, issues or public text. Leave feature work to its own workflow and profile writing to `careerbrew-linkedin-profile`.
 
 1. Run `careerbrew privacy scan --staged` (or without `--staged` for the whole repo). Report findings by path and term id only; never print a term.
 2. A finding under `private/` means the file must be unstaged: `git restore --staged <path>`.

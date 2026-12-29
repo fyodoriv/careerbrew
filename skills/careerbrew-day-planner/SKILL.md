@@ -1,11 +1,13 @@
 ---
 name: careerbrew-day-planner
-description: Plans the user's workday from facts and proposes the next task through the day. Reads meetings from Outlook or ICS calendars, ranks open tasks by deadline, impact, size, and promotion gaps, inflates estimates by the user's real estimate ratio, and time-blocks free slots. Use when the user says "plan my day", "what should I do next", "what now", "rank my tasks", or opens the laptop in the morning. Don't use for long-term career strategy (use job-hunt or work-companion) or on weekends unless asked.
+description: Schedule tasks around meetings. Use when asked to "plan my day", "rank my tasks" or "what should I do next". Fit work into free time. Don't use to run the whole work day.
 ---
 
 # Day planner
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+On weekends, plan only if asked. Use Outlook or ICS meetings, deadlines, impact, task size and promotion gaps. Adjust estimates by the user’s actual time ratio. For longer-term strategy use `careerbrew-job-hunt` or `careerbrew-work-companion`.
 
 Morning:
 1. `careerbrew day plan`, then `careerbrew report latest` (the run prints only its page path and one summary line). Read back the plan in one short list from its `done` lines: time block, task id, reason. Name meetings and focus minutes (the summary line).

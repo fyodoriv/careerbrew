@@ -1,11 +1,13 @@
 ---
 name: careerbrew-study-plan
-description: Builds the owner's education plan for a job switch. It maps the target track's interview loops to skill gaps (from profile.yaml and the shortlist loops in `careerbrew interview <company>`), then picks specific resources (books, courses, the Tech Interview Handbook, careerbrew cards and drills) and orders them into weekly blocks that fit the owner's hours. Use when the owner asks "what should I study", "propose education", "how do I prepare for staff system design", or when careerbrew-switch-strategy needs study blocks. Don't use for one drill question (use careerbrew-interview-drill) or for daily teaching (use careerbrew-teacher).
+description: Schedule weekly study blocks. Use when asked "what should I study" to close interview skill gaps. Choose resources and exercises that fit the time available. Don't use for a single drill.
 ---
 
 # Study plan
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+For a switch plan, consider books and courses alongside the handbook, cards and drills. Use `careerbrew-interview-drill` for one question and `careerbrew-teacher` for daily lessons.
 
 ## Steps
 
