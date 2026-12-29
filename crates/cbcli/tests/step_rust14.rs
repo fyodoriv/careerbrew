@@ -3560,7 +3560,7 @@ fn an_idle_cycle_reports_lost_history_access() {
     let (home, _inbox) = home_with_history("unreadable-history");
     let path = home.data.join(HISTORY[0]);
     let before = path.metadata().unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
     let result = native_command(&home, &["work", "live", "cycle"])
         .output()
         .unwrap();
