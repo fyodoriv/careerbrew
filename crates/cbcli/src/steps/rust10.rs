@@ -2375,10 +2375,10 @@ pub(super) mod hunt {
         })
     }
 
-    /// `research.strip_html`: the visible text, white space made one space.
-    fn visible_text(raw: &str) -> Option<String> {
+    /// Decode entities, strip tags and collapse whitespace as in the original reader.
+    fn strip_tags(raw: &str) -> Option<String> {
         let tag = regex::Regex::new(r"<[^>]+>").ok()?;
-        let plain = htmlize::unescape(raw).into_owned();
+        let plain = htmlize::unescape(raw);
         let untagged = tag.replace_all(&plain, " ");
         Some(
             htmlize::unescape(untagged.as_ref())
@@ -2443,10 +2443,13 @@ pub(super) mod hunt {
     /// What one `research.page` call saved.
     pub(in crate::steps) struct Page {
         pub(in crate::steps) sha: String,
+        pub(in crate::steps) legacy_sha: Option<String>,
         changed: bool,
         chars: usize,
         at: String,
     }
+
+    pub(in crate::steps) const UNREADABLE_PAGE: &str = "the research page returned no readable text. Open it in a browser and retry with a readable page.";
 
     /// A fetch error leaves the record untouched. None means the saved
     /// record cannot be read or written.
@@ -2461,12 +2464,22 @@ pub(super) mod hunt {
                 "the page could not be fetched; check the address and your network connection",
             ));
         };
-        let text = visible_text(&String::from_utf8_lossy(&bytes))?;
+        let raw = String::from_utf8_lossy(&bytes);
+        let visible = careerbrew_sources::http::without_scripts_and_styles(&raw);
+        let text = strip_tags(&visible)?;
         if text.is_empty() {
-            return Some(Err("the research page returned no readable text"));
+            return Some(Err(UNREADABLE_PAGE));
         }
-        let text = careerbrew_policy::outputs::cut(&text, 20_000, &ctx.say_terms()?);
+        let terms = ctx.say_terms()?;
+        let cut = |value: &str| careerbrew_policy::outputs::cut(value, 20_000, &terms);
+        let text = cut(&text);
         let sha = careerbrew_day::sha256_hex(&text);
+        // The page record and changes snapshot can migrate on different runs.
+        let legacy_sha = if visible != raw {
+            Some(careerbrew_day::sha256_hex(&cut(&strip_tags(&raw)?)))
+        } else {
+            None
+        };
         let vault = vault()?;
         let store = vault.store();
         let folder = ctx.root.join("research").join("pages");
@@ -2477,7 +2490,7 @@ pub(super) mod hunt {
             Canon::Null => false,
             Canon::Map(prev) if prev.is_empty() => false,
             Canon::Map(prev) => {
-                !matches!(get(&prev, "sha256"), Some(Canon::Str(old)) if *old == sha)
+                !matches!(get(&prev, "sha256"), Some(Canon::Str(old)) if *old == sha || legacy_sha.as_ref() == Some(old))
             }
             _ => return None,
         };
@@ -2502,6 +2515,7 @@ pub(super) mod hunt {
         );
         Some(Ok(Page {
             sha,
+            legacy_sha,
             changed,
             chars,
             at,

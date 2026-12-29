@@ -3305,7 +3305,16 @@ fn a_work_turn_that_forgets_a_personal_note_is_like_python() {
         ],
     );
     keep(&h);
-    same_turn(&h, id);
+    same_turn_except(&h, id, &["work/memory-sync.json"]);
+    // Intentional difference (#3216): the native record keeps the event and
+    // date with no line, so that Undo can restore the note.
+    let saved = std::fs::read_to_string(h.data.join("work/memory-sync.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    let notes = &saved["files"][path.to_str().unwrap()]["notes"];
+    assert_eq!(
+        *notes,
+        serde_json::json!({careerbrew_memory::digest("feed-1"): [null, "2026-11-28"]})
+    );
 }
 
 /// What the notes add outside printable ASCII is served, and a `%` host.

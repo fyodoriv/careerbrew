@@ -399,6 +399,52 @@ const ASSIGNED_JIRA: &str =
     r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
 
 #[test]
+fn missing_ticket_list_keeps_assignments_and_adds_an_impact_question() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    home.write("work/connectors.yaml", "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n");
+    let fixtures = home.dir.path().join("replies");
+    let jira = fixtures.join("jira.example.invalid");
+    fs::create_dir_all(&jira).unwrap();
+    fs::write(jira.join("rest_api_3_myself.json"), "{}").unwrap();
+    let reply = jira.join("rest_api_3_search_jql.json");
+    let turn = || {
+        home.command(&["day", "watch", "once"])
+            .env("CAREERBREW_HTTP_FIXTURES", &fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap()
+    };
+    fs::write(&reply, ASSIGNED_JIRA).unwrap();
+    let first = turn();
+    let inbox = home.data().join("day/inbox.json");
+    assert!(
+        first.status.success() && fs::read_to_string(&inbox).unwrap().contains("SYN-2"),
+        "{first:?}"
+    );
+    fs::write(reply, r#"{"errorMessages":["Unavailable"]}"#).unwrap();
+    home.write(
+        "day/2026-12-03.jsonl",
+        record()["work_turns"]["shipped"]["inputs"][1]["text"]
+            .as_str()
+            .unwrap(),
+    );
+    fs::remove_file(home.data().join("day/log-2026-12-03.md")).unwrap();
+    let out = turn();
+    assert!(
+        out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("Ticket lookup failed"),
+        "{out:?}"
+    );
+    let saved = fs::read_to_string(inbox).unwrap();
+    assert!(
+        saved.contains("SYN-2") && saved.contains("\"impact\""),
+        "{saved}"
+    );
+}
+
+#[test]
 fn fractional_cursors_keep_the_fresh_source_and_poll_the_due_one() {
     for (fresh, due) in [("mail", "feed"), ("feed", "mail")] {
         let home = Home::new();
@@ -2559,6 +2605,23 @@ fn day_watch_on_reads_a_long_version_text_like_python() {
         assert_eq!(after["version"] == 2, filled, "{saved}: {after}");
         assert!(home.python_starts().is_empty(), "{saved}");
     }
+}
+
+#[test]
+fn a_refused_watch_once_creates_no_day_folder_or_results_lock() {
+    let home = Home::new();
+    let day = home.data().join("day");
+    fs::remove_file(day.join("watch.json")).unwrap();
+    fs::remove_file(day.join("calendars.yaml")).unwrap();
+    fs::remove_dir(&day).unwrap();
+    // Pass the watcher's text-id check, then fail the day log's signal check.
+    home.write(
+        "work/feed/events.jsonl",
+        "{\"id\":\"e1\",\"actor\":\"me\",\"signal\":\"check-in\",\"thread\":[]}\n",
+    );
+    let out = home.run(&["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(!day.exists(), "a refused watch must leave no day folder");
 }
 
 /// A home with no work that keeps one row takes the work turn (#1835).

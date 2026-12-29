@@ -1266,6 +1266,8 @@ fn standup_checks_every_proof_again_at_build_time() {
         .replace(home._dir.path().to_str().unwrap(), "<root>");
     assert!(!said.contains("private"));
     let html = std::fs::read_to_string(home.data.join("out/standup.html")).unwrap();
+    // Intentional difference from Python (#3273): the saved page names failed proofs.
+    assert!(html.contains("4 rows failed the proof check."));
     assert!(html.contains("One &lt;tag&gt;"));
     assert!(html.contains("via an agent"));
     assert!(html.contains("Merged on Friday"));
@@ -1278,6 +1280,8 @@ fn standup_checks_every_proof_again_at_build_time() {
     )
     .unwrap();
     same(&home, args, "no row passed");
+    let html = std::fs::read_to_string(home.data.join("out/standup.html")).unwrap();
+    assert!(html.contains("1 row failed the proof check."));
 }
 
 /// Negative control for "work.standup": another standup time gives another

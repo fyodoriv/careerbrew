@@ -366,6 +366,8 @@ fn switch_extras(home: &Home, plan: &Value) {
     let got = center(home, NOW)["switch"].clone();
     let broken = "the file is not a version 1 job-switch object";
     assert_eq!(got["problems"], json!([broken]));
+    // Intentional difference from Python (#3273): both sections lost this report.
+    assert_eq!(got["plan_problems"], json!([broken]));
     assert_eq!(got["ranked"], json!([]));
     assert_eq!(got["weeks"], json!([]));
     assert!(!got.to_string().contains("CANARYBROKEN"));

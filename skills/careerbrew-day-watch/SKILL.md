@@ -1,11 +1,13 @@
 ---
 name: careerbrew-day-watch
-description: Turns the background day watcher on, off, paused, or resumed, and explains its status. The watcher appends finished work and meetings to the results-of-the-day list, checkpoints after every source, and posts a macOS notification only when the next-task suggestion changes, plus opt-in notifications about important new events (pages, DMs, review requests, suggestions). Use when the user says "track my day", "start watching", "pause tracking", "stop the watcher", "is the watcher running", "what did I do today", "tell me when someone pages me", or "too many notifications". Don't use to plan the day (use careerbrew-day-planner) or to collect evidence once (use careerbrew-work-companion).
+description: Control the background watcher and alerts. Use when asked "track my day", "start watching", "pause tracking", "stop the watcher", "is the watcher running", "what did I do today", "tell me when someone pages me" or "too many notifications".
 ---
 
 # Day watch
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+The watcher logs completed work and meetings and checkpoints each source. Notify on macOS only when the next suggestion changes, apart from opt-in event alerts. For scheduling use `careerbrew-day-planner`. For one evidence collection use `careerbrew-work-companion`.
 
 - Start: `careerbrew day watch on`. Say it runs every 5 minutes inside work hours, backs off when nothing changes, and can be paused any time.
 - Pause before a screen share or a focus block: `careerbrew day watch pause`. Resume: `... resume`. It continues from the last checkpoint.

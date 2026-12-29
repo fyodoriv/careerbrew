@@ -305,11 +305,15 @@ pub fn same(h: &Home, args: &[&str], locked: bool, label: &str) {
             files.retain(|line| !receipt(line));
         }
     }
-    assert_eq!(
-        oracle::result(&direct),
-        want["python"],
-        "{label}: {args:?} natively"
-    );
+    let mut direct = oracle::result(&direct);
+    // Intentional difference (#3278): a refresh reads the results of the day
+    // under the lock of their writers, so an empty lock file can stay.
+    let lock = serde_json::json!(file_line("day/.2026-11-30.jsonl.lock", b""));
+    if !want["python"]["files"].as_array().unwrap().contains(&lock) {
+        let files = direct["files"].as_array_mut().unwrap();
+        files.retain(|row| *row != lock);
+    }
+    assert_eq!(direct, want["python"], "{label}: {args:?} natively");
 }
 
 /// The first start in an empty data folder: `init`, every source, the

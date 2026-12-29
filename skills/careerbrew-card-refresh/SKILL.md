@@ -1,11 +1,13 @@
 ---
 name: careerbrew-card-refresh
-description: Audits every flashcard the owner has (the public deck in knowledge/cards/ and the private decks) against the sourced card rules in prompts/card-rules.md, then keeps, rewrites, merges, deletes, or adds cards so the deck is as small and as current as possible. It shows a dry-run diff first and reports counts only. Re-run it whenever the rules change, after a Notion import, or every few weeks. Use when the user says "refresh my flashcards", "update my cards to best practices", "clean up my deck", or "merge duplicate cards". Don't use to write explanations for new cards (use careerbrew-card-explainer) or to review cards (use careerbrew-interview-drill).
+description: Audit decks and preview edits. Use when asked to "refresh my flashcards", "clean up my deck", "merge duplicate cards" or "update my cards to best practices". Don't use for new explanations.
 ---
 
 # Card refresh
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Check both public and private decks after a rule change, after a Notion import and every few weeks. Send new explanations to `careerbrew-card-explainer` and recall practice to `careerbrew-interview-drill`.
 
 The rules live in [`prompts/card-rules.md`](../../prompts/card-rules.md): five hard rules the
 script checks (H1 to H5) and eleven judgment rules, each with its source. Every reviewed card
