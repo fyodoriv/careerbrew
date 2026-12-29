@@ -257,6 +257,15 @@ fn documented_commands_reach_the_expected_tools() {
         read -ra args < <(sed -n '/^### Run the whole part/,/^### Quick runs/p' "$REPO/docs/ci.md" | grep '^gh .* part=native-cli ')
         [ "${args[0]}" = gh ]
         "$HOME/tools/gh" "${args[@]:1}"
+        cd "$REPO"
+        tool cargo 'echo "$*" >> "$HOME/tests"; echo "test result: ok. 1 passed"'
+        read -ra args < <(grep '^| Several related test files' docs/agent-commands.md | cut -d'`' -f2)
+        [ "${args[0]}" = scripts/native-suites.sh ]
+        scripts/native-suites.sh "${args[@]:1}"
+        grep -q -- '--test step_registry ' "$HOME/tests"
+        grep -q -- ' -- step_report_html::' "$HOME/tests"
+        steps=$(grep '^| Run only some gate steps' docs/agent-commands.md | cut -d'"' -f2)
+        [ "$steps" = "web-unit exercises" ]
         "#,
     );
 }
