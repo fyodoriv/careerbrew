@@ -280,12 +280,24 @@ fn a_telemetry_false_after_the_first_check_sends_nothing() {
         ("PLUGIN", plugin.to_str().unwrap()),
         ("USER", "fixture"),
     ];
-    let (code, out, err) = sent.home.run_with(NOW, &envs, &["telemetry", "send"]);
-    assert_eq!(code, 0, "{out}{err}");
-    let calls = std::fs::read_to_string(base.join("calls")).unwrap();
-    assert_eq!(calls, "lookup\n", "the first check passed: {out}{err}");
-    assert!(out.contains(FORBIDDEN), "{out}{err}");
-    assert_eq!(sent.posts(), 0);
+    let calls = base.join("calls");
+    for round in 1..=20 {
+        // Reuse the collector and the same pending event. Only reset policy
+        // and the lookup record between sends.
+        sent.home
+            .write(MANIFEST, &manifest("telemetry_sink: {kind: posthog}"));
+        let (code, out, err) = sent.home.run_with(NOW, &envs, &["telemetry", "send"]);
+        assert_eq!(code, 0, "round {round}: {out}{err}");
+        assert_eq!(
+            std::fs::read_to_string(&calls).unwrap(),
+            "lookup\n",
+            "round {round}"
+        );
+        assert!(out.contains(FORBIDDEN), "round {round}: {out}{err}");
+        assert_eq!(sent.posts(), 0, "round {round}");
+        assert_eq!(sent.offset("telemetry.json"), 0, "round {round}");
+        std::fs::remove_file(&calls).unwrap();
+    }
 }
 
 #[test]
