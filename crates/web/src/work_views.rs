@@ -20,6 +20,7 @@ use careerbrew_projects::{project_priority, views as projects};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::Path;
 
 type Pairs = [(Canon, Canon)];
@@ -464,9 +465,7 @@ fn task_urls(t: &Pairs) -> Option<Vec<String>> {
     Some(urls)
 }
 
-/// `{str(e["id"]): str(e.get("url") or "") for e in evidence.load()}`, empty
-/// when a row has no id (Python's `except` keeps the counts).
-fn evidence_urls(ctx: &Context) -> Option<Vec<(String, String)>> {
+fn evidence_records(ctx: &Context) -> Option<Vec<Canon>> {
     let path = ctx.root.join("work/evidence.jsonl");
     match std::fs::symlink_metadata(&path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
@@ -474,24 +473,33 @@ fn evidence_urls(ctx: &Context) -> Option<Vec<(String, String)>> {
         Ok(meta) if !meta.is_file() => return None,
         Ok(_) => {}
     }
-    let rows = ctx.store().read_jsonl(&path, true).ok()?;
-    let mut urls: Vec<(String, String)> = Vec::new();
+    ctx.store().read_jsonl(&path, true).ok()
+}
+
+/// `{str(e["id"]): str(e.get("url") or "") for e in evidence.load()}`, empty
+/// when a row has no id (Python's `except` keeps the counts).
+fn evidence_urls(
+    ranked: bool,
+    load: impl FnOnce() -> Option<Vec<Canon>>,
+) -> Option<HashMap<String, String>> {
+    if !ranked {
+        return Some(HashMap::new());
+    }
+    let rows = load()?;
+    let mut urls = HashMap::with_capacity(rows.len());
     for row in &rows {
         let Canon::Map(e) = row else {
-            return Some(Vec::new());
+            return Some(HashMap::new());
         };
         if !unique(e) {
             return None;
         }
         let Some(id) = mget(e, "id") else {
-            return Some(Vec::new());
+            return Some(HashMap::new());
         };
         let id = py_str(id)?;
         let url = str_or_empty(mget(e, "url"))?;
-        match urls.iter_mut().find(|(k, _)| *k == id) {
-            Some(slot) => slot.1 = url,
-            None => urls.push((id, url)),
-        }
+        urls.insert(id, url);
     }
     Some(urls)
 }
@@ -596,7 +604,7 @@ fn priority(ctx: &Context) -> Option<J> {
             counts[at] += 1;
         }
     }
-    let urls = evidence_urls(ctx)?;
+    let urls = evidence_urls(!entries.is_empty(), || evidence_records(ctx))?;
     let rows = today_rows(ctx)?;
     let mut today_counts = vec![0_i64; entries.len()];
     for row in &rows {
@@ -606,11 +614,7 @@ fn priority(ctx: &Context) -> Option<J> {
             Some(id) => py_str(id)?,
         };
         let title = str_or_empty(mget(r, "title"))?;
-        let url = urls
-            .iter()
-            .find(|(k, _)| *k == rid)
-            .map(|(_, v)| v.clone())
-            .unwrap_or_default();
+        let url = urls.get(&rid).cloned().unwrap_or_default();
         let keys = project_priority::keys(
             &title,
             &project_priority::repo_of(&rid, &url),
@@ -1116,4 +1120,30 @@ fn time_saved(ctx: &Context) -> Option<J> {
         return None;
     }
     time_saved_order(number_j(&data)?)
+}
+
+#[test]
+fn priority_only_reads_evidence_for_ranked_projects() {
+    for n in [14_600, 29_200] {
+        let mut read = 0;
+        let mut load = || {
+            let rows = (0..n - 1)
+                .chain([0])
+                .map(|id| {
+                    read += 1;
+                    Canon::Map(vec![
+                        (Canon::Str("id".into()), Canon::Str(id.to_string())),
+                        (Canon::Str("url".into()), Canon::Str(format!("link-{read}"))),
+                    ])
+                })
+                .collect::<Vec<_>>();
+            Some(rows)
+        };
+        assert!(evidence_urls(false, &mut load).unwrap().is_empty());
+        let urls = evidence_urls(true, load).unwrap();
+        assert_eq!(read, n);
+        assert_eq!(urls.len(), n - 1);
+        assert_eq!(urls["0"], format!("link-{read}"));
+        assert_eq!(urls["1"], "link-2");
+    }
 }
