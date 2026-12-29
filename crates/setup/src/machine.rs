@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-pub const PERSONAL_DIRS: &[&str] = &["jobs", "tutor", "prep", "linkedin"];
+pub use careerbrew_vault::backup::PERSONAL_DIRS;
 pub const JOB_HUNT_FIELDS: &[&str] = &["target_salary", "remote_preference", "want_to_learn"];
 pub const PER_USER_CHECK: &str =
     "the company plugin evidence file holds no per-person values (emails, logins, home paths)";

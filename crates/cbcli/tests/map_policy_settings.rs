@@ -1541,6 +1541,15 @@ fn a_job_hunt_goal_blocks_the_corporate_role_until_its_file_is_gone() {
     home.ok(NOW, &switch);
 }
 
+// Intentional difference from Python (#3253): a CV alone blocks the switch.
+#[test]
+fn a_cv_keeps_the_machine_personal() {
+    let home = Home::new(&[QUIET, ("career-ops/cv.md", "Synthetic CV")]);
+    refused(&home, &[], &["machine", "set", "corporate"], "career-ops/");
+    assert!(!home.data.join("machine.yaml").exists());
+    assert_eq!(home.read("career-ops/cv.md"), "Synthetic CV");
+}
+
 /// A legacy `.cbk` backup of a personal home with these files.
 fn backup(files: &[(&str, &str)]) -> (Home, PathBuf) {
     let home = Home::new(files);
@@ -1580,6 +1589,7 @@ fn a_restore_on_a_corporate_machine_refuses_every_form_of_job_hunt_data() {
         ("out/reports/run-1.html", "<p>made-up</p>\n"),
         ("out/interview-acme.md", "made-up notes\n"),
         ("Jobs/tracker.yaml", "jobs: []\n"),
+        ("career-ops/cv.md", "Synthetic CV"),
         ("tutor/attempts.jsonl", "{}\n"),
         (
             "goals.yaml",

@@ -10,6 +10,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+/// Job-search folders refused by corporate setup and both restore formats.
+pub const PERSONAL_DIRS: &[&str] = &["jobs", "tutor", "prep", "linkedin", "career-ops"];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Personal,
@@ -372,7 +375,7 @@ pub(crate) fn job_hunt_path(name: &str, read: impl FnOnce() -> Option<String>) -
     if name
         .split('/')
         .next()
-        .is_some_and(|first| matches!(first, "jobs" | "tutor" | "prep" | "linkedin"))
+        .is_some_and(|first| PERSONAL_DIRS.contains(&first))
         || personal_output(&name)
     {
         return true;
