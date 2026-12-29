@@ -1366,9 +1366,21 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                     return outcome;
                 }
                 match owner("POST", &path) {
-                    Some(Ported(step)) => self
-                        .native_post(req, &path, body)
-                        .unwrap_or(Outcome::Forward(step)),
+                    Some(Ported(step)) => self.native_post(req, &path, body).unwrap_or_else(|| {
+                        // Even a failure before dispatch (such as decoding
+                        // the card id) must not bypass the queue guard.
+                        if self.practice_gate("POST", &path).is_some()
+                            && serde_json::from_slice::<serde_json::Value>(body)
+                                .is_ok_and(|data| data["queue_only"] == true)
+                        {
+                            return Outcome::Answer(send_json(
+                                500,
+                                &json::error(crate::tutor_views::BAD_STUDY),
+                                &[],
+                            ));
+                        }
+                        Outcome::Forward(step)
+                    }),
                     Some(Python(step)) if route("POST", &path).is_some() => Outcome::Forward(step),
                     // Python checks the body first, then says 404.
                     _ => self.native_post(req, &path, body).unwrap_or_else(|| {
@@ -2193,6 +2205,10 @@ mod tests {
 
         // Python handles a list in card-meta.json.
         state.ctx.store().write_text(&meta, "[1]").unwrap();
+        // A Practice request cannot fall through to a handler that ignores queue_only.
+        let answer = ask(&state, r#"{"rating":"good","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
+        assert_eq!(sent(), 0);
         ask(&state, good);
         assert_eq!(
             (sent(), reviews.exists(), state_file.exists()),
@@ -2223,6 +2239,15 @@ mod tests {
         assert_eq!((sent(), rows()), (2, 1));
         assert_eq!(std::fs::read(&state_file).unwrap(), scheduled);
 
+        // This metadata normally hands the review to the other handler.
+        // That handler ignores queue_only. Refuse the stale grade first.
+        state.ctx.store().write_text(&meta, "[1]").unwrap();
+        let answer = ask(&state, r#"{"rating":"hard","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 409"), "{answer}");
+        assert_eq!((sent(), rows()), (2, 1));
+        assert_eq!(std::fs::read(&state_file).unwrap(), scheduled);
+        std::fs::remove_file(&meta).unwrap();
+
         // Explicit reviews outside Practice can still repeat a card.
         let answer = ask(&state, good);
         assert!(answer.contains(r#""first": false"#), "{answer}");
@@ -2234,6 +2259,9 @@ mod tests {
             .iter()
             .all(|bytes| bytes.starts_with(careerbrew_vault::MAGIC)));
         std::fs::remove_file(std::env::var_os("CAREERBREW_KEY_FILE").unwrap()).unwrap();
+        let answer = ask(&state, r#"{"rating":"good","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
+        assert_eq!(sent(), 2);
         ask(&state, good);
         let after = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
         assert_eq!((sent(), before == after), (3, true));

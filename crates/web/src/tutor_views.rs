@@ -1893,6 +1893,21 @@ fn card_review(
     card_id: &str,
     body: &serde_json::Map<String, Value>,
 ) -> Option<Answer> {
+    // The server holds its Practice gate here. Check before any argument,
+    // deck or metadata read can hand this grade to an unguarded handler.
+    let queue_only = body.get("queue_only") == Some(&Value::Bool(true));
+    if queue_only {
+        let Some((due, now)) = due_times(ctx).zip(now_micros(&ctx.root)) else {
+            return Some(Err((500, BAD_STUDY.into())));
+        };
+        if due.get(card_id).is_some_and(|when| *when > now) {
+            return Some(Err((
+                409,
+                "This card is already scheduled for later. Refresh Practice before grading again."
+                    .into(),
+            )));
+        }
+    }
     // Python reads the rating, then `int(seconds)`, then checks the rating.
     let rating = text_field(body, "rating")?;
     let seconds = match body.get("seconds") {
@@ -1923,19 +1938,10 @@ fn card_review(
     }
     let public = public_dir(dist)?;
     careerbrew_tutor::cards::all_cards(&ctx.root, &public).ok()?;
-    let states = careerbrew_tutor::cards::states(&ctx.root).ok()?;
-    let at = now_local(&ctx.root)?.with_timezone(&Utc).fixed_offset();
-    // The server's Practice gate serializes this check with web reviews.
-    // A lost reply can leave the browser holding a card already scheduled.
-    if body.get("queue_only") == Some(&Value::Bool(true))
-        && states.get(card_id).is_some_and(|state| state.due > at)
-    {
-        return Some(Err((
-            409,
-            "This card is already scheduled for later. Refresh Practice before grading again."
-                .into(),
-        )));
+    if !queue_only {
+        careerbrew_tutor::cards::states(&ctx.root).ok()?;
     }
+    let at = now_local(&ctx.root)?.with_timezone(&Utc).fixed_offset();
     #[cfg(test)]
     planted_panic(Plant::BeforeWrite);
     let outcome =
