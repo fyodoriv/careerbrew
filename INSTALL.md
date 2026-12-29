@@ -292,16 +292,64 @@ Update an older launcher with `scripts/install-launcher.sh`.
 If the binary is missing or cannot run, the launcher exits with code 1. Run `scripts/native-program.sh` in the checkout and retry.
 Unsupported inputs return exit 64 and print a repair message. The launcher never retries a command through uv.
 The watcher retries unsupported turns at the configured interval. Quiet, successful turns increase the wait. Web requests receive the refusal as JSON.
-To restore the earlier Python launcher, use a separate checkout with uv installed.
+### Roll back to the previous release
 
-```sh
-git worktree add --detach ../careerbrew-rollback e282cc78b
-cd ../careerbrew-rollback
-uv sync --locked
-CAREERBREW_LAUNCHER_FORCE=1 scripts/install-launcher.sh --python
+Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
+Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
+The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
+The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
+
+```bash
+(
+  set -eu
+  original=$(cd "${CAREERBREW_HOME:-$PWD/private}" && pwd -P)
+  export CAREERBREW_HOME="$original"
+  bin=${CAREERBREW_BIN_DIR:-$HOME/.local/bin}
+  mkdir -p "$bin"
+  bin=$(cd "$bin" && pwd -P)
+  launcher="$bin/careerbrew"
+  marker='# careerbrew launcher, written by scripts/install-launcher.sh'
+  if test -e "$launcher"; then grep -Fxq "$marker" "$launcher"; fi
+  pin=$(git rev-parse --verify 'e282cc78b^{commit}')
+  if ! git show-ref --verify --quiet refs/heads/careerbrew-pin; then
+    git branch careerbrew-pin "$pin"
+  fi
+  test "$(git rev-parse refs/heads/careerbrew-pin)" = "$pin"
+  common=$(git rev-parse --path-format=absolute --git-common-dir)
+  if ! test -e ../careerbrew-rollback; then
+    git worktree add --track -b careerbrew-rollback ../careerbrew-rollback careerbrew-pin
+  fi
+  cd ../careerbrew-rollback
+  test -f .git
+  test "$(git rev-parse --path-format=absolute --git-common-dir)" = "$common"
+  test "$(git symbolic-ref HEAD)" = refs/heads/careerbrew-rollback
+  test "$(git rev-parse --symbolic-full-name '@{u}')" = refs/heads/careerbrew-pin
+  test "$(git rev-parse HEAD)" = "$pin"
+  git diff --quiet HEAD --
+  uv sync --locked
+  scripts/build-web.sh
+  test -s web/dist/index.html
+  tmp=$(mktemp "$bin/.rollback.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  {
+    printf '#!/bin/bash\n%s\nmode=python\n' "$marker"
+    printf 'export CAREERBREW_HOME=%q\n' "$original"
+    printf '%s\n' 'unset CAREERBREW_WEB_BIN CAREERBREW_LAUNCHER_FORCE'
+    printf 'root=%q\n' "$(pwd -P)"
+    printf '%s\n' 'if [[ ${1:-} == where ]]; then echo "$root"; exit 0; fi'
+    printf '%s\n' 'exec uv run --project "$root" careerbrew "$@"'
+  } > "$tmp"
+  bash -n "$tmp"
+  chmod 700 "$tmp"
+  mv "$tmp" "$launcher"
+)
 ```
 
-Keep that worktree while using its launcher. To switch back, run `scripts/install-launcher.sh --native` from the original checkout.
+If a build or launcher write fails, correct the error and repeat the block from the original checkout. The last command switches launchers.
+Keep both local branches and the worktree. The old updater fetches from the local pin so it can still refresh other sources and plugins. After the commands succeed, run `careerbrew open` and check that the homepage loads. Restart the watcher through the installed `careerbrew` command.
+Restart agents with that same launcher on PATH. For a scheduled job, service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it. Unset `CAREERBREW_WEB_BIN` there too. The rollback launcher clears this override because the old server passes different options.
+Check that the web app shows your existing records before writing anything.
+To switch back, stop those processes, run `scripts/install-launcher.sh --native` in the original checkout and restart them.
 A failed start check during a local build restores the previous executable.
 
 For LinkedIn, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.

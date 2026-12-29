@@ -315,6 +315,190 @@ fn a_wrong_checksum_installs_nothing() {
     }
 }
 
+struct Rollback {
+    _home: tempfile::TempDir,
+    repo: PathBuf,
+    bin: PathBuf,
+    steps: String,
+}
+
+impl Rollback {
+    fn new(folder: &str) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap().join(folder);
+        let repo = root.join("current");
+        let bin = root.join(".local/bin");
+        for dir in [repo.join("scripts"), repo.join("private"), bin.clone()] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        script(
+            &bin.join("uv"),
+            r#"test -z "${CAREERBREW_WEB_BIN:-}" || exit 2
+[ "$1" = sync ] || printf '%s\n' "$CAREERBREW_HOME" "$3" "$5""#,
+        );
+        script(
+            &repo.join("scripts/build-web.sh"),
+            "mkdir -p web/dist && echo ready > web/dist/index.html",
+        );
+        let git = |args: &[&str]| {
+            ok(Command::new("git")
+                .env_clear()
+                .env("HOME", &root)
+                .env("PATH", SYSTEM)
+                .current_dir(&repo)
+                .args(args))
+        };
+        git(&["init", "-b", "main"]);
+        git(&["add", "scripts"]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-m",
+            "release",
+        ]);
+        let pin = git(&["rev-parse", "HEAD"]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "update",
+        ]);
+        let steps = rollback_steps().replace("e282cc78b", pin.trim());
+        Self {
+            _home: home,
+            repo,
+            bin,
+            steps,
+        }
+    }
+
+    fn command(&self, name: &str) -> Command {
+        let mut cmd = Command::new(name);
+        cmd.current_dir(&self.repo)
+            .env_clear()
+            .env("HOME", self.repo.parent().unwrap())
+            .env("PATH", format!("{}:{SYSTEM}", self.bin.display()));
+        cmd
+    }
+
+    fn install(&self) -> Command {
+        let mut cmd = self.command("bash");
+        cmd.args(["-c", &self.steps]);
+        cmd
+    }
+}
+
+#[test]
+fn rollback_passes_the_old_refresh_checks_without_following_main() {
+    let fixture = Rollback::new("test home");
+    ok(&mut fixture.install());
+    let git = |args: &[&str]| {
+        ok(fixture
+            .command("git")
+            .args(["-C", "../careerbrew-rollback"])
+            .args(args))
+    };
+    git(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    assert!(git(&["status", "--porcelain", "--untracked-files=no"]).is_empty());
+    git(&["fetch", "--quiet", "--no-tags"]);
+    assert_eq!(
+        git(&["rev-list", "--left-right", "--count", "HEAD...@{u}"]).trim(),
+        "0\t0"
+    );
+    assert_eq!(git(&["rev-parse", "HEAD"]), git(&["rev-parse", "main^"]));
+}
+
+#[test]
+fn rollback_can_retry_after_staging_fails_without_redirecting_records() {
+    let fixture = Rollback::new("test home");
+    let launcher = fixture.bin.join("careerbrew");
+    script(
+        &launcher,
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let fail = fixture.bin.join("mktemp");
+    script(&fail, "exit 1");
+    assert!(!fixture.install().output().unwrap().status.success());
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+    std::fs::remove_file(fail).unwrap();
+    ok(&mut fixture.install());
+    let shown = ok(fixture.command("careerbrew").arg("open"));
+    assert_eq!(
+        shown.lines().next().unwrap(),
+        fixture.repo.join("private").to_str().unwrap()
+    );
+}
+
+#[test]
+fn rollback_open_drops_the_incompatible_web_component() {
+    let fixture = Rollback::new("test home");
+    ok(&mut fixture.install());
+    let shown = ok(fixture
+        .command("careerbrew")
+        .env("CAREERBREW_WEB_BIN", "new-web-component")
+        .arg("open"));
+    assert_eq!(shown.lines().last(), Some("open"));
+}
+
+#[test]
+fn rollback_keeps_quotes_in_checkout_and_records_paths() {
+    let fixture = Rollback::new("O'Brien apps");
+    ok(&mut fixture.install());
+    let root = fixture.repo.parent().unwrap().join("careerbrew-rollback");
+    let shown = ok(fixture.command("careerbrew").arg("open"));
+    assert_eq!(
+        shown,
+        format!(
+            "{}\n{}\nopen\n",
+            fixture.repo.join("private").display(),
+            root.display()
+        )
+    );
+    assert_eq!(
+        ok(fixture.command("careerbrew").arg("where")).trim(),
+        root.to_str().unwrap()
+    );
+}
+
+fn rollback_steps() -> &'static str {
+    include_str!("../../../INSTALL.md")
+        .split_once("### Roll back to the previous release")
+        .unwrap()
+        .1
+        .split("```bash")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap()
+}
+
+#[test]
+fn rollback_builds_the_old_homepage_before_switching_launchers() {
+    let mut lines = rollback_steps().lines().map(str::trim);
+    for required in [
+        "set -eu",
+        "cd ../careerbrew-rollback",
+        "uv sync --locked",
+        "scripts/build-web.sh",
+        "test -s web/dist/index.html",
+        r#"mv "$tmp" "$launcher""#,
+    ] {
+        assert!(
+            lines.any(|line| line == required),
+            "missing or out of order: {required}"
+        );
+    }
+}
+
 #[test]
 fn a_legacy_rollback_request_cannot_replace_the_native_launcher() {
     if triple().is_none() {
