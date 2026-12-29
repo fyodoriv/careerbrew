@@ -296,11 +296,41 @@ fn seed_own(text: &str) -> BTreeSet<String> {
     own
 }
 
-fn own(rec: &Value, text: &str) -> BTreeSet<String> {
-    if rec.get("own").is_some() {
-        return strings(rec.get("own")).into_iter().collect();
+// Older "pending" entries carried a copy count only for removals.
+fn removal_keep(note: &Value) -> Option<u64> {
+    match note[2].as_str()? {
+        "remove" | "pending" => note[3].as_u64(),
+        _ => None,
     }
-    seed_own(text)
+}
+
+fn adding(note: &Value) -> bool {
+    note[2] == "add" || (note[2] == "pending" && removal_keep(note).is_none())
+}
+
+// Seeing a pending line prevents another append but never authorizes deletion.
+fn unconfirmed(note: &Value) -> bool {
+    adding(note) || note[2] == "seen"
+}
+
+fn own(rec: &Value, text: &str) -> BTreeSet<String> {
+    let mut lines = if rec.get("own").is_some() {
+        strings(rec.get("own")).into_iter().collect()
+    } else {
+        seed_own(text)
+    };
+    // Older pending records can lack ownership. Both preview and import skip their links.
+    if let Some(notes) = rec["notes"].as_object() {
+        for note in notes
+            .values()
+            .filter(|note| unconfirmed(note) || removal_keep(note).is_some())
+        {
+            if let Some(hash) = note[0].as_str() {
+                lines.insert(hash.to_owned());
+            }
+        }
+    }
+    lines
 }
 
 fn wrote(rec: &mut Value, before: &str, section: &str) {
@@ -1018,14 +1048,24 @@ fn candidates(root: &Path) -> Result<Vec<Value>> {
             .map(|value| json!(value.to_rfc3339()))
             .unwrap_or(Value::Null);
     }
-    out.retain(|item| {
-        parse_when(root, &text(field(item, "when"))).is_some_and(|when| {
+    let marked_work = feed
+        .iter()
+        .filter(|row| field(row, "marked") == Some(&Value::Bool(false)))
+        .map(|row| text(field(row, "id")))
+        .collect::<BTreeSet<_>>();
+    out.retain_mut(|item| {
+        let recent = parse_when(root, &text(field(item, "when"))).is_some_and(|when| {
             if wall_clock {
                 when.naive_local() >= cut.naive_local()
             } else {
                 when >= cut
             }
-        })
+        });
+        if !recent && !item["when"].is_null() && marked_work.contains(&text(field(item, "id"))) {
+            item["restore_only"] = json!(true);
+            return true;
+        }
+        recent
     });
     out.sort_by_key(|item| {
         (
@@ -1224,31 +1264,75 @@ struct Work {
 
 fn personal_ids(root: &Path) -> Result<BTreeSet<String>> {
     std::fs::create_dir_all(root.join("work/feed"))?;
+    let feed = read_jsonl(root, "work/feed/events.jsonl")?;
+    Ok(personal_marks(feed.iter()))
+}
+
+fn personal_marks<'a>(feed: impl Iterator<Item = &'a Value>) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
-    for row in read_jsonl(root, "work/feed/events.jsonl")? {
-        if field(&row, "personal") == Some(&Value::Bool(true)) {
-            let id = text(field(&row, "id"));
+    for row in feed {
+        if field(row, "personal") == Some(&Value::Bool(true)) {
+            let id = text(field(row, "id"));
             ids.insert(id.clone());
             ids.extend(aliases(&id));
         }
     }
-    Ok(ids)
+    ids
 }
 
 fn empty_out() -> Value {
     json!({"notes": 0, "projects": 0, "removed": 0, "errors": 0, "reason": ""})
 }
 
-fn prune(root: &Path, notes: &mut Value) -> Result<()> {
-    let cut = (local_now(root)? - Duration::days(KEEP_DAYS))
-        .date_naive()
-        .to_string();
+fn prune(cut: &str, notes: &mut Value, present: Option<&BTreeSet<String>>) {
     if let Some(map) = notes.as_object_mut() {
         map.retain(|_, value| {
             let day = value.get(1).and_then(Value::as_str).unwrap_or_default();
-            day.is_empty() || day >= cut.as_str()
+            day.is_empty()
+                || day >= cut
+                || value[0]
+                    .as_str()
+                    .is_some_and(|hash| present.is_none_or(|lines| lines.contains(hash)))
         });
     }
+}
+
+// Known sections distinguish generated bullets from matching owner copies.
+fn generated_sections(rec: &Value, text: &str) -> Vec<std::ops::Range<usize>> {
+    let header = Regex::new(r"^## \d{4}-\d{2}-\d{2} work tools: \d+ new item\(s\)").unwrap();
+    let heading = Regex::new(r"^ {0,3}#{1,2}(?:\s|$)").unwrap();
+    let owned = own(rec, text);
+    let lines = splitlines(text);
+    let mut sections = Vec::new();
+    let mut end = lines.len();
+    for (index, line) in lines.iter().enumerate().rev() {
+        if heading.is_match(line) {
+            if header.is_match(line) && owned.contains(&line_id(line)) {
+                sections.push(index..end);
+            }
+            end = index;
+        }
+    }
+    sections
+}
+
+// Before either file write, save all affected digests together. On retry
+// the current feed decision and the generated bullets decide the outcome.
+fn stage_notes<'a>(
+    root: &Path,
+    state: &mut Value,
+    key: &str,
+    rec: &Value,
+    changes: impl Iterator<Item = (&'a String, Value)>,
+) -> Result<()> {
+    let file = &mut state["files"][key];
+    if let Some(owned) = rec.get("own") {
+        file["own"] = owned.clone();
+    }
+    for (id, note) in changes {
+        file["notes"][id] = note;
+    }
+    write_json_if_changed(root, "work/memory-sync.json", state)?;
     Ok(())
 }
 
@@ -1259,10 +1343,30 @@ pub fn sync_out(root: &Path, allowed: bool) -> Result<Value> {
 pub fn sync_out_with(
     root: &Path,
     allowed: bool,
+    observer: impl FnMut(&Path) -> Result<()>,
+) -> Result<Value> {
+    sync_out_inner(root, allowed, false, observer)
+}
+
+fn sync_out_inner(
+    root: &Path,
+    allowed: bool,
+    can_report: bool,
     mut observer: impl FnMut(&Path) -> Result<()>,
 ) -> Result<Value> {
     let mut out = empty_out();
-    out["removed"] = json!(forget_with(root, &personal_ids(root)?, &mut observer)?.0);
+    // Reconcile pending removals even when new notes cannot be written.
+    let (removed, kept) = forget_with(root, &personal_ids(root)?, true, can_report, &mut observer)?;
+    out["removed"] = json!(removed);
+    let mut review = String::new();
+    for note in kept {
+        if let KeptNote::ReviewCopy(message) = note {
+            review.push_str(&format!("note: {message}\n"));
+        }
+    }
+    if !review.is_empty() {
+        out["review"] = json!(review);
+    }
     if !enabled(root)? {
         out["reason"] = json!(OFF_SYNC);
         return Ok(out);
@@ -1329,12 +1433,41 @@ pub fn sync_out_with(
         .map_err(careerbrew_projects::ProjectError::value)?;
     with_lock(root, || {
         let mut state = read_state(root)?;
-        for (key, work) in plan {
+        // A new personal mark can finish while this plan waits for the lock.
+        let feed = read_jsonl(root, "work/feed/events.jsonl")?
+            .into_iter()
+            .map(|row| (text(field(&row, "id")), row))
+            .collect::<BTreeMap<_, _>>();
+        let oldest = (local_now(root)? - Duration::days(KEEP_DAYS)).date_naive();
+        let personal = personal_marks(feed.values());
+        let cutoff = oldest.to_string();
+        for (key, mut work) in plan {
             let mut rec = state["files"]
                 .get(&key)
                 .cloned()
                 .unwrap_or_else(|| json!({}));
             let mut notes = rec.get("notes").cloned().unwrap_or_else(|| json!({}));
+            // A restored line must survive the same pruning as its tracking record.
+            prune(&cutoff, &mut notes, None);
+            work.items.retain(|(id, item)| {
+                let current = feed.get(id);
+                if personal.contains(id) || !aliases(id).is_disjoint(&personal) {
+                    return false;
+                }
+                item["restore_only"] != true
+                    || (current.is_some_and(|row| {
+                        row["marked"] == false
+                            && row["personal"] == false
+                            && row["at"] == item["at"]
+                    }) && parse_when(root, &text(field(item, "when")))
+                        .is_some_and(|when| when.date_naive() >= oldest)
+                        && notes
+                            .get(digest(id))
+                            .is_some_and(|note| note[0].is_null() || adding(note)))
+            });
+            if work.items.is_empty() {
+                continue;
+            }
             let result = (|| -> Result<()> {
                 let before = read(root, &work.path)?;
                 catch_up(root, &key, before.as_deref(), &mut state)?;
@@ -1347,23 +1480,35 @@ pub fn sync_out_with(
                     .map(|line| strip(line).to_owned())
                     .collect::<BTreeSet<_>>();
                 let mut groups = BTreeMap::<String, Vec<String>>::new();
+                let hashes: BTreeSet<_> = present.iter().map(|line| digest(line)).collect();
                 let mut pending = Map::new();
                 for (id, item) in &work.items {
                     let id_digest = digest(id);
-                    if notes.get(&id_digest).is_some() {
+                    let old = notes.get(&id_digest);
+                    if let Some(note) = old.filter(|note| adding(note)) {
+                        if note[0].as_str().is_some_and(|h| hashes.contains(h)) {
+                            notes[id_digest] = json!([note[0], note[1], "seen"]);
+                            continue;
+                        }
+                    } else if old.is_some_and(|note| {
+                        !note[0].is_null()
+                            || feed.get(id).is_none_or(|row| row["personal"] != false)
+                    }) {
                         continue;
                     }
                     let line = note_line(root, item, &terms);
+                    if present.contains(&format!("- {line}")) {
+                        continue;
+                    }
                     let day = parse_when(root, &text(field(item, "when")))
                         .map(|when| when.date_naive().to_string())
                         .unwrap_or_default();
-                    pending.insert(id_digest, json!([digest(&format!("- {line}")), day]));
-                    if !present.contains(&format!("- {line}")) {
-                        groups
-                            .entry(header_for(&work.for_[id]))
-                            .or_default()
-                            .push(line);
-                    }
+                    let hash = digest(&format!("- {line}"));
+                    pending.insert(id_digest, json!([hash, day]));
+                    groups
+                        .entry(header_for(&work.for_[id]))
+                        .or_default()
+                        .push(line);
                 }
                 if !groups.is_empty() {
                     let section_text = groups
@@ -1375,30 +1520,38 @@ pub fn sync_out_with(
                             )
                         })
                         .collect::<String>();
+                    wrote(
+                        &mut rec,
+                        before.as_deref().unwrap_or_default(),
+                        &section_text,
+                    );
+                    let changes = pending
+                        .iter()
+                        .map(|(id, note)| (id, json!([note[0], note[1], "add"])));
+                    stage_notes(root, &mut state, &key, &rec, changes)?;
+                    observer(&work.path)?;
                     append_file(
                         root,
                         &work.path,
                         before.as_deref().unwrap_or_default(),
                         &section_text,
                     )?;
+                    observer(&work.path)?;
                     record(
                         root,
                         &work.path,
                         &format!("{}{}", before.as_deref().unwrap_or_default(), section_text),
                         &mut rec,
                     )?;
-                    wrote(
-                        &mut rec,
-                        before.as_deref().unwrap_or_default(),
-                        &section_text,
-                    );
                     increment(&mut out, "notes", groups.values().map(Vec::len).sum());
                     written.extend(work.projects.iter().cloned());
                 }
+                // Only this successful append can settle its own additions.
+                // A later match anywhere in the file may be the owner's copy.
                 for (id, value) in pending {
                     notes[id] = value;
                 }
-                prune(root, &mut notes)?;
+                prune(&cutoff, &mut notes, Some(&hashes));
                 rec["notes"] = notes;
                 state["files"][&key] = rec;
                 Ok(())
@@ -1412,7 +1565,7 @@ pub fn sync_out_with(
                     .cloned()
                     .unwrap_or_else(|| json!({}));
                 let mut notes = entry.get("notes").cloned().unwrap_or_else(|| json!({}));
-                prune(root, &mut notes)?;
+                prune(&cutoff, &mut notes, None);
                 entry["notes"] = notes;
                 state["files"][&key] = entry;
             }
@@ -1424,32 +1577,6 @@ pub fn sync_out_with(
     Ok(out)
 }
 
-fn drop_empty_sections(text: &str) -> String {
-    let heading = Regex::new(r"(?m)^#{1,6}\s").unwrap();
-    let notes = Regex::new(r"^##\s+\d{4}-\d{2}-\d{2}\s+work tools:").unwrap();
-    let mut starts = heading
-        .find_iter(text)
-        .map(|found| found.start())
-        .collect::<Vec<_>>();
-    if starts.first() != Some(&0) {
-        starts.insert(0, 0);
-    }
-    starts.push(text.len());
-    let mut out = String::new();
-    for pair in starts.windows(2) {
-        let block = &text[pair[0]..pair[1]];
-        let body = block
-            .split_once('\n')
-            .map(|(_, body)| body)
-            .unwrap_or_default();
-        if notes.is_match(block) && body.trim().is_empty() {
-            continue;
-        }
-        out.push_str(block);
-    }
-    out
-}
-
 /// Remove the notes of every feed event marked personal, the first step of
 /// `sync_out`. Returns the lines removed.
 pub fn forget_personal(root: &Path) -> Result<usize> {
@@ -1458,27 +1585,60 @@ pub fn forget_personal(root: &Path) -> Result<usize> {
 
 /// Remove the notes for exactly the events marked personal by this command.
 pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
-    Ok(forget_reporting(root, ids)?.0)
+    Ok(forget_with(root, ids, false, false, &mut |_| Ok(()))?.0)
 }
 
-/// [`forget`] that also names the files it left as they are, because they
-/// are not UTF-8. Their notes stay listed for the next run.
-pub fn forget_reporting(root: &Path, ids: &BTreeSet<String>) -> Result<(usize, Vec<PathBuf>)> {
-    forget_with(root, ids, &mut |_| Ok(()))
+pub enum KeptNote {
+    NotUtf8(String),
+    MultipleMatches(String),
+    ReviewCopy(String),
+    Unchanged(String),
+}
+
+fn note_filename(root: &Path, path: &Path) -> String {
+    let file = path.file_name().unwrap_or_default().to_string_lossy();
+    careerbrew_setup::redaction::terms_for_print(root)
+        .map(|terms| careerbrew_policy::outputs::redact(&file, &terms))
+        .unwrap_or_else(|_| "the notes file".into())
+}
+
+/// [`forget`] that also reports notes left for review or retry.
+pub fn forget_reporting(root: &Path, ids: &BTreeSet<String>) -> Result<(usize, Vec<KeptNote>)> {
+    forget_with(root, ids, false, true, &mut |_| Ok(()))
 }
 
 fn forget_with(
     root: &Path,
     ids: &BTreeSet<String>,
+    resume_removals: bool,
+    can_report: bool,
     observer: &mut impl FnMut(&Path) -> Result<()>,
-) -> Result<(usize, Vec<PathBuf>)> {
+) -> Result<(usize, Vec<KeptNote>)> {
     let mut left = Vec::new();
     if ids.is_empty() {
-        return Ok((0, left));
+        // Skip the extra lock for an ordinary sync. Recheck under the lock
+        // before acting on any unfinished removal.
+        let pending = resume_removals
+            && read_state(root)?["files"]
+                .as_object()
+                .into_iter()
+                .flat_map(|files| files.values())
+                .filter_map(|rec| rec["notes"].as_object())
+                .any(|notes| notes.values().any(|note| removal_keep(note).is_some()));
+        if !pending {
+            return Ok((0, left));
+        }
     }
-    let want = ids.iter().map(|id| digest(id)).collect::<BTreeSet<_>>();
     let mut removed = 0usize;
     with_lock(root, || {
+        // Undo can change the mark while sync waits for the memory lock.
+        let current = resume_removals.then(|| personal_ids(root)).transpose()?;
+        let want = current
+            .as_ref()
+            .unwrap_or(ids)
+            .iter()
+            .map(|id| digest(id))
+            .collect::<BTreeSet<_>>();
         let mut state = read_state(root)?;
         if state.get("files").is_none() {
             state["files"] = json!({});
@@ -1491,63 +1651,179 @@ fn forget_with(
         for key in keys {
             let mut rec = state["files"][&key].clone();
             let mut notes = rec.get("notes").cloned().unwrap_or_else(|| json!({}));
-            let hit = notes
+            let mut hit = notes
                 .as_object()
                 .into_iter()
                 .flat_map(|rows| rows.keys())
-                .filter(|id| want.contains(*id))
+                .filter(|id| {
+                    (want.contains(*id) && notes[*id].get(0) != Some(&Value::Null))
+                        || (resume_removals && removal_keep(&notes[*id]).is_some())
+                })
                 .cloned()
                 .collect::<Vec<_>>();
             if hit.is_empty() {
                 continue;
             }
-            let drop = hit
-                .iter()
-                .filter_map(|id| notes[id].get(0).and_then(Value::as_str))
-                .map(str::to_owned)
-                .collect::<BTreeSet<_>>();
+            // Neither a staged addition nor a later sighting proves ownership.
+            let requested = hit.len();
+            hit.retain(|id| !unconfirmed(&notes[id]));
+            let mut review_copy = hit.len() != requested;
+            let mut copies = BTreeMap::<String, Vec<String>>::new();
+            for id in &hit {
+                if let Some(hash) = notes[id][0].as_str() {
+                    copies.entry(hash.to_owned()).or_default().push(id.clone());
+                }
+            }
             let path = PathBuf::from(&key);
+            let mut deleted = BTreeMap::new();
+            let mut cancelled = BTreeSet::new();
+            let reported = left.len();
             let result = (|| -> Result<bool> {
+                if hit.is_empty() {
+                    return Ok(true);
+                }
                 let Some(before) = read(root, &path)? else {
                     // No file means no line to remove. Forget the reference.
                     return Ok(true);
                 };
                 if not_utf8(root, &path) {
-                    left.push(path.clone());
+                    left.push(KeptNote::NotUtf8(note_filename(root, &path)));
                     return Ok(false);
                 }
                 catch_up(root, &key, Some(&before), &mut state)?;
                 if let Some(current) = state["files"].get(&key).cloned() {
                     rec = current;
                 }
-                observer(&path)?;
-                let lines = keep_ends(&before);
-                let kept = lines
+                let mut lines = keep_ends(&before);
+                // A heading edit can hide the section. Count the whole file
+                // before deciding whether a digest is unique or absent.
+                let sections = if rec.get("own").is_some() {
+                    generated_sections(&rec, &before)
+                } else {
+                    Vec::new()
+                };
+                let mut positions = BTreeMap::<String, Vec<usize>>::new();
+                for (index, line) in lines.iter().enumerate() {
+                    let hash = line_id(line);
+                    if copies.contains_key(&hash) {
+                        positions.entry(hash).or_default().push(index);
+                    }
+                }
+                let mut touched = BTreeSet::new();
+                let headings = sections
                     .iter()
-                    .filter(|line| !drop.contains(&line_id(line)))
-                    .cloned()
-                    .collect::<Vec<_>>();
-                if kept.len() >= lines.len() {
+                    .map(|s| line_id(lines[s.start]))
+                    .collect::<BTreeSet<_>>();
+                let mut counts = BTreeMap::new();
+                for (hash, indexes) in positions {
+                    let total = indexes.len();
+                    let mut remaining = total;
+                    let mut ids = copies.remove(&hash).unwrap_or_default();
+                    // A person may have removed their copy since we staged
+                    // the rewrite. Resolve generated lines before counting.
+                    ids.sort_by_key(|id| removal_keep(&notes[id]).is_some());
+                    let unique = total == 1
+                        && ids
+                            .iter()
+                            .all(|id| removal_keep(&notes[id]).unwrap_or(0) == 0);
+                    for index in indexes {
+                        let section = sections.iter().find(|s| s.contains(&index));
+                        if section.is_none() && !unique {
+                            continue;
+                        }
+                        let Some(id) = ids.pop() else { break };
+                        if !want.contains(&id) {
+                            // Undo won before the rewrite. Keep the original bullet.
+                            cancelled.insert(id);
+                            continue;
+                        }
+                        deleted.insert(id, section.map(|s| line_id(lines[s.start])));
+                        lines[index] = "";
+                        remaining -= 1;
+                        if let Some(section) = section {
+                            touched.insert(section.start);
+                        }
+                    }
+                    counts.insert(hash, remaining);
+                }
+                for section in sections {
+                    if touched.contains(&section.start)
+                        && lines[section.start + 1..section.end]
+                            .iter()
+                            .all(|l| l.trim().is_empty())
+                    {
+                        lines[section].fill("");
+                    }
+                }
+                // A finished rewrite may leave the person's copies behind.
+                let total = hit.len();
+                hit.retain(|id| {
+                    let remaining = counts
+                        .get(&text(notes[id].get(0)))
+                        .copied()
+                        .unwrap_or_default();
+                    if cancelled.contains(id) || deleted.contains_key(id) || remaining == 0 {
+                        return true;
+                    }
+                    if remaining as u64 > removal_keep(&notes[id]).unwrap_or(0) {
+                        return false;
+                    }
+                    // Only finish an uncertain removal when the caller can
+                    // show the one-time warning. Silent sync leaves it pending.
+                    let unknown_section = notes[id][4]
+                        .as_str()
+                        .is_none_or(|heading| !headings.contains(heading));
+                    review_copy |= unknown_section;
+                    !unknown_section || can_report
+                });
+                if can_report && hit.len() != total {
+                    left.push(KeptNote::MultipleMatches(note_filename(root, &path)));
+                }
+                if deleted.is_empty() {
                     return Ok(true);
                 }
-                let new = drop_empty_sections(&kept.join(""));
+                let new = lines.concat();
+                let changes = deleted.iter().map(|(id, heading)| {
+                    let note = &notes[id];
+                    let keep = counts[&text(note.get(0))];
+                    (id, json!([note[0], note[1], "remove", keep, heading]))
+                });
+                stage_notes(root, &mut state, &key, &rec, changes)?;
+                observer(&path)?;
                 if !rewrite(root, &path, &before, &new)? {
                     return Ok(false);
                 }
+                observer(&path)?;
+                removed += deleted.len();
                 if enabled(root)? {
                     record(root, &path, &new, &mut rec)?;
+                } else {
+                    deleted.clear();
                 }
-                removed += lines.len() - kept.len();
                 Ok(true)
             })();
             if result.unwrap_or(false) {
+                if can_report && review_copy {
+                    let file = note_filename(root, &path);
+                    left.push(KeptNote::ReviewCopy(format!("Review {file}. The remaining line may be your own copy or an old generated line.")));
+                }
                 for id in hit {
-                    if let Some(map) = notes.as_object_mut() {
+                    if cancelled.contains(&id) {
+                        notes[&id] = json!([notes[&id][0], notes[&id][1]]);
+                        continue;
+                    }
+                    // Keep just the event digest and day for Undo in this file.
+                    // Normal pruning expires it. Never save the removed text.
+                    if removal_keep(&notes[&id]).is_some() || deleted.contains_key(&id) {
+                        notes[&id] = json!([null, notes[&id][1]]);
+                    } else if let Some(map) = notes.as_object_mut() {
                         map.remove(&id);
                     }
                 }
                 rec["notes"] = notes;
                 state["files"][&key] = rec;
+            } else if left.len() == reported {
+                left.push(KeptNote::Unchanged(note_filename(root, &path)));
             }
         }
         // Python writes only when the state's digest changed.
@@ -1605,8 +1881,14 @@ pub fn append_locked<T>(
 }
 
 pub fn run(root: &Path, allowed: bool) -> Result<Value> {
+    run_with_reporting(root, allowed, false)
+}
+
+/// Only the project sync command prints the review returned with the counts.
+pub fn run_with_reporting(root: &Path, allowed: bool, can_report: bool) -> Result<Value> {
     research::normalize_sources(root)?;
-    Ok(json!({"enabled": enabled(root)?, "in": sync_in(root)?, "out": sync_out(root, allowed)?}))
+    Ok(json!({"enabled": enabled(root)?, "in": sync_in(root)?,
+        "out": sync_out_inner(root, allowed, can_report, |_| Ok(()))?}))
 }
 
 #[cfg(test)]

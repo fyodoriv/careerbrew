@@ -479,6 +479,685 @@ fn a_notes_file_that_is_not_utf8_is_left_as_it_is_and_named() {
 }
 
 #[test]
+fn undo_restores_an_eight_day_old_ask_once() {
+    // Intentional difference from Python (#3216): Undo survives the seven-day cutoff.
+    let fx = items();
+    fx.write();
+    let mut original = notes(&fx.mem);
+    original.sort();
+    assert!(fx.text().contains("Mention from sam"));
+    drop(fx.home.front("2026-10-29T16:00:00"));
+    fx.mark_personal(MENTION);
+    assert!(!fx.text().contains("Mention from sam"));
+    assert_eq!(fx.write()["notes"], 0);
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    fx.run(&["work", "project", "sync"]);
+    assert!(
+        !fx.text().contains("Mention from sam"),
+        "business reading is off"
+    );
+    fx.let_business();
+    fx.run(&["work", "project", "sync"]);
+    let mut restored = notes(&fx.mem);
+    restored.sort();
+    assert_eq!(restored, original);
+    assert_eq!(fx.write()["notes"], 0);
+    fx.mark_personal(MENTION);
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[test]
+fn undo_cancels_a_staged_removal_even_without_business_reading() {
+    let fx = items();
+    fx.write();
+    let before = fx.text();
+    let record = || {
+        let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+        state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)]
+            .clone()
+    };
+    let original = record();
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before rewrite")).unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert_eq!(record()[2], "remove");
+    assert_eq!(fx.text(), before);
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let result = memory_sync::sync_out(fx.root(), false).unwrap();
+    assert_eq!(result["removed"], 0);
+    assert_eq!(fx.text(), before);
+    assert_eq!(record(), original);
+}
+
+#[test]
+fn undo_survives_a_stop_after_removing_an_eight_day_old_note() {
+    // Undo must also work before a retry has cleared the pending line digest.
+    for retry in [false, true] {
+        let fx = items();
+        fx.write();
+        drop(fx.home.front("2026-10-29T16:00:00"));
+        feed::mark_personal(fx.root(), MENTION, true).unwrap();
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            memory_sync::sync_out_with(fx.root(), true, |_| {
+                assert!(fx.text().contains("Mention from sam"), "stop after removal");
+                Ok(())
+            })
+            .unwrap()
+        }));
+        assert!(stopped.is_err());
+        assert!(!fx.text().contains("Mention from sam"));
+        if retry {
+            fx.write();
+        }
+        fx.run(&["work", "feed", "mark", MENTION, "work"]);
+        assert_eq!(fx.write()["notes"], 1);
+        assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+    }
+}
+
+fn stop_removal_with_owner_copy(after_rewrite: bool) -> (Fx, String) {
+    let fx = items();
+    fx.write();
+    let line = notes(&fx.mem)
+        .into_iter()
+        .find(|s| s.contains("Mention from sam"))
+        .unwrap();
+    let copy = format!("\n## My notes\n{line}\n");
+    fx.append(&copy);
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| {
+            if (fx.text().matches(&line).count() == 1) == after_rewrite {
+                panic!("stop during removal");
+            }
+            Ok(())
+        })
+        .unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert_eq!(
+        fx.text().matches(&line).count(),
+        if after_rewrite { 1 } else { 2 }
+    );
+    (fx, copy)
+}
+
+#[test]
+fn retry_after_rewrite_never_adopts_the_owners_copy() {
+    for retry in [true, false] {
+        let (fx, copy) = stop_removal_with_owner_copy(true);
+        if retry {
+            let answer = fx.mark_personal(MENTION);
+            assert!(!answer.contains("multiple matching lines"), "{answer}");
+            let state: Value =
+                serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+            let notes = &state["files"][fx.mem.to_str().unwrap()]["notes"];
+            assert_eq!(
+                notes[careerbrew_memory::digest(MENTION)],
+                json!([null, "2026-10-21"])
+            );
+        }
+        fx.run(&["work", "feed", "mark", MENTION, "work"]);
+        assert_eq!(fx.write()["notes"], 0);
+        fx.mark_personal(MENTION);
+        assert!(fx.text().ends_with(&copy));
+        assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+    }
+}
+
+fn removal_after_edits(after_rewrite: bool, edit_heading: bool) -> Fx {
+    let (fx, copy) = stop_removal_with_owner_copy(after_rewrite);
+    if edit_heading {
+        let edited = fx
+            .text()
+            .strip_suffix(&copy)
+            .unwrap()
+            .replace("new item(s)", "new item(s) (reviewed)");
+        std::fs::write(&fx.mem, edited).unwrap();
+    }
+    fx
+}
+
+#[test]
+fn collect_leaves_an_unclear_removal_for_project_sync() {
+    let fx = removal_after_edits(false, true);
+    let before = fx.text();
+    let file = "billing-research-log.md";
+    let record = || {
+        let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+        state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)]
+            .clone()
+    };
+    let pending = record();
+    assert_eq!(pending[2], "remove");
+    fx.run(&["config", "set", "run_pages", "false"]);
+    let (code, out) = fx.home.tty(NOW, &[], &["work", "collect"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains(file), "{out}");
+    assert_eq!(fx.text(), before);
+    assert_eq!(record(), pending);
+    let sync = || fx.run(&["work", "project", "sync"]);
+    assert_eq!(sync().matches(file).count(), 1);
+    assert!(!sync().contains(file));
+    assert_eq!(fx.text(), before);
+}
+
+#[test]
+fn disabled_sync_reports_the_copy_once_before_the_setting() {
+    let fx = removal_after_edits(false, true);
+    fx.home.write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_memory_sync: false\n",
+    );
+    let sync = || fx.run(&["work", "project", "sync"]);
+    let file = "billing-research-log.md";
+    let answer = sync();
+    let (review, _) = answer.split_once("project memory sync is off").unwrap();
+    assert_eq!(review.matches(file).count(), 1, "{answer}");
+    assert!(!sync().contains(file));
+}
+
+#[test]
+fn removal_review_redacts_the_file_name() {
+    let fx = removal_after_edits(false, true);
+    fx.home
+        .write("sensitive-terms.txt", "billing-research-log\n");
+    let answer = fx.run(&["work", "project", "sync"]);
+    assert!(answer.contains("[REDACTED].md"), "{answer}");
+    assert!(!answer.contains("billing-research-log"), "{answer}");
+}
+
+#[test]
+fn finished_removal_reviews_a_possible_owner_copy_only_once() {
+    for sync in [true, false] {
+        for (after_rewrite, edit_heading, unrelated) in [
+            (false, true, false),
+            (false, true, true),
+            (true, false, false),
+            (true, true, false),
+        ] {
+            let fx = removal_after_edits(after_rewrite, edit_heading);
+            if unrelated {
+                memory_sync::append(
+                    fx.root(),
+                    fx.mem.to_str().unwrap(),
+                    "2026-10-22 work tools: 1 new item(s)",
+                    &["Unrelated item".into()],
+                )
+                .unwrap();
+            }
+            let before = fx.text();
+            let retry = || {
+                if sync {
+                    fx.run(&["work", "project", "sync"])
+                } else {
+                    fx.mark_personal(MENTION)
+                }
+            };
+            let answer = retry();
+            let file = "billing-research-log.md";
+            let review = edit_heading && !after_rewrite;
+            assert_eq!(
+                answer.matches(file).count(),
+                usize::from(review),
+                "{answer}"
+            );
+            if review {
+                assert!(
+                    answer.contains("your own copy or an old generated line"),
+                    "{answer}"
+                );
+            }
+            assert!(!retry().contains(file));
+            assert_eq!(fx.text(), before);
+        }
+    }
+}
+
+#[test]
+fn retry_before_rewrite_removes_the_generated_copy_first() {
+    let (fx, copy) = stop_removal_with_owner_copy(false);
+    std::fs::write(&fx.mem, fx.text().strip_suffix(&copy).unwrap()).unwrap();
+    let answer = fx.mark_personal(MENTION);
+    assert!(!answer.contains("multiple matching lines"), "{answer}");
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[test]
+fn personal_after_a_stopped_mixed_append_reviews_the_new_note() {
+    // A pending addition does not prove who wrote the matching line.
+    for gap in ["", "\n", "Owner edit.\n", "  - detail\n", "### More\n"] {
+        let fx = items();
+        fx.write();
+        fx.mark_personal(MENTION);
+        drop(fx.home.front("2026-10-29T16:00:00"));
+        fx.run(&["work", "feed", "mark", MENTION, "work"]);
+        let new = "slack:C0BILL:42";
+        let link = "https://example.com/new-question";
+        fx.ingest(&[json!({"id": new, "source": "slack", "kind": "mention",
+        "at": "2026-10-29T14:00:00Z", "title": "New billing question",
+        "url": link, "channel": "eng-billing", "to_me": true})]);
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            memory_sync::sync_out_with(fx.root(), true, |_| {
+                assert!(!fx.text().contains(link), "stop after append");
+                Ok(())
+            })
+            .unwrap()
+        }));
+        assert!(stopped.is_err());
+        assert!(fx.text().contains(link));
+        let line = notes(&fx.mem).pop().unwrap();
+        assert!(line.contains(link));
+        std::fs::write(&fx.mem, fx.text().replace(&line, &format!("{gap}{line}"))).unwrap();
+        let answer = fx.mark_personal(new);
+        assert!(answer.contains("your own copy"), "{answer}");
+        assert!(fx.text().contains(gap));
+        assert!(fx.text().contains("New billing question"));
+        assert!(fx.text().contains(link));
+        fx.read();
+        assert!(!fx.project("billing")["sources"].to_string().contains(link));
+        assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+    }
+}
+
+#[test]
+fn ambiguous_note_warning_hides_the_parent_and_redacts_the_filename() {
+    let fx = items();
+    fx.write();
+    let line = notes(&fx.mem)
+        .into_iter()
+        .find(|s| s.contains("Mention from sam"))
+        .unwrap();
+    let edited = fx.text().replace("new item(s)", "new item(s) (reviewed)");
+    std::fs::write(&fx.mem, format!("{edited}\n## My notes\n{line}\n")).unwrap();
+    fx.home
+        .write("sensitive-terms.txt", "billing-research-log\n");
+    let answer = fx.mark_personal(MENTION);
+    assert!(
+        answer.contains("[REDACTED].md has multiple matching lines"),
+        "{answer}"
+    );
+    assert!(
+        !answer.contains("agent-memory") && !answer.contains("billing-research-log"),
+        "{answer}"
+    );
+}
+
+#[test]
+fn personal_keeps_an_owner_copy_when_undo_stopped_before_append() {
+    for case in ["direct", "sync", "legacy", "other section", "same heading"] {
+        let fx = items();
+        fx.write();
+        let line = notes(&fx.mem)
+            .into_iter()
+            .find(|s| s.contains("Mention from sam"))
+            .unwrap();
+        fx.mark_personal(MENTION);
+        drop(fx.home.front("2026-10-29T16:00:00"));
+        let heading = "## 2026-10-29 work tools: 1 new item(s)";
+        if case == "same heading" {
+            fx.ingest(&[
+                json!({"id": "slack:C0BILL:42", "source": "slack", "kind": "mention",
+                "at": "2026-10-29T14:00:00Z", "title": "Earlier update",
+                "channel": "eng-billing", "to_me": true}),
+            ]);
+            assert_eq!(fx.write()["notes"], 1);
+            assert!(fx.text().contains(heading));
+        }
+        fx.run(&["work", "feed", "mark", MENTION, "work"]);
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before append")).unwrap()
+        }));
+        assert!(stopped.is_err());
+        assert!(!fx.text().contains(&line));
+        let record = || {
+            let state: Value =
+                serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+            state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)]
+                .clone()
+        };
+        if case == "legacy" {
+            let mut state: Value =
+                serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+            let note = &mut state["files"][fx.mem.to_str().unwrap()]["notes"]
+                [careerbrew_memory::digest(MENTION)];
+            *note = json!([
+                note[0],
+                note[1],
+                "add",
+                null,
+                careerbrew_memory::digest(heading)
+            ]);
+            fx.home.write("work/memory-sync.json", &state.to_string());
+        }
+        let mut pending = record();
+        assert_eq!(pending[2], "add");
+        assert_eq!(pending[4].is_string(), case == "legacy");
+        if case == "same heading" {
+            fx.append(&format!("{line}\n"));
+        } else if case == "other section" {
+            memory_sync::append(
+                fx.root(),
+                fx.mem.to_str().unwrap(),
+                "2026-10-23 work tools: 1 new item(s)",
+                &[line.strip_prefix("- ").unwrap().to_owned()],
+            )
+            .unwrap();
+        } else {
+            fx.append(&format!("\n## My notes\n{line}\n"));
+        }
+        let before = fx.text();
+        if case != "direct" {
+            assert_eq!(fx.write()["notes"], 0);
+            pending = json!([pending[0], pending[1], "seen"]);
+            assert_eq!(record(), pending);
+        }
+        let answer = fx.mark_personal(MENTION);
+        assert!(answer.contains("your own copy"), "{answer}");
+        assert_eq!(fx.text(), before);
+        assert_eq!(record(), pending);
+    }
+}
+
+#[test]
+fn a_seen_bullet_survives_an_edit_without_a_second_append() {
+    let fx = billing();
+    fx.source("billing", "chat", "#eng-billing");
+    fx.ingest(
+        &[json!({"id": MENTION, "source": "slack", "kind": "mention",
+        "at": "2026-10-21T14:00:00Z", "title": "Billing update",
+        "channel": "eng-billing", "to_me": true})],
+    );
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| {
+            assert!(!fx.text().contains("Billing update"), "stop after append");
+            Ok(())
+        })
+        .unwrap()
+    }));
+    assert!(stopped.is_err());
+    let line = notes(&fx.mem).pop().unwrap();
+    assert_eq!(fx.write()["notes"], 0);
+    let edited = fx.text().replace(&line, &format!("{line} (reviewed)"));
+    std::fs::write(&fx.mem, &edited).unwrap();
+    assert_eq!(fx.write()["notes"], 0);
+    assert_eq!(notes(&fx.mem).len(), 1);
+    assert!(fx.mark_personal(MENTION).contains("your own copy"));
+    assert_eq!(fx.text(), edited);
+}
+
+#[test]
+fn retry_before_rewrite_removes_a_unique_note_under_an_edited_heading() {
+    let fx = items();
+    fx.write();
+    let edited = fx.text().replace("new item(s)", "new item(s) (reviewed)");
+    std::fs::write(&fx.mem, &edited).unwrap();
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before rewrite")).unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert_eq!(fx.text(), edited);
+    let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+    let note =
+        &state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)];
+    assert_eq!(note[2], "remove");
+    assert_eq!(note[3], 0);
+    let answer = fx.mark_personal(MENTION);
+    assert!(!answer.contains("multiple matching lines"), "{answer}");
+    assert!(fx.text().contains("(reviewed)"));
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[test]
+fn edited_heading_removes_a_unique_note_or_reports_ambiguous_copies() {
+    // Editing the heading used to lose the record while leaving the bullet visible.
+    for copies in [1, 2] {
+        let fx = billing();
+        fx.source("billing", "chat", "#eng-billing");
+        fx.ingest(
+            &[json!({"id": MENTION, "source": "slack", "kind": "mention",
+            "at": "2026-10-21T14:00:00Z", "title": "PROJ-1 review",
+            "channel": "eng-billing", "to_me": true})],
+        );
+        assert_eq!(fx.write()["notes"], 1);
+        let line = notes(&fx.mem).pop().unwrap();
+        let edited = fx.text().replace("new item(s)", "new item(s) (reviewed)");
+        std::fs::write(&fx.mem, &edited).unwrap();
+        if copies == 2 {
+            fx.append(&format!("{line}\n"));
+            let before = fx.text();
+            let answer = fx.mark_personal(MENTION);
+            assert!(answer.contains("billing-research-log.md"), "{answer}");
+            assert_eq!(fx.text(), before);
+            // Resolve the ambiguity and retry using the retained record.
+            std::fs::write(&fx.mem, &edited).unwrap();
+        }
+        fx.mark_personal(MENTION);
+        assert!(fx.text().contains("(reviewed)"));
+        assert!(!fx.text().contains(&line));
+    }
+}
+
+#[test]
+fn each_record_removes_one_equal_bullet() {
+    // A set of deleted hashes previously left the second tracked copy visible.
+    let fx = billing();
+    let row = |id| {
+        (
+            id,
+            "jira",
+            "PROJ-1: reply",
+            "2026-10-21T13:00:00Z",
+            "https://example.com/reply",
+        )
+    };
+    fx.evidence(&[row("jira:1"), row("jira:2")]);
+    assert_eq!(fx.write()["notes"], 2);
+    let line = notes(&fx.mem).pop().unwrap();
+    fx.append(&format!("{line}\n## Mine\n{line}\n"));
+    let ids = BTreeSet::from(["jira:1".to_owned(), "jira:2".to_owned()]);
+    assert_eq!(memory_sync::forget(fx.root(), &ids).unwrap(), 2);
+    assert_eq!(fx.text().matches(&line).count(), 2);
+    assert!(fx.text().ends_with(&format!("{line}\n## Mine\n{line}\n")));
+}
+
+#[test]
+fn undo_never_claims_the_owners_copy_of_a_note() {
+    for copy_first in [false, true] {
+        let fx = items();
+        fx.write();
+        let line = notes(&fx.mem)
+            .into_iter()
+            .find(|s| s.contains("Mention from sam"))
+            .unwrap();
+        let copy = format!("\n## My notes\n{line}\n");
+        if copy_first {
+            fx.append(&copy);
+        }
+        fx.mark_personal(MENTION);
+        if !copy_first {
+            fx.append(&copy);
+        }
+        fx.run(&["work", "feed", "mark", MENTION, "work"]);
+        assert_eq!(fx.write()["notes"], 0);
+        fx.mark_personal(MENTION);
+        assert!(fx.text().ends_with(&copy));
+        assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+    }
+}
+
+#[test]
+fn personal_still_removes_a_day_60_restore_after_the_next_days_sync() {
+    let fx = items();
+    fx.write();
+    fx.mark_personal(MENTION);
+    drop(fx.home.front("2026-12-20T16:00:00"));
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    assert_eq!(fx.write()["notes"], 1);
+    assert!(fx.text().contains("Mention from sam"));
+    drop(fx.home.front("2026-12-21T16:00:00"));
+    fx.ingest(&[
+        json!({"id": "slack:C0BILL:42", "source": "slack", "kind": "mention",
+        "at": "2026-12-21T14:00:00Z", "title": "New billing question",
+        "channel": "eng-billing", "to_me": true}),
+    ]);
+    assert_eq!(fx.write()["notes"], 1);
+    fx.mark_personal(MENTION);
+    assert!(!fx.text().contains("Mention from sam"));
+    assert!(fx.text().contains("New billing question"));
+}
+
+#[test]
+fn personal_alias_blocks_undo_of_the_full_feed_id() {
+    let fx = items();
+    fx.write();
+    fx.mark_personal(MENTION);
+    drop(fx.home.front("2026-10-29T16:00:00"));
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let alias = memory_sync::aliases(MENTION).into_iter().next().unwrap();
+    fx.ingest(&[json!({"id": alias, "source": "slack", "kind": "mention",
+        "at": "2026-10-21T14:00:00Z", "title": "Private mention", "personal": true})]);
+    feed::mark_personal(fx.root(), &alias, true).unwrap();
+    assert_eq!(fx.write()["notes"], 0);
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[test]
+fn undo_recovers_after_every_write_without_importing_the_private_link() {
+    let url = "https://example.com/unique-note";
+    let title = "Private billing question";
+    for stop in ["feed", "pending", "append", "commit"] {
+        for personal_first in [true, false] {
+            let fx = billing();
+            fx.source("billing", "chat", "#eng-billing");
+            fx.ingest(
+                &[json!({"id": MENTION, "source": "slack", "kind": "mention",
+                "at": "2026-10-21T14:00:00Z", "title": title, "url": url,
+                "channel": "eng-billing", "to_me": true})],
+            );
+            assert_eq!(fx.write()["notes"], 1);
+            fx.mark_personal(MENTION);
+            fx.append("Owner edit.\n");
+            fx.read(); // Discard ownership of the deleted line.
+            drop(fx.home.front("2026-10-29T16:00:00"));
+            let undo = || fx.run(&["work", "feed", "mark", MENTION, "work"]);
+            let check = |visible: bool| {
+                let text = fx.text();
+                let case = format!("{stop}, personal first: {personal_first}");
+                assert_eq!(text.matches(title).count(), usize::from(visible), "{case}");
+                assert_eq!(text.matches(url).count(), usize::from(visible), "{case}");
+                assert!(text.contains("Owner edit."), "{case}");
+                assert!(
+                    !fx.project("billing")["sources"].to_string().contains(url),
+                    "{case}"
+                );
+            };
+            undo();
+            match stop {
+                "feed" => (),
+                "commit" => {
+                    fx.write();
+                }
+                _ => {
+                    let interrupted =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            memory_sync::sync_out_with(fx.root(), true, |_| {
+                                if fx.text().contains(title) == (stop == "append") {
+                                    panic!("stop after {stop}");
+                                }
+                                Ok(())
+                            })
+                            .unwrap()
+                        }));
+                    assert!(interrupted.is_err(), "{stop}");
+                    let state: Value =
+                        serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+                    let record = &state["files"][fx.mem.to_str().unwrap()];
+                    let note = &record["notes"][careerbrew_memory::digest(MENTION)];
+                    assert_eq!(note[2], "add");
+                    assert!(record["own"].as_array().unwrap().contains(&note[0]));
+                }
+            }
+            check(matches!(stop, "append" | "commit"));
+            if personal_first {
+                let answer = fx.mark_personal(MENTION);
+                if matches!(stop, "pending" | "append") {
+                    assert!(answer.contains("your own copy"), "{answer}");
+                }
+                check(stop == "append");
+            }
+            undo();
+            fx.read();
+            fx.write();
+            check(true);
+            let answer = fx.mark_personal(MENTION);
+            assert_eq!(
+                answer.contains("your own copy"),
+                stop == "append",
+                "{answer}"
+            );
+            fx.read();
+            check(stop == "append");
+        }
+    }
+}
+
+#[test]
+fn undo_on_day_61_keeps_the_expired_note_hidden() {
+    let fx = items();
+    fx.write();
+    assert!(fx.text().contains("Mention from sam"));
+    fx.mark_personal(MENTION);
+    drop(fx.home.front("2026-12-21T16:00:00"));
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    assert_eq!(fx.write()["notes"], 0);
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_second_personal_mark_wins_while_undo_waits_for_memory() {
+    let fx = billing();
+    fx.source("billing", "chat", "#eng-billing");
+    fx.ingest(
+        &[json!({"id": MENTION, "source": "slack", "kind": "mention",
+        "at": "2026-10-21T14:00:00Z", "title": "Mention from sam in #eng-billing",
+        "channel": "eng-billing", "to_me": true})],
+    );
+    assert_eq!(fx.write()["notes"], 1);
+    drop(fx.home.front("2026-10-29T16:00:00"));
+    fx.mark_personal(MENTION);
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let lock = fx.root().join("work/.memory-sync.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let root = fx.root().to_owned();
+    let sync = std::thread::spawn(move || memory_sync::sync_out(&root, true).unwrap());
+    // No personal items at startup, so the second descriptor is the planned write.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::fs::read_dir("/proc/self/fd")
+        .unwrap()
+        .flatten()
+        .filter_map(|fd| std::fs::read_link(fd.path()).ok())
+        .filter(|path| path == &lock)
+        .count()
+        < 2
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "sync did not reach the lock"
+        );
+        std::thread::yield_now();
+    }
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    drop(held);
+    assert_eq!(sync.join().unwrap()["notes"], 0);
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[test]
 fn an_event_marked_personal_later_leaves_memory_and_keeps_the_mode() {
     use std::os::unix::fs::PermissionsExt;
     let fx = items();

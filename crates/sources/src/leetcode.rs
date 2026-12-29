@@ -58,8 +58,11 @@ fn collect(
             headers.push(("x-csrftoken", csrf.into()))
         }
         headers.push(("Cookie", cookie));
-        let incomplete =
-            || SourceError::value("LeetCode returned an incomplete list. Nothing changed.");
+        let incomplete = || {
+            SourceError::value("Incomplete solved list. Nothing changed. Retry the LeetCode sync.")
+        };
+        // Recent submissions may overlap this list but cannot fill a gap in it.
+        let mut solved = BTreeSet::new();
         let mut expected = None;
         let mut skip = 0usize;
         loop {
@@ -84,8 +87,12 @@ fn collect(
                 return Err(incomplete());
             }
             skip += rows.len();
-            ids.extend(batch);
-            if skip >= total as usize {
+            solved.extend(batch);
+            if solved.len() != skip || skip > total as usize {
+                return Err(incomplete());
+            }
+            if skip == total as usize {
+                ids.extend(solved);
                 break;
             }
         }
@@ -207,8 +214,13 @@ mod tests {
                 calls += 1;
                 if private {
                     assert_eq!(body["variables"]["skip"], (calls - 2) * 500);
-                    let rows =
-                        vec![json!({"titleSlug":"second"}); if calls == 2 { 500 } else { 1 }];
+                    let rows: Vec<_> = if calls == 2 {
+                        (0..500)
+                            .map(|n| json!({"titleSlug":format!("sample-{n}")}))
+                            .collect()
+                    } else {
+                        vec![json!({"titleSlug":"first"})]
+                    };
                     let page = json!({"totalNum":501, "data":rows});
                     Ok(json!({"data":{"questionList":page}}))
                 } else {
@@ -222,7 +234,9 @@ mod tests {
                 assert_eq!(profile.slugs, ["first"])
             } else {
                 assert_eq!(calls, 3);
-                assert_eq!(profile.slugs, ["first", "second"])
+                let mut expected: BTreeSet<_> = (0..500).map(|n| format!("sample-{n}")).collect();
+                expected.insert("first".to_owned());
+                assert_eq!(profile.slugs, expected.into_iter().collect::<Vec<_>>())
             }
         }
     }

@@ -1,11 +1,13 @@
 ---
 name: careerbrew-job-market
-description: Answers pay and demand questions from careerbrew's job-market facts, by role, level and city. Use when the user asks "what does a staff AI engineer earn in Toronto", "are there AI jobs in San Francisco", "how many front-end jobs are there", "compare this job in two cities", or "what would I save if I moved" (then it hands the money part to cashcast). Don't use to scan or score postings (use careerbrew-job-hunt or careerbrew-career-ops), to plan a job switch (use careerbrew-switch-strategy), or on a corporate-role machine.
+description: Compare pay and demand by role and city. Use when asked "compare this job in two cities", "what does a staff AI engineer earn in Toronto", "how many front-end jobs are there" or "what would I save if I moved". Don't use to score postings.
 ---
 
 # Job market
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Stop on a corporate-role machine. Route posting scans and scores to `careerbrew-job-hunt` or `careerbrew-career-ops` and switch plans to `careerbrew-switch-strategy`.
 
 1. **Read the facts.** `careerbrew jobs market [--role R] [--level L] [--city C] [--json]`. It prints pay, the postings behind each median, hiring demand and work-permit facts. If it says the facts are stale, say so.
    Your own rows are hidden. Never pass `--show` yourself: say how many are hidden and let the user run it.

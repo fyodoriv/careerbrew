@@ -1,11 +1,13 @@
 ---
 name: careerbrew-linkedin-search
-description: Reads LinkedIn for the job search through careerbrew's read-only LinkedIn MCP server - search jobs, read a posting and its apply link, read saved jobs, look up companies and people, read the owner's own profile. It drafts outreach and replies for the owner to send; it never sends, connects, applies, saves, dismisses or opens a conversation. Use when the owner says "search LinkedIn for X roles", "what does this LinkedIn job say", "who is the hiring manager at X", "read my LinkedIn saved jobs", or "draft a LinkedIn message to X". Don't use on a corporate-role machine, to post or message for the owner, or for the public profile text (use careerbrew-linkedin-profile).
+description: Search LinkedIn jobs and people. Use when asked "search LinkedIn for X roles", "read my LinkedIn saved jobs", "what does this LinkedIn job say", "who is the hiring manager at X" or "draft a LinkedIn message to X". Don't use for profile writing.
 ---
 
 # LinkedIn search (read only)
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Use `careerbrew-linkedin-profile` for public profile text. The owner sends all outreach and replies.
 
 careerbrew reads LinkedIn through the `careerbrew-linkedin` MCP server: a careerbrew proxy over the pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own ([decision 0011](../../docs/decisions/0011-linkedin-read-only-browser.md), US-128). Only read tools pass. careerbrew drafts; the owner sends.
 

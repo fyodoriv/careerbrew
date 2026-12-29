@@ -82,7 +82,7 @@ describe("ProjectsView (issue #520)", () => {
           projects = projects.map((p) => (p.name === "old-api" ? { ...p, status: "active" as const, status_reason: "" } : p));
           return Promise.resolve(new Response(JSON.stringify({ action: "work.project.activate", argv: [], exit: 0, output: "old-api is now active\n" })));
         }
-        return Promise.resolve(new Response(JSON.stringify({ action: "work.project.deactivate", argv: [], exit: 1, output: "error: event-prep is not ready: 4 of 4 gate(s) open\n" })));
+        return Promise.resolve(new Response(JSON.stringify({ action: "work.project.deactivate", argv: [], exit: 1, output: "error: event-prep is not ready: 4 of 4 gate(s) open. Check readiness before retrying.\n" })));
       }
       if (u === "/api/tab-key") return Promise.resolve(new Response(JSON.stringify({ key: null })));
       return Promise.resolve(new Response(JSON.stringify({ projects })));
@@ -97,7 +97,7 @@ describe("ProjectsView (issue #520)", () => {
     fireEvent.click(within(active).getByRole("button", { name: "Deactivate event-prep" }));
     fireEvent.change(within(active).getByLabelText("Reason for pausing event-prep"), { target: { value: "Cancelled" } });
     fireEvent.click(within(active).getByRole("button", { name: "Pause project" }));
-    expect(await within(active).findByRole("alert")).toHaveTextContent("event-prep is not ready: 4 of 4 gate(s) open");
+    expect(await within(active).findByRole("alert")).toHaveTextContent("event-prep is not ready: 4 of 4 gate(s) open. Check readiness before retrying.");
     expect(within(active).getByLabelText("Reason for pausing event-prep")).toHaveValue("Cancelled");
   });
 });

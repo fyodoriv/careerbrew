@@ -114,7 +114,7 @@ export function BlockError({ label, error, retry, busy }: { label: string; error
   return (
     <div className="callout callout-error block-error" role="alert">
       <p>Could not load {label}: {withCode(error)}</p>
-      <button type="button" disabled={busy} onClick={retry}>{busy ? "Retrying…" : "Retry"}</button>
+      <button type="button" aria-busy={busy} aria-disabled={busy} onClick={busy ? undefined : retry}>{busy ? "Retrying…" : "Retry"}</button>
     </div>
   );
 }
@@ -258,7 +258,8 @@ function FirstRun() {
   const q = useData(api.checklist, []);
   const act = useAct();
   const [hidden, setHidden] = useState(false);
-  if (hidden || (q.data === null && !q.error) || (q.data && !q.data.show)) return null;
+  if (hidden || (q.data === null && !q.error)) return null;
+  if (q.data && !q.data.show) return <RefreshError q={q} label="the getting-started checklist" />;
   const hide = async () => {
     if (await act.run(() => api.setConfig("first_run_checklist", "false"))) setHidden(true);
   };
@@ -644,7 +645,11 @@ export function TodayView() {
           )}
         </State>
       </Section>
-      {q.data?.lesson && (
+      {q.data?.lesson_error ? (
+        <Section title="Today's lesson">
+          <BlockError label="today's lesson" error={q.data.lesson_error} retry={q.reload} busy={q.loading} />
+        </Section>
+      ) : q.data?.lesson && (
         <Section title="Today's lesson">
           <p className="next-how">{q.data.lesson.title}</p>
           <p className="muted small">
@@ -778,12 +783,20 @@ function openSuggestions(s: Jobs["strategy"]): { tier: (typeof TIERS)[number]; r
 export function JobsView() {
   const q = useData(api.jobs);
   const act = useAct();
-  const pick = (fn: () => Promise<unknown>) => void act.run(fn).then((r) => r && q.reload());
+  const [warning, setWarning] = useState<string | null>(null);
+  const pick = (fn: () => ReturnType<typeof api.chooseJob>) => {
+    setWarning(null);
+    void act.run(fn).then((result) => {
+      if (!result) return;
+      setWarning(result.warning ?? null);
+      q.reload();
+    });
+  };
   return (
     <State q={q} label="your job search">
       {(d) => (
         <div className="stack">
-          <ActStatus act={act} label="Saving your choice…" />
+          <ActStatus act={{ busy: act.busy, error: act.error ?? warning }} label="Saving your choice…" />
           <Unread files={d.unread_reports} />
           <Section title="Season strategy" block="strategy" action={d.strategy.phase ? <div className="readiness"><span className="muted small">Readiness</span><Bar value={d.strategy.readiness ?? 0} label="Readiness" /></div> : undefined}>
             {d.strategy.phase ? (
@@ -939,12 +952,12 @@ export function InterviewsView({ company }: { company?: string }) {
   }
 
   return (
-    <State q={list} label="companies">
+    <div className="stack">
+      <State q={list} label="companies">
       {(d) => d && (() => {
         const needle = name.trim().toLowerCase();
         const shown = d.companies.filter((c) => c.name.toLowerCase().includes(needle));
         return (
-          <div className="stack">
           <div className="split split-main">
             <Section title="Companies" block="companies" action={<span className="count">{shown.length}</span>}>
               <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); if (name.trim()) window.location.hash = `#/interviews/${encodeURIComponent(name.trim())}`; }}>
@@ -969,11 +982,11 @@ export function InterviewsView({ company }: { company?: string }) {
               <ul className="list small">{d.patterns.ai_shared_patterns.map((p) => <li key={p.text}>{p.text}</li>)}</ul>
             </Section>
           </div>
-          <VoicePractice />
-          </div>
         );
       })()}
-    </State>
+      </State>
+      <VoicePractice />
+    </div>
   );
 }
 
@@ -1052,12 +1065,16 @@ function BackgroundLine({ rows }: { rows: { name: string; focus?: string }[] }) 
 
 export function WorkView() {
   const q = useData(api.work);
+  const d = q.data;
   return (
-    <State q={q} label="your work">
-      {(d) => (
-        <div className="grid">
+    <>
+      <RefreshError q={q} label="your work" />
+      <CachedNote q={q} reserve />
+      <div className="grid">
+        {!d && <State q={q} label="your work">{() => null}</State>}
+        {d && <>
           <Section title={`Promotion case: ${d.promo.level_label ?? d.promo.level ?? ""}`} block="promotion">
-            {d.promo.error ? <p className="callout callout-error">{d.promo.error}</p> : (
+            {d.promo.error ? <BlockError label="the promotion case" error={`${d.promo.error}. Check your promotion ladder and target level in Settings, then retry.`} retry={q.reload} busy={q.loading} /> : (
               <>
                 <p className="big-number">{pct(d.promo.overall)} <span className="muted small">covered on <code>{d.promo.ladder}</code></span></p>
                 <div className="shares">{d.promo.competencies.map((c) => <div key={c.id} className="share"><span>{c.name}</span><Bar value={c.coverage} label={`${c.name} coverage`} /></div>)}</div>
@@ -1065,7 +1082,7 @@ export function WorkView() {
             )}
           </Section>
           <Section title="What is missing (highest priority first)" block="gaps">
-            {d.gaps.length ? (
+            {d.promo.error ? <p>Gaps are unavailable. Fix the promotion case and retry.</p> : d.gaps.length ? (
               <ol className="rows">{d.gaps.map((g) => <li key={g.id}><div className="row-head"><strong>{g.name}</strong><span className="muted small">{pct(g.coverage)} · priority {g.priority}</span></div><div className="muted small">{g.how_to_close}</div></li>)}</ol>
             ) : <Empty>No gaps.</Empty>}
           </Section>
@@ -1087,8 +1104,15 @@ export function WorkView() {
               </>
             ) : <Empty>No active projects: <code>careerbrew work project add &lt;name&gt;</code>. An agent's routine reads the same list: <code>careerbrew work project list --active --json</code>.</Empty>}
           </Section>
-          <ActiveNow onChange={q.reload} />
-          <AgentActivity />
+        </>}
+        {!d && q.loading && <>
+          <Loading label="gaps" />
+          <Loading label="tasks" />
+          <Loading label="your watch list" />
+        </>}
+        <ActiveNow onChange={q.reload} />
+        <AgentActivity />
+        {d && <>
           <Section title="Projects" block="projects" action={<span className="buttons"><a className="small" href="#/work/projects">Active &amp; inactive</a> <a className="small" href="#/actions/work.project.import">Import a sheet</a></span>}>
             {d.projects?.length ? (
               <>
@@ -1114,9 +1138,9 @@ export function WorkView() {
               </Paged>
             ) : <Empty>No evidence yet: <code>careerbrew work collect</code>.</Empty>}
           </Section>
-        </div>
-      )}
-    </State>
+        </>}
+      </div>
+    </>
   );
 }
 
@@ -1146,8 +1170,10 @@ function HandoversCard() {
   if (!d) return q.error && !q.loading ? <BlockError label="hand-overs" error={q.error} retry={q.reload} /> : null;
   return (
     <Section title="Hand-overs to Python" block="handovers">
+      <RefreshError q={q} label="hand-overs" />
+      {d.incomplete && <BlockError label="all hand-overs" error="The count is incomplete. Check access to the daily logs and retry." retry={q.reload} busy={q.loading} />}
       {d.share !== null && <p className="big-number">{d.share}% <span className="muted small">of {d.calls} calls stayed native</span></p>}
-      {d.handed === 0 ? <Empty>No hand-over in the last 7 days.</Empty> : (
+      {d.handed === 0 ? !d.incomplete && <Empty>No hand-over in the last 7 days.</Empty> : (
         <DataTable>
           <thead><tr><th>Command</th><th className="num">Hand-overs</th></tr></thead>
           <tbody>{d.commands.map((c) => <tr key={c.command}><td><code>{c.command}</code></td><td className="num">{c.count}</td></tr>)}</tbody>
@@ -1197,6 +1223,7 @@ const WATCH_ACTIONS: Record<string, { action: "on" | "off" | "pause" | "resume";
 
 export function SetupView() {
   const q = useData(api.setup);
+  const d = q.data;
   const ov = useData(api.overview);
   const act = useAct();
   const toggle = async (action: "on" | "off" | "pause" | "resume") => {
@@ -1218,7 +1245,6 @@ export function SetupView() {
       </State>
       <State q={q} label="this machine's setup">
         {(d) => (
-          <>
             <Section title="Connectors" block="connectors">
               {d.connectors.length ? (
                 <ul className="rows">{d.connectors.map((c, i) => (
@@ -1229,7 +1255,10 @@ export function SetupView() {
                 ))}</ul>
               ) : <Empty>None connected.</Empty>}
             </Section>
-            <SettingsEditor />
+        )}
+      </State>
+      <SettingsEditor />
+      {d && <>
             <Section title="This machine" block="machine">
               <dl className="props"><dt>Role</dt><dd><strong>{d.role_label ?? d.role}</strong></dd><dt>Plugins</dt><dd>{d.plugins.length}</dd><dt>Connectors</dt><dd>{d.connectors.length}</dd></dl>
             </Section>
@@ -1242,9 +1271,7 @@ export function SetupView() {
               <About block="policy" />
               <details><summary>Merged policy</summary><pre className="small code">{JSON.stringify(d.policy, null, 2)}</pre></details>
             </section>
-          </>
-        )}
-      </State>
+      </>}
     </div>
   );
 }
@@ -1260,21 +1287,28 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
 
 // Browser-page scope. A remount waits for outstanding posts, including those still in transit.
 const pendingGrades = new Set<ReturnType<typeof api.reviewCard>>();
-async function practiceQueue() {
-  while (pendingGrades.size) await Promise.allSettled(pendingGrades);
-  return api.cards();
-}
+// Keep the last failure across view changes in this browser page, until the next grade attempt.
+let failedGrade: { id: string; reason: string } | null = null;
 
 export function PracticeView() {
   const [tick, setTick] = useState(0);
-  const q = useData(practiceQueue, [tick], { key: api.cards.key });
+  // Wait before reading even the cached queue. A failed save leaves its original entry intact.
+  const [waiting, setWaiting] = useState(() => pendingGrades.size > 0);
+  const [failure, setFailure] = useState(() => failedGrade);
+  const q = useData(async () => {
+    if (!waiting) return api.cards();
+    while (pendingGrades.size) await Promise.allSettled(pendingGrades);
+    setFailure(failedGrade);
+    setWaiting(false);
+    return null;
+  }, [tick], { key: waiting ? null : api.cards.key });
   const study = useData(api.study, [tick]);
   const [shown, setShown] = useState(false);
   const [started, setStarted] = useState(() => Date.now());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
   const card = q.data?.queue[0];
+  const err = failure && failure.id === card?.id ? failure.reason : null;
   // The queue shown when the last grade went in: nothing grades or opens until a newer one replaces it.
   const latest = useRef(q.data);
   useEffect(() => { latest.current = q.data; }, [q.data]);
@@ -1284,21 +1318,23 @@ export function PracticeView() {
   const grade = async (rating: Rating) => {
     if (!card || held) return; // one grade per card, even on a double key press
     setBusy(true);
-    setErr(null);
-    // A view opened again before the new queue is there shows the kept answer: without this card (issue #3101).
-    const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
-    if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
+    failedGrade = null;
+    setFailure(null);
     const request = api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
     pendingGrades.add(request);
     try {
       const r = await request;
+      // Hide only confirmed grades from a reopened view awaiting the new queue (#3101).
+      const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
+      if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
       setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
       setShown(false);
       setGraded(latest.current);
       setStarted(Date.now());
       setTick((t) => t + 1);
     } catch (e) {
-      setErr(explain(e));
+      failedGrade = { id: card.id, reason: explain(e) };
+      setFailure(failedGrade);
     } finally {
       pendingGrades.delete(request);
       setBusy(false);
@@ -1316,13 +1352,15 @@ export function PracticeView() {
     return () => window.removeEventListener("keydown", on);
   });
 
-  // A failed cards read hides the study block, so its one Retry reads both again.
+  // Keep the one-click recovery when both reads failed.
+  const d = q.data;
   const cards = { ...q, reload: () => { q.reload(); if (study.error) study.reload(); } };
 
   return (
-    <State q={cards} label="your cards">
-      {(d) => (
-        <div className="split split-main">
+    <div className="split split-main">
+      <div className="stack">
+        <State q={cards} label="your cards">
+          {(d) => (
           <Section title={card ? `${card.mode === "new" ? "New card" : "Review"} · ${card.topic_label ?? card.topic}` : "All done for now"} className="study" block="card" action={card ? <span className="count">{d.queue.length} in queue</span> : undefined}>
             {card ? (
               <div className="flashcard">
@@ -1344,12 +1382,15 @@ export function PracticeView() {
             ) : <Empty>No cards due and no new cards left today. Come back tomorrow, or add cards with <code>careerbrew cards add</code>.</Empty>}
             {busy && <span className="muted small working" aria-live="polite">Saving…</span>}
             {note && !busy && !err && <p className="muted small" role="status">{note}</p>}
-            {err && <p className="error" role="alert">{withCode(err)}</p>}
+            {err && <p className="error" role="alert">Could not save your grade.<br />{withCode(err)}</p>}
           </Section>
-          <Section title="Progress" block="progress">
+          )}
+        </State>
+      </div>
+      <Section title="Progress" block="progress">
             <State q={study} label="your study numbers">
               {(n) => n.reviews_total === 0 ? (
-                <Empty>{d.stats.total ? "No reviews yet. Answer the card to start your numbers." : <>No cards yet. Add one with <code>careerbrew cards add</code>.</>}</Empty>
+                <Empty>{!d ? "No reviews yet." : d.stats.total ? "No reviews yet. Answer the card to start your numbers." : <>No cards yet. Add one with <code>careerbrew cards add</code>.</>}</Empty>
               ) : (
                 <div className="stats">
                   <Stat label="Open question" value={n.open_question?.topic_label ?? n.open_question?.topic ?? "None"} sub={`${n.due_now} due now`} />
@@ -1359,12 +1400,14 @@ export function PracticeView() {
               )}
             </State>
             <details><summary>All numbers</summary>
+            {d && <>
             <div className="stats">
               <Stat label="New" value={d.stats.new} sub={`of ${d.stats.total} cards`} />
               <Stat label="Reviewed today" value={d.stats.reviewed_today} />
               <Stat label="Retention" value={d.stats.retention_30d === null ? "—" : pct(d.stats.retention_30d)} sub={d.stats.retention_30d === null ? "no data yet" : "last 30 days"} />
             </div>
             <p className="muted small">Streak {d.stats.streak_days} d, {d.stats.new_per_day} new a day, leeches {d.stats.suspended.length}</p>
+            </>}
             {study.data && (
               <>
                 <p className="muted small">{study.data.minutes_per_study_day === null ? "No study time recorded this week." : `${study.data.minutes_per_study_day} minutes per study day this week.`}</p>
@@ -1374,12 +1417,12 @@ export function PracticeView() {
               </>
             )}
             {/* Two lines per topic: the narrow column stacked a five-row table block per topic (blind judge, 2026-10-22). */}
-            <ul className="rows topics" aria-label="Cards by topic">{Object.entries(d.stats.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 15).map(([t, r]) => (
+            {d && <ul className="rows topics" aria-label="Cards by topic">{Object.entries(d.stats.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 15).map(([t, r]) => (
               <li key={t}>
                 <div className="row-head"><span>{d.stats.by_topic_labels?.[t] ?? t}</span><span className="nowrap"><strong>{r.due}</strong> due · {r.retention === null ? "no retention yet" : `${pct(r.retention)} kept`}</span></div>
                 <div className="muted">{`${r.total} cards · ${r.new} new`}</div>
               </li>
-            ))}</ul>
+            ))}</ul>}
             <ul className="list small" aria-label="How this works">
               <li>Recall before you reveal: answering from memory strengthens it more than re-reading.</li>
               <li>Spaced repetition (FSRS) schedules each card just before you would forget it.</li>
@@ -1388,10 +1431,8 @@ export function PracticeView() {
               <li>A card you fail 8 times is suspended as a leech: rewrite it smaller.</li>
             </ul>
             </details>
-          </Section>
-        </div>
-      )}
-    </State>
+      </Section>
+    </div>
   );
 }
 

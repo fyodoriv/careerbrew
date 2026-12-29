@@ -140,6 +140,23 @@ fn with_checked(recorded: &Value) -> Value {
     .into()
 }
 
+/// Intentional difference (#3273): when no job-switch file is read, the plan
+/// part of the page names the reason too. Python named it in one part only.
+fn with_plan_reason(recorded: &Value) -> Value {
+    let mut text = recorded.as_str().unwrap().to_owned();
+    let day = "the date in its name is not a real day, so it is not read";
+    for reason in [
+        "the file is not a version 1 job-switch object".to_owned(),
+        format!("job-switch-2026-11-31.json: {day}"),
+    ] {
+        text = text.replace(
+            &format!("\"problems\": [\"{reason}\"], \"plan_problems\": []"),
+            &format!("\"problems\": [\"{reason}\"], \"plan_problems\": [\"{reason}\"]"),
+        );
+    }
+    text.into()
+}
+
 /// The server logs each answered read; the view itself must log nothing.
 fn only_read_rows(home: &Home, name: &str) {
     let log = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
@@ -173,13 +190,13 @@ fn the_command_center_answers_like_python_or_forwards() {
             only_read_rows(&home, name);
             continue;
         }
-        assert_miss_then_hit(&state, &case["want"], name);
+        assert_miss_then_hit(&state, &with_plan_reason(&case["want"]), name);
         if let Some(change) = case["change"].as_object() {
             let path = change["path"].as_str().unwrap();
             write(&home.data, path, change["text"].as_str().unwrap());
             set_mtime(&home.data.join(path), change["mtime"].as_u64().unwrap());
             assert_ne!(case["want"], change["want"], "{name}");
-            assert_miss_then_hit(&state, &change["want"], name);
+            assert_miss_then_hit(&state, &with_plan_reason(&change["want"]), name);
         }
         only_read_rows(&home, name);
         assert_eq!(fs::read(strategy).ok(), saved, "{name}");
@@ -283,7 +300,11 @@ fn switch_files_that_python_refuses(recorded: &Value) {
 
     let bytes = home(recorded, broken);
     fs::write(bytes.data.join(newest), b"\xff{").unwrap();
-    assert_miss_then_hit(&front(recorded, now, &bytes), &broken["want"], "not UTF-8");
+    assert_miss_then_hit(
+        &front(recorded, now, &bytes),
+        &with_plan_reason(&broken["want"]),
+        "not UTF-8",
+    );
 
     let borrowed = "switch borrows past a broken file";
     for (name, case, path) in [

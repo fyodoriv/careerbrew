@@ -3489,6 +3489,14 @@ fn a_live_cycle_names_each_damaged_history_file_and_adds_no_row() {
         // First an idle cycle, then one with a new row to take in.
         for message in [None, Some("1792937999.000200")] {
             if let Some(ts) = message {
+                // A required source with new intake normally gets a pull-again action.
+                let sources = home.data.join("work/live-sources.yaml");
+                let config = std::fs::read_to_string(&sources).unwrap();
+                std::fs::write(
+                    sources,
+                    config.replace("kind: chat", "kind: chat\n  required: true"),
+                )
+                .unwrap();
                 std::fs::write(&inbox, chat_message(ts)).unwrap();
             }
             let got = observe_current(&home, &args, &Side::Native);
@@ -3496,6 +3504,28 @@ fn a_live_cycle_names_each_damaged_history_file_and_adds_no_row() {
             assert!(got.stdout.contains(&warning), "{file}: {got:?}");
             let cycle = last_cycle(&home);
             assert_eq!(cycle["health"]["damaged"], json!([file]), "{cycle}");
+            if message.is_some() {
+                assert_eq!(cycle["not_stored"], json!(["chat"]), "{cycle}");
+                // Status must also handle a cycle saved before the repair.
+                let mut legacy = cycle;
+                legacy["actions"].as_array_mut().unwrap().push(json!(
+                    "pull chat again, then run: careerbrew work live cycle"
+                ));
+                std::fs::write(
+                    home.data.join("work/live/cycles.jsonl"),
+                    format!("{legacy}\n"),
+                )
+                .unwrap();
+                let status = observe_current(&home, &["work", "live", "status"], &Side::Native);
+                assert_eq!(status.code, Some(0), "{status:?}");
+                for out in [&got.stdout, &status.stdout] {
+                    assert!(
+                        out.contains(&warning) && out.contains("Do not pull again"),
+                        "{out}"
+                    );
+                    assert!(!out.contains("pull chat again"), "{out}");
+                }
+            }
             assert_eq!(std::fs::read(&path).unwrap(), broken, "{file}");
         }
     }
@@ -3550,4 +3580,44 @@ fn an_idle_live_cycle_opens_no_unchanged_history_file() {
     let (got, opens) = history_opens(&home, cycle);
     assert!(got.status.success(), "{got:?}");
     assert!(opens.iter().all(|count| *count > 0), "{opens:?}");
+}
+
+/// Intentional difference from Python (#3279): recheck access even on an idle cycle.
+#[test]
+fn an_idle_cycle_reports_lost_history_access() {
+    use std::os::unix::fs::PermissionsExt;
+    strict("2026-11-20T09:00:00+00:00");
+    let (home, _inbox) = home_with_history("unreadable-history");
+    let path = home.data.join(HISTORY[0]);
+    let before = path.metadata().unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let result = native_command(&home, &["work", "live", "cycle"])
+        .output()
+        .unwrap();
+    std::fs::set_permissions(&path, before.permissions()).unwrap();
+    assert_eq!(
+        path.metadata().unwrap().modified().unwrap(),
+        before.modified().unwrap()
+    );
+    let out = String::from_utf8(result.stdout).unwrap();
+    assert!(
+        out.contains("repair the damaged history file work/feed/events.jsonl"),
+        "{out}"
+    );
+    assert!(out.contains("check read access"), "{out}");
+    assert_eq!(last_cycle(&home)["health"]["damaged"], json!([HISTORY[0]]));
+    for missing_log in [false, true] {
+        if missing_log {
+            std::fs::remove_file(home.data.join("work/live/cycles.jsonl")).unwrap();
+        }
+        let status = native_command(&home, &["work", "live", "status"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(status.stdout).unwrap();
+        assert!(status.status.success(), "{text}");
+        assert!(text.contains("failed"), "{text}");
+        assert!(text.contains(HISTORY[0]), "{text}");
+        assert_eq!(text.matches("check read access").count(), 1, "{text}");
+    }
+    assert_eq!(result.status.code(), Some(1), "{out}");
 }
