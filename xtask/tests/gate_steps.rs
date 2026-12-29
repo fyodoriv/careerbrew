@@ -91,6 +91,94 @@ fn fixture() -> tempfile::TempDir {
     dir
 }
 
+#[test]
+#[cfg(target_os = "linux")]
+fn replay_requires_the_same_commit_and_every_unchanged_program() {
+    let repo = fixture();
+    let root = repo.path();
+    let sha = git(root, &["rev-parse", "HEAD"]);
+    let spec: Value = serde_json::from_str(include_str!("fixtures/component-parity.json")).unwrap();
+    let mut names = std::collections::BTreeSet::from(["exercise-fixture-runner"]);
+    for step in spec.as_object().unwrap().values() {
+        if let Some(name) = step["bin"].as_str() {
+            names.insert(name);
+        }
+    }
+    let artifacts = root.join("artifacts.jsonl");
+    let mut records = String::new();
+    for name in names {
+        let record = serde_json::json!({
+            "reason": "compiler-artifact", "target": {"kind": ["bin"], "name": name},
+            "features": [], "profile": {"test": false}, "executable": root.join("bin/cargo")
+        });
+        records.push_str(&format!("{record}\n"));
+    }
+    fs::write(&artifacts, &records).unwrap();
+    let run = |action: &str, commit: &str, scratch: &Path, error: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+            .current_dir(root)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("GITHUB_ACTIONS", "true")
+            .env("RUNNER_OS", "Linux")
+            .env("GITHUB_WORKSPACE", root)
+            .env("GITHUB_SHA", commit)
+            .env("RUNNER_TEMP", scratch)
+            .args(["gate-steps", action])
+            .stdin(fs::File::open(&artifacts).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.success(), error.is_empty(), "{action}: {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(error),
+            "{action}: expected {error}, got {out:?}"
+        );
+    };
+    let save = "save-components";
+    let verify = "verify-components";
+    run(save, "wrong", root, "commit mismatch");
+    run(save, &sha, root, "");
+    run(verify, &sha, root, "");
+    run(verify, "wrong", root, "commit mismatch");
+    git(root, &["commit", "--allow-empty", "-qm", "next"]);
+    let next = git(root, &["rev-parse", "HEAD"]);
+    run(verify, &next, root, "commit mismatch");
+
+    let second = tempfile::tempdir().unwrap();
+    run(save, &next, second.path(), "");
+    let bin = second.path().join("component-bins/vault-store");
+    fs::write(&bin, "replaced").unwrap();
+    run(
+        verify,
+        &next,
+        second.path(),
+        "changed component: vault-store",
+    );
+    fs::remove_file(bin).unwrap();
+    run(
+        verify,
+        &next,
+        second.path(),
+        "missing component: vault-store",
+    );
+    let incomplete = tempfile::tempdir().unwrap();
+    fs::write(
+        &artifacts,
+        records
+            .lines()
+            .filter(|line| !line.contains("vault-store"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+    .unwrap();
+    run(
+        save,
+        &next,
+        incomplete.path(),
+        "missing component: vault-store",
+    );
+}
+
 fn invoke(
     root: &Path,
     native: bool,
