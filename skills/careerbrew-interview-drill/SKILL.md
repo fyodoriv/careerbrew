@@ -1,6 +1,6 @@
 ---
 name: careerbrew-interview-drill
-description: Grade a practice answer. Use when the user says "mock interview", "quiz me" or "drill". Track readiness and review flashcards. Don't use for a company preparation plan.
+description: Grade answers and review flashcards. Use when the user says "mock interview", "practice" or "drill". Don't use for project quizzes or a company preparation plan.
 ---
 
 # Interview drill

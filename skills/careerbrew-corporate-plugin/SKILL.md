@@ -1,6 +1,6 @@
 ---
 name: careerbrew-corporate-plugin
-description: Fill the promotion ladder and policy. Use when asked to "build our company plugin". Check machine readiness after adding evidence sources. Don't use for machine pairing.
+description: Build and verify the company plugin. Use when asked "build our company plugin", "make the plugin for my new job", "fill the ladder for my company" or "is my work laptop ready". Don't use for machine pairing.
 ---
 
 # Corporate plugin

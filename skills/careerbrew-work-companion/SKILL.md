@@ -1,6 +1,6 @@
 ---
 name: careerbrew-work-companion
-description: Record promotion evidence and coach daily work. Use when asked to "log this win" or "update my promo doc". Help with the top task, standup and longer-term priorities.
+description: Coach daily work and record promotion evidence. Use when asked "log this win", "update my promo doc", "coach my career", "help me with this task" or "what should I work on". Don't use for a single project push.
 ---
 
 # Work companion

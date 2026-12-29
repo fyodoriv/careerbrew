@@ -1,6 +1,6 @@
 ---
 name: careerbrew-card-explainer
-description: Write public flashcard explanations. Use when asked to "explain my flashcards" or "grow the public deck". Improve weak explanations. Don't use for recall practice.
+description: Write public flashcard explanations. Use when asked to "explain my flashcards", "improve the study cards" or "grow the public deck". Don't use for recall practice.
 ---
 
 # Card explainer

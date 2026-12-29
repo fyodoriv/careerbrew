@@ -1,6 +1,6 @@
 ---
 name: careerbrew-start-session
-description: Show what's due and one next step. Use when the user opens the app or says "start careerbrew" or "let's begin". Don't use to run a full work day.
+description: Show what's due and one next step. Use when the user opens the app or says "start careerbrew", "what's next" or "let's begin". Don't use to run a full work day.
 ---
 
 # Start a session

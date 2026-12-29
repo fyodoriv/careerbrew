@@ -1,6 +1,6 @@
 ---
 name: careerbrew-teacher
-description: Fix lessons from learner feedback. Use when asked to "improve the teacher" or "update teacher mode". Check hints, exercises and step order weekly and after a goal change.
+description: Fix lessons and exercises from feedback. Use when asked to "improve the teacher" or "update teacher mode", or told "the teacher is wrong about X". Don't use to give an AI lesson.
 ---
 
 # Teacher

@@ -1,6 +1,6 @@
 ---
 name: careerbrew-interview-coach
-description: Check company interview readiness. Use when asked to "prepare me for an interview" at a specific firm. Walk through the rounds, STAR stories and gaps. Don't use for a single drill.
+description: Check company interview readiness. Use when asked "prepare me for an interview", "I have an interview at X", "how does X interview", "am I ready for X", "prepare me for X" or "add a STAR story". Don't use for a single drill.
 ---
 
 # Interview coach

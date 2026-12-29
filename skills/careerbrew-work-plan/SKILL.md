@@ -1,6 +1,6 @@
 ---
 name: careerbrew-work-plan
-description: Coordinate workers across repos. Use when the user says "/work plan" or "run the plan with workers". Assign ready tasks by host, track progress and check PRs. Don't use for the employer's work day.
+description: Coordinate workers across repos. Use when asked "/work plan", "run the plan with workers", "launch a worker per host" or "keep the plan moving". Don't use for the employer's work day.
 ---
 
 # The plan track of `/work`

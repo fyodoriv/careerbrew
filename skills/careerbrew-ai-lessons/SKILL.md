@@ -1,6 +1,6 @@
 ---
 name: careerbrew-ai-lessons
-description: Give a short AI lesson in chat. Use when asked to "teach me AI engineering" or for "/work teach" and "/work lesson". Link practice to today's work. Don't use to fix the teacher.
+description: Teach a short AI lesson tied to today's work. Use when asked to "teach me AI engineering" or for "/work teach", "/work lesson" or "today's AI lesson". Don't use to fix the teacher.
 ---
 
 # AI lessons

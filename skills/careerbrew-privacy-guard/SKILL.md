@@ -1,6 +1,6 @@
 ---
 name: careerbrew-privacy-guard
-description: Explain a blocked commit or leak check. Use when asked "is this safe to share" or "why was --show refused". Protect sensitive terms before publishing.
+description: Explain blocked commits and check for leaks. Use when asked "is this safe to share", "add a codename to sensitive terms" or "why was --show refused".
 ---
 
 # Privacy guard

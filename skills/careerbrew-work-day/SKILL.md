@@ -1,6 +1,6 @@
 ---
 name: careerbrew-work-day
-description: Run the work day from start to handoff. Use when the user says "start my day", "/work" or "run my work day". Track each step and prepare the end of day PM draft. Don't use for time blocks alone.
+description: Run the work day through handoff. Use when the user says "start my day", "/work", "run my work day", "start the work day" or "end of day". Don't use for time blocks alone.
 ---
 
 # Work day

@@ -1,6 +1,6 @@
 ---
 name: careerbrew-live-feed
-description: Triage incoming work events. Use when asked to "run the live feed" or "watch my work tools". Check chat, tickets, mail and alerts for next actions. Don't use for background day tracking.
+description: Triage new work events and suggest actions. Use when asked "run the live feed", "watch my work tools", "start the live loop" or "what came in". Don't use for background day tracking.
 ---
 
 # Live feed

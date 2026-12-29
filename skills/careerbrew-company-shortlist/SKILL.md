@@ -1,6 +1,6 @@
 ---
 name: careerbrew-company-shortlist
-description: Rank employers by remote rules and pay. Use when asked "which companies match me" or "propose companies". Compare interview rounds and when to apply. Don't use to scan openings.
+description: Rank employers by pay, remote rules and interview rounds. Use when asked "which companies match me" or "propose companies". Don't use to scan openings.
 ---
 
 # Company shortlist

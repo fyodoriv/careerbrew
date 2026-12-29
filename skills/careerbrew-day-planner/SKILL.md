@@ -1,6 +1,6 @@
 ---
 name: careerbrew-day-planner
-description: Schedule tasks around meetings. Use when asked to "plan my day", "rank my tasks" or "what should I do next". Fit work into free time. Don't use to run the whole work day.
+description: Schedule tasks around meetings. Use when asked to "plan my day", "rank my tasks", "what now" or "what should I do next". Don't use to run the whole work day.
 ---
 
 # Day planner

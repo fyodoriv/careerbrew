@@ -1,6 +1,6 @@
 ---
 name: careerbrew-learn-project
-description: Teach a repo through quizzes and spaced reviews. Use when asked to "teach me this project" or "onboard me". Check recall after one and seven days. Don't use for a one-off explanation or PRD.
+description: Teach a repo with spaced reviews. Use when asked "teach me this project", "onboard me on X", "tutor me" or "quiz me on X". Don't use for a one-off explanation or PRD.
 ---
 
 # Learn a project

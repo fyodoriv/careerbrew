@@ -1,6 +1,6 @@
 ---
 name: careerbrew-project-explainer
-description: Write a cited project guide or PRD. Use when asked to "explain this project" or "write a PRD". Offer a five-minute overview or a deep dive. Don't use for ongoing lessons and quizzes.
+description: Write a cited project guide or PRD. Use when asked "explain project X", "what is X and where is its code", "give me the five-minute version", "run it and explain it" or "write a PRD for X". Don't use for ongoing lessons.
 ---
 
 # Explain a project

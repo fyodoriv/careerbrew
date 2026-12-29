@@ -1,6 +1,6 @@
 ---
 name: careerbrew-meeting-deck
-description: Build a local slide deck. Use when asked to "make slides for this meeting" or "prepare the planning review deck". Include speaker notes and a phone layout.
+description: Build local slides with speaker notes. Use when asked to "make slides for this meeting", "prepare the planning review deck" or "build a deck from these items". Don't use for invitations.
 ---
 
 # Meeting deck

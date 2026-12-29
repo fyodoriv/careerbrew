@@ -1,6 +1,6 @@
 ---
 name: careerbrew-profession-switch
-description: Assess a career change. Use when asked "should I change profession" or "is a switch realistic". Estimate chances, gaps and first steps. Don't use to plan a search for a chosen role.
+description: Assess a career change and estimate chances. Use when asked "can I become a <job>", "should I change profession", "is a switch to <job> realistic" or "research a career change". Don't use to plan a search for a chosen role.
 ---
 
 # Is this profession switch realistic?

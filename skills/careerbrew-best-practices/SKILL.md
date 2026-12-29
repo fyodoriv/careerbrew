@@ -1,6 +1,6 @@
 ---
 name: careerbrew-best-practices
-description: Apply privacy and sourcing rules. Use when starting any careerbrew action or asked "how should careerbrew handle this". Load first, then follow the task skill.
+description: Set privacy, sourcing and approval rules for every skill. Use when starting careerbrew or asked "how should careerbrew handle X".
 ---
 
 # careerbrew best practices

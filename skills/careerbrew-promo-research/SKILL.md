@@ -1,6 +1,6 @@
 ---
 name: careerbrew-promo-research
-description: Build a promotion ladder. Use when asked to "research promotion criteria" or "import our ladder". Map level requirements to competencies. Don't use to write the promotion document.
+description: Build a promotion ladder. Use when asked to "research promotion criteria", "import our ladder" or "what does it take to get to staff here". Don't use to write the promotion document.
 ---
 
 # Promotion research

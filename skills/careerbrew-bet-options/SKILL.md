@@ -1,6 +1,6 @@
 ---
 name: careerbrew-bet-options
-description: Suggest five income ideas. Use when the owner asks "how could this project earn" or "help me pick a hypothesis". Show only options that pass five independent reviews.
+description: Suggest five vetted income ideas. Use when the owner asks "how could this project earn", "give me options for this bet" or "help me pick a hypothesis". Don't use to run the indie day.
 ---
 
 # Bet options

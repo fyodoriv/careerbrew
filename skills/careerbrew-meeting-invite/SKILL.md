@@ -1,6 +1,6 @@
 ---
 name: careerbrew-meeting-invite
-description: Draft a meeting invite with an agenda. Use when asked to "turn this thread into a meeting" or "find a time for these people". Create it only after approval of the text and time.
+description: Draft a meeting invite and agenda for approval. Use when asked to "turn this thread into a meeting", "draft an invite for this discussion" or "find a time for these people". Don't use for slides.
 ---
 
 # Meeting invite from a thread

@@ -1,6 +1,6 @@
 ---
 name: careerbrew-switch-strategy
-description: Compare strategies for a new role. Use when asked to "plan my job switch" or "help me switch jobs". Recommend a target and a week-by-week plan. Don't use to rate individual postings.
+description: Compare paths to a new role. Use when asked "plan my job switch", "which role should I aim for", "should I go for staff", "what is my job search strategy" or "help me switch jobs". Don't use to rate postings.
 ---
 
 # Job-switch strategy

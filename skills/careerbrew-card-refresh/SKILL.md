@@ -1,6 +1,6 @@
 ---
 name: careerbrew-card-refresh
-description: Audit public and private decks. Use when asked to "refresh my flashcards", "clean up my deck" or "merge duplicate cards". Show proposed edits first. Don't use for new explanations.
+description: Audit decks and preview edits. Use when asked to "refresh my flashcards", "clean up my deck", "merge duplicate cards" or "update my cards to best practices". Don't use for new explanations.
 ---
 
 # Card refresh

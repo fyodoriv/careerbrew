@@ -1,6 +1,6 @@
 ---
 name: careerbrew-inbox-triage
-description: Find recruiter mail and job alerts. Use when asked to "check my job emails" or "scan my inbox". Suggest follow-ups from sender, subject and date only.
+description: Identify recruiter mail and job alerts from headers. Use when asked "check my job emails", "did any recruiter write", "scan my inbox" or "connect my email".
 ---
 
 # Inbox triage

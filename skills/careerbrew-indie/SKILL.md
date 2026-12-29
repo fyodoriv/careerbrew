@@ -1,6 +1,6 @@
 ---
 name: careerbrew-indie
-description: Rank and measure personal income bets. Use when the user says "/work indie" or "run my indie day". Report outcomes per agent-hour.
+description: Rank and measure personal income bets. Use when the owner says "/work indie", "run my indie day", "work on my projects", "which project should I work on" or "indie review". Don't use for employer work.
 ---
 
 # Indie day

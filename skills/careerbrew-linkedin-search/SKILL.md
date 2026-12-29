@@ -1,6 +1,6 @@
 ---
 name: careerbrew-linkedin-search
-description: Find LinkedIn jobs and people. Use when asked to "search LinkedIn" or "read my saved jobs". Read postings, look up hiring managers or draft outreach. Don't use for profile writing.
+description: Search LinkedIn jobs and people. Use when asked "search LinkedIn for X roles", "read my LinkedIn saved jobs", "what does this LinkedIn job say", "who is the hiring manager at X" or "draft a LinkedIn message to X". Don't use for profile writing.
 ---
 
 # LinkedIn search (read only)

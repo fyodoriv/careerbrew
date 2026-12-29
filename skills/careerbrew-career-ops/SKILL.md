@@ -1,6 +1,6 @@
 ---
 name: careerbrew-career-ops
-description: Score a posting or draft an application. Use when asked to "tailor my CV" or "write a cover letter". Run career-ops for job links, tracking, follow-ups and offer evaluation.
+description: Score jobs and draft applications. Use when asked "scan for jobs", "is it still open", "evaluate this offer", "tailor my CV", "write a cover letter", "track this application" or "prep me for the interview at X". Don't use for search strategy.
 ---
 
 # career-ops through careerbrew

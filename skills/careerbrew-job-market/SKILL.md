@@ -1,6 +1,6 @@
 ---
 name: careerbrew-job-market
-description: Compare pay and demand across cities. Use when asked "how many jobs are there" or "what would I save if I moved". Break down results by role and level.
+description: Compare pay and demand by role and city. Use when asked "compare this job in two cities", "what does a staff AI engineer earn in Toronto", "how many front-end jobs are there" or "what would I save if I moved". Don't use to score postings.
 ---
 
 # Job market

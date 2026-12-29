@@ -1,6 +1,6 @@
 ---
 name: careerbrew-career-gains
-description: Check a tool's impact. Use when asked to "log a career gain" or told "this tool got me a reply". Record a recruiter screen, offer or other result and judge what caused it.
+description: Judge a tool's impact on career results. Use when asked to "log a career gain" or "judge my gains", asked "did agentbrew help with that screen?" or told "this tool got me a reply". Don't use for application tracking.
 ---
 
 # Career gains

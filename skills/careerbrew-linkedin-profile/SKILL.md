@@ -1,6 +1,6 @@
 ---
 name: careerbrew-linkedin-profile
-description: Draft public LinkedIn Experience bullets. Use when asked to "write my LinkedIn experience" or "update my LinkedIn". Turn work results into a profile section for the user to paste.
+description: Draft public LinkedIn Experience bullets. Use when asked to "write my LinkedIn experience", "update my LinkedIn" or "summarize my results for LinkedIn". Don't use for job searches.
 ---
 
 # LinkedIn profile

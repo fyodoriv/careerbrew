@@ -1,6 +1,6 @@
 ---
 name: careerbrew-weekly-review
-description: Check outcomes against targets. Use when asked for a "weekly review" or "how am I doing". Explain what to keep, watch or change and propose memory edits for approval.
+description: Review weekly outcomes and propose changes. Use when asked for a "weekly review", "how am I doing" or "is this working". Don't use for a single drill or task.
 ---
 
 # Weekly review

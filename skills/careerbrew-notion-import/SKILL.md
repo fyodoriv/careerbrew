@@ -1,6 +1,6 @@
 ---
 name: careerbrew-notion-import
-description: Copy Notion career pages into private records. Use when asked to "import my Notion" or "sync my flashcards from Notion". Read only, with no two-way sync.
+description: Copy Notion pages into private records. Use when asked to "import my Notion", "merge my Notion career pages" or "sync my flashcards from Notion". Read only, with no two-way sync.
 ---
 
 # Notion import

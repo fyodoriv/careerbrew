@@ -1,6 +1,6 @@
 ---
 name: careerbrew-project-push
-description: Move one project forward. Use when asked to "push this project forward" or "fix what you can". Check review comments, draft replies and name the next blocker and owner.
+description: Fix review issues and identify project blockers. Use when asked "push project X forward", "move X along", "catch up on X" or "what is blocking X". Don't use for a project explanation.
 ---
 
 # Project push

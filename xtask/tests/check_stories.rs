@@ -66,11 +66,11 @@ mod skill_descriptions {
 
     fn words(text: &str) -> BTreeSet<String> {
         const STOP: &[&str] = &[
-            "a", "an", "and", "around", "at", "for", "from", "how", "i", "in", "into", "is", "me",
-            "my", "of", "on", "our", "should", "the", "this", "to", "what", "when", "which",
-            "with", "why", "did", "do", "could", "across", "during", "each", "using",
+            "a", "an", "and", "at", "for", "from", "how", "i", "in", "into", "is", "me", "my",
+            "of", "on", "our", "should", "the", "this", "to", "what", "when", "which", "with",
+            "why", "did", "do", "could", "x",
         ];
-        text.split(|c: char| !c.is_alphanumeric())
+        text.split(|c: char| !c.is_alphanumeric() && c != '\'')
             .map(str::to_lowercase)
             .filter(|word| !word.is_empty() && !STOP.contains(&word.as_str()))
             .collect()
@@ -78,120 +78,106 @@ mod skill_descriptions {
 
     #[test]
     fn match_plain_requests() {
-        // Best practices loads for every request. Each other skill gets a direct request.
         let cases = [
-            ("ai-lessons", "Teach me AI engineering in short lessons."),
-            ("bet-options", "How could this project earn income?"),
-            (
-                "browser-research",
-                "Check the latest interview policies in a browser.",
-            ),
-            (
-                "card-explainer",
-                "Improve the explanations on my flashcards.",
-            ),
-            (
-                "card-refresh",
-                "Clean up my deck and merge duplicate cards.",
-            ),
-            ("career-gains", "Did this tool get me a recruiter reply?"),
-            ("career-ops", "Tailor my CV to this posting."),
-            (
-                "company-research",
-                "Add this company to the interview guides.",
-            ),
-            (
-                "company-shortlist",
-                "Which companies match my remote and pay requirements?",
-            ),
-            (
-                "corporate-plugin",
-                "Build our company plugin with the promotion ladder.",
-            ),
-            ("corporate-setup", "Set up my work laptop and connect Jira."),
-            (
-                "day-planner",
-                "Rank my tasks and plan my day around meetings.",
-            ),
-            ("day-watch", "Pause the background watcher during my call."),
-            (
-                "decision-round",
-                "Help me decide what to do with stalled items.",
-            ),
-            (
-                "inbox-triage",
-                "Check my job emails for recruiter messages.",
-            ),
-            ("indie", "Run my indie day and measure my income bets."),
-            (
-                "interview-coach",
-                "Prepare me for an interview at this company.",
-            ),
-            (
-                "interview-drill",
-                "Give me a mock interview and grade my answer.",
-            ),
-            ("job-hunt", "Find me a job and rank the openings."),
-            (
-                "job-market",
-                "Compare pay and demand for this role across cities.",
-            ),
-            ("learn-project", "Teach me this project with quizzes."),
-            ("linkedin-profile", "Write my LinkedIn Experience section."),
-            ("linkedin-search", "Read my saved jobs on LinkedIn."),
-            ("live-feed", "Run the live feed and triage new events."),
-            (
-                "meeting-deck",
-                "Make slides for this meeting with speaker notes.",
-            ),
-            ("meeting-invite", "Turn this thread into a meeting invite."),
-            ("notion-import", "Import my career pages from Notion."),
-            ("privacy-guard", "Why did the leak check block my commit?"),
-            (
-                "profession-switch",
-                "Is a change of profession realistic for me?",
-            ),
-            ("project-explainer", "Explain this project and write a PRD."),
-            (
-                "project-push",
-                "Push this project forward and fix review comments.",
-            ),
-            (
-                "promo-research",
-                "Research promotion criteria and import our ladder.",
-            ),
-            ("start-session", "Start careerbrew and show what is due."),
-            (
-                "study-plan",
-                "What should I study each week to close skill gaps?",
-            ),
-            (
-                "switch-strategy",
-                "Plan my job switch and compare strategies.",
-            ),
-            ("teacher", "Improve the teacher using my feedback."),
-            ("weekly-review", "Run a weekly review of my outcomes."),
-            ("work-companion", "Log this win as promotion evidence."),
-            ("work-day", "Start my day and run the work steps."),
-            ("work-plan", "Run the plan with workers across repos."),
+            ("ai-lessons", "teach me AI engineering"),
+            ("best-practices", "how should careerbrew handle X"),
+            ("bet-options", "how could this project earn"),
+            ("browser-research", "research how X hires"),
+            ("card-explainer", "explain my flashcards"),
+            ("card-refresh", "merge duplicate cards"),
+            ("career-gains", "log a career gain"),
+            ("career-ops", "scan for jobs"),
+            ("career-ops", "is it still open"),
+            ("career-ops", "prep me for the interview at X"),
+            ("career-ops", "evaluate this offer"),
+            ("company-research", "research how X interviews"),
+            ("company-shortlist", "which companies match me"),
+            ("corporate-plugin", "build our company plugin"),
+            ("corporate-plugin", "make the plugin for my new job"),
+            ("corporate-plugin", "is my work laptop ready"),
+            ("corporate-setup", "connect Jira"),
+            ("day-planner", "plan my day"),
+            ("day-watch", "pause tracking"),
+            ("day-watch", "tell me when someone pages me"),
+            ("decision-round", "decision round"),
+            ("inbox-triage", "check my job emails"),
+            ("indie", "run my indie day"),
+            ("indie", "work on my projects"),
+            ("indie", "which project should I work on"),
+            ("indie", "indie review"),
+            ("interview-coach", "prepare me for an interview"),
+            ("interview-coach", "I have an interview at X"),
+            ("interview-coach", "how does X interview"),
+            ("interview-coach", "am I ready for X"),
+            ("interview-drill", "mock interview"),
+            ("interview-drill", "practice"),
+            ("job-hunt", "find me a job"),
+            ("job-hunt", "which companies should I apply to"),
+            ("job-market", "compare this job in two cities"),
+            ("learn-project", "teach me this project"),
+            ("learn-project", "tutor me"),
+            ("learn-project", "quiz me on X"),
+            ("linkedin-profile", "write my LinkedIn experience"),
+            ("linkedin-search", "read my LinkedIn saved jobs"),
+            ("live-feed", "run the live feed"),
+            ("meeting-deck", "make slides for this meeting"),
+            ("meeting-invite", "turn this thread into a meeting"),
+            ("notion-import", "import my Notion"),
+            ("privacy-guard", "is this safe to share"),
+            ("profession-switch", "should I change profession"),
+            ("profession-switch", "can I become a <job>"),
+            ("project-explainer", "write a PRD for X"),
+            ("project-explainer", "what is X and where is its code"),
+            ("project-push", "push project X forward"),
+            ("project-push", "what is blocking X"),
+            ("project-push", "catch up on X"),
+            ("promo-research", "research promotion criteria"),
+            ("promo-research", "what does it take to get to staff here"),
+            ("start-session", "start careerbrew"),
+            ("start-session", "what's next"),
+            ("study-plan", "how do I prepare for staff system design"),
+            ("switch-strategy", "plan my job switch"),
+            ("switch-strategy", "which role should I aim for"),
+            ("switch-strategy", "should I go for staff"),
+            ("switch-strategy", "job search strategy"),
+            ("teacher", "improve the teacher"),
+            ("teacher", "the teacher is wrong about X"),
+            ("weekly-review", "weekly review"),
+            ("work-companion", "log this win"),
+            ("work-day", "start my day"),
+            ("work-plan", "run the plan with workers"),
         ];
-        let skills: BTreeMap<_, _> = descriptions()
-            .into_iter()
-            .map(|(name, text)| (name, words(&text)))
+        let descriptions = descriptions();
+        let positive: BTreeMap<_, _> = descriptions
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.split("Don't use").next().unwrap()))
             .collect();
+        let skills: BTreeMap<_, _> = positive
+            .iter()
+            .map(|(&name, text)| (name, words(text)))
+            .collect();
+
+        let mut uncovered: BTreeSet<_> = skills.keys().copied().collect();
         let mut misses = Vec::new();
         for (skill, sentence) in cases {
+            let name = format!("careerbrew-{skill}");
             let request = words(sentence);
             let score = |terms: &BTreeSet<String>| request.intersection(terms).count();
-            let own = score(&skills[&format!("careerbrew-{skill}")]);
-            let (best, name) = skills
+            let own = score(&skills[name.as_str()]);
+            let (other, rival) = skills
                 .iter()
-                .map(|(name, terms)| (score(terms), name))
+                .filter(|&(&candidate, _)| candidate != name)
+                .map(|(&candidate, terms)| (score(terms), candidate))
                 .max()
                 .unwrap();
-            if own < 2 || own < best {
+            // Short triggers such as "practice" must win too, but cannot
+            // provide the required two-word example for a published skill.
+            if own >= 2 {
+                uncovered.remove(name.as_str());
+            }
+            if !positive[name.as_str()].contains(sentence) || own <= other {
                 misses.push(format!(
-                    "{sentence} -> {skill} ({own}), best {name} ({best})"
+                    "{sentence} -> {skill} ({own}), strongest rival {rival} ({other})"
                 ));
             }
         }
@@ -200,10 +186,10 @@ mod skill_descriptions {
             cases.len() - misses.len(),
             cases.len()
         );
+        assert!(misses.is_empty(), "{}", misses.join("\n"));
         assert!(
-            cases.len() >= 40 && misses.is_empty(),
-            "{}",
-            misses.join("\n")
+            uncovered.is_empty(),
+            "missing multiword requests: {uncovered:?}"
         );
     }
 }

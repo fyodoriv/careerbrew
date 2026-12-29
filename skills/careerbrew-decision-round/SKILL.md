@@ -1,6 +1,6 @@
 ---
 name: careerbrew-decision-round
-description: Resolve stalled items on one project. Use when asked for a "decision round" or "help me decide". Ask about each open item and act on the owner's choices.
+description: Resolve stalled items on one project. Use when the owner asks for a "decision round" or says "help me decide". Don't use for a status summary.
 ---
 
 # Project decision round

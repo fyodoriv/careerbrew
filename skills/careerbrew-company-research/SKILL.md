@@ -1,6 +1,6 @@
 ---
 name: careerbrew-company-research
-description: Build a sourced interview guide. Use when asked to "research how X interviews" or "add this company to the interview guides", or when only the default loop exists. Don't use for promotion criteria.
+description: Build a sourced interview guide. Use when asked to "research how X interviews" or "add X to the interview guides", or when only the default loop exists. Don't use for candidate coaching.
 ---
 
 # Company research

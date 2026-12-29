@@ -1,6 +1,6 @@
 ---
 name: careerbrew-job-hunt
-description: Rank openings and track applications. Use when asked to "find me a job" or "score these jobs". Show the search pipeline and next companies to approach.
+description: Rank openings and track applications. Use when asked "find me a job", "find me jobs", "which companies should I apply to", "score these jobs" or "what is my job search plan". Don't use for a single CV or cover letter.
 ---
 
 # Job hunt
