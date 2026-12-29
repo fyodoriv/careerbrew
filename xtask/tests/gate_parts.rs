@@ -1466,7 +1466,14 @@ fn run_of(
     if classify {
         started.insert("classify".to_owned());
     }
-    for name in ["readiness", "quick", "restic", "record-steps", "proof"] {
+    for name in [
+        "readiness",
+        "quick",
+        "restic",
+        "record-steps",
+        "proof",
+        "story-trace",
+    ] {
         if holds(&jobs[name]["if"], &context) {
             started.insert(name.to_owned());
         }
@@ -1619,6 +1626,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
         "record-steps",
         "proof",
         "batch",
+        "story-trace",
     ];
     for part in &options[1..] {
         let expected = match *part {

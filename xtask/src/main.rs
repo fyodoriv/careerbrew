@@ -170,6 +170,11 @@ fn main() -> ExitCode {
             }
         };
     }
+    if let [migration, action, flag, stories @ ..] = args.as_slice() {
+        if migration == "migration" && action == "inventory" && flag == "--story-exec-check" {
+            return story_exec::command(stories);
+        }
+    }
     if args == ["migration", "inventory", "--sites-check"] {
         return match sites::check() {
             Ok(count) => {
@@ -229,6 +234,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask migration inventory --sites-check");
     eprintln!("       cargo xtask gate-steps [fast|full|inputs STEP ...]");
     eprintln!("       cargo xtask migration inventory --sites-list");
+    eprintln!("       cargo xtask migration inventory --story-exec-check <story>... | all [i/n]");
     eprintln!("       cargo xtask replay --step <id> --candidate <absolute-path> --out <new-file> [--plant <name>]");
     ExitCode::from(2)
 }

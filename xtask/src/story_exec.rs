@@ -9,8 +9,15 @@
 //! reads a `#!` line with no system call, so a removed script of that kind
 //! shows only by its own name.
 
+use crate::inventory;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::BufRead;
+use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::{Command, ExitCode, Stdio};
+use std::time::{Duration, Instant};
 
 /// One program that started: the `execve` path and its arguments.
 #[derive(Debug, PartialEq, Eq)]
@@ -35,22 +42,492 @@ pub struct Report {
     pub python: BTreeMap<(String, String), usize>,
 }
 
+/// The top-level comma-separated fields of a call's arguments.
+fn fields(text: &str) -> Vec<&str> {
+    let (mut found, mut start, mut depth, mut quote) = (Vec::new(), 0, 0i32, false);
+    // `-xx` writes every string byte as `\xNN`, so no quote sits inside one.
+    for (at, byte) in text.char_indices() {
+        match byte {
+            '"' => quote = !quote,
+            '[' | '{' if !quote => depth += 1,
+            ']' | '}' if !quote => depth -= 1,
+            ',' if !quote && depth == 0 => {
+                found.push(text[start..at].trim());
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    found.push(text[start..].trim());
+    found
+}
+
+/// A `"\x61\x62"` string; `strace` adds `...` to one it cut.
+fn unhex(value: &str) -> Result<String, String> {
+    let value = value.strip_suffix("...").unwrap_or(value);
+    let inner = value
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .ok_or("not a quoted string")?;
+    let mut parts = inner.split("\\x");
+    if parts.next() != Some("") {
+        return Err("not a hex string".into());
+    }
+    let bytes = parts
+        .map(|pair| u8::from_str_radix(pair, 16).map_err(|_| "invalid hex".to_owned()))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// One complete record. `None` for a start that failed or never returned.
+fn call(record: &str) -> Result<Option<Exec>, String> {
+    let (name, rest) = record.split_once('(').ok_or("not a call")?;
+    let skip = match name {
+        "execve" => 0,
+        "execveat" => 1,
+        _ => return Err("not an exec call".into()),
+    };
+    let (arguments, result) = rest.rsplit_once(" = ").ok_or("no result")?;
+    if result != "0" {
+        return if result.starts_with("-1 ") || result == "?" {
+            Ok(None)
+        } else {
+            Err("unknown exec result".into())
+        };
+    }
+    let arguments = arguments.trim_end();
+    let arguments = arguments.strip_suffix(')').ok_or("not closed")?;
+    let fields = fields(arguments);
+    let [path, argv] = [skip, skip + 1].map(|at| fields.get(at).copied());
+    let mut path = unhex(path.ok_or("no path")?)?;
+    if path.is_empty() {
+        path = "<execveat with no pathname>".into();
+    }
+    let argv = argv.ok_or("no arguments")?;
+    let args = match argv.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
+        Some(list) => fields_of(list)?,
+        None => Vec::new(),
+    };
+    Ok(Some(Exec { path, args }))
+}
+
+fn fields_of(list: &str) -> Result<Vec<String>, String> {
+    fields(list)
+        .into_iter()
+        .filter(|field| !field.is_empty() && *field != "...")
+        .map(unhex)
+        .collect()
+}
+
 /// Read the combined output of `strace -f -xx -e trace=execve,execveat`.
 /// Only successful starts come back. An unknown record refuses the trace.
-pub fn parse(_trace: &mut dyn BufRead) -> Result<Vec<Exec>, String> {
-    Err("not built".into())
+pub fn parse(trace: &mut dyn BufRead) -> Result<Vec<Exec>, String> {
+    let mut pending: BTreeMap<u32, String> = BTreeMap::new();
+    let mut execs = Vec::new();
+    for line in trace.lines() {
+        let line = line.map_err(|_| "cannot read the trace")?;
+        let (pid, record) = line.split_once(' ').ok_or("no process id")?;
+        let pid: u32 = pid.parse().map_err(|_| "no process id")?;
+        let record = record.trim_start();
+        if let Some(end) = record.strip_prefix("+++ ") {
+            // A thread that execs takes the id of its process.
+            if let Some(thread) = end
+                .strip_prefix("superseded by execve in pid ")
+                .and_then(|end| end.strip_suffix(" +++"))
+            {
+                let thread: u32 = thread.parse().map_err(|_| "no thread id")?;
+                if let Some(start) = pending.remove(&thread) {
+                    pending.insert(pid, start);
+                }
+            } else {
+                pending.remove(&pid);
+            }
+            continue;
+        }
+        if let Some(start) = record.strip_suffix(" <unfinished ...>") {
+            pending.insert(pid, start.to_owned());
+            continue;
+        }
+        let record = match record.strip_prefix("<... ") {
+            Some(resumed) => {
+                let start = pending.remove(&pid).ok_or("resumed with no start")?;
+                let (_, rest) = resumed.split_once(" resumed>").ok_or("bad resume")?;
+                start + rest
+            }
+            None => record.to_owned(),
+        };
+        execs.extend(call(&record)?);
+    }
+    if execs.is_empty() {
+        return Err("the trace holds no started program".into());
+    }
+    Ok(execs)
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn is_python(name: &str) -> bool {
+    name.strip_prefix("python")
+        .is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
+}
+
+/// Build outputs and installed dependencies: no code of this repository.
+fn is_built(relative: &str) -> bool {
+    relative
+        .split('/')
+        .any(|part| matches!(part, "target" | "node_modules" | ".venv"))
+}
+
+/// The script an interpreter was asked to run, not inline code or a module.
+fn script_of(exec: &Exec) -> Option<&str> {
+    let name = file_name(&exec.path);
+    let shell = matches!(name, "sh" | "bash" | "dash" | "zsh");
+    if !(shell || matches!(name, "node" | "nodejs") || is_python(name)) {
+        return None;
+    }
+    let mut args = exec.args.iter().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--" {
+            return args.next().map(String::as_str);
+        }
+        if !arg.starts_with(['-', '+']) {
+            return Some(arg);
+        }
+        let short = !arg.starts_with("--");
+        let inline = if shell {
+            short && arg.contains(['c', 's'])
+        } else {
+            matches!(
+                arg.as_str(),
+                "-c" | "-m" | "-e" | "-p" | "--eval" | "--print"
+            )
+        };
+        if inline || arg == "-" {
+            return None;
+        }
+        // These take the next argument as their value.
+        let takes = if shell {
+            short && arg.ends_with(['o', 'O']) || arg == "--rcfile"
+        } else {
+            matches!(
+                arg.as_str(),
+                "-r" | "--require" | "--import" | "-W" | "--loader"
+            )
+        };
+        if takes {
+            args.next();
+        }
+    }
+    None
 }
 
 impl Report {
     /// Add one story's starts. `shebang` gives the first line of a script.
     pub fn add(
         &mut self,
-        _story: &str,
-        _execs: &[Exec],
-        _root: &str,
-        _inventory: &BTreeSet<String>,
-        _shebang: &dyn Fn(&str) -> Option<String>,
+        story: &str,
+        execs: &[Exec],
+        root: &str,
+        inventory: &BTreeSet<String>,
+        shebang: &dyn Fn(&str) -> Option<String>,
     ) {
+        let below = |path: &str| {
+            path.strip_prefix(root)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .map(str::to_owned)
+        };
+        for exec in execs {
+            let relative = below(&exec.path);
+            let python = is_python(file_name(&exec.path))
+                || relative.as_deref().is_some_and(|r| r.starts_with(".venv/"))
+                || shebang(&exec.path).is_some_and(|line| {
+                    line.strip_prefix("#!")
+                        .is_some_and(|line| line.contains("python"))
+                });
+            if python {
+                let program = relative
+                    .clone()
+                    .unwrap_or_else(|| file_name(&exec.path).into());
+                *self.python.entry((story.into(), program)).or_default() += 1;
+            }
+            self.target(story, &exec.path, relative, inventory);
+            let Some(script) = script_of(exec) else {
+                continue;
+            };
+            if script.starts_with('/') {
+                self.target(story, script, below(script), inventory);
+                continue;
+            }
+            // A relative argument: the trace does not say from which folder.
+            let script = script.trim_start_matches("./");
+            let tail = format!("/{script}");
+            if let Some(row) = inventory
+                .iter()
+                .find(|row| **row == *script || row.ends_with(&tail))
+            {
+                self.assigned.insert(row.clone());
+            } else if !is_built(script) {
+                self.unresolved
+                    .entry(script.into())
+                    .or_default()
+                    .insert(story.into());
+            }
+        }
+    }
+
+    fn target(
+        &mut self,
+        story: &str,
+        path: &str,
+        relative: Option<String>,
+        inventory: &BTreeSet<String>,
+    ) {
+        // A path that is not plain cannot be mapped: it fails closed.
+        let plain = path.starts_with('/') && !path.split('/').any(|p| p == "." || p == "..");
+        match relative {
+            Some(relative) if plain && is_built(&relative) => {
+                self.built.insert(relative);
+            }
+            Some(relative) if plain && inventory.contains(&relative) => {
+                self.assigned.insert(relative);
+            }
+            None if plain => {
+                self.external.insert(path.into());
+            }
+            relative => {
+                self.unassigned
+                    .entry(relative.unwrap_or_else(|| path.into()))
+                    .or_default()
+                    .insert(story.into());
+            }
+        }
+    }
+}
+
+/// The story files to run: names, `all`, or `all i/n` for one share.
+fn stories(root: &Path, names: &[String]) -> Result<Vec<String>, String> {
+    let folder = root.join("tests/e2e");
+    let mut all: Vec<String> = std::fs::read_dir(&folder)
+        .map_err(|_| "cannot list tests/e2e")?
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.starts_with("us-"))
+        .filter_map(|name| name.strip_suffix(".sh").map(str::to_owned))
+        .collect();
+    all.sort();
+    match names {
+        [word] if word == "all" => Ok(all),
+        [word, share] if word == "all" => {
+            let (at, of) = share
+                .split_once('/')
+                .and_then(|(at, of)| Some((at.parse::<usize>().ok()?, of.parse().ok()?)))
+                .filter(|(at, of): &(usize, usize)| *at >= 1 && at <= of)
+                .ok_or("a share is i/n")?;
+            Ok(all.into_iter().skip(at - 1).step_by(of).collect())
+        }
+        [] => Err("name stories, or all".into()),
+        names => match names.iter().find(|name| !all.contains(name)) {
+            Some(_) => Err("not a story file of tests/e2e".into()),
+            None => Ok(names.to_vec()),
+        },
+    }
+}
+
+/// Run a command from the checkout with all output dropped.
+fn quiet(root: &Path, program: &str, args: &[&OsStr]) -> Result<bool, String> {
+    Command::new(program)
+        .args(args)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .map_err(|_| format!("cannot start {program}"))
+}
+
+/// Run `command` under `strace` and read what it started.
+fn traced(root: &Path, out: &Path, command: &[&OsStr]) -> Result<(bool, Vec<Exec>), String> {
+    let mut args: Vec<&OsStr> = [
+        "-f",
+        "--seccomp-bpf",
+        "-xx",
+        "-s",
+        "4096",
+        "-e",
+        "trace=execve,execveat",
+        "-e",
+        "signal=none",
+        "-o",
+    ]
+    .map(OsStr::new)
+    .to_vec();
+    args.push(out.as_os_str());
+    args.extend(command);
+    let passed = quiet(root, "strace", &args)?;
+    let file = File::open(out).map_err(|_| "strace wrote no trace")?;
+    Ok((passed, parse(&mut BufReader::new(file))?))
+}
+
+fn first_line(path: &str) -> Option<String> {
+    let mut head = [0; 128];
+    let read = File::open(path).ok()?.read(&mut head).ok()?;
+    let head = String::from_utf8_lossy(&head[..read]);
+    head.lines().next().map(str::to_owned)
+}
+
+/// The planted control: an unlisted script, started directly and by `bash`.
+fn control(root: &Path, text: &str, inventory: &BTreeSet<String>) -> Result<(), String> {
+    std::fs::create_dir_all(root.join(".metrics")).map_err(|_| "cannot make .metrics")?;
+    let folder = tempfile::tempdir_in(root.join(".metrics")).map_err(|_| "cannot make a folder")?;
+    let planted = folder.path().join("planted-unlisted.sh");
+    std::fs::write(&planted, "#!/bin/sh\nexit 0\n").map_err(|_| "cannot plant")?;
+    std::fs::set_permissions(&planted, std::fs::Permissions::from_mode(0o700))
+        .map_err(|_| "cannot plant")?;
+    let script = r#""$1" && bash "$1""#;
+    let command = ["bash", "-c", script, "_"].map(OsStr::new);
+    let mut command = command.to_vec();
+    command.push(planted.as_os_str());
+    let (passed, execs) = traced(root, &folder.path().join("control.trace"), &command)?;
+    let mut report = Report::default();
+    report.add("control", &execs, text, inventory, &first_line);
+    let found: Vec<&String> = report.unassigned.keys().collect();
+    if passed && found.len() == 1 && found[0].ends_with("/planted-unlisted.sh") {
+        println!("story-exec: planted control: 1 unassigned target, reported");
+        Ok(())
+    } else {
+        Err(format!(
+            "the planted control found {} targets, not 1",
+            found.len()
+        ))
+    }
+}
+
+fn names(set: &BTreeSet<String>) -> String {
+    set.iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn run(words: &[String]) -> Result<bool, String> {
+    let root = std::env::current_dir()
+        .and_then(std::fs::canonicalize)
+        .map_err(|_| "cannot read the checkout folder")?;
+    let text = root.to_str().ok_or("the checkout path is not UTF-8")?;
+    let inventory = inventory::assigned_paths()?;
+    let stories = stories(&root, words)?;
+    let out = tempfile::tempdir().map_err(|_| "cannot make a folder")?;
+    control(&root, text, &inventory)?;
+
+    let mut report = Report::default();
+    let (mut plain_failed, mut traced_failed, mut refused) =
+        (BTreeSet::new(), BTreeSet::new(), BTreeMap::new());
+    let (mut plain_time, mut traced_time) = (Duration::ZERO, Duration::ZERO);
+    // A few stories get an untimed first run, so that no timed run builds.
+    let warm = stories.len() <= 20;
+    for story in &stories {
+        let file = format!("tests/e2e/{story}.sh");
+        let command = [OsStr::new("bash"), OsStr::new(&file)];
+        if warm {
+            quiet(&root, "bash", &command[1..])?;
+        }
+        let start = Instant::now();
+        if !quiet(&root, "bash", &command[1..])? {
+            plain_failed.insert(story.clone());
+        }
+        let plain = start.elapsed();
+        let start = Instant::now();
+        let outcome = traced(&root, &out.path().join(format!("{story}.trace")), &command);
+        let with_trace = start.elapsed();
+        plain_time += plain;
+        traced_time += with_trace;
+        println!(
+            "story-exec: {story}: {:.1} s plain, {:.1} s traced",
+            plain.as_secs_f64(),
+            with_trace.as_secs_f64()
+        );
+        match outcome {
+            Ok((passed, execs)) => {
+                if !passed {
+                    traced_failed.insert(story.clone());
+                }
+                report.add(story, &execs, text, &inventory, &first_line);
+            }
+            Err(reason) => {
+                refused.insert(story.clone(), reason);
+            }
+        }
+    }
+
+    println!(
+        "story-exec: stories observed {}",
+        stories.len() - refused.len()
+    );
+    println!(
+        "story-exec: failed plain {} [{}], failed traced {} [{}]",
+        plain_failed.len(),
+        names(&plain_failed),
+        traced_failed.len(),
+        names(&traced_failed)
+    );
+    for (story, reason) in &refused {
+        println!("story-exec: trace refused: {story}: {reason}");
+    }
+    println!(
+        "story-exec: targets: assigned {}, build outputs {}, outside {}, unassigned {}",
+        report.assigned.len(),
+        report.built.len(),
+        report.external.len(),
+        report.unassigned.len()
+    );
+    for (target, by) in &report.unassigned {
+        println!("unassigned exec target: {target} (stories: {})", names(by));
+    }
+    for (script, by) in &report.unresolved {
+        println!(
+            "relative script with no row: {script} (stories: {})",
+            names(by)
+        );
+    }
+    for ((story, program), count) in &report.python {
+        println!("python start: {story}: {program} x{count}");
+    }
+    let python: BTreeSet<&String> = report.python.keys().map(|(story, _)| story).collect();
+    println!(
+        "story-exec: python starts {} in {} stories",
+        report.python.values().sum::<usize>(),
+        python.len()
+    );
+    println!(
+        "story-exec: minutes {:.1} plain, {:.1} traced, ratio {:.2}",
+        plain_time.as_secs_f64() / 60.0,
+        traced_time.as_secs_f64() / 60.0,
+        traced_time.as_secs_f64() / plain_time.as_secs_f64().max(0.001)
+    );
+    Ok(report.unassigned.is_empty() && refused.is_empty())
+}
+
+/// Exit 0: every started file of the checkout has a row; 1: an unassigned
+/// target or a refused trace; 2: the run could not be made.
+pub fn command(words: &[std::ffi::OsString]) -> ExitCode {
+    let words: Vec<String> = words
+        .iter()
+        .flat_map(|word| {
+            word.to_string_lossy()
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    match run(&words) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(reason) => {
+            eprintln!("story-exec: {reason}");
+            ExitCode::from(2)
+        }
     }
 }
 
