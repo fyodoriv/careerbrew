@@ -654,7 +654,7 @@ fn undo_does_not_confirm_either_identical_section() {
 
 #[test]
 fn two_generated_sections_can_own_the_same_line() {
-    for together in [true, false] {
+    for case in ["together", "separate", "stopped"] {
         let fx = billing();
         fx.run(&["work", "project", "add", "ledger", "--parent", "billing"]);
         fx.source("billing", "chat", "C0BILL");
@@ -673,10 +673,37 @@ fn two_generated_sections_can_own_the_same_line() {
         let lines = notes(&fx.mem);
         assert_eq!(lines[0], lines[1]);
         assert_eq!(fx.text().matches(" work tools: ").count(), 2);
-        if together {
+        if case == "together" {
             let ids = BTreeSet::from([MENTION.to_owned(), LEDGER_MENTION.to_owned()]);
             assert_eq!(memory_sync::forget(fx.root(), &ids).unwrap(), 2);
             assert!(notes(&fx.mem).is_empty());
+            continue;
+        }
+        if case == "stopped" {
+            fx.ingest(&[MENTION, LEDGER_MENTION].map(|id| {
+                json!({"id": id, "source": "slack", "kind": "mention",
+                    "at": "2026-10-21T16:00:00Z", "title": "Shared reply",
+                    "url": "https://example.com/reply", "to_me": true})
+            }));
+            feed::mark_personal(fx.root(), MENTION, true).unwrap();
+            let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                memory_sync::sync_out_with(fx.root(), true, |_| {
+                    if notes(&fx.mem).len() == 1 {
+                        panic!("stop after the first rewrite");
+                    }
+                    Ok(())
+                })
+                .unwrap()
+            }));
+            assert!(stopped.is_err());
+            assert_eq!(notes(&fx.mem), lines[..1]);
+            let answer = fx.mark_personal(LEDGER_MENTION);
+            assert!(
+                answer.contains("1 project memory note(s) removed"),
+                "{answer}"
+            );
+            assert!(notes(&fx.mem).is_empty());
+            assert_eq!(fx.write()["removed"], 0);
             continue;
         }
         // The other event still owns its line when only one is requested.

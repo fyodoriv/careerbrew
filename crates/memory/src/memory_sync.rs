@@ -1767,32 +1767,38 @@ fn forget_with(
                     }
                     let total = indexes.len();
                     let mut remaining = total;
-                    let mut ids = copies.remove(&hash).unwrap_or_default();
+                    let ids = copies.remove(&hash).unwrap_or_default();
                     // A person may have removed their copy since we staged
                     // the rewrite. Resolve generated lines before counting.
-                    ids.sort_by_key(|id| removal_keep(&notes[id]).is_some());
                     let unique = total == 1
                         && ids
                             .iter()
                             .all(|id| removal_keep(&notes[id]).unwrap_or(0) == 0);
+                    let (mut pending, mut confirmed): (Vec<_>, Vec<_>) = ids
+                        .into_iter()
+                        .partition(|id| removal_keep(&notes[id]).is_some());
+                    let mut unmatched = false;
                     for index in indexes {
                         let section = sections.iter().find(|s| s.contains(&index));
                         if section.is_none() && !unique {
                             continue;
                         }
-                        let Some(id) = ids.pop() else { break };
                         let original = section.map_or_else(
                             || whole.get_or_init(|| fingerprint(&before)),
                             |s| &originals[&s.start],
                         );
-                        // Undo must not turn an owner's copy into a confirmed
-                        // note that the next personal mark can delete.
-                        if removal_keep(&notes[&id]).is_some()
-                            && notes[&id][5].as_str() != Some(original.as_str())
-                        {
-                            uncertain.insert(id);
+                        // A pending removal (including Undo) can claim only its
+                        // original section. A confirmed event may own an equal
+                        // line left behind after that rewrite already finished.
+                        let owner = pending
+                            .iter()
+                            .position(|id| notes[id][5].as_str() == Some(original.as_str()))
+                            .map(|at| pending.swap_remove(at))
+                            .or_else(|| confirmed.pop());
+                        let Some(id) = owner else {
+                            unmatched = true;
                             continue;
-                        }
+                        };
                         if !want.contains(&id) && !also_personal.contains(&id) {
                             // Undo won before the rewrite. Keep the original bullet.
                             cancelled.insert(id);
@@ -1807,6 +1813,9 @@ fn forget_with(
                         if let Some(section) = section {
                             touched.insert(section.start);
                         }
+                    }
+                    if unmatched {
+                        uncertain.extend(pending);
                     }
                     counts.insert(hash, remaining);
                 }
