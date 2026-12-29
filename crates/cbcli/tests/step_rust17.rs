@@ -1822,9 +1822,10 @@ fi
                 .unwrap();
         assert_eq!(attempt["passed"], true);
         std::fs::remove_file(&checkout_python).unwrap();
+        // Strict replay rejects interpreter names, even for a synthetic probe.
+        std::os::unix::fs::symlink("/usr/bin/true", &checkout_python).unwrap();
+        check(&args, &checkout_python);
     }
-    std::os::unix::fs::symlink("/usr/bin/true", &checkout_python).unwrap();
-    check(&args, &checkout_python);
     let explicit = [args.as_slice(), &["--python", "/bin/sh"]].concat();
     check(&explicit, std::path::Path::new("/bin/sh"));
 }
@@ -2544,9 +2545,9 @@ fn preservation_home() -> Home {
 fn replay_start_preserves_the_solution() {
     let home = preservation_home();
     let repo = merged_repo(&home);
-    let venv = home.home.join(".venv/bin");
+    let venv = home._dir.path().join(".venv/bin");
     std::fs::create_dir_all(&venv).unwrap();
-    let old = venv.join("python");
+    let old = venv.join("runner");
     std::os::unix::fs::symlink("/bin/true", &old).unwrap();
     let mut args = [
         "learn",
@@ -2565,7 +2566,7 @@ fn replay_start_preserves_the_solution() {
     for path in &files {
         std::fs::write(path, "my work").unwrap();
     }
-    std::fs::remove_file(old.as_path()).unwrap();
+    std::fs::remove_file(&old).unwrap();
     let failed = observe_current(
         &home,
         &["learn", "replay", "check", "alpha", "7"],
