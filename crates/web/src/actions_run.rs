@@ -433,6 +433,47 @@ pub const NO_PROGRAM: &str =
 pub const STOPPED: &str =
     "The action stopped before it finished, so check what it changed before you run it again.";
 
+/// The CLI sends only these fixed labels. Never display arbitrary child stderr.
+#[derive(Clone, Copy)]
+pub struct DayStage(&'static str);
+
+macro_rules! day_stages {
+    ($($name:ident),+) => {
+        impl DayStage {
+            $(pub const $name: Self = Self(stringify!($name));)+
+            pub fn label(self) -> &'static str { self.0 }
+            const ALL: &[Self] = &[$(Self::$name),+];
+        }
+    };
+}
+
+day_stages! {
+    FOLDER, FILE_METADATA, SETTINGS_LINK, STORE, DAY_LINK, DATA_FOLDER,
+    RECENT_DAYS, MACHINE, RECORDS, PLUGINS, PROJECTS, CLOCK, SETTINGS,
+    TEAM_SETTINGS, DAY_RECORD, HISTORY, SIGN_IN, PLUGIN_CHECKS, WRAP,
+    LOCK_PATH, LOCKED_SNAPSHOT, GATE, STATUS, PLANNER_INPUTS, PLANNER_FOLDER, TASK_PLAN,
+    SAVED_PLAN, PLANNER_SETTINGS, PLAN, PLAN_INPUTS
+}
+
+fn day_refusal(name: &str, stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    let next = "Try again. If it stops again, run `careerbrew checkup`.";
+    for line in text.lines() {
+        if let Some(row) = line.strip_prefix("refused: - ") {
+            if !text.contains("possible causes") && crate::refusal::named(name, row) == Some(row) {
+                return format!("{row} {next}");
+            }
+        }
+        if let Some(label) = line.strip_prefix("day read: ") {
+            if let Some(stage) = DayStage::ALL.iter().find(|s| s.0 == label) {
+                let check = stage.0.to_ascii_lowercase().replace('_', " ");
+                return format!("{name} stopped at the {check} check. {next}");
+            }
+        }
+    }
+    format!("{name} refused this input. {next}")
+}
+
 /// Run the action in the native binary and answer as `actions.run`.
 fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     let Some(bin) = native_bin() else {
@@ -445,6 +486,12 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     // With no stored token the binary has no proof of the owner here; Python
     // runs the action. Nothing was written yet.
     if token.is_none() && !OWNER_FREE.contains(&name) {
+        if matches!(name, "day.check" | "day.plan") {
+            return Some(Err((
+                502,
+                "Could not read the web sign-in proof. Reopen the app and try again.".into(),
+            )));
+        }
         return None;
     }
     let mut command = Command::new(bin);
@@ -482,6 +529,9 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         return Some(Err((500, STOPPED.into())));
     };
     if code == UNSUPPORTED {
+        if matches!(name, "day.check" | "day.plan") {
+            return Some(Err((502, day_refusal(name, &done.stderr))));
+        }
         return None;
     }
     if code == 1 && done.stdout.is_empty() {
