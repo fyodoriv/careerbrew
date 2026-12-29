@@ -1268,14 +1268,17 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
 
 // Browser-page scope. A remount waits for outstanding posts, including those still in transit.
 const pendingGrades = new Set<ReturnType<typeof api.reviewCard>>();
-async function practiceQueue() {
-  while (pendingGrades.size) await Promise.allSettled(pendingGrades);
-  return api.cards();
-}
 
 export function PracticeView() {
   const [tick, setTick] = useState(0);
-  const q = useData(practiceQueue, [tick], { key: api.cards.key });
+  // Wait before reading even the cached queue. A failed save leaves its original entry intact.
+  const [waiting, setWaiting] = useState(() => pendingGrades.size > 0);
+  const q = useData(async () => {
+    if (!waiting) return api.cards();
+    while (pendingGrades.size) await Promise.allSettled(pendingGrades);
+    setWaiting(false);
+    return null;
+  }, [tick], { key: waiting ? null : api.cards.key });
   const study = useData(api.study, [tick]);
   const [shown, setShown] = useState(false);
   const [started, setStarted] = useState(() => Date.now());
@@ -1293,20 +1296,20 @@ export function PracticeView() {
     if (!card || held) return; // one grade per card, even on a double key press
     setBusy(true);
     setErr(null);
-    // A view opened again before the new queue is there shows the kept answer: without this card (issue #3101).
-    const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
-    if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
     const request = api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
     pendingGrades.add(request);
     try {
       const r = await request;
+      // Hide only confirmed grades from a reopened view awaiting the new queue (#3101).
+      const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
+      if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
       setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
       setShown(false);
       setGraded(latest.current);
       setStarted(Date.now());
       setTick((t) => t + 1);
-    } catch (e) {
-      setErr(explain(e));
+    } catch {
+      setErr("Could not save your grade. Choose a grade to try again.");
     } finally {
       pendingGrades.delete(request);
       setBusy(false);

@@ -958,3 +958,35 @@ it("keeps voice practice when companies fail (#3276)", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("companies");
   expect(await screen.findByLabelText("Typed answer")).toBeEnabled();
 });
+
+it.each([true, false])("restores a failed grade when reopened before rejection is %s (#3276)", async (early) => {
+  let rejectGrade!: () => void;
+  let reads = 0;
+  const card = { id: "demo", topic: "arrays", question: "Try again?", answer: "Yes" };
+  const cards = { queue: [card], stats: { total: 1, suspended: [], by_topic: {}, retention_30d: null } };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return new Promise<Response>((resolve) => {
+      rejectGrade = () => resolve(new Response(JSON.stringify({ error: "synthetic save detail" }), { status: 500 }));
+    });
+    if (url !== "/api/cards") return new Response(JSON.stringify({ reviews_total: 0, weeks: [] }));
+    return ++reads === 1 ? new Response(JSON.stringify(cards)) : new Response("{}", { status: 500 });
+  }));
+  const first = render(<PracticeView />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  await waitFor(() => expect(rejectGrade).toBeDefined());
+  if (early) {
+    first.unmount();
+    render(<PracticeView />);
+    expect(screen.queryByText("Try again?")).toBeNull();
+  }
+  await act(async () => rejectGrade());
+  if (!early) {
+    expect(screen.getByRole("alert")).toHaveTextContent(/grade.*try again/i);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("synthetic save detail");
+    first.unmount();
+    render(<PracticeView />);
+  }
+  expect(await screen.findByText("Try again?")).toBeVisible();
+  expect(await screen.findByRole("button", { name: /Show answer/ })).toBeEnabled();
+});

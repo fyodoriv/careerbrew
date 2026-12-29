@@ -121,7 +121,11 @@ test("Practice: grading a card shows saving, then the error and its fix", async 
   const release = await slowFailure(page, "**/api/cards/*/review");
   await page.getByRole("button", { name: "Show answer (Space)" }).click();
   await page.getByRole("button", { name: "3 Good" }).click();
-  await expectLoadingThenError(page, release, /Saving…/);
+  await expect(page.getByText("Saving…")).toBeVisible();
+  release();
+  await expect(page.getByRole("alert")).toHaveText("Could not save your grade. Choose a grade to try again.");
+  await expect(page.getByRole("button", { name: "3 Good" })).toBeEnabled();
+  await expect(page.getByText("Saving…")).toHaveCount(0);
 });
 
 test("Library: reporting a problem shows sending, then the error and its fix", async ({ page }) => {
