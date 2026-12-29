@@ -1116,6 +1116,18 @@ fn feed_rows_ok(rows: &[(String, Canon)]) -> bool {
     })
 }
 
+/// The ids of the personal feed events, with their other names.
+fn personal_ids(feed: &[(String, Canon)]) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    for (id, row) in feed {
+        if canon_truthy(get(row, "personal")) {
+            ids.extend(careerbrew_memory::memory_sync::aliases(id));
+            ids.insert(id.clone());
+        }
+    }
+    ids
+}
+
 /// Python's truth value of a stored field.
 fn canon_truthy(value: Option<&Canon>) -> bool {
     match value {
@@ -1802,7 +1814,8 @@ fn collect(
 
     let path = root.join("work").join("evidence.jsonl");
     let have = jsonl_rows(&store, &path)?;
-    let feed = jsonl_rows(&store, &root.join("work/feed/events.jsonl"))?;
+    let feed_path = root.join("work/feed/events.jsonl");
+    let feed = jsonl_rows(&store, &feed_path)?;
     if !feed_rows_ok(&feed) {
         return None;
     }
@@ -2072,7 +2085,19 @@ fn collect(
             emit_event: false,
         });
     }
-    let new = match store.upsert_jsonl(&path, &found, VERSION_FIELDS) {
+    // Read the feed again under the evidence lock: the owner can mark an
+    // event personal while the sources run (#3297).
+    let save = store.upsert_jsonl_with(&path, VERSION_FIELDS, |_| {
+        let now = jsonl_rows(&store, &feed_path)
+            .ok_or(careerbrew_vault::atomic::StoreError::Codec("feed"))?;
+        let mut gone = personal_ids(&now);
+        for id in personal_ids(&feed) {
+            gone.remove(&id);
+        }
+        found.retain(|row| !matches!(get(row, "id"), Some(Canon::Str(id)) if gone.contains(id)));
+        Ok(found)
+    });
+    let new = match save {
         // At most one addition for each row, bounded above before writing.
         Ok((added, _)) => added as i64,
         Err(error) => return Some(store_failure("work evidence", error)),
