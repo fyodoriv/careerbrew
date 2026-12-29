@@ -120,7 +120,7 @@ fn any() -> String {
     let count = headcount();
     let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
     format!(
-        r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b{count}-(?:{ROLE})s?\b(?!-)|(?<!no ){joined}\b(?!-)"
+        r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b{count}(?:-to-{count})?-(?:{ROLE})s?\b(?!-)|(?<!no )(?<!-to-){joined}\b(?!-)"
     )
 }
 
