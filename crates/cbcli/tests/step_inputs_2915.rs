@@ -306,6 +306,13 @@ fn the_goals_page_reads_and_saves_a_yaml_date() {
         restore(&home);
         let (status, answer) =
             native_ask(&home, method, body).unwrap_or_else(|| panic!("{method} {body}: forwarded"));
+        // Intentional difference #3203: GET includes the day used for validation.
+        let answer = if method == "GET" {
+            let prefix = answer.strip_suffix(r#", "today": "2026-11-20"}"#).unwrap();
+            format!("{prefix}}}")
+        } else {
+            answer
+        };
         assert_eq!(
             json!([status, answer, files(&home), events(&home)]),
             want,

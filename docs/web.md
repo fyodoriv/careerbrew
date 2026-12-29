@@ -65,7 +65,7 @@ update.
 
 On Today, Copy update and the PM box share one day log. A first visit shows no refresh note or extra space. On a return visit, the PM box and Active now keep the space used by their refresh notes so the controls stay in place.
 
-The Goals date picker starts at today in the browser for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
+The Goals date picker starts at today in the configured time zone for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
 
 ### Today refresh regression (#1032)
 

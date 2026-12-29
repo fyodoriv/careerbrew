@@ -15,7 +15,7 @@ afterEach(() => {
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
 const goals = (queue: Goal[], long_term: Goals["long_term"] = []): Goals => ({
-  queue, long_term, upcoming: queue[0] ?? null, history: [], focus: { why: "synthetic focus", activities: [] }, days_left: null, kinds: ["interview", "learn", "custom"],
+  today: "2026-12-28", queue, long_term, upcoming: queue[0] ?? null, history: [], focus: { why: "synthetic focus", activities: [] }, days_left: null, kinds: ["interview", "learn", "custom"],
 });
 const goal = (title: string): Goal => ({ id: title.toLowerCase().replace(/\W+/g, "-"), kind: "learn", title, date: null, company: null, topics: [], minutes_per_day: 30 });
 
@@ -53,6 +53,24 @@ async function showCachedThenHoldFresh(view: () => ReactElement, path: string, c
 const freshArrived = () => waitFor(() => expect(screen.queryByText(/^Updated /)).toBeNull());
 
 describe("Goals keeps typed text across the cached-to-fresh swap", () => {
+  it("accepts Toronto's December 28 when a UTC browser has reached December 29", async () => {
+    vi.setSystemTime(new Date("2026-12-29T00:30:00"));
+    try {
+      const s = server({ "/api/goals": goals([]) });
+      render(<GoalsView />);
+      const date = await screen.findByLabelText("Goal date");
+      expect(date).toHaveAttribute("min", "2026-12-28");
+      fireEvent.change(date, { target: { value: "2026-12-28" } });
+      fireEvent.change(screen.getByLabelText("Goal kind"), { target: { value: "learn" } });
+      fireEvent.change(screen.getByLabelText("Goal title"), { target: { value: "Practice" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save and re-plan" }));
+      await screen.findByText(/^Saved\./);
+      expect(s.posts[0].queue).toEqual([expect.objectContaining({ date: "2026-12-28" })]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("lets the owner change minutes on an expired goal but rejects a different past date", async () => {
     const expired = { ...goal("Study trees"), date: "2001-01-01" };
     const s = server({ "/api/goals": goals([expired]) });

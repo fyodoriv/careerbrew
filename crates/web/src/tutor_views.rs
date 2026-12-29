@@ -890,7 +890,7 @@ fn with_ai_track(focused: J) -> J {
 }
 
 fn goals_view(ctx: &Context, dist: &Path) -> Option<J> {
-    let today = now_local(&ctx.root)?.date_naive();
+    let today = careerbrew_teacher::today(&ctx.root);
     let data = read_yaml(ctx, &sub(&ctx.root, "goals.yaml")?)?;
     let data = if truthy(&data) {
         data
@@ -933,6 +933,7 @@ fn goals_view(ctx: &Context, dist: &Path) -> Option<J> {
         ("focus", page_focus(ctx, repo(dist)?, upcoming.as_ref())?),
         ("days_left", days_left(upcoming.as_ref(), today)?),
         ("kinds", pats_j(KINDS)),
+        ("today", json::s(today.to_string())),
     ]))
 }
 

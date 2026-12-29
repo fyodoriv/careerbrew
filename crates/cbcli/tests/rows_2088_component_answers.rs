@@ -773,6 +773,14 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
             assert_eq!(want["headers"][1][1], "1224", "{id}");
             want["headers"][1][1] = "1210".into();
         }
+        if case["method"] == "GET" && case["path"] == "/api/goals" {
+            // Intentional difference #3203: one extra field and its wire length.
+            want["body"]["today"] = json!("2026-11-20");
+            let length: usize = want["headers"][1][1].as_str().unwrap().parse().unwrap();
+            want["headers"][1][1] = (length + r#", "today": "2026-11-20""#.len())
+                .to_string()
+                .into();
+        }
         if got != want {
             wrong.push(format!("{id}: native {got} python {want}"));
         }
@@ -1191,6 +1199,10 @@ fn a_team_home_view_answers_as_python() {
         }
         // Intentional difference #1562. The untagged task matches quality.
         let mut expected = want[*path].clone();
+        if *path == "/api/goals" {
+            // Intentional difference #3203: the date picker uses the server day.
+            expected["body"]["today"] = json!("2026-11-20");
+        }
         if path.starts_with("/api/focus") {
             expected = serde_json::from_str(&expected.to_string().replace(
                 "promotion bonus 2 for ) / sqrt(1h)",
