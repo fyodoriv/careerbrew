@@ -1,5 +1,7 @@
 # Rust migration plan
 
+Intentional differences from Python (#3206). A failed refresh must identify the source and preserve the last good data. Recorded answers stay unchanged.
+
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 
 - After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
