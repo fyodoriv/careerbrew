@@ -3217,31 +3217,22 @@ fn open_retries_a_failed_lookup_while_replacing_its_server() {
 
 #[test]
 fn open_retries_a_timed_out_lookup_while_replacing_its_server() {
-    // TEMPORARY stress for #3318: 20 runs, 4 copies at once.
-    std::thread::scope(|copies| {
-        for _ in 0..4 {
-            copies.spawn(|| {
-                for _ in 0..5 {
-                    // Each lookup owns its home, port and server. Limit concurrent servers
-                    // to four and pair each initial probe with a later stop probe.
-                    std::thread::scope(|scope| {
-                        for pair in [
-                            ["signal", "term"],
-                            ["proof", "after-term"],
-                            ["owner", "kill"],
-                            ["trial", "after-kill"],
-                        ] {
-                            scope.spawn(move || {
-                                for stage in pair {
-                                    assert_eq!(
-                                        interrupted_lookup(stage, "exec sleep 60", false),
-                                        2,
-                                        "{stage}"
-                                    );
-                                }
-                            });
-                        }
-                    });
+    // Each lookup owns its home, port and server. Limit concurrent servers
+    // to four and pair each initial probe with a later stop probe.
+    std::thread::scope(|scope| {
+        for pair in [
+            ["signal", "term"],
+            ["proof", "after-term"],
+            ["owner", "kill"],
+            ["trial", "after-kill"],
+        ] {
+            scope.spawn(move || {
+                for stage in pair {
+                    assert_eq!(
+                        interrupted_lookup(stage, "exec sleep 60", false),
+                        2,
+                        "{stage}"
+                    );
                 }
             });
         }
