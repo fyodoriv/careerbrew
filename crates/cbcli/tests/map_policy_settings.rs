@@ -1617,6 +1617,22 @@ fn an_unreadable_empty_folder_is_not_evidence_of_job_data() {
 }
 
 #[test]
+fn overlapping_plugin_terms_allow_a_native_role_change() {
+    let home = Home::new(&[QUIET]);
+    let source = plugin(&home, "synthetic", "sensitive_terms: terms.txt\n");
+    std::fs::write(Path::new(&source).join("terms.txt"), "alpha\namber\n").unwrap();
+    home.ok(NOW, &["plugin", "add", &source]);
+    let switch = ["machine", "set", "personal"];
+    assert_eq!(home.ok(NOW, &switch), "role set: personal\n");
+    assert_eq!(yaml(&home, "machine.yaml")["role"], "personal");
+
+    // Union redaction hides both overlapping parts of the printed role.
+    home.write("sensitive-terms.txt", "perso\nsonal\n");
+    assert_eq!(home.ok(NOW, &switch), "role set: [REDACTED]\n");
+    assert_eq!(yaml(&home, "machine.yaml")["role"], "personal");
+}
+
+#[test]
 fn unreadable_terms_stop_a_role_change_before_any_write() {
     let home = Home::new(&[QUIET]);
     std::fs::create_dir(home.data.join("sensitive-terms.txt")).unwrap();

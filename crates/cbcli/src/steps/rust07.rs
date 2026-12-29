@@ -388,17 +388,21 @@ const PROFILE_FILE: &str = "profile.yaml";
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     const TERMS_RECOVERY: &str = "cannot check private terms before switching roles. Check the profile and sensitive terms files, then retry";
     let transition = if role == "corporate" {
-        match corporate_transition(ctx)? {
-            Ok(plan) => Some(plan),
-            Err(message) => {
-                return Some(
-                    ctx.python_error("machine.set", "roleerror", &message)
-                        .unwrap_or_else(|| super::recovery(TERMS_RECOVERY)),
-                )
-            }
-        }
+        Some(corporate_transition(ctx)?)
     } else {
         None
+    };
+    let Some((terms, ties)) = ctx.scan_terms() else {
+        return Some(super::recovery(TERMS_RECOVERY));
+    };
+    let say = if ties { super::say_union } else { say_text };
+    let transition = match transition.transpose() {
+        Ok(plan) => plan,
+        Err(message) => {
+            let mut out = super::rust14::cli_error(ctx, "machine.set", "roleerror", "");
+            out.stdout = say(&format!("error: {message}"), &terms);
+            return Some(out);
+        }
     };
     if !matches!(role, "personal" | "corporate") || !env_is_plain() {
         return None;
@@ -409,14 +413,15 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
-    let Some(terms) = ctx.say_terms() else {
-        return Some(super::recovery(TERMS_RECOVERY));
-    };
     let path = ctx.root.join("machine.yaml");
-    let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
     const UNREADABLE: &str =
         "cannot read machine.yaml. Check file permissions and the local data key, then retry";
-    let refuse = |reason: &str| super::said(super::recovery(reason), &terms, super::Said::One);
+    let refuse = |reason: &str| {
+        let mut out = super::recovery(reason);
+        out.stdout = say(out.stdout.trim_end_matches('\n'), &terms);
+        Some(out)
+    };
+    let failed = || refuse(MACHINE_RECOVERY);
     match std::fs::symlink_metadata(&path) {
         Ok(meta) if !meta.is_file() => {
             return refuse(
@@ -458,7 +463,7 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return failed();
     }
     Some(Outcome {
-        stdout: say_text(&format!("role set: {role}"), &terms),
+        stdout: say(&format!("role set: {role}"), &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
