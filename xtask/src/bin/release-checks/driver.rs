@@ -1,5 +1,7 @@
 //! Each invocation owns its checkout path, output destination and polling deadline.
-use super::{checks, latest_tag, plan, reject_trigger, valid_repo, workflow, Commit, Run};
+use super::{
+    checks, latest_tag, plan, reject_trigger, reports_later, valid_repo, workflow, Commit, Run,
+};
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -99,6 +101,19 @@ fn invalid() -> ExitCode {
     ExitCode::from(2)
 }
 
+/// One plain sentence on the page of the run, so a release that did not happen is seen.
+fn summary(reason: &str) -> Result<()> {
+    let Some(path) = env::var_os("GITHUB_STEP_SUMMARY") else {
+        return Ok(());
+    };
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    writeln!(file, "No release: {}.", reason.replace(['\r', '\n'], " "))?;
+    Ok(())
+}
+
 // Spool large check histories and logs without blocking a child on a full pipe.
 fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
     let mut file = tempfile::tempfile()?;
@@ -164,7 +179,7 @@ impl Driver {
             "::notice::release-on-need: {}; nothing released",
             reason.replace(['\r', '\n'], " ")
         );
-        Ok(())
+        summary(reason)
     }
 
     fn required(&self) -> Option<Vec<String>> {
@@ -233,6 +248,34 @@ impl Driver {
             .collect::<std::result::Result<_, _>>()?)
     }
 
+    /// The check suites of the unfinished push runs whose end starts this gate again.
+    fn starting_suites(&self, tip: &str) -> Result<Vec<u64>> {
+        let data = api(&[
+            "api",
+            "-X",
+            "GET",
+            &format!("repos/{}/actions/runs", self.repo),
+            "-f",
+            &format!("head_sha={tip}"),
+            "-f",
+            "event=push",
+            "-f",
+            "per_page=100",
+        ])?;
+        let starts = [
+            ".github/workflows/ci.yml",
+            ".github/workflows/public-readiness.yml",
+        ];
+        Ok(data["workflow_runs"]
+            .as_array()
+            .ok_or("missing workflow runs")?
+            .iter()
+            .filter(|run| run["status"] != "completed" && run["event"] == "push")
+            .filter(|run| run["path"].as_str().is_some_and(|p| starts.contains(&p)))
+            .filter_map(|run| run["check_suite_id"].as_u64())
+            .collect())
+    }
+
     fn gate(&self, event: &str, path: &str, wait: Duration, interval: Duration) -> Result<()> {
         let payload: Value = if path.is_empty() {
             Value::Null
@@ -279,6 +322,13 @@ impl Driver {
             let Ok(runs) = self.runs(&tip) else {
                 return unavailable();
             };
+            let waited = start.elapsed() >= wait;
+            let later = waited && {
+                let Ok(suites) = self.starting_suites(&tip) else {
+                    return unavailable();
+                };
+                reports_later(&runs, &suites)
+            };
             let check = checks(runs, required.clone());
             let detail = check[1].as_str().unwrap();
             if status[0] == true && check[0] == "pass" {
@@ -292,8 +342,16 @@ impl Driver {
             if check[0] == "blocked" {
                 return self.skip("release", detail);
             }
-            if start.elapsed() >= wait {
-                return self.skip("release", &format!("still waiting: {detail}"));
+            if waited {
+                // Red only when no later run of the gate comes. The end of CI or public-readiness
+                // starts another one.
+                if status[0] != true || later {
+                    return self.skip("release", &format!("still waiting: {detail}"));
+                }
+                let reason = format!("the wait time is over: {detail}");
+                self.outputs(&[("release", "false")])?;
+                summary(&reason)?;
+                return Err(format!("{reason}; nothing released").into());
             }
             thread::sleep(interval);
         }

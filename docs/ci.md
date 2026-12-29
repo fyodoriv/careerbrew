@@ -50,6 +50,8 @@ three rules:
 - A newer run of the same ref cancels the older one: the concurrency group is
   keyed by `github.ref` with `cancel-in-progress: true`. A release job never
   cancels halfway: `release-on-need.yml` queues (`cancel-in-progress: false`).
+  A workflow that only dispatch starts may queue too: `release-program.yml`
+  lets its running build finish, and only the newest run waits behind it.
 - One run takes at most 2 of the 5 slots: the matrix sets `max-parallel: 2`.
 - A scheduled macOS run starts in the repo's own UTC hour at an odd minute:
   agentbrew 05:xx, careerbrew 07:xx, dotfiles 09:xx.
@@ -1173,13 +1175,18 @@ cancel-in-progress) serializes runs so two releases never race.
 The workflow builds `release-checks` with the pinned toolchain before
 running either gate. Each command opens its output file for one invocation.
 The safe gate owns its polling deadline. Both gates must pass before
-tagging. A refusal prints a notice and exits successfully.
+tagging. A refusal prints a notice, puts one sentence in the run summary and
+exits successfully. One case ends red: CI is green, the wait time is over, and
+a check is still missing that no later run of the gate will see. The end of `CI`
+or `public-readiness` starts the gate again, so their unfinished checks keep the
+run green.
 
 1. **Safe gate** (`release-checks gate`): the `CI` push run on the
    head SHA succeeded, that SHA is still `origin/main`, and every required check
    from branch protection (read live, defaulting to `local-gate` and
    `public-readiness`; no macOS check, since no push runs one) plus every other check run on that
-   SHA completed with no failure or cancellation. A still-running check is polled
+   SHA completed with no failure or cancellation. The check runs of the two release
+   workflows do not count: they sit on the same SHA, so the gate would wait for itself. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
 2. **Need gate** (`release-checks plan`): since the highest reachable
    `vX.Y.Z` tag, at least one commit is `feat`, `fix`, `perf`, or breaking (`!`
@@ -1192,7 +1199,9 @@ The publish job runs `scripts/public-readiness.sh --released --tree <sha>` on th
 release commit and scans the notes with `careerbrew privacy scan --file` and
 `gitleaks stdin --ignore-gitleaks-allow`. Only then does it create an annotated
 tag `vX.Y.Z` (as `github-actions[bot]`) and a GitHub Release built from commit
-subjects only. It never commits to `main`. If `main` moved or the release already
+subjects only. A release of more than 200 changes, or with notes over 100,000
+bytes, lists only the number per section: GitHub takes at most 125,000
+characters. It never commits to `main`. If `main` moved or the release already
 exists, it exits 0 with a notice.
 
 Permissions: workflow-level `actions: read`, `checks: read`, `contents: read`;
@@ -1224,9 +1233,13 @@ Resource measurements wait for the hosted migration batch.
 After this run publishes a release, it starts [`release-program.yml`](../.github/workflows/release-program.yml). Its `program` job builds the native program for Linux x86-64 (`ubuntu-24.04`) and macOS Apple silicon (`macos-15`), on the free runners.
 That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The two files go up as a pair from one build, and a complete pair is never replaced. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
 `scripts/native-program.sh` downloads it on a machine without the pinned Rust and checks the SHA-256.
-A failed build leaves a release without files; installs then take the newest of the last three releases that has them.
+A failed build leaves a release without files; installs then take the newest of the last ten releases that has them.
 The workflow runs only when it is dispatched, so no pull request job uses macOS.
-A newer release cancels an unfinished older build (macOS slot rule); start it again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.
+An unfinished build runs to its end; only the newest release waits behind it, so a release in between stays without files.
+A newer release must not stop a build that runs: releases can come close together, and cancelling could leave each of them without files.
+A rehearsal waits in its own group, so it never replaces a waiting release build.
+Build a release again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.
+Without `-f tag` it builds the branch of `--ref` and adds nothing to a release; the files stay on the run for one day.
 
 ### Move the version by hand
 
