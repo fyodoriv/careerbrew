@@ -2607,6 +2607,22 @@ pub struct Group {
     pub left: usize,
 }
 
+/// Compare membership, ignoring display order. Only ids reach the CLI.
+pub fn group_change(shown: &[String], members: &[String]) -> Option<String> {
+    let before: BTreeSet<_> = shown.iter().map(String::as_str).collect();
+    let after: BTreeSet<_> = members.iter().map(String::as_str).collect();
+    if before == after && shown.len() == members.len() {
+        return None;
+    }
+    let added = after.difference(&before).copied().collect::<Vec<_>>();
+    let removed = before.difference(&after).copied().collect::<Vec<_>>();
+    Some(format!(
+        " (added [{}], removed [{}])",
+        added.join(", "),
+        removed.join(", ")
+    ))
+}
+
 /// `inbox.decide_group(group, action, ids=shown)`, written: each decided
 /// member is saved, and its events handed to `emit`, before the next.
 #[allow(clippy::too_many_arguments)]
@@ -2628,6 +2644,18 @@ pub fn decide_group<'s>(
         group,
         accept,
         shown,
+        |members| {
+            if let Some(change) = group_change(shown, members) {
+                let action = if accept { "accept" } else { "dismiss" };
+                return Err(Stop::Raise {
+                    class: "GroupChanged",
+                    message: format!(
+                        "not done: group {group} changed{change}; look again (careerbrew day {action}-all {group})"
+                    ),
+                });
+            }
+            Ok(())
+        },
         |_| Ok(()),
         |_| Ok(()),
         emit,
@@ -2644,6 +2672,7 @@ pub fn decide_group_checked<'s>(
     group: &str,
     accept: bool,
     shown: &[String],
+    check_members: impl FnOnce(&[String]) -> R<()>,
     check: impl FnOnce(&[&Canon]) -> R<()>,
     validate: impl FnOnce(&Plan<'_>) -> R<()>,
     emit: &mut dyn FnMut(&Event),
@@ -2663,6 +2692,7 @@ pub fn decide_group_checked<'s>(
         kinds.push((id.clone(), cstr(&item, "kind").unwrap_or("").to_owned()));
         members.push(id);
     }
+    check_members(&members)?;
     if members.is_empty() {
         return inbox_error(format!(
             "unknown group {group} (see `careerbrew day inbox`)"

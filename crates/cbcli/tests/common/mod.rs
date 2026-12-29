@@ -1253,6 +1253,11 @@ pub fn observe_configured(
 // Only the Rust Slack preview writes this extra record (#1766).
 // step_day_send checks it separately against the next confirmation.
 fn compare_python_files(args: &[&str], code: Option<i32>, files: &mut Vec<String>) {
+    // Intentional difference (#3202). map_issue_147 checks the saved ids.
+    if let ["day", action @ ("accept-all" | "dismiss-all"), ..] = args {
+        let preview = format!("day/{action}-preview.json ");
+        files.retain(|line| !line.starts_with(&preview));
+    }
     // Intentional Rust difference (#58). session_ask_complete checks the receipts.
     if args.starts_with(&["draft", "replace"]) || args.starts_with(&["work", "live", "cycle"]) {
         files.retain(|line| !(line.starts_with("drafts/waiting/") && line.contains(".json ")));

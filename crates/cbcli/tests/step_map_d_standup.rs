@@ -559,6 +559,7 @@ fn dismiss_all_dismisses_each_task_and_a_smaller_set_stays_rows() {
         .unwrap()
         .contains("Sets all 3 tasks to dismissed"));
     let id = group["id"].as_str().unwrap();
+    assert_eq!(home.run(NOW, &["day", "dismiss-all", id]).0, 2);
     home.ok(NOW, &["day", "dismiss-all", id, "--yes", "--count", "3"]);
     assert_eq!(
         statuses(&home),

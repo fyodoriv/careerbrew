@@ -3299,12 +3299,24 @@ fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (
     let retry = ["day", "accept-all", &group, "--yes", "--count", counts[1]];
     let run = |side| {
         observe(home, &["day", "inbox", "--help"], &Side::Native);
+        // Intentional difference (#3202). Review before locking the folder
+        // and again before retrying the remaining members.
+        let review = || {
+            if matches!(side, Side::Native) {
+                native_command(home, &first[..3])
+                    .env("CAREERBREW_EVENTS", "off")
+                    .output()
+                    .unwrap();
+            }
+        };
+        review();
         let original = path.metadata().unwrap().permissions();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(LOCKED_MODE)).unwrap();
         let failed = observe_current(home, &first, &side);
         std::fs::set_permissions(&path, original).unwrap();
         let inbox = read("day/inbox.json");
         // Retry the partially written home without restoring it first.
+        review();
         let second = observe_current(home, &retry, &side);
         let tasks = read("work/tasks.yaml");
         let result = serde_json::json!({

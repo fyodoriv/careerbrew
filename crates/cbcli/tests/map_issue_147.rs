@@ -701,6 +701,7 @@ fn dismiss_all_dismisses_each_agent_task_and_a_smaller_set_stays_rows() {
         "{group}"
     );
     let id = group["id"].as_str().unwrap();
+    assert_eq!(home.run(NOW, &["day", "dismiss-all", id]).0, 2);
     home.ok(NOW, &["day", "dismiss-all", id, "--yes", "--count", "3"]);
     let mut all = statuses(&home);
     all.sort();
@@ -773,6 +774,7 @@ fn accept_all_needs_yes_in_the_cli_and_an_agent_never_sees_titles() {
     assert_eq!(code, 1, "{out}{err}");
     assert!(out.contains("now holds 4 suggestions, not 3"), "{out}");
     assert_eq!(titles(&home, "proposed").len(), 4);
+    assert_eq!(home.run(NOW, &["day", "accept-all", &gid]).0, 2);
     let (code, out, err) = home.run(NOW, &["day", "accept-all", &gid, "--yes", "--count", "4"]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains(&format!("{gid}: 4 accepted")), "{out}");
@@ -790,6 +792,8 @@ fn a_group_confirmation_refuses_a_same_size_swap() {
         let seen = group(&view(&home, NOW));
         let id = seen["id"].as_str().unwrap();
         let removed = seen["ids"][2].as_str().unwrap();
+        let confirm = ["day", action, id, "--yes", "--count", "3"];
+        assert_eq!(home.run(NOW, &confirm).0, 1, "preview required");
         assert_eq!(home.run(NOW, &["day", action, id]).0, 2);
         home.ok(NOW, &["day", "dismiss", removed]);
         chores(&home, 3..4);
@@ -802,13 +806,16 @@ fn a_group_confirmation_refuses_a_same_size_swap() {
             .unwrap()
             .as_str()
             .unwrap();
-        let (code, out, err) = home.run(NOW, &["day", action, id, "--yes", "--count", "3"]);
+        let (code, out, err) = home.run(NOW, &confirm);
         assert_eq!(code, 1, "{out}{err}");
         assert!(
             out.contains(removed) && out.contains(added) && out.contains("look again"),
             "{out}"
         );
         assert_eq!(titles(&home, "proposed").len(), 3);
+        assert_eq!(home.run(NOW, &["day", action, id]).0, 2);
+        home.ok(NOW, &confirm);
+        assert!(titles(&home, "proposed").is_empty());
     }
 }
 

@@ -294,6 +294,7 @@ fn decide(path: &str, body: &str) -> Option<Answer> {
             &id,
             accept,
             &shown,
+            |_| Ok(()), // The web page confirms the intersection with the shown ids.
             check,
             |plan| {
                 if !shown.iter().all(|id| open_gates(plan, id) == Some(true)) {
