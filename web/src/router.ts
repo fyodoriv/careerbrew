@@ -33,7 +33,7 @@ interface NavView { group: string; personalOnly?: boolean }
 export type Role = string | null | undefined;
 
 export const personalOnly = (v: NavView): boolean => !!v.personalOnly;
-export const isBlocked = (v: NavView, role: Role): boolean => role === "corporate" && personalOnly(v);
+export const isBlocked = (v: NavView, role: Role): boolean => role !== "personal" && personalOnly(v);
 
 // Sidebar groups with their visible views, in VIEWS order. A blocked view is left out, so a group whose every
 // view is blocked disappears (issue #65). Until the role is known nothing shows: no blocked link flashes and
@@ -45,7 +45,7 @@ export function navGroups<V extends NavView>(views: readonly V[], role: Role): {
   return [...groups].map(([group, shown]) => ({ group, views: shown }));
 }
 
-export interface Route { view: ViewId; param?: string }
+export interface Route { view: ViewId; param?: string; broken?: boolean }
 
 // A hash is `#/<view>[/<param>][?<state>]`. The route is the part before "?"; the state after it is the app's own.
 function routePart(hash: string): string {
@@ -56,7 +56,11 @@ function routePart(hash: string): string {
 export function parseHash(hash: string): Route {
   const [, view = "dashboard", param] = routePart(hash).replace(/^#\/?/, "/").split("/");
   const known = VIEWS.some((v) => v.id === view);
-  return { view: (known ? view : "dashboard") as ViewId, param: param ? decodeURIComponent(param) : undefined };
+  try {
+    return { view: (known ? view : "dashboard") as ViewId, param: param ? decodeURIComponent(param) : undefined };
+  } catch {
+    return { view: "dashboard", broken: true };
+  }
 }
 
 // Sent when a sidebar link sets the hash in its click handler, so the route updates in that click's task

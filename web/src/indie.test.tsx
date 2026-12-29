@@ -42,7 +42,7 @@ describe("IndieView refresh (US-119, issue #856)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows an alert with the command's output when Refresh exits non-zero, and does not reload the board", async () => {
+  it("shows an alert with a repair when Refresh exits non-zero, and does not reload the board", async () => {
     const run = vi.spyOn(api, "runAction").mockResolvedValue(result(2, "error: DashboardError: gh is not signed in\n"));
     render(<IndieView />);
     const summary = await screen.findByRole("region", { name: "All projects" });
@@ -52,8 +52,7 @@ describe("IndieView refresh (US-119, issue #856)", () => {
     fireEvent.click(within(summary).getByRole("button", { name: "Refresh" }));
 
     const alert = await within(summary).findByRole("alert");
-    expect(alert).toHaveTextContent("DashboardError: gh is not signed in");
-    expect(alert).toHaveTextContent("Fix:");
+    expect(alert.textContent).toBe("DashboardError: gh is not signed in. Fix: reload the page and try again.");
     expect(run).toHaveBeenCalledWith("indie.dashboard", { refresh: true }, false);
     expect(reads).toBe(1);
     expect(within(summary).getByRole("button", { name: "Refresh" })).toBeEnabled();

@@ -344,11 +344,15 @@ export function TeachView() {
 function Improvements() {
   const q = useData(api.improvements);
   if (!q.data && q.error) return <State q={q} label="what the teacher noticed" compact>{() => null}</State>;
-  if (!q.data?.improvements.length) return null;
+  const warning = <RefreshError q={q} label="what the teacher noticed" />;
+  if (!q.data?.improvements.length) return warning;
   return (
+    <>
+    {warning}
     <details><summary>What the teacher noticed ({q.data.improvements.length})</summary>
       <ul className="list small">{q.data.improvements.slice(0, 10).map((i, n) => <li key={n}><span className="tag">{i.signal}</span> {i.proposal}{i.auto && <span className="muted"> ({i.auto})</span>}</li>)}</ul>
     </details>
+    </>
   );
 }
 

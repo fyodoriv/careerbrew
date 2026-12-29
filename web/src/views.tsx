@@ -114,7 +114,7 @@ export function BlockError({ label, error, retry, busy }: { label: string; error
   return (
     <div className="callout callout-error block-error" role="alert">
       <p>Could not load {label}: {withCode(error)}</p>
-      <button type="button" disabled={busy} onClick={retry}>{busy ? "Retrying…" : "Retry"}</button>
+      <button type="button" aria-busy={busy} aria-disabled={busy} onClick={busy ? undefined : retry}>{busy ? "Retrying…" : "Retry"}</button>
     </div>
   );
 }
@@ -258,7 +258,8 @@ function FirstRun() {
   const q = useData(api.checklist, []);
   const act = useAct();
   const [hidden, setHidden] = useState(false);
-  if (hidden || (q.data === null && !q.error) || (q.data && !q.data.show)) return null;
+  if (hidden || (q.data === null && !q.error)) return null;
+  if (q.data && !q.data.show) return <RefreshError q={q} label="the getting-started checklist" />;
   const hide = async () => {
     if (await act.run(() => api.setConfig("first_run_checklist", "false"))) setHidden(true);
   };

@@ -8,6 +8,7 @@ import { ApiError } from "./api";
 export function explain(e: unknown): string {
   if (e instanceof ApiError) {
     const what = e.message || `request failed (${e.status})`;
+    if (e.status === 408) return what;
     if (e.status === 400 && what.includes(" (fix: ") && what.endsWith("). Nothing was changed.")) return what;
     // A read error with its own recovery step needs no second diagnosis.
     if ((e.status === 404 || e.status === 500) && / (and|then) retry\.$/.test(what)) return what;
