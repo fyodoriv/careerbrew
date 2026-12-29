@@ -304,6 +304,31 @@ fn get_str<'a>(value: &'a Canon, name: &str) -> Option<&'a str> {
     }
 }
 
+/// Saves one source's checkpoint over the file as it is now: another watcher
+/// can have checked a source that this turn skipped (#3298). The folder is the
+/// lock, so no new file joins the data.
+fn save_cursor(
+    store: &Store<'_>,
+    root: &Path,
+    mut cursors: Vec<(Canon, Canon)>,
+    name: &str,
+    cursor: Canon,
+) -> Result<Vec<(Canon, Canon)>, &'static str> {
+    let path = root.join("day/cursors.json");
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).map_err(|_| "refresh")?;
+    if let Canon::Map(saved) = store
+        .read_json(&path, Canon::Null, false)
+        .map_err(|_| "refresh")?
+    {
+        cursors = saved;
+    }
+    super::set_pair(&mut cursors, name, cursor);
+    store
+        .write_json(&path, &Canon::Map(cursors.clone()))
+        .map_err(|_| "refresh")?;
+    Ok(cursors)
+}
+
 /// The mail cursor's `last_good` as `run_cycle` reads it: the saved one, else
 /// the `at` of a check that did not fail.
 pub(super) fn mail_last_good(cursors: &Canon) -> Option<&Canon> {
@@ -1704,10 +1729,7 @@ impl Refresh {
                 let now = Canon::Str(started.format("%Y-%m-%dT%H:%M:%S").to_string());
                 cursor.push((key("last_good"), now));
             }
-            super::set_pair(&mut cursors, name, Canon::Map(cursor));
-            store
-                .write_json(&root.join("day/cursors.json"), &Canon::Map(cursors.clone()))
-                .map_err(|_| "refresh")?;
+            cursors = save_cursor(store, root, cursors, name, Canon::Map(cursor))?;
         }
         // `_rebuild`'s notice, against the state as it is now.
         let notice = |p: usize, q: usize| -> Result<(), &'static str> {

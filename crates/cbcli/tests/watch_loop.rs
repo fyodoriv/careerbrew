@@ -4129,3 +4129,45 @@ fn a_bad_score_is_reported_once_and_the_next_turn_retries() {
     assert!(home.python_starts().is_empty());
     assert_eq!(said(&log, error), 1);
 }
+
+/// #3298: a manual turn that skips a source keeps the check another watcher
+/// saved for it while the turn ran. The test holds the day folder, as that
+/// watcher does, and sees that the turn saved nothing before the lock. Linux
+/// can see the wait.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_manual_turn_keeps_a_source_check_saved_meanwhile() {
+    let home = Home::new();
+    let (fresh, newer) = ("2099-12-03T08:00:00", "2099-12-03T08:00:02");
+    let earlier = "2020-12-03T08:00:00";
+    let saved = serde_json::json!({"feed": {"at": fresh, "ok": true},
+        "mail": {"at": earlier, "ok": true}});
+    home.write("day/cursors.json", &saved.to_string());
+    let path = home.data().join("day/cursors.json");
+    let read = || -> Value { serde_json::from_slice(&fs::read(&path).unwrap()).unwrap() };
+    let held = careerbrew_vault::lock::acquire_parent(&path).unwrap();
+    let child = home
+        .command(&["day", "watch", "once"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &home.data().join("day"));
+    let early = read();
+    home.write(
+        "day/cursors.json",
+        &serde_json::json!({"feed": {"at": newer, "ok": true},
+            "mail": {"at": earlier, "ok": true}})
+        .to_string(),
+    );
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting && out.status.success(), "{out:?}");
+    assert_eq!(
+        early["mail"]["at"], earlier,
+        "saved before the lock: {early}"
+    );
+    let after = read();
+    assert_eq!(after["feed"]["at"], newer, "{after}");
+    assert_ne!(after["mail"]["at"], earlier, "{after}");
+}
