@@ -231,6 +231,8 @@ pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
             continue;
         };
         put_rows(&mut data, rows);
+        // Both files are checked before the first write.
+        crate::check_entries(root, overrides_path())?;
         write_stored_deck(root, &relative, data)?;
         let mut overrides = read_json(root, overrides_path(), json!({}))?
             .as_object()
@@ -729,6 +731,7 @@ pub fn review_in(
             "card {id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {id}`"
         )));
     }
+    crate::check_entries(root, files.state)?;
     let mut states = states_at(root, files.state)?;
     let first = !states.contains_key(id);
     let lapse = rating == "again"

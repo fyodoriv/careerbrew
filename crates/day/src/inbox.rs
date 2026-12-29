@@ -10,7 +10,7 @@
 //! `Stop::Refuse` names an input this port cannot read like Python does.
 
 use crate::signals;
-use careerbrew_policy::outputs::cut;
+use careerbrew_policy::outputs::{cut, redact_union, splits_term};
 use careerbrew_projects::{priorities, project_priority};
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
@@ -186,7 +186,8 @@ pub fn migrate_task_link(task: &mut Pairs, root: &Path) -> R<()> {
         url == Some(previous.as_str())
     });
     if !previous.is_empty() && !linked {
-        // The terms are read only for a link that the cut shortens.
+        // A cut address opens another page: keep it whole. A long one hides
+        // the term that the old cut at 300 would have split, as it did.
         let url = if previous.chars().count() > 300 {
             let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(|message| {
                 Stop::Raise {
@@ -194,7 +195,11 @@ pub fn migrate_task_link(task: &mut Pairs, root: &Path) -> R<()> {
                     message,
                 }
             })?;
-            cut(&previous, 300, &terms)
+            if splits_term(&previous, 300, &terms) {
+                redact_union(&previous, &terms)
+            } else {
+                previous.clone()
+            }
         } else {
             previous.clone()
         };
@@ -523,7 +528,10 @@ pub fn suggestion(
     );
     let hidden = |text: &str, max| cut(text, max, terms);
     let (what, why, accept) = (hidden(&what, 200), hidden(&why, 300), hidden(&accept, 300));
-    let (task, link) = (hidden(&task, 200), hidden(&link, 300));
+    let (task, link) = (
+        hidden(&task, 200),
+        careerbrew_policy::outputs::uncut(&link, 300, terms),
+    );
     let origin = format!("plugin:{plugin}");
     let data = vec![
         ("plugin", ctext(plugin)),
@@ -1663,9 +1671,10 @@ impl<'s> Plan<'s> {
     /// `priorities.add` as the inbox calls it (priority 3, value 3, 1 hour).
     fn add_task(&mut self, title: Canon, why: &str, link: Option<String>) -> R<()> {
         let now = self.now.clone();
+        let terms = self.terms()?;
         let links: Vec<(String, String)> = match link {
             Some(link) => {
-                let link = priorities::parse_link(&link);
+                let link = priorities::parse_link_with_terms(&link, &terms);
                 let field = |k: &str| careerbrew_setup::value::text(link.get(k));
                 vec![(field("label"), field("url"))]
             }
@@ -1676,7 +1685,6 @@ impl<'s> Plan<'s> {
         for (_, url) in &links {
             web_links += usize::from(web(url)?);
         }
-        let terms = self.terms()?;
         let tasks = self.tasks()?;
         let ids = tasks.iter().filter_map(|t| cstr(t, "id"));
         let id = priorities::next_id(ids).ok_or(Stop::Refuse("a task number too large"))?;

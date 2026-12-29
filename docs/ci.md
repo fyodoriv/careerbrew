@@ -224,6 +224,11 @@ the whole gate.
 
 ### Run only some stories
 
+The PM cut story advances the browser clock to 799 ms, just before autosave.
+The comfort walk waits for late page openings before closing its contexts.
+
+Browser stories log `using current release CLI` when the release matches the source key. The story stages that key beside the CLI. A missing or stale release falls back to the debug CLI.
+
 A whole `e2e` part runs every story file in two shares. `suites` can name story
 files of `tests/e2e/` without `.sh`, separated by spaces:
 
@@ -713,11 +718,13 @@ still be added.
 A home that the base table does not have yet takes its first count as its limit.
 Improvements pass with a refresh notice.
 The `checks` part also runs `cargo xtask handover-ledger`. It validates
-`config/handover-ledger.csv`, requires every row from `origin/main`
-and rejects a completed row that becomes a port again. The check reports
+`config/handover-ledger.csv` against the ledger at `git merge-base refs/remotes/origin/main HEAD`.
+Rows added on main after the branch split become required when the branch merges main.
+If Git cannot find a shared commit, the check fails. A shared commit that predates the ledger has no required rows.
+Deleting an inherited row or reopening a completed port fails the check. The check reports
 the number of newly recorded rows and accepts new ports. Mark closed rows
 `done` with the closing PR number. The check runs even when the working tree is unchanged
-because the remote baseline can move.
+because the shared commit can change after a merge.
 The same command checks that each row of `config/python-need.csv` has a command,
 a home, `native` or `python`, and a reason. The draft quick job runs it too, so
 a broken row fails before the census (#2204).

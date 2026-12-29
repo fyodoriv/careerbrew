@@ -125,7 +125,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::said(out, &terms, how)
 }
 
-const UNREADABLE: &str = "error: a saved indie or peer record or setting holds a value careerbrew cannot read; fix it with careerbrew data edit, then run careerbrew doctor\n";
+const UNREADABLE: &str = "error: a saved indie or peer record or setting holds a value careerbrew cannot read; check a file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`\n";
 
 fn answered(out: Option<Outcome>) -> Option<Outcome> {
     Some(out.unwrap_or_else(|| Outcome {
@@ -3774,9 +3774,17 @@ fn replan_once(
     // A `/` in a name is a folder, as `paths.sub` makes it.
     std::fs::create_dir_all(document.parent().unwrap_or(&out)).map_err(|_| None)?;
     let proofs = careerbrew_career::claims::load(store, &ctx.root);
-    let text = promo::render_doc_with(a, &summary, &route, proofs.as_deref());
+    let text = promo::render_doc_in_zone(
+        a,
+        &summary,
+        &route,
+        proofs.as_deref(),
+        Some(careerbrew_tutor::local_zone(&ctx.root)),
+    );
     let text = careerbrew_career::claim_check::with_rating(store, &ctx.root, text);
-    std::fs::write(document, text).map_err(|_| None)?;
+    // Replans allow a checked symbolic link, including one to a new file.
+    let target = careerbrew_vault::store::resolve(&document).ok_or(None)?;
+    publish_promo(&target, &text).map_err(|_| None)?;
     promo::record_coverage(store, &ctx.root, a).map_err(|_| None)?;
     emit(
         ctx,
@@ -3900,6 +3908,56 @@ fn goal_words(files: &Files) -> Option<std::collections::BTreeSet<String>> {
     careerbrew_career::promo::long_term_words().ok()
 }
 
+fn promo_output_mode(path: &Path) -> Result<Option<u32>, &'static str> {
+    use std::os::unix::fs::MetadataExt;
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_symlink() || (meta.is_file() && meta.nlink() > 1) => {
+            Err("is linked to another file. Remove the link and try again.")
+        }
+        Ok(meta) if meta.is_file() && !meta.permissions().readonly() => {
+            Ok(Some(meta.mode() & 0o777))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        _ => Err("needs a writable file. Check its permissions and try again."),
+    }
+}
+
+/// Stage beside the destination so a stopped write leaves the old file intact.
+fn publish_promo(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::fs::Permissions;
+    use std::io::{ErrorKind, Write};
+    use std::os::unix::fs::PermissionsExt;
+    let mode =
+        || promo_output_mode(path).map_err(|_| std::io::Error::from_raw_os_error(libc::EACCES));
+    let before = mode()?;
+    let mut builder = tempfile::Builder::new();
+    if before.is_none() {
+        // New outputs follow the same umask as a normal file creation.
+        builder.permissions(Permissions::from_mode(0o666));
+    }
+    let mut staged = builder
+        .tempfile_in(path.parent().ok_or(ErrorKind::InvalidInput)?)
+        .map_err(|error| {
+            // tempfile adds its own path. Report the destination and OS errno instead.
+            if error.kind() == ErrorKind::PermissionDenied && error.raw_os_error().is_none() {
+                std::io::Error::from_raw_os_error(libc::EACCES)
+            } else {
+                error
+            }
+        })?;
+    staged.write_all(text.as_bytes())?;
+    if mode()? != before {
+        return Err(std::io::Error::from_raw_os_error(libc::EACCES));
+    }
+    if let Some(bits) = before {
+        staged
+            .as_file()
+            .set_permissions(Permissions::from_mode(bits))?;
+    }
+    staged.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
 /// `work promo` for a known local ladder and level
 /// (`cli.cmd_work_promo`): the document, its metrics row, the chart page
 /// and the printed lines. Every input and output is checked before the
@@ -3972,10 +4030,15 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
         || !["metrics.jsonl", ".metrics.jsonl.lock", "logs/events.jsonl"]
             .iter()
             .all(|path| ordinary_output(&ctx.root.join(path), false))
-        || !ordinary_output(&document, false)
-        || !ordinary_output(&chart, false)
     {
         return None;
+    }
+    for (name, path) in [("document", &document), ("chart", &chart)] {
+        if let Err(reason) = promo_output_mode(path) {
+            args.accept(&["show"]);
+            promo_error_event(ctx, "permissionerror");
+            return Some(stopped(&format!("The promotion {name} {reason}"), terms));
+        }
     }
     files.jsonl("metrics.jsonl")?;
     let words = goal_words(&files)?;
@@ -4009,7 +4072,13 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
         }
     };
 
-    let text = promo::render_doc_with(&assessment, &summary, &route, proofs.as_deref());
+    let text = promo::render_doc_in_zone(
+        &assessment,
+        &summary,
+        &route,
+        proofs.as_deref(),
+        Some(careerbrew_tutor::local_zone(&ctx.root)),
+    );
     let text = careerbrew_career::claim_check::with_rating(&vault.store(), &ctx.root, text);
     let mut rep = Report::new(
         &format!("Promotion case: {level}"),
@@ -4066,7 +4135,7 @@ chart: {}",
         use careerbrew_vault::atomic::StoreError;
         let out = ctx.root.join("out");
         std::fs::create_dir_all(&out).map_err(|e| (e, out.clone()))?;
-        std::fs::write(&document, &text).map_err(|e| (e, document.clone()))?;
+        publish_promo(&document, &text).map_err(|e| (e, document.clone()))?;
         promo::record_coverage(&store, &ctx.root, &assessment).map_err(|error| {
             let error = match error {
                 StoreError::Io(error) => error,
@@ -4082,7 +4151,7 @@ chart: {}",
                 ("status", super::rust28c::F::S("ok")),
             ],
         );
-        std::fs::write(&chart, rep.html()).map_err(|e| (e, chart.clone()))
+        publish_promo(&chart, &rep.html()).map_err(|e| (e, chart.clone()))
     };
     // The model was asked: a failure here must not send the run to Python.
     // `cli.main` logs it as `cli.error`, with no `cli.run` row.
@@ -4505,9 +4574,8 @@ fn output_on_input<'a>(
     outputs: &[&'a str],
     inputs: &[&'a str],
 ) -> Option<(&'a str, &'a str)> {
-    // A hard link has a path of its own, so a file that is changed in place
-    // (the document, an appended log) compares by device and inode. The other
-    // outputs are replaced by a new file, which leaves the old one as it was.
+    // Compare shared documents and appended logs by device and inode.
+    // Other outputs can safely replace a hard link.
     let inode = |rel: &str| {
         use std::os::unix::fs::MetadataExt;
         let meta = root.join(rel).metadata().ok()?;
@@ -4515,8 +4583,8 @@ fn output_on_input<'a>(
     };
     outputs.iter().find_map(|&output| {
         let end = landing(root, output)?;
-        let in_place = output.ends_with(".md") || output.ends_with(".jsonl");
-        let file = inode(output).filter(|_| in_place);
+        let check_links = output.ends_with(".md") || output.ends_with(".jsonl");
+        let file = inode(output).filter(|_| check_links);
         inputs
             .iter()
             .find(|&&input| {
@@ -4759,11 +4827,9 @@ impl Prepared {
         let at = &self.at;
         // The watcher previews these records before it takes the lock.
         // Keep any marks saved by a check that did not advance the snapshot.
-        let mut marks = if self.found.iter().any(|pivot| !pivot.names.is_empty()) {
-            prep_marks(&store, &stale).ok_or(Stop::Save)?
-        } else {
-            Canon::Map(Vec::new())
-        };
+        if self.found.iter().any(|pivot| !pivot.names.is_empty()) {
+            prep_marks(&store, &stale).ok_or(Stop::Save)?;
+        }
         let mut rows = Vec::new();
         let marks_first = self.found.iter().any(|pivot| rebuilds(pivot.kind));
         let save_snapshot = || store.write_text(&snapshot_path, snapshot);
@@ -4788,6 +4854,11 @@ impl Prepared {
                 save(ctx, vault)?;
             }
             for name in names {
+                // A `prep check` can confirm a mark while this command asks
+                // the model, so each mark is added to the file of now (#3142).
+                let _lock =
+                    careerbrew_vault::lock::acquire_parent(&stale).map_err(|_| Stop::Save)?;
+                let mut marks = prep_marks(&store, &stale).ok_or(Stop::Save)?;
                 let mark = to_canon(
                     &json!({"company":name, "reason":format!("{kind} {change}"), "at":&at[..10]}),
                 );
@@ -5184,8 +5255,7 @@ fn fetch_pages(ctx: &Ctx, targets: &[(String, String)]) -> Option<Vec<(String, S
         if !url.starts_with("https://") {
             continue;
         }
-        if let Some(page) =
-            super::rust10::hunt::save_page(ctx, &transport, allowed.as_deref(), url)?
+        if let Ok(page) = super::rust10::hunt::save_page(ctx, &transport, allowed.as_deref(), url)?
         {
             assign(&mut out, id.clone(), page.sha.get(..16)?.to_owned());
         }

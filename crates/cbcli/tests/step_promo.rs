@@ -287,3 +287,67 @@ fn a_read_only_output_folder_fails_as_python_does() {
         got.stdout
     );
 }
+
+/// #3133 intentional difference from Python. Refuse shared files and
+/// publish each replacement without truncating the previous inode.
+#[test]
+fn promo_preserves_shared_files_and_open_documents() {
+    use std::fs;
+    use std::io::Read;
+    use std::os::unix::fs::PermissionsExt;
+    let h = home("promo-evidence", &[EVIDENCE, GOALS]);
+    common::restore(&h);
+    let out = h.data.join("out");
+    fs::create_dir_all(&out).unwrap();
+    let doc = out.join("promo-generic-swe-senior.md");
+    let tasks = h.data.join("work/tasks.yaml");
+    fs::write(&tasks, "tasks: []\n").unwrap();
+    for path in [&doc, &out.join("promo-generic-swe-senior.html")] {
+        fs::hard_link(&tasks, path).unwrap();
+        let got = common::native_command(&h, &["work", "promo"])
+            .output()
+            .unwrap();
+        assert_eq!(fs::read_to_string(&tasks).unwrap(), "tasks: []\n");
+        assert_eq!(got.status.code(), Some(2));
+        let error = String::from_utf8(got.stderr).unwrap();
+        let name = if path == &doc { "document" } else { "chart" };
+        assert!(error.contains(&format!("{name} is linked")), "{error}");
+        fs::remove_file(path).unwrap();
+    }
+    fs::write(&doc, "previous notes").unwrap();
+    fs::set_permissions(&doc, fs::Permissions::from_mode(0o644)).unwrap();
+    let mut old = fs::File::open(&doc).unwrap();
+    let got = common::observe_current(&h, &["work", "promo"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    let mut notes = String::new();
+    old.read_to_string(&mut notes).unwrap();
+    assert_eq!(notes, "previous notes");
+    assert_eq!(
+        fs::metadata(&doc).unwrap().permissions().mode() & 0o777,
+        0o644
+    );
+    let chart = out.join("promo-generic-swe-senior.html");
+    let mode = |path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&chart), mode(&tasks));
+    assert!(fs::read_to_string(doc)
+        .unwrap()
+        .contains("Mentored two juniors"));
+}
+
+/// #3133 intentional difference from Python. Show the local day of delivery.
+#[test]
+fn promo_dates_evidence_in_the_configured_zone() {
+    let h = home("promo-evidence", &[EVIDENCE, GOALS]);
+    common::restore(&h);
+    std::fs::write(h.data.join("settings.yaml"), "timezone: America/Toronto\n").unwrap();
+    std::fs::write(
+        h.data.join(EVIDENCE.0),
+        r#"{"at":"2026-07-01T03:30:00Z","id":"e1","title":"Importer delivered","tags":["delivery"]}
+"#,
+    )
+    .unwrap();
+    let got = common::observe_current(&h, &["work", "promo"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    let doc = std::fs::read_to_string(h.data.join("out/promo-generic-swe-senior.md")).unwrap();
+    assert!(doc.contains("2026-06-30 Importer delivered"), "{doc}");
+}

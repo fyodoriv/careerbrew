@@ -59,6 +59,7 @@ Tell the person, in your own short words:
   remove `~/.local/bin/careerbrew` if the setup wrote it, and take careerbrew out of your agentbrew
   setup if you added it. The data key stays in `~/.config/careerbrew/`: keep
   it while any data or backup it sealed remains, and delete it last.
+- After you roll back to an older native program, it hands day commands to Python for up to 15 days.
 
 If `git` is missing, help install it first (`scripts/install.sh`
 names the command), then show the plan again.

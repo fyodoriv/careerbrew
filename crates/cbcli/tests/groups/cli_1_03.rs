@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../nothing_dropped.rs"]
+mod nothing_dropped;
 #[path = "../rows_issue_272.rs"]
 mod rows_issue_272;
 #[path = "../rows_issue_276.rs"]

@@ -32,6 +32,10 @@ pub const GENERAL: &[(&str, &str)] = &[
     ("argv", "argument is not valid UTF-8"),
 ];
 
+/// A part of the one sentence that a command prints only after it tested the
+/// cause. It is never a possible cause: the test already said no (#3158).
+pub const TESTED: &str = "cannot write to its data folder";
+
 /// The `GET` and `POST` patterns of the rows.
 pub fn api_patterns() -> Vec<&'static str> {
     rows()
@@ -76,6 +80,7 @@ pub fn sentences(name: &str, reason: &str) -> Vec<&'static str> {
         .iter()
         .filter(|(commands, _)| commands.split(';').any(|pattern| names(pattern, name)))
         .map(|(_, sentence)| sentence.as_str())
+        .filter(|sentence| !sentence.contains(TESTED))
         .collect()
 }
 
@@ -140,6 +145,13 @@ mod tests {
                 "{sentence}"
             );
         }
+    }
+
+    #[test]
+    fn a_tested_cause_prints_alone_or_not_at_all() {
+        assert!(!lines("day.start", "handler", None).contains(TESTED));
+        let alone = lines("day.start", "handler", Some(TESTED));
+        assert!(alone.contains(TESTED) && !alone.contains("possible causes"));
     }
 
     #[test]

@@ -93,7 +93,7 @@ fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
             | ("teach.next", "--daily")
             | (
                 "work.proofs.list",
-                "--check" | "--one-to-one" | "--week-page"
+                "--check" | "--one-to-one" | "--week-page" | "--prep"
             )
             | ("work.proofs.view", "--fill")
     ) && option.starts_with(prefix)
@@ -130,7 +130,11 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
     }
     // Native-only option. Keep the frozen Python action registry intact.
     if row.get("name").and_then(Json::as_str) == Some("work.proofs.list") {
-        for (name, flag) in [("one-to-one", "--one-to-one"), ("week-page", "--week-page")] {
+        for (name, flag) in [
+            ("one-to-one", "--one-to-one"),
+            ("week-page", "--week-page"),
+            ("prep", "--prep"),
+        ] {
             out.push(Spec {
                 name,
                 flag: Some(flag),

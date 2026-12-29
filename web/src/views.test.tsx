@@ -433,6 +433,32 @@ describe("views", () => {
     clearCache();
   });
 
+  it("a reopened Practice waits for the pending grade before fetching cards", async () => {
+    clearCache();
+    let finish!: () => void;
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const reply = (data: unknown) => new Response(JSON.stringify(data));
+      if (init?.method === "POST") return new Promise<Response>((resolve) => {
+        finish = () => resolve(reply({ review: { due: "2026-10-20T09:00:00", leech: false } }));
+      });
+      if (!String(url).endsWith("/api/cards")) return Promise.resolve(reply({ reviews_total: 0, weeks: [] }));
+      const question = ++reads === 1 ? "First?" : "Second?";
+      return Promise.resolve(reply({ queue: [{ id: question, topic: "arrays", question, answer: "Yes" }], stats: { total: 2, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } }));
+    }));
+    const first = render(<PracticeView />);
+    await within(first.container).findByText("First?");
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    await waitFor(() => expect(finish).toBeDefined());
+    first.unmount();
+    const next = render(<PracticeView />);
+    expect(reads).toBe(1);
+    await act(async () => finish());
+    expect(await within(next.container).findByText("Second?")).toBeInTheDocument();
+    clearCache();
+  });
+
   it("Practice reads the cards and the study numbers again with one Retry when both failed", async () => {
     let fail = true;
     const cards = { queue: [], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
@@ -570,6 +596,24 @@ describe("views", () => {
     await waitFor(() => expect(within(container).queryByRole("region", { name: /^Commitments/ })).toBeNull());
     expect(posts).toEqual(["/api/promises/promise-0000000a/done"]);
     cleanup();
+  });
+
+  it("Dashboard counts the age of an ask in calendar days over a clock change (issue #3145)", async () => {
+    vi.stubEnv("TZ", "America/Toronto");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-01T23:30:00-05:00"));  // 24.5 hours after local midnight
+    const row = { name: "promise-0000000c", title: "Can you check the draft?", to: "Kim", due: "", overdue: false, made_at: "2026-11-01T12:00:00-05:00", url: "https://example.com/t/3", parent: "", next: "research", steps: {}, closed: "", ask: true };
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      const u = String(url);
+      const body = u.includes("/api/promises") ? { steps: {}, promises: [row] } : u.includes("/api/daylog") ? EMPTY_LOG : { id: "", at: "2026-11-01T23:30" };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    }));
+    const { container } = render(<DashboardView />);
+    const block = await within(container).findByRole("region", { name: "Commitments (1)" });
+    expect(within(block).getByText(/asked Kim · sent today · waiting for an answer/)).toBeInTheDocument();
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   it("Dashboard shows a sent ask with its age and closes it as answered (issue #119)", async () => {

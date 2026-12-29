@@ -66,7 +66,42 @@ fn readable(target: &Path, text: &str) -> bool {
     }
 }
 
-/// `name` is a plain relative path that `data_file_found` accepted as a file.
+/// The files that texts send a person to before they exist (#3188), each
+/// with its empty valid form: comments only, with one example to copy.
+pub(super) fn starting_text(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "jobs/preferences-2027.yaml" => concat!(
+            "# Your pay and hours now. Remove the `#` and use your numbers.\n",
+            "# current_pay_cad_year: 100000\n",
+            "# current_hours_week: 40\n",
+        ),
+        "jobs/target.yaml" => concat!(
+            "# Your job-switch timing, in weeks. Remove the `#` to change one.\n",
+            "# notice_weeks: 2\n",
+            "# max_gap_weeks: 0\n",
+            "# negotiate_weeks: 1\n",
+            "# loop_weeks: 3\n",
+            "# response_weeks: 2\n",
+        ),
+        "jobs/market.yaml" => concat!(
+            "# Your own market rows. Sections: pay, postings, hiring, permits.\n",
+            "# pay:\n",
+            "#   - {id: my-offer, city: toronto, role: ai-engineer, level: staff,\n",
+            "#      currency: CAD, low: 200000, mid: 200000, high: 200000,\n",
+            "#      salary_only: true, basis: offer}\n",
+        ),
+        "work/feed-rules.yaml" => concat!(
+            "# Your feed rules. They run before the built-in rules.\n",
+            "# rules:\n",
+            "#   - {name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}\n",
+            "#   - {name: family, when: {text: [dentist]}, personal: true}\n",
+        ),
+        _ => return None,
+    })
+}
+
+/// `name` is a plain relative path that `data_file_found` accepted as a file,
+/// or a file with a [`starting_text`] that is not there.
 /// None hands over, and only before the first write.
 pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     let editor = match std::env::var_os("EDITOR") {
@@ -96,6 +131,10 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
         store.read_yaml(&target, empty, false).ok()
     };
     let old_bets = name.ends_with("bets.yaml").then(read_bets).flatten();
+    let start = match original {
+        Some(_) => "",
+        None => starting_text(name).unwrap_or(""),
+    };
     // Python edits and saves a file with a second byte-order mark.
     if yaml(&target)
         && original
@@ -136,7 +175,7 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
                 .create_new(true)
                 .mode(0o600)
                 .open(&tmp)?;
-            file.write_all(original.as_deref().unwrap_or("").as_bytes())
+            file.write_all(original.as_deref().unwrap_or(start).as_bytes())
         });
     if copied.is_err() {
         return stop(ctx, "oserror", unwritable, 2);
@@ -197,6 +236,25 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
         return stop(ctx, "valueerror", message, 2);
     }
 
+    // An empty file can differ from no file, so an untouched form makes none.
+    if original.is_none() && !start.is_empty() && text == start {
+        return Some(answer(
+            format!("nothing changed, so {name} was not made"),
+            0,
+        ));
+    }
+    if target
+        .parent()
+        .is_some_and(|parent| std::fs::create_dir_all(parent).is_err())
+    {
+        return stop(
+            ctx,
+            "oserror",
+            "the file could not be saved; check the data folder and try again",
+            2,
+        );
+    }
+
     let save = || store.write_text(&target, &text).is_ok();
     let is_target =
         |path: &Path| target == path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
@@ -219,6 +277,15 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     } else if is_bets {
         let lock = super::rust25::lock_bets(&root);
         ("bets", lock.map(|_bets| save_unchanged()))
+    } else if is_target(&root.join("prep").join("stories.yaml")) {
+        // The lock of `prep story`, so neither writer loses the other's change.
+        let lock = careerbrew_vault::lock::acquire_parent(&target);
+        (name, lock.ok().map(|_stories| save_unchanged()))
+    } else if is_target(&root.join("work").join("feed-rules.yaml")) {
+        // The lock of an accepted suggestion, which adds a rule.
+        let held = careerbrew_feed::feed::feed_dir(&root).join(".lock");
+        let lock = careerbrew_vault::lock::with_exact_lock(&held, save_unchanged);
+        (name, lock.ok())
     } else {
         let lock = careerbrew_vault::lock::with_lock(&target, save_unchanged);
         (name, lock.ok())

@@ -270,7 +270,7 @@ const NATIVE_OPTIONS: &[(&str, &str)] = &[
     ),
     (
         "work proofs list",
-        "\nnative options:\n  --check DRAFT  give each claim of a draft file a status and a rating\n  --one-to-one   show the manager-review predictions and their misses\n  --week-page    put the last sent update on the week page\n",
+        "\nnative options:\n  --check DRAFT  give each claim of a draft file a status and a rating\n  --one-to-one   show the manager-review predictions and their misses\n  --week-page    put the last sent update on the week page\n  --prep         write the one-screen page for the next one-to-one\n",
     ),
     (
         "work proofs view",

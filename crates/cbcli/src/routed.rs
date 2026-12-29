@@ -15,6 +15,7 @@
 //!
 //! Backup commands return a final status and never hand over after running.
 use crate::{args, events, handover::refuse, registry::Registry, say, say_terms, Env, Outcome};
+pub use careerbrew_setup::entry::{drop_unmarked_switches, fold_dot_steps};
 use careerbrew_vault::{
     restic,
     snapshots::{self, Backups},
@@ -32,29 +33,6 @@ pub const COMMANDS: &[&str] = &[
     "data.status",
     "backup.verify",
 ];
-
-/// `path` without its `.` steps, as `pathlib.Path` reads it.
-fn without_dot_steps(path: &str) -> String {
-    let kept: Vec<&str> = path.split('/').filter(|step| *step != ".").collect();
-    match kept.join("/") {
-        empty if empty.is_empty() && path.starts_with('/') => "/".to_owned(),
-        empty if empty.is_empty() => ".".to_owned(),
-        folded => folded,
-    }
-}
-
-/// Python reads these variables through `pathlib`, so `/./` and a leading
-/// `./` name the same folder there. Rewrite them in this process before
-/// anything reads them. Call it in `main`, before a thread starts.
-pub fn fold_dot_steps() {
-    for key in ["HOME", "CAREERBREW_HOME", "CAREERBREW_KEY_FILE"] {
-        if let Ok(value) = std::env::var(key) {
-            if value.split('/').any(|step| step == ".") {
-                std::env::set_var(key, without_dot_steps(&value));
-            }
-        }
-    }
-}
 
 /// True when `pathlib.Path` prints `path` unchanged.
 fn plain_path(path: &str) -> bool {
@@ -335,19 +313,6 @@ fn said(name: &str, root: &std::path::Path, stdout: String, code: i32) -> Outcom
     }
 }
 
-/// Drops the test-only switches unless the data root this run resolves is a
-/// marked test home (#1577). Called first in `main`.
-pub fn drop_unmarked_switches() {
-    let unset = std::env::var_os("CAREERBREW_HOME").is_none();
-    let home = events::Caps::from_env(|key| std::env::var(key).ok())
-        .home
-        .or_else(|| {
-            let repo = unset.then(crate::checkout).flatten()?;
-            Some(std::path::PathBuf::from(repo).join("private"))
-        });
-    careerbrew_vault::test_home::drop_unmarked_switches(home.as_deref());
-}
-
 /// Sets `CAREERBREW_HOME` for a hidden entry (`linkedin-mcp`,
 /// `__report-html`), which `main` starts before `export_home`: `caps.home`,
 /// else the `private/` folder of the checkout, Python's default. False when
@@ -395,32 +360,6 @@ fn interrupted_line(
                 .into()
         }
         _ => "error: backup interrupted\n".into(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::without_dot_steps;
-
-    /// Each pair is what `str(pathlib.PurePosixPath(path))` prints, but for
-    /// a doubled or trailing slash, which stays for the slash checks.
-    #[test]
-    fn dot_steps_fold_as_pathlib_folds_them() {
-        for (path, folded) in [
-            ("/x/./data", "/x/data"),
-            ("./x", "x"),
-            ("/x/.", "/x"),
-            ("/.", "/"),
-            ("./", "."),
-            (".", "."),
-            ("~/./data", "~/data"),
-            ("//x/./y", "//x/y"),
-            ("/x/./", "/x/"),
-            ("/x/../y", "/x/../y"),
-            ("/x/.config", "/x/.config"),
-        ] {
-            assert_eq!(without_dot_steps(path), folded, "{path}");
-        }
     }
 }
 #[cfg(test)]

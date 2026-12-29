@@ -80,7 +80,20 @@ fn run(h: &Home, commands: &[(&str, Vec<String>)], side: &Side) -> Value {
         answers.push(json!([seen.code, stdout]));
         (files, events) = (seen.files, seen.events);
     }
-    let names: Vec<&str> = files.iter().filter_map(|f| f.split(' ').next()).collect();
+    let mut names: Vec<&str> = files.iter().filter_map(|f| f.split(' ').next()).collect();
+    // Intentional difference (#3142): `import notion` saves under the locks of
+    // the other writers, so it leaves their lock files. The record lacks them.
+    if commands
+        .iter()
+        .any(|(_, args)| args == &["import", "notion"])
+    {
+        let added = [
+            ".profile-set.lock",
+            "jobs/.applications.jsonl.lock",
+            "work/.evidence.jsonl.lock",
+        ];
+        names.retain(|name| !added.contains(name));
+    }
     json!([answers, names, events, records(h)])
 }
 
@@ -813,6 +826,13 @@ fn step_times_build_a_history_that_flags_a_slow_run() {
     // The recorded week ties on failures. Put the alphabetically later step first.
     history["days"]["2026-10-26"]["/standup"] = json!({"seconds":240,"status":"failed"});
     fs::write(path, history.to_string()).unwrap();
+    // The day file wins over the index (#3131), so it says the same.
+    let path = h.data.join("day/work-2026-10-26.json");
+    let mut day: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let rows = day["rows"].as_array_mut().unwrap();
+    let standup = rows.iter_mut().find(|row| row["step"] == "/standup");
+    standup.unwrap()["status"] = json!("failed");
+    fs::write(path, day.to_string()).unwrap();
     let got = observe_current(
         &h,
         &["day", "history", "--json", "--days", "7"],

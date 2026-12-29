@@ -232,3 +232,44 @@ fn a_card_update_refuses_bad_input_and_the_fix_is_sealed() {
     let canary = b"CANARY-FIX-8K";
     assert!(!raw.windows(canary.len()).any(|part| part == canary));
 }
+
+#[test]
+fn a_fix_over_damaged_overrides_writes_neither_file() {
+    let home = Home::new(true);
+    home.run(&["import", "notion"]);
+    home.fix("notion-f1", FIX);
+    let overrides = home.root().join("tutor/card-overrides.json");
+    let damaged = format!("[{}]", fs::read_to_string(&overrides).unwrap());
+    fs::write(&overrides, &damaged).unwrap();
+    let deck = home.root().join("tutor/decks/notion.yaml");
+    let before = fs::read(&deck).unwrap();
+    let step = home.next();
+    assert_eq!(step["card"]["id"], "notion-f2", "{step}");
+    home.write("fix.txt", FIX);
+    let file = home.root().join("fix.txt");
+    let id = step["id"].as_str().unwrap();
+    let out = Command::new(BIN)
+        .args(["teach", "complete", id, "--seconds", "5", "--answer-file"])
+        .arg(&file)
+        .current_dir(repo())
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", home.root())
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.root()),
+        )
+        .env("CAREERBREW_KEY_FILE", home.key())
+        .env("CAREERBREW_EVENTS", "off")
+        .env("CAREERBREW_NOW", NOW)
+        .env("DO_NOT_TRACK", "1")
+        .env("TZ", "UTC")
+        .output()
+        .unwrap();
+
+    assert!(!out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("card-overrides.json"), "{out:?}");
+    assert_eq!(fs::read(&deck).unwrap(), before);
+    assert_eq!(fs::read_to_string(&overrides).unwrap(), damaged);
+}

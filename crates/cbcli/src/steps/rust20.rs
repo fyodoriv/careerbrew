@@ -799,6 +799,10 @@ fn cards_add(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     }
     let name = slug(deck);
     let path = files.root.join(format!("tutor/decks/{name}.yaml"));
+    // The `tutor/` lock that a grade and `tutor refresh apply` take, so no
+    // card of another session is lost (#3142).
+    let _decks =
+        careerbrew_vault::lock::acquire_parent(&files.root.join("tutor/card-meta.json")).ok()?;
     let data = files.yaml_at(&path)?;
     let mut pairs = match &data {
         Canon::Null => vec![(Canon::Str("cards".into()), Canon::List(Vec::new()))],
@@ -862,12 +866,17 @@ fn cards_unsuspend(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let public = public_dir()?;
     files.decks_ok()?;
     files.public_ok(&public)?;
-    let meta = files.meta()?;
-    let reviews = files.reviews_ok()?;
+    files.meta()?;
+    files.reviews_ok()?;
     let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
     if !cards.contains_key(id) {
         return ctx.python_key_error("cards.unsuspend", &format!("unknown card {id}"));
     }
+    // A grade suspends a leech under this lock, so the list is read again.
+    let meta_path = files.root.join("tutor/card-meta.json");
+    let _review = careerbrew_vault::lock::acquire_parent(&meta_path).ok()?;
+    let meta = files.meta()?;
+    let reviews = files.reviews_ok()?;
     let suspended: std::collections::BTreeSet<String> = texts(&meta, "suspended")
         .into_iter()
         .filter(|known| known != id)
@@ -891,7 +900,7 @@ fn cards_unsuspend(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     files
         .vault
         .store()
-        .write_json(&files.root.join("tutor/card-meta.json"), &Canon::Map(pairs))
+        .write_json(&meta_path, &Canon::Map(pairs))
         .ok()?;
     ok(format!("{id} is back in the queue\n"), 0)
 }
@@ -2485,8 +2494,6 @@ fn import_notion(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
         names.push(careerbrew_tutor::casefold(text(skill, "name")?));
     }
 
-    let lib_ids: std::collections::BTreeSet<&str> =
-        library.iter().filter_map(|e| text(e, "id")).collect();
     let board_ids: std::collections::BTreeSet<&str> =
         board.iter().filter_map(|e| text(e, "id")).collect();
     let in_set = |rows: &[Canon], set: &std::collections::BTreeSet<&str>| {
@@ -2503,14 +2510,34 @@ fn import_notion(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .filter_map(|row| text(row, "id").map(str::to_owned))
         .collect();
+    // A page is present when the file of its index row holds its text: two
+    // rows can point at one file, and then one text is gone.
+    let store = files.vault.store();
+    let lines = |text: &str| text.replace("\r\n", "\n").replace('\r', "\n");
+    let holds = |entry: &Canon, file: &str| {
+        let path = files.root.join("library/notion").join(file);
+        !file.contains(['/', '\0'])
+            && matches!(store.read_text(&path, None, false), Ok(Some(saved))
+                if lines(&saved) == lines(import::opt_text(entry, "markdown").unwrap_or_default()))
+    };
+    let pages_in = |rows: &[Canon]| {
+        rows.iter()
+            .filter(|row| {
+                library.iter().any(|entry| {
+                    text(entry, "id") == text(row, "id")
+                        && text(entry, "file").is_some_and(|file| holds(row, file))
+                })
+            })
+            .count()
+    };
     let present = [
-        in_set(&bundle[0], &lib_ids),
+        pages_in(&bundle[0]),
         in_set(&bundle[1], &board_ids),
         notion_in(&filled, &deck),
-        in_set(&bundle[3], &lib_ids),
+        pages_in(&bundle[3]),
         names.iter().filter(|name| skills.contains(*name)).count(),
         notion_in(&story_ids, &stories),
-        in_set(&bundle[6], &lib_ids),
+        pages_in(&bundle[6]),
     ];
     let mut expected: Vec<usize> = bundle.iter().map(Vec::len).collect();
     expected[2] -= blank;

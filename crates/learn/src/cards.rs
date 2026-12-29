@@ -196,6 +196,23 @@ fn suspended(root: &Path, folder: &Path) -> Result<BTreeSet<String>> {
         .collect())
 }
 
+/// Stops a graded answer before it writes, when saving the schedule would
+/// drop what its file holds. An absent or empty file holds no cards.
+pub fn check_schedule(root: &Path, folder: &Path) -> Result<()> {
+    let file = relative(root, &path(folder, "card-state.json"))?;
+    let raw = read_json(root, &file, json!({}))?;
+    if raw.is_object() || !careerbrew_setup::value::bool_value(Some(&raw)) {
+        return Ok(());
+    }
+    let message = careerbrew_vault::damaged::file_message(
+        &file,
+        "is not an object of named entries",
+        &format!("correct it with careerbrew data edit {file}"),
+    );
+    // Each caller adds its own "error: " when it prints.
+    Err(error("ValueError", message.trim_start_matches("error: ")))
+}
+
 pub fn is_suspended(root: &Path, folder: &Path, id: &str) -> Result<bool> {
     Ok(suspended(root, folder)?.contains(id))
 }

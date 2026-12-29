@@ -2,12 +2,14 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 import { clearCache } from "./cache";
+import { pmEdits } from "./useDayLog";
 
 // The page's cache of each view (issue #142) lives as long as the page: start every test without it.
 // Testing Library unmounts on its own only with vitest `globals`, which this repo does not use: without this, every
 // view a test renders stays mounted and keeps fetching through the next tests' stubs (views.test flake, 2026-10-25).
 afterEach(() => {
   cleanup();
+  pmEdits.clear(); // Each case starts a new browser page, even after a refused or pending save.
   clearCache();
   sessionStorage.clear();
 });

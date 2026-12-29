@@ -15,6 +15,14 @@ command keeps the state. Agents start it with `/work learn <repo or topic>`.
 
 ## The deep loop
 
+Export text files as UTF-8. Repository imports reject invalid text before saving it.
+
+With `learn start --consume`, choose distinct labels. For example, use
+`cpp` and `csharp`. Both `C++` and `C#` become `c`, so the import stops before writing either file.
+Before removing an original, the command reads the saved copy and checks both
+files against the imported bytes. If the copy is missing or damaged, keep the
+original and import it under a new label.
+
 ```
 careerbrew learn start <project> --repo PATH --doc "Design:$TMPDIR/design.md" --consume
 careerbrew learn note <project> 01-core/queue.md --set FILE --consume
@@ -36,6 +44,9 @@ untouched section, then the weakest section's next concept whose prerequisites a
   `learn concepts` import. Re-importing concepts drops the retests of removed concepts.
 
 ## Replay a PR
+
+Starting the same exercise resumes your checkout. To restart, move the checkout
+folder to a safe location and run the same start command again.
 
 `learn replay list <project>` lists the newest small squash-merged PRs (at most 12 files
 and 500 changed lines) in the project's staged repo. `learn replay start <project> <pr>`

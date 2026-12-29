@@ -31,7 +31,16 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let path = ctx.root.join("work/proofs/records.jsonl");
     if args.flag("one-to-one") {
         let visible = ctx.business_visibility()?;
-        let said = super::one_to_one::show(ctx, &store, visible);
+        let json = args.flag("json");
+        let said = super::one_to_one::show(ctx, &store, visible, json);
+        if json && said.code == 0 {
+            return Some(said);
+        }
+        return super::said(said, &terms, super::Said::One);
+    }
+    if args.flag("prep") {
+        let visible = ctx.business_visibility()?;
+        let said = super::prep_page::run(ctx, &store, visible, &terms)?;
         return super::said(said, &terms, super::Said::One);
     }
     if args.flag("week-page") {

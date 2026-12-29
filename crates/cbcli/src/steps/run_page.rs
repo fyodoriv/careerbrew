@@ -93,7 +93,7 @@ pub(super) struct Event {
 
 pub(super) struct Pages {
     /// None with `run_pages` off: the command prints its step lines instead.
-    folder: Option<(PathBuf, Vec<Summary>)>,
+    folder: Option<PathBuf>,
 }
 
 /// Reads the `run_pages` setting and the kept pages. None refuses, also for
@@ -122,9 +122,9 @@ pub(super) fn open_for_any_team(ctx: &Ctx) -> Option<Pages> {
     {
         return None;
     }
-    let kept = summaries(&folder)?;
+    summaries(&folder)?;
     Some(Pages {
-        folder: Some((folder, kept)),
+        folder: Some(folder),
     })
 }
 
@@ -150,13 +150,12 @@ impl Pages {
     }
 
     pub(super) fn finish(self, run: &Run, terms: &[String]) -> Option<Finished> {
-        let Some((folder, kept)) = self.folder else {
+        let Some(folder) = self.folder else {
             return Some(Finished {
                 stdout: String::new(),
                 event: None,
             });
         };
-        std::fs::create_dir_all(&folder).ok()?;
         let now = careerbrew_feed::now();
         let at = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
         let when = format!(
@@ -165,16 +164,12 @@ impl Pages {
             now.format("%-d"),
             now.format("%H:%M")
         );
-        let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-        let id = new_id(&kept, &folder, run.run, &at, seq)?;
+        let writer = LockedPage::open(&folder, run.run, &at).ok()?;
+        let (id, seq) = (&writer.id, writer.seq);
         let path = folder.join(format!("{id}.html"));
-        let html = render(run, &id, &when);
-        let data = summary_json(run, &at, &id, &path.display().to_string(), seq, terms);
-        std::fs::write(&path, &html).ok()?;
-        std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
-        std::fs::write(folder.join("latest.html"), &html).ok()?;
-        std::fs::write(folder.join("latest.json"), &data).ok()?;
-        prune(&folder, &kept, run.run);
+        let html = render(run, id, &when);
+        let data = summary_json(run, &at, id, &path.display().to_string(), seq, terms);
+        writer.save(&html, &data).ok()?;
         let first = run
             .next
             .first()
@@ -205,6 +200,52 @@ impl Pages {
                 next: count(run.next.len()),
             }),
         })
+    }
+}
+
+/// Acquire only after collecting inputs. The directory guard lives from the
+/// fresh summary read through pruning and is consumed before any follow-up.
+pub(crate) struct LockedPage<'a> {
+    _lock: std::fs::File,
+    folder: &'a Path,
+    run: &'a str,
+    pub(crate) kept: Vec<Summary>,
+    pub(crate) id: String,
+    pub(crate) seq: i64,
+}
+
+impl<'a> LockedPage<'a> {
+    pub(crate) fn open(folder: &'a Path, run: &'a str, at: &str) -> std::io::Result<Self> {
+        Self::open_with(folder, run, at, summaries)
+    }
+
+    pub(super) fn open_with(
+        folder: &'a Path,
+        run: &'a str,
+        at: &str,
+        read: impl FnOnce(&Path) -> Option<Vec<Summary>>,
+    ) -> std::io::Result<Self> {
+        let lock = careerbrew_vault::lock::acquire_parent(&folder.join("latest.json"))?;
+        let kept = read(folder).ok_or(std::io::ErrorKind::InvalidData)?;
+        let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
+        let id = new_id(&kept, folder, run, at, seq).ok_or(std::io::ErrorKind::InvalidData)?;
+        Ok(Self {
+            _lock: lock,
+            folder,
+            run,
+            kept,
+            id,
+            seq,
+        })
+    }
+
+    pub(crate) fn save(self, html: &str, data: &str) -> std::io::Result<()> {
+        for stem in [self.id.as_str(), "latest"] {
+            std::fs::write(self.folder.join(format!("{stem}.html")), html)?;
+            std::fs::write(self.folder.join(format!("{stem}.json")), data)?;
+        }
+        prune(self.folder, &self.kept, self.run);
+        Ok(())
     }
 }
 

@@ -2817,11 +2817,12 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         };
         if changed {
             // A plugin namespaces the ID before taking the original.
-            if implicit_original && !plugin.is_empty() {
-                let id = cleaned["id"].as_str()?;
-                if !id.starts_with(&format!("{plugin}:")) {
-                    row["original"]["id"] = Value::String(format!("{plugin}:{id}"));
-                }
+            if implicit_original
+                && !plugin.is_empty()
+                && !cleaned["id"].as_str()?.starts_with(&format!("{plugin}:"))
+            {
+                let id = careerbrew_feed::feed::whole_id(&row["id"]);
+                row["original"]["id"] = Value::String(format!("{plugin}:{id}"));
             }
             prepared.push(std::borrow::Cow::Owned(serde_json::to_string(&row).ok()?));
         } else {
@@ -3451,7 +3452,7 @@ impl TicketSearch {
                         emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
                     }
                 }
-                return Ok(Vec::new());
+                return Err("Unavailable");
             }
         };
         let headers = [("Authorization", connectors::jira_auth(&self.email, &token))];
@@ -3460,7 +3461,7 @@ impl TicketSearch {
         let (answer, body) =
             match transport.get_json_text(&self.url, &headers, self.allowed.as_deref()) {
                 Ok(answer) => answer,
-                Err(_) => return Ok(Vec::new()),
+                Err(_) => return Err("Unavailable"),
             };
         let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
         if !answer.is_object() {
@@ -3885,6 +3886,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         dry.extend(stored.iter().filter_map(saved_ticket));
     }
     let mut checked = merge(stored.clone(), &dry)?;
+    let mut unavailable = false;
     if let Some(config) = &jira {
         let search = TicketSearch::check(config)?;
         // From the token on, nothing goes to Python.
@@ -3892,14 +3894,17 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(search) => search.send(ctx, &tracked.join(" ")),
             None => Ok(Vec::new()),
         };
-        let Ok(assigned) = assigned else {
-            return failed();
-        };
-        fresh.splice(tickets_at..tickets_at, assigned);
-        let Some(merged) = merge(stored, &fresh) else {
-            return failed();
-        };
-        checked = merged;
+        match assigned {
+            Ok(assigned) => {
+                fresh.splice(tickets_at..tickets_at, assigned);
+                let Some(merged) = merge(stored, &fresh) else {
+                    return failed();
+                };
+                checked = merged;
+            }
+            Err("Unavailable") => unavailable = true,
+            Err(_) => return failed(),
+        }
     }
     let Ok(_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
         return failed();
@@ -3915,10 +3920,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         maybe,
     } = if current == before {
         checked
-    } else if let Some(refreshed) = merge(latest, &fresh) {
-        refreshed
     } else {
-        return failed();
+        if unavailable {
+            fresh.extend(latest.iter().filter_map(saved_ticket));
+        }
+        let Some(refreshed) = merge(latest, &fresh) else {
+            return failed();
+        };
+        refreshed
     };
     if make_dirs(root, &["work", "feed"]).is_none()
         || store.prepare_write_key().is_err()
@@ -3946,7 +3955,11 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ],
         );
     }
-    done(stdout)
+    let mut outcome = done(stdout)?;
+    if unavailable {
+        outcome.stderr = "note: Jira unavailable. Kept saved ticket suggestions.\n".into();
+    }
+    Some(outcome)
 }
 
 /// `inbox::open_view` over the merged items: the open items and their groups.
@@ -4361,7 +4374,7 @@ fn task_link(value: &str, terms: &[String]) -> (String, String, bool) {
             _ => ("", value.as_str()),
         }
     };
-    let url = careerbrew_policy::outputs::cut(url, 300, terms);
+    let url = careerbrew_policy::outputs::uncut(url, 300, terms);
     let web = is_web(&url);
     (careerbrew_policy::outputs::cut(label, 80, terms), url, web)
 }
@@ -4455,7 +4468,7 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut links = Vec::new();
     let mut stdout = String::new();
     for value in given {
-        let (label, url, web) = task_link(value, &ctx.say_terms().unwrap_or_default());
+        let (label, url, web) = task_link(value, terms);
         if !web {
             stdout.push_str(&format!(
                 "warning: --link {} is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n",

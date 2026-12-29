@@ -361,6 +361,50 @@ fn review_count_uses_reviews_submitted_today() {
     assert_eq!(rows[0]["title"], "Reviewed 1 pull requests");
 }
 
+// Issue #3145 case 1: 23:30 and 00:30 in Toronto are both 1 January in UTC.
+#[test]
+fn each_local_day_keeps_its_own_review_count() {
+    let pulls = [
+        (7, json!([review("me", "2027-01-01T04:30:00Z")])),
+        (8, json!([review("me", "2027-01-01T05:30:00Z")])),
+    ];
+    let mut h = review_home(&pulls, "");
+    put(
+        &h,
+        "settings.yaml",
+        "timezone: America/Toronto\nrun_pages: false\n",
+    );
+    let fixtures = h.dir.path().join("fixtures");
+    let env = [
+        ("CB_T", "x"),
+        ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+    ];
+    for now in ["2026-12-31T23:45:00", "2027-01-01T00:45:00"] {
+        h.now = now;
+        let (code, out) = run_env(&h, &["work", "collect"], &env);
+        assert_eq!(code, Some(0), "{out}");
+    }
+    let rows: Vec<(Value, Value)> = get(&h, "work/evidence.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["id"].as_str().unwrap().starts_with("github:reviews-"))
+        .map(|row| (row["id"].clone(), row["title"].clone()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                json!("github:reviews-2026-12-31"),
+                json!("Reviewed 1 pull requests")
+            ),
+            (
+                json!("github:reviews-2027-01-01"),
+                json!("Reviewed 1 pull requests")
+            ),
+        ]
+    );
+}
+
 // A local GitHub keeps each request line and finds nothing.
 #[test]
 fn the_review_query_asks_only_for_pulls_updated_today() {

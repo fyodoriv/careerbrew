@@ -180,9 +180,10 @@ fn checkup_saves_the_good_source_beside_an_unreachable_one() {
 #[test]
 fn github_reads_every_page_of_pull_requests_and_reviews() {
     let (api, asked) = serve(|line, own| {
-        let mine = r#"{"user":{"login":"synth"},"submitted_at":"2026-10-20T08:00:00Z"}"#;
+        let mine = r#"{"user":{"login":"synth"},"state":"APPROVED","submitted_at":"2026-10-20T08:00:00Z"}"#;
         let other = r#"{"user":{"login":"other"},"submitted_at":"2026-10-20T08:00:00Z"}"#;
-        if line.contains("/pulls/7/reviews") && page_of(line) == 1 {
+        // Intentional difference from Python (#3137): review 1,001 counts.
+        if line.contains("/pulls/7/reviews") && page_of(line) <= 10 {
             ok(&format!("[{}]", vec![other; 100].join(",")))
         } else if line.contains("/reviews") {
             ok(&format!("[{mine}]"))
@@ -290,6 +291,84 @@ fn unavailable() -> String {
 const CUT_BY_503: &str = "is not complete: HTTP Error 503: Service Unavailable";
 
 #[test]
+fn pagerduty_keeps_a_hundred_acknowledgements_before_a_503() {
+    // Intentional difference from Python (#3137): preserve page one.
+    let (api, _) = serve(|line, _| {
+        if line.contains("/users/me") {
+            return ok(r#"{"user":{"id":"U1"}}"#);
+        }
+        if !line.contains("offset=0") {
+            return unavailable();
+        }
+        let entries: Vec<_> = (0..100)
+            .map(|id| {
+                serde_json::json!({
+                    "id":format!("ack-{id}"), "type":"acknowledge_log_entry",
+                    "agent":{"id":"U1"}, "created_at":"2026-10-20T08:00:00Z",
+                    "incident":{"summary":format!("Synthetic incident {id}")}
+                })
+            })
+            .collect();
+        ok(&serde_json::json!({"log_entries":entries,"more":true}).to_string())
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    home.write(
+        "work/sources.yaml",
+        &format!("sources:\n- {{kind: pagerduty, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+    let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("evidence: 100 new"), "{out}{err}");
+    assert!(
+        out.contains(&format!(
+            "note: pagerduty: the list of log entries {CUT_BY_503}"
+        )),
+        "{out}"
+    );
+    assert_eq!(home.read("work/evidence.jsonl").lines().count(), 100);
+}
+
+/// Intentional difference from Python (#3206): a partial count cannot replace a complete one.
+#[test]
+fn github_keeps_the_complete_daily_review_count() {
+    let second = std::sync::atomic::AtomicBool::new(false);
+    let (api, _) = serve(move |line, own| {
+        if line.contains("reviewed-by") {
+            ok(&format!(
+                r#"{{"items":[{{"repository_url":"{own}/repos/synth/app","number":1}},{{"repository_url":"{own}/repos/synth/app","number":2}}]}}"#
+            ))
+        } else if line.contains("/pulls/2/reviews") && page_of(line) == 1 {
+            ok(&format!(
+                "[{}]",
+                vec![r#"{"user":{"login":"other"}}"#; 100].join(",")
+            ))
+        } else if line.contains("/pulls/2/reviews")
+            && second.swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            unavailable()
+        } else if line.contains("/reviews") {
+            ok(r#"[{"user":{"login":"synth"},"submitted_at":"2026-10-20T08:00:00Z"}]"#)
+        } else {
+            ok(r#"{"items":[]}"#)
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    sources(&home, &[&api]);
+    for failed in [false, true] {
+        let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(
+            out.contains(&format!("github: the list of reviews {CUT_BY_503}")),
+            failed,
+            "{out}"
+        );
+        let saved = home.read("work/evidence.jsonl");
+        assert!(saved.contains("Reviewed 2 pull requests"), "{saved}");
+        assert!(!saved.contains("Reviewed 1 pull requests"));
+    }
+}
+
+#[test]
 fn github_keeps_the_pages_read_before_a_failed_one() {
     let (api, _) = serve(|line, own| {
         if page_of(line) > 1 {
@@ -394,4 +473,354 @@ fn a_project_name_outside_ascii_does_not_stop_the_proof_list() {
         ],
     );
     assert!(out.contains("\"p1\"") && !out.contains("\"p2\""), "{out}");
+}
+
+// A full first page is not the whole answer (#3147).
+
+const PAGED_AT: &str = "2026-10-19T10:00:00Z";
+
+fn feed(home: &Home, kind: &str, api: &str) {
+    home.write(
+        "work/sources.yaml",
+        &format!("sources:\n- {{kind: {kind}, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+}
+
+fn pulled(kind: &str, api: &str) -> String {
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    feed(&home, kind, api);
+    let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "feed", "pull"]);
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+/// One Outlook row that works as a calendar entry and as a message.
+fn outlook_page(id: &str, next: &str) -> String {
+    let next = if next.is_empty() {
+        String::new()
+    } else {
+        format!(r#","@odata.nextLink":"{next}""#)
+    };
+    ok(&format!(
+        r#"{{"value":[{{"id":"{id}","subject":"synthetic {id}","receivedDateTime":"{PAGED_AT}","start":{{"dateTime":"2026-10-19T10:00:00"}}}}]{next}}}"#
+    ))
+}
+
+#[test]
+fn the_feed_reads_every_outlook_page() {
+    let (api, _) = serve(|line, own| {
+        let list = if line.contains("calendarView") {
+            "calendarView"
+        } else {
+            "messages"
+        };
+        if line.contains("/me ") {
+            ok(r#"{"mail":"synth@example.test"}"#)
+        } else if line.contains("skip") {
+            outlook_page(&format!("second-{list}"), "")
+        } else {
+            let next = format!("{own}/me/{list}?$skip=1");
+            outlook_page(&format!("first-{list}"), &next)
+        }
+    });
+
+    let out = pulled("outlook", &api);
+
+    assert!(out.contains("4 new, 0 updated, 0 error(s)"), "{out}");
+    assert!(!out.contains("note:"), "{out}");
+}
+
+#[test]
+fn a_feed_list_that_does_not_end_is_cut_and_named() {
+    let (api, asked) = serve(|line, own| {
+        if line.contains("/me ") {
+            ok(r#"{"mail":"synth@example.test"}"#)
+        } else if line.contains("calendarView") {
+            // Another host: the token stays here.
+            outlook_page("meeting", "http://elsewhere.invalid/me/calendarView")
+        } else {
+            outlook_page("mail", &format!("{own}/me/messages?$skip=1"))
+        }
+    });
+
+    let out = pulled("outlook", &api);
+
+    for list in ["calendar entries", "mail"] {
+        let note = format!("note: outlook: the list of {list} was cut");
+        assert!(out.contains(&note), "{out}");
+    }
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 12, "{asked:?}");
+}
+
+#[test]
+fn the_feed_keeps_the_mail_read_before_a_failed_page() {
+    let (api, _) = serve(|line, own| {
+        if line.contains("/me ") {
+            ok(r#"{"mail":"synth@example.test"}"#)
+        } else if line.contains("calendarView") {
+            ok(r#"{"value":[]}"#)
+        } else if line.contains("skip") {
+            unavailable()
+        } else {
+            outlook_page("mail", &format!("{own}/me/messages?$skip=1"))
+        }
+    });
+
+    let out = pulled("outlook", &api);
+
+    assert!(out.contains("1 new, 0 updated, 0 error(s)"), "{out}");
+    let note = format!("note: outlook: the list of mail {CUT_BY_503}");
+    assert!(out.contains(&note), "{out}");
+}
+
+#[test]
+fn the_feed_reads_every_pagerduty_incident() {
+    let (api, _) = serve(|line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[],"more":false}"#)
+        } else {
+            let (id, more) = if line.contains("offset=1") {
+                ("P2", false)
+            } else {
+                ("P1", true)
+            };
+            ok(&format!(
+                r#"{{"incidents":[{{"id":"{id}","title":"synthetic page","status":"triggered","created_at":"{PAGED_AT}"}}],"more":{more}}}"#
+            ))
+        }
+    });
+
+    let out = pulled("pagerduty", &api);
+
+    assert!(out.contains("2 new, 0 updated, 0 error(s)"), "{out}");
+}
+
+/// `count` numbered rows, as `row` writes each one.
+fn numbered(count: usize, row: impl Fn(usize) -> String) -> String {
+    (0..count).map(row).collect::<Vec<_>>().join(",")
+}
+
+fn documents(first: usize, count: usize, next: &str) -> String {
+    let files = numbered(count, |n| {
+        format!(r#"{{"id":"d{0}","name":"synthetic note {0}"}}"#, first + n)
+    });
+    format!(r#"{{{next}"files":[{files}]}}"#)
+}
+
+fn meetings(first: usize, count: usize, next: &str) -> String {
+    let rows = numbered(count, |n| format!(r#"{{"uuid":"z{}"}}"#, first + n));
+    format!(r#"{{{next}"meetings":[{rows}]}}"#)
+}
+
+fn thanks(first: usize, count: usize) -> String {
+    let rows = numbered(count, |n| {
+        format!(r#"{{"ts":"17635{:05}.000100"}}"#, first + n)
+    });
+    format!(r#"{{"ok":true,"messages":{{"paging":{{"pages":2}},"matches":[{rows}]}}}}"#)
+}
+
+/// `work collect` over recorded Slack, Drive and Zoom answers.
+fn collected(answers: &[(&str, String)]) -> String {
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    home.write(
+        "work/connectors.yaml",
+        "connectors:\n\
+         - {kind: slack, token: 'env:SYNTH_TOKEN'}\n\
+         - {kind: gdocs, token: 'env:SYNTH_TOKEN'}\n\
+         - {kind: zoom, token: 'env:SYNTH_TOKEN'}\n",
+    );
+    for (name, body) in answers {
+        home.write(&format!("answers/{name}.json"), body);
+    }
+    let answers = home.data.join("answers");
+    let envs = [
+        TOKEN,
+        ("CAREERBREW_HTTP_FIXTURES", answers.to_str().unwrap()),
+    ];
+    let (code, out, err) = home.run_with(NOW, &envs, &["work", "collect"]);
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+const SLACK: &str = "slack.com/api_search.messages";
+const DRIVE: &str = "www.googleapis.com/drive_v3_files";
+const ZOOM: &str = "api.zoom.us/v2_users_me_meetings";
+
+#[test]
+fn slack_drive_and_zoom_read_the_second_page() {
+    let more = r#""nextPageToken":"p2","#;
+    let zoom_more = r#""next_page_token":"p2","#;
+    let out = collected(&[
+        (SLACK, thanks(0, 100)),
+        (&format!("{SLACK}@page=2"), thanks(100, 1)),
+        (DRIVE, documents(0, 200, more)),
+        (&format!("{DRIVE}@pageToken=p2"), documents(200, 1, "")),
+        (ZOOM, meetings(0, 300, zoom_more)),
+        (&format!("{ZOOM}@next_page_token=p2"), meetings(300, 1, "")),
+    ]);
+
+    assert!(out.contains("evidence: 603 new"), "{out}");
+    assert!(!out.contains("note:"), "{out}");
+}
+
+#[test]
+fn a_cut_or_failed_later_page_is_named_for_its_source() {
+    let more = r#""nextPageToken":"p2","#;
+    let zoom_more = r#""next_page_token":"p2","#;
+    let failed = r#"{"__status":503,"__reason":"Service Unavailable"}"#.to_owned();
+    let out = collected(&[
+        (SLACK, thanks(0, 1)),
+        (&format!("{SLACK}@page=2"), failed.clone()),
+        (DRIVE, documents(0, 1, more)),
+        // Every page names the next one.
+        (&format!("{DRIVE}@pageToken=p2"), documents(1, 1, more)),
+        (ZOOM, meetings(0, 1, zoom_more)),
+        (&format!("{ZOOM}@next_page_token=p2"), failed),
+    ]);
+
+    assert!(out.contains("evidence: 4 new"), "{out}");
+    assert!(
+        out.contains("note: gdocs: the list of documents was cut"),
+        "{out}"
+    );
+    for list in ["slack: the list of messages", "zoom: the list of meetings"] {
+        let note = format!("note: {list} is not complete: HTTP Error 503: fixture");
+        assert!(out.contains(&note), "{out}");
+    }
+}
+
+#[test]
+fn research_covers_every_link_of_the_original() {
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    let long = format!("https://example.com/{}", "a".repeat(600));
+    let mut links: Vec<String> = (1..=20)
+        .map(|n| format!("https://example.com/{n}"))
+        .collect();
+    links.push(long);
+    let event = format!(
+        r#"{{"id":"e1","title":"Reading","text":"{}","actor":"me","at":"{PAGED_AT}"}}"#,
+        links.join(" ")
+    );
+    home.write("events.json", &event);
+    let entries = |count: usize| {
+        let rows: Vec<String> = links[..count]
+            .iter()
+            .map(|url| format!(r#"{{"url":"{url}","summary":"synthetic"}}"#))
+            .collect();
+        format!("[{}]", rows.join(","))
+    };
+    home.write("twenty.json", &entries(20));
+    home.write("all.json", &entries(21));
+    let path = |name: &str| home.data.join(name).to_str().unwrap().to_owned();
+    home.ok(NOW, &["work", "feed", "add", &path("events.json")]);
+
+    let (code, out, err) = home.run(
+        NOW,
+        &["work", "feed", "research", "e1", &path("twenty.json")],
+    );
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(out.contains("1 link(s) not researched"), "{out}{err}");
+    let pending = home.ok(NOW, &["work", "feed", "links", "--pending"]);
+    assert!(
+        pending.contains("21 link(s) not researched yet"),
+        "{pending}"
+    );
+
+    home.ok(NOW, &["work", "feed", "research", "e1", &path("all.json")]);
+    let pending = home.ok(NOW, &["work", "feed", "links", "--pending"]);
+    assert!(pending.contains("no kept event with links"), "{pending}");
+}
+
+#[test]
+fn a_live_source_with_a_failed_later_page_is_not_stored() {
+    let (api, _) = serve(|line, own| {
+        if line.contains("/me ") {
+            ok(r#"{"mail":"synth@example.test"}"#)
+        } else if line.contains("calendarView") {
+            ok(r#"{"value":[]}"#)
+        } else if line.contains("skip") {
+            unavailable()
+        } else {
+            outlook_page("mail", &format!("{own}/me/messages?$skip=1"))
+        }
+    });
+    for (required, want) in [(true, 1), (false, 0)] {
+        let home = Home::new(&[
+            SETTINGS,
+            PLAIN,
+            ("work/live/state.json", r#"{"running": true}"#),
+        ]);
+        feed(&home, "outlook", &api);
+        home.write(
+            "work/live-sources.yaml",
+            &format!("sources:\n- {{name: chat, kind: chat, required: {required}, adapter: connector, connector: outlook}}\n"),
+        );
+
+        let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "live", "cycle"]);
+
+        assert_eq!(code, want, "{required}: {out}{err}");
+        let failed = format!("error: outlook: the list of mail {CUT_BY_503}");
+        assert!(out.contains(&failed), "{out}{err}");
+        assert_eq!(out.contains("not_stored  chat:"), required, "{out}");
+        let saved = std::fs::read_to_string(home.data.join("work/live/cycles.jsonl")).unwrap();
+        // The first page is saved, and the cursor stays before the unread one.
+        assert!(
+            saved.contains(r#""new": 1"#) || saved.contains(r#""new":1"#),
+            "{saved}"
+        );
+        assert!(!saved.contains(r#""cursor""#), "{saved}");
+    }
+}
+
+#[test]
+fn the_feed_keeps_the_page_action_read_before_a_failed_log_page() {
+    let (api, _) = serve(|line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if !line.contains("/log_entries") {
+            ok(r#"{"incidents":[],"more":false}"#)
+        } else if line.contains("offset=1") {
+            unavailable()
+        } else {
+            ok(&format!(
+                r#"{{"log_entries":[{{"id":"L1","type":"acknowledge_log_entry","created_at":"{PAGED_AT}","agent":{{"id":"U1"}},"incident":{{"id":"P1","summary":"synthetic page"}}}}],"more":true}}"#
+            ))
+        }
+    });
+
+    let out = pulled("pagerduty", &api);
+
+    assert!(out.contains("1 new, 0 updated, 0 error(s)"), "{out}");
+    let note = format!("note: pagerduty: the list of incident actions {CUT_BY_503}");
+    assert!(out.contains(&note), "{out}");
+}
+
+#[test]
+fn a_bad_row_on_a_later_page_keeps_the_earlier_rows() {
+    let more = r#""nextPageToken":"p2","#;
+    let out = collected(&[
+        (SLACK, thanks(0, 1)),
+        (
+            &format!("{SLACK}@page=2"),
+            r#"{"ok":true,"messages":{"matches":[{}]}}"#.to_owned(),
+        ),
+        (DRIVE, documents(0, 1, more)),
+        (
+            &format!("{DRIVE}@pageToken=p2"),
+            r#"{"files":[{"name":"synthetic note"}]}"#.to_owned(),
+        ),
+        (ZOOM, meetings(0, 1, "")),
+    ]);
+
+    assert!(out.contains("evidence: 3 new"), "{out}");
+    for list in [
+        "slack: the list of messages",
+        "gdocs: the list of documents",
+    ] {
+        let note = format!("note: {list} is not complete:");
+        assert!(out.contains(&note), "{out}");
+    }
 }

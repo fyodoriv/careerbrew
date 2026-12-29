@@ -153,6 +153,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
     ("work_weekly_maintenance", D::Bool(false), P::Bool, "day run starts `dotfiles maintenance work-session` and does not wait; dotfiles runs one pass in seven days (#1167; off, and never on a corporate machine)"),
+    ("work_plan_merge", D::Str("worker"), P::Choice(&["worker", "coordinator"]), "who merges a careerbrew change of `/work plan`: worker (after a fresh review and a green local-gate) or coordinator (only the session that runs the plan)"),
     ("proofs_fetch_tickets", D::Bool(false), P::Bool, "`work proofs view monthly --fill` also asks each jira source for the closed tickets of the month (read only; off: it reads only what `work collect` saved)"),
     ("pm_standup_draft", D::Bool(false), P::Bool, "the daily update draft gets one first-person line for each of your standup items of the day (off: the draft comes from recorded work only)"),
     ("coach_page_id", D::Str(""), P::Text, "the published page of your career coach (#199); with coach_source_file, a `career-coach` session is not done while the page is older than your last change; empty: off"),
@@ -197,6 +198,12 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
         D::Bool(false),
         P::Bool,
         "put the last sent update on the week page and correct a draft that claims more",
+    ),
+    (
+        "one_to_one_prep",
+        D::Bool(false),
+        P::Bool,
+        "write a one-screen page for the next one-to-one (private data only)",
     ),
 ];
 
@@ -1339,6 +1346,7 @@ const HIDDEN: &[&str] = &[
     "day_recommended_items",
     "live_review_queue",
     "one_to_one_predict",
+    "one_to_one_prep",
     "one_to_one_week_page",
     "operator_sends_drafts",
     "pm_draft_at",
@@ -1351,6 +1359,7 @@ const HIDDEN: &[&str] = &[
     "review_teams",
     "standup_prep_minutes",
     "work_loop_min_seconds",
+    "work_plan_merge",
     "work_session_reopen",
     "work_weekly_maintenance",
 ];

@@ -185,6 +185,23 @@ fn the_worked_example_is_the_solved_exercise() {
 }
 
 #[test]
+fn a_long_explanation_is_saved_whole() {
+    let (home, dir) = (home(PRACTICE), catalog());
+    let lesson = next(&home, &dir, MONDAY);
+    let file = home.base.join("explanation.txt");
+    let words = format!("{} Final exception.", "a".repeat(4000));
+    std::fs::write(&file, &words).unwrap();
+    let path = file.to_str().unwrap();
+    let answer = ["--confirm", "yes", "--explain-file", path];
+    let done = finish(&home, &dir, MONDAY, &lesson, &answer);
+    let message = done["message"].as_str().unwrap();
+    assert!(message.contains("explanation is saved"), "{message}");
+
+    let kept = rows(&home, "teach/explanations.jsonl");
+    assert_eq!(kept[0]["text"], words.as_str(), "{kept:?}");
+}
+
+#[test]
 fn a_lesson_not_yet_asks_for_your_own_words() {
     let (home, dir) = (home(PRACTICE), catalog());
     let lesson = next(&home, &dir, MONDAY);

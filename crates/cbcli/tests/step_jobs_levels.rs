@@ -122,6 +122,39 @@ fn saved(home: &Home) -> Option<Value> {
 }
 
 #[test]
+fn overlapping_band_saves_keep_both_companies() {
+    // Intentional difference from Python (#3137): hold the first writer's
+    // jobs lock until the competing lookup has received its reply.
+    let (url, seen) = server(200, bands().replace("example-co", "beta"));
+    let home = home("levels-overlap", &url, &[PLAIN]);
+    let path = home.data.join("jobs/pay-bands.json");
+    let guard = careerbrew_vault::lock::acquire_parent(&path).unwrap();
+    let mut command = Command::new(BIN);
+    command
+        .args(["jobs", "levels", "Beta", "--no-cache"])
+        .args(WITH_TOKEN);
+    base(&mut command, &home);
+    let mut child = command.spawn().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while seen.lock().unwrap().is_empty() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    let overlapped = !seen.lock().unwrap().is_empty();
+    let early = path.exists();
+    std::fs::write(&path, r#"{"alpha":{"levels":[]}}"#).unwrap();
+    drop(guard);
+    assert!(child.wait().unwrap().success());
+    assert!(
+        overlapped,
+        "Beta did not request bands while Alpha held the lock"
+    );
+    assert!(!early, "Beta wrote while Alpha held the lock");
+    let map = saved(&home).unwrap();
+    assert!(map["alpha"].is_object() && map["beta"].is_object(), "{map}");
+}
+
+#[test]
 fn bands_are_fetched_saved_cached_and_shown() {
     let (url, seen) = server(200, bands());
     let home = home("levels-fetch", &url, &[PLAIN]);

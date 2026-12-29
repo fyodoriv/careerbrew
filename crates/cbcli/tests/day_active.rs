@@ -20,7 +20,7 @@ fn check(root: &Path, now: &str, hours: Option<&str>, code: i32) {
         .env("HOME", root.parent().unwrap())
         .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_NOW", now)
-        .env("TZ", "UTC")
+        .env("TZ", "America/New_York")
         .env("CAREERBREW_ENCRYPT", "off")
         .env("CAREERBREW_EVENTS", "off")
         .env("DO_NOT_TRACK", "1")

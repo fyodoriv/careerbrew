@@ -304,9 +304,9 @@ fn listed(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
         Err(e) => return Err(e.into()),
     };
-    let events = store
-        .read_jsonl(&root.join("work/feed/events.jsonl"), false)
-        .unwrap_or_default();
+    let events = store.read_jsonl(&root.join("work/feed/events.jsonl"), false);
+    let feed_read = events.is_ok();
+    let events = events.unwrap_or_default();
     let feed: Vec<_> = events
         .iter()
         .map(careerbrew_setup::value::from_canon)
@@ -338,6 +338,7 @@ fn listed(
         let mut topic = String::from("Saved reply");
         let mut link = target.clone();
         let mut recipient = redact(&target);
+        let mut checked = false;
         if lock.is_ok() {
             // A new save may have replaced this receipt before we got the lock.
             match store.read_text(&path, None, false) {
@@ -349,6 +350,7 @@ fn listed(
                 }
             }
             let draft = store.read_text(&backend.path(&target), None, false);
+            checked = feed_read && draft.is_ok();
             let deleted = matches!(&draft,Ok(body) if normalize(body.as_deref()).is_empty());
             let mut sent = false;
             let slack = slack_thread(&target);
@@ -411,7 +413,7 @@ fn listed(
                 "topic":topic,
                 "age":age,
                 "url":url,
-                "status":"not checked"
+                "status": if !retire && checked { "waiting" } else { "not checked" }
             }),
         ));
     }

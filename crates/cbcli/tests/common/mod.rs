@@ -243,14 +243,18 @@ thread_local! {
     static TEST_CONTENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// #1 intentional difference: a saved work day without the schema version
-/// and the write time that the recorded Python files do not have.
+/// Intentional difference: a saved work day without the schema version, the
+/// write time (#1) and the last finished result of a rerun (#3131), which the
+/// recorded Python files do not have. `step_work_day_view` tests that result.
 pub fn before_schema(text: &str) -> String {
     if std::env::var_os("CAREERBREW_STEP_RECORD").is_some() {
         return text.to_owned();
     }
     static STAMPED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r#",\n  "(?:version": \d+|updated_at": "[^"]*")"#).unwrap()
+        regex::Regex::new(
+            r#",\n  "(?:version": \d+|updated_at": "[^"]*"|last_finished": \{\n(?:    .*\n)+  \})"#,
+        )
+        .unwrap()
     });
     STAMPED.replace_all(text, "").into_owned()
 }
@@ -1099,7 +1103,9 @@ pub fn walk_with(
             let rel = path.strip_prefix(root).unwrap().display().to_string();
             // Intentional difference #3: only Rust keeps the private links of
             // the public cards.
+            // Intentional difference (#3138). Only the empty local end lock is new.
             if rel != "logs/events.jsonl"
+                && !(rel == "logs/.day-end.lock" && bytes.is_empty())
                 && rel != SOURCE_COUNTS_FILE
                 && rel != "tutor/public-links.json"
             {
@@ -1145,6 +1151,46 @@ pub fn normalize(row: &str) -> String {
         out.push(';');
     }
     out
+}
+
+/// Intentional difference #57. Keep Python's row bytes in pipe and terminal
+/// recordings. Only the CLI wraps list answers in an object.
+pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
+    let Some(rows) = answer.as_str().filter(|s| s.starts_with('[')) else {
+        return;
+    };
+    if !args.contains(&"--json") {
+        return;
+    }
+    let key = match args {
+        ["actions", ..] => "actions",
+        ["cards", "next" | "explain-queue", ..] => "cards",
+        ["learn", "replay", "list", ..] => "replays",
+        ["report", "list", ..] => "reports",
+        ["signals", ..] => "signals",
+        ["work", "project", "list", ..] => "projects",
+        ["work", "team", "list", ..] => "members",
+        _ => return,
+    };
+    *answer = format!("{{\"{key}\": {}}}\n", rows.trim_end()).into();
+}
+
+/// Multi-command recordings store stdout without argv. Check the #57 key
+/// while the flow still knows the command, then compare the exact row bytes.
+pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    if !args.contains(&"--json") {
+        return;
+    }
+    let prefix = match args {
+        ["cards", "next" | "explain-queue", ..] => "{\"cards\": ",
+        ["work", "project", "list", ..] => "{\"projects\": ",
+        _ => return,
+    };
+    let rows = stdout
+        .strip_prefix(prefix)
+        .and_then(|s| s.strip_suffix("}\n"))
+        .unwrap_or_else(|| panic!("missing list object for {args:?}"));
+    *stdout = format!("{rows}\n");
 }
 
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
@@ -1817,7 +1863,7 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "",
     ),
     (
-        "\nnative options:\n  --check DRAFT  give each claim of a draft file a status and a rating\n  --one-to-one   show the manager-review predictions and their misses\n  --week-page    put the last sent update on the week page\n",
+        "\nnative options:\n  --check DRAFT  give each claim of a draft file a status and a rating\n  --one-to-one   show the manager-review predictions and their misses\n  --week-page    put the last sent update on the week page\n  --prep         write the one-screen page for the next one-to-one\n",
         "",
     ),
     (
@@ -1944,6 +1990,20 @@ pub fn before_session_contract(text: &str) -> String {
             "agent session `<emoji> <name>`",
         )
         .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+}
+
+/// Intentional difference (#3189): one new line counts the saved checks that
+/// wait for a yes on this machine. The recorded answers are older.
+/// `question_trust.rs` tests the line itself.
+#[allow(dead_code)]
+pub fn before_saved_checks_line(text: &str) -> String {
+    const LINE: &str = " saved check(s) wait for your yes on this machine: run careerbrew day question recheck at a terminal";
+    text.split_inclusive('\n')
+        .filter(|line| {
+            let count = line.trim_end_matches('\n').strip_suffix(LINE);
+            !count.is_some_and(|n| n.trim_start().parse::<u32>().is_ok())
+        })
+        .collect()
 }
 
 /// [`before_session_contract`] for every text of a played flow (#40).

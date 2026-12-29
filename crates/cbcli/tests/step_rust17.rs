@@ -2503,3 +2503,135 @@ fn learn_answer_names_outside_ascii_match_python() {
         assert_same(&home, &args, true, label);
     }
 }
+
+// Intentional differences from Python (#3215). No recorded setup or answers.
+fn preservation_home() -> Home {
+    strict(NOW);
+    prepare_step(
+        &Setup {
+            id: "learn-preservation",
+            cli: &[],
+            files: PLAIN,
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    )
+}
+
+#[test]
+fn replay_start_preserves_the_solution() {
+    let home = preservation_home();
+    let repo = merged_repo(&home);
+    let args = [
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "7",
+        "--repo",
+        repo.to_str().unwrap(),
+        "--python",
+        "/bin/sh",
+    ];
+    assert_eq!(observe(&home, &args, &Side::Native).code, Some(0));
+    let dir = home.data.join("learn/alpha/replay/7");
+    let files = [dir.join("tests/test_add.py"), dir.join("solution.txt")];
+    for path in &files {
+        std::fs::write(path, "my work").unwrap();
+    }
+    let resumed = observe_current(&home, &args, &Side::Native);
+    assert!(resumed.stdout.contains("restart"), "{resumed:?}");
+    for path in files {
+        assert_eq!(std::fs::read(path).unwrap(), b"my work");
+    }
+}
+
+fn import_docs(
+    home: &Home,
+    repo: Option<&std::path::Path>,
+    docs: &[&str],
+    consume: bool,
+) -> Observed {
+    let mut args = vec!["learn", "start", "languages"];
+    if let Some(path) = repo {
+        args.extend(["--repo", path.to_str().unwrap()]);
+    }
+    for doc in docs {
+        args.extend(["--doc", *doc]);
+    }
+    if consume {
+        args.push("--consume");
+    }
+    observe_current(home, &args, &Side::Native)
+}
+
+#[test]
+fn consuming_colliding_labels_keeps_both_originals() {
+    let home = preservation_home();
+    let repo = sample_repo(&home);
+    let cpp = home.home.join("cpp.md");
+    let cs = home.home.join("csharp.md");
+    std::fs::write(&cpp, "C++ notes").unwrap();
+    std::fs::write(&cs, "C# notes").unwrap();
+    for source in [None, Some(repo.as_path())] {
+        let result = import_docs(
+            &home,
+            source,
+            &[
+                &format!("C++:{}", cpp.display()),
+                &format!("C#:{}", cs.display()),
+            ],
+            true,
+        );
+        assert!(result.stdout.contains("distinct labels"), "{result:?}");
+        assert_eq!(std::fs::read(&cpp).unwrap(), b"C++ notes");
+        assert_eq!(std::fs::read(&cs).unwrap(), b"C# notes");
+    }
+}
+
+#[test]
+fn stale_manifest_cannot_consume_the_last_copy() {
+    for with_repo in [false, true] {
+        let home = preservation_home();
+        let repo = with_repo.then(|| sample_repo(&home));
+        let path = home.home.join("design.md");
+        let label = format!("Design:{}", path.display());
+        std::fs::write(&path, "notes").unwrap();
+        let start = |consume| import_docs(&home, repo.as_deref(), &[&label], consume);
+        assert_eq!(start(false).code, Some(0));
+        let saved = home.data.join("learn/languages/inputs/doc/design.md");
+        std::fs::remove_file(&saved).unwrap();
+        for corrupt in [false, true] {
+            if corrupt {
+                std::fs::write(&saved, "other").unwrap();
+            }
+            assert_eq!(start(true).code, Some(2));
+            assert_eq!(std::fs::read(&path).unwrap(), b"notes");
+        }
+        std::fs::write(&saved, "notes").unwrap();
+        assert_eq!(start(true).code, Some(0));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read(&saved).unwrap(), b"notes");
+    }
+}
+
+#[test]
+fn repository_import_rejects_invalid_utf8_before_writing() {
+    let home = preservation_home();
+    let repo = sample_repo(&home);
+    let path = home.home.join("design.txt");
+    let bytes = b"caf\xe9\n";
+    std::fs::write(&path, bytes).unwrap();
+    let result = import_docs(
+        &home,
+        Some(&repo),
+        &[&format!("Design:{}", path.display())],
+        true,
+    );
+    assert!(result.stdout.contains("UTF-8"), "{result:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert!(!home
+        .data
+        .join("learn/languages/inputs/doc/design.txt")
+        .exists());
+}
