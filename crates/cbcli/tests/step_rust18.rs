@@ -775,11 +775,20 @@ fn standup_saves_yaml_dates_as_text_and_checks_the_proof_time() {
         assert_eq!(got.code, Some(0), "{got:?}");
         got.stdout
     };
+    // Intentional difference from Python: keep the readable date in a nested
+    // status instead of Python's "{'key': datetime.date(2026, 11, 19)}".
+    send("--rows", "[{title: Release, status: {key: 2026-11-19}}]");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("work/standup.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["rows"][0]["status"], "{'key': '2026-11-19'}");
+
     for (yaml, expected) in [
         (
             "[{title: Release, project: {title: 2026-11-19, name: Billing}}]",
             "",
         ),
+        ("[{title: Release, project: {title: A, title: B}}]", "B"),
         ("[{title: Release, metadata: {key: 2026-11-19}}]", ""),
         ("[{title: Release, 2026-11-19: done}]", ""),
         (
