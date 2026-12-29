@@ -307,20 +307,22 @@ fn a_failed_handshake_answers_once_and_the_next_call_retries() {
         .spawn()
         .unwrap();
     let mut input = child.stdin.take().unwrap();
-    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let out = BufReader::new(child.stdout.take().unwrap());
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in out.lines().map_while(Result::ok) {
+            send.send(serde_json::from_str::<Value>(&line).unwrap())
+                .unwrap();
+        }
+    });
     writeln!(input, "{}", call(1, "search_jobs")).unwrap();
-    let mut line = String::new();
-    out.read_line(&mut line).unwrap();
-    let failed: Value = serde_json::from_str(&line).unwrap();
+    let failed = receive.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(failed["id"], 1);
     refusal(&failed, -32603, "stopped");
     writeln!(input, "{}", call(2, "search_jobs")).unwrap();
     drop(input);
     assert!(ended(child).status.success());
-    let rest = out
-        .lines()
-        .map(|s| serde_json::from_str::<Value>(&s.unwrap()).unwrap())
-        .collect::<Vec<_>>();
+    let rest = receive.into_iter().collect::<Vec<_>>();
     assert_eq!(rest.len(), 1);
     assert_eq!(by_id(&rest, 2)["result"]["done"], true);
     assert_eq!(home.read("fake.log").matches("pid ").count(), 2);

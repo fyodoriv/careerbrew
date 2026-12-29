@@ -3,11 +3,11 @@
 //! runs on a browser profile of its own. Deny by default: only allowlisted
 //! read tools pass, and only the listed JSON-RPC methods.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -19,6 +19,7 @@ use wait_timeout::ChildExt;
 const PACKAGE: &str = "mcp-server-linkedin";
 /// Moving the pin is a careerbrew change that re-checks the tool names below.
 const VERSION: &str = "4.31.0";
+const DISCOVERY: &str = include_str!("linkedin-tools-4.31.0.json");
 /// The release `OPT_OUT` was checked against; a test keeps it at the pin.
 #[cfg(test)]
 const OPT_OUT_CHECKED_FOR: &str = "4.31.0";
@@ -149,7 +150,7 @@ fn make_profile_parent() {
 }
 
 /// Say why the upstream did not start, as Python names the error.
-fn start_failed(failure: Option<&std::io::Error>, hint: &str) -> i32 {
+fn start_failed(failure: Option<&std::io::Error>, hint: &str) -> String {
     let kind = match failure.map(std::io::Error::kind) {
         Some(std::io::ErrorKind::NotFound) => "FileNotFoundError",
         Some(std::io::ErrorKind::PermissionDenied) => "PermissionError",
@@ -159,8 +160,7 @@ fn start_failed(failure: Option<&std::io::Error>, hint: &str) -> i32 {
         "linkedin.start",
         &[status("failed"), ("error", Canon::Str(kind.into()))],
     );
-    eprintln!("could not start the LinkedIn server ({kind}); is uv installed?{hint}");
-    2
+    format!("could not start the LinkedIn server ({kind}); is uv installed?{hint}")
 }
 
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
@@ -174,7 +174,10 @@ extern "C" fn on_interrupt(_: libc::c_int) {
 fn catch_interrupt() {
     let handler = on_interrupt as extern "C" fn(libc::c_int);
     // SAFETY: the handler only stores an atomic flag.
-    unsafe { libc::signal(libc::SIGINT, handler as libc::sighandler_t) };
+    unsafe {
+        libc::signal(libc::SIGINT, handler as libc::sighandler_t);
+        libc::signal(libc::SIGTERM, handler as libc::sighandler_t);
+    }
 }
 
 /// The upstream command: the launcher, the fixed flags, then the mode's own.
@@ -330,16 +333,21 @@ impl Proxy {
         Some(message)
     }
 
-    /// The upstream ended: answer every request it still owes.
-    fn upstream_gone(&self) {
+    /// A failed startup can retry. Only an established server's exit is final.
+    fn fail_pending(&self, reason: &str, gone: bool) {
         let pending = {
             let mut owed = self.owed();
-            owed.gone = true;
+            owed.gone = gone;
+            owed.lists.clear();
             std::mem::take(&mut owed.pending)
         };
         for id in pending.values() {
-            self.client.send(&error(id, -32603, STOPPED));
+            self.client.send(&error(id, -32603, reason));
         }
+    }
+
+    fn upstream_gone(&self) {
+        self.fail_pending(STOPPED, true);
     }
 
     /// One line from the upstream: filter a `tools/list` answer, pass the rest.
@@ -363,7 +371,7 @@ impl Proxy {
                 owed.lists.remove(&key)
             };
             if let Some(result) = message.get_mut("result").filter(|_| list) {
-                filter_tools(result);
+                filter_tools(result, 0);
             }
         }
         self.client.send(&message);
@@ -371,12 +379,12 @@ impl Proxy {
 }
 
 /// Keep only allowlisted tools in a `tools/list` result.
-fn filter_tools(result: &mut Value) {
+fn filter_tools(result: &mut Value, already_hidden: usize) {
     let Some(tools) = result.get_mut("tools").and_then(Value::as_array_mut) else {
         *result = json!({"tools": []});
         return;
     };
-    let all = tools.len();
+    let all = tools.len() + already_hidden;
     tools.retain(|tool| verdict(tool["name"].as_str()) == "allowed");
     let count = |n: usize| Canon::Int(n.into());
     let shown = tools.len();
@@ -453,40 +461,252 @@ fn stop(child: &mut Child) -> Option<i32> {
     child.wait().ok()?.code()
 }
 
-/// Proxy stdio until the agent closes its side or the upstream ends.
-fn serve() -> i32 {
-    let client = Client(Arc::new(Mutex::new(std::io::stdout())));
-    make_profile_parent();
-    catch_interrupt();
-    let started = upstream("serve").map(|mut command| {
-        // Its own process group, so a stuck shutdown can end the browser too.
-        command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .process_group(0)
-            .spawn()
+/// One agent session. The pipe reader stays alive across startup retries.
+struct Inbox {
+    lines: mpsc::Receiver<String>,
+    queue: VecDeque<Value>,
+    closed: bool,
+}
+
+impl Inbox {
+    fn read(&mut self, proxy: &Proxy, wait: Duration) {
+        match self.lines.recv_timeout(wait) {
+            Ok(line) => {
+                let Some(message) = proxy.agent_line(&line) else {
+                    return;
+                };
+                if message["method"] == "notifications/cancelled" {
+                    let id = &message["params"]["requestId"];
+                    if !id.is_null() {
+                        if let Some(index) = self
+                            .queue
+                            .iter()
+                            .position(|m| m["id"] == *id && m["method"] == "tools/call")
+                        {
+                            self.queue.remove(index);
+                            proxy.owed().pending.remove(&id.to_string());
+                            return;
+                        }
+                    }
+                }
+                if message["method"] != "notifications/initialized" {
+                    self.queue.push_back(message);
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => self.closed = true,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+
+    /// Read cancellations even during the pause between calls.
+    fn next(&mut self, proxy: &Proxy, last: Option<Instant>, gap: Duration) -> Option<Value> {
+        loop {
+            if let Some(front) = self.queue.front() {
+                let delay = last
+                    .filter(|_| front["method"] == "tools/call")
+                    .and_then(|sent| gap.checked_sub(sent.elapsed()));
+                let Some(wait) = delay else {
+                    return self.queue.pop_front();
+                };
+                if self.closed {
+                    std::thread::sleep(wait);
+                } else {
+                    self.read(proxy, wait);
+                }
+            } else if self.closed || INTERRUPTED.load(Ordering::SeqCst) {
+                return None;
+            } else {
+                self.read(proxy, Duration::from_millis(100));
+            }
+        }
+    }
+}
+
+fn discovery(message: &Value, init: &mut Value) -> Option<Value> {
+    match message["method"].as_str()? {
+        "initialize" => {
+            if let Some(params) = message["params"].as_object() {
+                init["params"].as_object_mut()?.extend(params.clone());
+            }
+            Some(json!({
+                "protocolVersion": init["params"]["protocolVersion"],
+                "serverInfo": {"name":"careerbrew-linkedin","version":env!("CARGO_PKG_VERSION")},
+                "capabilities": {"tools": {}}
+            }))
+        }
+        "tools/list" => {
+            let mut saved: Value =
+                serde_json::from_str(DISCOVERY).expect("pinned LinkedIn discovery");
+            let hidden = saved["hidden"]
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or_default();
+            let mut result = json!({"tools": saved["tools"].take()});
+            filter_tools(&mut result, hidden);
+            Some(result)
+        }
+        "ping" => Some(json!({})),
+        _ => None,
+    }
+}
+
+type Output = BufReader<ChildStdout>;
+
+/// No client call has reached the server yet. Consume only our own reply,
+/// keeping the same buffered reader for any bytes that follow it.
+fn initialized(mut output: Output, client: &Client) -> Option<Output> {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if output.read_line(&mut line).ok()? == 0 {
+            return None;
+        }
+        let Ok(reply) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if reply.get("method").is_some() {
+            client.send(&reply);
+        } else if reply["id"] == 0 {
+            return reply["result"].is_object().then_some(output);
+        }
+    }
+}
+
+/// A piped client can close stdin immediately after its calls. Drain them on a
+/// healthy start, but give a stalled handshake a finite shutdown deadline.
+fn handshake(child: &mut Child, init: &Value, proxy: &Proxy, inbox: &mut Inbox) -> Option<Output> {
+    let output = BufReader::new(child.stdout.take()?);
+    let input = child.stdin.as_mut()?;
+    writeln!(input, "{}", wire(init)).ok()?;
+    let (tx, rx) = mpsc::channel();
+    let client = proxy.client.clone();
+    std::thread::spawn(move || {
+        let _ = tx.send(initialized(output, &client));
     });
-    let mut child = match started {
-        Some(Ok(child)) => child,
-        failed => {
-            let failure = failed.and_then(Result::err);
-            return start_failed(failure.as_ref(), &format!(" (`uvx` runs {PACKAGE})"));
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut closing = None;
+    let output = loop {
+        if inbox.closed && closing.is_none() {
+            closing = Some(deadline.min(Instant::now() + wait_limit(10)));
+        }
+        let left = closing
+            .unwrap_or(deadline)
+            .saturating_duration_since(Instant::now());
+        if left.is_zero() || INTERRUPTED.load(Ordering::SeqCst) {
+            return None;
+        }
+        let wait = if inbox.closed {
+            left.min(Duration::from_millis(100))
+        } else {
+            Duration::ZERO
+        };
+        match rx.recv_timeout(wait) {
+            Ok(reply) => break reply?,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+            Err(mpsc::RecvTimeoutError::Timeout) if !inbox.closed => {
+                inbox.read(proxy, Duration::from_millis(10))
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     };
-    event("linkedin.start", &[status("ok")]);
-    let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-        return 2;
-    };
+    writeln!(
+        input,
+        r#"{{"jsonrpc":"2.0","method":"notifications/initialized"}}"#
+    )
+    .ok()?;
+    Some(output)
+}
+
+/// Proxy stdio until the agent closes its side or the upstream ends.
+fn serve() -> i32 {
+    catch_interrupt();
     let proxy = Proxy {
-        client,
+        client: Client(Arc::new(Mutex::new(std::io::stdout()))),
         owed: Arc::default(),
+    };
+    let (tx, lines_in) = mpsc::sync_channel(128);
+    std::thread::spawn(move || {
+        for line in lines() {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut inbox = Inbox {
+        lines: lines_in,
+        queue: VecDeque::new(),
+        closed: false,
+    };
+    // Direct callers may omit the handshake. Otherwise retain the client's
+    // capabilities and protocol but use a private request id on the new pipe.
+    let mut init = json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{
+        "protocolVersion":"2025-06-18","capabilities":{},
+        "clientInfo":{"name":"careerbrew-linkedin","version":env!("CARGO_PKG_VERSION")}
+    }});
+    while let Some(message) = inbox.next(&proxy, None, Duration::ZERO) {
+        let id = &message["id"];
+        if id.is_null() || message.get("method").is_none() {
+            continue;
+        }
+        if let Some(result) = discovery(&message, &mut init) {
+            let mut owed = proxy.owed();
+            owed.pending.remove(&id.to_string());
+            owed.lists.remove(&id.to_string());
+            drop(owed);
+            proxy
+                .client
+                .send(&json!({"jsonrpc":"2.0","id":id,"result":result}));
+            continue;
+        }
+        if message["method"] != "tools/call" {
+            continue;
+        }
+        make_profile_parent();
+        let started = upstream("serve").map(|mut command| {
+            command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .process_group(0)
+                .spawn()
+        });
+        let Some(Ok(mut child)) = started else {
+            let failure = started.and_then(Result::err);
+            proxy.fail_pending(
+                &start_failed(failure.as_ref(), &format!(" (`uvx` runs {PACKAGE})")),
+                false,
+            );
+            continue;
+        };
+        inbox.queue.push_front(message);
+        if let Some(output) = handshake(&mut child, &init, &proxy, &mut inbox) {
+            event("linkedin.start", &[status("ok")]);
+            return forward(proxy, child, output, inbox);
+        }
+        signal(&child, libc::SIGKILL);
+        let _ = child.wait();
+        event(
+            "linkedin.start",
+            &[
+                status("failed"),
+                ("error", Canon::Str("upstream_exit".into())),
+            ],
+        );
+        proxy.fail_pending(STOPPED, false);
+        inbox.queue.clear();
+    }
+    0
+}
+
+fn forward(proxy: Proxy, mut child: Child, output: Output, mut inbox: Inbox) -> i32 {
+    let Some(input) = child.stdin.take() else {
+        return 2;
     };
     // The end of either side ends the session: `true` names the upstream.
     let (over, done) = mpsc::channel();
     let (finished, pumped) = mpsc::channel();
     let (reader, upstream_over) = (proxy.clone(), over.clone());
     std::thread::spawn(move || {
-        for line in BufReader::new(output).lines().map_while(Result::ok) {
+        for line in output.lines().map_while(Result::ok) {
             reader.server_line(&line);
         }
         let _ = upstream_over.send(true);
@@ -499,14 +719,8 @@ fn serve() -> i32 {
     std::thread::spawn(move || {
         let gap = min_gap(env("CAREERBREW_LINKEDIN_MIN_GAP"));
         let mut last: Option<Instant> = None;
-        for line in lines() {
-            let Some(message) = writer.agent_line(&line) else {
-                continue;
-            };
+        while let Some(message) = inbox.next(&writer, last, gap) {
             if message["method"] == "tools/call" {
-                if let Some(wait) = last.and_then(|last| gap.checked_sub(last.elapsed())) {
-                    std::thread::sleep(wait);
-                }
                 last = Some(Instant::now());
             }
             let sent = shared.lock().ok().and_then(|mut input| {
@@ -621,7 +835,13 @@ pub fn main(args: &[String], home: bool) -> i32 {
             );
             code
         }
-        failed => start_failed(failed.and_then(Result::err).as_ref(), ""),
+        failed => {
+            eprintln!(
+                "{}",
+                start_failed(failed.and_then(Result::err).as_ref(), "")
+            );
+            2
+        }
     }
 }
 
