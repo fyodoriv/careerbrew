@@ -39,17 +39,27 @@ it("855-2 a failed health check shows the explained error and Retry, never the u
     .mockImplementationOnce(() => new Promise<FeedHealth>((resolve) => { answer = resolve; }));
   render(<LiveNotice />);
   const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Could not load work source health");
   expect(alert).toHaveTextContent("synthetic health endpoint broke");
   expect(alert).toHaveTextContent("Fix:");
   const region = screen.getByRole("region", { name: "Work source health" });
   expect(region).not.toHaveTextContent("freshness is unknown");
   expect(region).not.toHaveTextContent("Ask Claude");
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  expect(region).toHaveTextContent("Checking work source freshness…");
+  expect(screen.getByRole("alert")).toBe(alert);
+  expect(screen.getByRole("button", { name: "Retrying…" })).toBeDisabled();
   await act(async () => { answer(current); });
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(region).toHaveTextContent("Work sources are current.");
+});
+
+it("keeps the machine restriction and points to Setup", () => {
+  render(<FeedHealthNotice data={current} error="This view is not available here: synthetic detail." />);
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent("not available here");
+  expect(alert).toHaveTextContent("Setup");
+  expect(alert).toHaveTextContent("synthetic detail. Fix:");
+  expect(screen.queryByText("Work sources are current.")).toBeNull();
 });
 
 it("855-3 error, loading and unknown each render a distinct message", () => {
@@ -60,7 +70,7 @@ it("855-3 error, loading and unknown each render a distinct message", () => {
   rerender(<FeedHealthNotice data={null} />);
   const unknown = screen.getByRole("region").textContent;
   expect(new Set([checking, failed, unknown]).size).toBe(3);
-  expect(failed).toContain("synthetic failure");
+  expect(failed).toContain("Could not load work source health");
   expect(unknown).toContain("Work source freshness is unknown.");
 });
 
@@ -116,16 +126,27 @@ it("406-17 hidden views pause and recheck immediately on visibility return", asy
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it("855-4 a failed refresh keeps the last answer, names the refresh error, and recovers without a write", async () => {
+it("keeps the refresh failure above a cached healthy answer while retrying", () => {
+  render(<FeedHealthNotice data={current} error="synthetic detail" loading onRetry={() => {}} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not load work source health");
+  expect(screen.getByRole("button", { name: "Retrying…" })).toBeDisabled();
+  expect(screen.queryByText("Work sources are current.")).toBeNull();
+});
+
+it("855-4 a failed refresh labels the last answer, names the refresh error, and recovers without a write", async () => {
   vi.useFakeTimers();
   const fetch = vi.spyOn(api, "feedHealth").mockResolvedValueOnce(current).mockRejectedValueOnce(new Error("synthetic unavailable")).mockResolvedValue({ ...current, status: "stale", next_expiry: null });
   render(<LiveNotice />);
   await act(async () => { await Promise.resolve(); });
   await act(async () => { await vi.advanceTimersByTimeAsync(12000); });
   const region = screen.getByRole("region", { name: "Work source health" });
-  expect(region).toHaveTextContent("Work sources are current.");
+  expect(region).not.toHaveTextContent("Work sources are current.");
   expect(region).not.toHaveTextContent("freshness is unknown");
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not load work source health");
   expect(screen.getByRole("alert")).toHaveTextContent("synthetic unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Fix:");
+  expect(region).toHaveTextContent("Last known");
+  expect(region).toHaveTextContent("1 of 1 required sources");
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
   expect(fetch).toHaveBeenCalledTimes(3);

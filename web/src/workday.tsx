@@ -4,7 +4,7 @@ import type { WorkDay, WorkDayStep } from "./api";
 import { friendlyDay } from "./dates";
 import { keepDates } from "./text";
 import { useData } from "./useData";
-import { Empty, Section, State } from "./views";
+import { BlockError, Empty, Section, State } from "./views";
 
 const FINISHED = ["done", "skipped"];
 const WAITS = ["blocked", "failed", "stale"];
@@ -214,7 +214,10 @@ export function WorkDayView() {
         return (
           <div className="stack workday">
             <Age day={day} />
-            {day.sections.map((s) => <Section key={s.id} title={s.title} block={`workday-${s.id.replace("_", "-")}`}>{bodies[s.id]}</Section>)}
+            {day.sections.map((s) => <Section key={s.id} title={s.title} block={`workday-${s.id.replace("_", "-")}`}>
+              {s.warning && <BlockError label={s.title} error={s.warning} retry={reload} busy={q.loading} />}
+              {!(s.warning && (s.id === "steps" || (s.id === "needs_you" && !day.needs_you.length))) && bodies[s.id]}
+            </Section>)}
           </div>
         );
       }}

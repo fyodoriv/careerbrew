@@ -88,6 +88,18 @@ describe("views", () => {
     expect(screen.getByText("Team standup")).toBeVisible();
   });
 
+  it("keeps a failed lesson visible with a retry beside the rest of Today", async () => {
+    mockApi({ ...TODAY, lesson_error: "Check your study settings and retry." });
+    render(<TodayView />);
+    const lesson = within(await screen.findByRole("region", { name: "Today's lesson" }));
+    expect(lesson.getByRole("alert")).toHaveTextContent("Check your study settings and retry.");
+    expect(screen.getByText("Add a task.")).toBeVisible();
+    mockApi({ ...TODAY, lesson: { kind: "card", title: "Recovered lesson", why: "Due today" } });
+    fireEvent.click(lesson.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Recovered lesson")).toBeVisible();
+    expect(lesson.queryByRole("alert")).toBeNull();
+  });
+
   it("Today shows the daily lesson only when the server sends one", async () => {
     mockApi(TODAY);
     const off = render(<TodayView />);

@@ -26,7 +26,7 @@ export interface FeedHealth {
   row_review: { status: "current" | "due" | "unknown"; checked_at: string | null; age_seconds: number | null; max_age_minutes: 60 };
 }
 // `lesson` is here only when the `daily_lesson` setting is on and something is due (issue #279).
-export interface Today { plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number>; lesson?: { kind: string; title: string; why: string } }
+export interface Today { plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number>; lesson_error?: string; lesson?: { kind: string; title: string; why: string } }
 export interface FeedAsk { kind_label?: string; source_label?: string; id: string; source: string; kind: string; at: string; title: string; url: string; waiting_minutes: number; work_minutes: number; overdue: boolean }
 // `limit`: the most asks one answer may hold (server.ASKS_LIMIT); past it, the rest are only in the terminal (issue #275).
 export interface FeedAsks { asks: FeedAsk[]; total: number; limit: number; events: number; overdue_hours: number; closed_today?: number }
@@ -176,7 +176,7 @@ export interface IndieBoard {
 
 // Issues #1 and #2: the work day that `day update` writes. `sections` is the page order.
 export interface WorkDayStep { step: string; status: string; status_label?: string; summary: string; needs_you: string; link: string; started: string; ended: string; next: string; seconds: number | null }
-export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; refresh_in_seconds: number | null; sections: { id: string; title: string }[]; needs_you: { step: string; text: string; link: string; age: string; draft?: boolean }[]; goal_of: Record<string, string>; goal_lines: Record<string, string>; steps: WorkDayStep[] }
+export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; refresh_in_seconds: number | null; sections: { id: string; title: string; warning?: string }[]; needs_you: { step: string; text: string; link: string; age: string; draft?: boolean }[]; goal_of: Record<string, string>; goal_lines: Record<string, string>; steps: WorkDayStep[] }
 export interface Promises { promises: PromiseRow[]; steps: Record<string, string> }
 export interface ChecklistStep { id: string; title: string; why: string; view: string; command: string; done: boolean }
 export interface Checklist { steps: ChecklistStep[]; done: number; total: number; hidden: boolean; show: boolean }
