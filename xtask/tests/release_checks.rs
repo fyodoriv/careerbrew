@@ -22,6 +22,9 @@ fn run(cmd: &mut Command, input: &Value) -> Value {
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
+const ON_NEED: &str = include_str!("../../.github/workflows/release-on-need.yml");
+const PROGRAM: &str = include_str!("../../.github/workflows/release-program.yml");
+
 fn compare(name: &str, cases: Vec<Value>) {
     // Expected decisions and exact notes from the Python driver at 00a3c0297.
     let recorded: Value =
@@ -136,4 +139,72 @@ fn semantic_versions_and_subject_only_notes() {
         }
     }
     compare("plans", cases);
+}
+
+/// The answer of `release-checks` with green required checks and one more check run.
+fn with_extra(name: &str, status: &str, conclusion: Option<&str>) -> Value {
+    let runs = json!([
+        {"id":1,"name":"local-gate","status":"completed","conclusion":"success"},
+        {"id":2,"name":"public-readiness","status":"completed","conclusion":"success"},
+        {"id":3,"name":name,"status":status,"conclusion":conclusion},
+    ]);
+    run(
+        &mut Command::new(env!("CARGO_BIN_EXE_release-checks")),
+        &json!({"op":"checks","runs":runs}),
+    )
+}
+
+#[test]
+fn the_release_jobs_never_hold_their_own_gate() {
+    // The job names of the two release workflows, as GitHub reports them on the commit (#3311).
+    for (workflow, job, shown) in [
+        (ON_NEED, "release-on-need", "release-on-need"),
+        (
+            PROGRAM,
+            "ready program (${{ matrix.target }})",
+            "ready program (aarch64-apple-darwin)",
+        ),
+        (PROGRAM, "add the ready programs", "add the ready programs"),
+    ] {
+        assert!(workflow.contains(&format!("    name: {job}\n")), "{job}");
+        for (status, conclusion) in [
+            ("in_progress", None),
+            ("queued", None),
+            ("waiting", None),
+            ("completed", Some("failure")),
+            ("completed", Some("cancelled")),
+        ] {
+            let answer = with_extra(shown, status, conclusion);
+            assert_eq!(answer[0], "pass", "{shown} {status}: {answer}");
+        }
+    }
+    for name in ["another check", "release-on-need / part"] {
+        assert_eq!(with_extra(name, "in_progress", None)[0], "pending");
+        assert_eq!(with_extra(name, "completed", Some("failure"))[0], "blocked");
+    }
+}
+
+#[test]
+fn a_long_history_gets_short_notes() {
+    let plan = |commits: Vec<Value>| {
+        let answer = run(
+            &mut Command::new(env!("CARGO_BIN_EXE_release-checks")),
+            &json!({"op":"plan","repo":"example/project","file":"0.1.0","tags":[],"commits":commits}),
+        );
+        answer["notes"].as_str().unwrap().to_owned()
+    };
+    let many: Vec<_> = (0..201)
+        .map(|n| json!({"subject": format!("fix: repair number {n}")}))
+        .collect();
+    assert_eq!(
+        plan(many),
+        "## careerbrew 0.1.0\n\nThis release holds 201 changes, too many to list here.\n\n- Fixes: 201\n\n**Full changelog**: https://github.com/example/project/commits/v0.1.0\n"
+    );
+    // Few commits with very long subjects would pass GitHub's limit of 125,000 characters too.
+    let long = vec![json!({"subject": format!("fix: {}", "x".repeat(130_000))})];
+    assert!(plan(long).len() < 1_000);
+    let full: Vec<_> = (0..200)
+        .map(|n| json!({"subject": format!("fix: repair number {n}")}))
+        .collect();
+    assert!(plan(full).contains("- fix: repair number 199\n"));
 }

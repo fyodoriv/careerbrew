@@ -4,7 +4,7 @@ use std::{
     fs,
     os::unix::fs::PermissionsExt,
     path::Path,
-    process::{Command, Stdio},
+    process::{Command, ExitStatus, Stdio},
     time::Duration,
 };
 use wait_timeout::ChildExt;
@@ -100,7 +100,13 @@ esac
         self.git(&["-C", "checkout", "rev-parse", "HEAD"])
     }
 
-    fn invoke(&self, mut cmd: Command, args: &[&str]) -> (String, String, String) {
+    fn invoke(&self, cmd: Command, args: &[&str]) -> (String, String, String) {
+        let (status, outputs, stdout, calls) = self.finish(cmd, args);
+        assert!(status.success(), "{stdout}");
+        (outputs, stdout, calls)
+    }
+
+    fn finish(&self, mut cmd: Command, args: &[&str]) -> (ExitStatus, String, String, String) {
         let root = self.root();
         fs::write(root.join("out"), "prior=kept\n").unwrap();
         fs::write(root.join("calls"), "").unwrap();
@@ -128,9 +134,9 @@ esac
             panic!("release driver timed out");
         }
         let out = child.wait_with_output().unwrap();
-        assert!(out.status.success(), "{out:?}");
         let outputs = fs::read_to_string(root.join("out")).unwrap();
         (
+            out.status,
             outputs.strip_prefix("prior=kept\n").unwrap().into(),
             String::from_utf8(out.stdout).unwrap(),
             fs::read_to_string(root.join("calls")).unwrap(),
@@ -160,9 +166,22 @@ esac
     }
 
     fn gate(&self, sha: &str, conclusion: &str) -> (String, String, String) {
+        let (status, outputs, stdout, calls) = self.gate_status(sha, conclusion);
+        assert!(status.success(), "{stdout}");
+        (outputs, stdout, calls)
+    }
+
+    fn summary(&self) -> String {
+        fs::read_to_string(self.root().join("summary")).unwrap_or_default()
+    }
+
+    fn gate_status(&self, sha: &str, conclusion: &str) -> (ExitStatus, String, String, String) {
+        let _ = fs::remove_file(self.root().join("summary"));
         let event = json!({"workflow_run":{"event":"push","head_branch":"main","head_sha":sha,"conclusion":conclusion}});
         fs::write(self.root().join("event"), event.to_string()).unwrap();
-        self.run(&[
+        let mut cmd = self.command(env!("CARGO_BIN_EXE_release-checks"));
+        cmd.env("GITHUB_STEP_SUMMARY", self.root().join("summary"));
+        let args = [
             "gate",
             "--event",
             "workflow_run",
@@ -170,7 +189,8 @@ esac
             "event",
             "--wait-seconds",
             "0",
-        ])
+        ];
+        self.finish(cmd, &args)
     }
 }
 
@@ -231,8 +251,19 @@ fn require_green_ci_and_complete_checks_for_current_tip() {
         ),
     )
     .unwrap();
-    assert_eq!(repo.gate(&sha, "success").0, "release=false\n");
-    fs::write(path, "invalid").unwrap();
+    let (status, out, _, _) = repo.gate_status(&sha, "success");
+    assert_eq!((status.code(), out.as_str()), (Some(1), "release=false\n"));
+    assert_eq!(
+        repo.summary(),
+        "No release: the wait time is over: required check 'public-readiness' is in_progress.\n"
+    );
+    // CI is not done yet: its end starts the gate again, so this run stays green.
+    fs::write(repo.root().join("ci"), r#"{"workflow_runs":[]}"#).unwrap();
+    let (out, _, _) = repo.gate(&sha, "success");
+    assert_eq!(out, "release=false\n");
+    assert!(repo.summary().starts_with("No release: still waiting: "));
+    repo.green();
+    fs::write(&path, "invalid").unwrap();
     let (out, notice, _) = repo.gate(&sha, "success");
     assert_eq!(out, "release=false\n");
     assert!(notice.contains("could not verify checks"));
