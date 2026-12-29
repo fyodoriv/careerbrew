@@ -179,7 +179,8 @@ Both are in the group of the pull request, so the late draft run cancels the ful
 Use the line in [the worker skill](../skills/careerbrew-work-plan/SKILL.md#a-worker-merges-its-own-careerbrew-pr): it waits until the draft job of the head exists.
 If it happened anyway, rerun the cancelled run with `gh run rerun <run-id>`.
 
-A change of the group cannot fix this.
+A group for draft runs would stop this, but then `gh pr ready --undo` and a push would leave the old full gate running.
+No group key does both, so the group stays as it is.
 A group key sees only its own event, and it cannot compare two commits.
 A draft push of a new head, after `gh pr ready --undo`, must share the group of the old full gate to cancel it.
 A late draft run of the same head carries the same facts, so it shares that group too.
