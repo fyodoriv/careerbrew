@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AgentActivity } from "./agents";
+import { NotificationsView } from "./notifications";
 import { CHANGED_EVENT } from "./live";
 import { clearCache } from "./cache";
 import { keepDates } from "./text";
@@ -686,6 +688,21 @@ describe("views", () => {
     expect(within(week).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(page.getByText("do now")).toBeInTheDocument();  // the other blocks are on the page
     cleanup();  // the next test counts every alert on the page
+  });
+
+  it.each([
+    { view: <AgentActivity />, message: "Cannot read agent activity. Check file access and retry." },
+    { view: <NotificationsView />, message: "Cannot read notifications. Check file access and retry." },
+    { view: <SetupView />, message: "The setup view cannot be built. Check access to connector records, settings and plugins, then retry." },
+  ])("keeps the specific repair without a diagnostic path: $message", async ({ view, message }) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).includes("/api/overview")
+      ? Response.json({ watcher: { state: "off", running: false, reloads: 0 } })
+      : Response.json({ error: message }, { status: 500 })));
+    render(view);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert).not.toHaveTextContent("/");
+    expect(within(alert).getByRole("button", { name: "Retry" })).toBeVisible();
   });
 
   it("Setup lists the steps for a connector that is not ready", async () => {

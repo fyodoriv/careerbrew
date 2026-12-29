@@ -9,6 +9,8 @@ export function explain(e: unknown): string {
   if (e instanceof ApiError) {
     const what = e.message || `request failed (${e.status})`;
     if (e.status === 400 && what.includes(" (fix: ") && what.endsWith("). Nothing was changed.")) return what;
+    // A read error with its own recovery step needs no second diagnosis.
+    if ((e.status === 404 || e.status === 500) && / (and|then) retry\.$/.test(what)) return what;
     if (e.status === 401) return `${what}. Fix: open the app again with \`careerbrew open\`; the link changes on every start.`;
     if (e.status === 403) return `${what}. Fix: this action is off on this machine; see Setup for the machine role and policy.`;
     if (e.status === 404) return `${what}. Fix: it no longer exists; reload the page to see the current list.`;
