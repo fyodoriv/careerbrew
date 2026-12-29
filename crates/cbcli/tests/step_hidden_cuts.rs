@@ -584,6 +584,12 @@ fn web_feedback_titles_and_card_notes_hold_no_part_of_a_term() {
     saved_text_and_diagnostics_hide_fragments_but_keep_keys();
     let cards = "cards:\n- id: me-x\n  match: []\n";
     let home = home(&[("tutor/private-explanations.yaml", cards)]);
+    // Intentional difference #3203: Python lost instructions after character 200.
+    let title = format!("{} — do not deploy before Friday", "a".repeat(200));
+    let task = json!({"title": title, "hours": 1});
+    assert_eq!(post(&home, "/api/tasks", &task), 200);
+    let saved = careerbrew_setup::value::yaml_read(&home.read("work/tasks.yaml")).unwrap();
+    assert_eq!(saved["tasks"][0]["title"], title);
     assert_eq!(
         post(
             &home,
