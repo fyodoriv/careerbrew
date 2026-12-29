@@ -865,6 +865,20 @@ fn save<T>(
     if written.is_none() {
         return Some(None);
     }
+    // A pivot can advance the results file without changing the rendered
+    // text. Acknowledge this rebuild under the log lock so idle turns skip it.
+    if watch && written == Some(false) {
+        use std::os::unix::fs::OpenOptionsExt;
+        if let Err(error) = std::fs::File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&path)
+            .and_then(|file| file.set_modified(std::time::SystemTime::now()))
+        {
+            *why = crate::steps::unowned::os_error_name(&error);
+            return Some(None);
+        }
+    }
     calendar_errors_on(ctx, calendar, reads);
     super::emit(
         ctx,
