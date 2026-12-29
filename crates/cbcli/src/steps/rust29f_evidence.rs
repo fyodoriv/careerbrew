@@ -24,11 +24,11 @@ pub(super) struct Evidence {
 }
 
 /// The same id and no other version of it.
-fn same(held: &Value, row: &Value) -> bool {
-    held["id"] == row["id"]
-        && VERSION_FIELDS
-            .iter()
-            .all(|name| held.get(name) == row.get(name))
+fn version(row: &Value) -> (&Value, [Option<&Value>; VERSION_FIELDS.len()]) {
+    (
+        &row["id"],
+        std::array::from_fn(|i| row.get(VERSION_FIELDS[i])),
+    )
 }
 
 /// The rows of one file, none when it is not there.
@@ -101,14 +101,18 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
             None => {
                 saved.insert(item["id"].clone(), item);
             }
-            Some(held) if !same(held, &item) => *held = item,
+            Some(held) if version(held) != version(&item) => *held = item,
             Some(_) => {}
         }
     }
     let saved = saved.into_values().collect::<Vec<_>>();
+    let versions = held
+        .iter()
+        .map(version)
+        .collect::<std::collections::HashSet<_>>();
     let added = results::evidence_rows(&saved, day)
         .iter()
-        .filter(|row| !held.iter().any(|held| same(held, row)))
+        .filter(|row| !versions.contains(&version(row)))
         .count();
     Some(Evidence {
         runs: true,
@@ -159,4 +163,15 @@ impl Evidence {
         }
         results::append(&ctx.root, &rows, day).ok()
     }
+}
+
+#[test]
+fn a_result_matches_any_saved_version_but_not_a_missing_field() {
+    let first = serde_json::json!({"id":"a","title":null});
+    let second = serde_json::json!({"id":"a","title":"later"});
+    let held = [version(&first), version(&second)]
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
+    assert!(held.contains(&version(&first)));
+    assert!(!held.contains(&version(&serde_json::json!({"id":"a"}))));
 }
