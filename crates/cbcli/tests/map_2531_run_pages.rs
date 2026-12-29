@@ -248,6 +248,10 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
     let summary = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
     let pivot = item(&summary, "blockers", "estimate_ratio");
     assert_eq!(pivot["label"], "estimate_ratio is PIVOT");
+    let printed = home.ok(NOW, &["report", "latest", "--run", "review"]);
+    assert!(printed.contains("Estimate ratio is PIVOT"), "{printed}");
+    assert!(printed.contains("Act on Estimate ratio"), "{printed}");
+    assert_eq!(printed.matches("estimate_ratio").count(), 0, "{printed}");
     // The next step is never the command that just ran (#3188).
     assert_eq!(pivot["command"], "careerbrew open --view week");
     assert!(
@@ -352,6 +356,61 @@ fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
         let (code, out, err) = home.run(NOW, &["open", "--report", wanted]);
         assert_eq!(code, 1, "{wanted}: {out}{err}");
     }
+}
+
+#[test]
+fn command_labels_leave_only_typed_ids_and_paths() {
+    let home = initialised();
+    let id = "work-collect-20261019-080000";
+    let file = format!("out/reports/{id}.json");
+    let command = "careerbrew report latest --run work-collect";
+    let page = serde_json::json!({
+        "run":"work-collect", "status":"ok", "at":NOW, "seq":1,
+        "done":[], "blockers":[], "next":[{"label":"Read again","command":command}]
+    })
+    .to_string();
+    home.write(&file, &page);
+    let latest = home.ok(NOW, &["report", "latest"]);
+    let list = home.ok(NOW, &["report", "list"]);
+    let setting = home.ok(NOW, &["config", "set", "standup_window", "since-last"]);
+    let settings = home.ok(NOW, &["config", "show"]);
+    let row = settings
+        .lines()
+        .find(|s| s.contains("standup_window"))
+        .unwrap();
+    let text = format!("{latest}{list}{setting}{row}");
+    let visible = text
+        .replace(command, "")
+        .replace(&format!("{id}.html"), "")
+        .replace(&format!("[{id}]"), "")
+        .replace("[standup_window]", "")
+        .replace("[since-last]", "")
+        .replace("[previous-day]", "");
+    let count: usize = [
+        "work-collect",
+        " ok ",
+        ": ok",
+        "standup_window",
+        "since-last",
+        "previous-day",
+    ]
+    .iter()
+    .map(|id| visible.matches(*id).count())
+    .sum();
+    assert_eq!(count, 0, "{text}");
+    assert!(latest.contains("Work collect: OK at ") && latest.contains(command));
+    assert!(list.contains(&format!("Work collect [{id}]")) && list.contains("OK"));
+    for line in [row, &setting] {
+        assert!(
+            line.contains("Standup window [standup_window]") && line.contains("Since last"),
+            "{line}"
+        );
+    }
+    assert_eq!(home.read(&file), page);
+    let raw = home.json(NOW, &["report", "list", "--json"]);
+    assert_eq!(raw["reports"][0]["id"], id);
+    assert_eq!(raw["reports"][0]["status"], "ok");
+    assert!(home.read("settings.yaml").contains("since-last"));
 }
 
 #[test]
