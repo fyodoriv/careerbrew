@@ -360,11 +360,14 @@ fn keychain_and_collector_share_the_daily_three_seconds() {
     // Intentional difference from Python (#3254): key lookup counts too.
     // Each short step fits alone, but the reply comes after the shared deadline.
     // The longer lookup must be stopped before it can return the key.
-    for delay in ["2", "5"] {
+    for delay in ["1", "5"] {
         let home = opted_in("role: personal\n");
         log(&home, [json!({"event":"cli.run"})]);
-        let server = Fixture::respond(|_| {
-            std::thread::sleep(Duration::from_secs(2));
+        let requests = Arc::new(Mutex::new(0));
+        let count = requests.clone();
+        let server = Fixture::respond(move |_| {
+            *count.lock().unwrap() += 1;
+            std::thread::sleep(Duration::from_millis(2500));
             reply(200)
         })
         .unwrap();
@@ -387,12 +390,13 @@ printf '%s_%s\n' phc synthetic0000"#,
         let (code, out, err) = home.run_with(NOW, &env, TICK);
         assert_eq!(code, 0, "{out}{err}");
         let calls = fs::read_to_string(home.base.join("calls")).unwrap();
-        if delay == "2" {
+        let requests = *requests.lock().unwrap();
+        if delay == "1" {
             assert_eq!(calls, "lookup\nanswer\n");
-            assert_eq!(server.seen().len(), 1);
+            assert_eq!(requests, 1);
         } else {
             assert_eq!(calls, "lookup\n");
-            assert!(server.seen().is_empty());
+            assert_eq!(requests, 0);
         }
         assert_eq!(state(&home)["offset"], 0);
         assert_eq!(state(&home)["last_attempt_day"], "2026-11-20");
