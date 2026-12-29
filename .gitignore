@@ -863,6 +863,7 @@ __pycache__/
 !/xtask/tests/mutate_exercises.rs
 !/xtask/src/import_research.rs
 !/xtask/tests/import_research.rs
+!/xtask/tests/pr_ready.rs
 !/xtask/src/check_unit_test_map.rs
 # Wrong-answer tests, batch 6 (#1812)
 !/crates/exercises/
