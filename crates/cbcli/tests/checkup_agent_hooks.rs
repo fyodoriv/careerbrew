@@ -90,6 +90,93 @@ fn installed_hooks_give_no_finding() {
 }
 
 #[test]
+fn an_agent_agentbrew_did_not_detect_is_not_checked_for_hooks() {
+    let machine = machine();
+    machine.put(".claude/settings.json", &settings(HOOK));
+    std::fs::create_dir_all(machine.home.path().join(".codex")).unwrap();
+    machine.put(
+        ".config/agentbrew/state.yaml",
+        "agents:\n  - name: codex\n    detected: false\n",
+    );
+    let (row, code) = machine.row();
+    assert_eq!(
+        row,
+        "ok    agent hooks: 1 declared, installed for claude; codex is not set up here\n"
+    );
+    assert_eq!(code, 0);
+}
+
+#[test]
+fn an_agent_with_its_own_config_folder_is_checked() {
+    let machine = machine();
+    machine.put(
+        ".config/agentbrew/state.yaml",
+        "agents:\n  - name: claude-code\n    detected: true\n    skillsDir: ~/own/skills\n",
+    );
+    machine.put("own/settings.json", r#"{"hooks": {}}"#);
+    let (row, code) = machine.row();
+    assert!(row.contains("not installed for claude"), "{row}");
+    assert_eq!(code, 1);
+    machine.put("own/settings.json", &settings(HOOK));
+    assert_eq!(machine.row().1, 0);
+}
+
+#[test]
+fn an_unreadable_agentbrew_state_is_not_checked_never_ok() {
+    let machine = machine();
+    machine.put(".claude/settings.json", &settings(HOOK));
+    machine.put(".config/agentbrew/state.yaml", "agents: [\n");
+    let (row, code) = machine.row();
+    assert!(
+        row.starts_with("FAIL  agent hooks: could not check"),
+        "{row}"
+    );
+    assert_eq!(code, 1);
+}
+
+#[test]
+fn text_that_does_not_run_the_command_is_not_installed() {
+    let machine = machine();
+    let prompt = serde_json::json!({"hooks": {"PreToolUse": [
+        {"matcher": "Bash", "hooks": [{"type": "prompt", "prompt": HOOK}]}
+    ]}})
+    .to_string();
+    for text in [
+        prompt,
+        settings(&format!("echo {HOOK}")),
+        settings(&format!("true # {HOOK}")),
+        settings(&format!("wrap.sh; echo {HOOK}")),
+    ] {
+        machine.put(".claude/settings.json", &text);
+        let (row, code) = machine.row();
+        assert!(row.contains("not installed for claude"), "{text}: {row}");
+        assert_eq!(code, 1);
+    }
+    machine.put(
+        ".claude/settings.json",
+        &settings(&format!("bash /opt/wrap.sh {HOOK}")),
+    );
+    assert_eq!(machine.row().1, 0);
+}
+
+#[test]
+fn the_row_hides_the_text_and_lists_a_repeated_hook_once() {
+    let machine = machine();
+    let hook = "  - event: PreToolUse\n    matcher: Bash\n    \
+                command: 'notify --token invented-private-value /invented/folder'\n";
+    put(
+        &machine.checkout.path().join("Agentfile.yaml"),
+        &format!("hooks:\n{hook}{hook}"),
+    );
+    machine.put(".claude/settings.json", r#"{"hooks": {}}"#);
+    assert_eq!(
+        machine.row().0,
+        "FAIL  agent hooks: not installed for claude: PreToolUse Bash command \
+         -> fix: run `agentbrew sync` in the main careerbrew checkout\n"
+    );
+}
+
+#[test]
 fn another_matcher_is_not_the_declared_hook() {
     let machine = machine();
     machine.put(

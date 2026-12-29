@@ -13,6 +13,7 @@ const AGENTS: [(&str, &str, &str, &str); 2] = [
     ("codex", "codex", ".codex", "hooks.json"),
 ];
 
+#[derive(PartialEq)]
 struct Hook {
     event: String,
     matcher: String,
@@ -32,7 +33,8 @@ fn declared(checkout: &Path) -> Option<Vec<Hook>> {
         None | Some(Value::Null) => return Some(Vec::new()),
         Some(rows) => rows.as_array()?,
     };
-    rows.iter()
+    let all = rows
+        .iter()
         .map(|row| {
             let command = word(row, "command");
             Some(Hook {
@@ -52,33 +54,61 @@ fn declared(checkout: &Path) -> Option<Vec<Hook>> {
                     .unwrap_or_default(),
             })
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    // A hook declared twice is one hook.
+    let mut hooks = Vec::new();
+    for hook in all {
+        if !hooks.contains(&hook) {
+            hooks.push(hook);
+        }
+    }
+    Some(hooks)
 }
 
-/// The same rule as `agentbrew status`: the group with this matcher holds the
-/// command, alone or behind a wrapper.
+/// True for a script that runs its arguments: `wrap.sh` or `bash wrap.sh`.
+/// Other words in front, such as `echo`, leave the command unrun.
+fn is_wrapper(prefix: &str) -> bool {
+    let words: Vec<&str> = prefix.split_whitespace().collect();
+    let (["bash" | "sh", script] | [script]) = words.as_slice() else {
+        return false;
+    };
+    script.trim_matches(['"', '\'']).ends_with(".sh")
+        && !script.contains([';', '|', '&', '#', '<', '>', '`', '('])
+}
+
+/// The group with this matcher holds a hook of the same kind: the text itself,
+/// or a command behind a wrapper that runs it.
 fn installed(settings: &Value, hook: &Hook) -> bool {
+    let kind = if hook.command { "command" } else { "prompt" };
     let groups = settings["hooks"][hook.event.as_str()].as_array();
-    let wrapped = format!(" {}", hook.text);
+    let runs = |text: &str| {
+        text == hook.text
+            || hook.command
+                && text
+                    .strip_suffix(hook.text.as_str())
+                    .and_then(|front| front.strip_suffix(' '))
+                    .is_some_and(is_wrapper)
+    };
     groups.into_iter().flatten().any(|group| {
         word(group, "matcher").unwrap_or("*") == hook.matcher
             && group["hooks"].as_array().into_iter().flatten().any(|item| {
-                word(item, "command")
-                    .or_else(|| word(item, "prompt"))
-                    .is_some_and(|text| text == hook.text || text.ends_with(&wrapped))
+                word(item, "type").is_none_or(|found| found == kind)
+                    && word(item, kind).is_some_and(runs)
             })
     })
 }
 
-/// The script a command runs, so the row holds no folder of this machine.
+/// The script a command runs, else its kind. Any other part of the text can
+/// hold a path or a private value, so the row never shows it.
 fn label(hook: &Hook) -> String {
-    let script = hook
-        .text
-        .split(['"', '\'', ' ', ';', '/'])
-        .find(|part| part.ends_with(".sh"));
-    let name = script
-        .or_else(|| hook.text.lines().next())
-        .unwrap_or_default();
+    let name = if hook.command {
+        hook.text
+            .split(['"', '\'', ' ', ';', '/', '\n'])
+            .find(|part| part.ends_with(".sh"))
+            .unwrap_or("command")
+    } else {
+        "prompt"
+    };
     format!("{} {} {name}", hook.event, hook.matcher)
 }
 
@@ -91,6 +121,15 @@ fn read_settings(path: &Path) -> Result<Value, &'static str> {
         .ok()
         .filter(Value::is_object)
         .ok_or("cannot be read")
+}
+
+/// agentbrew's saved state; `Null` when there is none.
+fn agentbrew_state(home: &Path) -> Option<Value> {
+    match std::fs::read_to_string(home.join(".config/agentbrew/state.yaml")) {
+        Ok(text) => careerbrew_setup::value::yaml_read(&text).ok(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(Value::Null),
+        Err(_) => None,
+    }
 }
 
 fn has_agentbrew(home: &Path, path: &[PathBuf]) -> bool {
@@ -112,9 +151,20 @@ pub fn row(checkout: &Path, home: &Path, path: &[PathBuf]) -> (String, i32) {
     if hooks.is_empty() {
         return ("ok    agent hooks: none declared".to_owned(), 0);
     }
+    let Some(state) = agentbrew_state(home) else {
+        return (
+            "FAIL  agent hooks: could not check: ~/.config/agentbrew/state.yaml cannot be read \
+             -> fix: repair the file, then run `agentbrew sync` in the main careerbrew checkout"
+                .to_owned(),
+            1,
+        );
+    };
     let agents: Vec<_> = AGENTS
         .iter()
-        .filter(|(_, _, folder, _)| home.join(folder).is_dir())
+        .filter_map(|&(name, agent, folder, file)| {
+            let root = careerbrew_setup::agent_root(&state, home, agent, folder)?;
+            Some((name, agent, root.join(file)))
+        })
         .collect();
     if agents.is_empty() {
         return note("neither Claude Code nor Codex is set up here");
@@ -125,7 +175,7 @@ pub fn row(checkout: &Path, home: &Path, path: &[PathBuf]) -> (String, i32) {
     let mut missing = Vec::new();
     let mut unchecked = Vec::new();
     let mut broken = false;
-    for (name, agent, folder, file) in &agents {
+    for (name, agent, settings_file) in &agents {
         let wanted: Vec<&Hook> = hooks
             .iter()
             .filter(|hook| hook.agents.is_empty() || hook.agents.iter().any(|a| a == agent))
@@ -135,7 +185,7 @@ pub fn row(checkout: &Path, home: &Path, path: &[PathBuf]) -> (String, i32) {
         if wanted.is_empty() {
             continue;
         }
-        match read_settings(&home.join(folder).join(file)) {
+        match read_settings(settings_file) {
             Ok(settings) => {
                 let absent: Vec<String> = wanted
                     .iter()
@@ -148,7 +198,11 @@ pub fn row(checkout: &Path, home: &Path, path: &[PathBuf]) -> (String, i32) {
             }
             Err(why) => {
                 broken |= why == "cannot be read";
-                unchecked.push(format!("could not check {name} (~/{folder}/{file} {why})"));
+                let shown = settings_file.strip_prefix(home).map_or_else(
+                    |_| "its settings file".to_owned(),
+                    |rest| format!("~/{}", rest.display()),
+                );
+                unchecked.push(format!("could not check {name} ({shown} {why})"));
             }
         }
     }
