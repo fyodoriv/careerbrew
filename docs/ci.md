@@ -1234,6 +1234,8 @@ pinned Python recorder twice in fresh folders and compares the bytes.
 The interpreter, model guard and legacy archive writer come from that same checkout.
 A missing guard or writer stops recording before Python setup.
 The step pin lives in `config/step-oracle-pin.txt`.
+For `step_exercise_content`, the pinned harness grades the current checkout’s `knowledge/exercises` in both recording passes. Replay checks those same inputs.
+The mutation tests compare the Rust command against saved cases in `xtask/tests/fixtures/oracle/mutate_exercises.json`. The retired mutation script is no longer a recording option.
 In the pinned tree it moves the two peer source paths that `peer status`
 prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
