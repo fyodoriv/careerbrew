@@ -669,4 +669,33 @@ mod tests {
             [(".venv/bin/careerbrew", 1), ("python3", 2), ("tool", 1)]
         );
     }
+
+    #[test]
+    fn a_start_by_a_relative_path_needs_a_row_of_that_name() {
+        let report = report(&[
+            exec("scripts/check.sh", &[]),
+            exec("./scripts/check.sh", &[]),
+            exec("target/debug/careerbrew", &[]),
+            exec("./made-up.sh", &[]),
+        ]);
+        assert_eq!(keys(&report.unassigned), ["made-up.sh"]);
+        assert_eq!(report.assigned.len(), 1);
+        assert_eq!(report.built.len(), 1);
+    }
+
+    #[test]
+    fn a_call_that_strace_could_not_name_is_no_start() {
+        let trace = [
+            line(10, "/usr/bin/true", &[]),
+            "13  ????( <unfinished ...>\n".into(),
+            "13  <... ???? resumed>) = ?\n".into(),
+            "14  ????()                             = ?\n".into(),
+        ]
+        .concat();
+        assert_eq!(read(&trace).unwrap(), [exec("/usr/bin/true", &[])]);
+        assert_eq!(
+            read("10  openat(1) = 0\n").unwrap_err(),
+            "not an exec call: openat"
+        );
+    }
 }
