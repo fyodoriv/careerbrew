@@ -85,9 +85,6 @@ impl Parsed {
 // Native-only options must not change the legacy ambiguity diagnostics.
 // Both parsers check exact spellings before they look for abbreviations.
 fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
-    if (command, option, prefix) == ("work.project.set", "--goal", "--g") {
-        return false;
-    }
     !matches!(
         (command, option),
         ("cards.next", "--answer")
