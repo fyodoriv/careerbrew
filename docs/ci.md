@@ -183,7 +183,7 @@ A group for draft runs would stop this, but then `gh pr ready --undo` and a push
 No group key does both, so the group stays as it is.
 A group key sees only its own event, and it cannot compare two commits.
 A draft push of a new head, after `gh pr ready --undo`, must share the group of the old full gate to cancel it.
-A late draft run of the same head carries the same facts, so it shares that group too.
+A late draft run of the same head is also a draft run of the same pull request, so it shares that group too.
 `cancel-in-progress: false` for drafts would keep the old gate running, and would hold the draft checks behind it.
 
 | Case | Group of each run | Result |
@@ -198,6 +198,8 @@ A late draft run of the same head carries the same facts, so it shares that grou
 | Two runs of one head | PR, PR | The later one to start cancels the other |
 
 The group is `ci-pull_request-<number>` for a pull request run, and `ci-workflow_dispatch-<run id>` for a manual run.
+
+#3315 pre-registered a workflow change, with the wait as its Pivot. No group key does both, so the wait is the fix from the start, and the Hypothesis and Pivot below replace those of the issue.
 
 - **Hypothesis**: If a pull request is marked ready only after its draft job exists, no full gate is cancelled by a draft run.
 - **Measurement**: Count `ready_for_review` runs of CI that end as cancelled with no newer head.
