@@ -1575,6 +1575,26 @@ fn a_cv_keeps_the_machine_personal() {
     assert_eq!(home.read("career-ops/cv.md"), "Synthetic CV");
 }
 
+// Python does not check career-ops, so a hand-over would bypass the guard.
+#[test]
+fn a_link_in_place_of_the_cv_or_its_folder_blocks_the_switch_natively() {
+    for path in ["career-ops", "career-ops/cv.md"] {
+        let home = Home::new(&[QUIET]);
+        let link = home.data.join(path);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        let folder = home.base.join("synthetic");
+        std::fs::create_dir(&folder).unwrap();
+        let cv = folder.join("cv.md");
+        std::fs::write(&cv, "Synthetic CV").unwrap();
+        let target = if path.ends_with(".md") { &cv } else { &folder };
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        refused(&home, &[], &["machine", "set", "corporate"], "career-ops/");
+        assert!(!home.data.join("machine.yaml").exists());
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read_to_string(cv).unwrap(), "Synthetic CV");
+    }
+}
+
 /// A legacy `.cbk` backup of a personal home with these files.
 fn backup(files: &[(&str, &str)]) -> (Home, PathBuf) {
     let home = Home::new(files);

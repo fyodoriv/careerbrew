@@ -531,10 +531,9 @@ pub(super) fn corporate_transition(
         if absent(&folder)? {
             continue;
         }
-        if !std::fs::symlink_metadata(&folder).ok()?.is_dir() {
-            return None;
-        }
-        if !corporate_templates(ctx, store, &examples, &folder, &mut plan)? {
+        if !std::fs::symlink_metadata(&folder).ok()?.is_dir()
+            || !corporate_templates(ctx, store, &examples, &folder, &mut plan)?
+        {
             return Some(Err(format!(
                 "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
             )));
@@ -607,7 +606,8 @@ fn corporate_templates(
             }
             plan.templates.push((path, expected));
         } else {
-            return None;
+            // A link is never a template. Refuse here without following it.
+            return Some(false);
         }
     }
     plan.folders.push(folder.to_path_buf());
