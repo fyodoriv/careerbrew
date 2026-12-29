@@ -722,7 +722,8 @@ fn python_eq(a: &Canon, b: &Canon) -> bool {
 }
 
 /// True when a regular file holds text that does not end with a line break.
-/// A write-only file cannot be looked at: append to it as before.
+/// The last byte of a write-only log cannot be read. No separator is needed
+/// there, so append as before.
 fn unfinished_line(path: &Path) -> std::io::Result<bool> {
     let meta = std::fs::metadata(path)?;
     if !meta.is_file() || meta.len() == 0 {

@@ -164,23 +164,31 @@ fn ladder(id: &str, level: &str) -> String {
 }
 
 #[test]
-fn a_ladder_id_that_differs_only_in_case_is_refused() {
+fn a_ladder_id_that_differs_only_in_case_never_overwrites() {
     let home = Home::plain();
     home.write("data/ladders/Ops.yaml", &ladder("Ops", "one"));
     home.write("second.yaml", &ladder("ops", "two"));
+    // Ask the disk whether it keeps upper and lower case apart.
+    let one_file = home.path("data/ladders/ops.yaml").exists();
     let seen = home.run(&["ladder", "import", &home.text("second.yaml")]);
-    assert_eq!(seen.status.code(), Some(2), "{}", out(&seen));
-    assert!(
-        out(&seen).contains("Ladder IDs differ only in case. Kept Ops."),
-        "{}",
-        out(&seen)
-    );
-    assert_eq!(home.read("data/ladders/Ops.yaml"), ladder("Ops", "one"));
-    let names: Vec<_> = fs::read_dir(home.path("data/ladders"))
+    let mut names: Vec<_> = fs::read_dir(home.path("data/ladders"))
         .unwrap()
-        .map(|entry| entry.unwrap().file_name())
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(names, [std::ffi::OsString::from("Ops.yaml")]);
+    names.sort();
+    if one_file {
+        assert_eq!(seen.status.code(), Some(2), "{}", out(&seen));
+        assert!(
+            out(&seen).contains("Ladder IDs differ only in case. Kept Ops."),
+            "{}",
+            out(&seen)
+        );
+        assert_eq!(names, ["Ops.yaml"]);
+    } else {
+        assert_eq!(seen.status.code(), Some(0), "{}", out(&seen));
+        assert_eq!(names, ["Ops.yaml", "ops.yaml"]);
+    }
+    assert_eq!(home.read("data/ladders/Ops.yaml"), ladder("Ops", "one"));
     // The same id still replaces its own file.
     home.write("same.yaml", &ladder("Ops", "two"));
     let again = home.run(&["ladder", "import", &home.text("same.yaml")]);
@@ -199,7 +207,11 @@ fn a_log_after_a_line_without_a_break_stays_readable() {
     let lines: Vec<_> = text.lines().collect();
     assert_eq!(lines.len(), 2, "{text}");
     assert_eq!(lines[0], first);
-    assert!(lines[1].starts_with('{') && text.ends_with('\n'), "{text}");
+    let [old, new] = [0, 1].map(|at| serde_json::from_str::<serde_json::Value>(lines[at]).unwrap());
+    assert_eq!(old["company"], "Synthetic Co");
+    assert_eq!(new["company"], "42", "{text}");
+    assert_eq!(new["stage"], "screen", "{text}");
+    assert!(text.ends_with('\n'), "{text}");
 }
 
 #[test]

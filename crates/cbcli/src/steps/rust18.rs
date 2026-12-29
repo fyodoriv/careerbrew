@@ -671,16 +671,22 @@ fn plain_id(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
 }
 
-/// The name in `dir` that differs from `name` only in case, when `name`
-/// itself is not there.
+/// The name in `dir` that differs from `name` only in case and is the same
+/// file as `name`: a disk that ignores case. Elsewhere both can stay.
 fn case_twin(dir: &Path, name: &str) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let target = std::fs::symlink_metadata(dir.join(name)).ok()?;
     let mut twin = None;
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
         let found = entry.file_name().into_string().unwrap_or_default();
         if found == name {
             return None;
         }
-        if found.eq_ignore_ascii_case(name) {
+        if found.eq_ignore_ascii_case(name)
+            && entry
+                .metadata()
+                .is_ok_and(|meta| (meta.dev(), meta.ino()) == (target.dev(), target.ino()))
+        {
             twin = Some(found);
         }
     }
