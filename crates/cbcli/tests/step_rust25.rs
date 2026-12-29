@@ -4343,6 +4343,15 @@ fn review_prints_story_metrics_with_a_plugin() {
         assert_eq!(result.code, Some(0));
         result.stdout
     };
+    // The name a person reads comes before the typed name (#2959).
+    let has = |text: &str, status: &str, metric: &str, value: &str| {
+        text.lines().any(|line| {
+            let words: Vec<_> = line.split_whitespace().collect();
+            let typed = format!("[{metric}]");
+            let at = words.iter().position(|word| *word == typed);
+            words.first() == Some(&status) && at.is_some_and(|at| words.get(at + 1) == Some(&value))
+        })
+    };
     let empty = check(&fresh, true, "review before the first task");
     for metric in [
         "loops_sourced",
@@ -4353,12 +4362,7 @@ fn review_prints_story_metrics_with_a_plugin() {
         "suggestion_follow_rate",
         "plan_done_rate",
     ] {
-        assert!(
-            empty
-                .lines()
-                .any(|line| line.split_whitespace().eq(["no-data", metric, "None"])),
-            "{empty}"
-        );
+        assert!(has(&empty, "no-data", metric, "None"), "{empty}");
     }
 
     // Populated homes can still go to Python. Check the shipped console
@@ -4376,15 +4380,11 @@ fn review_prints_story_metrics_with_a_plugin() {
         ],
     });
     let rows = check(&populated, false, "review after a mixed suggestion log");
-    for fields in [
+    for [status, metric, value] in [
         ["KEEP", "suggestion_follow_rate", "1.0"],
         ["WATCH", "plan_done_rate", "0.5"],
     ] {
-        assert!(
-            rows.lines()
-                .any(|line| line.split_whitespace().take(3).eq(fields)),
-            "{rows}"
-        );
+        assert!(has(&rows, status, metric, value), "{rows}");
     }
 }
 
