@@ -2,6 +2,11 @@
 
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 
+- `data show` accepts an explicit `CAREERBREW_ENCRYPT` setting (#3193).
+  Each record's header determines how Rust reads it, including when the setting is `off`.
+  Only `off` disables encryption for ordinary vault writes through this variable.
+  The folder's plaintext marker still applies. The CLI still requires the variable to be unset
+  for `data set`, `data encrypt` and `data decrypt`.
 - New task links keep the full address in the CLI, plugin inbox and imported tasks (#3182).
   Rust hides a term across the former 300-character boundary before saving, as for migrated links.
   The web form preserves saved links. Its API refuses supplied links before saving and points to `work task --link`.
