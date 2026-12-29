@@ -735,7 +735,16 @@ fn valid_ladder(data: &Canon) -> Option<String> {
 /// `competencies` value. Python keeps the last of a repeated key.
 fn lacks_parts(data: &Canon) -> bool {
     let Canon::Map(top) = data else { return true };
-    let empty = |value: &Canon| match value {
+    ["id", "levels", "competencies"].iter().any(|key| {
+        top.iter()
+            .rev()
+            .find(|(k, _)| canon_str(k) == Some(key))
+            .is_none_or(|(_, value)| canon_empty(value))
+    })
+}
+
+fn canon_empty(value: &Canon) -> bool {
+    match value {
         Canon::Null | Canon::Bool(false) => true,
         Canon::Int(n) => n.to_string() == "0",
         Canon::Float(n) => *n == 0.0,
@@ -743,13 +752,7 @@ fn lacks_parts(data: &Canon) -> bool {
         Canon::List(items) => items.is_empty(),
         Canon::Map(items) => items.is_empty(),
         _ => false,
-    };
-    ["id", "levels", "competencies"].iter().any(|key| {
-        top.iter()
-            .rev()
-            .find(|(k, _)| canon_str(k) == Some(key))
-            .is_none_or(|(_, value)| empty(value))
-    })
+    }
 }
 
 /// True when PyYAML could read `text` in a way this module does not model:
@@ -1610,6 +1613,18 @@ fn rows_refusal(terms: &[String], inputs: &[(&str, &[u8])]) -> Option<(&'static 
 /// proof fields, but requires actual strings for bullets and matcher words.
 fn standup_input(input: &str, data: &mut Canon) -> Result<(), String> {
     fn dates(input: &str, field: &str, value: &mut Canon) -> Result<(), String> {
+        if input == "rows" && field == "project" {
+            // feed.project_label chooses title or name before checking its type.
+            // A date is truthy, but it is not a project label.
+            let label = match &*value {
+                Canon::Map(pairs) => canon_get(pairs, "title")
+                    .filter(|v| !canon_empty(v))
+                    .or_else(|| canon_get(pairs, "name")),
+                scalar => Some(scalar),
+            };
+            *value = Canon::Str(label.and_then(canon_str).unwrap_or_default().to_owned());
+            return Ok(());
+        }
         match value {
             Canon::List(items) => {
                 for item in items {
@@ -1617,17 +1632,25 @@ fn standup_input(input: &str, data: &mut Canon) -> Result<(), String> {
                 }
             }
             Canon::Map(fields) => {
+                if input == "rows" && matches!(field, "" | "rows" | "groups") {
+                    // Ignore unused fields before inspecting their keys or values.
+                    fields.retain(|(key, _)| match canon_str(key) {
+                        Some("rows" | "groups" | "ticket_projects") => field.is_empty(),
+                        Some("key" | "keys" | "repo" | "repos" | "aliases" | "project") => {
+                            !field.is_empty()
+                        }
+                        Some("title" | "status" | "owner" | "url" | "mine") => field == "rows",
+                        Some("label" | "never_rows") => field == "groups",
+                        _ => false,
+                    });
+                }
                 for (key, item) in fields {
                     if matches!(input, "talk" | "proof") {
                         date_text(key);
                     }
                     let Canon::Str(name) = key else { continue };
-                    let field = if field == "project" {
-                        field
-                    } else {
-                        name.as_str()
-                    };
-                    dates(input, field, item)?;
+                    let nested = matches!(field, "" | "rows" | "groups");
+                    dates(input, if nested { name } else { field }, item)?;
                 }
             }
             Canon::Date(_) | Canon::DateTime(_) if input == "talk" => {
@@ -1640,7 +1663,6 @@ fn standup_input(input: &str, data: &mut Canon) -> Result<(), String> {
                 "mine" | "never_rows" => return Err(format!("{field} is true or false")),
                 "rows" | "groups" => return Err(format!("{field} must be a list of mappings")),
                 "title" | "status" | "owner" | "url" | "label" => date_text(value),
-                // Non-string project labels and unused metadata are ignored.
                 _ => *value = Canon::Null,
             },
             _ => date_text(value),
@@ -1654,7 +1676,12 @@ fn standup_input(input: &str, data: &mut Canon) -> Result<(), String> {
             _ => {}
         }
     }
-    dates(input, "", data)?;
+    let root = if input == "rows" && matches!(data, Canon::List(_)) {
+        "rows"
+    } else {
+        ""
+    };
+    dates(input, root, data)?;
     if input == "rows" {
         rows_as_python(data);
     }

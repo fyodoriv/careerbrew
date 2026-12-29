@@ -775,6 +775,27 @@ fn standup_saves_yaml_dates_as_text_and_checks_the_proof_time() {
         assert_eq!(got.code, Some(0), "{got:?}");
         got.stdout
     };
+    for (yaml, expected) in [
+        (
+            "[{title: Release, project: {title: 2026-11-19, name: Billing}}]",
+            "",
+        ),
+        ("[{title: Release, metadata: {key: 2026-11-19}}]", ""),
+        ("[{title: Release, 2026-11-19: done}]", ""),
+        (
+            "[{title: Release, project: {title: '', name: Billing}}]",
+            "Billing",
+        ),
+    ] {
+        send("--rows", yaml);
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(home.data.join("work/standup.json")).unwrap())
+                .unwrap();
+        let row = &saved["rows"][0];
+        assert_eq!(row["title"], "Release", "{yaml}");
+        assert_eq!(row["project"], expected, "{yaml}");
+        assert!(row.get("metadata").is_none() && row.get("2026-11-19").is_none());
+    }
     send(
         "--rows",
         "- title: 2026-11-19\n  owner: me\n  mine: true\n  updated: 2026-11-20",
