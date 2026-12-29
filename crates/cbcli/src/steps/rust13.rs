@@ -3452,7 +3452,7 @@ impl TicketSearch {
                         emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
                     }
                 }
-                return Ok(Vec::new());
+                return Err("Unavailable");
             }
         };
         let headers = [("Authorization", connectors::jira_auth(&self.email, &token))];
@@ -3461,7 +3461,7 @@ impl TicketSearch {
         let (answer, body) =
             match transport.get_json_text(&self.url, &headers, self.allowed.as_deref()) {
                 Ok(answer) => answer,
-                Err(_) => return Ok(Vec::new()),
+                Err(_) => return Err("Unavailable"),
             };
         let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
         if !answer.is_object() {
@@ -3886,6 +3886,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         dry.extend(stored.iter().filter_map(saved_ticket));
     }
     let mut checked = merge(stored.clone(), &dry)?;
+    let mut unavailable = false;
     if let Some(config) = &jira {
         let search = TicketSearch::check(config)?;
         // From the token on, nothing goes to Python.
@@ -3893,14 +3894,17 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(search) => search.send(ctx, &tracked.join(" ")),
             None => Ok(Vec::new()),
         };
-        let Ok(assigned) = assigned else {
-            return failed();
-        };
-        fresh.splice(tickets_at..tickets_at, assigned);
-        let Some(merged) = merge(stored, &fresh) else {
-            return failed();
-        };
-        checked = merged;
+        match assigned {
+            Ok(assigned) => {
+                fresh.splice(tickets_at..tickets_at, assigned);
+                let Some(merged) = merge(stored, &fresh) else {
+                    return failed();
+                };
+                checked = merged;
+            }
+            Err("Unavailable") => unavailable = true,
+            Err(_) => return failed(),
+        }
     }
     let Ok(_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
         return failed();
@@ -3916,10 +3920,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         maybe,
     } = if current == before {
         checked
-    } else if let Some(refreshed) = merge(latest, &fresh) {
-        refreshed
     } else {
-        return failed();
+        if unavailable {
+            fresh.extend(latest.iter().filter_map(saved_ticket));
+        }
+        let Some(refreshed) = merge(latest, &fresh) else {
+            return failed();
+        };
+        refreshed
     };
     if make_dirs(root, &["work", "feed"]).is_none()
         || store.prepare_write_key().is_err()
@@ -3947,7 +3955,11 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ],
         );
     }
-    done(stdout)
+    let mut outcome = done(stdout)?;
+    if unavailable {
+        outcome.stderr = "note: Jira unavailable. Kept saved ticket suggestions.\n".into();
+    }
+    Some(outcome)
 }
 
 /// `inbox::open_view` over the merged items: the open items and their groups.
