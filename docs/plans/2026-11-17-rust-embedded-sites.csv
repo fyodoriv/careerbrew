@@ -155,6 +155,8 @@ workflow-run,.github/workflows/gate-part.yml,run: | #10,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #11,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #12,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #13,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #14,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #15,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: exit 1,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/nightly-verdict.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/transport-repeat.sh,rust-27

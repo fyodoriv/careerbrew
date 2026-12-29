@@ -389,6 +389,26 @@ jobs:
         if: inputs.proof
         run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture
 
+      - name: Prove the original daily sender looks up the key twice
+        if: inputs.rust_group == 'cli-nextest' && contains(inputs.suites, 'step_map_telemetry_open')
+        run: |
+          files=(crates/cbcli/src/steps/rust24.rs crates/sources/src/transport.rs)
+          git restore --source=b815b33745cc3e9dd02bf33b20c900f2634d0e5e --worktree -- "${files[@]}"
+          case_name=step_map_telemetry_open::keychain_and_collector_share_the_daily_three_seconds
+          log="$RUNNER_TEMP/3254-red.log"
+          if cargo test --locked -p careerbrew-cli --test cli_2_06 -- --exact "$case_name" >"$log" 2>&1; then
+            echo "Expected the original sender to fail"
+            exit 1
+          fi
+          tail -25 "$log"
+          grep -F 'left: "lookup\nlookup\n"' "$log"
+          grep -F 'right: "lookup\n"' "$log"
+
+      - name: Restore the repaired sender for the selected suites
+        if: inputs.rust_group == 'cli-nextest' && contains(inputs.suites, 'step_map_telemetry_open')
+        run: |
+          git restore --source=HEAD --worktree -- crates/cbcli/src/steps/rust24.rs crates/sources/src/transport.rs
+
       - name: Gate part (scripts/check.sh)
         id: gate
         if: inputs.rust_group != 'cli-replay'
