@@ -568,6 +568,18 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ## Parallel parts
 
+### Browser job budget (#3056)
+
+- **Hypothesis**: Reducing repeated setup and idle time across the browser
+  stories saves at least one runner minute with all checks intact.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-72-every-control us-72-more-controls"`.
+  Compare the phases, repeat changed stories three times and compare job
+  durations from `gh run view <run> --json jobs` with run 52533134571.
+- **Success**: At most 15 minutes for the browser job and 85 runner minutes
+  overall. Keep all stories, both control inventories and every test.
+- **Pivot**: Drop a change below 60 runner seconds saved or on 1 lost case.
+- **Anchor**: Forsgren, Humble and Kim (2018), Accelerate.
+
 ### Shared Linux preparation (#3260)
 
 Review prediction (#3260, 2026): the hosted `gate_parts` fixtures should
