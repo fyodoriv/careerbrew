@@ -1916,6 +1916,50 @@ fn pages_home(
     home
 }
 
+/// Intentional difference from Python (#3288). Only visible page content
+/// can establish or replace a research baseline.
+#[test]
+fn changes_skips_unreadable_first_pages_and_keeps_saved_research() {
+    strict(NOW);
+    let home = pages_home("changes-page-metadata", &[], true);
+    let page = home._dir.path().join("page-http/stripe.com/jobs.html");
+    let fetch = || {
+        common::native_command(&home, &["changes", "--fetch"])
+            .output()
+            .unwrap()
+    };
+    let hidden = r#"<script type="application/ld+json">{"name":"Synthetic"}</script>"#;
+    std::fs::write(&page, hidden).unwrap();
+    let first = fetch();
+    let second = fetch();
+    for attempt in [&first, &second] {
+        let warning = String::from_utf8_lossy(&attempt.stderr);
+        assert!(
+            warning.contains("stripe-stripe-jobs") && warning.contains("no readable text"),
+            "{warning}"
+        );
+    }
+    std::fs::write(&page, "Synthetic jobs").unwrap();
+    let good = fetch();
+    assert!(good.status.success(), "{good:?}");
+    let snapshot = home.data.join("changes/snapshot.json");
+    let hash = || {
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(&snapshot).unwrap()).unwrap()
+            ["pages"]["stripe-stripe-jobs"]
+            .clone()
+    };
+    let saved = hash();
+    assert!(saved.is_string());
+    let results = [hidden, "<html><head><title>Jobs</title></head></html>"].map(|body| {
+        std::fs::write(&page, body).unwrap();
+        (fetch().status.code(), hash() == saved)
+    });
+    assert_eq!(
+        (first.status.code(), second.status.code(), results),
+        (Some(0), Some(0), [(Some(2), true); 2])
+    );
+}
+
 #[test]
 fn changes_migrates_legacy_hashes_and_keeps_unreadable_pages() {
     strict(NOW);
