@@ -389,10 +389,25 @@ function view<T>(path: string): (() => Promise<T>) & { key: string } {
 
 // POST /api/actions/<name> answers 200 with `exit !== 0` when the command fails (issue #856).
 // A control that reloads only on success runs this inside `useAct().run`, so the failure shows in its alert.
-// The Actions runner keeps `runAction`, because it prints the exit code and output of every run itself.
+// Older servers can send the whole transcript. Only show a single repair instruction.
+export function actionFailure(name: string, { output, argv }: ActionResult): string {
+  const line = output.trimEnd();
+  const message = line.startsWith("error: ") ? line.slice(7) : "";
+  const echoed = argv.some((arg) => {
+    const value = arg.startsWith("--") ? arg.split("=").slice(1).join("=") : arg;
+    return value.length > 2 && value !== "careerbrew" && !name.split(".").includes(value) && message.includes(value);
+  });
+  if (!echoed && message && line.length <= 1024 && !/[\\/@\r\n\t]|traceback|usage:|panicked|exception:|error:/i.test(message)
+    && /\b(fix:|check |retry|try again|run |choose |install |name the |use |set |open |restore |more than |such as |careerbrew )/i.test(message)) return message;
+  const next = name === "config.set" ? "Check the settings before trying again."
+    : name === "work.project.activate" || name === "work.project.deactivate" ? "Check the project status before trying again."
+    : "Check what changed before trying again.";
+  return `${name.split(".").join(" ")} failed. ${next}`;
+}
+
 async function runActionOrThrow(name: string, values: Record<string, unknown>, confirm = false): Promise<ActionResult> {
   const out = await api.runAction(name, values, confirm);
-  if (out.exit !== 0) throw new Error(out.output.trim().replace(/^error: /, "") || `${name.split(".").join(" ")} stopped with exit ${out.exit}`);
+  if (out.exit !== 0) throw new Error(actionFailure(name, out));
   return out;
 }
 

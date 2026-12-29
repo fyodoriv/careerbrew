@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "./App";
 
@@ -7,6 +7,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "#/dashboard");
   sessionStorage.clear();
+});
+
+it("checks the role again when a new sign-in link replaces the session", async () => {
+  sessionStorage.setItem("careerbrew-token", "synthetic");
+  window.history.replaceState(null, "", "#/review");
+  let personal = true;
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    calls.push(path);
+    if (path === "/api/overview") return Response.json({ role: personal ? "personal" : "corporate" });
+    return Response.json({}, { status: 503 });
+  }));
+  render(<App />);
+  expect(await screen.findByRole("link", { name: "Job hunt" })).toBeInTheDocument();
+  personal = false;
+  act(() => {
+    window.history.replaceState(null, "", "#/jobs&token=second-synthetic");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(await screen.findByText(/job-hunt views are personal-only/)).toBeVisible();
+  expect(calls.some((url) => url.startsWith("/api/jobs"))).toBe(false);
 });
 
 it("holds personal links and requests until a role retry succeeds (#3275)", async () => {

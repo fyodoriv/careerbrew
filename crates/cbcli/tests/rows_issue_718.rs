@@ -88,6 +88,19 @@ fn a_web_run_captures_the_script_and_leaves_the_server_stdout_alone() {
     std::env::set_var("CAREERBREW_NATIVE_BIN", BIN);
     let result = web_run();
     assert_eq!(result["exit"], 4, "{result}");
+    // Intentional difference from Python (#3275). Keep both streams off the failed response.
+    assert_eq!(result["argv"], serde_json::json!([]));
+    assert_eq!(
+        result["output"],
+        "error: ops run failed. Run `careerbrew ops coverage` and check the script name."
+    );
+    fs::write(
+        temp.path().join("bin/npm"),
+        "#!/bin/sh\necho \"scan: 3 new ($*)\"\necho 'warn: one board timed out' >&2\n",
+    )
+    .unwrap();
+    let result = web_run();
+    assert_eq!(result["exit"], 0, "{result}");
     let output = result["output"].as_str().unwrap();
     assert!(
         output.contains("scan: 3 new (run --silent scan -- remote)"),

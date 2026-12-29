@@ -42,7 +42,7 @@ describe("IndieView refresh (US-119, issue #856)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows an alert with the command's output when Refresh exits non-zero, and does not reload the board", async () => {
+  it("shows an alert with a repair when Refresh exits non-zero, and does not reload the board", async () => {
     const run = vi.spyOn(api, "runAction").mockResolvedValue(result(2, "error: DashboardError: gh is not signed in\n"));
     render(<IndieView />);
     const summary = await screen.findByRole("region", { name: "All projects" });
@@ -52,7 +52,8 @@ describe("IndieView refresh (US-119, issue #856)", () => {
     fireEvent.click(within(summary).getByRole("button", { name: "Refresh" }));
 
     const alert = await within(summary).findByRole("alert");
-    expect(alert).toHaveTextContent("DashboardError: gh is not signed in");
+    expect(alert).not.toHaveTextContent("DashboardError");
+    expect(alert).toHaveTextContent("indie dashboard failed. Check what changed");
     expect(alert).toHaveTextContent("Fix:");
     expect(run).toHaveBeenCalledWith("indie.dashboard", { refresh: true }, false);
     expect(reads).toBe(1);
@@ -69,7 +70,7 @@ describe("IndieView refresh (US-119, issue #856)", () => {
     await waitFor(() => expect(reads).toBe(1));
 
     fireEvent.click(within(summary).getByRole("button", { name: "Refresh" }));
-    expect(await within(summary).findByRole("alert")).toHaveTextContent("synthetic refresh failed");
+    expect(await within(summary).findByRole("alert")).toHaveTextContent("indie dashboard failed. Check what changed");
     expect(reads).toBe(1);
 
     fireEvent.click(within(summary).getByRole("button", { name: "Refresh" }));

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { explain } from "./act";
-import { api } from "./api";
+import { actionFailure, api } from "./api";
 import type { Action, ActionArg, ActionResult } from "./api";
 import { friendlyDay } from "./dates";
 import { withCode, withIds } from "./text";
@@ -130,7 +130,9 @@ function Runner({ action }: { action: Action }) {
         k,
         lists.has(k) ? (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : splitItems(String(v ?? ""))) : v,
       ]));
-      setResult(await api.runAction(action.name, sent, confirm));
+      const answer = await api.runAction(action.name, sent, confirm);
+      if (answer.exit !== 0) setError(actionFailure(action.name, answer));
+      else setResult(answer);
     } catch (e) {
       setError(explain(e));
     } finally {
@@ -147,8 +149,7 @@ function Runner({ action }: { action: Action }) {
       {error && <p className="error" role="alert">{withCode(error)}</p>}
       {result && (
         <div aria-label="Result">
-          {result.exit !== 0 && <p className="error" role="alert">Failed: exit {result.exit}</p>}
-          <p className="muted small">{result.exit === 0 && "exit 0 · "}<code>{result.argv.join(" ")}</code></p>
+          <p className="muted small">exit 0 · <code>{result.argv.join(" ")}</code></p>
           <pre className="page">{result.output || "(no output)"}</pre>
         </div>
       )}

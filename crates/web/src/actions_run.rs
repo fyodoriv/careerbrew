@@ -479,9 +479,10 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     let Some(bin) = native_bin() else {
         return Some(Err((500, NO_PROGRAM.into())));
     };
-    let token = careerbrew_vault::transfer::Context::from_env()
-        .ok()
-        .and_then(|vault| crate::token::stored_token(&vault))
+    let context = careerbrew_vault::transfer::Context::from_env().ok();
+    let token = context
+        .as_ref()
+        .and_then(crate::token::stored_token)
         .map(|(token, _)| token);
     // With no stored token the binary has no proof of the owner here; Python
     // runs the action. Nothing was written yet.
@@ -546,23 +547,32 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         }
         return None;
     }
-    if code == 1 && done.stdout.is_empty() {
-        let error = String::from_utf8_lossy(&done.stderr);
-        if error.starts_with("error: ")
-            && error.lines().count() == 1
-            && error.ends_with("). Nothing was changed.\n")
-        {
-            return refused(error.trim_end().to_owned());
-        }
-    }
     let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
     output.push_str(&String::from_utf8_lossy(&done.stderr));
-    let output = display_output(output);
-    let mut shown = vec![json::s("careerbrew")];
-    if name == "data.set" {
-        shown.extend(["data", "set", "[arguments redacted]"].map(json::s));
+    let mut shown = Vec::new();
+    if code == 0 {
+        shown.push(json::s("careerbrew"));
+        if name == "data.set" {
+            shown.extend(["data", "set", "[arguments redacted]"].map(json::s));
+        } else {
+            shown.extend(argv.into_iter().map(json::s));
+        }
+        output = display_output(output);
     } else {
-        shown.extend(argv.into_iter().map(json::s));
+        // Check the complete answer before any cut. Never log the child's text.
+        let safe = context
+            .and_then(|ctx| careerbrew_setup::redaction::terms_for_print(&ctx.root).ok())
+            .map(|terms| careerbrew_policy::outputs::redact_union(&output, &terms))
+            .unwrap_or_default();
+        // A setting or profile value can itself look like an instruction.
+        let echoed = matches!(name, "config.set" | "data.set")
+            && argv
+                .last()
+                .is_some_and(|value| !value.is_empty() && safe.contains(value));
+        output = failure_output(name, if echoed { "" } else { &safe });
+        if code == 1 && done.stdout.is_empty() && output.ends_with("). Nothing was changed.\n") {
+            return refused(output.trim_end().to_owned());
+        }
     }
     Some(Ok(json::obj(vec![
         ("action", json::s(name)),
@@ -570,6 +580,70 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         ("exit", J::Int(i64::from(code))),
         ("output", json::s(output)),
     ])))
+}
+
+fn failure_output(name: &str, output: &str) -> String {
+    // A missing installation still reports the daily scan to Job search. Drop
+    // the sibling fields, which include local paths.
+    if name == "ops.status" {
+        if let Ok(status) = serde_json::from_str::<Value>(output) {
+            if let Some(scan) = status.get("daily_scan").filter(|v| v.is_object()) {
+                return serde_json::json!({"daily_scan": scan}).to_string();
+            }
+        }
+    }
+    // These commands also have fixed, actionable answers without an error prefix.
+    if (name == "backup.verify" && output == "no backup found (run `careerbrew backup create`)\n")
+        || (name == "connect" && output == "Outlook sign-in waits for you to type a code: run `careerbrew connect outlook` in your terminal\n")
+    {
+        return format!("error: {output}");
+    }
+    let line = output.trim_end_matches('\n');
+    if let Some(message) = line.strip_prefix("error: ") {
+        let lower = message.to_ascii_lowercase();
+        if line.len() <= 1024
+            && !line.contains(['/', '\\', '@'])
+            && !line.chars().any(char::is_control)
+            && !["traceback", "usage:", "panicked", "exception:", "error:"]
+                .iter()
+                .any(|s| lower.contains(s))
+            && [
+                "fix:",
+                "check ",
+                "retry",
+                "try again",
+                "run ",
+                "choose ",
+                "install ",
+                "name the ",
+                "use ",
+                "set ",
+                "open ",
+                "restore ",
+                "more than ",
+                "such as ",
+                "careerbrew ",
+            ]
+            .iter()
+            .any(|s| lower.contains(s))
+        {
+            return output.to_owned();
+        }
+    }
+    let next = match name {
+        "config.set" => "Check the settings before trying again.",
+        "backup.verify" => "Check the backup name and try again.",
+        "ops.run" => "Run `careerbrew ops coverage` and check the script name.",
+        "work.task" if output.contains("due must be a date like") => {
+            "The value for due must be a date like 2026-10-21. Correct it and try again."
+        }
+        "work.project.activate" | "work.project.deactivate" => {
+            "Check the project status before trying again."
+        }
+        "work.project.list" => "Check the options and try again.",
+        _ => "Check what changed before trying again.",
+    };
+    format!("error: {} failed. {next}", name.replace('.', " "))
 }
 
 fn display_output(output: String) -> String {
@@ -593,6 +667,33 @@ fn display_output(output: String) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn failed_output_keeps_only_safe_repairs() {
+        // Intentional difference from Python (#3275). No failed command transcript.
+        let repair = "error: Invalid choice. Check the settings and try again.\n";
+        assert_eq!(failure_output("config.set", repair), repair);
+        for raw in [
+            "",
+            "2",
+            "Traceback (most recent call last)",
+            "error: check /sample/input",
+            "error: Check sample\\input",
+            "error: Retry.\nprivate marker",
+            "error: Traceback: retry",
+        ] {
+            assert_eq!(
+                failure_output("config.set", raw),
+                "error: config set failed. Check the settings before trying again."
+            );
+        }
+        let status =
+            r#"{"home":"/sample/input","daily_scan":{"ok_days":1,"failed_days":0,"last":null}}"#;
+        assert_eq!(
+            serde_json::from_str::<Value>(&failure_output("ops.status", status)).unwrap(),
+            json!({"daily_scan":{"ok_days":1,"failed_days":0,"last":null}})
+        );
+    }
 
     #[test]
     fn long_action_output_marks_the_gap_and_keeps_both_ends() {

@@ -21,6 +21,14 @@ afterEach(() => {
 });
 
 describe("Actions view", () => {
+  it.each(["", "error: synthetic argument. Retry.", "Traceback (most recent call last)", "error: check /sample/input", "error: Retry.\nprivate marker"])("hides failed command output and arguments (#3275): %s", async (output) => {
+    const failed = { action: "config.set", argv: ["synthetic argument"], exit: 2, output };
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === "POST" ? failed : catalog)));
+    render(<ActionsView name="config.set" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("config set failed. Check the settings before trying again.");
+    expect(document.body).not.toHaveTextContent(/synthetic argument|Traceback|sample\/input|private marker|exit 2/);
+  });
   it("shows the connector name and keeps its command value", async () => {
     const args = [{ name: "kind", name_label: "Kind", kind: "choice", choices: ["pagerduty"], choices_labels: { pagerduty: "PagerDuty" } }];
     const actions = [{ ...catalog.actions[0], name: "connect", name_label: "Connect", args }];
@@ -73,15 +81,15 @@ describe("Actions view", () => {
     expect(JSON.parse(posts[0])).toEqual({ values: { key: "work_end" }, confirm: false });
   });
 
-  it("announces a nonzero exit and keeps the diagnostic visible (#853)", async () => {
-    const failed = { action: "config.set", argv: ["careerbrew", "config", "set"], exit: 1, output: "Invalid setting" };
+  it("announces a nonzero exit and keeps a safe repair visible (#853)", async () => {
+    const failed = { action: "config.set", argv: ["careerbrew", "config", "set"], exit: 1, output: "error: Invalid setting. Choose a listed value." };
     vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
       Promise.resolve(new Response(JSON.stringify(init?.method === "POST" ? failed : catalog)))));
     render(<ActionsView name="config.set" />);
     fireEvent.click(await screen.findByRole("button", { name: "Run" }));
-    expect(await screen.findByText("Invalid setting")).toBeInTheDocument();
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Failed: exit 1");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Invalid setting. Choose a listed value.");
+    expect(alert).not.toHaveTextContent("exit 1");
     expect(alert).toHaveClass("error");
   });
 

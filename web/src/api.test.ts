@@ -75,14 +75,14 @@ describe("runActionOrThrow (issue #856)", () => {
     await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).resolves.toEqual(body);
   });
 
-  it("throws the command output without its error: prefix when the command exits non-zero", async () => {
-    vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "error: DashboardError: repo scan failed\n" }));
-    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("DashboardError: repo scan failed");
+  it("keeps a repair without its error: prefix on a nonzero exit", async () => {
+    vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "error: Scan failed. Check the connection.\n" }));
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("Scan failed. Check the connection.");
   });
 
-  it("names the action and exit code when a failed command printed nothing", async () => {
+  it("names the action and next step when a failed command printed nothing", async () => {
     vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "  \n" }));
-    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("indie dashboard stopped with exit 2");
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("indie dashboard failed. Check what changed before trying again.");
   });
 });
 

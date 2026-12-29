@@ -601,7 +601,13 @@ fn web_read_actions_match_python() {
     }
     // With no backup at all, the web action has a native answer.
     let home = prepare_recorded(scenario("empty-home"));
-    let expected = python_web_read(&home, "backup.verify");
+    let mut expected = python_web_read(&home, "backup.verify");
+    // Intentional difference from Python (#3275). Keep the repair and exit, omit arguments.
+    let mut old: serde_json::Value = serde_json::from_str(&expected.stdout).unwrap();
+    assert_eq!(old["exit"], 1);
+    old["argv"] = json!([]);
+    old["output"] = json!(format!("error: {}", old["output"].as_str().unwrap()));
+    expected.stdout = old.to_string();
     let actual = web_read(&home, "backup.verify", false, true);
     assert_eq!(actual, expected, "empty-home backup.verify");
     let home = prepare_recorded(scenario("backup-made"));
@@ -611,9 +617,10 @@ fn web_read_actions_match_python() {
     let result = web_read(&home, "backup.verify", true, true);
     let answer: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
     assert_eq!(answer["exit"], 2);
+    assert_eq!(answer["argv"], json!([]));
     assert_eq!(
         answer["output"].as_str().unwrap().trim_end(),
-        "error: backup file not found: example.backup"
+        "error: backup verify failed. Check the backup name and try again."
     );
     assert_eq!(result.events.len(), 1);
     let event = &result.events[0];
@@ -703,9 +710,22 @@ fn web_owner_actions_match_python() {
         ),
     ] {
         // The setup's web token is random, so the home is not signed.
-        let expected = recorded(json!([home.fixture, name, body]), || {
+        let mut expected = recorded(json!([home.fixture, name, body]), || {
             json!(owner_action(&home, name, body, false))
         });
+        // Intentional difference from Python (#3275). Compare every other field and all events.
+        let mut response: serde_json::Value =
+            serde_json::from_str(expected[0].as_str().unwrap()).unwrap();
+        if response["exit"] != 0 {
+            response["argv"] = json!([]);
+            response["output"] = match name {
+                "config.set" => json!("error: config set failed. Check the settings before trying again."),
+                "ops.run" => json!("error: ops run failed. Run `careerbrew ops coverage` and check the script name."),
+                "connect" => json!(format!("error: {}", response["output"].as_str().unwrap())),
+                _ => panic!("unexpected failed action {name}"),
+            };
+            expected[0] = json!(response.to_string());
+        }
         let actual = owner_action(&home, name, body, true);
         assert_eq!(json!(actual), expected, "{name}");
         assert_ne!(actual.0, "null", "{name}: handed to Python");

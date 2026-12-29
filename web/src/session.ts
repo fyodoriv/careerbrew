@@ -1,6 +1,7 @@
 // Sign-in state for the app (issue #141): the token lasts across restarts, and the server keeps it in an
 // HttpOnly cookie, so a reload, a new tab, or a bookmark signs in by itself.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { captureToken, keepSignIn, SIGNED_OUT_EVENT, signIn, type SignIn } from "./api";
 
 export type Session = SignIn | "checking";
@@ -38,7 +39,13 @@ export function useSession(): { state: Session; epoch: number; retry: () => void
   // Capture new links before the router reads them, including in an already open tab.
   useLayoutEffect(() => {
     const capture = () => {
-      if (initialSession() === storageError) setState(storageError);
+      if (!/token=[A-Za-z0-9_-]+/.test(window.location.hash)) return;
+      const next = initialSession();
+      // The router reads the hash synchronously. Drop the prior role first.
+      flushSync(() => {
+        setState(next);
+        if (next === "ok") setEpoch((e) => e + 1);
+      });
     };
     window.addEventListener("hashchange", capture);
     return () => window.removeEventListener("hashchange", capture);

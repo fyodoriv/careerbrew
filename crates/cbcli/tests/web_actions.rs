@@ -227,6 +227,26 @@ fn a_failed_ladder_write_reports_only_the_safe_error_to_the_ui() {
 }
 
 #[test]
+fn failed_actions_hide_usage_and_arguments() {
+    // Intentional difference from Python (#3275). Never send a failed command transcript.
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let reply = run(
+        &server,
+        "work.project.list",
+        json!({"values":{"active":true,"all":true}}),
+    );
+    assert_eq!(reply.status, 200);
+    let done = reply.json();
+    assert_eq!(done["exit"], 2);
+    assert_eq!(done["argv"], json!([]));
+    assert_eq!(
+        done["output"],
+        "error: work project list failed. Check the options and try again."
+    );
+}
+
+#[test]
 fn a_bad_value_or_folder_fails_in_the_action_output() {
     let home = action_home("");
     let server = serve(&home, NOW);
@@ -242,8 +262,9 @@ fn a_bad_value_or_folder_fails_in_the_action_output() {
     let body = json!({"values": {"active": true, "all": true}});
     let (code, output) = ran(&server, "work.project.list", body);
     assert_eq!(code, 2, "{output}");
-    assert_eq!(output.matches("usage:").count(), 1, "{output}");
-    assert!(output.contains("error:"), "{output}");
+    // Intentional difference from Python (#3275). Usage can repeat private arguments.
+    assert!(!output.contains("usage:"), "{output}");
+    assert!(output.contains("Check the options"), "{output}");
     assert!(!output.lines().any(|line| line == "2"), "{output}");
 
     let folder = home.data.join("ladder-dir");
@@ -262,7 +283,7 @@ fn a_bad_value_or_folder_fails_in_the_action_output() {
 }
 
 #[test]
-fn a_failing_action_keeps_its_warning_and_error() {
+fn a_failing_action_replaces_the_warning_and_echoed_input_with_a_repair() {
     let home = action_home("");
     let server = serve(&home, NOW);
     let body = json!({"values": {
@@ -272,12 +293,9 @@ fn a_failing_action_keeps_its_warning_and_error() {
     }, "confirm": true});
     let (code, output) = ran(&server, "work.task", body);
     assert_eq!(code, 2, "{output}");
-    let (warning, error) = output.split_once('\n').unwrap();
-    assert!(
-        warning.starts_with("warning: --link 'synthetic-link'"),
-        "{output}"
-    );
-    assert!(error.contains("due must be a date like"), "{output}");
+    // Intentional difference from Python (#3275). Neither the warning nor the date echoes input.
+    assert!(!output.contains("synthetic-link") && !output.contains("notadate"));
+    assert!(output.contains("due must be a date like"), "{output}");
     assert!(!home.data.join("work/tasks.yaml").exists());
 }
 
