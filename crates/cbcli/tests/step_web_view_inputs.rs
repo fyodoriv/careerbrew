@@ -158,6 +158,18 @@ fn populated_views_answer_as_python() {
             json!([500, {"error": format!("Cannot read {label}. Check file access and retry.")}])
         );
     }
+    // A loop above the connector files must not become an empty Setup.
+    let damaged = home("web-views");
+    let work = damaged.data.join("work");
+    if work.exists() {
+        std::fs::rename(&work, damaged.data.join("original")).unwrap();
+    }
+    std::os::unix::fs::symlink(&work, &work).unwrap();
+    assert_eq!(
+        native(&damaged, "/api/setup"),
+        json!([500, {"error": "The setup view cannot be built. Check access to connector records, settings and plugins, then retry."}])
+    );
+
     for path in [
         "/api/reports",
         "/api/reports/latest",

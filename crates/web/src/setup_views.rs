@@ -5,9 +5,7 @@
 //! The body is Python's, byte for byte. Python does not redact this view, so
 //! this one does not either.
 //!
-//! None forwards to the Python handler: a shape this view does not serve, or
-//! an input it cannot read (Python then gives its own status and body). A
-//! forwarded request writes no event here.
+//! The server turns None into a native setup error without file names.
 
 use crate::json::{self, J};
 use crate::reads::Answer;
@@ -31,7 +29,7 @@ pub fn setup(ctx: &Context) -> Option<Answer> {
 }
 
 /// The sentence for records the setup view cannot read.
-pub const BAD_SETUP: &str = "The setup view cannot be built, so check work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show.";
+pub const BAD_SETUP: &str = "The setup view cannot be built. Check access to connector records, settings and plugins, then retry.";
 
 /// The key order of Python's dicts: `server.setup`'s plugin rows,
 /// `plugins.merge_policy` and `connectors.status`.
@@ -65,9 +63,7 @@ fn to_j(value: &Value) -> Option<J> {
 /// is empty has none. `mine` is the owner's file: there Python iterates an
 /// empty mapping as no rows. A plugin file's mapping stops Python.
 fn rows(ctx: &Context, path: &Path, key: &str, mine: bool) -> Option<Vec<Value>> {
-    if path.symlink_metadata().is_err() {
-        return Some(Vec::new());
-    }
+    // The store defaults only missing or empty YAML to Null.
     let doc = ctx.store().read_yaml(path, Canon::Null, false).ok()?;
     match careerbrew_setup::value::from_canon(&doc) {
         Value::Null => Some(Vec::new()),
@@ -146,11 +142,9 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     };
     let reconnect = {
         let path = ctx.root.join("work/outlook-auth.json");
-        path.symlink_metadata().is_ok()
-            && careerbrew_setup::value::from_canon(
-                &ctx.store().read_json(&path, Canon::Null, false).ok()?,
-            )["reconnect"]
-                == json!(true)
+        careerbrew_setup::value::from_canon(&ctx.store().read_json(&path, Canon::Null, false).ok()?)
+            ["reconnect"]
+            == json!(true)
     };
     let unresolved = std::cell::RefCell::new(Vec::new());
     let missing = |kind: &str| unresolved.borrow_mut().push(kind.to_owned());
