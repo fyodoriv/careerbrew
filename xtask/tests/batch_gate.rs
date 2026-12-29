@@ -447,6 +447,7 @@ fn reject_gate_edits_and_renames_before_checks() {
     for path in [
         "scripts/check.sh",
         "scripts/input-key.sh",
+        "scripts/checksum.sh",
         "scripts/e2e.sh",
         "tests/e2e/lib.sh",
         "web/playwright.config.ts",

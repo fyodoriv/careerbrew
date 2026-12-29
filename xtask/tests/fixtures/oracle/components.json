@@ -90,8 +90,8 @@
     },
     "rust18": {
       "code": 0,
-      "start": "f9f69ad34fdaecf401c2432e6237b781354e47337a5396b8324c9ed3401f6835",
-      "stdout": "9205a5a7c79fa7f03774ecab94434c93dadb9309254945e05e98a7a421d1cc99",
+      "start": "a33ba5a43686e77ae07b6e26316cbb1c829ae4d26b05713c0b0af2b29d365165",
+      "stdout": "5391a0f4de2179aba107093c4f4f68000c293df5080bbc197474d9441138e2c2",
       "writes": "2729d984fd17dbf6a445ad95aaa8fc462f57933edd599590e18b5f993b53029e"
     },
     "rust20": {

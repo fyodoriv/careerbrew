@@ -397,6 +397,24 @@ fn day_scans_skip_a_temp_name_renamed_after_listing() -> std::io::Result<()> {
 }
 
 #[test]
+fn day_plan_returns_the_date_correction_for_bad_input() {
+    let home = action_home("");
+    store(&home, TOKEN, &chrono::Utc::now().to_rfc3339());
+    let server = serve(&home, NOW.trim_end_matches("+00:00"));
+    let reply = run(&server, "day.plan", json!({"values":{"date":"nope"}}));
+    assert_eq!(reply.status, 400, "{}", reply.body);
+    assert!(
+        reply
+            .body
+            .contains("enter a valid calendar or ISO week date"),
+        "{}",
+        reply.body
+    );
+    assert!(!reply.body.contains("checkup"));
+    assert!(!reply.body.contains("nope"));
+}
+
+#[test]
 fn day_check_names_a_refused_feed_lock() {
     let home = action_home("");
     std::fs::write(home.data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();

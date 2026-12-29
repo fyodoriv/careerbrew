@@ -67,7 +67,15 @@ const TEST: &[&str] = &["args", "expected", "note"];
 /// A public card as `all_cards` builds it, and the keys every card gains.
 const COMPLETE: &[&str] = &["message", "result", "next"];
 const RESULT: &[&str] = &["grade", "error", "failing", "mistakes", "solution"];
-const GRADE: &[&str] = &["passed", "total", "correct", "complexity", "style", "score"];
+const GRADE: &[&str] = &[
+    "passed",
+    "total",
+    "correct",
+    "complexity",
+    "style",
+    "style_checked",
+    "score",
+];
 const COMPLEXITY: &[&str] = &["expected", "slope", "ok"];
 const FAILING: &[&str] = &["i", "ok", "got", "error", "line", "ms", "args", "expected"];
 const MISTAKE: &[&str] = &["at", "source", "pattern", "kind", "detail", "tip", "repeat"];

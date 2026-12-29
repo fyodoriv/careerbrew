@@ -97,9 +97,11 @@ fn line_break(c: char) -> bool {
     )
 }
 
+/// Two-character terms match only as whole words (#3253).
+pub const MIN_TERM: usize = 2;
+
 /// The stripped lines of a terms file that are not blank or comments, with
-/// at least `min` characters (`privacy._read_terms` keeps 3 and up,
-/// `machine.plugin_terms` keeps every length).
+/// at least `min` characters.
 pub fn term_lines(text: &str, min: usize) -> Vec<String> {
     text.split(line_break)
         .map(|line| line.trim_matches(py_space))
@@ -171,7 +173,7 @@ fn read_terms(path: &Path) -> Option<Vec<String>> {
     if !path.try_exists().ok()? {
         return Some(Vec::new());
     }
-    Some(term_lines(&read_text(path)?, 3))
+    Some(term_lines(&read_text(path)?, MIN_TERM))
 }
 
 /// The first plugin whose manifest names a terms file that is not there.
@@ -386,7 +388,7 @@ fn read_all(root: &Path, plugins: &[Installed]) -> Result<Vec<String>, String> {
     })?;
     for key in ["name", "employer", "email"] {
         if let Some(Value::String(text)) = profile.get(key) {
-            if text.chars().count() >= 3 && !PLACEHOLDERS.contains(&text.as_str()) {
+            if text.chars().count() >= MIN_TERM && !PLACEHOLDERS.contains(&text.as_str()) {
                 terms.push(text.clone());
             }
         }
@@ -394,7 +396,7 @@ fn read_all(root: &Path, plugins: &[Installed]) -> Result<Vec<String>, String> {
     terms.extend(
         sensitive
             .into_iter()
-            .filter(|text| text.chars().count() >= 3),
+            .filter(|text| text.chars().count() >= MIN_TERM),
     );
     for plugin in plugins {
         let name = &plugin.name;

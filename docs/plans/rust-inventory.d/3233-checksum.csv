@@ -1,0 +1,2 @@
+scripts/checksum.sh,keep-native,rust-00,Selects the platform checksum tools for build and release scripts
+scripts/publish-native.sh,keep-native,rust-00,Locks the native build and publishes or restores the program set

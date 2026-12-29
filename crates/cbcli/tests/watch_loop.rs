@@ -1770,17 +1770,64 @@ fn held() -> Home {
 }
 
 #[test]
+fn only_a_scheduled_weekend_needs_the_weekend_switch() {
+    for args in [
+        &["day", "watch", "once"][..],
+        &["start", "--no-watch", "--no-web"],
+    ] {
+        let home = Home::new();
+        home.write("settings.yaml", "watch_weekends: 1\nrun_pages: false\n");
+        let out = home
+            .command(args)
+            .env("CAREERBREW_NOW", "2026-11-30T10:00:00")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert_eq!(home.cycles(), 1, "{args:?}: {out:?}");
+        assert!(home.python_starts().is_empty());
+    }
+    let home = Home::new();
+    home.write("settings.yaml", "watch_weekends: 1\n");
+    let out = home
+        .command(&["__day-watch", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-11-29T10:00:00")
+        .output()
+        .unwrap();
+    let message = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        message.contains("careerbrew data edit settings.yaml"),
+        "{message}"
+    );
+    assert!(message.contains("watch_weekends: true"), "{message}");
+    assert!(message.contains("weekend collection skipped"), "{message}");
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 0);
+
+    home.write("settings.yaml", "watch_weekends: true\n");
+    let corrected = home
+        .command(&["__day-watch", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-11-29T10:00:00")
+        .output()
+        .unwrap();
+    assert!(corrected.status.success(), "{corrected:?}");
+    assert_eq!(home.cycles(), 1);
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
 fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
     home.write("settings.yaml", "watch_interval_s: 1\nwatch_weekends: 1\n");
-    fs::write(home.dir.path().join("added"), "1").unwrap();
     let mut cmd = home.command(&["__day-watch", "--turns=2"]);
+    cmd.env("CAREERBREW_NOW", "2026-11-30T10:00:00");
     let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
     // With the default of 300 s the second turn would not come.
     until("the second turn", || {
         watcher.0.try_wait().unwrap().is_some()
     });
-    assert_eq!(home.python_starts().len(), 2);
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 2);
+    assert!(home.state()["last_cycle"].is_object());
 }
 
 #[test]

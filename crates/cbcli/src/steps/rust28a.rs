@@ -1257,7 +1257,11 @@ fn listening_pids(port: u16) -> Vec<i64> {
 }
 
 fn lsof_pids(select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
-    listener_pids("lsof", select, budget)
+    #[cfg(target_os = "linux")]
+    let program = "lsof";
+    #[cfg(not(target_os = "linux"))]
+    let program = system_lsof().ok()?;
+    listener_pids(program, select, budget)
 }
 
 fn listener_pids(program: &str, select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
@@ -1533,6 +1537,9 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
 
     let port = args.int("port").unwrap_or(DEFAULT_PORT);
+    if u16::try_from(port).is_err() {
+        return refused("use a port from 0 through 65535");
+    }
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     if !front_named() {
         serve_here(port, ctx);
