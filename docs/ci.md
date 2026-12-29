@@ -938,7 +938,10 @@ Two macOS runs had no completed part checkout. Canceled jobs without a checkout 
 The Linux 95th percentile was 18 seconds (rank 257 of 270, shortest first).
 Three times 18 seconds rounds up to one minute, so the 3-minute minimum applies.
 The 25-minute retry allows more time than the slowest completed checkout (1,253 seconds).
-The 90-minute job limit still applies to both attempts and all later steps together.
+The job allows 30 minutes for shared preparation plus 90 minutes per gate
+command. Each command has its own 90-minute timeout. A timed-out first step
+leaves the second step its budget. Cancelling the workflow stops both.
+The workflow logs free workspace space in KiB after checkout and after tests.
 On failure, the runner moves the partial tree outside the workspace before retrying.
 Cancellation skips recovery. A successful action, the event SHA at HEAD and a non-shallow repository are all required before setup.
 

@@ -103,8 +103,10 @@ jobs:
   part:
     if: inputs.selected
     runs-on: ${{ inputs.os }}
-    # The native part (rust tests) took over 60 minutes on slow macOS runners.
-    timeout-minutes: 90
+    # One 90-minute budget per gate command plus 30 minutes of shared preparation.
+    timeout-minutes: >-
+      ${{ inputs.batch_cli && inputs.partner != '' && !inputs.skip_native && 300 ||
+      (inputs.partner != '' || inputs.batch_cli) && 210 || 120 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
@@ -145,6 +147,9 @@ jobs:
           test "$CHECKED_OUT" = true
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse --is-shallow-repository)" = false
+
+      - name: Workspace free before preparation
+        run: df -Pk . | awk 'END {print "workspace-free-kib=" $4}'
 
       # A pull request checkout is detached. One story bundles the local `main` branch.
       - name: Local main branch
@@ -451,6 +456,7 @@ jobs:
 
       - name: Gate part (scripts/check.sh)
         id: gate
+        timeout-minutes: 90
         if: inputs.rust_group != 'cli-replay' && !inputs.skip_native
         env:
           CHECK_STEPS: ${{ inputs.steps }}
@@ -472,6 +478,7 @@ jobs:
 
       - name: Batch native-cli
         id: batch-cli
+        timeout-minutes: 90
         if: "!cancelled() && inputs.batch_cli && steps.setup.outcome == 'success'"
         env:
           CHECK_STEPS: rust-test
@@ -484,7 +491,8 @@ jobs:
 
       - name: ${{ inputs.partner }} (scripts/check.sh)
         id: partner
-        if: "!cancelled() && inputs.partner != '' && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure' || (inputs.skip_native && steps.setup.outcome == 'success'))"
+        timeout-minutes: 90
+        if: "!cancelled() && inputs.partner != '' && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure' || steps.gate.outcome == 'cancelled' || (inputs.skip_native && steps.setup.outcome == 'success'))"
         env:
           CHECK_STEPS: ${{ inputs.partner_steps }}
           RUST_TEST_GROUP: ${{ inputs.partner_group }}
@@ -585,6 +593,10 @@ jobs:
             { echo '### US-58 loading timings'; echo '```'; cat "$US58_RECORD"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
 
+
+      - name: Workspace free after tests
+        if: always()
+        run: df -Pk . | awk 'END {print "workspace-free-kib=" $4}'
 
       - name: Fail the part if a recorded replay failed
         if: always() && (steps.rust-replay.outcome == 'failure' || steps.yaml-replay.outcome == 'failure')
