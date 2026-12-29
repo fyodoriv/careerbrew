@@ -748,10 +748,28 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let plugins = redaction::installed()?;
     let terms = redaction::sensitive_terms(&ctx.root, &plugins)?;
     let scan_terms = redaction::plugin_terms(&plugins, 1)?;
-    let changed = redaction::verify(&plugins)?
-        .iter()
-        .filter(|(_, same)| !same)
-        .count();
+    let python = careerbrew_setup::plugins::python_form(&plugins);
+    let verified = redaction::verify(&plugins);
+    let integrity = match &verified {
+        Some(entries) => {
+            let changed = entries.iter().filter(|(_, same)| !same).count();
+            row(
+                &format!("plugin files unchanged ({changed} changed)"),
+                changed == 0,
+                if changed == 0 {
+                    ""
+                } else {
+                    "careerbrew plugin refresh"
+                },
+            )
+        }
+        None if !python.skipped.is_empty() => row(
+            "plugin verification not complete; plugin commands skipped",
+            false,
+            "careerbrew plugin verify",
+        ),
+        None => return None,
+    };
     let repo = repo_root()?;
     let (pull_only, cloud, ready) = if corporate {
         (
@@ -789,7 +807,11 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    let steps = plugin_steps(&plugins)?;
+    let steps = if verified.is_some() {
+        plugin_steps(&plugins)?
+    } else {
+        Vec::new()
+    };
     if steps.iter().any(|step| matches!(step, PluginStep::Missing)) {
         return blocked(NO_TOOL);
     }
@@ -861,15 +883,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         cloud,
         arch,
         web,
-        row(
-            &format!("plugin files unchanged ({changed} changed)"),
-            changed == 0,
-            if changed == 0 {
-                ""
-            } else {
-                "careerbrew plugin refresh"
-            },
-        ),
+        integrity,
         ready,
         row(
             &format!("privacy scan {findings} finding(s)"),
@@ -1005,10 +1019,20 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Err(StepFail::Start(message)) => return Some(not_finished(ctx, &message)),
         }
     }
-    // Only when found (#3062): no row means no plugin needs the Python package.
-    let python = careerbrew_setup::plugins::python_form(&plugins).uses;
-    if !python.is_empty() {
+    if !python.skipped.is_empty() {
+        rows.push(row(
+            &format!(
+                "Python inventory not complete ({} skipped): {}",
+                python.skipped.len(),
+                python.examples().join(", ")
+            ),
+            false,
+            "careerbrew plugin list",
+        ));
+    }
+    if !python.uses.is_empty() {
         let files: Vec<String> = python
+            .uses
             .iter()
             .map(|(file, replacement)| format!("{file} (use `{replacement}`)"))
             .collect();
@@ -1018,8 +1042,8 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 files.len(),
                 files.join(", ")
             ),
-            true,
-            "",
+            false,
+            "careerbrew plugin list",
         ));
     }
     let bad = rows.iter().filter(|r| !r.ok).count();

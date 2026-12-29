@@ -259,7 +259,6 @@ fn skips_are_counted_and_never_signal_ready() {
     );
     let text = home.ok(NOW, &["plugin", "list"]);
     assert!(text.contains("not complete") && !text.contains("ready"));
-    std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o600)).unwrap();
     assert!(checkup_blockers(&home).contains("not complete"));
 }
 

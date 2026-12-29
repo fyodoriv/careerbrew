@@ -370,7 +370,8 @@ Call the `careerbrew` command instead.
 Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `careerbrew checkup-runs`.
 
 `careerbrew plugin list` names each installed plugin file that imports `careerbrew` or runs `python -m careerbrew`, one `python form:` line with the replacement.
-`careerbrew checkup` puts the count and the same files in one passing row, and in its JSON report (`out/reports/latest.json`).
+`careerbrew checkup` reports uses and incomplete reads as failed checks in the terminal and in `out/reports/latest.json`.
+If it cannot verify an incomplete tree, it skips plugin commands.
 Read the `python inventory v2` line for the number of plugins, files read, files checked by lines and entries skipped.
 A missing inventory line means **not checked**. Update the program and run the command again.
 `careerbrew plugin list --json` returns the inventory with `version`, `plugins`, `files`, `by_lines`, `skipped`, `examples`, `uses`, `complete` and `ready`.
