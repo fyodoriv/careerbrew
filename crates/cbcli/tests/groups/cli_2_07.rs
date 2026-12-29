@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../checkup_agent_hooks.rs"]
+mod checkup_agent_hooks;
 #[path = "../claim_check.rs"]
 mod claim_check;
 #[path = "../coach_page.rs"]
