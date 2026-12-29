@@ -1424,7 +1424,11 @@ fn run_of(
             context["matrix"] = json!({"part": to_json(entry)});
             let selected = &jobs[name]["with"]["selected"];
             if selected.is_badvalue() || holds(selected, &context) {
-                started.insert(part_name(entry));
+                assert!(
+                    started.insert(part_name(entry)),
+                    "duplicate {}",
+                    part_name(entry)
+                );
                 if let Some(selector) = jobs[name]["with"]["partner"].as_str() {
                     let partner = expr(selector, &context);
                     if let Some(name) = partner.as_str().filter(|s| !s.is_empty()) {
@@ -3195,5 +3199,68 @@ fn a_missing_part_fails_the_pair() {
     ] {
         let context = json!({"inputs":{"partner":"e2e-2"}, "steps":{"gate":{"outcome":first},"partner":{"outcome":second}}});
         assert_eq!(truthy(&expr(text(&step["if"]), &context)), fails);
+    }
+}
+
+#[test]
+fn full_gate_pairs_reuse_the_standalone_steps_and_groups() {
+    let flow = workflow(CI);
+    let job = &flow["jobs"]["linux-rust"];
+    let all = parts("linux");
+    let named = |name: &str| all.iter().find(|row| part_name(row) == name).unwrap();
+    let mut machines = BTreeSet::new();
+    for row in list(&job["strategy"]["matrix"]["part"]) {
+        let context = json!({"matrix":{"part":to_json(row)}, "inputs":{"part":"all"}});
+        if truthy(&expr(text(&job["with"]["selected"]), &context)) {
+            machines.insert(part_name(row));
+        }
+    }
+    assert_eq!(
+        machines,
+        set(&["xtask", "native-cli-1", "native-cli-2", "native-cli-replay"])
+    );
+    for (first, second) in [
+        ("xtask", "native"),
+        ("native-cli-1", "native-cli-census"),
+        ("native-cli-2", "checks"),
+    ] {
+        let row = named(first);
+        let context = json!({"matrix":{"part":to_json(row)}, "inputs":{"part":"all"}});
+        for (input, field) in [
+            ("partner", "name"),
+            ("partner_steps", "steps"),
+            ("partner_group", "rust_group"),
+        ] {
+            let actual = expr(text(&job["with"][input]), &context);
+            assert_eq!(
+                actual,
+                named(second)[field].as_str().unwrap_or(""),
+                "{first} {input}"
+            );
+        }
+        let standalone = json!({"matrix":{"part":to_json(row)}, "inputs":{"part":first}});
+        assert_eq!(expr(text(&job["with"]["partner"]), &standalone), "");
+    }
+    let checks = text(&flow["jobs"]["linux"]["with"]["selected"]);
+    for web in ["true", "false"] {
+        let context = json!({"matrix":{"part":to_json(named("checks"))},"inputs":{}, "needs":{"classify":{"outputs":{"web_only":web}}}});
+        assert_eq!(truthy(&expr(checks, &context)), web == "true");
+    }
+    let called = workflow("gate-part.yml");
+    let partner = named_step(&called["jobs"]["part"], "id", "partner");
+    assert_eq!(
+        text(&partner["env"]["RUST_TEST_GROUP"]),
+        "${{ inputs.partner_group }}"
+    );
+    assert_eq!(
+        text(&partner["env"]["CHECK_STEPS"]),
+        "${{ inputs.partner_steps }}"
+    );
+    for second in ["native", "native-cli-census", "checks", "e2e-2"] {
+        let ctx = json!({"inputs":{"partner":second, "rehearse":true}});
+        assert_eq!(
+            truthy(&expr(text(&partner["env"]["REHEARSE"]), &ctx)),
+            second != "checks"
+        );
     }
 }

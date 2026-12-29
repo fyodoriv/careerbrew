@@ -236,7 +236,7 @@ jobs:
       matrix:
         part:
           - name: checks
-            steps: docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges format lint types gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            steps: &checks docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges format lint types gate-tests registry public-cards card-code web-types web-lint web-unit web-build
             skip_release: true
           - name: e2e-1
             select: e2e
@@ -254,6 +254,7 @@ jobs:
       # The optional second pass without Python still needs two machines.
       selected: >-
         ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
+        (matrix.part.name != 'checks' || inputs.part == 'checks' || needs.classify.outputs.web_only == 'true') &&
         (matrix.part.name != 'e2e-2' || ((github.event_name == 'schedule' || inputs.no_python) &&
         (inputs.part != 'e2e' || inputs.suites == '' || inputs.suites == 'all'))) }}
       partner: >-
@@ -338,7 +339,7 @@ jobs:
       matrix:
         part:
           - name: native
-            steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
+            steps: &native exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
             rust_group: workspace-libs
             skip_release: true
           # Full CLI coverage includes the replay, both shares and the settings census.
@@ -347,12 +348,17 @@ jobs:
             steps: ""
             rust_group: cli-replay
           - name: native-cli-1
+            partner: native-cli-census
+            partner_steps: rust-test
+            partner_group: cli-census
             select: native-cli
             steps: rust-test
             rust_group: cli-nextest
             shard: 1/2
             skip_release: true
           - name: native-cli-2
+            partner: checks
+            partner_steps: *checks
             select: native-cli
             steps: rust-test
             rust_group: cli-nextest
@@ -364,6 +370,9 @@ jobs:
             rust_group: cli-census
             skip_release: true
           - name: xtask
+            partner: native
+            partner_steps: *native
+            partner_group: workspace-libs
             steps: rust-test
             rust_group: xtask-nextest
             skip_release: true
@@ -373,7 +382,12 @@ jobs:
       # A quick or short native-cli run is one job: the first share replays and tests its suites itself.
       selected: >-
         ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
+        (matrix.part.name != 'native' || inputs.part == 'native') &&
+        (matrix.part.name != 'native-cli-census' || inputs.part == 'native-cli-census') &&
         (inputs.part != 'native-cli' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
+      partner: ${{ (!inputs.part || inputs.part == 'all') && matrix.part.partner || '' }}
+      partner_steps: ${{ matrix.part.partner_steps || '' }}
+      partner_group: ${{ matrix.part.partner_group || '' }}
       rust_group: ${{ matrix.part.rust_group }}
       shard: ${{ matrix.part.shard || '' }}
       # Only a one-part native-cli run can be short, so no run that reports local-gate skips a test.

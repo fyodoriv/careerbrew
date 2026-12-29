@@ -1234,7 +1234,7 @@ fn only_step_recording_and_the_release_program_can_upload() {
     assert_eq!(ci.matches("upload-artifact").count(), 1);
     // The recorder, and the expressions of a short native-cli run and of a short e2e run: the title,
     // the one job and the names. `gate_parts.rs` checks that no `run` line holds one.
-    assert_eq!(ci.matches("inputs.suites").count(), 15);
+    assert_eq!(ci.matches("inputs.suites").count(), 17);
     let docs = yaml_rust2::YamlLoader::load_from_str(&ci).unwrap();
     let job = &docs[0]["jobs"]["record-steps"];
     assert_eq!(

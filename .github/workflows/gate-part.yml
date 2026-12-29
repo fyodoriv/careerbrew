@@ -14,6 +14,9 @@ on:
       partner:
         type: string
         default: ""
+      partner_group:
+        type: string
+        default: ""
       partner_steps:
         type: string
         default: ""
@@ -222,7 +225,9 @@ jobs:
       # `cargo fmt` finds a file only through a `mod` line, and a macro declares
       # these modules. A draft skips the test that covers them (#1402).
       - name: Format of the command step files
-        if: contains(inputs.steps, 'rust-fmt')
+        id: command-format
+        if: contains(inputs.steps, 'rust-fmt') || inputs.partner == 'native'
+        continue-on-error: ${{ inputs.partner == 'native' }}
         run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
 
       - name: Cache compiled Rust dependencies
@@ -299,6 +304,8 @@ jobs:
           echo "HOOK_327_BINARY=$bin" >> "$GITHUB_ENV"
 
       - name: Replay release checks without Python
+        id: release-check
+        continue-on-error: ${{ inputs.partner == 'native' }}
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         env:
           REHEARSE: ${{ inputs.rehearse }}
@@ -309,6 +316,8 @@ jobs:
           TZ=Asia/Tokyo scripts/release-oracle.sh replay
 
       - name: Replay component comparisons without Python
+        id: component-check
+        continue-on-error: ${{ inputs.partner == 'native' }}
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         env:
           REHEARSE: ${{ inputs.rehearse }}
@@ -317,6 +326,8 @@ jobs:
         run: scripts/component-oracle.sh replay
 
       - name: Replay native web answers without Python
+        id: web-check
+        continue-on-error: ${{ inputs.partner == 'native' }}
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         env:
           REHEARSE: ${{ inputs.rehearse }}
@@ -325,6 +336,8 @@ jobs:
         run: scripts/web-oracle.sh replay
 
       - name: Replay the xtask source guard without Python
+        id: source-check
+        continue-on-error: ${{ inputs.partner == 'native' }}
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         env:
           REHEARSE: ${{ inputs.rehearse }}
@@ -455,15 +468,24 @@ jobs:
         if: "!cancelled() && inputs.partner != '' && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure')"
         env:
           CHECK_STEPS: ${{ inputs.partner_steps }}
-          REHEARSE: ${{ inputs.rehearse }}
+          RUST_TEST_GROUP: ${{ inputs.partner_group }}
+          REHEARSE: ${{ inputs.rehearse && inputs.partner != 'checks' }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
-          E2E_SHARD: 2/2
+          E2E_SHARD: ${{ inputs.partner == 'e2e-2' && '2/2' || '' }}
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: |-
           if [[ $REHEARSE == true ]]; then
             exec bash scripts/no-python.sh gate
           fi
           scripts/check.sh
+
+      - name: Require native format and xtask replays
+        if: >-
+          always() && inputs.partner == 'native' &&
+          (steps.command-format.outcome != 'success' || steps.release-check.outcome != 'success' ||
+          steps.component-check.outcome != 'success' || steps.web-check.outcome != 'success' ||
+          steps.source-check.outcome != 'success')
+        run: exit 1
 
       - name: Require both parts
         if: always() && inputs.partner != '' && (steps.gate.outcome != 'success' || steps.partner.outcome != 'success')
