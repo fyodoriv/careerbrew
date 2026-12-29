@@ -94,7 +94,11 @@ fn invoke(home: &common::Home, args: &[&str], reference: bool, invalid: bool) ->
     };
     let portable = |bytes| match reference {
         true => portable(bytes),
-        false => common::before_newer_options(&portable(bytes)),
+        false => {
+            // Intentional difference (#2959): `config` shows aligned columns
+            // and readable choices. Read them back as they were recorded.
+            common::before_command_labels(&common::before_newer_options(&portable(bytes)))
+        }
     };
     digest(
         out.status.code().unwrap(),

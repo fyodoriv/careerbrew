@@ -1057,13 +1057,13 @@
     },
     "session-restore-no-site": {
       "input": "a5b0ab39e00d7cd2d8062c7c750a17725609c0d7df6b7c7fdb30120b17f63716",
-      "off": "022b7122bde485c510ac978e7e9520b4fa140bacc6524ef166b1ca3cbc12f1f5",
-      "on": "20b8977dfa1672724b76c881a08b5103df6cb8f2a221304caffb9bfa3edad7b6"
+      "off": "bfd978db70a4140da2f1cb007eb18fa46b78752ab1c9b342a77dac4124a67d0d",
+      "on": "75b0c40e3905774e4e08e94f87e2e10d992696aa6900cf1172ffff096a1b5d11"
     },
     "session-restore-ok": {
       "input": "aaac467b39521e0338f1ad4d2723e413a52e747087a02efd0179d5014b4399bc",
-      "off": "4cba8ecfebbd5184260fa86804e7bb070614493fa72d9993c1313048cf0b852b",
-      "on": "3c623a5172abffce38b2051a3470e2b6b245cb533a9416353867e023f8ae2163"
+      "off": "8c4d6ab35ca80bdadb9a58b6cd13645d75b8f8137975571de27e5c8cd8a35022",
+      "on": "d6ca6eeff69fda0bd81dc93cd34f3f75e4765010e420d911a6de16b1612f95bf"
     },
     "session-set-expired": {
       "input": "b1d57dd279f78c106765cb3d1d7a53ca2279445dc03c0ca782587b78d7eeb43d",
@@ -1077,8 +1077,8 @@
     },
     "session-set-ok": {
       "input": "577cc1730ffa92abb4d72689dbdec0ccd094d0afaf6183855e03614155b3a177",
-      "off": "1ed445092dfcd06c6994aeb5253ec05383d3615100c08c9db13ddf12b166306c",
-      "on": "4a7ddce3908f215c0169779bfef8df36f155faa32cd9e6837a81bb8e80ee11c1"
+      "off": "91e58f4caf42c54ff0c648134996f464a57991c86d4ade8eda91e7042b73eae1",
+      "on": "a77595bd2d730f62563c0b7864b7c5a214c29e031d44e79525d3c9e70f6880a5"
     },
     "session-set-wrong-token": {
       "input": "fe3eb3dba19e286bbf28bac4ecd0ec09b0f63dbfb1208eb4ebf66c4e4b5333f6",
