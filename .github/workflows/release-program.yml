@@ -3,16 +3,17 @@ name: release-program
 # Adds the ready program to a release: two builds on the free runners with read access only, then
 # one job that uploads each archive with its SHA-256 (#2251). `release-on-need.yml` starts it after it
 # published a release. `scripts/native-program.sh` downloads the result on a machine without Rust.
-# A newer release cancels an unfinished older build, so one run holds at most 2 of the macOS slots
-# (docs/ci.md). A release without files is fine: installs take the release before it.
+# An unfinished older build runs to its end, and only the newest release waits behind it, so this
+# workflow holds at most 1 of the macOS slots (docs/ci.md). A release without files is fine: installs take the release before it.
 # Start it again by hand: gh workflow run release-program.yml --ref main -f tag=vX.Y.Z
+# Without a tag it builds the branch and adds nothing to a release: a rehearsal of both builds.
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The release tag to build, such as v1.2.3
-        required: true
+        description: The release tag to build, such as v1.2.3; empty builds the branch and uploads to no release
+        required: false
         type: string
 
 permissions:
@@ -20,7 +21,7 @@ permissions:
 
 concurrency:
   group: release-program-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   # Never send usage data from a runner: an empty key means nothing is sent.
@@ -45,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
           persist-credentials: false
 
       - name: Build the program with the pinned toolchain
@@ -99,7 +100,7 @@ jobs:
     name: add the ready programs
     needs: program
     # One failed build still leaves the other program on the release.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.tag != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

@@ -367,7 +367,13 @@ fn macos_slot_problems(flow: &Yaml) -> Vec<String> {
     }
     let mut problems = Vec::new();
     let group = flow["concurrency"]["group"].as_str().unwrap_or("");
-    if flow["concurrency"]["cancel-in-progress"].as_bool() != Some(true)
+    // A workflow that only dispatch starts may let its running build finish (#3311): the group
+    // still runs one build per ref, and a newer run replaces the one that waits.
+    let dispatch_only = flow["on"]
+        .as_hash()
+        .is_some_and(|on| on.len() == 1 && !flow["on"]["workflow_dispatch"].is_badvalue());
+    let cancel = flow["concurrency"]["cancel-in-progress"].as_bool();
+    if cancel != Some(true) && !(dispatch_only && cancel == Some(false))
         || !group.contains("github.ref")
         || group.contains("run_id")
     {
@@ -432,6 +438,14 @@ fn the_slot_check_accepts_a_bounded_run_and_ignores_linux() {
     let bounded = "on:\n  schedule:\n    - cron: '23 7 * * *'\n  workflow_dispatch:\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    strategy:\n      max-parallel: ${{ inputs.macos && 2 || 256 }}\n      matrix:\n        os: [ubuntu-24.04, macos-15]\n    runs-on: ${{ matrix.os }}\n";
     let linux =
         "on:\n  schedule:\n    - cron: '0 4 * * *'\njobs:\n  a:\n    runs-on: ubuntu-24.04\n";
+    // Dispatch only, and the running build finishes: the shape of `release-program.yml`.
+    let finishes = "on:\n  workflow_dispatch:\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: false\njobs:\n  a:\n    runs-on: macos-15\n";
+    assert!(macos_slot_problems(&yaml(finishes)).is_empty());
+    let scheduled = finishes.replace(
+        "  workflow_dispatch:\n",
+        "  workflow_dispatch:\n  schedule:\n    - cron: '23 7 * * *'\n",
+    );
+    assert_eq!(macos_slot_problems(&yaml(&scheduled)).len(), 1);
     assert!(macos_slot_problems(&yaml(bounded)).is_empty());
     assert!(macos_slot_problems(&yaml(linux)).is_empty());
 }
