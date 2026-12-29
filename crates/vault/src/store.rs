@@ -797,7 +797,7 @@ mod tests {
         assert_eq!(crate::bulk::decrypt_all(&reader).unwrap(), 1);
         let _lock = crate::bulk::lock_encryption_mode(root).unwrap();
         writer.write_text_if_changed(&log, "today").unwrap();
-        assert_eq!(std::fs::read(log).unwrap(), b"today");
+        assert_eq!(std::fs::read(&log).unwrap(), b"today");
         assert_eq!(crate::bulk::status(&reader).unwrap().sealed, 0);
     }
 
