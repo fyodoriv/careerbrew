@@ -392,7 +392,7 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Err(message) => {
                 return Some(
                     ctx.python_error("machine.set", "roleerror", &message)
-                        .unwrap_or_else(|| super::recovery(MACHINE_RECOVERY)),
+                        .unwrap_or_else(|| super::recovery("cannot check private terms before switching roles. Check the profile and sensitive terms files, then retry")),
                 )
             }
         }
@@ -412,11 +412,17 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let path = ctx.root.join("machine.yaml");
     let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
     if !super::regular_or_missing(&path) {
-        return failed();
+        return super::said(
+            super::recovery(
+                "machine.yaml must be a regular file. Check for a link or directory, then retry",
+            ),
+            &terms,
+            super::Said::One,
+        );
     }
     let text = match store.read_text(&path, Some(""), false) {
         Ok(Some(text)) => text,
-        _ => return failed(),
+        _ => return super::said(super::recovery("cannot read machine.yaml. Check file permissions and the local data key, then retry"), &terms, super::Said::One),
     };
     let text = super::saved_yaml(&text)?.replace("\r\n", "\n");
     let mut pairs = match careerbrew_vault::json_yaml::settings_for_edit(&text).ok()? {
@@ -516,9 +522,15 @@ pub(super) fn corporate_transition(ctx: &Ctx) -> Option<Result<CorporateTransiti
         if absent(&folder) == Some(true) {
             continue;
         }
-        if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir())
-            || corporate_templates(ctx, &store, &examples, &folder, &mut plan) != Some(true)
-        {
+        if folder.is_symlink() {
+            return Some(Err(format!(
+                "{name}/: this is a link. Move it out of the data folder before switching roles"
+            )));
+        }
+        if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
+            return Some(Err(format!("cannot read {name}/ as a folder. Check the path and permissions before switching roles")));
+        }
+        if corporate_templates(ctx, &store, &examples, &folder, &mut plan) != Some(true) {
             return Some(Err(format!(
                 "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
             )));

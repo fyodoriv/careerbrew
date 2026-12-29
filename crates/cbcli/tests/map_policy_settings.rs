@@ -1578,6 +1578,19 @@ fn a_cv_keeps_the_machine_personal() {
 }
 
 #[test]
+fn a_refusal_with_unreadable_terms_never_blames_machine_settings() {
+    let home = Home::new(&[QUIET, ("jobs/kept.yaml", "keep")]);
+    std::fs::create_dir(home.data.join("sensitive-terms.txt")).unwrap();
+    let (code, out) = said(&home, &[], &["machine", "set", "corporate"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("private terms") && !out.contains("machine.yaml"),
+        "{out}"
+    );
+    assert_eq!(home.read("jobs/kept.yaml"), "keep");
+}
+
+#[test]
 fn a_cv_blocks_the_switch_before_linked_or_damaged_yaml_can_hand_over() {
     for name in ["profile.yaml", "goals.yaml"] {
         let home = Home::new(&[QUIET, ("career-ops/cv.md", "Synthetic CV")]);
@@ -1637,8 +1650,15 @@ fn new_user_skips_the_switch_on_an_existing_corporate_machine() {
 }
 
 #[test]
-fn the_switch_names_a_linked_output_and_leaves_all_reports_alone() {
-    for name in ["out/strategy.md", "out/reports/run.html", "out/reports"] {
+fn the_switch_names_a_link_and_leaves_all_reports_alone() {
+    // Intentional difference: name a personal folder link before checking its contents.
+    for name in [
+        "jobs",
+        "tutor",
+        "out/strategy.md",
+        "out/reports/run.html",
+        "out/reports",
+    ] {
         let home = Home::new(&[QUIET, ("out/progress.html", "keep")]);
         let link = home.data.join(name);
         std::fs::create_dir_all(link.parent().unwrap()).unwrap();
