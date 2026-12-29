@@ -1126,16 +1126,31 @@ fn last_by_id<'a>(rows: impl IntoIterator<Item = &'a Canon>) -> BTreeMap<&'a str
         .collect()
 }
 
-/// The ids of the personal feed events, with their other names.
-fn personal_ids(feed: &[(String, Canon)]) -> HashSet<String> {
-    let mut ids = HashSet::new();
-    for (id, row) in feed {
-        if canon_truthy(get(row, "personal")) {
-            ids.extend(careerbrew_memory::memory_sync::aliases(id));
-            ids.insert(id.clone());
-        }
+/// The ids of the personal feed events.
+fn personal_ids(feed: &[(String, Canon)]) -> HashSet<&str> {
+    feed.iter()
+        .filter(|(_, row)| canon_truthy(get(row, "personal")))
+        .map(|(id, _)| id.as_str())
+        .collect()
+}
+
+/// The row with the moment its source was read.
+fn stamped(mut row: Canon, at: &str) -> Canon {
+    if let Canon::Map(pairs) = &mut row {
+        pairs.push((
+            Canon::Str("collected_at".to_owned()),
+            Canon::Str(at.to_owned()),
+        ));
     }
-    ids
+    row
+}
+
+/// When the row's source was read. None: the row does not say.
+fn read_at(row: &Canon) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    match get(row, "collected_at") {
+        Some(Canon::Str(at)) => careerbrew_vault::clock::aware_at(at),
+        _ => None,
+    }
 }
 
 /// Python's truth value of a stored field.
@@ -1825,6 +1840,14 @@ fn collect(
     let path = root.join("work").join("evidence.jsonl");
     let have = jsonl_rows(&store, &path)?;
     let feed_path = root.join("work/feed/events.jsonl");
+    // Each row keeps the moment its source was read: two collects that
+    // overlap keep the newer reading (#3297).
+    let stamp = || {
+        careerbrew_feed::now_utc()
+            .format("%Y-%m-%dT%H:%M:%S+00:00")
+            .to_string()
+    };
+    let feed_read_at = stamp();
     let feed = jsonl_rows(&store, &feed_path)?;
     if !feed_rows_ok(&feed) {
         return None;
@@ -1881,6 +1904,7 @@ fn collect(
     // value on the evidence cursor and still runs the later sources.
     for n in order {
         let mut events = Vec::new();
+        let read_from = stamp();
         let (kind, result) = match &wanted[n] {
             Want::FieldError(kind) => (*kind, Err("invalid source field".to_owned())),
             Want::Invalid(class) => {
@@ -1968,12 +1992,12 @@ fn collect(
                 }
             }
         };
-        ran.push((n, kind, result, events));
+        ran.push((n, kind, result, events, read_from));
     }
     ran.sort_by_key(|(n, ..)| *n);
     // `work collect` counts what each source returned (#101). A turn does not.
     let mut counts = step.is_none().then(SourceCounts::default);
-    for (_, kind, result, mut events) in ran {
+    for (_, kind, result, mut events, read_from) in ran {
         let complete = !events.iter().any(|event| matches!(event, Ev::Cut(_)));
         if !complete {
             reasons.push(format!(
@@ -1990,7 +2014,8 @@ fn collect(
             // Personal events never become evidence (issue #72).
             Ok(rows) => found.extend(
                 rows.into_iter()
-                    .filter(|row| !canon_truthy(get(row, "personal"))),
+                    .filter(|row| !canon_truthy(get(row, "personal")))
+                    .map(|row| stamped(row, &read_from)),
             ),
             Err(text) => {
                 let text: String = careerbrew_policy::outputs::redact(&text, &terms)
@@ -2005,18 +2030,7 @@ fn collect(
     if let Some(counts) = counts.as_mut() {
         counts.add_feed(&from_feed);
     }
-    found.extend(from_feed);
-    let at = careerbrew_feed::now_utc()
-        .format("%Y-%m-%dT%H:%M:%S+00:00")
-        .to_string();
-    for row in &mut found {
-        if let Canon::Map(pairs) = row {
-            pairs.push((
-                Canon::Str("collected_at".to_owned()),
-                Canon::Str(at.clone()),
-            ));
-        }
-    }
+    found.extend(from_feed.into_iter().map(|row| stamped(row, &feed_read_at)));
     if memory_sync && allowed && !command_can_run {
         let rows: Vec<&Canon> = have
             .iter()
@@ -2092,8 +2106,9 @@ fn collect(
     }
     // Read the feed again under the evidence lock: the owner can mark an
     // event personal while the sources run (#3297).
-    // A row another command saved or removed since this run read the file
-    // stays that way: ours can be the older read (#3297).
+    // A row another command removed since this run read the file stays
+    // removed. A row it changed stays unless this run read its source no
+    // earlier (#3297).
     let mut left = 0;
     // Another command can save during the run, so the totals come from the
     // same read as the write (#3297).
@@ -2103,9 +2118,11 @@ fn collect(
     let save = store.upsert_jsonl_with(&path, VERSION_FIELDS, |stored| {
         let now = jsonl_rows(&store, &feed_path)
             .ok_or(careerbrew_vault::atomic::StoreError::Codec("feed"))?;
-        let mut gone = personal_ids(&now);
-        for id in personal_ids(&feed) {
-            gone.remove(&id);
+        // Only the events that became personal during this run.
+        let mut gone = HashSet::new();
+        for id in personal_ids(&now).difference(&personal_ids(&feed)) {
+            gone.extend(careerbrew_memory::memory_sync::aliases(id));
+            gone.insert((*id).to_owned());
         }
         found.retain(|row| !matches!(get(row, "id"), Some(Canon::Str(id)) if gone.contains(id)));
         let before = last_by_id(have.iter().map(|(_, row)| row));
@@ -2124,13 +2141,22 @@ fn collect(
             if before.get(id.as_str()) == theirs {
                 return true;
             }
-            let same = theirs.is_some_and(|theirs| {
-                VERSION_FIELDS
-                    .iter()
-                    .all(|field| get(theirs, field) == get(row, field))
-            });
-            left += usize::from(!same);
-            false
+            let Some(theirs) = theirs else {
+                left += 1;
+                return false;
+            };
+            if VERSION_FIELDS
+                .iter()
+                .all(|field| get(theirs, field) == get(row, field))
+            {
+                return false;
+            }
+            let newer = matches!(
+                (read_at(theirs), read_at(row)),
+                (Some(theirs), Some(ours)) if theirs <= ours
+            );
+            left += usize::from(!newer);
+            newer
         });
         marked = gone;
         Ok(found)

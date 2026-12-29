@@ -98,9 +98,18 @@ fn a_personal_mark_waits_for_a_collect_that_saves_its_first_row() {
 /// The second one reads `new.json`, the first answers `old.json`.
 const TWICE: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  \"$dir/second\" >/dev/null || exit 1\n  cat \"$dir/old.json\"\nelse\n  cat \"$dir/new.json\"\nfi";
 
-/// The output of the first collect, which saves last.
-fn overlapping(id: &'static str, old: &str, new: &str) -> (Home, String) {
-    let h = setup(id, &[ZONE, PLAIN, SOURCES], TWICE);
+const QUIET: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+
+/// The output of the first collect, which saves last. It reads `old` at
+/// 09:00. The second one reads `new` at `second_at`.
+fn overlapping(
+    id: &'static str,
+    files: &'static [(&'static str, &'static str)],
+    second_at: &str,
+    old: &str,
+    new: &str,
+) -> (Home, String) {
+    let h = setup(id, files, TWICE);
     let bin = h._dir.path().join("fake-bin");
     for (file, title) in [("old.json", old), ("new.json", new)] {
         let row = format!(
@@ -110,7 +119,11 @@ fn overlapping(id: &'static str, old: &str, new: &str) -> (Home, String) {
     }
     std::fs::write(bin.join("overlap"), "").unwrap();
     let second = bin.join("second");
-    std::fs::write(&second, format!("#!/bin/sh\nexec '{BIN}' work collect\n")).unwrap();
+    std::fs::write(
+        &second,
+        format!("#!/bin/sh\nCAREERBREW_NOW={second_at} exec '{BIN}' work collect\n"),
+    )
+    .unwrap();
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&second, std::fs::Permissions::from_mode(0o755)).unwrap();
     let (code, out) = run(&h, &["work", "collect"]);
@@ -120,7 +133,13 @@ fn overlapping(id: &'static str, old: &str, new: &str) -> (Home, String) {
 
 #[test]
 fn a_slower_collect_keeps_the_newer_title() {
-    let (h, out) = overlapping("collect-3297-title", "Draft", "Released");
+    let (h, out) = overlapping(
+        "collect-3297-title",
+        &[ZONE, PLAIN, SOURCES],
+        "2026-11-20T09:05:00",
+        "Draft",
+        "Released",
+    );
     assert!(stored(&h).contains("Released"), "{}", stored(&h));
     assert!(!stored(&h).contains("Draft"), "{}", stored(&h));
     assert!(
@@ -130,8 +149,28 @@ fn a_slower_collect_keeps_the_newer_title() {
 }
 
 #[test]
+fn a_collect_that_read_later_replaces_the_row_saved_before_it() {
+    let (h, out) = overlapping(
+        "collect-3297-later",
+        &[ZONE, PLAIN, SOURCES],
+        "2026-11-20T08:55:00",
+        "Released",
+        "Draft",
+    );
+    assert!(stored(&h).contains("Released"), "{}", stored(&h));
+    assert!(!stored(&h).contains("Draft"), "{}", stored(&h));
+    assert!(!out.contains("changed while this collect"), "{out}");
+}
+
+#[test]
 fn a_collect_that_saves_second_reports_the_stored_row_as_old() {
-    let (_h, out) = overlapping("collect-3297-counts", "Released", "Released");
+    let (_h, out) = overlapping(
+        "collect-3297-counts",
+        &[QUIET, PLAIN, SOURCES],
+        "2026-11-20T09:05:00",
+        "Released",
+        "Released",
+    );
     assert!(out.contains("evidence: 0 new, 1 total"), "{out}");
     assert!(out.contains("source gh: 0 new, 1 total"), "{out}");
     assert!(!out.contains("changed while this collect"), "{out}");
