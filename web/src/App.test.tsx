@@ -114,6 +114,29 @@ describe("sidebar navigation (issue #311)", () => {
 });
 
 describe("sign-in across restarts (issue #141)", () => {
+  it("keeps the refused task across cookie recovery without submitting twice", async () => {
+    window.location.hash = "#/week";
+    const server = { token: "synthetic-token", cookie: "synthetic-token" };
+    const calls = stubSession(server);
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("New task"), { target: { value: "Prepare release notes" } });
+    server.cookie = server.token = "rotated";
+    fireEvent.click(screen.getByText("Add task"));
+    await waitFor(() => expect(sessionStorage.getItem("careerbrew-token")).toBe("rotated"));
+    await screen.findByText(/submit the task again/i);
+    expect(screen.getByLabelText("New task")).toHaveValue("Prepare release notes");
+    expect(calls.filter((c) => c === "POST /api/tasks")).toHaveLength(1);
+  });
+
+  it("shows the sign-in store repair and Retry instead of asking for another tab", async () => {
+    sessionStorage.clear();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Check the data folder" }), { status: 500 })));
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check the data folder");
+    expect(screen.getByText("Retry")).toBeVisible();
+    expect(screen.queryByText("Open a signed-in tab")).toBeNull();
+  });
+
   // A synthetic server: /api/session answers from `cookie` (the browser sends it), /api/overview needs `token` in the header.
   function stubSession(opts: { cookie: string | null; token: string; open?: () => void }) {
     const calls: string[] = [];
@@ -210,7 +233,8 @@ describe("live refresh that stops answering (issue #842)", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(await screen.findByText("Live refresh stopped: careerbrew is not answering. No update since this page opened.")).toBeInTheDocument();
     down = false;
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    fireEvent.click(screen.getByText("Retry", { selector: ".live-stale button" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.queryByText(/Live refresh stopped/)).toBeNull();
     vi.useRealTimers();
   });

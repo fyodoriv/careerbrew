@@ -4,6 +4,11 @@ import type { DayLogView, InboxView } from "./api";
 import { useData } from "./useData";
 import type { Loadable } from "./useData";
 
+// Browser-page scope, keyed by work day. Keep an in-flight edit across navigation until
+// it succeeds or is replaced. A returning editor can also await the original refusal.
+export interface PmEdit { text: string; done: Promise<void>; error?: string }
+export const pmEdits = new Map<string, PmEdit>();
+
 export interface DayLogData {
   log: Loadable<DayLogView>;
   items: Loadable<InboxView>;
