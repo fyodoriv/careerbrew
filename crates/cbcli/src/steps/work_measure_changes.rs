@@ -111,13 +111,11 @@ fn checkout(config: &Value, primary: &Path, name: &str) -> Option<PathBuf> {
 
 pub(super) fn median(
     primary: &Path,
-    manifest: &Path,
+    receipt: &Value,
     since: NaiveDate,
     through: NaiveDate,
 ) -> Option<f64> {
-    let text = std::fs::read_to_string(manifest).ok()?;
-    let receipt: Value = serde_json::from_str(&text).ok()?;
-    let rows = receipt_window(&receipt, since, through)?;
+    let rows = receipt_window(receipt, since, through)?;
     let config = std::env::var("CAREERBREW_MEASURE_CHECKOUTS")
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -245,18 +243,20 @@ mod tests {
         let commit = git(repo, &["rev-parse", "HEAD"]).unwrap();
         let parent = git(repo, &["rev-parse", "HEAD^"]).unwrap();
         let row = json!({"repo":"fyodoriv/careerbrew","pr":17,"commit":commit.trim(),"parent":parent.trim()});
-        let manifest = repo.join("receipt.json");
         let day = "2026-01-05".parse().unwrap();
         let mut receipt = json!({"counter":"s29","complete":true,"from":"2026-01-05",
             "through":"2026-01-05","repos":S29_REPOS,"merged":1,"changes":[row]});
-        std::fs::write(&manifest, receipt.to_string()).unwrap();
-        assert_eq!(median(repo, &manifest, day, day), Some(3.0));
+        assert_eq!(median(repo, &receipt, day, day), Some(3.0));
+        let mut unreadable = receipt.clone();
+        unreadable["complete"] = json!(false);
+        unreadable["reason"] = json!("unreadable");
+        unreadable["changes"] = json!([]);
+        assert_eq!(median(repo, &unreadable, day, day), None);
 
         let mut second = receipt["changes"][0].clone();
         second["pr"] = json!(18);
         receipt["changes"].as_array_mut().unwrap().push(second);
         receipt["merged"] = json!(2);
-        std::fs::write(&manifest, receipt.to_string()).unwrap();
-        assert_eq!(median(repo, &manifest, day, day), None);
+        assert_eq!(median(repo, &receipt, day, day), None);
     }
 }

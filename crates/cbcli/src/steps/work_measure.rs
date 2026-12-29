@@ -114,13 +114,20 @@ fn tooling() -> Option<PathBuf> {
 }
 
 fn counter(program: &Path, args: &[&str]) -> Option<Value> {
+    counter_with_timeout(program, args, std::time::Duration::from_secs(30))
+}
+
+fn counter_with_timeout(
+    program: &Path,
+    args: &[&str],
+    timeout: std::time::Duration,
+) -> Option<Value> {
     let mut command = Command::new(program);
     command.args(args);
     if program == Path::new("agentsview") {
         command.env("AGENTSVIEW_NO_DAEMON", "1").env("TZ", "UTC");
     }
-    let (status, stdout) =
-        careerbrew_sources::transport::quiet_tool(command, std::time::Duration::from_secs(30))?;
+    let (status, stdout) = careerbrew_sources::transport::quiet_tool(command, timeout)?;
     status
         .success()
         .then(|| serde_json::from_str(&stdout).ok())
@@ -358,7 +365,12 @@ fn measured_long_chats(first: NaiveDate, last: NaiveDate) -> Option<f64> {
     })
 }
 
-fn cost_report(source: &Path, frozen_merges: u64, report: &mut Value) -> Option<()> {
+fn cost_report(
+    source: &Path,
+    frozen_merges: u64,
+    delivered: u64,
+    report: &mut Value,
+) -> Option<()> {
     // The plan exporter already prices each call at list price. Read totals only.
     let rows: Value =
         serde_json::from_slice(&std::fs::read(source.join("cost-by-session.json")).ok()?).ok()?;
@@ -380,39 +392,31 @@ fn cost_report(source: &Path, frozen_merges: u64, report: &mut Value) -> Option<
     if plan["merge_counter"] != "s29" {
         return None;
     }
-    let delivered = historical_merges(source)?;
-    if frozen_merges != delivered {
+    if delivered == 0 || frozen_merges != delivered {
         return None;
     }
     set(report, "cost_per_merge", Some(cost / delivered as f64));
     Some(())
 }
 
-fn historical_merges(source: &Path) -> Option<u64> {
-    // S29's worker filter selects turns. Its denominator covers the configured repos.
-    let script = tooling()?.join("token-usage.mjs");
-    let baseline = format!("{FIRST}..{LAST}");
-    let next = LAST.parse::<NaiveDate>().ok()?.succ_opt()?;
-    let trial = format!("{next}..{next}");
-    let source = source.canonicalize().ok()?;
-    let readings = counter(
-        Path::new("node"),
-        &[
-            script.to_str()?,
-            "--json",
-            "--baseline",
-            &baseline,
-            "--trial",
-            &trial,
-            "--worker",
-            source.to_str()?,
-        ],
-    )?;
-    let reading = readings.as_array()?.first()?;
-    if reading["from"] != FIRST || reading["through"] != LAST {
+fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -> Option<Value> {
+    if first > last {
         return None;
     }
-    reading["merged"].as_u64().filter(|n| *n > 0)
+    if let Some(archive) = archive {
+        match std::fs::read(archive) {
+            Ok(bytes) => return serde_json::from_slice(&bytes).ok(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    let script = tooling()?.join("token-usage.mjs");
+    let range = format!("{first}..{last}");
+    counter_with_timeout(
+        Path::new("node"),
+        &[script.to_str()?, "--delivered", &range, "--json"],
+        std::time::Duration::from_secs(90),
+    )
 }
 
 fn waiting_changes(today: NaiveDate) -> Option<u64> {
@@ -503,8 +507,8 @@ fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<()> {
     let first: NaiveDate = FIRST.parse().ok()?;
     let last: NaiveDate = LAST.parse().ok()?;
     let frozen_merges = frozen_merge_export(source, first, last)?;
-    let lines =
-        work_measure_changes::median(repo?, &source.join("delivered-changes.json"), first, last)?;
+    let receipt = delivery_receipt(Some(&source.join("delivered-changes.json")), first, last)?;
+    let lines = work_measure_changes::median(repo?, &receipt, first, last)?;
     let mut report = measure_slots();
     starts(&mut report, &ctx.root, first, last);
     set(
@@ -522,7 +526,12 @@ fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<()> {
         "surface",
         repo.and_then(|repo| work_measure_surface::read(repo, ctx.reg)),
     );
-    let _ = cost_report(source, frozen_merges, &mut report);
+    let _ = cost_report(
+        source,
+        frozen_merges,
+        receipt["merged"].as_u64()?,
+        &mut report,
+    );
     set(
         &mut report,
         "long_chat_percent",
@@ -704,13 +713,14 @@ fn report(
                     &mut report,
                     "lines_per_merge",
                     repo.and_then(|repo| {
-                        let receipt = std::env::var_os("REVAMP_DELIVERED_CHANGES")
+                        let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
                             .filter(|path| !path.is_empty())
                             .map(PathBuf::from)
                             .or_else(|| {
                                 runner_receipt()
                                     .map(|path| path.with_file_name("delivered-changes.json"))
-                            })?;
+                            });
+                        let receipt = delivery_receipt(archive.as_deref(), since, through)?;
                         work_measure_changes::median(repo, &receipt, since, through)
                     }),
                 );
