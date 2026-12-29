@@ -762,12 +762,7 @@ fn ambiguous_note_warning_hides_the_parent_and_redacts_the_filename() {
 
 #[test]
 fn personal_keeps_an_owner_copy_when_undo_stopped_before_append() {
-    for (sync, legacy, other_section) in [
-        (false, false, false),
-        (true, false, false),
-        (true, true, false),
-        (true, false, true),
-    ] {
+    for case in ["direct", "sync", "legacy", "other section", "same heading"] {
         let fx = items();
         fx.write();
         let line = notes(&fx.mem)
@@ -776,6 +771,16 @@ fn personal_keeps_an_owner_copy_when_undo_stopped_before_append() {
             .unwrap();
         fx.mark_personal(MENTION);
         drop(fx.home.front("2026-10-29T16:00:00"));
+        let heading = "## 2026-10-29 work tools: 1 new item(s)";
+        if case == "same heading" {
+            fx.ingest(&[
+                json!({"id": "slack:C0BILL:42", "source": "slack", "kind": "mention",
+                "at": "2026-10-29T14:00:00Z", "title": "Earlier update",
+                "channel": "eng-billing", "to_me": true}),
+            ]);
+            assert_eq!(fx.write()["notes"], 1);
+            assert!(fx.text().contains(heading));
+        }
         fx.run(&["work", "feed", "mark", MENTION, "work"]);
         let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before append")).unwrap()
@@ -788,18 +793,26 @@ fn personal_keeps_an_owner_copy_when_undo_stopped_before_append() {
             state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)]
                 .clone()
         };
-        if legacy {
+        if case == "legacy" {
             let mut state: Value =
                 serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
             let note = &mut state["files"][fx.mem.to_str().unwrap()]["notes"]
                 [careerbrew_memory::digest(MENTION)];
-            *note = json!([note[0], note[1], "add"]);
+            *note = json!([
+                note[0],
+                note[1],
+                "add",
+                null,
+                careerbrew_memory::digest(heading)
+            ]);
             fx.home.write("work/memory-sync.json", &state.to_string());
         }
         let pending = record();
         assert_eq!(pending[2], "add");
-        assert_eq!(pending[4].is_string(), !legacy);
-        if other_section {
+        assert_eq!(pending[4].is_string(), case == "legacy");
+        if case == "same heading" {
+            fx.append(&format!("{line}\n"));
+        } else if case == "other section" {
             memory_sync::append(
                 fx.root(),
                 fx.mem.to_str().unwrap(),
@@ -811,7 +824,7 @@ fn personal_keeps_an_owner_copy_when_undo_stopped_before_append() {
             fx.append(&format!("\n## My notes\n{line}\n"));
         }
         let before = fx.text();
-        if sync {
+        if case != "direct" {
             assert_eq!(fx.write()["notes"], 0);
             assert_eq!(record(), pending);
         }
@@ -1027,9 +1040,14 @@ fn undo_recovers_after_every_write_without_importing_the_private_link() {
             fx.read();
             fx.write();
             check(true);
-            fx.mark_personal(MENTION);
+            let answer = fx.mark_personal(MENTION);
+            assert_eq!(
+                answer.contains("your own copy"),
+                stop == "append",
+                "{answer}"
+            );
             fx.read();
-            check(false);
+            check(stop == "append");
         }
     }
 }
