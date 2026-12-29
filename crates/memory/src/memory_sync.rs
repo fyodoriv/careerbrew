@@ -1234,26 +1234,35 @@ struct Work {
 
 fn personal_ids(root: &Path) -> Result<BTreeSet<String>> {
     std::fs::create_dir_all(root.join("work/feed"))?;
+    let feed = read_jsonl(root, "work/feed/events.jsonl")?;
+    Ok(personal_marks(feed.iter()))
+}
+
+fn personal_marks<'a>(feed: impl Iterator<Item = &'a Value>) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
-    for row in read_jsonl(root, "work/feed/events.jsonl")? {
-        if field(&row, "personal") == Some(&Value::Bool(true)) {
-            let id = text(field(&row, "id"));
+    for row in feed {
+        if field(row, "personal") == Some(&Value::Bool(true)) {
+            let id = text(field(row, "id"));
             ids.insert(id.clone());
             ids.extend(aliases(&id));
         }
     }
-    Ok(ids)
+    ids
 }
 
 fn empty_out() -> Value {
     json!({"notes": 0, "projects": 0, "removed": 0, "errors": 0, "reason": ""})
 }
 
-fn prune(cut: &str, notes: &mut Value) {
+fn prune(cut: &str, notes: &mut Value, present: Option<&BTreeSet<String>>) {
     if let Some(map) = notes.as_object_mut() {
         map.retain(|_, value| {
             let day = value.get(1).and_then(Value::as_str).unwrap_or_default();
-            day.is_empty() || day >= cut
+            day.is_empty()
+                || day >= cut
+                || value[0]
+                    .as_str()
+                    .is_some_and(|hash| present.is_none_or(|lines| lines.contains(hash)))
         });
     }
 }
@@ -1341,6 +1350,7 @@ pub fn sync_out_with(
             .map(|row| (text(field(&row, "id")), row))
             .collect::<BTreeMap<_, _>>();
         let oldest = (local_now(root)? - Duration::days(KEEP_DAYS)).date_naive();
+        let personal = personal_marks(feed.values());
         let cutoff = oldest.to_string();
         for (key, mut work) in plan {
             let mut rec = state["files"]
@@ -1349,10 +1359,10 @@ pub fn sync_out_with(
                 .unwrap_or_else(|| json!({}));
             let mut notes = rec.get("notes").cloned().unwrap_or_else(|| json!({}));
             // A restored line must survive the same pruning as its tracking record.
-            prune(&cutoff, &mut notes);
+            prune(&cutoff, &mut notes, None);
             work.items.retain(|(id, item)| {
                 let current = feed.get(id);
-                if current.is_some_and(|row| row["personal"] == true) {
+                if personal.contains(id) || !aliases(id).is_disjoint(&personal) {
                     return false;
                 }
                 item["restore_only"] != true
@@ -1362,7 +1372,9 @@ pub fn sync_out_with(
                             && row["at"] == item["at"]
                     }) && parse_when(root, &text(field(item, "when")))
                         .is_some_and(|when| when.date_naive() >= oldest)
-                        && notes.get(digest(id)).and_then(|note| note.get(0)) == Some(&Value::Null))
+                        && notes
+                            .get(digest(id))
+                            .is_some_and(|note| note[0].is_null() || note[2] == "pending"))
             });
             if work.items.is_empty() {
                 continue;
@@ -1379,20 +1391,33 @@ pub fn sync_out_with(
                     .map(|line| strip(line).to_owned())
                     .collect::<BTreeSet<_>>();
                 let mut groups = BTreeMap::<String, Vec<String>>::new();
+                let hashes: BTreeSet<_> = present.iter().map(|line| digest(line)).collect();
+                let mut restoring = false;
                 let mut pending = Map::new();
                 for (id, item) in &work.items {
                     let id_digest = digest(id);
-                    if notes
-                        .get(&id_digest)
-                        .is_some_and(|note| note.get(0) != Some(&Value::Null))
-                    {
+                    let old = notes.get(&id_digest);
+                    if let Some(note) = old.filter(|note| note[2] == "pending") {
+                        if note[0].as_str().is_some_and(|h| hashes.contains(h)) {
+                            pending.insert(id_digest, json!([note[0], note[1]]));
+                            continue;
+                        }
+                    } else if old.is_some_and(|note| !note[0].is_null()) {
+                        continue;
+                    }
+                    if old.is_some() && feed.get(id).is_none_or(|row| row["personal"] != false) {
                         continue;
                     }
                     let line = note_line(root, item, &terms);
                     let day = parse_when(root, &text(field(item, "when")))
                         .map(|when| when.date_naive().to_string())
                         .unwrap_or_default();
-                    pending.insert(id_digest, json!([digest(&format!("- {line}")), day]));
+                    let hash = digest(&format!("- {line}"));
+                    if old.is_some() {
+                        restoring = true;
+                        state["files"][&key]["notes"][&id_digest] = json!([hash, day, "pending"]);
+                    }
+                    pending.insert(id_digest, json!([hash, day]));
                     if !present.contains(&format!("- {line}")) {
                         groups
                             .entry(header_for(&work.for_[id]))
@@ -1410,12 +1435,18 @@ pub fn sync_out_with(
                             )
                         })
                         .collect::<String>();
+                    if restoring {
+                        write_json_if_changed(root, "work/memory-sync.json", &state)?;
+                    }
                     append_file(
                         root,
                         &work.path,
                         before.as_deref().unwrap_or_default(),
                         &section_text,
                     )?;
+                    if restoring {
+                        observer(&work.path)?;
+                    }
                     record(
                         root,
                         &work.path,
@@ -1433,7 +1464,7 @@ pub fn sync_out_with(
                 for (id, value) in pending {
                     notes[id] = value;
                 }
-                prune(&cutoff, &mut notes);
+                prune(&cutoff, &mut notes, Some(&hashes));
                 rec["notes"] = notes;
                 state["files"][&key] = rec;
                 Ok(())
@@ -1447,7 +1478,7 @@ pub fn sync_out_with(
                     .cloned()
                     .unwrap_or_else(|| json!({}));
                 let mut notes = entry.get("notes").cloned().unwrap_or_else(|| json!({}));
-                prune(&cutoff, &mut notes);
+                prune(&cutoff, &mut notes, None);
                 entry["notes"] = notes;
                 state["files"][&key] = entry;
             }
@@ -1594,7 +1625,7 @@ fn forget_with(
                         .and_then(Value::as_str)
                         .is_some_and(|hash| deleted.contains(hash))
                     {
-                        notes[&id][0] = Value::Null;
+                        notes[&id] = json!([null, notes[&id][1]]);
                     } else if let Some(map) = notes.as_object_mut() {
                         map.remove(&id);
                     }

@@ -739,6 +739,13 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     // Python counts and checks the installed copies; it moves the source's.
     let mut copies = Vec::new();
     let mut reinstall = Vec::new();
+    // One record per data root, protected by the plugin directory lock.
+    let journal = work.join("split-install.json");
+    if !super::regular_or_missing(&journal) {
+        return Some(super::recovery("check work/split-install.json"));
+    }
+    let pending: Vec<String> =
+        serde_json::from_str(&store.read_text(&journal, Some("[]"), false).ok()??).ok()?;
     let mut displaced = Vec::new();
     let mut resuming = false;
     let mut skipped = 0;
@@ -792,6 +799,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         let copy = super::rust24::read_map(&store, installed)?;
         let mut copy_count = 0;
         let mut copy_flagged = false;
+        let mut replaces_personal = false;
         let mut shared = super::rust24::read_map(&store, &path)?;
         let mut moved = [0; 2];
         let mut shared_count = 0;
@@ -830,7 +838,8 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
                     .iter()
                     .any(|entry| value::from_canon(entry) == normalized)
                 {
-                    displaced.push((&plugin.name, index, normalized));
+                    replaces_personal = true;
+                    displaced.push((&plugin.name, file, index, normalized));
                 }
             }
             if super::rust24::get(&shared, key).is_some() {
@@ -840,13 +849,6 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         let removed = moved.iter().sum::<usize>();
         count += removed;
         total += copy_count;
-        // The swap precedes the lock write. Only retry a matching split tree.
-        let stale = if removed == 0 && original.starts_with(header.as_bytes()) {
-            let hash = plugins::tree_hash(&plugin.root).ok()?;
-            plugin.entry["tree_sha256"] != hash && plugins::tree_hash(&source_root).ok()? == hash
-        } else {
-            false
-        };
         copies.push((
             plugin.name.clone(),
             format!("{origin}:{}", relative.file_name()?.to_str()?),
@@ -865,7 +867,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         // A stop after persisting the source can leave only the installation pending.
-        let resume = stale || (removed == 0 && copy_flagged && !flagged);
+        let resume = removed == 0 && (replaces_personal || pending.contains(&plugin.name));
         if resume {
             resuming = true;
             let action = if dry_run {
@@ -883,16 +885,20 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // A reinstall replaces every evidence file, including unedited siblings.
-    for (name, index, row) in displaced {
+    if pending.iter().any(|name| !reinstall.contains(name)) {
+        return Some(super::recovery("restore the pending plugin source"));
+    }
+    for (name, file, index, row) in displaced {
         if reinstall.contains(name)
             && !private[index]
                 .2
                 .iter()
                 .any(|old| value::from_canon(old) == row)
         {
-            return Some(super::recovery(
-                "the installed plugin has unsaved personal entries; save them before retrying",
-            ));
+            let message = format!(
+                "plugin {name} {file} has unsaved personal entries; save them before retrying"
+            );
+            return super::said(super::recovery(&message), &terms, super::Said::One);
         }
     }
     let after = [private[0].2.len(), private[1].2.len()];
@@ -999,6 +1005,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     if dry_run {
         reinstall.clear();
     }
+    let plan_names = serde_json::to_string(&reinstall).ok()?;
     for name in reinstall {
         let plugin = state.plugins.iter().find(|plugin| plugin.name == name)?;
         let source = plugin.entry.get("local_path")?.as_str()?;
@@ -1060,6 +1067,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         let apply = || -> Option<()> {
             use std::io::Write;
             store.prepare_write_key().ok()?;
+            store.write_text(&journal, &plan_names).ok()?;
             for (file, text) in writes {
                 store.write_text(&file, &text).ok()?;
             }
@@ -1072,6 +1080,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             for plan in updates {
                 plan.apply_after_another_install(ctx, &store)?;
             }
+            std::fs::remove_file(&journal).ok()?;
             Some(())
         };
         if apply().is_none() {
