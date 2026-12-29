@@ -529,6 +529,18 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         return Some(Err((500, STOPPED.into())));
     };
     if code == UNSUPPORTED {
+        if name == "day.plan" {
+            let text = String::from_utf8_lossy(&done.stderr);
+            if let Some(date) = crate::refusal::named(name, "requested day is not a valid date") {
+                if !text.contains("possible causes")
+                    && text
+                        .lines()
+                        .any(|line| line.strip_prefix("refused: - ") == Some(date))
+                {
+                    return refused(date.to_owned());
+                }
+            }
+        }
         if matches!(name, "day.check" | "day.plan") {
             return Some(Err((502, day_refusal(name, &done.stderr))));
         }
