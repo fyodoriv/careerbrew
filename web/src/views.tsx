@@ -1287,8 +1287,8 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
 
 // Browser-page scope. A remount waits for outstanding posts, including those still in transit.
 const pendingGrades = new Set<ReturnType<typeof api.reviewCard>>();
-// Keep the last failure across view changes in this browser page, until the next grade attempt.
-let failedGrade: { id: string; reason: string } | null = null;
+// Browser-page scope. A different card moving to the front does not resolve a failure.
+let failedGrade: { id: string; reason: string; uncertain: boolean } | null = null;
 
 export function PracticeView() {
   const [tick, setTick] = useState(0);
@@ -1308,18 +1308,22 @@ export function PracticeView() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const card = q.data?.queue[0];
-  const err = failure && failure.id === card?.id ? failure.reason : null;
+  const failedCard = q.data?.queue.find((item) => item.id === failure?.id);
+  const err = failure && (failedCard || failure.uncertain) ? failure.reason : null;
   // The queue shown when the last grade went in: nothing grades or opens until a newer one replaces it.
   const latest = useRef(q.data);
   useEffect(() => { latest.current = q.data; }, [q.data]);
   const [graded, setGraded] = useState<typeof q.data>(null);
-  const held = busy || (graded !== null && graded === q.data);
+  const checking = failure?.uncertain && failure.id === card?.id && (q.cached !== null || q.loading || !!q.error);
+  const held = busy || checking || (graded !== null && graded === q.data);
 
   const grade = async (rating: Rating) => {
-    if (!card || held) return; // one grade per card, even on a double key press
+    if (!card || held || pendingGrades.size) return;
     setBusy(true);
-    failedGrade = null;
-    setFailure(null);
+    if (failedGrade?.id === card.id || !failedCard) {
+      failedGrade = null;
+      setFailure(null);
+    }
     const request = api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
     pendingGrades.add(request);
     try {
@@ -1333,8 +1337,14 @@ export function PracticeView() {
       setStarted(Date.now());
       setTick((t) => t + 1);
     } catch (e) {
-      failedGrade = { id: card.id, reason: explain(e) };
+      const uncertain = !(e instanceof ApiError) || e.status === 408 || e.status === 409 || e.status < 400;
+      failedGrade = { id: card.id, reason: e instanceof ApiError && e.status === 409 ? e.message : explain(e), uncertain };
       setFailure(failedGrade);
+      if (uncertain) {
+        setShown(false);
+        setGraded(latest.current);
+        setTick((t) => t + 1);
+      }
     } finally {
       pendingGrades.delete(request);
       setBusy(false);
@@ -1382,7 +1392,11 @@ export function PracticeView() {
             ) : <Empty>No cards due and no new cards left today. Come back tomorrow, or add cards with <code>careerbrew cards add</code>.</Empty>}
             {busy && <span className="muted small working" aria-live="polite">Saving…</span>}
             {note && !busy && !err && <p className="muted small" role="status">{note}</p>}
-            {err && <p className="error" role="alert">Could not save your grade.<br />{withCode(err)}</p>}
+            {err && <p className="error" role="alert">
+              {failure?.uncertain ? "Could not confirm your grade. Check the refreshed queue before trying again." : "Could not save your grade."}
+              {failedCard && failedCard !== card && <> Card: {failedCard.question}</>}
+              <br />{withCode(err)}
+            </p>}
           </Section>
           )}
         </State>

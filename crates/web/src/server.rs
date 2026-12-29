@@ -2214,8 +2214,16 @@ mod tests {
         assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
         assert_eq!((sent(), rows()), (2, 1));
 
-        // The same request again is a second review, not a first one.
         PLANT.with(|plant| plant.set(None));
+        // Practice lost the answer after the write. Even a different
+        // rating must leave the new schedule and review count alone.
+        let scheduled = std::fs::read(&state_file).unwrap();
+        let answer = ask(&state, r#"{"rating":"hard","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 409"), "{answer}");
+        assert_eq!((sent(), rows()), (2, 1));
+        assert_eq!(std::fs::read(&state_file).unwrap(), scheduled);
+
+        // Explicit reviews outside Practice can still repeat a card.
         let answer = ask(&state, good);
         assert!(answer.contains(r#""first": false"#), "{answer}");
         assert_eq!((sent(), rows()), (2, 2));

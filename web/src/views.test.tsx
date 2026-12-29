@@ -1060,6 +1060,57 @@ it("keeps voice practice when companies fail (#3276)", async () => {
   expect(await screen.findByLabelText("Typed answer")).toBeEnabled();
 });
 
+it("checks the queue before grading again after a lost reply (#3288)", async () => {
+  const card = { id: "lost", question: "Original?", answer: "Yes", topic: "arrays" };
+  const cards = { queue: [card], stats: { total: 1, suspended: [], by_topic: {}, retention_30d: null } };
+  let reads = 0;
+  let posts = 0;
+  let queueOnly = false;
+  let finish!: () => void;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      posts++;
+      queueOnly = JSON.parse(String(init.body)).queue_only;
+      throw new TypeError("lost reply");
+    }
+    if (url !== "/api/cards") return Response.json({ reviews_total: 0, weeks: [] });
+    if (++reads === 1) return Response.json(cards);
+    return new Promise<Response>((resolve) => { finish = () => resolve(Response.json({ ...cards, queue: [] })); });
+  }));
+  render(<PracticeView />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/could not confirm/i);
+  expect(queueOnly).toBe(true);
+  fireEvent.keyDown(document.body, { key: " " });
+  fireEvent.keyDown(document.body, { key: "3" });
+  expect(posts).toBe(1);
+  await act(async () => finish());
+  expect(await screen.findByText("All done for now")).toBeVisible();
+  expect(screen.queryByText("Original?")).toBeNull();
+  expect(posts).toBe(1);
+});
+
+it("names the failed card after reopening a reordered queue (#3288)", async () => {
+  const card = { id: "saved", question: "First card?", answer: "Yes", topic: "arrays" };
+  const next = { ...card, id: "other", question: "Other card?" };
+  let queue = [card, next];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return Response.json({ error: "synthetic failure" }, { status: 500 });
+    if (url !== "/api/cards") return Response.json({ reviews_total: 0, weeks: [] });
+    return Response.json({ queue, stats: { total: 2, suspended: [], by_topic: {}, retention_30d: null } });
+  }));
+  const first = render(<PracticeView />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  await screen.findByText(/synthetic failure/);
+  first.unmount();
+  queue = [next, card];
+  render(<PracticeView />);
+  await screen.findByText("Other card?");
+  expect(screen.getByRole("alert")).toHaveTextContent(/First card\?.*synthetic failure/);
+});
+
 it.each([true, false])("restores a failed grade when reopened before rejection is %s (#3276)", async (early) => {
   let rejectGrade!: () => void;
   let reads = 0;

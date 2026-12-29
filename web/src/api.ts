@@ -515,7 +515,7 @@ export const api = {
   workday: view<WorkDay>("/api/workday"),
   cards: view<Cards>("/api/cards"),
   study: view<Study>("/api/study"),
-  reviewCard: (id: string, rating: Rating, seconds?: number) => call<{ review: { due: string; leech: boolean } }>(`/api/cards/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ rating, seconds }) }),
+  reviewCard: (id: string, rating: Rating, seconds?: number) => call<{ review: { due: string; leech: boolean } }>(`/api/cards/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ rating, seconds, queue_only: true }) }),
   library: view<Library>("/api/library"),
   libraryPage: (id: string) => call<LibraryPage>(`/api/library/${encodeURIComponent(id)}`),
   addTask: (t: { title: string; hours: number; impact?: number; urgency?: number; competencies?: string[]; due?: string }) => call<{ task: Task }>("/api/tasks", { method: "POST", body: JSON.stringify(t) }),

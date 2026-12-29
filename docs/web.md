@@ -96,7 +96,9 @@ Job hunt reloads saved choices even when the strategy page needs to be rebuilt.
 
 On Work, Work day, Practice, Setup, Interviews and Teach me, each independent request has its own loading line and Retry (#3276).
 If the day record fails, commitments and projects remain available without goal grouping.
-Practice keeps the card in the tab cache until the save succeeds. When you return to the card, the browser page remembers the failure until your next grade attempt.
+Practice remembers the failed grade in this browser page and names the card if it moves down the queue.
+After a lost reply, Practice refreshes the queue before allowing another grade on that card.
+The server checks the schedule under its Practice lock and refuses a second queue grade if the card is due later (#3288).
 Card and voice errors show a short summary followed by the server's reason and repair.
 Voice practice keeps a failed recording in memory for the mounted question. Retry sends the captured audio, including a partial recording only when you choose Retry.
 An earlier proposal and its selected criteria remain available beside Retry. You can type instead. Successful grading or leaving the question clears the recording.

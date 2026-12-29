@@ -1923,8 +1923,19 @@ fn card_review(
     }
     let public = public_dir(dist)?;
     careerbrew_tutor::cards::all_cards(&ctx.root, &public).ok()?;
-    careerbrew_tutor::cards::states(&ctx.root).ok()?;
+    let states = careerbrew_tutor::cards::states(&ctx.root).ok()?;
     let at = now_local(&ctx.root)?.with_timezone(&Utc).fixed_offset();
+    // The server's Practice gate serializes this check with web reviews.
+    // A lost reply can leave the browser holding a card already scheduled.
+    if body.get("queue_only") == Some(&Value::Bool(true))
+        && states.get(card_id).is_some_and(|state| state.due > at)
+    {
+        return Some(Err((
+            409,
+            "This card is already scheduled for later. Refresh Practice before grading again."
+                .into(),
+        )));
+    }
     #[cfg(test)]
     planted_panic(Plant::BeforeWrite);
     let outcome =
