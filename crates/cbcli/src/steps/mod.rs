@@ -658,7 +658,13 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         (step.run)(name, &parsed, &ctx)
     });
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
-    let mut out = outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler")));
+    let mut out = outcome.unwrap_or_else(|| {
+        // The refusal keeps its exit code 64. Only its sentence gets exact.
+        if name.starts_with("day.") && !crate::handover::blamed() && closed_home(&ctx.root) {
+            crate::handover::blame::<()>("cannot write to its data folder");
+        }
+        refuse(name, ctx.reason.get().unwrap_or("handler"))
+    });
     // Name CLI lists after redaction. Keep the row bytes and HTTP views intact.
     // cards next --answer already returns an object.
     let key = match name {
@@ -674,6 +680,22 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         out.stdout = format!("{{\"{key}\": {}}}\n", out.stdout.trim_end());
     }
     Some(out)
+}
+
+/// True when the data folder refuses a write, as in an agent sandbox (#3158).
+/// Call it only after a command failed: it makes empty files and removes them,
+/// and it touches no record. The mode bits do not show a sandbox, so only a
+/// real write can tell.
+pub(crate) fn closed_home(root: &std::path::Path) -> bool {
+    use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
+    // careerbrew opens the top folder again at each start, so `day` can be the
+    // only closed one.
+    [root.to_path_buf(), root.join("day")].iter().any(|folder| {
+        tempfile::Builder::new()
+            .prefix(".write-check-")
+            .tempfile_in(folder)
+            .is_err_and(|error| matches!(error.kind(), PermissionDenied | ReadOnlyFilesystem))
+    })
 }
 
 /// Stops a debug build when a handler left a typed argument unread (#1846).
