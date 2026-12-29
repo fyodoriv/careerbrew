@@ -300,6 +300,19 @@ inbox id and `new`, `updated` or `decided` status (`map_c_worker2.rs`).
 
 ## Concurrent vault changes (#3234)
 
+Each record writer takes a shared hold on `.encryption.lock` at the data root for its final mode check and publication.
+Key lookup and calendar requests happen outside that hold.
+Both conversion commands take the lock exclusively and never take record locks.
+After an interruption, rerun the same command to convert the remaining files.
+For older writers, the converter checks device, inode, size and change time just before replacement, rereads a changed file up to three times and then stops with its name.
+The check cannot exclude an older writer that changes the file between that check and the rename.
+
+The mode lock stays local and outside snapshots, sync, replay checkouts and Git.
+Unlike Python, native event writers take the folder lock before the sibling lock for the feed and agent logs.
+Plugin removal skips the Inbox lock while it holds the goals directory lock so it cannot deadlock with goal acceptance.
+
+
+
 Hypothesis: A shared lock at publication and an exclusive lock during conversion prevent stale writes without requiring a list of record locks.
 Measurement: Run hosted native and native-cli with the vault, web_inbox and sealing_boundary regressions.
 Success: 0 lost rows or decisions in both modes, 50 of 50 appends preserved per event log and both concurrent commands finish within 10 seconds.

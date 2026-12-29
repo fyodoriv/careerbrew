@@ -853,9 +853,8 @@ fn project_updates(
 }
 
 pub fn cycle_research(root: &Path, event_id: &str, found: &[Value]) -> Result<Value> {
-    let updated = careerbrew_vault::lock::with_exact_lock(
-        &careerbrew_vault::lock::writer_lock(&feed::events_path(root)),
-        || -> Result<Value> {
+    let updated =
+        careerbrew_vault::lock::with_lock(&feed::events_path(root), || -> Result<Value> {
             let mut rows = feed::load(root)?
                 .into_iter()
                 .map(|row| (text(field(&row, "id")), row))
@@ -895,8 +894,7 @@ pub fn cycle_research(root: &Path, event_id: &str, found: &[Value]) -> Result<Va
             values.sort_by_key(|row| (text(field(row, "at")), text(field(row, "id"))));
             crate::write_jsonl(root, "work/feed/events.jsonl", &values)?;
             Ok(row)
-        },
-    )??;
+        })??;
     emit(
         root,
         "work.feed.research",

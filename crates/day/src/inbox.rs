@@ -1570,9 +1570,7 @@ impl<'s> Plan<'s> {
             note: None,
             source_rule: None,
         };
-        plan.lock(careerbrew_vault::lock::writer_lock(
-            &root.join("day/inbox.json"),
-        ))?;
+        plan.lock(root.join("day/inbox.lock"))?;
         plan.items = load(store, root)?.1;
         Ok(plan)
     }
@@ -1958,7 +1956,7 @@ impl<'s> Plan<'s> {
         current()?;
         // The first feed write makes the lock file, and Python's accept
         // makes none, so hold it only when a writer has made it.
-        let lock = careerbrew_vault::lock::writer_lock(&feed::events_path(&root));
+        let lock = feed::feed_dir(&root).join(".lock");
         if std::fs::symlink_metadata(&lock).is_ok() {
             self.lock(lock)?;
             current()?;
@@ -2003,7 +2001,8 @@ impl<'s> Plan<'s> {
         )
         .map_err(|_| refused())?;
         // Taken only now: a rules file that goes to Python leaves no new lock.
-        self.lock(careerbrew_vault::lock::writer_lock(&feed::events_path(
+        self.lock(feed::feed_dir(&self.root).join(".lock"))?;
+        self.lock(careerbrew_vault::lock::lock_path(&feed::events_path(
             &self.root,
         )))?;
         let retriage = feed::prepare_retriage(&self.root, &effective).map_err(|_| refused())?;

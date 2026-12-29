@@ -2147,7 +2147,6 @@ fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
     let day = ctx.root.join("day");
     std::fs::create_dir_all(&day)?;
     let inbox_path = day.join("inbox.json");
-    let _inbox = careerbrew_vault::lock::hold_writer(&inbox_path)?;
     let inbox = ctx.store().read_json(
         &inbox_path,
         careerbrew_vault::canon::Canon::Map(Vec::new()),
@@ -2183,7 +2182,7 @@ fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
         {
             continue;
         }
-        let _records = careerbrew_vault::lock::hold_writer(&path)?;
+        let _records = careerbrew_vault::lock::hold_rows(&path)?;
         let rows = ctx.store().read_jsonl(&path, true)?;
         let before = rows.len();
         let mut kept = Vec::new();

@@ -22,72 +22,28 @@ pub fn lock_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.lock"))
 }
 
-/// Keep coordination files outside Git metadata and replay worktrees.
-pub(crate) fn checkout_root(path: &Path) -> Option<&Path> {
-    // Use the path shape even while recovering a damaged Git checkout.
-    path.ancestors()
-        .filter(|dir| {
-            if dir.ends_with(".git") {
-                return true;
-            }
-            let mut parts = dir.components().rev().map(|part| part.as_os_str());
-            let Some(number) = parts.next().and_then(|value| value.to_str()) else {
-                return false;
-            };
-            number.bytes().all(|b| b.is_ascii_digit())
-                && parts.next().is_some_and(|value| value == "replay")
-                && parts.nth(1).is_some_and(|value| value == "learn")
-        })
-        .last()
+/// Both event logs have folder-level rewriters and legacy sibling appenders.
+pub fn event_folder_lock(path: &Path) -> Option<PathBuf> {
+    (path.ends_with("work/feed/events.jsonl") || path.ends_with("work/agents/events.jsonl"))
+        .then(|| path.with_file_name(".lock"))
 }
 
-/// Match the record's writer. Feed records and agent events are rewritten
-/// under a folder lock. An Inbox decision uses the named Inbox lock.
-pub fn writer_lock(path: &Path) -> PathBuf {
-    if let Some(checkout) = checkout_root(path) {
-        return lock_path(checkout);
-    }
-    if path.ends_with("day/inbox.json") {
-        return path.with_file_name("inbox.lock");
-    }
-    if path.ends_with("work/team.yaml") {
-        return path.with_file_name(".team.lock");
-    }
-    if path.ends_with("work/feed-rules.yaml") {
-        return path.with_file_name("feed").join(".lock");
-    }
-    if path
-        .parent()
-        .is_some_and(|dir| dir.ends_with("work/feed") || dir.ends_with("work/agents"))
-    {
-        return path.with_file_name(".lock");
-    }
-    lock_path(path)
+pub fn hold_rows(path: &Path) -> std::io::Result<Vec<Held>> {
+    event_folder_lock(path)
+        .into_iter()
+        .chain(std::iter::once(lock_path(path)))
+        .map(|p| hold_exact(&p))
+        .collect()
 }
 
-/// Take the writer lock first, then the sibling still used by older JSONL
-/// writers. Bulk operations, appends and plugin purges share this order.
-pub fn writer_locks(path: &Path) -> Vec<PathBuf> {
-    let first = writer_lock(path);
-    let sibling = lock_path(path);
-    if first != sibling
-        && checkout_root(path).is_none()
-        && path.extension().is_some_and(|ext| ext == "jsonl")
-    {
-        vec![first, sibling]
-    } else {
-        vec![first]
-    }
-}
-
-pub fn hold_writer(path: &Path) -> std::io::Result<Vec<Held>> {
-    writer_locks(path).iter().map(|p| hold_exact(p)).collect()
+pub(crate) fn hold_events(path: &Path) -> std::io::Result<Option<Vec<Held>>> {
+    event_folder_lock(path).map(|_| hold_rows(path)).transpose()
 }
 
 /// The lock `day start --update-only` holds, at the data root (#1949).
 pub const UPDATE_LOCK: &str = ".update.lock";
 
-/// Web saves and bulk mode changes hold this empty file until the last write.
+/// Publishers share this lock. Conversions hold it exclusively.
 pub const MODE_LOCK: &str = ".encryption.lock";
 
 /// These data-root locks hold no records.
@@ -138,6 +94,7 @@ pub fn acquire_exact(path: &Path) -> std::io::Result<File> {
 }
 
 struct Entry {
+    shared: bool,
     path: PathBuf,
     identity: (u64, u64),
     file: Rc<File>,
@@ -169,6 +126,14 @@ impl Drop for Held {
 }
 
 pub fn hold_exact(path: &Path) -> std::io::Result<Held> {
+    hold(path, false)
+}
+
+pub(crate) fn mode(root: &Path, shared: bool) -> std::io::Result<Held> {
+    hold(&root.join(MODE_LOCK), shared)
+}
+
+fn hold(path: &Path, shared: bool) -> std::io::Result<Held> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -185,17 +150,23 @@ pub fn hold_exact(path: &Path) -> std::io::Result<Held> {
     let existing = HELD.with_borrow(|held| {
         held.iter()
             .find(|entry| entry.identity == identity)
-            .map(|entry| Rc::clone(&entry.file))
+            .map(|entry| (Rc::clone(&entry.file), entry.shared))
     });
-    let file = match existing {
-        Some(file) => file,
+    let (file, shared) = match existing {
+        Some((_, true)) if !shared => return Err(ErrorKind::WouldBlock.into()),
+        Some(held) => held,
         None => {
-            opened.lock()?;
-            Rc::new(opened)
+            if shared {
+                opened.lock_shared()?;
+            } else {
+                opened.lock()?;
+            }
+            (Rc::new(opened), shared)
         }
     };
     HELD.with_borrow_mut(|held| {
         held.push(Entry {
+            shared,
             path: path.to_owned(),
             identity,
             file: Rc::clone(&file),
@@ -235,7 +206,7 @@ pub fn with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result
 
 /// Runs `f` while holding the exclusive lock for `path`.
 pub fn with_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<T> {
-    let _locks = hold_writer(path)?;
+    let _locks = hold_rows(path)?;
     Ok(f())
 }
 
@@ -286,6 +257,21 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    // An exclusive writer would block an unrelated publication.
+    #[test]
+    fn publishers_share_the_mode_lock_and_reuse_nested_holds() {
+        let root = tempfile::tempdir().unwrap();
+        let first = mode(root.path(), true).unwrap();
+        let second = mode(root.path(), true).unwrap();
+        drop(first);
+        let file = File::open(root.path().join(MODE_LOCK)).unwrap();
+        assert!(file.try_lock().is_err());
+        file.try_lock_shared().unwrap();
+        drop(file);
+        drop(second);
+        mode(root.path(), false).unwrap();
     }
 
     #[test]

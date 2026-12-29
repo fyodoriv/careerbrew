@@ -1864,11 +1864,9 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let purge_data = args.flag("purge_data");
     let origin = format!("plugin:{name}");
     let inbox = ctx.root.join("day/inbox.json");
-    let inbox_lock = careerbrew_vault::lock::writer_lock(&inbox);
     if purge_data
         && (!matches!(kind(&ctx.root.join("day"))?, Kind::Dir | Kind::Absent)
-            || !super::regular_or_missing(&inbox)
-            || !super::regular_or_missing(&inbox_lock))
+            || !super::regular_or_missing(&inbox))
     {
         return failed();
     }
@@ -1877,12 +1875,6 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut inbox_edit = None;
     let mut record_edits = Vec::new();
     if purge_data {
-        // Python holds this exact lock while deciding what to remove from
-        // the inbox. The sibling locks also exclude concurrent JSONL writers.
-        let Ok(guard) = careerbrew_vault::lock::hold_exact(&inbox_lock) else {
-            return failed();
-        };
-        guards.push(guard);
         let Some((new_inbox, dropped)) = purge_inbox(&store, &inbox, &origin) else {
             return unreadable();
         };
@@ -1898,15 +1890,10 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         for path in paths {
             // The folder lock precedes each legacy sibling, even when
             // several records in this purge share the folder.
-            for lock in careerbrew_vault::lock::writer_locks(&path) {
-                if !super::regular_or_missing(&lock) {
-                    return failed();
-                }
-                let Ok(guard) = careerbrew_vault::lock::hold_exact(&lock) else {
-                    return failed();
-                };
-                guards.push(guard);
-            }
+            let Ok(locks) = careerbrew_vault::lock::hold_rows(&path) else {
+                return failed();
+            };
+            guards.extend(locks);
             let Some((kept, removed)) = purge_rows(store.read_jsonl(&path, false).ok(), &origin)
             else {
                 return unreadable();

@@ -47,11 +47,15 @@ impl Home {
     }
 
     fn command(&self, path: &str) -> Command {
+        self.native(&["__web-inbox", path])
+    }
+
+    fn native(&self, args: &[&str]) -> Command {
         let root = self.dir.path();
         let zone = std::env::var("CAREERBREW_TEST_ZONE").unwrap_or_else(|_| "UTC".into());
         let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
         command
-            .args(["__web-inbox", path])
+            .args(args)
             .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .env_clear()
             .env("HOME", root.join("home"))
@@ -429,8 +433,7 @@ fn what_python_must_do_is_forwarded_unwritten() {
     );
 }
 
-#[test]
-fn a_goal_accept_finishes_while_validating_the_new_day_log() {
+fn goal_home() -> Home {
     let home = Home::new(&fixture(), "plain");
     home.write("machine.yaml", "role: personal\n");
     let inbox = json!({"items": [{
@@ -439,9 +442,64 @@ fn a_goal_accept_finishes_while_validating_the_new_day_log() {
         "data": {"kind": "learn", "title": "Practise reviews", "date": "2026-12-04", "minutes_per_day": 30}
     }]});
     home.write("day/inbox.json", &inbox.to_string());
+    home
+}
+
+// Taking the goals directory lock again during validation hung this request.
+#[test]
+fn a_goal_accept_finishes_while_validating_the_new_day_log() {
+    let home = goal_home();
     let child = home.start("/api/inbox/goal-1/accept", &json!({}));
     let (status, body) = served(&finish(child, "accepting a goal under the goals lock"));
     assert_eq!(status, 200, "{body}");
+    assert!(home.files()["goals.yaml"]
+        .as_str()
+        .unwrap()
+        .contains("Practise reviews"));
+}
+
+// Purge used to hold the goals directory while waiting for the Inbox lock.
+#[cfg(target_os = "linux")]
+#[test]
+fn purge_and_goal_acceptance_finish_within_ten_seconds() {
+    use std::time::{Duration, Instant};
+    let home = goal_home();
+    let src = home.dir.path().join("home/src");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(
+        src.join("careerbrew-plugin.yaml"),
+        "name: synth-plugin\nversion: 0.1.0\n",
+    )
+    .unwrap();
+    let inbox = home.data().join("day/inbox.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&inbox).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let goal = home.start("/api/inbox/goal-1/accept", &json!({}));
+    wait_for_inbox_lock(&goal, &inbox);
+    let add = home
+        .native(&["plugin", "add", src.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(add.status.success(), "{add:?}");
+    let purge = home
+        .native(&["plugin", "remove", "synth-plugin", "--purge-data"])
+        .spawn()
+        .unwrap();
+    let timed = |mut child: Child| {
+        while child.try_wait().unwrap().is_none() {
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("goal acceptance or purge blocked for 10 seconds");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child.wait_with_output().unwrap()
+    };
+    let removed = timed(purge);
+    drop(held);
+    assert!(removed.status.success(), "{removed:?}");
+    assert_eq!(served(&timed(goal)).0, 200);
     assert!(home.files()["goals.yaml"]
         .as_str()
         .unwrap()

@@ -1419,6 +1419,7 @@ fn plan_file_ok(rel: &str) -> bool {
             | "profile.yaml"
             | "sensitive-terms.txt"
             | "work/feed/.lock"
+            | "work/feed/.events.jsonl.lock"
             // `work live` and `checkup` read the saved standup; no plan does.
             | "work/standup.json"
             // `questions.save_ask` serializes asks under `projects.locked()`;
@@ -1822,6 +1823,7 @@ fn session_file_ok(rel: &str) -> bool {
             | "work/.sessions.json.lock"
             | "work/agents/events.jsonl"
             | "work/agents/.lock"
+            | "work/agents/.events.jsonl.lock"
             | "day/loops.json"
             | "day/.loops.json.lock"
     )

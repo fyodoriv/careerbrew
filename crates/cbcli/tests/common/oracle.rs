@@ -219,11 +219,11 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
     let data = snap.join(home.data.strip_prefix(live).unwrap());
     let key = snap.join(std::path::Path::new(&home.key).strip_prefix(live).unwrap());
     let mut files = snapshot(&data, &key, normalize, mask);
-    // Intentional difference (#3234). Native setup can leave an empty
-    // mode lock. Keep links, sealed files and nonempty content signed.
-    let mode = careerbrew_vault::lock::MODE_LOCK;
-    if files[mode] == json!(["file", false, digest(&json!(""))]) {
-        files.as_object_mut().unwrap().remove(mode);
+    // Intentional difference (#3234). Sign links and nonempty content as before.
+    for name in common::PUBLICATION_LOCKS {
+        if files[name] == json!(["file", false, digest(&json!(""))]) {
+            files.as_object_mut().unwrap().remove(name);
+        }
     }
     let mut inputs = json!([
         normalize(&home.fixture),
@@ -616,17 +616,6 @@ fn trust_planted_rechecks(home: &Home, files: &[(&str, &str)]) {
     }
 }
 
-// Only after a synthetic setup command exits, before recording the home.
-fn remove_bulk_locks(locks: Vec<std::path::PathBuf>) {
-    for path in locks {
-        if path.try_exists().unwrap() {
-            assert!(path.symlink_metadata().unwrap().is_file());
-            assert!(fs::read(&path).unwrap().is_empty());
-            fs::remove_file(path).unwrap();
-        }
-    }
-}
-
 pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
     let mut home = common::prepare_step(setup, dir, |home, scenario| {
         if recording() {
@@ -753,9 +742,7 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
                         )
                     };
                     let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
-                    let locks = common::new_bulk_locks(home, args);
                     careerbrew_vault::bulk::encrypt_all(&store).unwrap();
-                    remove_bulk_locks(locks);
                     continue;
                 }
                 if *args == ["machine", "set", "corporate"] {
@@ -791,9 +778,7 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
                 // for later commands when native creation adds an empty lock.
                 let lock = home.data.join(".settings.yaml.lock");
                 let new_lock = args.starts_with(&["plugin", "new"]) && !lock.exists();
-                let locks = common::new_bulk_locks(home, args);
                 let output = setup_command(home, args).output().unwrap();
-                remove_bulk_locks(locks);
                 if new_lock && lock.exists() {
                     assert!(fs::read(&lock).unwrap().is_empty());
                     fs::remove_file(lock).unwrap();
@@ -1000,8 +985,17 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     }
     assert!(!was_served || served, "{label}: native coverage regressed");
     if served {
+        let mut expected = case["python"].clone();
+        // Intentional difference (#3234). Purge no longer takes the Inbox lock under the goals lock.
+        if case["args"] == json!(["plugin", "remove", "synth-plugin", "--purge-data"]) {
+            let empty = common::file_line("day/inbox.lock", b"");
+            expected["files"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|row| *row != empty);
+        }
         assert_eq!(
-            case["python"],
+            expected,
             before_saved_checks(with_recorded_example(without_new_lock(
                 &case["args"],
                 &case["python"],

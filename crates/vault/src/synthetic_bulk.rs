@@ -22,16 +22,16 @@ fn collect_paths(root: &Path, folder: &Path, paths: &mut Vec<PathBuf>) -> Result
     for entry in std::fs::read_dir(folder).map_err(|_| "bulk-list")? {
         let path = entry.map_err(|_| "bulk-list")?.path();
         let metadata = std::fs::symlink_metadata(&path).map_err(|_| "bulk-stat")?;
-        // Intentional difference (#3234). Only ignore empty coordination
-        // files beside their records and the empty root mode lock.
-        if metadata.is_file() && metadata.len() == 0 {
-            let name = path.file_name().unwrap().to_string_lossy();
-            let record = name.strip_prefix('.').and_then(|s| s.strip_suffix(".lock"));
-            if (folder == root && name == crate::lock::MODE_LOCK)
-                || record.is_some_and(|file| folder.join(file).is_file())
-            {
-                continue;
-            }
+        // Intentional difference (#3234). The empty root mode lock is
+        // coordination metadata, not a change to the synthetic records.
+        if folder == root
+            && metadata.is_file()
+            && metadata.len() == 0
+            && path
+                .file_name()
+                .is_some_and(|name| name == crate::lock::MODE_LOCK)
+        {
+            continue;
         }
         if metadata.file_type().is_symlink() || metadata.is_file() {
             paths.push(path);
@@ -211,8 +211,7 @@ fn operation(
 ) -> Result<usize, BulkError> {
     match name {
         "seal-files" => bulk::seal_files_with(store, targets, fault),
-        "encrypt-all" => bulk::encrypt_all_with_targets(store, targets, fault),
-        _ => bulk::decrypt_all_with_targets(store, targets, fault),
+        _ => bulk::convert(store, || Ok(targets.to_vec()), name != "encrypt-all", fault),
     }
 }
 

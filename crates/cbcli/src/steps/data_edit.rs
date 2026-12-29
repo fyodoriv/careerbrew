@@ -283,7 +283,7 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
         (name, lock.ok().map(|_stories| save_unchanged()))
     } else if is_target(&root.join("work").join("feed-rules.yaml")) {
         // The lock of an accepted suggestion, which adds a rule.
-        let held = careerbrew_vault::lock::writer_lock(&target);
+        let held = careerbrew_feed::feed::feed_dir(&root).join(".lock");
         let lock = careerbrew_vault::lock::with_exact_lock(&held, save_unchanged);
         (name, lock.ok())
     } else {

@@ -690,7 +690,10 @@ fn suggestion_message(kind: &str, title: &str, text: &str) -> String {
 /// or team file that Python cannot read stays with it (`python_reads`).
 pub(super) fn daily_record(root: &Path, rel: &str) -> bool {
     match rel {
-        "work/sessions.json" | "work/agents/events.jsonl" | "work/agents/.lock" => true,
+        "work/sessions.json"
+        | "work/agents/events.jsonl"
+        | "work/agents/.lock"
+        | "work/agents/.events.jsonl.lock" => true,
         "day/loops.json" | "day/work-history.json" => true,
         "growth/days.jsonl" => true,
         "machine.yaml" | "work/team.yaml" => careerbrew_vault::transfer::Context::from_env()

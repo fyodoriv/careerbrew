@@ -306,6 +306,56 @@ fn decrypt_recovers_a_replay_that_was_sealed_before() {
     }
 }
 
+// Per-record locking left extra files beside every converted record.
+#[test]
+fn conversion_adds_only_the_mode_lock_and_plaintext_marker() {
+    fn list(root: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                list(&path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    let home = home();
+    let (_, files) = checkout(&home);
+    for file in files {
+        std::fs::write(file, "synthetic").unwrap();
+    }
+    let key = std::fs::read_to_string(&home.key).unwrap();
+    for rel in [
+        "goals.yaml",
+        "work/feed/events.jsonl",
+        "work/agents/events.jsonl",
+        "day/inbox.json",
+        "Encryption",
+        "work/evidence.jsonl",
+    ] {
+        let path = home.root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, careerbrew_vault::seal(key.trim(), b"{}\n").unwrap()).unwrap();
+    }
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&home.root, &home.key, create);
+    let store = careerbrew_vault::store::Store::new(&home.root, true, &keys);
+    let inventory = || {
+        let mut paths = Vec::new();
+        list(&home.root, &mut paths);
+        paths.sort();
+        paths
+    };
+    let mut expected = inventory();
+    careerbrew_vault::bulk::decrypt_all(&store).unwrap();
+    expected.push(home.root.join(".plaintext"));
+    expected.push(home.root.join(".encryption.lock"));
+    expected.sort();
+    assert_eq!(inventory(), expected);
+    careerbrew_vault::bulk::encrypt_all(&store).unwrap();
+    expected.retain(|p| !p.ends_with(".plaintext"));
+    assert_eq!(inventory(), expected);
+}
+
 #[test]
 fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
     let home = home();
