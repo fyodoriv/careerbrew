@@ -121,3 +121,111 @@ jobs:
         run: |
           npm ci --prefix web --no-audit --no-fund
           scripts/check.sh
+
+  coverage-proof:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          ref: refs/heads/missing-ref-for-3235-proof
+          # The gate compares the branch with origin/main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set aside an incomplete checkout
+        id: discard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        shell: bash
+        run: |
+          shopt -s dotglob nullglob
+          files=(*)
+          if (( ${#files[@]} )); then
+            mv -- "${files[@]}" "$(mktemp -d "$RUNNER_TEMP/partial.XXXXXXXX")/"
+          fi
+
+      - name: Retry checkout once
+        id: retry
+        if: ${{ !cancelled() && steps.discard.outcome == 'success' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify full checkout at the event revision
+        id: verified
+        if: ${{ !cancelled() }}
+        env:
+          CHECKED_OUT: ${{ steps.checkout.outcome == 'success' || steps.retry.outcome == 'success' }}
+        run: |
+          test "$CHECKED_OUT" = true
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse --is-shallow-repository)" = false
+
+      - name: Rust toolchain (the pin in rust-toolchain.toml)
+        run: |
+          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
+          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
+          rustup toolchain install "$pin" --profile minimal --component clippy --component rustfmt --no-self-update
+          # Put the real tools first on PATH, not the rustup proxies: a proxy sets
+          # RUSTUP_TOOLCHAIN, and the supervisor tests refuse that override.
+          dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
+          rustc --version
+
+      - name: Install nextest (pinned release, checked SHA-256)
+        env:
+          VERSION: "0.9.154"
+          ASSET: ${{ runner.os == 'macOS' && 'universal-apple-darwin' || 'x86_64-unknown-linux-gnu' }}
+          SHA256: ${{ runner.os == 'macOS' && '0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8' || '4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          file="cargo-nextest-${VERSION}-${ASSET}.tar.gz"
+          tarball="$RUNNER_TEMP/$file"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$tarball" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${VERSION}/$file"
+          echo "${SHA256}  $tarball" | shasum -a 256 -c -
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/bin" cargo-nextest
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Compare the baseline and proposed inventories
+        env:
+          FIRST: ${{ steps.checkout.outcome }}
+          RETRY: ${{ steps.retry.outcome }}
+        shell: bash
+        run: |
+          test "$FIRST/$RETRY" = failure/success
+          echo "First checkout $FIRST, fresh retry $RETRY"
+          export LC_ALL=C
+          for side in before after; do
+            if [[ $side == before ]]; then
+              git switch --detach 7837dcbecd037ad78996a80c0ffb46e48c954963
+            else
+              git switch --detach 00caf185a6254f2d76cb78d1d9b365cf8fbc38ce
+            fi
+            cargo nextest list --locked -p careerbrew-cli --message-format json |
+              jq -r '."rust-suites" | to_entries[] | .key as $bin | .value.testcases | keys[] | $bin + " " + .' |
+              sort > "$RUNNER_TEMP/cli.$side"
+            scripts/native-suites.sh recorded > "$RUNNER_TEMP/selected"
+            mapfile -t suites < "$RUNNER_TEMP/selected"
+            queue=("${suites[@]}")
+            if [[ $side == after ]]; then
+              awk '/^    slow=/{p=1} /^    for suite in .*queue/{exit} p' scripts/step-oracle.sh > "$RUNNER_TEMP/order"
+              cat "$RUNNER_TEMP/order"
+              source "$RUNNER_TEMP/order"
+              printf 'First six: %s\n' "${queue[*]:0:6}"
+              test "${queue[0]}" = cli_orders
+            fi
+            printf '%s\n' "${queue[@]}" | sort > "$RUNNER_TEMP/replay.$side"
+            printf '%s\n' tests/e2e/us-*.sh | sort > "$RUNNER_TEMP/stories.$side"
+          done
+          cd "$RUNNER_TEMP"
+          for kind in cli replay stories; do
+            test -s "$kind.before"
+            diff -u "$kind.before" "$kind.after"
+            wc -l "$kind.before" "$kind.after"
+            sha256sum "$kind.before" "$kind.after"
+            cat "$kind.after"
+          done

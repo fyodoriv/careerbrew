@@ -167,6 +167,11 @@ workflow-run,.github/workflows/public-readiness.yml,run: uv sync --locked --no-i
 workflow-run,.github/workflows/public-readiness.yml,run: |,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: | #2,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: | #3,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: | #4,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: | #5,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: | #6,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: | #7,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: | #8,rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
