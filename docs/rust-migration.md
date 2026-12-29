@@ -2,6 +2,11 @@
 
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 
+- Rust serializes report publication across commands (#3178). After collecting inputs, each writer
+  locks the reports directory, reads the current summaries, chooses a name, writes the named and
+  latest HTML and JSON files, then prunes old pages before unlocking. Start releases the lock before
+  asking questions. Proof pack already locks the same directory through pruning and keeps its private
+  storage writer. Taking a second lock there would block the command on its own lock.
 - After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
   Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
 - If a later PagerDuty request fails, collection saves actions from earlier pages and reports the incomplete list.

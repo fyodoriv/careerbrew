@@ -863,15 +863,13 @@ fn write(root: &Path, run: &Run, terms: &[String]) -> Option<PathBuf> {
     // The first page can make the data folder: for the owner only, as Python does.
     careerbrew_career::root().ok()?;
     let folder = root.join("out").join("reports");
-    std::fs::create_dir_all(&folder).ok()?;
-    let kept = super::unowned::summaries(&folder).unwrap_or_default();
     let now = careerbrew_feed::now();
     let at = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let when = now.format("%a %b %-d, %H:%M").to_string();
-    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let id = run_page::new_id(&kept, &folder, run.run, &at, seq)?;
+    let writer = run_page::LockedPage::open(&folder, run.run, &at).ok()?;
+    let (id, seq) = (&writer.id, writer.seq);
     let path = folder.join(format!("{id}.html"));
-    let html = render(run, &id, &when);
+    let html = render(run, id, &when);
     let clean = |text: &str| run_page::clean(text, terms);
     let counts = run
         .counts
@@ -912,11 +910,7 @@ fn write(root: &Path, run: &Run, terms: &[String]) -> Option<PathBuf> {
             .map(|(key, value)| (key.to_owned(), value))
             .collect(),
     ));
-    std::fs::write(&path, &html).ok()?;
-    std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
-    std::fs::write(folder.join("latest.html"), &html).ok()?;
-    std::fs::write(folder.join("latest.json"), &data).ok()?;
-    run_page::prune(&folder, &kept, run.run);
+    writer.save(&html, &data).ok()?;
     emit(root, run);
     Some(path)
 }
