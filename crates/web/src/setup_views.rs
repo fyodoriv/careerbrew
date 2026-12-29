@@ -5,7 +5,7 @@
 //! The body is Python's, byte for byte. Python does not redact this view, so
 //! this one does not either.
 //!
-//! The server turns None into a native setup error without file names.
+//! The server turns None into a setup error naming the records to inspect.
 
 use crate::json::{self, J};
 use crate::reads::Answer;
@@ -29,7 +29,7 @@ pub fn setup(ctx: &Context) -> Option<Answer> {
 }
 
 /// The sentence for records the setup view cannot read.
-pub const BAD_SETUP: &str = "The setup view cannot be built. Check access to connector records, settings and plugins, then retry.";
+pub const BAD_SETUP: &str = "The setup view cannot be built. Inspect work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show. Check access or repair the file, then retry.";
 
 /// The key order of Python's dicts: `server.setup`'s plugin rows,
 /// `plugins.merge_policy` and `connectors.status`.

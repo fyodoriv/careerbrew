@@ -1065,7 +1065,7 @@ export function WorkView() {
       {(d) => (
         <div className="grid">
           <Section title={`Promotion case: ${d.promo.level_label ?? d.promo.level ?? ""}`} block="promotion">
-            {d.promo.error ? <BlockError label="the promotion case" error="Check your promotion ladder and target level in Settings, then retry." retry={q.reload} busy={q.loading} /> : (
+            {d.promo.error ? <BlockError label="the promotion case" error={`${d.promo.error}. Check your promotion ladder and target level in Settings, then retry.`} retry={q.reload} busy={q.loading} /> : (
               <>
                 <p className="big-number">{pct(d.promo.overall)} <span className="muted small">covered on <code>{d.promo.ladder}</code></span></p>
                 <div className="shares">{d.promo.competencies.map((c) => <div key={c.id} className="share"><span>{c.name}</span><Bar value={c.coverage} label={`${c.name} coverage`} /></div>)}</div>

@@ -33,6 +33,7 @@
 use crate::acts::{bad_request, plain_repr, py_int, refusal, text_field};
 use crate::json::{self, J};
 use crate::views::Answer;
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
@@ -1216,11 +1217,13 @@ fn library_page(ctx: &Context, dist: &Path, page_id: &str) -> Option<Answer> {
                     "The saved page is missing. Run `careerbrew import notion` and retry.".into(),
                 )))
             }
-            Err(_) => {
-                return Some(Err((
-                    500,
-                    "Cannot read the saved page. Check file access and retry.".into(),
-                )))
+            Err(error) => {
+                let message = match error {
+                    StoreError::Io(_) => "Cannot read the saved page. Check file access and retry.",
+                    StoreError::Utf8 => "The saved page is not valid UTF-8. Run `careerbrew import notion` and retry.",
+                    _ => "Cannot decode the saved page. Check the data key or import the page again and retry.",
+                };
+                return Some(Err((500, message.into())));
             }
         };
         let Some(J::Obj(mut out)) = cj(row) else {

@@ -29,7 +29,7 @@ const REGISTRY: &str = include_str!("../../cbcli/registry/registry.json");
 /// `report.all_summaries()[:50]` in `server.reports_view`.
 const REPORTS_SHOWN: usize = 50;
 pub const BAD_PAGES: &str =
-    "A run page record cannot be read. Check file access or restore the record and retry.";
+    "The run page cannot be built. Check access to out/reports or repair the damaged record, then retry.";
 
 /// Deeper nesting is refused: Python's recursion limit would differ.
 const MAX_DEPTH: usize = 200;

@@ -148,14 +148,7 @@ impl View {
                 focus_views::shared_block(ctx, block, &shared)
             }
             Self::Priority => return encoded(work_views::get(ctx, Self::PRIORITY)?),
-            Self::Agents => {
-                return encoded(views::agents_get(ctx).ok_or_else(|| {
-                    (
-                        500,
-                        "Cannot read agent activity. Check file access and retry.".into(),
-                    )
-                }))
-            }
+            Self::Agents => return encoded(views::agents_get(ctx)?),
             Self::Jobs => return encoded(jobs_views::read(ctx, dist, Self::JOBS)?),
             Self::Actions => reads::actions_get(),
         }?;

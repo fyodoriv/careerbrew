@@ -203,6 +203,13 @@ fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
     let file = home.data.join("library/notion/career-p-root.md");
     std::fs::write(&file, "").unwrap();
     assert_eq!(read(&server, "/api/library/p-root")["markdown"], "");
+    std::fs::write(&file, [0xff]).unwrap();
+    let invalid = get(&server, "/api/library/p-root");
+    assert_eq!(invalid.status, 500);
+    assert_eq!(
+        invalid.json()["error"],
+        "The saved page is not valid UTF-8. Run `careerbrew import notion` and retry."
+    );
     std::fs::remove_file(&file).unwrap();
     let missing = get(&server, "/api/library/p-root");
     assert_eq!(missing.status, 404);

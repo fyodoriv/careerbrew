@@ -693,7 +693,7 @@ describe("views", () => {
   it.each([
     { view: <AgentActivity />, message: "Cannot read agent activity. Check file access and retry." },
     { view: <NotificationsView />, message: "Cannot read notifications. Check file access and retry." },
-    { view: <SetupView />, message: "The setup view cannot be built. Check access to connector records, settings and plugins, then retry." },
+    { view: <SetupView />, message: "The setup view cannot be built. Inspect work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show. Check access or repair the file, then retry." },
   ])("keeps the specific repair without a diagnostic path: $message", async ({ view, message }) => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).includes("/api/overview")
       ? Response.json({ watcher: { state: "off", running: false, reloads: 0 } })
@@ -701,7 +701,7 @@ describe("views", () => {
     render(view);
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(message);
-    expect(alert).not.toHaveTextContent("/");
+    expect(alert).not.toHaveTextContent("scripts/doctor.sh");
     expect(within(alert).getByRole("button", { name: "Retry" })).toBeVisible();
   });
 
@@ -874,12 +874,13 @@ describe("views", () => {
     expect(await screen.findByText(/careerbrew work project import/)).toBeInTheDocument();
   });
 
-  it.each([true, false])("Work shows no gaps only after a successful assessment (failed: %s)", async (failed) => {
-    mockApi({ promo: { competencies: [], error: failed ? "synthetic ladder details" : undefined }, gaps: [], tasks: [], evidence: [], projects: [] });
+  it.each(["unknown ladder demo; have ['engineering']", "level demo not in ['staff']", ""])("Work preserves valid promotion choices and avoids false gaps: %s", async (error) => {
+    mockApi({ promo: { competencies: [], error }, gaps: [], tasks: [], evidence: [], projects: [] });
     render(<WorkView />);
-    if (failed) {
-      expect(await screen.findByText(/Check your promotion ladder and target level/)).toBeVisible();
-      expect(screen.queryByText(/synthetic ladder details|No gaps/)).toBeNull();
+    if (error) {
+      const repair = await screen.findByText(/Check your promotion ladder and target level/);
+      expect(repair).toHaveTextContent(error);
+      expect(screen.queryByText(/No gaps/)).toBeNull();
       expect(screen.getByText(/Gaps are unavailable/)).toBeVisible();
     } else {
       expect(await screen.findByText("No gaps.")).toBeVisible();
@@ -923,7 +924,10 @@ describe("views", () => {
     }));
     render(<LibraryView pageId="p1" />);
     if (missing) {
-      expect(await screen.findByRole("alert")).toHaveTextContent("careerbrew import notion");
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("careerbrew import notion");
+      expect(alert).not.toHaveTextContent("it no longer exists");
+      expect(alert).not.toHaveTextContent("(empty page)");
       expect(screen.queryByText("(empty page)")).toBeNull();
     } else {
       expect(await screen.findByText("(empty page)")).toBeVisible();

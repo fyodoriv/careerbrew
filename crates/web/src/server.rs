@@ -1080,9 +1080,7 @@ impl State {
             return crate::day_views::daylog_day_get(&self.ctx, day);
         }
         match path {
-            "/api/notifications" => crate::views::notifications_get(&self.ctx)
-                .map(Ok)
-                .or_else(|| stopped("Cannot read notifications. Check file access and retry.")),
+            "/api/notifications" => crate::views::notifications_get(&self.ctx),
             "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
             "/api/setup" => crate::setup_views::setup(&self.ctx)
                 .or_else(|| stopped(crate::setup_views::BAD_SETUP)),
