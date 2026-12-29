@@ -333,12 +333,16 @@ impl Rollback {
         }
         script(
             &bin.join("uv"),
-            r#"test -z "${CAREERBREW_WEB_BIN:-}" || exit 2
+            r#"test -z "${CAREERBREW_WEB_BIN:-}${CAREERBREW_NATIVE_BIN:-}" || exit 2
 [ "$1" = sync ] || printf '%s\n' "$CAREERBREW_HOME" "$3" "$5""#,
         );
         script(
             &repo.join("scripts/build-web.sh"),
             "mkdir -p web/dist && echo ready > web/dist/index.html",
+        );
+        script(
+            &repo.join("scripts/native-program.sh"),
+            r#"mkdir -p target/release && ln -sf /bin/true target/release/careerbrew-native"#,
         );
         let git = |args: &[&str]| {
             ok(Command::new("git")
@@ -444,8 +448,14 @@ fn rollback_open_drops_the_incompatible_web_component() {
     let shown = ok(fixture
         .command("careerbrew")
         .env("CAREERBREW_WEB_BIN", "new-web-component")
+        .env("CAREERBREW_NATIVE_BIN", "new-cli")
         .arg("open"));
     assert_eq!(shown.lines().last(), Some("open"));
+    let root = ok(fixture.command("careerbrew").arg("where"));
+    ok(
+        Command::new(Path::new(root.trim()).join("target/release/careerbrew-native"))
+            .arg("--version"),
+    );
 }
 
 #[test]
