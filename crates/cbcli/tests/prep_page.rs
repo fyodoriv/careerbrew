@@ -186,6 +186,54 @@ fn a_calendar_with_no_one_to_one_is_said_in_words() {
 }
 
 #[test]
+fn a_failed_refresh_keeps_tomorrows_meeting_unconfirmed() {
+    use std::io::{BufRead, BufReader, Write};
+    let home = bare("one_to_one_prep: true\n");
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = server.local_addr().unwrap();
+    put(
+        home.path(),
+        "day/calendars.yaml",
+        &format!("calendars:\n- kind: ics\n  url: http://{addr}/team.ics\n"),
+    );
+    std::thread::spawn(move || {
+        let ics = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{}END:VCALENDAR\r\n",
+            event("20261121", "1:1")
+        );
+        for (status, body) in [
+            ("200 OK", ics.as_str()),
+            ("503 Unavailable", ""),
+            ("503 Unavailable", ""),
+        ] {
+            let (mut stream, _) = server.accept().unwrap();
+            for line in BufReader::new(&stream).lines() {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    });
+    assert!(prep(home.path()).1.contains("Next one-to-one: 2026-11-21"));
+    for _ in 0..2 {
+        let (said, page) = prep(home.path());
+        assert!(said.contains("next one-to-one: unconfirmed"), "{said}");
+        assert!(page.contains("Calendar unread"), "{page}");
+        assert!(
+            page.contains("Unconfirmed one-to-one: 2026-11-21 14:00, 1:1"),
+            "{page}"
+        );
+        assert!(!page.contains("No one-to-one"), "{page}");
+    }
+}
+
+#[test]
 fn each_missing_source_is_named() {
     let home = home_with("one_to_one_prep: true\n");
     let (said, page) = prep(home.path());
