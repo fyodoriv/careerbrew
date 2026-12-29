@@ -432,3 +432,30 @@ fn consume_keeps_the_destination_when_it_is_the_input() {
     );
     assert!(text(&concepts).contains("deploy"));
 }
+
+#[test]
+fn concurrent_consuming_starts_keep_both_sources() {
+    let h = home(&[("in/a.md", "first"), ("in/b.md", "second")]);
+    let a = h.data.join("in/a.md");
+    let b = h.data.join("in/b.md");
+    let first = format!("A:{}", a.display());
+    let second = format!("B:{}", b.display());
+    run(
+        &h,
+        &["learn", "start", "alpha", "--doc", &first, "--consume"],
+    );
+    let manifest = h.data.join("learn/alpha/manifest.json");
+    let saved = text(&manifest);
+    fs::remove_file(&manifest).unwrap();
+    // Publish the first writer's manifest while the second waits.
+    let argv = ["learn", "start", "alpha", "--doc", &second, "--consume"];
+    let out = behind(&h, folder_lock(&manifest), &argv, || {
+        fs::write(&manifest, saved).unwrap()
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert!(!a.exists() && !b.exists());
+    let sources = json(&manifest)["sources"].clone();
+    assert_eq!(sources.as_array().unwrap().len(), 2);
+    assert_eq!(sources[0]["key"], "doc:a");
+    assert_eq!(sources[1]["key"], "doc:b");
+}
