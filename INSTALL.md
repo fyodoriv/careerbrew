@@ -141,7 +141,8 @@ crates in the program in `LICENCES.txt`.
 
 The install and the daily refresh also build the web app's pages, when Node.js
 is installed (`scripts/build-web.sh`). A failed build keeps the old pages, and
-the install and the work day go on.
+the install and the work day go on. Both the download and the web build
+use `shasum` or `sha256sum`. Linux users with GNU coreutils need no extra package.
 
 Then check it: `scripts/doctor.sh` prints one line per check and ends with
 the failed count. The installer creates `.metrics/` and `private/`.

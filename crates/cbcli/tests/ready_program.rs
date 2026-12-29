@@ -140,6 +140,17 @@ fn checkout_machine(python_project: bool) -> Machine {
     machine
 }
 
+fn write_checksum(out: &Path, file: &str) {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    std::io::copy(&mut std::fs::File::open(out.join(file)).unwrap(), &mut hash).unwrap();
+    std::fs::write(
+        out.join(format!("{file}.sha256")),
+        format!("{:x}  {file}\n", hash.finalize()),
+    )
+    .unwrap();
+}
+
 impl Machine {
     fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
         let mut command = Command::new(program);
@@ -177,10 +188,7 @@ impl Machine {
             tar.arg("-czf");
         }
         ok(tar.arg(out.join(&file)).arg("-C").arg(&files).arg("."));
-        let sum = ok(Command::new("shasum")
-            .args(["-a", "256", &file])
-            .current_dir(&out));
-        std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
+        write_checksum(&out, &file);
     }
 
     fn install(&self) {
@@ -805,10 +813,7 @@ fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
         .arg("-C")
         .arg(&files)
         .arg("."));
-    let sum = ok(Command::new("shasum")
-        .args(["-a", "256", &file])
-        .current_dir(&out));
-    std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
+    write_checksum(&out, &file);
     refresh(&machine);
     assert_eq!(
         std::fs::read_to_string(log).unwrap(),

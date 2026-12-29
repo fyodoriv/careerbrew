@@ -201,6 +201,7 @@ fn installed() -> tempfile::TempDir {
         "scripts/setup.sh",
         "scripts/rust-readiness.sh",
         "scripts/build-native.sh",
+        "scripts/checksum.sh",
         "rust-toolchain.toml",
     ] {
         fs::copy(source.join(name), root.join(name)).unwrap();

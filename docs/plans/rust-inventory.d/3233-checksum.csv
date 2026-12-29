@@ -1,0 +1,1 @@
+scripts/checksum.sh,keep-native,rust-00,Selects the platform checksum tools for build and release scripts

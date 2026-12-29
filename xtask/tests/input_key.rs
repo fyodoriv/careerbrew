@@ -38,6 +38,11 @@ fn repo(commit: bool) -> tempfile::TempDir {
     git(root, &["config", "core.excludesFile", "/dev/null"]);
     std::fs::create_dir(root.join("scripts")).unwrap();
     std::fs::copy(script_source(), root.join("scripts/input-key.sh")).unwrap();
+    std::fs::copy(
+        script_source().with_file_name("checksum.sh"),
+        root.join("scripts/checksum.sh"),
+    )
+    .unwrap();
     std::fs::write(root.join("a.txt"), "alpha\n").unwrap();
     std::fs::write(root.join("TASKS.md"), "# Tasks\n").unwrap();
     std::fs::write(root.join(".gitignore"), "ignored/\n").unwrap();
@@ -185,6 +190,11 @@ fn outside_a_checkout_both_exit_1_with_no_output() {
     let root = dir.path();
     std::fs::create_dir(root.join("scripts")).unwrap();
     std::fs::copy(script_source(), root.join("scripts/input-key.sh")).unwrap();
+    std::fs::copy(
+        script_source().with_file_name("checksum.sh"),
+        root.join("scripts/checksum.sh"),
+    )
+    .unwrap();
     let ceiling = root.parent().unwrap();
     let extra = [("GIT_CEILING_DIRECTORIES", ceiling)];
     let (s, n) = (script(root, &[], &extra), native(root, &[], &extra));

@@ -15,6 +15,7 @@
 #   scripts/visual-pictures.sh failures                 after a failed gate part: print each failed visual test's
 #                                                       actual, expected and diff picture and its page text
 set -euo pipefail
+source "$(dirname "$0")/checksum.sh"
 # VISUAL_PICTURES_ROOT: tests point the script at a scratch folder.
 ROOT="${VISUAL_PICTURES_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 SHOTS="web/visual/__screenshots__"
@@ -24,7 +25,7 @@ INVENTORY="docs/proof/public-readiness-binaries.d"
 PICTURE='^web/visual/__screenshots__/[A-Za-z0-9_-][A-Za-z0-9._-]*\.spec\.ts/[A-Za-z0-9_-][A-Za-z0-9._-]*-(desktop|phone)-linux\.png$'
 
 die() { echo "visual-pictures: $*" >&2; exit 1; }
-sha() { shasum -a 256 "$1" | cut -c1-64; }
+sha() { "${sha256_cmd[@]}" "$1" | cut -c1-64; }
 # write_row <picture> <sha256>: the picture's own row file, so two branches never change the same inventory lines.
 write_row() {
   mkdir -p "$ROOT/$INVENTORY/$(dirname "$1")"

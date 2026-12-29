@@ -14,6 +14,7 @@
 # rust-tooling: builds Rust on purpose; what it ships is on scripts/rust-shipped-crates.txt (xtask/tests/rust_layout.rs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/checksum.sh
 
 program=target/release/careerbrew-native
 # What the program is made of: the crates, plus each file outside them that a crate embeds
@@ -37,7 +38,7 @@ scan_key() {
   done
   export LC_ALL=C
   { uname -sm && find -L "${inputs[@]}" -type f -print0 |
-    xargs -0 shasum -a 256 | sort; } | shasum -a 256 | cut -d' ' -f1
+    xargs -0 "${sha256_cmd[@]}" | sort; } | "${sha256_cmd[@]}" | cut -d' ' -f1
 }
 if [ "${1:-}" = --scan-key ]; then scan_key; exit; fi
 
@@ -49,11 +50,11 @@ scan_selector() (
   cache="${XDG_CACHE_HOME:-$HOME/.cache}/careerbrew/leak-check"
   mkdir -p "$cache"
   src=crates/cbcli/src/scan_cache.rs
-  hash="$(shasum -a 256 <"$src")"
+  hash="$("${sha256_cmd[@]}" <"$src")"
   helper="$cache/selector-${hash%% *}"
-  if [ ! -x "$helper" ] || [ "$(shasum -a 256 <"$helper")" != "$(cat "$helper.sha" 2>/dev/null)" ]; then
+  if [ ! -x "$helper" ] || [ "$("${sha256_cmd[@]}" <"$helper")" != "$(cat "$helper.sha" 2>/dev/null)" ]; then
     rustc --edition 2021 "$src" -o "$helper.$$"
-    shasum -a 256 <"$helper.$$" >"$helper.sha.$$"
+    "${sha256_cmd[@]}" <"$helper.$$" >"$helper.sha.$$"
     mv -f "$helper.$$" "$helper"
     mv -f "$helper.sha.$$" "$helper.sha"
   fi
@@ -66,7 +67,7 @@ key() { # The content of each input. A missing input or a failed scan is an erro
   for path in "${sources[@]}"; do [ -e "$path" ] || return 1; done
   tracked="$(bash scripts/input-key.sh "${sources[@]}" rust-toolchain ':(glob).cargo/config*')" || return 1
   # .gitignore hides a local Cargo config from git, so its text joins the key.
-  printf '%s %s\n' "$tracked" "$(cat .cargo/config .cargo/config.toml 2>/dev/null | shasum 2>/dev/null)"
+  printf '%s %s\n' "$tracked" "$(cat .cargo/config .cargo/config.toml 2>/dev/null | "${sha256_cmd[@]}" 2>/dev/null)"
 }
 
 current() { # current <program>: it runs, and its saved key is the key of the source now
@@ -88,7 +89,7 @@ if [ "${1:-}" = --check ]; then
   # A current source key alone cannot detect a replaced local scanner.
   if [ "${2:-}" = --scan ] && [ -f "$checked.key" ] && [ -f "$checked.scan" ]; then
     source_key="$(scan_key)"
-    digest="$(shasum -a 256 <"$checked")"
+    digest="$("${sha256_cmd[@]}" <"$checked")"
     [ "$(cat "$checked.scan")" = "$source_key $digest" ] || exit 1
   fi
   current "$checked" && exit 0
@@ -102,7 +103,7 @@ if [ "${SETUP_SKIP_RELEASE:-0}" = 1 ]; then echo "release CLI build skipped (SET
 # A failed download never fails this script: the next run tries again, and the doctor names the command.
 libraries() {
   local lock saved=target/libraries.key
-  lock="$(shasum <Cargo.lock)" || return 0
+  lock="$("${sha256_cmd[@]}" <Cargo.lock)" || return 0
   [ "$lock" != "$(cat "$saved" 2>/dev/null)" ] || return 0
   if [ -z "${RUST_READY_BIN:-}" ]; then
     source scripts/rust-readiness.sh
@@ -200,7 +201,7 @@ done
 staged="$program.key.$$"
 printf '%s\n' "$before" >"$staged" && mv -f "$staged" "$program.key" || unwritable
 if [ -n "$scan_before" ] && [ "$scan_before" = "$(scan_key)" ]; then
-  digest="$(shasum -a 256 <"$program")"
+  digest="$("${sha256_cmd[@]}" <"$program")"
   printf '%s %s\n' "$scan_before" "$digest" >"$staged" && mv -f "$staged" "$program.scan" || unwritable
   if [ -z "${CI:-}${GITHUB_ACTIONS:-}" ] && [ -f crates/cbcli/src/scan_cache.rs ]; then
     PATH="$RUST_READY_BIN:$PATH" bash scripts/build-native.sh --scan-selector >/dev/null ||

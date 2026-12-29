@@ -23,6 +23,7 @@ fn batch(native: bool, share: &str, variant: &str, jobs: &str, gate: bool) -> Re
     }
     for script in [
         "scripts/input-key.sh",
+        "scripts/checksum.sh",
         "scripts/e2e.sh",
         "scripts/check.sh",
         "scripts/metrics.sh",
@@ -225,7 +226,7 @@ impl Stories {
         for sub in ["tests/e2e", "docs", "scripts"] {
             fs::create_dir_all(root.join(sub)).unwrap();
         }
-        for script in ["e2e.sh", "metrics.sh", "input-key.sh"] {
+        for script in ["e2e.sh", "metrics.sh", "checksum.sh", "input-key.sh"] {
             fs::copy(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../scripts")

@@ -429,6 +429,7 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
         "report-html.sh",
         "native.sh",
         "build-native.sh",
+        "checksum.sh",
         "rust-readiness.sh",
     ] {
         let script = format!("scripts/{script}");

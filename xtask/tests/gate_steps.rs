@@ -51,7 +51,7 @@ fn fixture() -> tempfile::TempDir {
     fs::write(root.join(".gitignore"), ".metrics/\n").unwrap();
     fs::write(root.join("docs/README.md"), "(user-stories.md)\n").unwrap();
     fs::write(root.join("docs/user-stories.md"), "").unwrap();
-    for name in ["check.sh", "input-key.sh", "check-docs.sh"] {
+    for name in ["check.sh", "checksum.sh", "input-key.sh", "check-docs.sh"] {
         fs::copy(
             Path::new(env!("CARGO_MANIFEST_DIR"))
                 .parent()

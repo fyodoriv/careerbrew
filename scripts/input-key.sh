@@ -51,9 +51,10 @@ cp -p "$(git rev-parse --git-path index)" "$tmp_index" 2>/dev/null || rm -f "$tm
 export GIT_INDEX_FILE="$tmp_index"
 git ls-files -z --modified --others --exclude-standard |
   git update-index -z --add --remove --info-only --stdin
+source scripts/checksum.sh
 if [ $# -eq 0 ]; then
-  git ls-files -s | shasum | cut -c1-16
+  git ls-files -s | "${sha1_cmd[@]}" | cut -c1-16
 else
   # The pathspecs are part of the key: a step whose inputs change misses the cache.
-  { printf '%s\n' "$@"; git ls-files -s -- "$@"; } | shasum | cut -c1-16
+  { printf '%s\n' "$@"; git ls-files -s -- "$@"; } | "${sha1_cmd[@]}" | cut -c1-16
 fi

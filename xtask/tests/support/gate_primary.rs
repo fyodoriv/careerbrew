@@ -270,7 +270,7 @@ impl Case {
             tools[name] = json!({"resolved":resolved,"sha256":digest(&fs::read(&resolved).unwrap()),"basis":"observed-current"});
         }
         let mut scripts = json!({});
-        for name in ["check.sh", "input-key.sh"] {
+        for name in ["check.sh", "checksum.sh", "input-key.sh"] {
             let source = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../scripts")
                 .join(name);

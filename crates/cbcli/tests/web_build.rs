@@ -65,6 +65,7 @@ impl Fixture {
         }
         for name in [
             "build-web.sh",
+            "checksum.sh",
             "install-launcher.sh",
             "install.sh",
             "telemetry-install.sh",
@@ -279,6 +280,40 @@ fn native_refresh_rebuilds_missing_pages_inside_the_fresh_window() {
     let report = f.refresh(false);
     assert!(report.get("skipped_minutes_ago").is_none(), "{report}");
     assert_eq!(f.page(), "first line\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn web_build_and_check_need_only_sha256sum() {
+    let fixture = Fixture::new();
+    let bin = fixture.root.join("bin");
+    for tool in [
+        "bash",
+        "dirname",
+        "find",
+        "sort",
+        "xargs",
+        "sha256sum",
+        "cat",
+        "touch",
+        "mkdir",
+        "cp",
+        "mv",
+        "rm",
+    ] {
+        std::os::unix::fs::symlink(Path::new("/usr/bin").join(tool), bin.join(tool)).unwrap();
+    }
+    for args in [&[][..], &["--check"]] {
+        let out = fixture
+            .command(&fixture.checkout, "/bin/bash")
+            .env("PATH", &bin)
+            .arg("scripts/build-web.sh")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(fixture.checkout.join("web/dist/index.html").is_file());
+    }
 }
 
 #[test]
