@@ -264,8 +264,8 @@ fn documented_commands_reach_the_expected_tools() {
         scripts/native-suites.sh "${args[@]:1}"
         grep -q -- '--test step_registry ' "$HOME/tests"
         grep -q -- ' -- step_report_html::' "$HOME/tests"
-        steps=$(grep '^| Run only some gate steps' docs/agent-commands.md | cut -d'"' -f2)
-        [ "$steps" = "web-unit exercises" ]
+        grep '^| Run only some gate steps' docs/agent-commands.md |
+            grep -Fq '`CHECK_STEPS="web-unit exercises" scripts/check.sh`'
         "#,
     );
 }
