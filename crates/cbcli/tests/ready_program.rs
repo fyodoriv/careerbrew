@@ -450,11 +450,39 @@ printf '%s\n' "$CAREERBREW_HOME" "$CAREERBREW_NATIVE_REPO" "$1""#,
 
 #[test]
 fn rollback_protects_saved_checks_verifies_backups_and_accepts_old_proof_ids() {
-    let fixture = Rollback::new("client");
+    // Only the December upgrade job supplies a real release and checkout.
+    let remote = std::env::var_os("CAREERBREW_DECEMBER_REMOTE");
+    let fixture = if let Some(remote) = &remote {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap();
+        let repo = root.join("current");
+        let bin = root.join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        ok(Command::new("git")
+            .args(["clone", "--shared"])
+            .arg(remote)
+            .arg(&repo));
+        Rollback {
+            _home: home,
+            repo,
+            bin,
+            steps: rollback_steps().to_owned(),
+        }
+    } else {
+        Rollback::new("client")
+    };
     let data = careerbrew_vault::test_home::marked(fixture.repo.join("private"));
     let key = fixture.repo.join("archive.key");
     let backups = fixture.repo.join("archives");
-    let native = env!("CARGO_BIN_EXE_careerbrew-native");
+    std::fs::create_dir_all(&data).unwrap();
+    let native = if remote.is_some() {
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../target/release/careerbrew-native"
+        )
+    } else {
+        env!("CARGO_BIN_EXE_careerbrew-native")
+    };
     let cli = |program: &str| {
         let mut cmd = fixture.command(program);
         cmd.env("CAREERBREW_KEY_FILE", &key)
@@ -531,7 +559,33 @@ fn rollback_protects_saved_checks_verifies_backups_and_accepts_old_proof_ids() {
     let listed = terminal(list);
     assert!(listed.contains(&format!("old id {old}")), "{listed}");
 
-    ok(fixture.install().env("FIXTURE_PROGRAM", native));
+    if remote.is_some() {
+        ok(fixture
+            .install()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("RUSTC", "/nonexistent")
+            .env("CAREERBREW_TEST_RELEASE", "1")
+            .env(
+                "CAREERBREW_RELEASE_URL",
+                std::env::var_os("CAREERBREW_RELEASE_URL").unwrap(),
+            ));
+        let restored = fixture.repo.parent().unwrap().join("careerbrew-rollback");
+        assert_eq!(
+            ok(Command::new("git")
+                .current_dir(&restored)
+                .args(["rev-parse", "HEAD"]))
+            .trim(),
+            include_str!("../../../config/rollback-commit.txt").trim()
+        );
+        assert_eq!(
+            std::fs::read_to_string(restored.join("target/release/careerbrew-native.release"))
+                .unwrap()
+                .trim(),
+            "v9998.0.0"
+        );
+    } else {
+        ok(fixture.install().env("FIXTURE_PROGRAM", native));
+    }
     let restored = || cli("careerbrew");
     let waiting = ok(restored().args(["day", "question", "recheck"]));
     assert!(

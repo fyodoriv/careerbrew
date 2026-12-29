@@ -540,7 +540,7 @@ jobs:
           python-version: "3.12.16"
       - name: December launcher upgrade
         if: runner.os == 'Linux' && inputs.steps == 'e2e' && inputs.shard == '1/2'
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash scripts/december-upgrade.sh
 
       # After the quick checks, in the same job and build folder: no second run for a draft.

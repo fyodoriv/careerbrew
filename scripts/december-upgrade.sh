@@ -15,7 +15,22 @@ bare symbolic-ref HEAD refs/heads/main
 # A release for a computer without the pinned compiler. Only local files
 # supply the checkout and binary, including the checksum the installer reads.
 export CAREERBREW_TEST_RELEASE=1 CAREERBREW_RELEASE_URL="file://$scratch/releases"
-export RUSTC=/nonexistent CAREERBREW_EVENTS=off CAREERBREW_LLM=off
+export CAREERBREW_EVENTS=off CAREERBREW_LLM=off
+# The rollback tag must serve the pinned tree, even when both versions print the same number.
+pin=$(cat config/rollback-commit.txt)
+local_tag=v9998.0.0
+bare tag "$local_tag" "$pin"
+git clone --quiet --shared --no-checkout "$remote" "$scratch/pinned"
+git -C "$scratch/pinned" checkout --quiet --detach "$pin"
+test "$(git -C "$scratch/pinned" rev-parse HEAD)" = "$pin"
+cargo build --locked --manifest-path "$scratch/pinned/Cargo.toml" --target-dir "$PWD/target" \
+  -p careerbrew-cli --bin careerbrew-native
+mkdir -p "$scratch/releases/$local_tag"
+pin_archive="$scratch/releases/$local_tag/careerbrew-x86_64-unknown-linux-gnu.tar.gz"
+tar -czf "$pin_archive" -C target/debug careerbrew-native
+sha256sum "$pin_archive" > "$pin_archive.sha256"
+
+export RUSTC=/nonexistent
 tag=v9999.0.0
 bare tag "$tag" "$head"
 mkdir -p "$scratch/releases/$tag"
@@ -33,10 +48,6 @@ rollback() (
   rm "$CAREERBREW_BIN_DIR/uv"
   hash -r
   export CAREERBREW_HOME="$HOME/rollback records"
-  local_tag=v9998.0.0
-  pin=$(cat config/rollback-commit.txt)
-  bare tag "$local_tag" "$pin"
-  cp -R "$scratch/releases/$tag" "$scratch/releases/$local_tag"
   awk '/^### Roll back to the previous release/ { section=1 }
        section && /^```bash$/ { block=1; next }
        block && /^```$/ { exit }
@@ -184,3 +195,11 @@ upgrade "$head" normal
 upgrade "$head" sealed
 upgrade "$head" interrupted
 upgrade "$head" missing-agentbrew
+
+# Reuse the quick test's inputs with a fresh clone and the real download path.
+unset RUSTC
+CAREERBREW_DECEMBER_REMOTE="$remote" cargo test --locked -p careerbrew-cli --test cli_1_02 \
+  ready_program::rollback_protects_saved_checks_verifies_backups_and_accepts_old_proof_ids \
+  -- --exact | tee "$scratch/rollback-test.log"
+grep -Fq 'test result: ok. 1 passed' "$scratch/rollback-test.log"
+echo "GREEN: rollback to $pin checks local approval, verifies a backup and retires an old proof ID"
