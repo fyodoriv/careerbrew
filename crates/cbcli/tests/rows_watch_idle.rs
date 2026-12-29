@@ -97,6 +97,35 @@ fn turn(home: &Home, expected_added: usize) -> usize {
 }
 
 #[test]
+fn a_quiet_retry_finishes_the_log_after_the_result_was_saved() {
+    // Intentional difference from Python (#3212). Recreate the disk state
+    // after the result commit but before the daily log replacement.
+    let home = Home::new(&[]);
+    native(&home, &["start", "--no-watch", "--no-web"]);
+    home.write("work/tasks.yaml", TASKS);
+    let log = "day/log-2026-10-19.md";
+    home.write(log, "# Earlier log\n");
+    fs::File::options()
+        .write(true)
+        .open(home.data.join(log))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
+    let title = "Shipped synthetic search";
+    home.write("work/evidence.jsonl", &note("note:a", title));
+    let row = serde_json::json!({
+        "id": "note:a", "kind": "note", "title": title, "origin": "user",
+        "at": "2026-10-19T08:20:00Z", "source": "evidence"
+    });
+    home.write("day/2026-10-19.jsonl", &format!("{row}\n"));
+    assert_eq!(turn(&home, 0), 1);
+    assert_eq!(home.read(log).matches(title).count(), 1);
+    let before = versions(&home);
+    assert_eq!(turn(&home, 0), 1);
+    assert_eq!(versions(&home), before);
+}
+
+#[test]
 fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
     // A home after a start, with work, the watcher on and one note of today.
     let home = Home::new(&[]);

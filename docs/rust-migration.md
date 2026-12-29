@@ -17895,3 +17895,4 @@ Intentional differences from Python (#3212). Recorded answers stay unchanged.
 
 - Both checks in `jobs levels` reject a reply dated in the future. A reply is reusable from age zero until it reaches seven days.
 - With no live watcher, `day watch resume` exits 1, leaves the checkpoint intact and names `careerbrew day watch on`. The web Resume button uses the normal start path.
+- The watcher rebuilds a saved daily log when the results file is newer. Recovery does not count a saved row as new. Equal file times cannot establish write order.
