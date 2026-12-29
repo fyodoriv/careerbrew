@@ -756,6 +756,7 @@ Without `RUST_TEST_GROUP`, the local gate runs Cargo tests for the rest of the w
   means 10). The heaviest story goes first, each to the share with the least
   weight so far. The two US-72 stories have the largest weights, so each
   hosted e2e job gets one share of the functional browser suite.
+  Run 52442002627 measured 522 seconds for every-control and 271 for more-controls (#3235).
 - For a US-72 sign-in timeout, inspect the e2e job log for the failed
   attempt. The final Today visit starts in a new tab and refuses session
   restore before the first navigation. Its 15 s assertion reports the last
