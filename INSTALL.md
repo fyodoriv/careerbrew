@@ -368,7 +368,7 @@ An explicit `CAREERBREW_LINKEDIN_UPSTREAM` takes precedence.
 ### Before removal
 
 Let each machine take one daily update before the Python files leave. Older launchers can still try to run the removed package.
-An old `.venv` is then only a note in `scripts/doctor.sh`: you can delete the folder.
+You can delete the old `.venv`. If a saved exercise used it, repeat `careerbrew learn replay start PROJECT PR --python PATH` with an interpreter that has pytest. This keeps your edits and updates the saved command.
 `careerbrew day watch on` replaces a watcher that the Python program started.
 The native default needs 0 `port` rows in the [handover ledger](config/handover-ledger.csv): `cargo xtask handover-ledger` refuses it otherwise.
 A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).

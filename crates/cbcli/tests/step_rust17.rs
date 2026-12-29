@@ -2522,7 +2522,11 @@ fn preservation_home() -> Home {
 fn replay_start_preserves_the_solution() {
     let home = preservation_home();
     let repo = merged_repo(&home);
-    let args = [
+    let venv = home.home.join(".venv/bin");
+    std::fs::create_dir_all(&venv).unwrap();
+    let old = venv.join("python");
+    std::os::unix::fs::symlink("/bin/true", &old).unwrap();
+    let mut args = [
         "learn",
         "replay",
         "start",
@@ -2531,7 +2535,7 @@ fn replay_start_preserves_the_solution() {
         "--repo",
         repo.to_str().unwrap(),
         "--python",
-        "/bin/sh",
+        old.to_str().unwrap(),
     ];
     assert_eq!(observe(&home, &args, &Side::Native).code, Some(0));
     let dir = home.data.join("learn/alpha/replay/7");
@@ -2539,7 +2543,19 @@ fn replay_start_preserves_the_solution() {
     for path in &files {
         std::fs::write(path, "my work").unwrap();
     }
+    std::fs::remove_file(old.as_path()).unwrap();
+    let failed = observe_current(
+        &home,
+        &["learn", "replay", "check", "alpha", "7"],
+        &Side::Native,
+    );
+    assert_ne!(failed.code, Some(0), "{failed:?}");
+    args[8] = "/bin/sh";
     let resumed = observe_current(&home, &args, &Side::Native);
+    assert_eq!(resumed.code, Some(0), "{resumed:?}");
+    let task: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.with_extension("json")).unwrap()).unwrap();
+    assert_eq!(task["cmd"][0], "/bin/sh");
     assert!(resumed.stdout.contains("restart"), "{resumed:?}");
     for path in files {
         assert_eq!(std::fs::read(path).unwrap(), b"my work");
