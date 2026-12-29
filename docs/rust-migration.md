@@ -3,6 +3,7 @@
 Intentional differences from Python (#3202). Recorded answers stay unchanged.
 
 - `day accept` checks the task title again under the task lock. If it changed, both the task and the completion suggestion stay open.
+- `work promise done` and `dropped` refuse to archive a promise changed while waiting for the projects lock. Review it with `work promise list`.
 
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 

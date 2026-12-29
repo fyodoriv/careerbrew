@@ -437,7 +437,10 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
     make_dirs(ctx, &["work"])?;
     let path = ctx.root.join(PROJECTS);
     let (_, submitted) = load_projects(ctx)?;
-    let submitted = mget(&submitted, name);
+    let submitted = match mget(&submitted, name) {
+        Some(Canon::Map(record)) => Some(record),
+        _ => None,
+    };
     let saved = careerbrew_vault::lock::with_lock(&path, || -> Option<Answer> {
         let (_, mut projects) = load_projects(ctx)?;
         let slot = projects
@@ -455,7 +458,7 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
         if !matches!(mget(p, "kind"), Some(Canon::Str(k)) if k == "promise") {
             return missing();
         }
-        if !matches!(submitted, Some(Canon::Map(record)) if record == p) {
+        if !careerbrew_vault::lock::unchanged(submitted, p) {
             return Some(Err((
                 409,
                 "the promise changed while this request waited; reload Commitments and review it"

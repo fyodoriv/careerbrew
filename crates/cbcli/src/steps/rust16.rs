@@ -2511,15 +2511,22 @@ fn with_project(
 fn promise_close(args: &Parsed, ctx: &Ctx, how: &str) -> Option<Outcome> {
     let name = args.text("name")?;
     let files = promise_files(ctx)?;
-    if let Err(outcome) = promise_record(&files.projects, name) {
-        return outcome;
-    }
+    let reviewed = match promise_record(&files.projects, name) {
+        Ok(record) => record,
+        Err(outcome) => return outcome,
+    };
     let _lock = projects_lock(&files.path)?;
     let projects = read_projects(&files.context.store(), &files.path, true)?;
     let p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
     };
+    if !careerbrew_vault::lock::unchanged(Some(&reviewed), &p) {
+        return Some(fail(
+            "the promise changed while waiting. Review it with careerbrew work promise list",
+            "US-99",
+        ));
+    }
     if promise_save(
         &files,
         with_project(&projects, name, closed_promise(p, how)?),
