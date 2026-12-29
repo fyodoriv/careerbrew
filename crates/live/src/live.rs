@@ -1083,7 +1083,7 @@ fn finish_cycle(
     let mut rec = json!({
         "n": state["cycles"].clone(),
         "at": utc_iso(checked_at),
-        "status": if not_stored.is_empty() { "ok" } else { "failed" },
+        "status": if not_stored.is_empty() && damaged.is_empty() { "ok" } else { "failed" },
         "not_stored": not_stored,
         "degraded": degraded,
         "sources": source_records,
@@ -1129,15 +1129,20 @@ fn finish_cycle(
 }
 
 /// The history files that cannot be read. A file is read again only when its
-/// size or change time differs from the last good read, so a cycle with good,
-/// unchanged files reads no history rows. An absent file leaves no record.
+/// size, modification time or metadata differs from the last good read. Good,
+/// unchanged files need no reads. An absent file leaves no record.
 fn damaged_history(root: &Path, state: &mut Value) -> Vec<String> {
     let mut good = serde_json::Map::new();
     let mut damaged = Vec::new();
     for file in ["work/feed/events.jsonl", "work/feed/originals.jsonl"] {
         // Taken before the read: a write during it is checked next time.
-        let Some(stamp) = history_stamp(root, file) else {
-            continue;
+        let stamp = match history_stamp(root, file) {
+            Ok(stamp) => stamp,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                damaged.push(file.to_owned());
+                continue;
+            }
         };
         if state["history"].get(file) == Some(&stamp) || read_jsonl(root, file).is_ok() {
             good.insert(file.to_owned(), stamp);
@@ -1155,20 +1160,27 @@ fn damaged_history(root: &Path, state: &mut Value) -> Vec<String> {
     damaged
 }
 
-/// The size and change time of a history file; `None` when it is absent.
-fn history_stamp(root: &Path, file: &str) -> Option<Value> {
-    let meta = std::fs::metadata(root.join(file)).ok()?;
+/// Include Unix status changes (permissions and ownership) even when bytes stay put.
+fn history_stamp(root: &Path, file: &str) -> std::io::Result<Value> {
+    let meta = std::fs::metadata(root.join(file))?;
     let changed = meta
         .modified()
         .ok()
         .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |at| at.as_nanos() as u64);
-    Some(json!([meta.len(), changed]))
+    #[cfg(unix)]
+    let access = {
+        use std::os::unix::fs::MetadataExt;
+        (meta.ctime(), meta.ctime_nsec(), meta.mode())
+    };
+    #[cfg(not(unix))]
+    let access = meta.permissions().readonly();
+    Ok(json!([meta.len(), changed, access]))
 }
 
 /// True when a cycle already read this history file and it has not changed.
 pub fn history_unchanged(root: &Path, file: &str) -> bool {
-    history_stamp(root, file).is_some_and(|stamp| {
+    history_stamp(root, file).is_ok_and(|stamp| {
         state(root).is_ok_and(|state| state["history"].get(file) == Some(&stamp))
     })
 }

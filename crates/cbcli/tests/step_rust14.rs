@@ -3551,3 +3551,29 @@ fn an_idle_live_cycle_opens_no_unchanged_history_file() {
     assert!(got.status.success(), "{got:?}");
     assert!(opens.iter().all(|count| *count > 0), "{opens:?}");
 }
+
+/// Intentional difference from Python (#3279): recheck access even on an idle cycle.
+#[test]
+fn an_idle_cycle_reports_lost_history_access() {
+    use std::os::unix::fs::PermissionsExt;
+    strict("2026-11-20T09:00:00+00:00");
+    let (home, _inbox) = home_with_history("unreadable-history");
+    let path = home.data.join(HISTORY[0]);
+    let before = path.metadata().unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0)).unwrap();
+    let result = native_command(&home, &["work", "live", "cycle"])
+        .output()
+        .unwrap();
+    std::fs::set_permissions(&path, before.permissions()).unwrap();
+    assert_eq!(
+        path.metadata().unwrap().modified().unwrap(),
+        before.modified().unwrap()
+    );
+    let out = String::from_utf8(result.stdout).unwrap();
+    assert!(
+        out.contains("repair the damaged history file work/feed/events.jsonl"),
+        "{out}"
+    );
+    assert_eq!(last_cycle(&home)["health"]["damaged"], json!([HISTORY[0]]));
+    assert_eq!(result.status.code(), Some(1), "{out}");
+}
