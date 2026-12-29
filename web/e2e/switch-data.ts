@@ -1,4 +1,4 @@
-// One synthetic job-switch payload (careerbrew.jobs.center.switch), for the specs that patch /api/jobs/search.
+// One synthetic job-switch payload (crates/career/src/center_switch.rs), for the specs that patch /api/jobs/search.
 export const company = (name: string, rank: number, score: number, canada: "yes" | "region" | "ask" | "no", extra: Record<string, unknown> = {}) => ({
   company: name, rank, score, canada, fit: { pay: 2, ai: 2, dev: 2, world: 1, remote: score - 7 }, pay_known: true,
   role: "Staff Engineer", fit_note: "", where_remote: "North America", canada_label: "Job post", canada_note: "", evidence: "Remote in Canada",

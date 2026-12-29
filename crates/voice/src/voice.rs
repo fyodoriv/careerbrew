@@ -1,4 +1,4 @@
-//! `careerbrew.tutor.voice` and `cli.cmd_drill_speak`.
+//! Speech practice for the tutor and the speaking drill.
 //!
 //! Speech-to-text runs only the configured local command. The audio copy and
 //! its temporary folder are removed after each call. The transcript stays in memory.

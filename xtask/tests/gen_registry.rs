@@ -1,6 +1,5 @@
-//! The two generators keep the bytes their Python scripts wrote. The committed
-//! files are that recorded output (`scripts/gen-registry.py` and
-//! `crates/policy/gen_tables.py`, run once more before their removal).
+//! Check the registry against the recorded output and the complete Unicode
+//! tables against their approved digest, including the native generator header.
 
 use std::{
     fs,
@@ -189,7 +188,7 @@ fn the_policy_tables_keep_the_recorded_bytes() {
     let tables = fs::read(repo().join("crates/policy/src/tables.rs")).unwrap();
     assert_eq!(
         format!("{:x}", Sha256::digest(tables)),
-        "a9a76dd3f1bb71585be11844f7a61cc04317d61c9873a79a043bb438122b83cd",
+        "0a8daf7db142eab5e4788efdce49c70b321ad158a7c52bdf62d273c362e101aa",
         "Generated policy tables differ from the approved tables."
     );
 }

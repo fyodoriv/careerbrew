@@ -29,7 +29,7 @@ An agent never passes `--show` itself and never sets the variable.
 |---|---|
 | your own terminal or the web app | shown |
 | a plugin policy sets `agent_may_read_business: true` | shown |
-| piped, with `--json` and `CAREERBREW_READER=cashcast` | shown: the one exception to the output rule in `cli.py` |
+| piped, with `--json` and `CAREERBREW_READER=cashcast` | shown: the one exception to the output rule in `crates/cbcli/src/steps/jobs_market.rs` |
 | any other piped call | hidden: `--show` is ignored, the command exits 0 and counts them |
 
 ```json

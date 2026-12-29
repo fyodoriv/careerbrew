@@ -15,7 +15,7 @@ non-goals and kill criteria decide every trade-off.
 
 ## What careerbrew owns
 
-- careerbrew owns the user's work record and everything built from it: the day log, the PM update, a standup report, evidence, promotion docs, the work feed with its web views, and the work-day runner (`/work`, `src/careerbrew/workday/`).
+- careerbrew owns the user's work record and everything built from it: the day log, the PM update, a standup report, evidence, promotion docs, the work feed with its web views, and the work-day runner (`/work`, `crates/workday/`).
 - agentbrew only deploys careerbrew's commands; it never owns them. The source is `commands/` here, declared in `Agentfile.yaml`.
 - Litmus test: if it reads or writes the user's career data, it is careerbrew.
 - So a new career workflow is a careerbrew CLI action, skill, or command in this repo (or in a company plugin, [`docs/plugins.md`](docs/plugins.md)). Never write it into agentbrew config or by hand into an agent config folder such as `~/.claude/commands/`.
