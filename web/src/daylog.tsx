@@ -16,7 +16,7 @@ import { keepDates, withCode, withIds } from "./text";
 import { CopyResult } from "./copy";
 import { useCopy } from "./useCopy";
 import { timeDone, useOpened } from "./timing";
-import { CachedNote, DataTable, Empty, Section, State } from "./views";
+import { CachedNote, DataTable, Empty, RefreshError, Section, State } from "./views";
 
 // The daily log: done today, plan for tomorrow, the PM draft (copy or send), and what careerbrew needs from you.
 
@@ -34,7 +34,8 @@ const dayLogFresh = (q: Loadable<DayLogView>) => q.data !== null && !q.loading &
 // Dashboard has no PM box, so it needs its own day-log read.
 export function DashboardCopyBar() {
   const log = useData(api.daylog, [], { live: true });
-  return <PmCopyBar log={log} />;
+  // Today already has this warning in the editor. Dashboard has only the copy bar.
+  return <><RefreshError q={log} label="the PM update" /><PmCopyBar log={log} /></>;
 }
 
 // On Today the heading and PM box share one answer, including its cache status.
