@@ -1116,6 +1116,16 @@ fn feed_rows_ok(rows: &[(String, Canon)]) -> bool {
     })
 }
 
+/// Each id's last row, as an upsert reads a file.
+fn last_by_id<'a>(rows: impl IntoIterator<Item = &'a Canon>) -> BTreeMap<&'a str, &'a Canon> {
+    rows.into_iter()
+        .filter_map(|row| match get(row, "id") {
+            Some(Canon::Str(id)) => Some((id.as_str(), row)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The ids of the personal feed events, with their other names.
 fn personal_ids(feed: &[(String, Canon)]) -> HashSet<String> {
     let mut ids = HashSet::new();
@@ -2087,7 +2097,10 @@ fn collect(
     }
     // Read the feed again under the evidence lock: the owner can mark an
     // event personal while the sources run (#3297).
-    let save = store.upsert_jsonl_with(&path, VERSION_FIELDS, |_| {
+    // A row another command saved or removed since this run read the file
+    // stays that way: ours can be the older read (#3297).
+    let mut left = 0;
+    let save = store.upsert_jsonl_with(&path, VERSION_FIELDS, |stored| {
         let now = jsonl_rows(&store, &feed_path)
             .ok_or(careerbrew_vault::atomic::StoreError::Codec("feed"))?;
         let mut gone = personal_ids(&now);
@@ -2095,6 +2108,24 @@ fn collect(
             gone.remove(&id);
         }
         found.retain(|row| !matches!(get(row, "id"), Some(Canon::Str(id)) if gone.contains(id)));
+        let before = last_by_id(have.iter().map(|(_, row)| row));
+        let after = last_by_id(stored);
+        found.retain(|row| {
+            let Some(Canon::Str(id)) = get(row, "id") else {
+                return true;
+            };
+            let theirs = after.get(id.as_str());
+            if before.get(id.as_str()) == theirs {
+                return true;
+            }
+            let same = theirs.is_some_and(|theirs| {
+                VERSION_FIELDS
+                    .iter()
+                    .all(|field| get(theirs, field) == get(row, field))
+            });
+            left += usize::from(!same);
+            false
+        });
         Ok(found)
     });
     let new = match save {
@@ -2225,6 +2256,12 @@ fn collect(
         if let Ev::Cut(said) = event {
             stdout.push_str(&say(&format!("note: {said}"), &terms));
         }
+    }
+    if left > 0 {
+        let line = format!(
+            "note: {left} evidence row(s) changed while this collect read its sources, so they stay as they are; to read the sources again, run: careerbrew work collect"
+        );
+        stdout.push_str(&say(&line, &terms));
     }
     if !fewer.is_empty() {
         let line = format!(

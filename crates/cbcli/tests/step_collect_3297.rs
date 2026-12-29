@@ -93,3 +93,38 @@ fn a_personal_mark_waits_for_a_collect_that_saves_its_first_row() {
     assert!(child.wait().unwrap().success());
     assert!(!stored(&h).contains("pagerduty:P1"), "{}", stored(&h));
 }
+
+/// A `gh` whose first call runs a second `work collect` before it answers.
+/// The second one reads `new.json`, the first answers `old.json`.
+const TWICE: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  \"$dir/second\" >/dev/null || exit 1\n  cat \"$dir/old.json\"\nelse\n  cat \"$dir/new.json\"\nfi";
+
+/// The output of the first collect, which saves last.
+fn overlapping(id: &str, old: &str, new: &str) -> (Home, String) {
+    let h = setup(id, &[ZONE, PLAIN, SOURCES], TWICE);
+    let bin = h._dir.path().join("fake-bin");
+    for (file, title) in [("old.json", old), ("new.json", new)] {
+        let row = format!(
+            r#"[{{"number":7,"title":"{title}","url":"https://example.test/o/r/pull/7","createdAt":"2026-11-10T00:00:00Z","closedAt":"","state":"open","repository":{{"nameWithOwner":"o/r"}},"isDraft":false}}]"#
+        );
+        std::fs::write(bin.join(file), row).unwrap();
+    }
+    std::fs::write(bin.join("overlap"), "").unwrap();
+    let second = bin.join("second");
+    std::fs::write(&second, format!("#!/bin/sh\nexec '{BIN}' work collect\n")).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&second, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, out) = run(&h, &["work", "collect"]);
+    assert_eq!(code, Some(0), "{out}");
+    (h, out)
+}
+
+#[test]
+fn a_slower_collect_keeps_the_newer_title() {
+    let (h, out) = overlapping("collect-3297-title", "Draft", "Released");
+    assert!(stored(&h).contains("Released"), "{}", stored(&h));
+    assert!(!stored(&h).contains("Draft"), "{}", stored(&h));
+    assert!(
+        out.contains("note: 1 evidence row(s) changed while this collect read its sources"),
+        "{out}"
+    );
+}
