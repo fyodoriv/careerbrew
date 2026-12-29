@@ -249,7 +249,9 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     backend(&first, "gamma", "jira", ".tasksmd.json");
     assert_eq!(alpha["users"]["source"], "typed");
     assert_eq!(alpha["users"]["value"].as_f64(), Some(100.0));
-    bets["bets"]["alpha"]["users_command"] = json!("/usr/bin/printf 4321");
+    let count = temp.path().join("alpha/users");
+    fs::write(&count, "4321").unwrap();
+    bets["bets"]["alpha"]["users_command"] = json!("cat users");
     bets["bets"]["alpha"]["mrr_stripe"] = json!("env:SYNTHETIC_STRIPE_KEY");
     let http = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/http");
     std::env::set_var("CAREERBREW_HTTP_FIXTURES", &http);
@@ -268,7 +270,7 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     }
     backend(&changed, "gamma", "tasks-md", "Agentfile.yaml");
 
-    // Intentional difference from Python (#3206): a 401 cannot renew an expired board.
+    // Intentional difference from Python (#3206): a 401 cannot renew the revenue reading.
     let recorded = temp.path().join("stripe-http");
     let subscription = careerbrew_sources::http::fixture_path(
         &recorded,
@@ -302,17 +304,44 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     ]
     .map(|v| careerbrew_setup::value::to_canon(&v));
     let file = careerbrew_vault::helpers::cache_path(&root, &key).unwrap();
-    let mut entry: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-    entry["at"] = json!(1);
-    fs::write(&file, entry.to_string()).unwrap();
+    let entry = || serde_json::from_slice::<Value>(&fs::read(&file).unwrap()).unwrap();
+    let written = entry()["at"].clone();
+    let facts = || fs::read_to_string(root.join("indie/facts.jsonl")).unwrap();
+    let before = facts();
+    assert_eq!(good["ci"]["status"], "red");
+    fs::write(&count, "5432").unwrap();
+    let reply = tools.join("reply.json");
+    let green = fs::read_to_string(&reply)
+        .unwrap()
+        .replace("FAILURE", "SUCCESS");
+    fs::write(reply, green).unwrap();
+    // Beta has no cache for this Stripe setting.
+    bets["bets"]["beta"]["mrr_stripe"] = json!("env:SYNTHETIC_STRIPE_KEY");
+    fs::write(root.join("indie/bets.yaml"), bets.to_string()).unwrap();
     fs::write(&subscription, r#"{"__status":401}"#).unwrap();
-    let failed = project(&board(true), "alpha");
-    assert!(failed["attention"]["reasons"]
-        .to_string()
-        .contains("Stripe unavailable"));
-    assert_eq!(failed["mrr"], good["mrr"]);
-    assert_eq!(failed["read_at"], good["read_at"]);
-    assert_eq!(fs::read_to_string(file).unwrap(), entry.to_string());
+    let failed = board(true);
+    let saved = project(&failed, "alpha");
+    let cold = project(&failed, "beta");
+    for row in [&saved, &cold] {
+        assert!(row["attention"]["reasons"]
+            .to_string()
+            .contains("Stripe unavailable"));
+    }
+    assert_eq!(
+        [&saved["ci"]["status"], &cold["ci"]["status"]],
+        [&json!("green"), &json!("green")],
+        "CI with a saved board and without a saved board"
+    );
+    assert_eq!(cold["stars"]["value"], 7);
+    assert_eq!(saved["users"]["value"].as_f64(), Some(5432.0));
+    assert_eq!(saved["mrr"], good["mrr"]);
+    assert_eq!(entry()["at"], written);
+    let after = facts();
+    let added = after.strip_prefix(&before).unwrap();
+    assert_eq!(added.lines().count(), 1);
+    let sample: Value = serde_json::from_str(added).unwrap();
+    assert_eq!(sample["field"], "users");
+    assert_eq!(sample["value"].as_f64(), Some(5432.0));
     fs::write(subscription, answer(15000)).unwrap();
     assert_eq!(
         project(&board(false), "alpha")["mrr"]["value"].as_f64(),
