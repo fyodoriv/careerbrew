@@ -192,6 +192,18 @@ fn served(stdout: String) -> Option<Outcome> {
     })
 }
 
+const SHARED_KEY: &str = "Pairing and data keys need separate files. Nothing changed. Point CAREERBREW_PAIR_KEY_FILE at its own file, then retry.";
+
+/// True when a pairing write at `destination` would replace the data key.
+fn replaces_data_key(destination: &Path) -> bool {
+    let env = std::env::var("CAREERBREW_KEY_FILE").ok();
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    careerbrew_vault::keyfile::key_path(env.as_deref(), &home)
+        .ok()
+        .and_then(|path| careerbrew_vault::keyfile::file_destination(&path).ok())
+        .is_some_and(|data| careerbrew_vault::sync::same_key_file(destination, &data))
+}
+
 fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Never send a key to a pipe on the strength of an environment flag.
     let terminal = ctx.terminal_write()?;
@@ -201,6 +213,9 @@ fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let path = key_path()?;
     let destination = careerbrew_vault::keyfile::file_destination(&path).ok()?;
+    if replaces_data_key(&destination) {
+        return super::said(super::recovery(SHARED_KEY), terms, Said::One);
+    }
     if !ctx.root.is_absolute() || !key_path_is_writable(&destination, ctx) {
         return super::said(super::recovery(KEY_RECOVERY), terms, Said::One);
     }
@@ -380,6 +395,9 @@ fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
     let hidden = piped && std::io::stdin().is_terminal();
     let path = key_path()?;
     let destination = careerbrew_vault::keyfile::file_destination(&path).ok()?;
+    if replaces_data_key(&destination) {
+        return Some(super::recovery(SHARED_KEY));
+    }
     if !ctx.root.is_absolute()
         || careerbrew_vault::keyfile::require_outside_data_root(&destination, &ctx.root).is_err()
         || !writable_shape(&destination)

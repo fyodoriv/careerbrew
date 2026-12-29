@@ -154,14 +154,28 @@ impl Repository {
                 valid_id(&snapshot.id).then_some((snapshot.time, snapshot.id, vault))
             })
             .map(|(time, id, vault)| {
-                let time = crate::clock::aware_at(&time)
-                    .ok_or_else(|| io::Error::other("invalid snapshot time"))?;
+                let time = time_of(&time)?;
                 Ok(VerifiedSnapshot { time, id, vault })
             })
             .collect()
     }
 
-    pub fn retain(&self, vault_tag: &str) -> io::Result<()> {
+    /// Keep the last ten. `false` when a snapshot is dated after `new`: restic
+    /// keeps by date, so it could remove the backup just written.
+    pub fn retain(&self, vault_tag: &str, new: &str) -> io::Result<bool> {
+        let dated = self
+            .snapshots(&verified_filter(vault_tag))?
+            .into_iter()
+            .map(|snapshot| Ok((time_of(&snapshot.time)?, snapshot.id)))
+            .collect::<io::Result<Vec<_>>>()?;
+        let written = dated
+            .iter()
+            .find(|(_, id)| id == new)
+            .map(|(time, _)| *time)
+            .ok_or_else(|| io::Error::other("restic lists no new snapshot"))?;
+        if dated.iter().any(|(time, _)| *time > written) {
+            return Ok(false);
+        }
         run(self.command().args([
             "forget",
             "--host",
@@ -173,8 +187,8 @@ impl Repository {
             "--keep-last",
             "10",
             "--prune",
-        ]))
-        .map(drop)
+        ]))?;
+        Ok(true)
     }
 
     pub fn restore(&self, id: &str, stage: &Stage) -> io::Result<()> {
@@ -197,6 +211,10 @@ impl Repository {
             .arg(stage.path()))
         .map(drop)
     }
+}
+
+fn time_of(text: &str) -> io::Result<chrono::DateTime<chrono::FixedOffset>> {
+    crate::clock::aware_at(text).ok_or_else(|| io::Error::other("invalid snapshot time"))
 }
 
 fn verified_filter(vault_tag: &str) -> String {

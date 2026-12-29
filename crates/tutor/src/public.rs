@@ -237,6 +237,12 @@ pub fn flags(root: &Path) -> Result<Value> {
     read_json(root, "tutor/explanation-flags.json", json!({}))
 }
 
+/// One writer at a time for the private explanations, the reports on them,
+/// the skips and the public deck: each is read, changed and saved whole (#3298).
+pub fn writers_lock(root: &Path) -> std::io::Result<careerbrew_vault::lock::Held> {
+    careerbrew_vault::lock::hold_exact(&root.join("tutor/.explanations.lock"))
+}
+
 pub fn flag(root: &Path, public_dir: &Path, card_id: &str, note: &str) -> Result<Value> {
     let known = load(public_dir)?
         .into_iter()
@@ -254,6 +260,7 @@ pub fn flag(root: &Path, public_dir: &Path, card_id: &str, note: &str) -> Result
         careerbrew_setup::redaction::terms_for_print(root).map_err(crate::TutorError::value)?;
     let cleaned = careerbrew_policy::outputs::cut(&cleaned, 500, &terms);
     let entry = json!({"note": if cleaned.is_empty() { "unclear or wrong".into() } else { cleaned }, "at": stamp_at(now())});
+    let _lock = writers_lock(root)?;
     let mut all = flags(root)?;
     all[card_id] = entry.clone();
     write_json(root, "tutor/explanation-flags.json", &all)?;
@@ -614,6 +621,8 @@ pub fn publish(
     dry_run: bool,
 ) -> Result<Value> {
     let version = prompt_version(repo_root)?;
+    // Held from the first read to the last write. A dry run writes nothing.
+    let _lock = (!dry_run).then(|| writers_lock(root)).transpose()?;
     let mut public: Vec<(String, Value)> = Vec::new();
     for card in load_linked(root, public_dir)? {
         upsert(&mut public, text(field(&card, "id")), card);

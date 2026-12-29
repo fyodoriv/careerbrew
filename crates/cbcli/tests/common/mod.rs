@@ -402,10 +402,16 @@ pub fn before_proof_count(text: &str) -> String {
     )
 }
 
-pub const PUBLICATION_LOCKS: [&str; 3] = [
+pub const PUBLICATION_LOCKS: [&str; 6] = [
     careerbrew_vault::lock::MODE_LOCK,
     "work/feed/.events.jsonl.lock",
     "work/agents/.events.jsonl.lock",
+    // #3298: `cards publish` and a report on an explanation take turns.
+    "tutor/.explanations.lock",
+    // #3297: a collect reads and saves the source totals under it.
+    "work/.collect-counts.json.lock",
+    // #3298: a watcher turn saves a source check under it.
+    "day/.cursors.json.lock",
 ];
 
 /// One data-root file as compared: its path and size, plus a content digest

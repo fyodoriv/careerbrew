@@ -6,7 +6,7 @@ use base64::{engine::general_purpose, Engine as _};
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -37,6 +37,8 @@ pub enum BackupError {
     ReadArchive,
     InvalidNames,
     DestinationLink,
+    /// The destination disk reads two names of the archive as one.
+    NameCollision,
     Role,
     Interrupted,
     /// A rename failed after the first one could have happened.
@@ -47,7 +49,9 @@ pub enum BackupError {
 impl BackupError {
     pub fn python_kind(&self) -> &'static str {
         match self {
-            Self::Io | Self::RestoreDestination | Self::PartlyReplaced => "OSError",
+            Self::Io | Self::RestoreDestination | Self::NameCollision | Self::PartlyReplaced => {
+                "OSError"
+            }
             Self::Value => "ValueError",
             Self::Verification | Self::HashMismatch | Self::NameMismatch => "RuntimeError",
             Self::ReadArchive => "ReadError",
@@ -67,6 +71,7 @@ impl BackupError {
     pub fn message(&self, archive: &Path) -> String {
         let name = archive.file_name().unwrap_or_default().to_string_lossy();
         match self {
+            Self::NameCollision => "Two archive names collide on this disk. Nothing restored. Restore on a disk that tells upper and lower case apart.".into(),
             Self::Verification => format!("backup {name} failed verification: wrong key or corrupted file"),
             Self::HashMismatch => format!("backup {name} hash mismatch"),
             Self::NameMismatch => format!("backup {name} content does not match its name"),
@@ -559,6 +564,8 @@ fn prepare(
         folders: Vec::new(),
         leftovers: stopped_restores(&destination, &selected),
     };
+    let mut reservations = Reservations::default();
+    let mut reserved = std::collections::HashSet::new();
     for member in selected {
         crate::snapshot_stage::check().map_err(|_| BackupError::Interrupted)?;
         let path = destination.join(&member.name);
@@ -571,6 +578,10 @@ fn prepare(
             missing.reverse();
             prepared.folders.extend(missing);
             std::fs::create_dir_all(parent).map_err(denied)?;
+        }
+        // The archive may hold one name twice. The later member then wins.
+        if reserved.insert(member.name.as_str()) {
+            reservations.take(&path)?;
         }
         // A temp name of its own length: the target's name may be 255 bytes.
         let short = path.with_file_name(RESTORE_TEMP);
@@ -587,7 +598,54 @@ fn prepare(
         .map_err(denied)?;
         prepared.files.push((staged, path));
     }
+    // A later name made a folder where the disk reads an earlier file's name.
+    if prepared.files.iter().any(|(_, path)| path.is_dir()) {
+        return Err(BackupError::NameCollision);
+    }
     Ok(prepared)
+}
+
+/// One new folder in each target folder, with an empty file for each name that
+/// is restored there. The rules of that folder's disk then say which two names
+/// are one, before any target changes. Dropping this removes them.
+#[derive(Default)]
+struct Reservations(std::collections::HashMap<(u64, u64), PathBuf>);
+
+impl Reservations {
+    fn take(&mut self, target: &Path) -> Result<(), BackupError> {
+        let denied = |_| BackupError::RestoreDestination;
+        let (Some(folder), Some(name)) = (target.parent(), target.file_name()) else {
+            return Err(BackupError::RestoreDestination);
+        };
+        // Two spellings of one folder share one entry.
+        let id = std::fs::metadata(folder).map_err(denied)?;
+        let place = match self.0.entry((id.dev(), id.ino())) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let place = crate::atomic::tmp_for(&folder.join(RESTORE_TEMP));
+                std::fs::DirBuilder::new()
+                    .mode(0o700)
+                    .create(&place)
+                    .map_err(denied)?;
+                entry.insert(place)
+            }
+        };
+        match std::fs::File::create_new(place.join(name)) {
+            Ok(_) => Ok(()),
+            Err(failure) if failure.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(BackupError::NameCollision)
+            }
+            Err(failure) => Err(denied(failure)),
+        }
+    }
+}
+
+impl Drop for Reservations {
+    fn drop(&mut self) {
+        for (_, place) in self.0.drain() {
+            let _ = std::fs::remove_dir_all(place);
+        }
+    }
 }
 
 const RESTORE_TEMP: &str = "restore";

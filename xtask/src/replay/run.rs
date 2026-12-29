@@ -66,12 +66,14 @@ pub(super) fn harness_mark(owned: &Path, path: &Path) -> bool {
 /// Intentional difference (#3234): a native writer holds these locks at its
 /// data root while it publishes. The recorded Python tree had none. Only an
 /// empty regular file is left out, so a record under such a name still differs.
+/// `day loop run` holds its own file, not the `day` folder (#3298).
 pub(super) fn publication_lock(owned: &Path, path: &Path) -> bool {
     let named = [
         careerbrew_vault::lock::MODE_LOCK,
         "work/.events.jsonl.lock",
         "work/feed/.events.jsonl.lock",
         "work/agents/.events.jsonl.lock",
+        "day/watch.run.lock",
     ]
     .iter()
     .any(|name| {
@@ -252,6 +254,7 @@ mod tests {
             "data/rust07-workload/a/data/work/.events.jsonl.lock",
             "data/rust14-workload/a/data/work/feed/.events.jsonl.lock",
             "data/rust10-workload/a/data/work/agents/.events.jsonl.lock",
+            "data/rust16-workload/loop-pass/data/day/watch.run.lock",
             "data/rust17-workload/pm-sent-receipts/data/work/feed/.lock",
         ] {
             let path = put(name, "");
@@ -268,6 +271,7 @@ mod tests {
             "data/work/.encryption.lock",
             "data/day/.events.jsonl.lock",
             "home/work/feed/.events.jsonl.lock",
+            "home/day/watch.run.lock",
             "data/rust14-workload/live-cycle/data/work/feed/.lock",
         ] {
             assert!(!publication_lock(owned, &put(name, "")), "{name}");

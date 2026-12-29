@@ -113,10 +113,11 @@ pub fn forget(ids: &BTreeSet<String>) -> Result<usize> {
             .and_then(Value::as_str)
             .is_some_and(|id| ids.contains(id))
     };
-    if !load()?.iter().any(gone) {
+    let path = path()?;
+    // A collect holds the lock before its first row is in the file (#3297).
+    if !careerbrew_vault::lock::lock_path(&path).exists() && !load()?.iter().any(gone) {
         return Ok(0);
     }
-    let path = path()?;
     careerbrew_vault::lock::with_lock(&path, || {
         let rows = load()?;
         let keep = rows
