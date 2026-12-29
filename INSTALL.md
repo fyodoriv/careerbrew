@@ -18,9 +18,26 @@ choice is, what each option does, and what changes for the person.
 
 ## Check scheduled jobs before updating
 
-On an existing Mac, run `careerbrew checkup --offline` and read `careerbrew report latest` **before** pulling or running the updater.
-For each “LaunchAgent … uses the Python package” finding, change the job to call the absolute path of the installed launcher (normally `$HOME/.local/bin/careerbrew`) and reload it. Repeat the check before updating.
-If the report lacks a LaunchAgents check or says the inventory is incomplete, check the jobs manually for calls to Python, uv or the old virtual environment first.
+On an existing Mac, run `careerbrew checkup --offline` **before** pulling or running the updater. Read its output for “LaunchAgent … uses the Python package”.
+The December program lacks this check. On that version or if the inventory is incomplete, inspect each job for calls to Python, uv or the old virtual environment.
+
+```bash
+for job in "$HOME"/Library/LaunchAgents/*.plist; do
+  [ -f "$job" ] || continue
+  printf '%s\n' "$job"
+  plutil -p "$job"
+done
+```
+
+For each affected careerbrew job, replace the old program and its Python arguments in `ProgramArguments` with the absolute launcher path from `command -v careerbrew`. Keep the careerbrew arguments.
+Replace `LABEL` with that job's filename stem. Inspect and reload the job, then repeat the check.
+
+```bash
+job="$HOME/Library/LaunchAgents/LABEL.plist"
+plutil -p "$job"
+launchctl bootout "gui/$(id -u)" "$job"
+launchctl bootstrap "gui/$(id -u)" "$job"
+```
 
 If the December updater says “agent commands: install agentbrew”, it stopped before refreshing the launcher.
 From the updated checkout, run `scripts/native-program.sh` and then `scripts/install-launcher.sh --native`. On a work machine, get approval before enabling downloads. Install agentbrew to refresh the agent commands.
@@ -68,7 +85,6 @@ Tell the person, in your own short words:
   remove `~/.local/bin/careerbrew` if the setup wrote it, and take careerbrew out of your agentbrew
   setup if you added it. The data key stays in `~/.config/careerbrew/`: keep
   it while any data or backup it sealed remains, and delete it last.
-- After you roll back to an older native program, it hands day commands to Python for up to 15 days.
 
 If `git` is missing, help install it first (`scripts/install.sh`
 names the command), then show the plan again.
@@ -317,6 +333,7 @@ Stop the web server and run `careerbrew day watch off` first. Quit agents that r
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
 A local build needs no machine lookup. If a download is needed, the existing native program can read encrypted machine settings. The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
+On a personal Mac with a sealed `machine.yaml`, no Rust and no working program, run `scripts/install.sh --role personal` from the original checkout first.
 The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
 ```bash
