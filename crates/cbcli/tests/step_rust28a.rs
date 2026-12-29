@@ -3123,7 +3123,10 @@ exec lsof "$@"
         assert_ne!(tracked_pid(&h.data), old.0.id().to_string());
         assert!(
             stderr.contains("stopped the web server"),
-            "{stage}: {stderr}"
+            "{stage} on port {port}: {stderr}{stdout}{:?}\nevents:\n{}{}",
+            lines(&h.home.join("probes")),
+            lines(&h.data.join("logs/events.jsonl")).join("\n"),
+            web_log_end(&h)
         );
         assert!(
             !lines(&h.data.join("logs/events.jsonl"))
