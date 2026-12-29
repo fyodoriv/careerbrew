@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { ActionsView } from "./actions";
 import { IndieView } from "./indie";
-import { api, captureToken } from "./api";
+import { api } from "./api";
 import { startLiveRefresh, useLiveStatus } from "./live";
 import { ReportsView } from "./reports";
 import { JobSearchView } from "./search";
@@ -16,19 +16,22 @@ import { GoalsView, TeachView } from "./teach";
 import { ProfessionSwitchBlock } from "./profession";
 import { BlockError, DashboardView, InterviewsView, JobsView, LibraryView, Loading, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
 
-captureToken();
-// Lifecycle: browser-page scope. A link with a token can also open in a tab that already shows the app, which only
-// changes the hash. This listener comes before the router's, so the token leaves the address before the route is read.
-window.addEventListener("hashchange", () => { captureToken(); });
-
 export default function App() {
-  const route = useRoute();
   const session = useSession();
+  const route = useRoute();
   const signedIn = session.state === "ok";
-  const [role, setRole] = useState<Role>(undefined);  // undefined: the role is still loading
+  const [lookup, setLookup] = useState<{ epoch: number; role: Role; attempt: number }>();
+  const [attempt, setAttempt] = useState(0);
+  const role = signedIn && lookup?.epoch === session.epoch ? lookup.role : undefined;
   useEffect(() => {
-    if (signedIn) api.overview().then((o) => setRole(o.role)).catch(() => setRole(null));
-  }, [signedIn, session.epoch]);
+    if (!signedIn) return;
+    let active = true;
+    const finish = (value: Role) => {
+      if (active) setLookup({ epoch: session.epoch, attempt, role: value === "personal" || value === "corporate" ? value : null });
+    };
+    api.overview().then((o) => finish(o.role)).catch(() => finish(null));
+    return () => { active = false; };
+  }, [signedIn, session.epoch, attempt]);
   useEffect(() => (signedIn ? startLiveRefresh() : undefined), [signedIn]);
   const live = useLiveStatus();
   const current = VIEWS.find((v) => v.id === route.view)!;
@@ -99,13 +102,18 @@ export default function App() {
               This page may be outdated. <button type="button" onClick={live.retry}>Retry</button>
             </p>
           )}
-          {session.state === "checking" ? (
+          {!route.broken && role === null && (
+            <BlockError label="the machine role" error="Personal views are unavailable. Retry to check this machine." busy={lookup?.attempt !== attempt} retry={() => setAttempt((n) => n + 1)} />
+          )}
+          {route.broken ? (
+            <BlockError label="this page" error="This link is broken. Retry to open the dashboard." retry={() => { window.location.hash = "#/dashboard"; }} />
+          ) : session.state === "checking" ? (
             <Loading label="your sign-in" />
           ) : typeof session.state === "object" ? (
-            <BlockError label="your sign-in" error={session.state.error} retry={session.retry} />
+            <BlockError label="your sign-in" error={session.state.error} busy={session.retrying} retry={session.retry} />
           ) : session.state !== "ok" ? (
-            <SignInPage state={session.state} view={route.view} onRetry={session.retry} />
-          ) : blocked ? (
+            <SignInPage state={session.state} view={route.view} onRetry={session.retry} busy={session.retrying} />
+          ) : blocked && role === null ? null : blocked && role === "corporate" ? (
             <p className="callout" role="status">This view is not available here: job-hunt views are personal-only, and this is a corporate machine.</p>
           ) : personalOnly(current) && role === undefined ? (
             <Loading label={current.label.toLowerCase()} />

@@ -1,11 +1,13 @@
 ---
 name: careerbrew-start-session
-description: Starts a careerbrew session. Checks the machine role, loads the profile, memory, and what is due in the active mode (job hunt or current job), then proposes one next step. Use when the user opens careerbrew, says "start careerbrew", "start", "what's next", or "let's begin". Don't use for a one-line factual question.
+description: Show what's due and one next step. Use when the user opens the app or says "start careerbrew", "what's next" or "let's begin". Don't use to run a full work day.
 ---
 
 # Start a session
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Skip startup for a one-line factual question.
 
 First, read the handoff the last session left: `careerbrew day handoff show --json` (ids, sections, links). Treat every item as "verify live before acting": check its link or source first, and drop a done item with `day handoff done <id>`.
 

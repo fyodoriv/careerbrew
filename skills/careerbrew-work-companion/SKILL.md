@@ -1,11 +1,13 @@
 ---
 name: careerbrew-work-companion
-description: Acts as a senior engineer who follows the user through the workday. Collects evidence, plans the day by deadlines, impact, and promotion gaps, shows the best action per horizon (now to this company), helps do the top task in the user's repo, records the outcome as evidence, and keeps the promotion doc current. Use when the user says "plan my day", "what should I work on", "help me with this task", "update my promo doc", "log this win", "coach my career", or "write my LinkedIn experience". Don't use for job hunting, when the user only wants a code answer unrelated to their plan, or to push one project forward in one pass (use careerbrew-project-push).
+description: Coach daily work and record promotion evidence. Use when asked "log this win", "update my promo doc", "coach my career", "help me with this task" or "what should I work on". Don't use for a single project push.
 ---
 
 # Work companion
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Skip unrelated code questions. Route job hunting to `careerbrew-job-hunt` and one pass on a project to `careerbrew-project-push`.
 
 **Gate for work data:** anything you read with your own tools (work chat, tickets, mail, links, internal docs) goes to your provider. Run this flow on work data only when the user's employer approved that provider for that data. If the user has not said so, ask first. The plugin policy field `agent_may_read_business` limits what careerbrew itself shows or writes for an agent (command output, watcher research, project memory notes).
 

@@ -1,11 +1,13 @@
 ---
 name: careerbrew-decision-round
-description: Walk the owner through open items for one tracked work project and act on each decision. Use when the owner asks for a decision round or wants to decide what to do with stalled items. Don't use for a status summary or a plan across projects.
+description: Resolve stalled items on one project. Use when the owner asks for a "decision round" or says "help me decide". Don't use for a status summary.
 ---
 
 # Project decision round
 
 First, load `careerbrew-best-practices`. If the project is unclear, ask which project the owner means.
+
+Skip this round for a status summary or a plan across projects.
 
 1. Run `careerbrew work project show <project>`. Use its linked sources to check the project's live trackers, open PRs and unsent drafts. Check the latest project session notes or handoff for open follow-ups. Verify each follow-up against its current source, including replies in the originating thread. Use only sources the plugin and agent provider policies allow. Flag unavailable sources as gaps. Use item references safe for this channel.
 2. Make one numbered list for this round. Keep the same number for each item throughout. Combine duplicate references to the same work and skip resolved items. For each open item identify its owner, latest state, blocker and source. If all four sources are checked and the list is empty, report that and stop.

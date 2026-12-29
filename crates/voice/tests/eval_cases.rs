@@ -623,6 +623,9 @@ fn published_skill_declarations_and_host_contracts() {
 fn evaluator_requires_first_load_and_final_iterate() {
     for (variant, expected) in [
         ("canonical", 0),
+        ("no-exclusion", 0),
+        ("two-exclusions", 1),
+        ("no-trigger", 1),
         ("self", 0),
         ("missing-load", 1),
         ("missing-iterate", 1),
@@ -647,7 +650,13 @@ fn evaluator_requires_first_load_and_final_iterate() {
             "late-section" => "## Iterate\nRecord a correction.\n## Unexpected later section\n",
             _ => "## Iterate\nRecord a correction.\n",
         };
-        fs::write(folder.join("SKILL.md"), format!("---\nname: {name}\ndescription: Use when testing. Don't use outside tests.\n---\n{first}\n\n<!-- careerbrew:dual-host-shared-memory -->\n## Agent host contract\nUse careerbrew where and docs/agent-hosts.md.\n\n{tail}")).unwrap();
+        let description = match variant {
+            "no-exclusion" => "Use when testing.",
+            "two-exclusions" => "Use when testing. Don't use here. Don't use there.",
+            "no-trigger" => "Test a skill.",
+            _ => "Use when testing. Don't use outside tests.",
+        };
+        fs::write(folder.join("SKILL.md"), format!("---\nname: {name}\ndescription: {description}\n---\n{first}\n\n<!-- careerbrew:dual-host-shared-memory -->\n## Agent host contract\nUse careerbrew where and docs/agent-hosts.md.\n\n{tail}")).unwrap();
         fs::write(folder.join("LESSONS.md"), "Synthetic lessons.\n").unwrap();
         fs::create_dir_all(root.join("evals/cases")).unwrap();
         let cases = ["act", "refrain"].map(|kind| format!("id: {kind}\nskill: {name}\nshould: {kind}\ninput: synthetic\nexpect: [A synthetic assertion]\n"));
@@ -655,6 +664,7 @@ fn evaluator_requires_first_load_and_final_iterate() {
         let out = run(root, root, &["--cli", "/usr/bin/false"]);
         assert_eq!(out.status.code(), Some(expected), "{variant}: {out:?}");
         let expected = match variant {
+            "no-trigger" | "two-exclusions" => "description needs",
             "missing-load" => "must load `careerbrew-best-practices` before its first step",
             "missing-iterate" | "late-section" => "must end with an `## Iterate` section",
             _ => "0 failure(s)",

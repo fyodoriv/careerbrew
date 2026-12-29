@@ -110,6 +110,8 @@ test("Interviews: grading a typed answer shows grading, then the error and its f
   await page.getByLabel("Typed answer").fill("a typed answer");
   await page.getByRole("button", { name: "Grade typed answer" }).click();
   await expectLoadingThenError(page, release, /Grading…/);
+  await expect(page.getByRole("alert")).toContainText("Could not grade your typed answer.");
+  await expect(page.getByLabel("Typed answer")).toHaveValue("a typed answer");
 });
 
 test("Practice: grading a card shows saving, then the error and its fix", async ({ page }) => {
@@ -118,6 +120,8 @@ test("Practice: grading a card shows saving, then the error and its fix", async 
   await page.getByRole("button", { name: "Show answer (Space)" }).click();
   await page.getByRole("button", { name: "3 Good" }).click();
   await expectLoadingThenError(page, release, /Saving…/);
+  await expect(page.getByRole("alert")).toContainText("Could not save your grade.");
+  await expect(page.getByRole("button", { name: "3 Good" })).toBeEnabled();
 });
 
 test("Library: reporting a problem shows sending, then the error and its fix", async ({ page }) => {

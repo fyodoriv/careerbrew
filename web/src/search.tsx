@@ -214,7 +214,10 @@ function WeekRows({ weeks }: { weeks: SwitchWeek[] }) {
   );
 }
 
-function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
+export function StudyPlan({ s, today }: { s: JobSearch["switch"]; today: string }) {
+  if (!s || !(s.plan_problems?.length || s.weeks.length || s.open_questions?.length || s.resources?.length)) {
+    return <Empty>No study plan yet. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill: it writes <code>out/reports/job-switch-&lt;date&gt;.json</code>.</Empty>;
+  }
   const at = s.weeks.findIndex((w) => w.now);
   const next = s.weeks.findIndex((w) => w.date > today);
   // After the last week the plan is over: show its last weeks, never its first ones again.
@@ -339,7 +342,7 @@ export function JobSearchView() {
             </Section>
           )}
           <Section title="Study plan" block="search-study" className="switch" action={d.switch?.this_week ? <span className="count">week {d.switch.this_week}</span> : undefined}>
-            {d.switch && (d.switch.weeks.length || d.switch.open_questions?.length || d.switch.resources?.length) ? <StudyPlan s={d.switch} today={d.today} /> : <Empty>No study plan yet. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill: it writes <code>out/reports/job-switch-&lt;date&gt;.json</code>.</Empty>}
+            <StudyPlan s={d.switch} today={d.today} />
           </Section>
           <Section title="Measures" block="search-measures" className="switch">
             {d.switch?.measures.length ? (

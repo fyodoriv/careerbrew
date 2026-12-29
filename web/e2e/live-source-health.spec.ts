@@ -69,7 +69,7 @@ test("US-61 US-65 a failed feed-health read shows its error and Retry on Today a
     await page.goto(`/#/${view}`);
     const notice = page.getByRole("region", { name: "Work source health" });
     const alert = notice.getByRole("alert");
-    await expect(alert).toContainText("Could not check work source health: synthetic feed health failure");
+    await expect(alert).toContainText("Could not load work source health: synthetic feed health failure");
     await expect(alert).toContainText("Fix:");
     await expect(notice).not.toContainText("freshness is unknown");
     await expect(notice).not.toContainText("Ask Claude");

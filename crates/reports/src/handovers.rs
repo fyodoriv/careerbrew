@@ -89,6 +89,7 @@ fn drop_old(folder: &std::path::Path, today: NaiveDate) {
 
 /// The calls of the last `REPORT_DAYS` days.
 pub struct Summary {
+    pub incomplete: bool,
     pub calls: u64,
     pub handed: u64,
     /// Commands that went to Python, most frequent first.
@@ -105,13 +106,20 @@ impl Summary {
 
 pub fn summary() -> Summary {
     let today = Local::now().date_naive();
+    let mut incomplete = false;
     let mut calls = 0u64;
     let mut python: BTreeMap<String, u64> = BTreeMap::new();
     for back in 0..REPORT_DAYS {
         let (Some(folder), Some(day)) = (folder(), today.checked_sub_days(Days::new(back))) else {
             break;
         };
-        let text = std::fs::read_to_string(folder.join(day.to_string())).unwrap_or_default();
+        let text = match std::fs::read_to_string(folder.join(day.to_string())) {
+            Ok(text) => text,
+            Err(error) => {
+                incomplete |= error.kind() != std::io::ErrorKind::NotFound;
+                continue;
+            }
+        };
         for row in text.lines() {
             let mut fields = row.split('\t');
             let (Some(command), Some(_way), Some(side)) =
@@ -129,6 +137,7 @@ pub fn summary() -> Summary {
     let mut commands: Vec<_> = python.into_iter().collect();
     commands.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     Summary {
+        incomplete,
         calls,
         handed,
         commands,
@@ -138,13 +147,22 @@ pub fn summary() -> Summary {
 /// The report as text; `line_only` keeps the summary.
 pub fn report(line_only: bool) -> String {
     let found = summary();
+    let warning = "Hand-over count incomplete. Check access to the daily logs and retry.";
     let Some(share) = found.share() else {
+        if found.incomplete {
+            return format!("{warning}\n");
+        }
         return format!("Hand-overs: no calls counted in the last {REPORT_DAYS} days.\n");
     };
     let mut out = format!(
-        "Hand-overs: {share}% of {} calls stayed native in the last {REPORT_DAYS} days; {} went to Python.\n",
+        "Hand-overs: {share}% of {} calls stayed native in the last {REPORT_DAYS} days; {} went to Python.",
         found.calls, found.handed
     );
+    if found.incomplete {
+        out.push(' ');
+        out.push_str(warning);
+    }
+    out.push('\n');
     if !line_only {
         for (command, count) in found.commands {
             out.push_str(&format!("{count:>5}  {command}\n"));

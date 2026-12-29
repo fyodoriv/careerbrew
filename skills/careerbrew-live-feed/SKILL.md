@@ -1,11 +1,13 @@
 ---
 name: careerbrew-live-feed
-description: Runs the generic live work feed in a loop for the user's workday. Each cycle pulls every configured source (chat, tickets, code host, mail, calendar, paging) with the agent's own tools, saves each raw reply to the source's inbox, then runs `careerbrew work live cycle`, which stores, triages, gives a verdict per event, lists next actions, and fails the cycle when a required source has missing, invalid or stale acquisition. Use when the user says "run the live feed", "watch my work tools", "start the live loop", "what came in", or a plugin command starts a live feed. Don't use to add a teammate (use careerbrew-work-companion), to plan the day (use careerbrew-day-planner), or for the background day watcher (use careerbrew-day-watch).
+description: Triage new work events and suggest actions. Use when asked "run the live feed", "watch my work tools", "start the live loop" or "what came in". Don't use for background day tracking.
 ---
 
 # Live feed
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Also start when a plugin requests a live feed. Route teammate additions to `careerbrew-work-companion`, scheduling to `careerbrew-day-planner` and background tracking to `careerbrew-day-watch`.
 
 **Gate for work data:** anything you read with your own tools (work chat, tickets, mail, links, internal docs) goes to your provider. Run this flow on work data only when the user's employer approved that provider for that data. If the user has not said so, ask first. The plugin policy field `agent_may_read_business` limits what careerbrew itself shows or writes for an agent (command output, watcher research, project memory notes).
 
@@ -25,7 +27,7 @@ need their stated repair; do not invent a source or make one optional.
 
 ## One cycle (at the interval the watch loop measures)
 
-At each turn start while the recorded work-day loop is active, run `careerbrew day loop catch-up --json`. It runs a stored pass more than 5 minutes late even when a goal hook prevents idle-session cron delivery. It claims each due event once and uses the normal pass lock; never add a second timer. Pull any required source again when a caught-up cycle reports it missing.
+At each turn start while the recorded work-day loop is active, run `careerbrew day loop catch-up --json`. It runs a stored pass more than 5 minutes late even when a goal hook prevents idle-session cron delivery. It claims each due event once and uses the normal pass lock; never add a second timer. If a caught-up cycle reports a damaged history file, follow step 3 before any pull. Otherwise, pull any required source it reports missing.
 
 A cycle takes minutes (about 18 in a real day), so a fixed timer piles cycles up. Inside `/work`, the work-day watch loop runs `work live cycle` on each pass (`careerbrew day loop pass`) every 1.2 x the median measured pass (at least `work_loop_min_seconds`, default 10 minutes), and prints the next re-arm time; never start a second timer for the feed. Outside `/work`, start the next cycle only after the last one ended, and wait at least as long as it took.
 
@@ -35,7 +37,7 @@ A cycle takes minutes (about 18 in a real day), so a fixed timer piles cycles up
    - A ticket search always gets bounds (an updated-after time, project keys, or issue keys). Use a relative cursor such as `updated >= -45m`, never a clock time: a time without a zone is read in the tracker's zone and misses new updates.
    - Save a calendar reply as returned (`{"events": [...]}`). careerbrew skips a record with no event id or no start time, because it has no stable id.
 2. Run `careerbrew work live cycle`. Read only its output: counts, verdicts, `not_stored`, and `next N.` lines. The `standup:` line says whether the cycle republished the Standup rows (a new event matched a row, the last publish was stale, or the standup is next); a `standup: failed` line is not a failed cycle: tell the user once, and rerun `careerbrew work standup` by hand if it repeats.
-3. If it exits 1 with `not_stored  <source>`: the cycle failed. Pull those sources again, save the replies, and run the cycle again. Never report a failed cycle as quiet. After two failed tries for one source, tell the user which source and the error line.
+3. Exit 1 means the cycle failed. If it names a damaged history file, **do not pull again**, even if it also lists `not_stored` sources. Ask the user to check read access to the named file and repair it if needed. Run `careerbrew work live cycle` with the saved replies after the repair. Otherwise, for `not_stored  <source>`, pull those sources again, save the replies, and run the cycle again. Never report a failed cycle as quiet. After two failed tries for one source, tell the user which source and the error line.
 An unchanged reply can remain healthy through its inclusive acquisition limit
 (default 15 minutes; per-source `max_age_minutes`, or
 `careerbrew config set live_source_max_age_minutes <1..10080>`). It is not a

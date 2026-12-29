@@ -55,10 +55,11 @@ describe("navGroups (issue #65)", () => {
     expect(navGroups(mixed, "corporate")).toEqual([{ group: "G", views: [{ id: "b", group: "G" }] }]);
   });
 
-  it("shows every view on a personal machine or when the role could not load", () => {
+  it("shows all views only for a confirmed personal role (#3275)", () => {
     const all = ["Plan", "Job search", "System"];
     expect(navGroups(VIEWS, "personal").map((g) => g.group)).toEqual(all);
-    expect(navGroups(VIEWS, null).map((g) => g.group)).toEqual(all);
+    expect(names(null)).toEqual(names("corporate"));
+    expect(names("unknown")).toEqual(names("corporate"));
   });
 
   it("shows nothing until the role is known, so no blocked link flashes and the sidebar never shifts", () => {

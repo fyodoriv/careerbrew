@@ -273,8 +273,8 @@ fn same(home: &Home, zone: &str, sealed: bool, requests: &[(&str, &str, u16)]) {
     }
 }
 
-/// `out/strategy.md` cannot be written after the picks are saved: the 500
-/// text, the files and the rows are Python's.
+/// Intentional difference (#3274): Python reports a 500 with the local path.
+/// The choice is durable, so return it with a safe warning and log the page failure.
 fn page_fails(home: &Home) {
     let body = r#"{"posting_id": "1", "tier": "dream"}"#;
     // Its owner may not write it, though the file is not read-only: the front
@@ -296,13 +296,43 @@ fn page_fails(home: &Home) {
         json!({"status": status, "answer": portable(answer),
             "files": files(home), "events": events(home)})
     });
-    prepare();
+    assert_eq!(saved["status"], 500);
+    assert!(saved["answer"]
+        .as_str()
+        .unwrap()
+        .contains("<data>/out/strategy.md"));
+    restore(home);
+    // A directory blocks the write even for root. The recording used a read-only file.
+    let page = home.data.join("out/strategy.md");
+    std::fs::create_dir_all(&page).unwrap();
     let (status, answer) = native_post(home, "UTC", CHOOSE, body).expect("served");
-    assert_eq!(status, 500, "{answer}");
-    assert_eq!(saved["status"], status, "{key}: Python's status");
-    assert_eq!(saved["answer"], portable(answer), "{key}");
-    assert_eq!(saved["files"], json!(files(home)), "{key}: files");
-    assert_eq!(saved["events"], json!(events(home)), "{key}: events");
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&answer).unwrap(),
+        json!({
+            "chosen": {"99":"dream", "2":"practice", "1":"dream"},
+            "warning": "Choice saved. The strategy page could not be written. Check write access and run `careerbrew jobs strategy`."
+        })
+    );
+    assert!(page.is_dir());
+    let mut expected = saved;
+    let files_before = expected["files"].as_array_mut().unwrap();
+    let index = files_before
+        .iter()
+        .position(|row| row.as_str().unwrap().starts_with("out/strategy.md "))
+        .unwrap();
+    assert_eq!(
+        files_before.remove(index),
+        file_line("out/strategy.md", b"old\n")
+    );
+    assert_eq!(expected["files"], json!(files(home)), "{key}: files");
+    let rows = &mut expected["events"];
+    rows[1] = json!(rows[1]
+        .as_str()
+        .unwrap()
+        .replace("permissionerror", "isadirectoryerror"));
+    rows[2] = json!(rows[2].as_str().unwrap().replace("error", "ok"));
+    assert_eq!(*rows, json!(events(home)), "{key}: events");
 }
 
 /// The front forwards these, and leaves every file and the event log alone.
