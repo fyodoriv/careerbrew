@@ -421,19 +421,47 @@ fn redact_hides_every_part_of_every_term_in_any_term_order() {
     // (terms, text, shown)
     let cases: &[(&[&str], &str, &str)] = &[
         // Overlapping.
-        (&["cinderholt", "holtquarry"], "a cinderholtquarry b", "a [REDACTED] b"),
-        (&["cinderholt", "holtquarry"], "CinderHOLTQuarry", "[REDACTED]"),
+        (
+            &["cinderholt", "holtquarry"],
+            "a cinderholtquarry b",
+            "a [REDACTED] b",
+        ),
+        (
+            &["cinderholt", "holtquarry"],
+            "CinderHOLTQuarry",
+            "[REDACTED]",
+        ),
         // Nested.
-        (&["cinderholtquarry", "holtqua"], "cinderholtquarry", "[REDACTED]"),
-        (&["holtqua", "quarry", "cinderholt"], "cinderholtquarry", "[REDACTED]"),
+        (
+            &["cinderholtquarry", "holtqua"],
+            "cinderholtquarry",
+            "[REDACTED]",
+        ),
+        (
+            &["holtqua", "quarry", "cinderholt"],
+            "cinderholtquarry",
+            "[REDACTED]",
+        ),
         // Touching: one mark each.
-        (&["cinderholt", "quarrymoss"], "cinderholtquarrymoss", "[REDACTED][REDACTED]"),
+        (
+            &["cinderholt", "quarrymoss"],
+            "cinderholtquarrymoss",
+            "[REDACTED][REDACTED]",
+        ),
         // A term that overlaps itself, and one that repeats.
         (&["holtholt"], "holtholtholt.", "[REDACTED]."),
         (&["holtholt"], "holtholt holtholt", "[REDACTED] [REDACTED]"),
         // Accents, upper case and a decomposed input.
-        (&["brûlémarsh", "marshfénn"], "BRÛLÉMARSHFÉNN!", "[REDACTED]!"),
-        (&["brûlémarsh", "marshfénn"], "bru\u{302}le\u{301}marshfe\u{301}nn", "[REDACTED]"),
+        (
+            &["brûlémarsh", "marshfénn"],
+            "BRÛLÉMARSHFÉNN!",
+            "[REDACTED]!",
+        ),
+        (
+            &["brûlémarsh", "marshfénn"],
+            "bru\u{302}le\u{301}marshfe\u{301}nn",
+            "[REDACTED]",
+        ),
         // A two-letter term beside a hidden term stands alone then.
         (&["zorblatt", "qx"], "qxzorblatt", "[REDACTED][REDACTED]"),
         (&["zorblatt", "qx"], "zorblattQX.", "[REDACTED][REDACTED]."),
@@ -442,7 +470,11 @@ fn redact_hides_every_part_of_every_term_in_any_term_order() {
         // A term that is part of the mark itself.
         (&["cinderholt", "act"], "cinderholt", "[REDACTED]"),
         // No match: byte for byte, not normalized.
-        (&["cinderholt", "qx"], "Cafe\u{301}  \u{FB01}ne", "Cafe\u{301}  \u{FB01}ne"),
+        (
+            &["cinderholt", "qx"],
+            "Cafe\u{301}  \u{FB01}ne",
+            "Cafe\u{301}  \u{FB01}ne",
+        ),
     ];
     for (terms, text_in, shown) in cases {
         for order in orders(terms) {
