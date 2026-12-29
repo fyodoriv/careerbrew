@@ -8,6 +8,28 @@ import { State } from "./views";
 
 // Issue #142: every block says what it loads, fails on its own with Retry, and shows its last answer at once.
 
+it("keeps keyboard focus and blocks clicks while Retry is busy (#3288)", () => {
+  const retry = vi.fn();
+  const report = (loading: boolean) => (
+    <State label="a report" q={{ data: null, error: "Synthetic error", reload: retry, cached: null, loading }}>
+      {() => null}
+    </State>
+  );
+  const { rerender } = render(report(false));
+  const button = screen.getByRole("button", { name: "Retry" });
+  button.focus();
+  rerender(report(true));
+  expect(screen.getByRole("button", { name: "Retrying…" })).toHaveFocus();
+  expect(button).not.toHaveAttribute("disabled");
+  expect(button).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(button);
+  expect(retry).not.toHaveBeenCalled();
+  rerender(report(false));
+  expect(button).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(retry).toHaveBeenCalledTimes(1);
+});
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();

@@ -355,6 +355,124 @@ fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
 }
 
 #[test]
+fn command_labels_leave_only_typed_ids_and_paths() {
+    let home = initialised();
+    let id = "work-collect-20261019-080000";
+    let file = format!("out/reports/{id}.json");
+    let command = "careerbrew report latest --run work-collect";
+    let page = serde_json::json!({
+        "run":"work-collect", "status":"ok", "at":NOW, "seq":1,
+        "done":[], "blockers":[], "next":[{"label":"Read again","command":command}]
+    })
+    .to_string();
+    home.write(&file, &page);
+    home.write(
+        "out/reports/start-20261019-070000.json",
+        r#"{"run":"start","status":"blocked","seq":0,"done":[],"blockers":[],"next":[]}"#,
+    );
+    let latest = home.ok(NOW, &["report", "latest"]);
+    let list = home.ok(NOW, &["report", "list"]);
+    let setting = home.ok(NOW, &["config", "set", "standup_window", "since-last"]);
+    let settings = home.ok(NOW, &["config", "show"]);
+    let row = settings
+        .lines()
+        .find(|s| s.contains("standup_window"))
+        .unwrap();
+    let text = format!("{latest}{list}{setting}{row}");
+    let visible = text
+        .replace(command, "")
+        .replace(&format!("{id}.html"), "")
+        .replace(&format!("[{id}]"), "")
+        .replace("[standup_window]", "")
+        .replace("[since-last]", "")
+        .replace("[previous-day]", "");
+    let count: usize = [
+        "work-collect",
+        " ok ",
+        ": ok",
+        "standup_window",
+        "since-last",
+        "previous-day",
+    ]
+    .iter()
+    .map(|id| visible.matches(*id).count())
+    .sum();
+    assert_eq!(count, 0, "{text}");
+    assert!(latest.contains("Work collect: OK at ") && latest.contains(command));
+    assert!(list.contains(&format!("Work collect [{id}]")) && list.contains("OK"));
+    let first = list.lines().next().unwrap();
+    let second = list.lines().nth(1).unwrap();
+    assert_eq!(
+        first.find("OK").unwrap(),
+        second.find("Blocked").unwrap(),
+        "{list}"
+    );
+    for line in [row, &setting] {
+        assert!(
+            line.contains("Standup window [standup_window]") && line.contains("Since last"),
+            "{line}"
+        );
+    }
+    assert_eq!(home.read(&file), page);
+    let raw = home.json(NOW, &["report", "list", "--json"]);
+    assert_eq!(raw["reports"][0]["id"], id);
+    assert_eq!(raw["reports"][0]["status"], "ok");
+    assert!(home.read("settings.yaml").contains("since-last"));
+    let reset = home.ok(NOW, &["config", "unset", "standup_window"]);
+    assert!(reset.contains("Standup window [standup_window]"), "{reset}");
+    let popups = home.ok(
+        NOW,
+        &["config", "set", "notify_backend", "terminal-notifier"],
+    );
+    assert!(
+        popups.contains("Notify backend [notify_backend] = Terminal notifier"),
+        "{popups}"
+    );
+    assert_eq!(popups.matches("terminal-notifier").count(), 0);
+    let shown = home.ok(NOW, &["config", "show"]);
+    assert!(shown.contains("Terminal notifier [terminal-notifier]"));
+    assert!(shown.contains("Previous day [previous-day]"));
+    let column = |name: &str, value: &str| {
+        shown
+            .lines()
+            .find(|line| line.starts_with(name))
+            .unwrap()
+            .find(value)
+            .unwrap()
+    };
+    let start = column("Standup window [standup_window]", "Previous day");
+    assert_eq!(
+        start,
+        column("Notify backend [notify_backend]", "Terminal notifier")
+    );
+    assert_eq!(start, column("web_server ", "native"));
+    assert!(home.read("settings.yaml").contains("terminal-notifier"));
+}
+
+#[test]
+fn labels_hide_raw_ids_and_newly_joined_words() {
+    let home = Home::new(&[
+        (
+            "sensitive-terms.txt",
+            "sample-report\nprivate phrase\nsince-last\n",
+        ),
+        ("settings.yaml", "standup_window: since-last\n"),
+        (
+            "out/reports/sample-report-20261019-080000.json",
+            r#"{
+            "run":"sample-report","status":"private_phrase","at":"2026-10-19","seq":1,
+            "done":[],
+            "next":[],"blockers":[]}"#,
+        ),
+    ]);
+    let out = home.ok(NOW, &["report", "latest"]);
+    assert!(out.contains("[REDACTED]: [REDACTED] at "), "{out}");
+    let out = home.ok(NOW, &["config", "show"]);
+    assert!(!out.contains("Since last") && !out.contains("since-last"));
+    assert!(out.contains("[REDACTED]"));
+}
+
+#[test]
 fn review_text_prints_evidence_fixes_and_commands_without_page_details() {
     let home = initialised();
     let summary = serde_json::json!({
@@ -384,6 +502,29 @@ fn review_text_prints_evidence_fixes_and_commands_without_page_details() {
 }
 
 #[test]
+fn empty_reports_offer_the_setting_only_when_pages_are_off() {
+    let home = initialised();
+    for saved in [None, Some("false"), Some("true")] {
+        if let Some(value) = saved {
+            home.ok(NOW, &["config", "set", "run_pages", value]);
+        }
+        for (command, expected) in [("list", 0), ("latest", 1)] {
+            let (code, out, _) = home.run(NOW, &["report", command]);
+            assert_eq!(code, expected, "{out}");
+            assert!(
+                out.starts_with("no run pages yet: run `careerbrew review`"),
+                "{out}"
+            );
+            assert_eq!(
+                out.contains("careerbrew config set run_pages true"),
+                saved == Some("false"),
+                "{out}"
+            );
+        }
+    }
+}
+
+#[test]
 fn run_pages_off_writes_no_page_and_prints_the_step_text() {
     let home = initialised();
     home.ok(NOW, &["config", "set", "run_pages", "false"]);
@@ -395,7 +536,13 @@ fn run_pages_off_writes_no_page_and_prints_the_step_text() {
     assert_eq!(pages(&home), Vec::<String>::new());
     let (code, out, _) = home.run(NOW, &["report", "latest"]);
     assert_eq!(code, 1, "{out}");
-    assert!(out.contains("run_pages setting must be on"), "{out}");
+    assert!(
+        out.contains("careerbrew config set run_pages true"),
+        "{out}"
+    );
+    assert!(!out
+        .replace("careerbrew config set run_pages true", "")
+        .contains("run_pages"));
 }
 
 #[test]
