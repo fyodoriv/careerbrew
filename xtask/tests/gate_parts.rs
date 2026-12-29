@@ -752,6 +752,12 @@ fn only_linux_browser_jobs_build_a_disposable_cli() {
     let flow = workflow("gate-part.yml");
     let job = &flow["jobs"]["part"];
     let profile = named_step(job, "name", "Configure the disposable Linux browser CLI");
+    let setup = named_step(job, "id", "setup");
+    let steps = list(&job["steps"]);
+    let index = |step: &Yaml| steps.iter().position(|item| item == step).unwrap();
+    assert!(index(profile) < index(setup));
+    assert!(text(&profile["run"]).contains(".github/browser-cargo.toml"));
+    assert_eq!(text(&flow["env"]["E2E_JOBS"]), "2");
     for (os, steps, browser) in [
         ("ubuntu-24.04", "e2e", true),
         ("ubuntu-24.04", "rust-test", false),
@@ -759,10 +765,6 @@ fn only_linux_browser_jobs_build_a_disposable_cli() {
     ] {
         let ctx = json!({"inputs":{"steps":steps, "os":os}});
         assert_eq!(truthy(&expr(text(&profile["if"]), &ctx)), browser);
-        assert_eq!(
-            expr(text(&flow["env"]["E2E_JOBS"]), &ctx),
-            if browser { "4" } else { "2" }
-        );
     }
     let config = fs::read_to_string(root().join(".github/browser-cargo.toml")).unwrap();
     let settings: toml::Value = toml::from_str(&config).unwrap();

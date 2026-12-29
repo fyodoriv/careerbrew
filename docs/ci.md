@@ -575,9 +575,10 @@ Keep the two story groups on one machine. The two-machine trial used
 Starting all the heavy browser stories together saved only 40 seconds
 over the 26 minute 31 second baseline (run 52561444074).
 
-Linux browser jobs run four independent stories at a time. Each browser
-suite keeps its own server, port and output folder. Serial stories still
-run alone. The runner appends `.github/browser-cargo.toml` to its temporary
+Keep two workers. With four, the two story groups took a combined
+1,309 seconds at the median of three runs, up from 1,268 seconds.
+
+The Linux browser runner appends `.github/browser-cargo.toml` to its temporary
 Cargo configuration. The release CLI keeps its release assertions and
 uses unoptimized workspace crates except for the scanner. Explicit package
 names keep Cargo from recompiling cached build dependencies. This setting
@@ -1003,8 +1004,7 @@ Without it, in a pull request on GitHub Actions, Playwright runs
 corporate rehearsal (US-40) then bundles a `main` that has no parents and
 cannot be cloned.
 
-The Linux browser jobs use `E2E_JOBS=4`. Other jobs keep `E2E_JOBS=2`.
-The unit test setting stays at `UNIT_JOBS=2`.
+The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 
 ## Crate layers and affected crates
 
@@ -1853,8 +1853,7 @@ What was tried on 2026-12-25 and removed (issue #2014):
   the normal difference between two runs. To make this part faster, split it
   (issue #2061).
 
-The later browser trial (#3056) raises Linux story concurrency to four
-and keeps the load-time assertions.
+`E2E_JOBS` stays 2: the browser stories assert load times.
 
 Result from five consecutive green Linux PR runs after #1042. All six parts
 completed in each run. The table shows job minutes. Compute the median for
