@@ -851,8 +851,12 @@ fn the_launcher_never_falls_back_to_python() {
     );
     let elsewhere = fs::read_to_string(home.join("data/logs/events.jsonl")).unwrap();
     assert!(elsewhere.starts_with(&row("cli.start", "native")));
+    let installed = fs::read(&launcher).unwrap();
     fs::remove_file(&program).unwrap();
-    passed(&switch(&[]));
+    let refresh = switch(&[]);
+    assert_eq!(refresh.status.code(), Some(1), "{refresh:?}");
+    assert!(String::from_utf8_lossy(&refresh.stderr).contains("scripts/native-program.sh"));
+    assert_eq!(fs::read(&launcher).unwrap(), installed);
     let missing = Command::new(&launcher)
         .env("PATH", &path)
         .arg("log")
@@ -861,6 +865,8 @@ fn the_launcher_never_falls_back_to_python() {
     assert_eq!(missing.status.code(), Some(1));
     assert!(missing.stdout.is_empty());
     assert_eq!(missing.stderr, b"careerbrew-native is missing or not executable. Run scripts/native-program.sh in the checkout and retry.\n");
+    // A working program is required before either old launcher can migrate.
+    script(&program, r#"test "$1" = --version"#);
     let reinstall = || {
         passed(&switch(&[]));
         fs::read_to_string(&launcher)
