@@ -157,7 +157,9 @@ check 2 "env CAREERBREW_ALLOW_LOCAL_TESTS=1 scripts/check.sh fast"
 # The block message names hosted CI, gh pr checks and the opt-out.
 msg=$(printf '%s' '{"tool_input":{"command":"pytest"}}' \
   | (cd "$CHECKOUT" && bash "$SCRIPT" 2>&1 >/dev/null))
-for want in "hosted CI" "gh pr checks <pr>" "CAREERBREW_ALLOW_LOCAL_TESTS=1"; do
+case "$msg" in *"uv run ruff"*|*"uv run pyright"*) echo "FAIL: recommends retired Python tools"; FAIL=1 ;; esac
+for want in "hosted CI" "gh pr checks <pr>" "CAREERBREW_ALLOW_LOCAL_TESTS=1" \
+            "cargo fmt --all --check" "cd web && npm run typecheck"; do
   case "$msg" in *"$want"*) ;; *) echo "FAIL: block message lacks: $want"; FAIL=1 ;; esac
 done
 

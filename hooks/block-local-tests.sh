@@ -363,8 +363,8 @@ for d in "${dirs[@]}"; do
   if _is_careerbrew_checkout "$d"; then
     cat >&2 <<'MSG'
 BLOCKED: careerbrew tests run on hosted CI only, not on this machine.
-Run lint, format or a type check locally (`uv run ruff check .`, `uv run pyright`,
-`npm run typecheck`). Then push the branch and read the hosted checks:
+Run `cargo fmt --all --check` or, after web setup, `cd web && npm run typecheck`.
+Then push the branch and read the hosted checks:
   gh pr checks <pr> --watch
   gh run view <run-id> --log-failed
 To record step answers, dispatch the hosted recorder (docs/ci.md,

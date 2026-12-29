@@ -24,7 +24,7 @@ Native commands that use the generated argument parser accept both
 | One test (hosted CI only; the `block-local-tests` hook blocks it here) | `cargo test --locked -p careerbrew-cli --test step_registry` |
 | Check that the exercise tests refuse a nearly right answer | `cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]`; controls: `xtask/tests/mutate_exercises.rs` |
 | Several related test files (hosted CI only) | `scripts/native-suites.sh run step_registry step_report_html` |
-| Lint and format | `rustfmt --edition 2021 --check <changed Rust files>`. Hosted CI runs `cargo clippy` |
+| Lint and format | `rustfmt --edition 2021 --check <changed Rust files>` or `cargo fmt --all --check`. After web setup, run `cd web && npm run typecheck`. Hosted CI runs `cargo clippy` |
 | Type check | `cargo check --locked -p careerbrew-cli` |
 | Fast gate (hosted CI only) | `scripts/check.sh fast` |
 | Full gate with e2e (optional on your machine: the hosted checks run it for every pull request, [`docs/ci.md`](ci.md); eligible steps cache by their inputs; leak scan, format, lint, `types`, unit, exercises, `web-types`, e2e and Rust steps do not reuse cache entries) | `scripts/check.sh` (`NO_CACHE=1` for a full rerun) |
