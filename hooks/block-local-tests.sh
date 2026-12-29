@@ -88,7 +88,8 @@ _strip_text() {
       $t =~ s/\beval[ \t]+($QS)/push @extra, unq($1); "eval Q"/gse;
       $t =~ s/($QS)/
         my $in = unq($1);
-        $in =~ m{^[A-Za-z0-9_.:+-]+$} ? $in
+        $in =~ m{^CAREERBREW_ALLOW_LOCAL_TESTS=.}s ? "CAREERBREW_ALLOW_LOCAL_TESTS=Q"
+          : $in =~ m{^[A-Za-z0-9_.:+-]+$} ? $in
           : $in =~ m{^[\w.~\x2f\$-]*\x2f[\w.~\x2f\$-]*$} ? $in : length($in) ? "Q" : ""/gse;
       $t =~ s/\$\(([^()]*)\)/push @extra, $1; "S"/ge;
       $t =~ s/`([^`]*)`/push @extra, $1; "S"/ge;

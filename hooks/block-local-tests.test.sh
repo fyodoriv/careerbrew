@@ -158,14 +158,16 @@ for c in "CAREERBREW_ALLOW_LOCAL_TESTS=1 git status" "export CAREERBREW_ALLOW_LO
          "export CAREERBREW_ALLOW_LOCAL_TESTS=\"1\" && ls" "env CAREERBREW_ALLOW_LOCAL_TESTS=1 ls" \
          "heavy-run env FOO=2 CAREERBREW_ALLOW_LOCAL_TESTS=1 ls" "declare -x CAREERBREW_ALLOW_LOCAL_TESTS=1" \
          "FOO=1 CAREERBREW_ALLOW_LOCAL_TESTS=1 true" "bash -c 'CAREERBREW_ALLOW_LOCAL_TESTS=1 ls'" \
-         "cd web; export A=1 CAREERBREW_ALLOW_LOCAL_TESTS=yes"; do
+         "cd web; export A=1 CAREERBREW_ALLOW_LOCAL_TESTS=yes" \
+         "export \"CAREERBREW_ALLOW_LOCAL_TESTS=1\"" "env \"CAREERBREW_ALLOW_LOCAL_TESTS=1\" true" \
+         "env 'CAREERBREW_ALLOW_LOCAL_TESTS=a b' true"; do
   check 2 "$c"
 done
 # Text that only names it still passes, as does a folder outside a checkout.
 for c in "rg CAREERBREW_ALLOW_LOCAL_TESTS docs" "rg CAREERBREW_ALLOW_LOCAL_TESTS=1 docs" \
          "git log --grep CAREERBREW_ALLOW_LOCAL_TESTS=1" "echo export CAREERBREW_ALLOW_LOCAL_TESTS=1" \
          "git commit -m \"docs: export CAREERBREW_ALLOW_LOCAL_TESTS=1 is for the owner\"" \
-         "git commit -m \"CAREERBREW_ALLOW_LOCAL_TESTS=1\"" "printenv CAREERBREW_ALLOW_LOCAL_TESTS" \
+         "git commit -m \"CAREERBREW_ALLOW_LOCAL_TESTS=1\"" "git commit -m \"CAREERBREW_ALLOW_LOCAL_TESTS=1 is for the owner\"" "printenv CAREERBREW_ALLOW_LOCAL_TESTS" \
          $'cat > note.md <<EOT\nexport CAREERBREW_ALLOW_LOCAL_TESTS=1\nEOT'; do
   check 0 "$c"
 done
