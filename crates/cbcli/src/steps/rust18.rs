@@ -1504,9 +1504,7 @@ fn empty_note_refusal(
             return Some((message, rows));
         }
         let mut data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-        if key == "rows" {
-            rows_as_python(&mut data);
-        }
+        standup_input(key, &mut data);
         if !super::rust16::plain_canon(&data) {
             return None;
         }
@@ -1552,7 +1550,8 @@ fn note_refusal(ctx: &Ctx, terms: &[String], inputs: &[(&str, &[u8])]) -> Option
     let [(key @ ("proof" | "talk" | "extra"), bytes)] = inputs else {
         return None;
     };
-    let data = careerbrew_vault::json_yaml::yaml_read(&universal_text(bytes)?).ok()?;
+    let mut data = careerbrew_vault::json_yaml::yaml_read(&universal_text(bytes)?).ok()?;
+    standup_input(key, &mut data);
     if !super::rust16::plain_canon(&data) {
         return None;
     }
@@ -1603,6 +1602,35 @@ fn rows_refusal(terms: &[String], inputs: &[(&str, &[u8])]) -> Option<(&'static 
         "standuperror",
         rows_message(&universal_text(bytes)?, terms)?,
     ))
+}
+
+/// YAML parses unquoted action times before the standup window check.
+fn standup_input(key: &str, data: &mut careerbrew_vault::canon::Canon) {
+    use careerbrew_vault::canon::Canon;
+    if key == "rows" {
+        return rows_as_python(data);
+    }
+    if key != "extra" {
+        return;
+    }
+    let actions = match data {
+        Canon::List(items) => Some(items),
+        Canon::Map(fields) => fields.iter_mut().find_map(|(k, v)| match (k, v) {
+            (Canon::Str(k), Canon::List(items)) if k == "extra" => Some(items),
+            _ => None,
+        }),
+        _ => None,
+    };
+    for action in actions.into_iter().flatten() {
+        let Canon::Map(fields) = action else { continue };
+        for (key, value) in fields {
+            if matches!(key,Canon::Str(k) if k == "at") {
+                if let Canon::DateTime(stamp) = value {
+                    *value = Canon::Str(std::mem::take(stamp));
+                }
+            }
+        }
+    }
 }
 
 /// Python saves `str(value)` for a row's title, status, owner and url: a
@@ -1831,9 +1859,7 @@ fn standup_report(
             let text = universal_text(bytes)?;
             // JSON is also YAML. Use the same loader for both input forms.
             let mut data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-            if key == "rows" {
-                rows_as_python(&mut data);
-            }
+            standup_input(key, &mut data);
             if !super::rust16::plain_canon(&data) {
                 return None;
             }

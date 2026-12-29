@@ -784,6 +784,27 @@ fn standup_normalizes_actions_and_checks_the_row_before_its_bullets() {
     assert_eq!(saved["extra"][0]["title"], "123");
     assert_eq!(saved["extra"][0]["row"], "Order export");
 
+    // A YAML timestamp is a datetime before note validation.
+    for prefix in ["", "extra:\n"] {
+        use std::io::{Seek, Write};
+        let mut stdin = tempfile::tempfile().unwrap();
+        writeln!(stdin, "{prefix}- title: Sync\n  kind: meeting\n  at: 2026-11-20T08:15:00\n  row: Order export").unwrap();
+        stdin.rewind().unwrap();
+        let got = observe_configured(
+            &home,
+            &["work", "standup", "--extra", "-"],
+            &Side::Native,
+            |cmd| {
+                cmd.stdin(stdin);
+            },
+        );
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&notes).unwrap()).unwrap();
+        assert_eq!(saved["extra"][0]["kind"], "meeting");
+        assert_eq!(saved["extra"][0]["at"], "2026-11-20T08:15:00+00:00");
+    }
+
     // The ledger refusal omits private row names even when Python quotes them.
     for (file, want, other) in [
         ("unknown.json", "is not a row you report on", "1 to 5"),
