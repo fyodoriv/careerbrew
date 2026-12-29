@@ -239,6 +239,9 @@ fn saved(home: &Home, flow: &Flow, seen: &mut map_ids::Ids) -> BTreeMap<String, 
         // version and when it was written.
         let text = if name.starts_with("day/work-2") {
             common::before_schema(&text)
+        } else if name == "out/standup.html" {
+            // Intentional difference from Python (#3273), checked in step_rust18.
+            common::before_proof_count(&text)
         } else {
             text
         };

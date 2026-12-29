@@ -156,6 +156,17 @@ pub fn snapshot(
                     Ok(text) if name.contains("day/work-2") => {
                         json!(mask(&name, normalize(&common::before_schema(text))))
                     }
+                    // Intentional difference (#3279): a complete search holds every
+                    // result it names. The shared answer named 42 when it was signed.
+                    Ok(text) if name == "api.github.com/search_issues.json" => {
+                        let head = |total| {
+                            format!("{{\"total_count\": {total}, \"items\": [\n {{\"id\": 9001,")
+                        };
+                        json!(mask(
+                            &name,
+                            normalize(&text.replacen(&head(2), &head(42), 1))
+                        ))
+                    }
                     Ok(text) => json!(mask(&name, normalize(text))),
                     Err(_) => json!(bytes),
                 };

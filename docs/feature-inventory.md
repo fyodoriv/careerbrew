@@ -6,13 +6,15 @@ Snapshot coverage is 43 workflows, 286 registered actions, 18 web views, 129 use
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
+[Read errors](web.md#read-errors-3274) lists the views that distinguish unavailable records from empty results.
+
 ## Source maps
 
 - CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Read `.actions` from `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.
 - The native [version and checkout queries](agent-commands.md) run before action dispatch. They have no web form or event.
-- Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md).
+- Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md). [Request recovery](web.md#recovering-from-a-failed-request-3275) covers deadlines, retries and stale views.
 - Acceptance and metric IDs come from the [user stories](user-stories.md). Read the story for its test, outcome metric and linked skills and views.
-- Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)).
+- Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)). The [skill description checks](agent-hosts-development.md#skill-descriptions) cover length and request matching.
 
 ## By workflow
 

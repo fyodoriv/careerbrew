@@ -16,6 +16,12 @@ questions. Use your structured question tool (`AskUserQuestion` in Claude
 Code) when you have one. Give every question its full context: what the
 choice is, what each option does, and what changes for the person.
 
+## Check scheduled jobs before updating
+
+On an existing Mac, run `careerbrew checkup --offline` and read `careerbrew report latest` **before** pulling or running the updater.
+For each “LaunchAgent … uses the Python package” finding, change the job to call the absolute path of the installed launcher (normally `$HOME/.local/bin/careerbrew`) and reload it. Repeat the check before updating.
+If the report lacks a LaunchAgents check or says the inventory is incomplete, check the jobs manually for calls to Python, uv or the old virtual environment first.
+
 ## Update from a version before 2027
 
 For an existing installation, leave any active virtual environment. Before a manual pull, run these commands from the installed checkout.
@@ -29,6 +35,7 @@ The December updater needs uv for this last sync. It removes the old package and
 If the old process reports a missing Python module at exit, check the version and repeat `careerbrew day start --update-only` with the new launcher.
 Use `careerbrew update` or the `--force` option only after upgrading.
 
+If the updater says “agent commands: install agentbrew”, it stopped before replacing the launcher. Install agentbrew to refresh the agent commands.
 If another checkout has local edits, the December updater can stop after it removes the old source but before it replaces the launcher.
 Repeating the old command cannot repair that launcher. Run the two commands below from the updated careerbrew checkout.
 On a work machine, get approval for a release download first. After approval, run `git config careerbrew.allowDownload true` in that checkout before the first command.
@@ -336,12 +343,13 @@ The [rollback pin](config/rollback-commit.txt) selects the last main revision be
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
-The restored CLI reads the machine role from your existing settings, including encrypted ones. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
+The current native program reads the machine role from your existing settings, including encrypted ones. The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
 The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
 ```bash
 (
   set -eu
+  current=$PWD
   original=${CAREERBREW_HOME-"$PWD/private"}
   if [ -z "$original" ]; then
     echo 'CAREERBREW_HOME is empty. Set it to the existing data folder or unset it.' >&2
@@ -385,12 +393,15 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   hint='Check the network and disk space, then retry from the original checkout.'
   uv sync --locked
   hint='Check that careerbrew machine show can read your settings, then retry.'
-  shown=$(uv run --locked careerbrew machine show)
-  case "${shown%%$'\n'*}" in
-    "role: personal label:"*) role=personal ;;
-    "role: corporate label:"*) role=corporate ;;
-    *) exit 1 ;;
-  esac
+  role=
+  if [ -e "$original/machine.yaml" ]; then
+    shown=$(CAREERBREW_NATIVE_REPO="$current" "$current/target/release/careerbrew-native" machine show)
+    case "${shown%%$'\n'*}" in
+      "role: personal label:"*) role=personal ;;
+      "role: corporate label:"*) role=corporate ;;
+      *) exit 1 ;;
+    esac
+  fi
   hint='Reconnect or install the pinned Rust toolchain, then retry from the original checkout.'
   if [ "$role" = corporate ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
     hint='Ask for download approval or install the pinned Rust toolchain locally.'
@@ -403,15 +414,17 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   hint='Check the launcher folder permissions and free disk space, then retry from the original checkout.'
   tmp=$(mktemp "$bin/.rollback.XXXXXX")
   {
-    printf '#!/bin/bash\n%s\nmode=python\n' "$marker"
+    printf '#!/bin/bash\n%s\nmode=native\n' "$marker"
     printf 'export CAREERBREW_HOME=%q\n' "$original"
     printf '%s\n' 'unset CAREERBREW_WEB_BIN CAREERBREW_NATIVE_BIN CAREERBREW_LAUNCHER_FORCE'
     printf 'root=%q\n' "$(pwd -P)"
     printf '%s\n' 'if [[ ${1:-} == where ]]; then echo "$root"; exit 0; fi'
-    printf '%s\n' 'exec uv run --project "$root" careerbrew "$@"'
+    printf '%s\n' 'export CAREERBREW_NATIVE_REPO="$root" PATH="$root/target/release:$PATH"'
+    printf '%s\n' 'exec "$root/target/release/careerbrew-native" "$@"'
   } > "$tmp"
   bash -n "$tmp"
   chmod 700 "$tmp"
+  "$tmp" --version
   mv "$tmp" "$launcher"
 )
 ```

@@ -5785,7 +5785,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
                 "could not complete project memory sync",
             );
         }
-        let result = careerbrew_memory::memory_sync::run(&ctx.root, show);
+        let result = careerbrew_memory::memory_sync::run_with_reporting(&ctx.root, show, true);
         return match result {
             Ok(result) => sync_result(ctx, &result),
             Err(error) => cli_error(
@@ -5882,8 +5882,9 @@ fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
             &[("status", quoted("ok")), ("dropped", removed.to_string())],
         );
     }
+    let review = output["review"].as_str().unwrap_or_default();
     if result["enabled"] != true {
-        return said(format!("{SYNC_OFF}\n"), 0);
+        return said(format!("{review}{SYNC_OFF}\n"), 0);
     }
     if notes != 0 || errors != 0 {
         emit_json(
@@ -5897,7 +5898,7 @@ fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
             ],
         );
     }
-    let mut shown = format!("memory in: {files} changed file(s): {sources} new source(s), {proposed} proposed, {links} link(s), {status} status line(s)");
+    let mut shown = format!("{review}memory in: {files} changed file(s): {sources} new source(s), {proposed} proposed, {links} link(s), {status} status line(s)");
     if unreadable != 0 {
         shown.push_str(&format!(", {unreadable} unreadable"));
     }
