@@ -359,7 +359,11 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             // Native only (#2002): a clicked Open that did not open the web app.
             super::digest(&without(&text, r#""weblaunch","#, r#""command_names""#))
         }
-        Some("teacher-component") => super::digest(&without(text, ", grow", "kind must be one of")),
+        Some("teacher-component") => {
+            let text = without(text, ", grow", "kind must be one of");
+            // Intentional difference (#3146): a feedback of 2,100 letters stays whole.
+            super::digest(&text.replace(&"x".repeat(2100), &"x".repeat(2000)))
+        }
         // Intentional difference (#27): the repair text now asks before it changes the login.
         Some("setup-component") => super::digest(&checked_field(
             text,
