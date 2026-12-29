@@ -360,6 +360,7 @@ fn a_github_issue_queue_prefers_the_bets_own_issue() {
     let mut indie = Indie::new("indie-issues");
     indie.scan();
     indie.activate("alpha");
+    indie.ok(&["config", "set", "indie_red_first", "false"]);
     std::fs::write(
         indie.apps.join("alpha/Agentfile.yaml"),
         "task_backend: github-issues\nrepo: example/project\n",
@@ -373,12 +374,19 @@ fn a_github_issue_queue_prefers_the_bets_own_issue() {
     let rows_file = indie.home.home.join("issues.json");
     std::fs::write(&rows_file, rows.to_string()).unwrap();
     let gh = format!(
-        "case \"$*\" in *repos/example/project/issues?*) cat '{}';; *) exit 1;; esac",
+        "case \"$*\" in *'repos/example/project/issues?state=open&labels=tasks.md&per_page=100') cat '{}';; *) exit 1;; esac",
         rows_file.display()
     );
     fake_tools(&mut indie.home, &[("gh", &gh)]);
     let plan = indie.plan();
     assert_eq!(row(&plan, "alpha")["next"]["id"], "sample-task", "{plan}");
+    let privacy = include_str!("../../../docs/privacy.md");
+    assert!(privacy.lines().any(|line| {
+        line.contains("`indie run`")
+            && line.contains("github-issues")
+            && line.contains("open issues")
+            && line.contains("`indie_red_first` is off")
+    }));
     // The same issues now name another bet.
     let other = rows.to_string().replace("**Bet**: alpha", "**Bet**: other");
     std::fs::write(&rows_file, other).unwrap();
