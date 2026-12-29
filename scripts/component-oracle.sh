@@ -81,6 +81,11 @@ for n in "${steps[@]}"; do
 done
 cargo build --locked "${targets[@]}"
 bins="${CARGO_TARGET_DIR:-$PWD/target}/debug"
+if [[ $mode == replay && ${GITHUB_ACTIONS:-} == true && ${RUNNER_OS:-} == Linux ]]; then
+    # Keep the same targets and default features, including the offline check.
+    cargo build --locked --offline "${targets[@]}" --message-format=json-render-diagnostics |
+        "$bins/careerbrew-xtask" gate-steps save-components
+fi
 if [[ $mode != record ]]; then
     mkdir "$scratch/tools"
     ln -s "$(type -P git)" "$scratch/tools/git"

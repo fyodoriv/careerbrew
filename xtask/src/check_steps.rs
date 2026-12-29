@@ -438,6 +438,88 @@ fn gate_tests() -> bool {
     ) && run("cargo", &args)
 }
 
+// The workspace build can relink the same filenames with other dependency
+// features. Keep the exact locked replay build in this Linux job's scratch.
+fn components(save: bool) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = PathBuf::from(
+        env::var_os("RUNNER_TEMP").ok_or_else(|| io::Error::other("missing runner scratch"))?,
+    )
+    .join("component-bins");
+    let sha =
+        text("git", &["rev-parse", "HEAD"]).ok_or_else(|| io::Error::other("missing commit"))?;
+    if env::var("GITHUB_SHA").as_ref() != Ok(&sha)
+        || !run(
+            "git",
+            &[
+                "diff",
+                "--quiet",
+                "HEAD",
+                "--",
+                "Cargo.lock",
+                "Cargo.toml",
+                ".cargo",
+                "crates",
+                "xtask",
+            ],
+        )
+    {
+        return Err(io::Error::other("component build inputs changed"));
+    }
+    let spec: serde_json::Value =
+        serde_json::from_str(include_str!("../tests/fixtures/component-parity.json"))?;
+    let mut names = std::collections::BTreeSet::from(["exercise-fixture-runner"]);
+    for entry in spec.as_object().unwrap().values() {
+        if let Some(bin) = entry["bin"].as_str() {
+            names.insert(bin);
+        }
+    }
+    if save {
+        fs::create_dir(&dir)?;
+        for line in io::stdin().lines() {
+            let artifact: serde_json::Value = serde_json::from_str(&line?)?;
+            let Some(name) = artifact["target"]["name"].as_str() else {
+                continue;
+            };
+            if artifact["reason"] == "compiler-artifact"
+                && artifact["target"]["kind"] == json!(["bin"])
+                && names.contains(name)
+            {
+                if artifact["features"] != json!([]) || artifact["profile"]["test"] != false {
+                    return Err(io::Error::other(format!(
+                        "unexpected component build: {name}"
+                    )));
+                }
+                let path = artifact["executable"]
+                    .as_str()
+                    .ok_or_else(|| io::Error::other("missing Cargo executable"))?;
+                fs::copy(path, dir.join(name))?;
+            }
+        }
+    }
+    for name in &names {
+        let meta = dir.join(name).symlink_metadata()?;
+        if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+            return Err(io::Error::other(format!("invalid component: {name}")));
+        }
+    }
+    let sums = Command::new("sha256sum")
+        .current_dir(&dir)
+        .args(names)
+        .output()?;
+    let manifest = dir.join("manifest");
+    let expected = [sha.as_bytes(), b"\n", &sums.stdout].concat();
+    if !sums.status.success() {
+        return Err(io::Error::other("cannot hash components"));
+    }
+    if save {
+        fs::write(manifest, expected)?;
+    } else if fs::read(manifest)? != expected {
+        return Err(io::Error::other("stale component replay programs"));
+    }
+    Ok(())
+}
+
 fn rust_tests() -> bool {
     rust_group(&env::var("RUST_TEST_GROUP").unwrap_or_default())
 }
@@ -489,10 +571,24 @@ fn rust_group(group: &str) -> bool {
                 .map(|(suite, name)| format!("(binary(={suite}) and test(={name}))"))
                 .collect::<Vec<_>>()
                 .join(" or ");
-            run("cargo", &["build", "--workspace", "--bins"])
-                && run(
-                    "cargo",
-                    &[
+            let mut nextest = Command::new("cargo");
+            nextest
+                .env_remove("CHECK_STEPS")
+                .env_remove("RUST_TEST_GROUP")
+                .env_remove("CB_COMPONENT_BINS");
+            if hosted_components() {
+                if let Err(error) = components(false) {
+                    eprintln!("component replay: {error}");
+                    return false;
+                }
+                nextest.env(
+                    "CB_COMPONENT_BINS",
+                    PathBuf::from(env::var_os("RUNNER_TEMP").unwrap()).join("component-bins"),
+                );
+            }
+            run("cargo", &["build", "--locked", "--workspace", "--bins"])
+                && nextest
+                    .args([
                         "nextest",
                         "run",
                         "-p",
@@ -500,8 +596,9 @@ fn rust_group(group: &str) -> bool {
                         "--no-fail-fast",
                         "-E",
                         &format!("not ({excluded})"),
-                    ],
-                )
+                    ])
+                    .status()
+                    .is_ok_and(|s| s.success())
                 && run("cargo", &["test", "--doc", "-p", "careerbrew-xtask"])
         }
         "cli-nextest" => {
@@ -805,7 +902,21 @@ fn selected(fast: bool) -> io::Result<()> {
     .execute(fast)
 }
 
+fn hosted_components() -> bool {
+    env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+        && env::var("RUNNER_OS").as_deref() == Ok("Linux")
+}
+
 pub fn command(args: &[OsString]) -> ExitCode {
+    if hosted_components() && (args == ["save-components"] || args == ["verify-components"]) {
+        return match components(args == ["save-components"]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("component replay: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if args.first().is_some_and(|a| a == "inputs") {
         for name in &args[1..] {
             let name = name.to_string_lossy();
