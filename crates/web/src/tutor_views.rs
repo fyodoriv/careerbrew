@@ -40,7 +40,7 @@ use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 type Pairs = Vec<(Canon, Canon)>;
 /// A response object's fields, in order.
@@ -1425,9 +1425,13 @@ fn suspended(ctx: &Context) -> Option<BTreeSet<String>> {
 
 /// `cards.reviews()`: rows with a text `card`, an aware ISO `at`, and a
 /// boolean (or absent) `first` and `lapse`.
-fn reviews(ctx: &Context) -> Option<Vec<Canon>> {
-    let rows = read_rows(ctx, &sub(&ctx.root, "tutor/card-reviews.jsonl")?)?;
-    for row in &rows {
+fn reviews(ctx: &Context) -> Option<Arc<Vec<Canon>>> {
+    let path = sub(&ctx.root, "tutor/card-reviews.jsonl")?;
+    let rows = careerbrew_tutor::cards::review_rows(&ctx.store(), &path).ok()?;
+    for row in rows.iter() {
+        if !plain(row) {
+            return None;
+        }
         text(row, "card")?;
         if !iso_stamp(text(row, "at")?) {
             return None;
@@ -1466,7 +1470,7 @@ struct Deck {
     cards: Cards,
     due: HashMap<String, i64>,
     suspended: BTreeSet<String>,
-    reviews: Vec<Canon>,
+    reviews: Arc<Vec<Canon>>,
     new_per_day: i64,
     at: i64,
 }
@@ -1571,7 +1575,7 @@ fn picked(d: &Deck, topics: &[String]) -> Option<Vec<(String, &'static str)>> {
     let due_ids = interleave(due.into_iter().map(|(_, id)| id).collect(), &d.cards);
     let today = local_day(&utc_iso(d.at)?)?;
     let mut introduced = HashSet::new();
-    for row in &d.reviews {
+    for row in d.reviews.iter() {
         if is_true(field(row, "first")) && local_day(text(row, "at")?)? == today {
             introduced.insert(text(row, "card")?.to_owned());
         }
@@ -1646,7 +1650,7 @@ fn stats(d: &Deck) -> Option<J> {
     let since = utc_iso(at - 30 * 86_400 * 1_000_000)?;
     let week_since = utc_iso(at - 7 * 86_400 * 1_000_000)?;
     let mut recent = Vec::new();
-    for row in &d.reviews {
+    for row in d.reviews.iter() {
         if text(row, "at")? >= since.as_str() && d.cards.by_id.contains_key(text(row, "card")?) {
             field(row, "rating")?;
             field(row, "topic")?;
@@ -1704,7 +1708,7 @@ fn stats(d: &Deck) -> Option<J> {
     }
     let mut days = BTreeSet::new();
     let mut reviewed_today = 0;
-    for row in &d.reviews {
+    for row in d.reviews.iter() {
         let day = local_day(text(row, "at")?)?;
         reviewed_today += usize::from(day == today);
         days.insert(day);
@@ -1797,7 +1801,7 @@ fn study_view(ctx: &Context, dist: &Path) -> Option<J> {
     let mut weeks = [0usize; 4];
     let mut days = BTreeSet::new();
     let mut seconds = 0.0;
-    for row in &d.reviews {
+    for row in d.reviews.iter() {
         let stamp = text(row, "at")?;
         let age = d.at - micros_of(stamp)?;
         if !(0..4 * WEEK).contains(&age) {
@@ -1906,7 +1910,6 @@ fn card_review(
     let public = public_dir(dist)?;
     careerbrew_tutor::cards::all_cards(&ctx.root, &public).ok()?;
     careerbrew_tutor::cards::states(&ctx.root).ok()?;
-    careerbrew_tutor::cards::reviews(&ctx.root).ok()?;
     let at = now_local(&ctx.root)?.with_timezone(&Utc).fixed_offset();
     #[cfg(test)]
     planted_panic(Plant::BeforeWrite);
