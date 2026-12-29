@@ -1087,6 +1087,49 @@ fn command_home() -> Home {
     h
 }
 
+#[test]
+fn each_plugin_writer_finishes_an_interrupted_removal() {
+    // Previously the missing folder or registration blocked the next writer.
+    let h = command_home();
+    let source = h.home.join("helper");
+    for stop in ["record", "folder", "registration", "commands", "cleanup"] {
+        for args in [
+            &["plugin", "remove", "helper"][..],
+            &["plugin", "add", source.to_str().unwrap()],
+            &["machine", "split-plugin-evidence"],
+        ] {
+            restore(&h);
+            let marker = h.data.join("plugin-removal.json");
+            let folder = h.data.join("plugins/helper");
+            let moved = h.data.join("plugins/.remove-helper");
+            let fragment = h.data.join("agentbrew/Agentfile.yaml");
+            std::fs::write(&marker, r#"["helper",".remove-helper"]"#).unwrap();
+            if stop != "record" {
+                std::fs::rename(&folder, &moved).unwrap();
+            }
+            if matches!(stop, "registration" | "commands" | "cleanup") {
+                std::fs::write(h.data.join(PLUGIN_LOCK), r#"{"plugins":{}}"#).unwrap();
+            }
+            if matches!(stop, "commands" | "cleanup") {
+                std::fs::write(&fragment, "commands: []\n").unwrap();
+            }
+            if stop == "cleanup" {
+                std::fs::remove_dir_all(&moved).unwrap();
+            }
+            let got = observe_current(&h, args, &Side::Native);
+            assert_eq!(got.code, Some(0), "{stop} {args:?} {got:?}");
+            assert!(!marker.exists() && !moved.exists());
+            assert_eq!(folder.exists(), args[1] == "add");
+            assert_eq!(
+                std::fs::read_to_string(fragment)
+                    .unwrap()
+                    .contains("helper.md"),
+                args[1] == "add"
+            );
+        }
+    }
+}
+
 /// Refresh, remove and a second add, each compared with Python.
 fn command_changes_match(h: &Home, label: &str) {
     let other = h.home.join("other");

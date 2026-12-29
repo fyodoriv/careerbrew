@@ -58,6 +58,14 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Git adds read plugin terms before checkout. Finish a stopped move
+    // before that read, then check again under the installer lock.
+    if name == "plugin.add" && !absent(&ctx.root.join(REMOVAL))? {
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let _guard =
+            careerbrew_vault::lock::acquire_parent(&ctx.root.join(super::PLUGIN_LOCK)).ok()?;
+        finish_removal(ctx, &vault)?;
+    }
     match name {
         "plugin.update" => check_release(ctx, args.text("name")?, args.text("tag")?),
         "settings.team" => select_team(ctx, args.text("name")?),
@@ -719,6 +727,9 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = vault.store();
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
+    if !dry_run {
+        finish_removal(ctx, &vault)?;
+    }
     let state = super::plugin_install::read_installed(&ctx.root, &store)?;
     let resources = redaction::plugin_resources(&state.plugins, "evidence_sources")?;
     let terms = super::machine_facts::terms_for(ctx, &state.plugins)?;
@@ -1161,7 +1172,6 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         Some(super::rust14::cli_error(ctx, "machine.split-plugin-evidence",
         "oserror", "could not check evidence storage; check work/sources.yaml, work/connectors.yaml and the local data key"))
     };
-    let terms = ctx.say_terms()?;
     // Base evidence files would add to the count and the per-person check.
     if !absent(&repo_root()?.join("knowledge/evidence_sources"))? {
         return None;
@@ -1172,9 +1182,10 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = vault.store();
     // A removed plugin or a missing source may leave no local resource to route on.
-    if !absent(&ctx.root.join("work/split-install.json"))? {
+    if !absent(&ctx.root.join(REMOVAL))? || !absent(&ctx.root.join("work/split-install.json"))? {
         return split_local_evidence(dry_run, ctx);
     }
+    let terms = ctx.say_terms()?;
     let mut skipped = Vec::new();
     let mut flagged = Vec::new();
     let mut plugin_rows = 0;
@@ -1682,6 +1693,7 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let (name, version) = strict_manifest(&std::fs::read_to_string(&manifest_file).ok()?)?;
     let lock_path = ctx.root.join(super::PLUGIN_LOCK);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
+    finish_removal(ctx, &vault)?;
     let prior = plugin_lock(&store, &ctx.root, &name)?;
     super::plugin_install::install_zone_ok(&store, &ctx.root)?;
     let now = super::plugin_install::install_stamp();
@@ -1775,7 +1787,7 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             std::fs::rename(&dest, &previous).ok()?;
         }
         let replaced = std::fs::rename(&staging, &dest).is_ok();
-        if !replaced || store.write_json(&lock_path, &lock).is_err() {
+        if !replaced || register(ctx, &store, &name, &lock).is_none() {
             if replaced {
                 let _ = std::fs::remove_dir_all(&dest);
             }
@@ -1837,7 +1849,82 @@ fn output_files(path: &Path, cache: bool, files: &mut Vec<PathBuf>) -> Option<bo
     Some(kept)
 }
 
-/// Remove the installed copy and clear derived outputs.
+const REMOVAL: &str = "plugin-removal.json";
+
+// Explicit replacements and removals retire the old install's split plan.
+pub(super) fn register(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    name: &str,
+    lock: &Canon,
+) -> Option<()> {
+    let path = careerbrew_setup::plugins::lock_path(&ctx.root);
+    let journal = ctx.root.join("work/split-install.json");
+    let mut pending = pending_installs(store, &journal)?;
+    let recorded = pending.len();
+    pending.retain(|plugin| plugin != name);
+    if pending.len() == recorded {
+        return store.write_json(&path, lock).ok();
+    }
+    let empty = pending.is_empty();
+    let remaining = Canon::List(pending.into_iter().map(Canon::Str).collect());
+    store
+        .write_json_pair((&journal, &remaining), (&path, lock))
+        .ok()?;
+    if empty {
+        let _ = std::fs::remove_file(journal);
+    }
+    Some(())
+}
+
+// One removal at a time under the registration lock. Replay each step even
+// if a previous writer already moved the folder or removed the registration.
+pub(super) fn finish_removal(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Option<String>> {
+    let marker = ctx.root.join(REMOVAL);
+    if absent(&marker)? {
+        return Some(None);
+    }
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    let text = store.read_text_nofollow(&marker, false).ok()?;
+    let (name, target): (String, String) = serde_json::from_str(&text).ok()?;
+    let plugins = ctx.root.join("plugins");
+    if !plugin_name(&name)
+        || target != format!(".remove-{name}")
+        || !matches!(kind(&plugins)?, Kind::Dir)
+    {
+        return None;
+    }
+    let folder = plugins.join(&name);
+    let moved = plugins.join(target);
+    let kept = super::plugin_install::read_for_install(&ctx.root, &store, None, Some(&name))?;
+    let deploy = super::plugin_install::removal_deployment(vault, &kept.plugins, "").ok()?;
+    if !absent(&folder)? {
+        if !absent(&moved)? || !removable_tree(&folder)? {
+            return None;
+        }
+        std::fs::rename(folder, &moved).ok()?;
+    }
+    let lock = Canon::Map(vec![(
+        Canon::Str("plugins".into()),
+        Canon::Map(kept.entries),
+    )]);
+    register(ctx, &store, &name, &lock)?;
+    if let Some(deploy) = deploy {
+        deploy.write_fragment(ctx, &lock).ok()?;
+    }
+    if !removable_tree(&moved)? || !gone(std::fs::remove_dir_all(moved)) {
+        return None;
+    }
+    std::fs::remove_file(marker).ok()?;
+    Some(Some(name))
+}
+
 fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !env_is_plain() {
         return None;
@@ -1850,10 +1937,13 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
+    if finish_removal(ctx, &vault)?.as_deref() == Some(name) {
+        return super::unowned::ok("Finished removing the plugin.\n".into(), 0);
+    }
     // Python can remove an installed plugin whose manifest is damaged.
     let super::plugin_install::InstalledState {
-        mut entries,
         plugins: mut installed,
+        ..
     } = super::plugin_install::read_installed(&ctx.root, &store)?;
     if !installed.iter().any(|p| p.name == name) {
         let message = format!("plugin {name} is not installed (see `careerbrew plugin list`)");
@@ -1871,14 +1961,10 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
         return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);
     }
-    let deployment = match super::plugin_install::removal_deployment(&vault, &installed, name) {
-        Ok(deployment) => deployment,
-        Err(message) => {
-            return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, message)
-        }
-    };
+    if let Err(message) = super::plugin_install::removal_deployment(&vault, &installed, name) {
+        return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, message);
+    }
     installed.retain(|plugin| plugin.name != name);
-    entries.retain(|(key, _)| !matches!(key, Canon::Str(key) if key == name));
     let plugins = ctx.root.join("plugins");
     if !matches!(kind(&plugins)?, Kind::Absent | Kind::Dir) {
         return None;
@@ -2010,21 +2096,10 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(line) = said(ctx, &installed, &summary) else {
         return failed();
     };
-    let journal = ctx.root.join("work/split-install.json");
-    let Some(mut pending) = pending_installs(&store, &journal) else {
-        return Some(super::recovery("check work/split-install.json"));
-    };
-    let recorded = pending.len();
-    pending.retain(|plugin| plugin != name);
-    if store.prepare_write_key().is_err() || std::fs::create_dir_all(&plugins).is_err() {
+    let target = format!(".remove-{name}");
+    if !absent(&plugins.join(&target))? || store.prepare_write_key().is_err() {
         return failed();
     }
-    let Ok(scratch) = tempfile::Builder::new()
-        .prefix(".remove-")
-        .tempdir_in(&plugins)
-    else {
-        return failed();
-    };
     match careerbrew_setup::plugins::migrate_legacy_commands(name) {
         Ok(()) => {}
         // Python prints a failed check of the archive as it is.
@@ -2037,9 +2112,8 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Err(_) => return failed(),
     }
-    // The data a person asked to delete goes first and the lock is saved
-    // last: a stopped removal leaves the plugin installed, so a second run
-    // finishes it (#3073).
+    // Finish the requested purge before recording an uninstall that add
+    // or split can complete without the original purge flag (#3073).
     if let Some(inbox_edit) = inbox_edit {
         if store.write_json(&inbox, &inbox_edit).is_err() {
             return failed();
@@ -2059,34 +2133,11 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !gone(std::fs::remove_file(&strategy)) {
         return failed();
     }
-    let lock = Canon::Map(vec![(
-        Canon::Str("plugins".to_owned()),
-        Canon::Map(entries),
-    )]);
-    // Retire this install before its name becomes available for reuse.
-    if pending.len() < recorded {
-        let empty = pending.is_empty();
-        let remaining = Canon::List(pending.into_iter().map(Canon::Str).collect());
-        if store
-            .write_json_pair((&journal, &remaining), (&lock_path, &lock))
-            .is_err()
-        {
-            return failed();
-        }
-        if empty {
-            let _ = std::fs::remove_file(&journal);
-        }
-    } else if store.write_json(&lock_path, &lock).is_err() {
+    let record = serde_json::to_string(&(name, target)).ok()?;
+    if store.write_text(&ctx.root.join(REMOVAL), &record).is_err()
+        || finish_removal(ctx, &vault).is_none()
+    {
         return failed();
-    }
-    // A crash must never leave a registration pointing at a missing copy.
-    if !gone(std::fs::rename(&folder, scratch.path().join("previous"))) {
-        return Some(super::recovery("registration removed but the installed folder was kept; inspect it before reinstalling"));
-    }
-    if let Some(deployment) = deployment {
-        if deployment.write_fragment(ctx, &lock).is_err() {
-            return failed();
-        }
     }
     plugin_event(
         &ctx.root,

@@ -363,24 +363,29 @@ fn removed_pending_plugin_does_not_block_another_split() {
 
 #[test]
 fn a_reinstalled_name_does_not_inherit_a_stopped_split() {
-    let home = Home::new();
-    home.plugin(&[HAND_PICKED], &[]);
-    // Stop after saving the install plan, before changing any evidence.
-    let journal = home.data().join("work/split-install.json");
-    fs::write(&journal, r#"["zqfixture"]"#).unwrap();
-    home.run(&["plugin", "remove", "zqfixture"], 0);
-    let replacement = home.0.path().join("replacement");
-    fs::create_dir_all(&replacement).unwrap();
-    fs::write(
-        replacement.join("careerbrew-plugin.yaml"),
-        "name: zqfixture\nversion: 0.2.0\nprovides: {}\n",
-    )
-    .unwrap();
-    home.run(&["plugin", "add", replacement.to_str().unwrap()], 0);
-    assert!(home.split(0).starts_with(NOTHING));
-    assert!(!journal.exists());
-    assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
-    home.no_private_files();
+    // A direct replacement used to inherit a split for a file it no longer provides.
+    for remove_first in [false, true] {
+        let home = Home::new();
+        home.plugin(&[HAND_PICKED], &[]);
+        // Stop after saving the install plan, before changing any evidence.
+        let journal = home.data().join("work/split-install.json");
+        fs::write(&journal, r#"["zqfixture"]"#).unwrap();
+        if remove_first {
+            home.run(&["plugin", "remove", "zqfixture"], 0);
+        }
+        let replacement = home.0.path().join("replacement");
+        fs::create_dir_all(&replacement).unwrap();
+        fs::write(
+            replacement.join("careerbrew-plugin.yaml"),
+            "name: zqfixture\nversion: 0.2.0\nprovides: {}\n",
+        )
+        .unwrap();
+        home.run(&["plugin", "add", replacement.to_str().unwrap()], 0);
+        assert!(home.split(0).starts_with(NOTHING));
+        assert!(!journal.exists());
+        assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
+        home.no_private_files();
+    }
 }
 
 #[test]

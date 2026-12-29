@@ -508,51 +508,86 @@ fn undo_restores_an_eight_day_old_ask_once() {
 
 #[test]
 fn undo_survives_a_stop_after_removing_an_eight_day_old_note() {
-    let fx = items();
-    fx.write();
-    drop(fx.home.front("2026-10-29T16:00:00"));
-    feed::mark_personal(fx.root(), MENTION, true).unwrap();
-    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        memory_sync::sync_out_with(fx.root(), true, |_| {
-            assert!(fx.text().contains("Mention from sam"), "stop after removal");
-            Ok(())
-        })
-        .unwrap()
-    }));
-    assert!(stopped.is_err());
-    assert!(!fx.text().contains("Mention from sam"));
-    fx.write(); // Finish the removal before Undo.
-    fx.run(&["work", "feed", "mark", MENTION, "work"]);
-    assert_eq!(fx.write()["notes"], 1);
-    assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+    // Undo must also work before a retry has cleared the pending line digest.
+    for retry in [false, true] {
+        let fx = items();
+        fx.write();
+        drop(fx.home.front("2026-10-29T16:00:00"));
+        feed::mark_personal(fx.root(), MENTION, true).unwrap();
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            memory_sync::sync_out_with(fx.root(), true, |_| {
+                assert!(fx.text().contains("Mention from sam"), "stop after removal");
+                Ok(())
+            })
+            .unwrap()
+        }));
+        assert!(stopped.is_err());
+        assert!(!fx.text().contains("Mention from sam"));
+        if retry {
+            fx.write();
+        }
+        fx.run(&["work", "feed", "mark", MENTION, "work"]);
+        assert_eq!(fx.write()["notes"], 1);
+        assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+    }
 }
 
 #[test]
 fn personal_after_a_stopped_mixed_append_removes_the_new_note() {
-    let fx = items();
-    fx.write();
-    fx.mark_personal(MENTION);
-    drop(fx.home.front("2026-10-29T16:00:00"));
-    fx.run(&["work", "feed", "mark", MENTION, "work"]);
-    let new = "slack:C0BILL:42";
-    let link = "https://example.com/new-question";
-    fx.ingest(&[json!({"id": new, "source": "slack", "kind": "mention",
+    // The old scan stopped at the first gap and forgot the later pending bullet.
+    for gap in ["", "\n", "Owner edit.\n", "  - detail\n", "### More\n"] {
+        let fx = items();
+        fx.write();
+        fx.mark_personal(MENTION);
+        drop(fx.home.front("2026-10-29T16:00:00"));
+        fx.run(&["work", "feed", "mark", MENTION, "work"]);
+        let new = "slack:C0BILL:42";
+        let link = "https://example.com/new-question";
+        fx.ingest(&[json!({"id": new, "source": "slack", "kind": "mention",
         "at": "2026-10-29T14:00:00Z", "title": "New billing question",
         "url": link, "channel": "eng-billing", "to_me": true})]);
-    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        memory_sync::sync_out_with(fx.root(), true, |_| {
-            assert!(!fx.text().contains(link), "stop after append");
-            Ok(())
-        })
-        .unwrap()
-    }));
-    assert!(stopped.is_err());
-    assert!(fx.text().contains(link));
-    fx.mark_personal(new);
-    assert!(!fx.text().contains("New billing question"));
-    assert!(!fx.text().contains(link));
-    assert!(!fx.project("billing")["sources"].to_string().contains(link));
-    assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            memory_sync::sync_out_with(fx.root(), true, |_| {
+                assert!(!fx.text().contains(link), "stop after append");
+                Ok(())
+            })
+            .unwrap()
+        }));
+        assert!(stopped.is_err());
+        assert!(fx.text().contains(link));
+        let line = notes(&fx.mem).pop().unwrap();
+        assert!(line.contains(link));
+        std::fs::write(&fx.mem, fx.text().replace(&line, &format!("{gap}{line}"))).unwrap();
+        fx.mark_personal(new);
+        assert!(fx.text().contains(gap));
+        assert!(!fx.text().contains("New billing question"));
+        assert!(!fx.text().contains(link));
+        assert!(!fx.project("billing")["sources"].to_string().contains(link));
+        assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+    }
+}
+
+#[test]
+fn each_record_removes_one_equal_bullet() {
+    // A set of deleted hashes previously left the second tracked copy visible.
+    let fx = billing();
+    let row = |id| {
+        (
+            id,
+            "jira",
+            "PROJ-1: reply",
+            "2026-10-21T13:00:00Z",
+            "https://example.com/reply",
+        )
+    };
+    fx.evidence(&[row("jira:1"), row("jira:2")]);
+    assert_eq!(fx.write()["notes"], 2);
+    let line = notes(&fx.mem).pop().unwrap();
+    fx.append(&format!("{line}\n## Mine\n{line}\n"));
+    let ids = BTreeSet::from(["jira:1".to_owned(), "jira:2".to_owned()]);
+    assert_eq!(memory_sync::forget(fx.root(), &ids).unwrap(), 2);
+    assert_eq!(fx.text().matches(&line).count(), 2);
+    assert!(fx.text().ends_with(&format!("{line}\n## Mine\n{line}\n")));
 }
 
 #[test]
