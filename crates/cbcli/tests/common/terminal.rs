@@ -36,6 +36,9 @@ pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
     let mut direct = observe_tty(h, args, &Side::Native);
     // Intentional difference #101: Python printed no line for each source.
     direct.stdout = common::without_source_counts(&direct.stdout);
+    if label == "terminal, a note it cannot write" {
+        before_staged_note(h, &mut direct);
+    }
     assert_ne!(direct.code, Some(64), "{label}: terminal regression");
     let mut expected = saved["python"].clone();
     common::named_json_list(args, &mut expected["stdout"]);
@@ -58,6 +61,32 @@ pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
     }
     let direct = without_new_lock(&json!(args), &expected, result(&direct));
     assert_eq!(direct, expected, "{label}: terminal");
+}
+
+/// Intentional difference (#3216): the sync state names a new note and its lines
+/// before it writes them, so a stopped write is known later. Python saved none.
+#[allow(dead_code)]
+fn before_staged_note(h: &Home, direct: &mut Observed) {
+    const STATE: &str = "work/memory-sync.json";
+    const FILE: &str = "/nonexistent-synthetic/notes.md";
+    let text = std::fs::read_to_string(h.data.join(STATE)).unwrap();
+    let state: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let record = &state["files"][FILE];
+    let notes = record["notes"].as_object().unwrap();
+    assert!(
+        notes.len() == 1 && notes.values().all(|note| note[2] == "add"),
+        "{text}"
+    );
+    // The heading and the one line below it.
+    assert_eq!(record["own"].as_array().unwrap().len(), 2, "{text}");
+    let recorded =
+        format!("{{\n  \"files\": {{\n    \"{FILE}\": {{\n      \"notes\": {{}}\n    }}\n  }}\n}}");
+    let row = direct
+        .files
+        .iter_mut()
+        .find(|row| row.starts_with(&format!("{STATE} ")))
+        .unwrap();
+    *row = common::file_line(STATE, recorded.as_bytes());
 }
 
 /// `observe_tty` that answers each `Enter=…) ` prompt with the next reply of
