@@ -1,5 +1,8 @@
 # Rust migration plan
 
+Intentional differences from Python (#3215). Rust keeps existing replay checkouts
+and explains how to restart. Recorded answers stay unchanged.
+
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 
 - After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.

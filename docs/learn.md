@@ -37,6 +37,9 @@ untouched section, then the weakest section's next concept whose prerequisites a
 
 ## Replay a PR
 
+Starting the same exercise resumes your checkout. To restart, move the checkout
+folder to a safe location and run the same start command again.
+
 `learn replay list <project>` lists the newest small squash-merged PRs (at most 12 files
 and 500 changed lines) in the project's staged repo. `learn replay start <project> <pr>`
 makes a shared clone at the PR's parent with only the PR's tests brought in; you make them

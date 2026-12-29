@@ -2535,7 +2535,7 @@ fn replay_start_preserves_the_solution() {
     for path in &files {
         std::fs::write(path, "my work").unwrap();
     }
-    let resumed = observe(&home, &args, &Side::Native);
+    let resumed = observe_current(&home, &args, &Side::Native);
     assert!(resumed.stdout.contains("restart"), "{resumed:?}");
     for path in files {
         assert_eq!(std::fs::read(path).unwrap(), b"my work");
