@@ -2504,14 +2504,18 @@ fn learn_answer_names_outside_ascii_match_python() {
     }
 }
 
-// Intentional differences from Python (#3215). Reuse the recorded setup only.
+// Intentional differences from Python (#3215). No recorded setup or answers.
 fn preservation_home() -> Home {
     strict(NOW);
-    prepare_setup(&Setup {
-        id: "replay-repo",
-        cli: &[LEARN_START],
-        files: PLAIN,
-    })
+    prepare_step(
+        &Setup {
+            id: "learn-preservation",
+            cli: &[],
+            files: PLAIN,
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    )
 }
 
 #[test]
