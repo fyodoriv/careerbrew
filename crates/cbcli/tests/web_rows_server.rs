@@ -109,7 +109,11 @@ fn launching() -> (Home, Server) {
     let server = serve_with(
         &home,
         AT,
-        &[("CAREERBREW_NATIVE_BIN", script.to_str().unwrap())],
+        &[
+            ("CAREERBREW_NATIVE_BIN", script.to_str().unwrap()),
+            ("CAREERBREW_ROUTE_CONFIG_SHOW", "python"),
+            ("CAREERBREW_ROUTE_DAY_WATCH", "python"),
+        ],
     );
     (home, server)
 }
@@ -118,6 +122,9 @@ fn launching() -> (Home, Server) {
 #[test]
 fn a_cold_watch_on_takes_an_odd_version_and_pid() {
     let (home, server) = launching();
+    // Both actions still run after an upgrade with old routing settings.
+    let shown = post(&server, "/api/actions/config.show", &json!({}));
+    assert_eq!(shown.status, 200, "{}", shown.body);
     put(
         &home,
         "day/watch.json",

@@ -42,8 +42,7 @@ const UNSUPPORTED: i32 = 64;
 /// Each action's route: `<action> <python|native>`.
 const ROUTES: &str = include_str!("../../../config/native-routes.txt");
 
-/// The console script's route for one action: `CAREERBREW_ROUTE_<ACTION>`
-/// (`native` or `python`, the rollback switch) wins over the route file.
+/// Only an explicit native override can extend the route file.
 fn native_launch(name: &str) -> bool {
     launch_with(name, |key| std::env::var(key).ok())
 }
@@ -56,7 +55,7 @@ fn launch_with(name: &str, get: impl Fn(&str) -> Option<String>) -> bool {
         .collect();
     let wanted = get(&format!("CAREERBREW_ROUTE_{suffix}"))
         .map(|mode| mode.trim().to_ascii_lowercase())
-        .filter(|mode| mode == "native" || mode == "python");
+        .filter(|mode| mode == "native");
     let route = wanted.as_deref().or_else(|| {
         ROUTES
             .lines()
@@ -662,7 +661,7 @@ mod tests {
     }
 
     #[test]
-    fn the_route_file_and_the_rollback_switch_pick_the_program() {
+    fn the_retired_python_switch_cannot_disable_native_actions() {
         let set = |key: &'static str, value: &'static str| {
             move |asked: &str| (asked == key).then(|| value.to_owned())
         };
@@ -676,7 +675,7 @@ mod tests {
             assert!(launch_with(name, |_| None), "{name}");
         }
         let off = set("CAREERBREW_ROUTE_WORK_TASK_SET", " Python ");
-        assert!(!launch_with("work.task-set", off));
+        assert!(launch_with("work.task-set", off));
         let other = set("CAREERBREW_ROUTE_WORK_TASK_SET", "yes");
         assert!(launch_with("work.task-set", other));
         // A name the route file does not hold runs only when the switch says so.
