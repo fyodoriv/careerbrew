@@ -158,7 +158,7 @@ test("exercises keep the server's repair instructions and distinguish offline", 
   await page.unroute("**/api/session");
   await page.route("**/api/session", (route) => route.abort("connectionrefused"));
   await page.reload();
-  await expect(page.locator("body")).toHaveText("The web app does not answer.");
+  await expect(page.locator("body")).toHaveText("The web app does not answer. Run careerbrew open.");
   await page.unroute("**/api/session");
   await page.goto(await openLink());
   await expect(page.getByRole("heading", { name: "Next step" })).toBeVisible();

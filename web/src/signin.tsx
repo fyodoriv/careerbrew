@@ -21,6 +21,7 @@ export function SignInPage({ state, view, onRetry }: { state: "signed-out" | "of
     setNote(null);
     const error = await openSignedInTab(view);
     if (error) return setNote(error);
+    if (warning) return setNote("Continue in the signed-in tab that just opened.");
     setNote("A signed-in tab opened in your default browser. This tab signs in again in a moment.");
     setWaiting(true);
   };

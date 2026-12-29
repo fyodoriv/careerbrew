@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { SignInPage } from "./signin";
 
 beforeEach(() => sessionStorage.setItem("careerbrew-token", "synthetic-token"));  // a tab opened with a careerbrew link
 afterEach(() => {
@@ -189,6 +190,22 @@ describe("sign-in across restarts (issue #141)", () => {
     expect(window.location.hash).toBe("#/goals");
     expect(sessionStorage.getItem("careerbrew-token")).toBe("synthetic-token");
     expect(await screen.findByRole("heading", { level: 1, name: "Goals" })).toBeInTheDocument();
+  });
+
+  it("blocked storage directs the owner to the opened tab without retrying", async () => {
+    vi.stubGlobal("localStorage", undefined);
+    stubSession({ cookie: null, token: "synthetic-token" });
+    const retry = vi.fn();
+    vi.useFakeTimers();
+    try {
+      render(<SignInPage state="signed-out" view="today" onRetry={retry} />);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Open a signed-in tab" })); });
+      expect(screen.getByRole("status")).toHaveTextContent("Continue in the signed-in tab that just opened.");
+      await act(async () => { await vi.advanceTimersByTimeAsync(16000); });
+      expect(retry).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a rotated token shows the sign-in page with the one command and a button that opens a signed-in tab", async () => {

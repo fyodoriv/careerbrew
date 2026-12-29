@@ -344,6 +344,13 @@ export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): 
   return "ok";
 }
 
+const EXERCISES_OFFLINE = "The web app does not answer. Run careerbrew open.";
+export class ExerciseStorageError extends Error {
+  constructor() {
+    super("Site storage is unavailable. Allow site storage for this address, or run careerbrew open and open the exercises in the tab it opens.");
+  }
+}
+
 // A normal form navigation cannot attach a custom header.
 async function fetchExercise(token: string): Promise<Response> {
   try {
@@ -351,7 +358,7 @@ async function fetchExercise(token: string): Promise<Response> {
       mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": token },
     });
   } catch {
-    throw new Error("The web app does not answer.");
+    throw new Error(EXERCISES_OFFLINE);
   }
 }
 
@@ -361,8 +368,9 @@ export async function exercisePage(): Promise<string> {
   if (!response || response.status === 401) {
     const restored = await signIn(token);
     if (typeof restored === "object") throw new Error(restored.error);
-    if (restored === "offline") throw new Error("The web app does not answer.");
+    if (restored === "offline") throw new Error(EXERCISES_OFFLINE);
     if (restored === "signed-out") {
+      if (storageWarning()) throw new ExerciseStorageError();
       throw new Error(response ? await failureReason(response) : "Sign in with careerbrew open and reload this page.");
     }
     response = await fetchExercise(sessionStorage.getItem(TOKEN_KEY)!);

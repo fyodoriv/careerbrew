@@ -61,6 +61,26 @@ describe("sign-in across restarts (issue #141)", () => {
     expect(await signIn()).toBe("offline");
   });
 
+  it("blocked storage directs signed-out exercises to the tab opened by the command", async () => {
+    vi.stubGlobal("fetch", reply(401, {}));
+    vi.stubGlobal("localStorage", undefined);
+    try {
+      await expect(exercisePage()).rejects.toThrow(new Error(
+        "Site storage is unavailable. Allow site storage for this address, or run careerbrew open and open the exercises in the tab it opens.",
+      ));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("offline exercises name the command that starts the web app with or without a tab token", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const offline = new Error("The web app does not answer. Run careerbrew open.");
+    await expect(exercisePage()).rejects.toThrow(offline);
+    sessionStorage.setItem("careerbrew-token", "synthetic-token");
+    await expect(exercisePage()).rejects.toThrow(offline);
+  });
+
   it("retries exercises once with a restored token only after a 401", async () => {
     sessionStorage.setItem("careerbrew-token", "expired");
     const requests: string[] = [];
