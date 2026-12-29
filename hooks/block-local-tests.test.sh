@@ -153,6 +153,26 @@ check 0 "uv run pytest" "$CHECKOUT" "CAREERBREW_ALLOW_LOCAL_TESTS=1"
 check 2 "CAREERBREW_ALLOW_LOCAL_TESTS=1 uv run pytest"
 check 2 "export CAREERBREW_ALLOW_LOCAL_TESTS=1; pytest"
 check 2 "env CAREERBREW_ALLOW_LOCAL_TESTS=1 scripts/check.sh fast"
+# Setting it is refused in each usual form, also before a command that runs no test (#1353).
+for c in "CAREERBREW_ALLOW_LOCAL_TESTS=1 git status" "export CAREERBREW_ALLOW_LOCAL_TESTS=1" \
+         "export CAREERBREW_ALLOW_LOCAL_TESTS=\"1\" && ls" "env CAREERBREW_ALLOW_LOCAL_TESTS=1 ls" \
+         "heavy-run env FOO=2 CAREERBREW_ALLOW_LOCAL_TESTS=1 ls" "declare -x CAREERBREW_ALLOW_LOCAL_TESTS=1" \
+         "FOO=1 CAREERBREW_ALLOW_LOCAL_TESTS=1 true" "bash -c 'CAREERBREW_ALLOW_LOCAL_TESTS=1 ls'" \
+         "cd web; export A=1 CAREERBREW_ALLOW_LOCAL_TESTS=yes"; do
+  check 2 "$c"
+done
+# Text that only names it still passes, as does a folder outside a checkout.
+for c in "rg CAREERBREW_ALLOW_LOCAL_TESTS docs" "rg CAREERBREW_ALLOW_LOCAL_TESTS=1 docs" \
+         "git log --grep CAREERBREW_ALLOW_LOCAL_TESTS=1" "echo export CAREERBREW_ALLOW_LOCAL_TESTS=1" \
+         "git commit -m \"docs: export CAREERBREW_ALLOW_LOCAL_TESTS=1 is for the owner\"" \
+         "git commit -m \"CAREERBREW_ALLOW_LOCAL_TESTS=1\"" "printenv CAREERBREW_ALLOW_LOCAL_TESTS" \
+         $'cat > note.md <<EOT\nexport CAREERBREW_ALLOW_LOCAL_TESTS=1\nEOT'; do
+  check 0 "$c"
+done
+check 0 "export CAREERBREW_ALLOW_LOCAL_TESTS=1" "$OTHER"
+msg=$(printf '%s' '{"tool_input":{"command":"export CAREERBREW_ALLOW_LOCAL_TESTS=1"}}' \
+  | (cd "$CHECKOUT" && bash "$SCRIPT" 2>&1 >/dev/null))
+case "$msg" in *"only the owner may set"*) ;; *) echo "FAIL: the refusal does not say why"; FAIL=1 ;; esac
 
 # The block message names hosted CI, gh pr checks and the opt-out.
 msg=$(printf '%s' '{"tool_input":{"command":"pytest"}}' \
