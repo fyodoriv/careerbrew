@@ -22,10 +22,9 @@ const PR_PATH: [&str; 3] = ["pull_request", "push", "merge_group"];
 // dotfiles 09.
 const MACOS_START_HOUR: &str = "7";
 const MACOS_MAX_SLOTS: i64 = 2;
-const HEAVY: [&str; 9] = [
+const HEAVY: [&str; 8] = [
     "checks",
     "e2e-1",
-    "e2e-2",
     "native",
     "native-cli-1",
     "native-cli-2",
@@ -564,12 +563,11 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
     assert_eq!(
         text(&cache["with"]["key"]),
         "${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || inputs.pr_suites) && 'rust-test-cli-nextest-' || \
-         (inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e') && 'e2e--1/2' || \
          format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}"
     );
     assert_eq!(
         text(&cache["with"]["save-if"]),
-        "${{ inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && !(inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e' && inputs.shard == '2/2') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
+        "${{ inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
     );
 }
 
@@ -1550,6 +1548,7 @@ fn ready_for_review_starts_the_whole_gate() {
 #[test]
 fn full_gates_include_the_settings_census_and_nightly_adds_damaged_files() {
     let mut nightly = set(&HEAVY);
+    nightly.insert("e2e-2".to_owned());
     nightly.extend(set(&BROKEN_INPUTS));
     assert_eq!(
         run_of("schedule", None, None, None),
@@ -1600,7 +1599,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
     ];
     for part in &options[1..] {
         let expected = match *part {
-            "e2e" => set(&["e2e-1", "e2e-2"]),
+            "e2e" => set(&["e2e-1"]),
             // No suite names is a quick run: one job.
             "native-cli" => set(&["native-cli-1"]),
             "broken-inputs" => set(&BROKEN_INPUTS),
@@ -1759,7 +1758,7 @@ fn a_short_e2e_run_starts_one_job() {
     };
     assert_eq!(started("us-62-notifications"), ["e2e-1"]);
     for whole in ["", "all"] {
-        assert_eq!(started(whole), ["e2e-1", "e2e-2"], "{whole}");
+        assert_eq!(started(whole), ["e2e-1"], "{whole}");
     }
 }
 
@@ -3201,34 +3200,53 @@ fn a_quick_run_also_tests_the_library_and_the_programs() {
 }
 
 #[test]
-fn full_browser_shares_run_once_on_separate_machines() {
+fn linux_runs_every_story_once_before_the_optional_repeat() {
     let flow = workflow(CI);
     let job = &flow["jobs"]["linux"];
-    for inputs in [
-        json!({}),
-        json!({"part":"all"}),
-        json!({"part":"e2e","suites":"all"}),
-    ] {
-        let mut machines = Vec::new();
-        for row in list(&job["strategy"]["matrix"]["part"]) {
-            let context = json!({"inputs":inputs,"matrix":{"part":to_json(row)}});
-            if truthy(&expr(text(&job["with"]["selected"]), &context)) {
-                machines.push((part_name(row), expr(text(&job["with"]["shard"]), &context)));
-            }
-        }
-        assert_eq!(
-            machines,
-            [
-                ("e2e-1".to_owned(), json!("1/2")),
-                ("e2e-2".to_owned(), json!("2/2"))
-            ],
-            "{inputs}"
-        );
-    }
-    assert!(job["with"]["partner"].is_badvalue());
     let called = workflow("gate-part.yml");
     let gate = named_step(&called["jobs"]["part"], "id", "gate");
-    assert_eq!(text(&gate["env"]["E2E_SHARD"]), "${{ inputs.shard }}");
+    assert!(job["with"]["partner"].is_badvalue());
+    for (event, inputs, repeat) in [
+        ("pull_request", json!({}), false),
+        ("push", json!({}), false),
+        ("workflow_dispatch", json!({"part":"all"}), false),
+        (
+            "workflow_dispatch",
+            json!({"part":"e2e","suites":"all"}),
+            false,
+        ),
+        (
+            "workflow_dispatch",
+            json!({"part":"e2e","no_python":true}),
+            true,
+        ),
+        ("schedule", json!({}), true),
+    ] {
+        let mut shards = Vec::new();
+        for row in list(&job["strategy"]["matrix"]["part"]) {
+            let context = json!({"github":{"event_name":event},"inputs":inputs,"matrix":{"part":to_json(row)}});
+            if truthy(&expr(text(&job["with"]["selected"]), &context)) {
+                let mut args = json!({"os":text(&job["with"]["os"])});
+                for key in ["steps", "shard", "no_python"] {
+                    args[key] = expr(text(&job["with"][key]), &context);
+                }
+                shards.push(expr(
+                    text(&gate["env"]["E2E_SHARD"]),
+                    &json!({"inputs":args}),
+                ));
+            }
+        }
+        let expected = if repeat {
+            json!(["1/2", "2/2"])
+        } else {
+            json!(["1/1"])
+        };
+        assert_eq!(json!(shards), expected, "{event} {inputs}");
+    }
+    for shard in ["1/2", "2/2"] {
+        let ctx = json!({"inputs":{"os":"macos-15","steps":"e2e","shard":shard}});
+        assert_eq!(expr(text(&gate["env"]["E2E_SHARD"]), &ctx), shard);
+    }
 }
 
 #[test]
