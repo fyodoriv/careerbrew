@@ -653,6 +653,59 @@ fn undo_does_not_confirm_either_identical_section() {
 }
 
 #[test]
+fn two_generated_sections_can_own_the_same_line() {
+    for together in [true, false] {
+        let fx = billing();
+        fx.run(&["work", "project", "add", "ledger", "--parent", "billing"]);
+        fx.source("billing", "chat", "C0BILL");
+        fx.source("ledger", "chat", "C0LED");
+        let row = |id| {
+            (
+                id,
+                "slack",
+                "Shared reply",
+                NOW,
+                "https://example.com/reply",
+            )
+        };
+        fx.evidence(&[row(MENTION), row(LEDGER_MENTION)]);
+        assert_eq!(fx.write()["notes"], 2);
+        let lines = notes(&fx.mem);
+        assert_eq!(lines[0], lines[1]);
+        assert_eq!(fx.text().matches(" work tools: ").count(), 2);
+        if together {
+            let ids = BTreeSet::from([MENTION.to_owned(), LEDGER_MENTION.to_owned()]);
+            assert_eq!(memory_sync::forget(fx.root(), &ids).unwrap(), 2);
+            assert!(notes(&fx.mem).is_empty());
+            continue;
+        }
+        // The other event still owns its line when only one is requested.
+        for (id, left) in [(MENTION, 1), (LEDGER_MENTION, 0)] {
+            let ids = BTreeSet::from([id.to_owned()]);
+            assert_eq!(memory_sync::forget(fx.root(), &ids).unwrap(), 1);
+            assert_eq!(fx.text().matches(&lines[0]).count(), left);
+        }
+    }
+}
+
+#[test]
+fn a_copied_section_does_not_block_an_unrelated_removal() {
+    let fx = copied_section_after_stop();
+    let text = fx.text();
+    let (original, _) = text.split_at(text.rfind("## ").unwrap());
+    let heading = original.lines().find(|s| s.starts_with("## ")).unwrap();
+    let line = original
+        .lines()
+        .find(|s| s.contains("Mention from sam"))
+        .unwrap();
+    std::fs::write(&fx.mem, format!("{original}{heading}\n\n{line}\n")).unwrap();
+    let answer = fx.mark_personal("pagerduty:Q9");
+    assert!(answer.contains("billing-research-log.md"), "{answer}");
+    assert!(!fx.text().contains("Invoice export failing"));
+    assert_duplicate_kept(&fx, || fx.mark_personal(MENTION));
+}
+
+#[test]
 fn retry_keeps_a_retyped_line_under_a_generated_heading() {
     let (fx, line) = owner_line_after_rewrite();
     fx.append(&format!("- My own note\n{line}\n"));

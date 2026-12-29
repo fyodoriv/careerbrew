@@ -1739,20 +1739,31 @@ fn forget_with(
                     .map(|s| line_id(lines[s.start]))
                     .collect::<BTreeSet<_>>();
                 let mut counts = BTreeMap::new();
+                let mut ambiguous = false;
                 for (hash, indexes) in positions {
-                    // An in-place copy can have the original file identity
-                    // and section digest. Never choose by document order.
+                    // Equal bullets can belong to different events. Count all
+                    // owners, even when only one of those events was marked.
                     let mut matching = sections
                         .iter()
                         .filter(|section| indexes.iter().any(|index| section.contains(index)));
                     if matching.nth(1).is_some() {
-                        if can_report {
-                            let file = note_filename(root, &path);
-                            left.push(KeptNote::ReviewCopy(format!(
-                                "Review {file}. Multiple sections match. Move your copy under a personal heading, then run `careerbrew work project sync`."
-                            )));
+                        let generated = indexes
+                            .iter()
+                            .filter(|&index| sections.iter().any(|s| s.contains(index)))
+                            .count();
+                        let owners = notes
+                            .as_object()
+                            .into_iter()
+                            .flat_map(|rows| rows.values())
+                            .filter(|note| !unconfirmed(note) && note[0] == hash)
+                            .count();
+                        if generated > owners {
+                            // A copied section can also match the fingerprint.
+                            // Leave only these records pending, including Undo.
+                            ambiguous = true;
+                            hit.retain(|id| notes[id][0] != hash);
+                            continue;
                         }
-                        return Ok(false);
                     }
                     let total = indexes.len();
                     let mut remaining = total;
@@ -1798,6 +1809,12 @@ fn forget_with(
                         }
                     }
                     counts.insert(hash, remaining);
+                }
+                if ambiguous && can_report {
+                    let file = note_filename(root, &path);
+                    left.push(KeptNote::ReviewCopy(format!(
+                        "Review {file}. Multiple sections match. Move your copy under a personal heading, then run `careerbrew work project sync`."
+                    )));
                 }
                 for section in sections {
                     if touched.contains(&section.start)
