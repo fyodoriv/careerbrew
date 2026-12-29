@@ -353,7 +353,9 @@ function Item({ item, onDone, draft, onDraft }: { item: InboxItem; onDone: (v: D
 // Issue #147: alike suggestions (the children of one tracker, one agent's tasks for one reason) as one row. Accept all
 // and Dismiss all are hard to undo, so each asks first; Review each shows every row with its own buttons.
 // Issue #848: rows that failed stay open; the group names each failure (the first three past three) and rows added since.
-function GroupFailures({ result, action }: { result: InboxGroupResult; action: "accept" | "dismiss" }) {
+interface GroupOutcome { result: InboxGroupResult; action: "accept" | "dismiss" }
+
+function GroupFailures({ result, action }: GroupOutcome) {
   const shown = result.failed.slice(0, 3);
   const more = result.failed.length - shown.length;
   return (
@@ -365,10 +367,12 @@ function GroupFailures({ result, action }: { result: InboxGroupResult; action: "
   );
 }
 
-function GroupRow({ g, members, onDone }: { g: InboxGroup; members: InboxItem[]; onDone: (v: DayLogView) => void }) {
+function GroupRow({ g, members, onDone, outcome, setOutcome }: {
+  g: InboxGroup; members: InboxItem[]; onDone: (v: DayLogView) => void;
+  outcome?: GroupOutcome | null; setOutcome: (value: GroupOutcome | null) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [ask, setAsk] = useState<"accept" | "dismiss" | null>(null);
-  const [outcome, setOutcome] = useState<{ action: "accept" | "dismiss"; result: InboxGroupResult } | null>(null);
   const a = useAct();
   const decide = async (action: "accept" | "dismiss") => {
     if (action === "accept") timeDone("inbox", "accept");
@@ -505,6 +509,8 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
   const b = INBOX[type];
   const rows = items.data?.inbox.filter((i) => i.type === type) ?? [];
   useOpened("inbox", type === "proposal" && rows.length > 0);
+  // The inbox owns failures because a partial approval can leave too few rows for a group.
+  const [outcomes, setOutcomes] = useState<Record<string, GroupOutcome | null>>({});
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const setDraft: SetDraft = (id, change) => setDrafts((all) => {
     const next = { ...all };
@@ -526,9 +532,15 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
           ) : <Empty>{b.empty}</Empty>
         ) : (
           <>
+            {Object.entries(outcomes).map(([id, outcome]) => {
+              if (!outcome || d.groups?.some((g) => g.id === id)) return null;
+              const failed = outcome.result.failed.filter((f) => rows.some((row) => row.id === f.id));
+              return failed.length ? <GroupFailures key={id} action={outcome.action} result={{ ...outcome.result, failed }} /> : null;
+            })}
             {rows.length ? (
               <Paged id={b.block} rows={entries(rows, d.groups ?? [])} size={PAGE_SIZE[b.block]} noun={b.noun} facet={(e) => e.kind} facetName={(v) => entries(rows, d.groups ?? []).find((e) => e.kind === v)?.kind_label ?? v} choices={CHOICES} sorts={SORTS}>
-                {(shown) => <ul className="rows">{shown.map((e) => (e.group ? <GroupRow key={e.key} g={e.group} members={e.members ?? []} onDone={onDone} /> : <Item key={e.key} item={e.item as InboxItem} onDone={onDone} />))}</ul>}
+                {(shown) => <ul className="rows">{shown.map((e) => (e.group ? <GroupRow key={e.key} g={e.group} members={e.members ?? []} onDone={onDone}
+                  outcome={outcomes[e.key]} setOutcome={(value) => setOutcomes((all) => ({ ...all, [e.key]: value }))} /> : <Item key={e.key} item={e.item as InboxItem} onDone={onDone} />))}</ul>}
               </Paged>
             ) : <Empty>{b.empty}</Empty>}
             <DoneElsewhere rows={d.expired ?? []} onDone={onDone} />
