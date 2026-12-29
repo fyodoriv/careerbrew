@@ -17882,3 +17882,11 @@ So does a check from another machine, and every check after the data folder move
 
 The setting `work_plan_merge` is new and has no Python answer. It is `worker` by default; `coordinator` gives merging back to the session that runs the plan.
 The settings lists name it only after `config set` stored it.
+
+## Restart recovery prediction (#3212)
+
+- **Hypothesis**: Checking live ownership, unfinished log writes and cache age lets each operation recover or give the next step after a restart.
+- **Measurement**: Run the four synthetic regressions in hosted native-cli and xtask via gh workflow run ci.yml.
+- **Success**: 4 of 4 cases pass or have source evidence disproving them. A retry produces 0 duplicate rows.
+- **Pivot**: Split out a repair above 150 changed lines or revisit any of 4 failing cases.
+- **Anchor**: Beck 2002 and [the restart cases](https://github.com/fyodoriv/careerbrew/issues/3212).
