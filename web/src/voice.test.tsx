@@ -105,7 +105,7 @@ describe("VoicePractice", () => {
     fireEvent.click(await within(view.container).findByRole("button", { name: "Record answer" }));
     const error = await within(view.container).findByRole("alert");
     expect(error).toHaveTextContent(/microphone.*type your answer/i);
-    expect(error).not.toHaveTextContent("synthetic recorder failure");
+    expect(error).toHaveTextContent("(synthetic recorder failure)");
     expect(stopped).toHaveBeenCalled();
     view.unmount();
   });

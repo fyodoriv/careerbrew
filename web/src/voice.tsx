@@ -137,10 +137,10 @@ export function VoicePractice() {
         } else void grade(item, blob);
       };
       rec.current = r; r.start(); setRecording(true);
-    } catch {
+    } catch (e) {
       stream?.getTracks().forEach((t) => t.stop()); // the recorder could not start
       rec.current = null;
-      setError("Could not start the microphone. Check microphone access or type your answer.");
+      setError(`Could not start the microphone. Check microphone access or type your answer. (${e instanceof Error ? e.message : String(e)})`);
     }
     finally { starting.current = false; }
   };
@@ -164,7 +164,7 @@ export function VoicePractice() {
             </form>
             {error && <p className="callout callout-error" role="alert">{error}</p>}
             {retry && <div className="chips">
-              <span>Retry sends the kept recording. Grading a new answer replaces the proposal. Next question discards the recording.</span>
+              <span>Retry sends the kept recording.{reply && !recorded && " Grading a new answer replaces the proposal. Next question discards the recording."}</span>
               <button type="button" disabled={busy || saving} onClick={() => void grade(retry.item, retry.blob)}>Retry</button>
             </div>}
             {reply && recorded && (
