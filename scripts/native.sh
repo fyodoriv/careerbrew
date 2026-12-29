@@ -32,4 +32,6 @@ case "${1:-}" in
     exit 127 ;;
 esac
 echo "native.sh: building careerbrew-native; the first build can take minutes" >&2
-exec cargo run --quiet --locked --manifest-path "$root/Cargo.toml" -p careerbrew-cli --bin careerbrew-native -- "$@"
+host="$(rustc -vV | sed -n 's/^host: //p')"
+[ -n "$host" ] || { echo "native.sh: cannot determine the compiler host" >&2; exit 1; }
+exec cargo run --quiet --locked --target "$host" --manifest-path "$root/Cargo.toml" -p careerbrew-cli --bin careerbrew-native -- "$@"

@@ -576,9 +576,9 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         tool rustc '[ "$1" = -vV ] || exit 93; echo "host: fixture-host"'
         tool cargo 'case "$*" in *" --bin scan_cache") mkdir -p target/fixture-host/debug; cp "$HOME/selector" target/fixture-host/debug/scan_cache; exit ;; esac
             echo build >>"$HOME/builds"
+            case "$*" in *" --target fixture-host "*) ;; *) exit 92 ;; esac
             if [ "$1" = run ]; then echo hosted; exit 0; fi
             [ ! -f "$HOME/break-build" ] || exit 101
-            case "$*" in *" --target fixture-host "*) ;; *) exit 92 ;; esac
             mkdir -p target/fixture-host/debug
             cp "$HOME/tools/scanner" target/fixture-host/debug/careerbrew-scan'
         tool scanner 'if [ "$1" = --version ]; then [ ! -f "$HOME/bad-version" ]; exit; fi
@@ -641,7 +641,7 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         rm "$HOME/bad-version" "$HOME/break-build"
         [ "$(CI=true scan)" = hosted ]
         builds 11
-        # An unfinished scan goes to the whole program.
+        # The same host check covers the full program after an unfinished scan.
         [ "$(SCAN_STATUS=75 scan)" = "$(printf 'privacy scan --staged\nhosted')" ]
         builds 12
         # A scan that waits builds nothing again, and does not wait for a scan.
