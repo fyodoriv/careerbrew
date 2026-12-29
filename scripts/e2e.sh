@@ -188,6 +188,7 @@ run_file() { # run_file <file>: run one story file; write <name>.log and <name>.
   fi
   echo "$r" > "$log.result"
   echo "e2e: $r $1 ($(( $(date +%s) - start )) s)"
+  grep -m 12 "^slowest: " "$log.log" || true # the one part of a passing log that the run shows (#3056)
 }
 export -f run_file
 

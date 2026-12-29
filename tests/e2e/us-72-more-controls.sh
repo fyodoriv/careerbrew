@@ -8,4 +8,5 @@ env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$
 # the public study deck stays on, as in US-35: Practice, Library, and the card steps read real explanations.
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/execution.json" npx playwright test --shard=2/2 --reporter=line,json 2>&1)" || { echo "$out"; fail "browser suite shard 2/2"; }
 browser_shard_receipts "$out"
+node slowest-cases.cjs "$SCRATCH/execution.json" || fail "the slowest cases"
 echo "ok US-72 browser suite shard 2/2"
