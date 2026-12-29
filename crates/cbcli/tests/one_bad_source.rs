@@ -912,3 +912,66 @@ fn prep_finds_a_one_to_one_on_the_second_calendar_page() {
 fn prep_reports_a_failed_ics_subscription() {
     assert!(prep_calendar(&closed_port(), true).contains("cannot be confirmed"));
 }
+
+/// Intentional difference from Python (#3279): only complete searches replace the count.
+#[test]
+fn incomplete_review_search_keeps_two_reviews() {
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let (api, _) = serve(move |line, own| {
+        if line.contains("reviewed-by") {
+            let round = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let pull = |n: usize| serde_json::json!({"repository_url":format!("{own}/repos/synth/app"),"number":n});
+            let items = if round == 1 {
+                vec![pull(1), pull(2)]
+            } else {
+                vec![pull(1)]
+            };
+            let answer = serde_json::json!({
+                "items": items,
+                "total_count": if round == 3 {1} else {2},
+                "incomplete_results": round == 2 || round == 3,
+            });
+            ok(&answer.to_string())
+        } else if line.contains("/reviews") {
+            ok(r#"[{"user":{"login":"synth"},"submitted_at":"2026-10-20T08:00:00Z"}]"#)
+        } else {
+            ok(r#"{"items":[]}"#)
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    sources(&home, &[&api]);
+    for failed in [false, true, true, true] {
+        let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+        let saved = home.read("work/evidence.jsonl");
+        assert!(saved.contains("Reviewed 2 pull requests"), "{saved}");
+        assert!(!saved.contains("Reviewed 1 pull requests"));
+        assert_eq!(
+            out.contains("The review search was incomplete."),
+            failed,
+            "{out}{err}"
+        );
+        assert_eq!(code, i32::from(failed), "{out}{err}");
+    }
+}
+
+#[test]
+fn short_pull_search_keeps_the_individual_pull() {
+    let (api, _) = serve(|line, _| {
+        if line.contains("reviewed-by") {
+            ok(r#"{"items":[]}"#)
+        } else {
+            ok(&pulls(1, 1, 2))
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    sources(&home, &[&api]);
+    let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("The pull request search was incomplete."),
+        "{out}"
+    );
+    assert!(home
+        .read("work/evidence.jsonl")
+        .contains("synthetic change 1"));
+}

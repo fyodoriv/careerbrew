@@ -1951,8 +1951,19 @@ fn collect(
     // `work collect` counts what each source returned (#101). A turn does not.
     let mut counts = step.is_none().then(|| SourceCounts::new(&have));
     for (_, kind, result, mut events) in ran {
+        let mut complete = true;
+        for event in &events {
+            if let Ev::SearchError(message) = event {
+                reasons.push(format!("{kind}: {message}"));
+                complete = false;
+            }
+        }
+        if !complete {
+            events.retain(|event| !matches!(event, Ev::Run(..)));
+            source_events.push(Ev::CollectError(kind.to_owned()));
+        }
         if let Some(counts) = counts.as_mut() {
-            counts.add(kind, result.as_deref().ok());
+            counts.add(kind, result.as_deref().ok().filter(|_| complete));
         }
         source_events.append(&mut events);
         match result {
@@ -2051,7 +2062,7 @@ fn collect(
                 "work.collect.error",
                 &[("source_kind", F::S(kind)), ("story", F::S("us-08"))],
             ),
-            Ev::Cut(_) => {}
+            Ev::Cut(_) | Ev::SearchError(_) => {}
         }
     }
     if let (Run::Turn(slot), Some(class)) = (run, failure) {

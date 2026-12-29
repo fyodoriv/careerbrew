@@ -99,6 +99,8 @@ pub(super) enum Ev {
     CollectError(String),
     /// A list this run did not read to its end: the note it prints.
     Cut(String),
+    /// GitHub returned usable rows but could not complete the search.
+    SearchError(&'static str),
 }
 
 /// The work feed's rules, marks and roster. An `Err` rule list is Python's
@@ -471,7 +473,7 @@ impl Conn {
         // search results and complete review reads for those pulls.
         let partial = self.events[review_start..]
             .iter()
-            .any(|event| matches!(event, Ev::Cut(_)));
+            .any(|event| matches!(event, Ev::Cut(_) | Ev::SearchError(_)));
         if count > 0 && !partial {
             let at = now.format("%Y-%m-%dT%H:%M:%S+00:00").to_string();
             out.push(Canon::Map(item(
@@ -540,12 +542,20 @@ impl Conn {
         }
     }
 
-    /// One search page: its rows and the total the answer names.
-    fn search_page(&mut self, url: &str, auth: &[(&str, String)]) -> R<(Vec<Value>, Option<u64>)> {
+    /// Rows, advertised total and timeout flag for one GitHub search page.
+    fn search_page(
+        &mut self,
+        url: &str,
+        auth: &[(&str, String)],
+    ) -> R<(Vec<Value>, Option<u64>, bool)> {
         let data = self.http_json(url, auth)?;
         let data = obj(&data)?;
         let total = data.get("total_count").and_then(Value::as_u64);
-        Ok((list_of(data, "items")?.to_vec(), total))
+        Ok((
+            list_of(data, "items")?.to_vec(),
+            total,
+            data.get("incomplete_results") == Some(&Value::Bool(true)),
+        ))
     }
 
     /// The rows of one GitHub search, page by page up to the search limit.
@@ -560,7 +570,7 @@ impl Conn {
         let mut rows: Vec<Value> = Vec::new();
         let mut total = None;
         for page in 1..=SEARCH_LIMIT / per_page {
-            let (found, named) = match self.search_page(&page_url(url, page), auth) {
+            let (found, named, incomplete) = match self.search_page(&page_url(url, page), auth) {
                 Ok(read) => read,
                 Err(fail) if page > 1 => {
                     self.incomplete(&format!("github: the list of {what}"), fail);
@@ -570,7 +580,16 @@ impl Conn {
             };
             let full = found.len() >= per_page;
             rows.extend(found);
-            total = named;
+            total = named.or(total);
+            if incomplete || (!full && total.is_some_and(|n| n > rows.len() as u64)) {
+                let message = if what == "reviewed pull requests" {
+                    "The review search was incomplete. Retry careerbrew work collect."
+                } else {
+                    "The pull request search was incomplete. Retry careerbrew work collect."
+                };
+                self.events.push(Ev::SearchError(message));
+                return Ok(rows);
+            }
             if !full || total.is_some_and(|total| total <= rows.len() as u64) {
                 return Ok(rows);
             }
