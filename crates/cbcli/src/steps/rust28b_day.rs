@@ -1626,8 +1626,8 @@ fn say_handoff(handoff: &J, say: &mut impl FnMut(&str)) {
 
 /// `end.morning(today)`: each item of the last handoff, rechecked; a closed
 /// one leaves the handoff. None stops (an unexpected error).
-fn morning(root: &Path, plan: &Morning) -> Option<J> {
-    use careerbrew_workday::questions::{check_one, close};
+fn morning(root: &Path, plan: &Morning, until: Instant) -> Option<J> {
+    use careerbrew_workday::questions::{check_until, close};
     use rest::StartRechecks;
     let Some(from) = plan.from else {
         return Some(J::M(vec![("from", s("")), ("items", J::L(Vec::new()))]));
@@ -1637,7 +1637,14 @@ fn morning(root: &Path, plan: &Morning) -> Option<J> {
     for item in &plan.items {
         let id = item.get("id").and_then(Value::as_str)?;
         let section = item.get("section").and_then(Value::as_str)?;
-        let (state, why) = if section == "questions" {
+        // Hand-added h- items have no question record. Older linked items
+        // may use their own question id instead of a separate field.
+        let manual = section == "questions"
+            && id.starts_with("h-")
+            && opt_text(item, "question")?.is_empty();
+        let (state, why) = if manual {
+            ("open".to_owned(), "no recheck: close it by hand".to_owned())
+        } else if section == "questions" {
             let key = opt_text(item, "question")?;
             let key = if key.is_empty() { id } else { key.as_str() };
             let live = plan
@@ -1650,7 +1657,7 @@ fn morning(root: &Path, plan: &Morning) -> Option<J> {
                     "the question was closed since".to_owned(),
                 ),
                 Some(q) => {
-                    let (state, why) = check_one(root, q, &StartRechecks, None).ok()?;
+                    let (state, why) = check_until(root, q, &StartRechecks, until).ok()?;
                     if state == "closed" {
                         let qid = q.get("id").and_then(Value::as_str)?;
                         let day =
@@ -1683,7 +1690,7 @@ fn morning(root: &Path, plan: &Morning) -> Option<J> {
                     source
                 };
                 let q = serde_json::json!({"recheck": recheck, "source": source});
-                check_one(root, &q, &StartRechecks, None).ok()?
+                check_until(root, &q, &StartRechecks, until).ok()?
             }
         };
         if state == "closed" {
@@ -2157,7 +2164,8 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 .or_else(|| opt_text(item, "id"))
         })
         .collect::<Vec<_>>();
-    let mut handoff = morning(root, &handoff)?;
+    let until = questions::sweep_deadline();
+    let mut handoff = morning(root, &handoff, until)?;
     let J::M(fields) = &mut handoff else {
         return None;
     };
@@ -2241,7 +2249,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     // sign-in ask were checked above.
     let mut checked = vec!["signin".to_owned()];
     checked.extend(handoff_questions.iter().cloned());
-    let answered = questions::sweep(root, day, &rest::StartRechecks, &checked);
+    let answered = questions::sweep_until(root, day, &rest::StartRechecks, &checked, until);
     if !answered.unchecked.is_empty() {
         let ids = answered.unchecked.iter().map(|id| s(id.clone()));
         record.push(("unchecked", J::L(ids.collect())));
@@ -2476,6 +2484,9 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                     say(&format!("  question {id} open: {why}"));
                 }
             }
+        }
+        if let Some(line) = crate::steps::rust15::waiting_line(root, day) {
+            say(&line);
         }
         for line in &budget {
             say(&format!("  {line}"));

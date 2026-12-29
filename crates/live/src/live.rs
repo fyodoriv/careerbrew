@@ -327,6 +327,25 @@ pub fn save_state(root: &Path, state: &Value) -> Result<()> {
     write_json(root, "work/live/state.json", state)
 }
 
+/// The lock of the on/off switch of the feed. Take it after [`CycleLock`].
+fn switch_lock(root: &Path) -> Result<std::fs::File> {
+    careerbrew_vault::lock::acquire_parent(&state_path(root))
+        .map_err(|error| live_error(error.to_string()))
+}
+
+/// Saves the state a long run worked on. `start` and `stop` can run meanwhile,
+/// so their keys are read again under their lock (#3142).
+pub(crate) fn save_run_state(root: &Path, state: &mut Value) -> Result<()> {
+    let _switch = switch_lock(root)?;
+    let fresh = self::state(root)?;
+    for key in ["running", "started_at", "stopped_at"] {
+        if let Some(value) = fresh.get(key) {
+            state[key] = value.clone();
+        }
+    }
+    save_state(root, state)
+}
+
 pub use careerbrew_feed::feed::CycleLock;
 
 pub fn start(root: &Path, text_: &str) -> Result<Value> {
@@ -337,10 +356,12 @@ pub fn start(root: &Path, text_: &str) -> Result<Value> {
     if sources.is_empty() {
         return Err(live_error("no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)"));
     }
+    let switch = switch_lock(root)?;
     let mut state = state(root)?;
     state["running"] = json!(true);
     state["started_at"] = json!(live_stamp());
     save_state(root, &state)?;
+    drop(switch);
     emit(
         root,
         "work.live.start",
@@ -370,11 +391,13 @@ pub fn start(root: &Path, text_: &str) -> Result<Value> {
 }
 
 pub fn stop(root: &Path) -> Result<Value> {
+    let switch = switch_lock(root)?;
     let mut state = state(root)?;
     let was = truthy(field(&state, "running"));
     state["running"] = json!(false);
     state["stopped_at"] = json!(live_stamp());
     save_state(root, &state)?;
+    drop(switch);
     emit(
         root,
         "work.live.stop",
@@ -802,7 +825,7 @@ fn read_inbox(
     ))
 }
 
-fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
+fn read_connector(root: &Path, source: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
     let connector = text(field(source, "connector"));
     if !["slack", "pagerduty", "outlook"].contains(&connector.as_str()) {
         return Err(live_error(format!(
@@ -819,7 +842,7 @@ fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
         })?;
     let transport = careerbrew_sources::transport::Transport::from_env()
         .within(std::time::Duration::from_secs(60));
-    Ok(careerbrew_feed::sources::read(&transport, &cfg)?
+    Ok(careerbrew_feed::sources::read(&transport, &cfg, notes)?
         .into_iter()
         .map(|mut row| {
             row["source"] = json!(text(field(source, "name")));
@@ -1071,13 +1094,7 @@ fn finish_cycle(
         "review_sessions": followups.iter().flat_map(|row| row["actions"].as_array().into_iter().flatten()).filter(|action| text(Some(action)).starts_with("review session opened")).count(),
     });
     state["last"] = json!({"n": rec["n"].clone(), "at": rec["at"].clone(), "status": rec["status"].clone(), "not_stored": rec["not_stored"].clone(), "counts": rec["counts"].clone()});
-    let fresh = crate::live::state(root)?;
-    for key in ["running", "started_at", "stopped_at"] {
-        if let Some(value) = fresh.get(key) {
-            state[key] = value.clone();
-        }
-    }
-    save_state(root, state)?;
+    save_run_state(root, state)?;
     let mut rows = read_jsonl(root, "work/live/cycles.jsonl")?;
     rows.push(rec.clone());
     let start = rows.len().saturating_sub(KEEP_CYCLES);
@@ -1168,6 +1185,7 @@ pub fn cycle_with_publish(
         let mut acquired = None;
         let mut validation_at = None;
         let attempt = (|| -> Result<()> {
+            let mut notes = Vec::new();
             let mut items = if text(field(source, "adapter")) == "file" {
                 let binding = state["seen"]
                     .get(&name)
@@ -1183,7 +1201,12 @@ pub fn cycle_with_publish(
                 acquired = stamp;
                 items
             } else {
-                Some(read_connector(root, source)?)
+                let items = read_connector(root, source, &mut notes)?;
+                if !notes.is_empty() {
+                    let hidden = |note: &String| careerbrew_policy::redact(note, &terms);
+                    row["notes"] = json!(notes.iter().map(hidden).collect::<Vec<_>>());
+                }
+                Some(items)
             };
             validation_at = Some(now_utc());
             clock_valid =
@@ -1218,6 +1241,11 @@ pub fn cycle_with_publish(
                     let cleaned = feed::clean_with_terms(item, "event", &terms)?;
                     stored_ids.push(text(field(&cleaned, "id")));
                     cursor = cursor.max(text(field(&cleaned, "at")));
+                }
+                // A later page failed: the rows stay saved, the source counts
+                // as failed, and the cursor stays before the unread rows.
+                if let Some(short) = notes.iter().find(|n| n.contains(" is not complete: ")) {
+                    return Err(live_error(short.clone()));
                 }
                 row["cursor"] = json!(cursor);
             }

@@ -1565,8 +1565,8 @@ fn the_catalog_adds_only_the_profession_report() {
     assert_eq!(added.len(), 1);
     let (code, out) = Home::new().cli(&["actions", "jobs.profession", "--json"]);
     assert_eq!(code, 0, "{out}");
-    let live: Vec<Value> = serde_json::from_str(&out).unwrap();
-    assert_eq!(live, added);
+    let live: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(live["actions"].as_array().unwrap(), &added);
 }
 
 /// The one test here: the web app reads this process's environment.
@@ -1773,6 +1773,35 @@ fn a_cleared_label_does_not_return_from_an_older_report() {
     home.now = "2026-12-23T10:00".to_owned();
     // Python copied the label of the first day back.
     assert_eq!(label_of(&home.check()), "");
+}
+
+/// Intentional difference from Python (#3206): an empty CSV cannot replace the O*NET cache.
+#[test]
+fn empty_occupation_download_keeps_the_good_table() {
+    let mut home = Home::new();
+    guarded(&mut home, &[]);
+    let key = [
+        json!("profession-onet"),
+        json!("https://www.onetcenter.org/dl_files/database/db_31_1_csv/"),
+        json!(1),
+    ]
+    .map(|value| careerbrew_setup::value::to_canon(&value));
+    let path = careerbrew_vault::helpers::cache_path(&home.path("data"), &key).unwrap();
+    // The country disclaimer always mentions O*NET. Only a failure names the source version.
+    let source = "O*NET 31.1";
+    let first = home.check();
+    assert!(!unread(&first).contains(source));
+    let good = fs::read(&path).unwrap();
+    fs::write(home.fixtures.join(format!("{}.csv", ADDRESSES[0])), "").unwrap();
+    // Failed and complete reads have different report ids. Avoid a tie in latest().
+    home.now = "2026-12-21T10:01".to_owned();
+    assert!(unread(&home.check()).contains(source));
+    assert_eq!(fs::read(path).unwrap(), good);
+    home.now = "2026-12-21T10:02".to_owned();
+    let page = home.post(&cached_question());
+    let recovered = home.saved(text_of(&page["report"]["id"]));
+    assert!(!unread(&recovered).contains(source));
+    assert_eq!(recovered["occupations"], first["occupations"]);
 }
 
 #[test]

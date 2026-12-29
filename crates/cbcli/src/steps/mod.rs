@@ -22,7 +22,40 @@ use crate::args::Parsed;
 use crate::handover::refuse;
 use crate::registry::{Json, Registry};
 use crate::{Env, Outcome};
+use careerbrew_setup::scan::pathlib_str;
+pub use careerbrew_setup::scan::say_text;
+use careerbrew_web::actions_run::DayStage;
 use std::path::PathBuf;
+
+thread_local! {
+    // First failed read on this handler thread. Reset before dispatch and
+    // consumed only for a refused web day action. Never store input values.
+    static DAY_FAILURE: std::cell::Cell<Option<DayStage>> = const { std::cell::Cell::new(None) };
+}
+
+trait DayRead {
+    fn at(self, stage: DayStage) -> Self;
+}
+
+impl<T> DayRead for Option<T> {
+    fn at(self, stage: DayStage) -> Self {
+        if self.is_none() && DAY_FAILURE.get().is_none() {
+            DAY_FAILURE.set(Some(stage));
+        }
+        self
+    }
+}
+
+/// Metadata for a listed day input. Shared by both day planners.
+#[doc(hidden)]
+pub fn day_entry(path: &std::path::Path) -> std::io::Result<Option<std::fs::Metadata>> {
+    // A vault temp name can disappear between read_dir and this lookup.
+    let name = path.file_name().and_then(|s| s.to_str());
+    if name.is_some_and(careerbrew_vault::atomic::is_tmp_name) {
+        return Ok(None);
+    }
+    std::fs::symlink_metadata(path).map(Some)
+}
 
 /// Test seam (#1835): the watcher's evidence source on the home of this
 /// process, with `between` run after its plan and before its writes.
@@ -121,26 +154,6 @@ pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 fn saved_yaml(text: &str) -> Option<&str> {
     (!careerbrew_vault::json_yaml::stray_mark(text))
         .then(|| text.strip_prefix('\u{feff}').unwrap_or(text))
-}
-
-/// `str(Path(name))`: empty and `.` parts and a trailing slash are dropped.
-fn pathlib_str(name: &str) -> String {
-    let lead = if name.starts_with("//") && !name.starts_with("///") {
-        "//"
-    } else if name.starts_with('/') {
-        "/"
-    } else {
-        ""
-    };
-    let parts: Vec<&str> = name
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect();
-    if lead.is_empty() && parts.is_empty() {
-        ".".to_owned()
-    } else {
-        format!("{lead}{}", parts.join("/"))
-    }
 }
 
 /// Reject links, directories and special files before reading or locking a record.
@@ -456,16 +469,6 @@ pub fn said(mut out: Outcome, terms: &[String], how: Said) -> Option<Outcome> {
     Some(out)
 }
 
-/// One `say` text as Python prints it: redacted, then a line break. For a
-/// handler that prints more than one text after a write, where a refusal
-/// would write twice.
-pub fn say_text(text: &str, terms: &[String]) -> String {
-    if terms.is_empty() {
-        return format!("{text}\n");
-    }
-    format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
-}
-
 /// Terminal output when installed terms can overlap.
 fn say_union(text: &str, terms: &[String]) -> String {
     format!(
@@ -650,6 +653,7 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
     };
     crate::handover::clear_blame();
     crate::handover::clear_started();
+    DAY_FAILURE.set(None);
     let view = match saved_settings::prepare(&ctx, name, &parsed) {
         Ok(view) => view,
         Err(stop) => return Some(stop),
@@ -686,7 +690,54 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         (step.run)(name, &parsed, &ctx)
     });
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
-    Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))
+    let mut out = outcome.unwrap_or_else(|| {
+        // The refusal keeps its exit code 64. Only its sentence gets exact.
+        if name.starts_with("day.") && !crate::handover::blamed() && closed_home(&ctx.root) {
+            crate::handover::blame::<()>("cannot write to its data folder");
+        }
+        let mut refusal = refuse(name, ctx.reason.get().unwrap_or("handler"));
+        if matches!(name, "day.check" | "day.plan")
+            && refusal.code == crate::UNSUPPORTED
+            && std::env::var("CAREERBREW_NATIVE_VIA").as_deref() == Ok("ui")
+        {
+            if let Some(stage) = DAY_FAILURE.take() {
+                let label = stage.label();
+                refusal.stderr.push_str(&format!("day read: {label}\n"));
+            }
+        }
+        refusal
+    });
+    // Name CLI lists after redaction. Keep the row bytes and HTTP views intact.
+    // cards next --answer already returns an object.
+    let key = match name {
+        "cards.explain-queue" | "cards.next" => "cards",
+        "learn.replay.list" => "replays",
+        "report.list" => "reports",
+        "signals" => "signals",
+        "work.project.list" => "projects",
+        "work.team.list" => "members",
+        _ => return Some(out),
+    };
+    if parsed.flag("json") && out.stdout.starts_with('[') {
+        out.stdout = format!("{{\"{key}\": {}}}\n", out.stdout.trim_end());
+    }
+    Some(out)
+}
+
+/// True when the data folder refuses a write, as in an agent sandbox (#3158).
+/// Call it only after a command failed: it makes empty files and removes them,
+/// and it touches no record. The mode bits do not show a sandbox, so only a
+/// real write can tell.
+pub(crate) fn closed_home(root: &std::path::Path) -> bool {
+    use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
+    // careerbrew opens the top folder again at each start, so `day` can be the
+    // only closed one.
+    [root.to_path_buf(), root.join("day")].iter().any(|folder| {
+        tempfile::Builder::new()
+            .prefix(".write-check-")
+            .tempfile_in(folder)
+            .is_err_and(|error| matches!(error.kind(), PermissionDenied | ReadOnlyFilesystem))
+    })
 }
 
 /// Stops a debug build when a handler left a typed argument unread (#1846).

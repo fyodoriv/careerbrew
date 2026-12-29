@@ -1017,9 +1017,10 @@ mod priority {
         let urls = store
             .read_jsonl(&ctx.root.join("work/evidence.jsonl"), false)
             .ok()
-            .and_then(|rows| {
+            .map(|rows| {
+                // A row without an id has no link to give; the others keep theirs.
                 rows.iter()
-                    .map(|row| {
+                    .filter_map(|row| {
                         let row = from_canon(row);
                         let id = row["id"].as_str()?.to_owned();
                         let url = row["url"]
@@ -1029,7 +1030,7 @@ mod priority {
                             });
                         Some((id, url))
                     })
-                    .collect::<Option<Map<_, _>>>()
+                    .collect::<Map<_, _>>()
             })
             .unwrap_or_default();
         let open = open_task_counts(&tasks, &linked, &ranked);
@@ -1046,6 +1047,31 @@ mod priority {
         std::fs::create_dir_all(ctx.root.join("work")).ok()?;
         std::fs::create_dir_all(day).ok()?;
         counts
+    }
+
+    /// The line `show` adds when a row of the evidence gives no link.
+    fn evidence_note(ctx: &Ctx, store: &careerbrew_vault::store::Store) -> Option<String> {
+        let file = "work/evidence.jsonl";
+        let fix = format!("correct it with careerbrew data edit {file}");
+        let message = match store.read_jsonl(&ctx.root.join(file), false) {
+            Ok(rows) => {
+                let item = rows
+                    .iter()
+                    .position(|row| from_canon(row)["id"].as_str().is_none())?;
+                careerbrew_vault::damaged::message(
+                    file,
+                    &format!("item {}", item + 1),
+                    "has no id, so its link is not used",
+                    &fix,
+                )
+            }
+            Err(_) => careerbrew_vault::damaged::file_message(
+                file,
+                "cannot be read, so no link is used",
+                &fix,
+            ),
+        };
+        Some(message.trim_start_matches("error: ").to_owned())
     }
 
     fn summary_text(entries: &[Entry], counts: &[(u64, u64)]) -> String {
@@ -1106,12 +1132,17 @@ mod priority {
                 return Some(super::super::rust05::settings_refusal(message));
             }
         }
-        let settings = settings(ctx, vault)?;
+        let settings = settings(ctx, vault.clone())?;
         let es = entries(get(&settings.pairs, KEY).or(settings.defaults.as_ref()))?;
         match name {
             "work.priority.show" => {
                 let counts = summary(ctx, &settings, &es)?;
-                served(summary_text(&es, &counts), 0)
+                let mut said = summary_text(&es, &counts);
+                if let Some(note) = evidence_note(ctx, &vault.store()) {
+                    said.push_str(&note);
+                    said.push('\n');
+                }
+                served(said, 0)
             }
             "work.priority.set" => set(args, ctx, &settings, es),
             "work.priority.remove" => remove(args, ctx, &settings, es),
@@ -1787,6 +1818,11 @@ pub(super) mod populated {
         if let Some(reasons) = stats["reasons"].as_array() {
             for reason in reasons.iter().filter_map(Value::as_str) {
                 out.push_str(&format!("  {reason}\n"));
+            }
+        }
+        for note in stats["notes"].as_array().into_iter().flatten() {
+            if let Some(note) = note.as_str() {
+                out.push_str(&format!("  note: {note}\n"));
             }
         }
         if !memory(ctx, allowed, &mut out) {

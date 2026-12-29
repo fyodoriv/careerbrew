@@ -216,7 +216,7 @@ export type NotificationAction = "read" | "accept" | "dismiss" | "snooze";
 export interface NotificationItem { id: string; kind: string; source: string; headline: string; title: string; why: string; next: string; priority: number; priority_why: string; count: number; at: string; status: "new" | "snoozed" | "read" | "done" | "dismissed"; snooze_until: string; resolved: string; url: string; link_label: string; accept_label: string; actions: NotificationAction[]; popup: string }
 export interface NotificationStatus { enabled: boolean; min_priority: number; quiet_hours: string; daily_cap: number; batch_minutes: number; snooze_minutes: number; backend_kind: string; backend_note: string; quiet_now: boolean; sent_today: number; open: number; unread: number }
 export interface Notifications { items: NotificationItem[]; status: NotificationStatus }
-export interface ActionArg { name_label?: string; name: string; flag: string | null; kind: "flag" | "choice" | "int" | "number" | "text"; choices: string[] | null; required: boolean; many: boolean; help: string; default: unknown }
+export interface ActionArg { name_label?: string; choices_labels?: Record<string, string>; name: string; flag: string | null; kind: "flag" | "choice" | "int" | "number" | "text"; choices: string[] | null; required: boolean; many: boolean; help: string; default: unknown }
 export interface Action { name_label?: string; name: string; command: string; help: string; args: ActionArg[]; ui: boolean; terminal_only: string | null; confirm: string | null }
 export interface ActionResult { action: string; argv: string[]; exit: number; output: string }
 export interface Metric { metric_label?: string; status_label?: string; metric: string; value: number | null; status: Status; success: number; pivot: number; question: string; action: string; higher_is_better: boolean }
@@ -271,7 +271,7 @@ export function captureToken(hash: string = window.location.hash): string | null
 
 // Sent when the server answers 401 (a rotated or expired token, or a tab that never had one): the app signs in again or shows the sign-in page.
 export const SIGNED_OUT_EVENT = "careerbrew:signed-out";
-export type SignIn = "ok" | "signed-out" | "offline";
+export type SignIn = "ok" | "signed-out" | "offline" | { error: string };
 
 export function hasToken(): boolean {
   return !!sessionStorage.getItem(TOKEN_KEY);
@@ -292,6 +292,11 @@ export async function signIn(): Promise<SignIn> {
     res = await fetch("/api/session");
   } catch {
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
+  }
+  // Only a refused cookie calls for a new sign-in. Keep the server's repair instructions.
+  if (!res.ok && res.status !== 401) {
+    const failure = await res.json().catch(() => null) as { error?: string } | null;
+    return { error: failure?.error || res.statusText || `Request failed (${res.status})` };
   }
   const body = res.ok ? ((await res.json().catch(() => ({}))) as { token?: string }) : {};
   if (!body.token) {
@@ -376,7 +381,7 @@ const dropLabels = (key: string, value: unknown) => (key.endsWith("_label") ? un
 
 export const api = {
   overview: () => call<Overview>("/api/overview"),
-  changes: () => call<{ version: string }>("/api/changes"),
+  changes: (signal?: AbortSignal) => call<{ version: string }>("/api/changes", { signal }),
   tabKey: () => call<{ key: string | null }>("/api/tab-key"),
   today: view<Today>("/api/today"),
   feedAsks: view<FeedAsks>("/api/feed/asks"),

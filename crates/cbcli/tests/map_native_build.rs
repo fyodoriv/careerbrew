@@ -266,6 +266,59 @@ fn the_guides_give_the_same_time_limit() {
     );
 }
 
+/// A new person has no SSH key and no pinned Rust (#3188): the Quickstart is the install line that
+/// the top of the README gives.
+#[test]
+fn the_quickstart_needs_no_ssh_key_and_no_pinned_rust() {
+    let readme = std::fs::read_to_string(repo().join("README.md")).unwrap();
+    let quickstart = readme.split("## Quickstart").nth(1).unwrap();
+    let block = quickstart.split("```").nth(1).unwrap();
+    let line = block.strip_prefix("bash\n").unwrap().trim();
+    assert!(
+        line.contains("git clone https://github.com/")
+            && line.contains("/careerbrew.git")
+            && line.contains("scripts/install.sh")
+            && !line.contains("git@")
+            && !line.contains("scripts/setup.sh"),
+        "{line}"
+    );
+    assert_eq!(
+        readme.matches(line).count(),
+        2,
+        "one install line, shown twice"
+    );
+}
+
+/// The launcher holds the checkout path as shell text (#3188): a quote in the path must not end it.
+#[test]
+fn a_checkout_path_with_an_apostrophe_gives_a_working_launcher() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().canonicalize().unwrap();
+    let checkout = home.join("it's a $HOME checkout");
+    std::fs::create_dir(&checkout).unwrap();
+    let run = |program: &Path, args: &[&std::ffi::OsStr]| {
+        let out = Command::new(program)
+            .args(args)
+            .env_clear()
+            .envs(env(&home))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let script = repo().join("scripts/install-launcher.sh");
+    run(
+        Path::new("/bin/bash"),
+        &[script.as_os_str(), checkout.as_os_str()],
+    );
+    let out = run(&home.join(".local/bin/careerbrew"), &["where".as_ref()]);
+    assert_eq!(out, format!("{}\n", checkout.display()));
+}
+
 /// The daily refresh after a pull runs the script through `preflight::repair_detail`. That the later
 /// repairs still run, and that a failure is retried, is proven in step_rust28b.rs.
 #[test]
@@ -303,7 +356,7 @@ fn local_scans_still_work_without_rust_or_a_writable_cache() {
     shell(
         r#"
         mkdir -p crates/{setup,vault,policy,purevec,sources}/src crates/cbcli/registry
-        touch crates/cbcli/build.rs
+        touch crates/cbcli/build.rs crates/{setup,vault,policy,purevec,sources}/Cargo.toml
         cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
         cp "$REPO/scripts/native.sh" scripts/
         scan() { bash scripts/native.sh privacy scan --staged; }
@@ -338,7 +391,7 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
     fixture(
         r#"
         mkdir -p crates/{setup,vault,policy,purevec,sources,teacher}/src crates/cbcli/registry
-        touch crates/*/Cargo.toml crates/{setup,vault,policy,purevec,sources,teacher}/src/lib.rs
+        touch crates/{setup,vault,policy,purevec,sources,teacher}/{Cargo.toml,src/lib.rs}
         touch crates/setup/src/leak_check.rs crates/cbcli/{build.rs,registry/registry.json}
         cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
         cp "$REPO/scripts/native.sh" scripts/
@@ -357,73 +410,91 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
             if [ "$1" = run ]; then echo hosted; exit 0; fi
             [ ! -f "$HOME/break-build" ] || exit 101
             mkdir -p target/debug
-            cp "$HOME/tools/scanner" target/debug/careerbrew-native'
+            cp "$HOME/tools/scanner" target/debug/careerbrew-scan'
         tool scanner 'if [ "$1" = --version ]; then [ ! -f "$HOME/bad-version" ]; exit; fi
             [ "$CAREERBREW_NATIVE_REPO" = "$PWD" ] || exit 9
             echo "$*"
+            if [ -f "$HOME/slow" ]; then
+                touch "$HOME/started-$$"
+                while [ ! -f "$HOME/go" ]; do sleep 0.1; done
+            fi
             exit "${SCAN_STATUS:-0}"'
         scan() { bash scripts/native.sh privacy scan --staged; }
         cache="$HOME/.cache/careerbrew/leak-check"
+        mkdir -p "$cache"
         touch "$cache/.run-99999999" "$cache/.build-99999999" "$cache/.run-$$"
-        start=$SECONDS
-        [ "$(scan)" = built ]
-        [ "$((SECONDS-start))" -lt 5 ]
+        # The full program of the main checkout never scans for this one (#3179).
+        [ "$(scan)" = "privacy scan --staged" ]
+        builds 2
         [ ! -e "$cache/.run-99999999" ]
         [ ! -e "$cache/.build-99999999" ]
         [ -e "$cache/.run-$$" ]
         echo edit >>crates/teacher/src/lib.rs
+        echo edit >>crates/cbcli/src/lib.rs  # a command change builds nothing (#3179)
         start=$SECONDS
-        [ "$(scan)" = built ]
+        [ "$(scan)" = "privacy scan --staged" ]
         [ "$((SECONDS-start))" -lt 5 ]
-        builds 1
+        builds 2
         echo edit >>crates/setup/src/leak_check.rs
         [ "$(scan)" = "privacy scan --staged" ]
-        builds 2
+        builds 3
         rc=0; SCAN_STATUS=64 scan || rc=$?
         [ "$rc" = 64 ]
-        builds 2
+        builds 3
         cp "$HOME/checkout/$P" "$cache/$(build --scan-key).bin"
         [ "$(scan)" = "privacy scan --staged" ]
-        builds 3
+        builds 4
         for i in 1 2 3; do echo "$i" >>Cargo.lock; scan; done
-        builds 6
+        builds 7
         set -- "$cache"/*.bin
         [ "$#" = 3 ]
         git restore Cargo.lock crates/setup/src/leak_check.rs
-        echo damaged >>"$HOME/checkout/$P"
         [ "$(scan)" = "privacy scan --staged" ]
-        builds 7
+        builds 8  # the first saved program was one of the oldest
+        echo damaged >>"$cache/$(build --scan-key).bin"
+        [ "$(scan)" = "privacy scan --staged" ]
+        builds 9
         build_marker="$(scan)"
         [ "$build_marker" = "privacy scan --staged" ]
-        builds 7
+        builds 9
         touch "$HOME/bad-version" "$HOME/break-build"
         if scan; then exit 1; fi
-        builds 8
+        builds 10
         rm "$HOME/bad-version" "$HOME/break-build"
         [ "$(CI=true scan)" = hosted ]
-        builds 9
+        builds 11
+        # An unfinished scan goes to the whole program.
+        [ "$(SCAN_STATUS=75 scan)" = "$(printf 'privacy scan --staged\nhosted')" ]
+        builds 12
+        # A scan that waits builds nothing again, and does not wait for a scan.
+        echo edit >>crates/setup/src/leak_check.rs
+        touch "$HOME/slow"
+        scan & one=$!
+        scan & two=$!
+        for i in $(seq 100); do
+            set -- "$HOME"/started-*
+            [ "$#" = 2 ] && break
+            sleep 0.1
+        done
+        touch "$HOME/go"
+        [ "$#" = 2 ]
+        wait "$one"
+        wait "$two"
+        builds 13
     "#,
         true,
     );
 }
 
 #[test]
-fn scanner_key_covers_dispatch_terms_plugins_storage_and_settings() {
+fn scanner_key_covers_terms_plugins_storage_and_settings_but_no_command() {
     let inputs = [
         "Cargo.lock",
         "Cargo.toml",
         "rust-toolchain.toml",
-        "config/native-routes.txt",
-        "crates/cbcli/build.rs",
-        "crates/cbcli/registry/registry.json",
-        "crates/cbcli/src/main.rs",
-        "crates/cbcli/src/scan_cache.rs",
-        "crates/cbcli/src/routed.rs",
-        "crates/cbcli/src/lib.rs",
-        "crates/cbcli/src/args.rs",
-        "crates/cbcli/src/steps/mod.rs",
-        "crates/cbcli/src/steps/rust04.rs",
-        "crates/cbcli/src/steps/rust28a.rs",
+        "crates/setup/src/bin/careerbrew-scan.rs",
+        "crates/setup/src/scan.rs",
+        "crates/setup/src/entry.rs",
         "crates/setup/src/leak_check.rs",
         "crates/setup/src/redaction.rs",
         "crates/setup/src/plugins.rs",
@@ -434,12 +505,13 @@ fn scanner_key_covers_dispatch_terms_plugins_storage_and_settings() {
         "crates/policy/src/canary.rs",
         "crates/policy/src/outputs.rs",
         "crates/purevec/src/settings.rs",
-        "crates/sources/src/lib.rs",
     ];
     // A new local dependency of the step or its libraries must also affect
     // the real key, even if the named regression cases above stay unchanged.
     let root = repo();
-    let step = fs::read_to_string(root.join("crates/cbcli/src/steps/rust04.rs")).unwrap();
+    let step = ["scan.rs", "bin/careerbrew-scan.rs"]
+        .map(|file| fs::read_to_string(root.join("crates/setup/src").join(file)).unwrap())
+        .concat();
     let mut pending: Vec<String> = regex::Regex::new(r"careerbrew_(\w+)::")
         .unwrap()
         .captures_iter(&step)
@@ -469,7 +541,7 @@ fn scanner_key_covers_dispatch_terms_plugins_storage_and_settings() {
     shell(&format!(
         r#"
         mkdir -p crates/{{setup,vault,policy,purevec,sources,teacher}}/src crates/cbcli/registry
-        touch crates/*/Cargo.toml
+        touch crates/{{setup,vault,policy,purevec,sources,teacher}}/Cargo.toml
         for file in {files}; do mkdir -p "$(dirname "$file")"; touch "$file"; done
         key=$(build --scan-key)
         [ -n "$key" ]
@@ -479,8 +551,16 @@ fn scanner_key_covers_dispatch_terms_plugins_storage_and_settings() {
             [ "$key" != "$next" ]
             key=$next
         done
-        echo unrelated >crates/teacher/src/lib.rs
-        [ "$key" = "$(build --scan-key)" ]
+        for file in crates/teacher/src/lib.rs crates/sources/src/lib.rs \
+            crates/cbcli/src/lib.rs crates/cbcli/src/steps/rust04.rs config/native-routes.txt; do
+            mkdir -p "$(dirname "$file")"
+            echo unrelated >>"$file"
+            [ "$key" = "$(build --scan-key)" ]
+        done
+        rm crates/vault/Cargo.toml  # a missing input is named
+        rc=0; out="$(build --scan-key 2>&1)" || rc=$?
+        [ "$rc" != 0 ]
+        grep -qF "scan key: crates/vault/Cargo.toml is missing" <<<"$out"
     "#,
         files = files.join(" ")
     ));

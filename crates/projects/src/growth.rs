@@ -74,22 +74,28 @@ where
 {
     let since = text(field(goal, "set_at"));
     let step = ramp(work, "step")?;
-    let first = share_before(tasks, work, &since, zone)
+    // The local day: a goal set in the evening can have tomorrow's UTC date.
+    let start = match careerbrew_vault::clock::aware_at(&since) {
+        Some(at) => Some(at.with_timezone(&zone).date_naive()),
+        None => start_day(&since),
+    };
+    let first = start
+        .and_then(|start| share_before(tasks, work, start, zone))
         .map_or(0, |had| had + step)
         .max(ramp(work, "start")?);
-    Ok(max.min(first + step * months(&since, day)))
+    Ok(max.min(first + step * start.map_or(0, |start| months(start, day))))
 }
 
 /// The AI share up to the day before `since`; None below `MIN_FINISHED` tasks.
-fn share_before<Z: TimeZone>(tasks: &[Value], work: &Value, since: &str, zone: Z) -> Option<i64>
+fn share_before<Z: TimeZone>(
+    tasks: &[Value],
+    work: &Value,
+    start: NaiveDate,
+    zone: Z,
+) -> Option<i64>
 where
     Z::Offset: std::fmt::Display,
 {
-    // The local day: a goal set in the evening can have tomorrow's UTC date.
-    let start = match careerbrew_vault::clock::aware_at(since) {
-        Some(at) => at.with_timezone(&zone).date_naive(),
-        None => start_day(since)?,
-    };
     let day = start.pred_opt()?;
     let finished = tasks.iter().filter(|t| recent(t, day, &zone)).count();
     if finished < MIN_FINISHED {
@@ -313,10 +319,7 @@ fn start_day(since: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(&head, "%Y-%m-%d").ok()
 }
 
-fn months(since: &str, day: NaiveDate) -> i64 {
-    let Some(start) = start_day(since) else {
-        return 0;
-    };
+fn months(start: NaiveDate, day: NaiveDate) -> i64 {
     let whole = i64::from(day.year() - start.year()) * 12 + i64::from(day.month())
         - i64::from(start.month())
         - i64::from(day.day() < start.day());

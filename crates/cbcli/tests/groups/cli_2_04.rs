@@ -28,6 +28,8 @@ mod rows_time_saved;
 mod rows_voice;
 #[path = "../rust16_native.rs"]
 mod rust16_native;
+#[path = "../scan_program.rs"]
+mod scan_program;
 #[path = "../seal_linked_notes.rs"]
 mod seal_linked_notes;
 #[path = "../session_admission_lock.rs"]

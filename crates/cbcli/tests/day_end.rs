@@ -611,7 +611,8 @@ fn signed_in(root: &Path, base: &Path, case: &Value, http: &Path) -> Command {
 }
 
 /// The sign-in answer is a pipe, so the run that holds the day stays inside its
-/// first calendar request until the other run has ended.
+/// first calendar request. The other run waits for that run's lock (#3138): it
+/// is not in a request, and it answers only when the day has really ended.
 #[test]
 fn the_run_that_loses_the_claim_asks_no_calendar() {
     use std::io::Write;
@@ -643,13 +644,15 @@ fn the_run_that_loses_the_claim_asks_no_calendar() {
     let mut first = start();
     let mut held = until("the first run asks no calendar", &asked);
     let mut second = start();
-    until("the second run waits for the calendar", || {
-        second.try_wait().unwrap()
-    });
-    let second = second.wait_with_output().unwrap();
-    let said = String::from_utf8(second.stdout).unwrap();
-    assert_eq!(second.status.code(), Some(0), "{said}");
-    assert!(said.contains("end of day: already ended at"), "{said}");
+    #[cfg(target_os = "linux")]
+    assert!(common::waiting_on_lock(
+        &second,
+        &root.join("logs/.day-end.lock")
+    ));
+    assert!(
+        second.try_wait().unwrap().is_none(),
+        "the day has not ended"
+    );
 
     // Later requests of the first run read a file, not the pipe.
     let next = base.join("sign-in.json");
@@ -662,6 +665,13 @@ fn the_run_that_loses_the_claim_asks_no_calendar() {
     let said = String::from_utf8(first.stdout).unwrap();
     assert_eq!(first.status.code(), Some(0), "{said}");
     assert!(said.contains("end of day: PM draft ready"), "{said}");
+    let second = second.wait_with_output().unwrap();
+    let said = String::from_utf8(second.stdout).unwrap();
+    assert_eq!(second.status.code(), Some(0), "{said}");
+    assert!(said.contains("end of day: already ended at"), "{said}");
+    let ends = events(&root);
+    let ends = ends.iter().filter(|row| row["event"] == "workday.end");
+    assert_eq!(ends.count(), 1);
 }
 
 /// The day file's `end`, or null when the day is not claimed.

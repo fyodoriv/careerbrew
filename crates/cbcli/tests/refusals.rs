@@ -604,7 +604,8 @@ fn each_blamed_part_names_one_ledger_row() {
         .filter_map(|rest| rest.split_once('"').map(|(part, _)| part))
         .collect();
     // Each site needs its run above: a row of another command would not print.
-    assert_eq!(parts.len(), NAMED.len() + CASES.len(), "{parts:?}");
+    // The closed data folder has its own test below.
+    assert_eq!(parts.len(), NAMED.len() + CASES.len() + 1, "{parts:?}");
     for part in parts {
         let found = rows.iter().filter(|row| row.contains(part)).count();
         assert_eq!(found, 1, "{part}");
@@ -813,4 +814,78 @@ fn retired_launcher_refusals_offer_no_python_rollback() {
         run(&["__handovers".as_ref()]).stdout,
         b"Hand-overs: 100% of 1 calls stayed native in the last 7 days; 0 went to Python.\n"
     );
+}
+
+/// #3158: an agent sandbox can read the data folder but not write to it. The
+/// day commands then name that cause and the fix, not a list of other causes.
+#[test]
+fn a_day_command_names_a_data_folder_it_cannot_write() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &std::path::Path, bits| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap();
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(data.join("day")).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .args(args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (
+            output.status.code(),
+            text(output.stdout),
+            text(output.stderr),
+        )
+    };
+    let day = data.join("day");
+    let lock = data.join(".update.lock");
+    std::fs::write(&lock, "").unwrap();
+    let left = || {
+        [&data, &day].into_iter().any(|folder| {
+            let mut entries = std::fs::read_dir(folder).unwrap().flatten();
+            entries.any(|entry| {
+                let name = entry.file_name();
+                name.to_string_lossy().starts_with(".write-check")
+            })
+        })
+    };
+    let cause = "cannot write to its data folder";
+    let start = ["day", "start", "--update-only", "--json"];
+    // careerbrew opens the top folder again at each start, which a sandbox
+    // refuses. So close what each command writes: `day` and the update lock.
+    mode(&lock, 0o400);
+    mode(&day, 0o500);
+    let plan = run(&["day", "run", "--json"]);
+    let update = run(&start);
+    mode(&day, 0o700);
+    // `day run` already stopped with exit 2: only its text changes.
+    assert_eq!(plan.0, Some(2), "{plan:?}");
+    assert!(plan.1.contains(cause), "{plan:?}");
+    // `day start` is a refusal, so it keeps exit 64 and names one cause.
+    assert_eq!(update.0, Some(64), "{update:?}");
+    assert!(update.2.contains(cause), "{update:?}");
+    assert!(!update.2.contains("possible causes"), "{update:?}");
+    // Both folders take a write and the same command fails for another cause:
+    // the list stays, and the check leaves no file.
+    let other = run(&start);
+    assert_eq!(other.0, Some(64), "{other:?}");
+    assert!(other.2.contains("possible causes"), "{other:?}");
+    assert!(!other.2.contains(cause), "{other:?}");
+    assert!(!left());
+    // The folder opens again, so the plan works.
+    mode(&lock, 0o600);
+    let open = run(&["day", "run", "--json"]);
+    assert_eq!(open.0, Some(0), "{open:?}");
 }

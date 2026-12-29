@@ -39,6 +39,7 @@ mod suggest;
 #[path = "rust16_watch.rs"]
 mod watch_dispatch;
 use super::{Ctx, Said};
+use super::{DayRead, DayStage as Stage};
 use crate::args::Parsed;
 use crate::handover::blame;
 use crate::Outcome;
@@ -1976,19 +1977,45 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     for _ in 1..n_days {
         since = since.pred_opt()?;
     }
+    let first = since;
     let (since, until) = (since.to_string(), today.to_string());
     let stored: &[(Canon, Canon)] = match get(&data, "days") {
         Some(Canon::Map(pairs)) => pairs,
         _ => &[],
     };
-    let mut days: Vec<(&str, &[(Canon, Canon)])> = Vec::new();
+    let mut by_day = std::collections::BTreeMap::new();
     for (day, entries) in stored {
         if let (Canon::Str(day), Canon::Map(entries)) = (day, entries) {
             if since.as_str() <= day.as_str() && day.as_str() <= until.as_str() {
-                days.push((day, entries));
+                by_day.insert(day.clone(), entries.clone());
             }
         }
     }
+    // History is an index. A stop can leave either side of a day save
+    // missing. Prefer committed rows and keep days archived without them.
+    for date in first.iter_days().take_while(|date| *date <= today) {
+        let Some(results) = careerbrew_workday::status::finished(root, date) else {
+            continue;
+        };
+        let key = date.to_string();
+        if results.is_empty() {
+            by_day.remove(&key);
+        } else {
+            by_day.insert(
+                key,
+                results
+                    .into_iter()
+                    .map(|(name, entry)| {
+                        (Canon::Str(name), careerbrew_setup::value::to_canon(&entry))
+                    })
+                    .collect(),
+            );
+        }
+    }
+    let mut days: Vec<(&str, &[(Canon, Canon)])> = by_day
+        .iter()
+        .map(|(day, entries)| (day.as_str(), entries.as_slice()))
+        .collect();
     let mut incomplete = false;
     let asks = ask_counts(root, &since, &until, &mut incomplete);
     for (day, (total, _)) in &asks {
@@ -3591,6 +3618,18 @@ pub(super) fn handoff_latest_before(
     root: &Path,
     today: &str,
 ) -> Option<(Option<String>, Vec<Canon>)> {
+    handoff_matching_before(store, root, today, |items| !items.is_empty(), None)
+}
+
+/// The newest earlier handoff that `matches`. With `skipped`, a file that
+/// cannot be read is passed over and named there; without it, None.
+fn handoff_matching_before(
+    store: &careerbrew_vault::store::Store,
+    root: &Path,
+    today: &str,
+    matches: impl Fn(&[Canon]) -> bool,
+    mut skipped: Option<&mut Vec<String>>,
+) -> Option<(Option<String>, Vec<Canon>)> {
     let mut found = Vec::new();
     if let Ok(entries) = std::fs::read_dir(root.join("day")) {
         for entry in entries {
@@ -3602,7 +3641,10 @@ pub(super) fn handoff_latest_before(
                 continue;
             };
             if !real_day(stem) {
-                return None;
+                skipped
+                    .as_deref_mut()?
+                    .push(name.escape_debug().to_string());
+                continue;
             }
             found.push(stem.to_owned());
         }
@@ -3610,8 +3652,11 @@ pub(super) fn handoff_latest_before(
     found.sort_by(|a, b| b.cmp(a));
     for day in found {
         if day.as_str() < today {
-            let items = handoff_load(store, &handoff_path(root, &day))?;
-            if !items.is_empty() {
+            let Some(items) = handoff_load(store, &handoff_path(root, &day)) else {
+                skipped.as_deref_mut()?.push(format!("handoff-{day}.json"));
+                continue;
+            };
+            if matches(&items) {
                 return Some((Some(day), items));
             }
         }
@@ -3984,9 +4029,30 @@ fn handoff_done(ctx: &Ctx, id: &str) -> Option<Outcome> {
     let day = careerbrew_workday::today().to_string();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
+    let contains = |items: &[Canon]| items.iter().any(|i| item_text(i, "id") == id);
+    let items = handoff_load(&store, &handoff_path(root, &day))?;
+    let mut skipped = Vec::new();
+    let (day, items) = if contains(&items) || id.starts_with("promise-") {
+        (day, items)
+    } else {
+        match handoff_matching_before(&store, root, &day, contains, Some(&mut skipped))? {
+            (Some(earlier), saved) => (earlier, saved),
+            (None, _) => (day, items),
+        }
+    };
+    skipped.sort();
+    let notes: String = skipped
+        .iter()
+        .map(|name| format!("skipped unreadable handoff file day/{name}: repair or move it\n"))
+        .collect();
+    let noted = |outcome: Option<Outcome>| {
+        outcome.map(|mut outcome| {
+            outcome.stderr.insert_str(0, &notes);
+            outcome
+        })
+    };
     let path = handoff_path(root, &day);
-    let items = handoff_load(&store, &path)?;
-    let found = items.iter().any(|i| item_text(i, "id") == id);
+    let found = contains(&items);
     // Dropping an item rewrites the file: refuse what would differ.
     if found && items.iter().any(has_float) {
         return None;
@@ -4011,11 +4077,11 @@ fn handoff_done(ctx: &Ctx, id: &str) -> Option<Outcome> {
         return handoff_fail("could not update the handoff");
     };
     if !dropped {
-        return handoff_fail(&format!(
+        return noted(handoff_fail(&format!(
             "no handoff item {id} today (see: careerbrew day handoff show --today)"
-        ));
+        )));
     }
-    Some(out(format!("handoff: dropped {id}\n"), 0))
+    noted(Some(out(format!("handoff: dropped {id}\n"), 0)))
 }
 
 /// `done promise-<name>` with no such handoff item: `handoff.done` takes
@@ -4088,6 +4154,10 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     let open_q = careerbrew_workday::questions::open_records(root, careerbrew_workday::today())
         .ok()?
         .len();
+    // `--today` opens one dated file; the other form has to list the folder.
+    let unlisted = (!to_day)
+        .then(|| careerbrew_vault::damaged::unlisted(root, "day"))
+        .flatten();
     let mut stdout = String::new();
     if args.flag("json") {
         stdout.push_str("{\"day\": ");
@@ -4111,17 +4181,28 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
             canon_json(&Canon::Map(shown), &mut stdout)?;
         }
         stdout.push_str(&format!("], \"open_questions\": {open_q}}}\n"));
-        return Some(out(stdout, 0));
+        // On stderr, so that the answer stays one JSON object.
+        let mut answer = out(stdout, 0);
+        if let Some(note) = unlisted {
+            answer.stderr = format!("{note}\n");
+        }
+        return Some(answer);
+    }
+    if let Some(note) = &unlisted {
+        stdout.push_str(&format!("earlier handoffs cannot be found: {note}\n"));
     }
     if open_q > 0 {
         stdout.push_str(&format!("questions: {open_q} open from the work day; recheck them before you ask: careerbrew day question recheck\n"));
     }
-    if items.is_empty() {
+    if items.is_empty() && unlisted.is_none() {
         stdout.push_str(if to_day {
             "handoff: none\n"
         } else {
             "handoff: none from an earlier day\n"
         });
+        return Some(out(stdout, 0));
+    }
+    if items.is_empty() {
         return Some(out(stdout, 0));
     }
     stdout.push_str(&format!(
@@ -4210,7 +4291,10 @@ fn planner_home(
 ) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
-        let mut kind = std::fs::symlink_metadata(&path).ok()?.file_type();
+        let Some(meta) = super::day_entry(&path).ok()? else {
+            continue;
+        };
+        let mut kind = meta.file_type();
         let rel = path.strip_prefix(root).ok()?.to_str()?.to_owned();
         if kind.is_symlink() {
             if !(links && linked_output(&rel)) {
@@ -4622,17 +4706,19 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         None => super::rust18::py_now(ctx)?.date_naive().to_string(),
     };
     let command = super::rust28c::DayCommand::Plan;
-    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
+    if let Some(stop) =
+        super::rust28c::day_input_stop(ctx, &day, command).at(Stage::PLANNER_INPUTS)?
+    {
         return Some(stop);
     }
-    if has_planner_inputs(ctx) || !short_home(ctx, &day)? {
+    if has_planner_inputs(ctx) || !short_home(ctx, &day).at(Stage::PLANNER_FOLDER)? {
         let super::rust28c::TaskPlan {
             day,
             record,
             tasks,
             titles,
             pages,
-        } = super::rust28c::task_plan(ctx, requested.as_deref())?;
+        } = super::rust28c::task_plan(ctx, requested.as_deref()).at(Stage::TASK_PLAN)?;
         let due = due_checks(ctx, &day);
         let record = careerbrew_projects::checks::in_plan(record, &due)?;
         let data = careerbrew_setup::value::from_canon(&record);
@@ -4720,7 +4806,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         }
         return Some(plan_output(ctx, started, line));
     }
-    let plan = plan_ctx(ctx)?;
+    let plan = plan_ctx(ctx).at(Stage::PLANNER_SETTINGS)?;
     let day = requested.unwrap_or_else(|| plan.today.clone());
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
@@ -4811,7 +4897,7 @@ pub(super) fn replace_plan(
     // Python rebuilds a plan that it cannot read.
     let saved = match store.read_json(path, Canon::Null, false) {
         Err(careerbrew_vault::atomic::StoreError::Codec(_)) => Canon::Null,
-        read => read.ok()?,
+        read => read.ok().at(Stage::SAVED_PLAN)?,
     };
     let same = careerbrew_day::planner::same_plan(&saved, plan)? && same_checks(&saved, plan);
     Some(if same {

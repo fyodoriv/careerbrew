@@ -106,7 +106,10 @@ fn today_is_the_local_day() {
     let queue = |h: &Home, time| -> Vec<Value> {
         let seen = run_at(h, time, &["cards", "next", "--json"]);
         assert_eq!(seen.code, Some(0), "{seen:?}");
-        serde_json::from_str(&seen.stdout).unwrap()
+        serde_json::from_str::<Value>(&seen.stdout).unwrap()["cards"]
+            .as_array()
+            .unwrap()
+            .clone()
     };
     // 19:30 at UTC-4.
     let evening: DateTime<Utc> = "2026-10-19T23:30:00Z".parse().unwrap();

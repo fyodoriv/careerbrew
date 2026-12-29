@@ -494,7 +494,6 @@ crates/cbcli/src/main.rs,keep-native,rust-00,rust-03 native CLI pilot binary car
 crates/cbcli/src/registry.rs,keep-native,rust-00,rust-03 native CLI pilot: compiled-in action registry and order-keeping JSON reader
 crates/cbcli/src/render.rs,keep-native,rust-00,rust-03 native CLI pilot: actions text listing and Python-compatible json.dumps writer
 crates/cbcli/src/help.rs,keep-native,rust-00,rust-03 native CLI pilot: static help pages at 80 columns
-crates/cbcli/src/events.rs,keep-native,rust-00,rust-03 native CLI pilot: content-free cli.run event row append
 crates/cbcli/tests/cli.rs,keep-native,rust-00,rust-03 native CLI pilot controls: reference bytes argparse errors exit 64 event row writer properties
 crates/policy/src/lib.rs,keep-native,rust-00,rust-04d policy core: pure privacy decisions over supplied inputs with no IO
 crates/policy/src/outputs.rs,keep-native,rust-00,rust-04e canary outputs: assert_clean with ids only and redact and _names_private_path

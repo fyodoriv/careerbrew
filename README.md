@@ -159,6 +159,22 @@ Docs map: [docs/README.md](docs/README.md) · user stories: [docs/user-stories.m
 
 Agents can start with `careerbrew actions @agent --json`, which skips 20 web mirrors. Use `careerbrew actions --json` for the full catalog, or pass a group name to see all its actions.
 
+**Breaking CLI change (#57)**. Read list results from these keys with `--json`.
+For example, use `careerbrew work project list --json | jq '.projects[].name'`.
+Empty lists keep their key. Row fields and HTTP response fields stay the same.
+For `POST /api/actions/<name>`, the `output` field contains CLI text, so it includes the new keys.
+Python rollback still prints bare lists.
+
+| Command | List key |
+|---|---|
+| `actions` | `.actions` |
+| `cards next`, `cards explain-queue` | `.cards` |
+| `learn replay list` | `.replays` |
+| `report list` | `.reports` |
+| `signals` | `.signals` |
+| `work project list` | `.projects` |
+| `work team list` | `.members` |
+
 Every action runs three ways: the CLI, agents (`careerbrew actions --json`), and the web app's Actions view, from one list generated from the CLI. Anonymous usage counts (no content, names, or paths) go to PostHog EU only after you say yes. No key ships with careerbrew, so until the owner sets one with `careerbrew secret set posthog_key` (a write-only PostHog project key, typed once per machine), careerbrew skips the question and sends nothing. With a key, `careerbrew` asks on your terminal (once a day at most, 3 times in all, until you answer; never an agent, a script, or CI). After a yes, an ordinary command (and the watcher) sends at most once a day, with 3 s in all. `careerbrew telemetry on` or `off` changes the answer, and `DO_NOT_TRACK=1` stops it; see the exact request with `careerbrew telemetry send --dry-run`. The counts cover `/work` (each step's outcome and failure class, and the day's done, blocked, and failed counts) and the web app (each view opened and each control that changes data, by its fixed name), so changes to them are judged on use. Opt-in team metrics: `careerbrew config set metrics_share true` writes a weekly numbers-only file for agentbrew's `metrics share` (see `careerbrew metrics weekly --dry-run`). Settings: `careerbrew config` shows every default; `careerbrew config set <key> <value>` changes one (agents use the same command).
 
 - **Opt-in notifications:** `careerbrew config set notify_events true` tells you about pages, direct messages, review requests, and high-priority suggestions. Each says why it matters and the next step.
@@ -185,14 +201,15 @@ Every action runs three ways: the CLI, agents (`careerbrew actions --json`), and
 ## Quickstart
 
 ```bash
-git clone git@github.com:fyodoriv/careerbrew.git && cd careerbrew && scripts/setup.sh
+[ -d ~/apps/careerbrew ] || git clone https://github.com/fyodoriv/careerbrew.git ~/apps/careerbrew; cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/install-launcher.sh && scripts/doctor.sh
 ```
 
-`scripts/setup.sh` installs everything, creates `private/` from examples, installs the `careerbrew` command in `~/.local/bin` (it runs this checkout from any folder; `careerbrew where` prints the checkout, so careerbrew can live anywhere), and ends with `scripts/doctor.sh`. With an AI agent, give it the prompt at the top of this page: the agent explains the plan, asks one round of questions (the machine's role, plugins), then runs `scripts/install.sh` and `scripts/install-launcher.sh` (the `careerbrew` command; `~/.local/bin` must be on PATH). On a terminal with no `--role`, `scripts/install.sh` asks for the role (Enter keeps the current one); in a setup chain it never waits, and it ends with how to report a problem. Then run:
+The line needs no SSH key and no Rust. It installs careerbrew, creates `private/` from examples, installs the `careerbrew` command in `~/.local/bin` (it runs this checkout from any folder; `careerbrew where` prints the checkout, so careerbrew can live anywhere), and ends with `scripts/doctor.sh`. To change careerbrew itself, run `scripts/setup.sh` instead of `scripts/install.sh` ([INSTALL.md](INSTALL.md)). With an AI agent, give it the prompt at the top of this page: the agent explains the plan, asks one round of questions (the machine's role, plugins), then runs `scripts/install.sh` and `scripts/install-launcher.sh` (the `careerbrew` command; `~/.local/bin` must be on PATH). On a terminal with no `--role`, `scripts/install.sh` asks for the role (Enter keeps the current one); in a setup chain it never waits, and it ends with how to report a problem. Then run:
 
 ```bash
 careerbrew init                 # create private/ files from profile/examples
 careerbrew data edit profile.yaml   # open the profile in an editor
+careerbrew data edit work/feed-rules.yaml   # a file that is not there starts from an example
 careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
 careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
 careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts

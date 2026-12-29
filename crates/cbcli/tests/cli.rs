@@ -48,13 +48,132 @@ fn files(dir: &Path) -> Vec<String> {
     out
 }
 
+/// Exercise each output flag. The required text option on work.feed.analyze
+/// supplies input instead. A fresh home lacks some commands' prerequisites.
 #[test]
-fn actions_json_is_byte_equal_to_the_frozen_v5_reference() {
+fn registry_json_answers_are_objects() {
+    let registry: serde_json::Value =
+        serde_json::from_str(careerbrew_cli::registry::REGISTRY).unwrap();
+    let repo = tempfile::tempdir().unwrap();
+    for args in [
+        vec!["init", "-q"],
+        vec![
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.com",
+            "commit",
+            "-qm",
+            "fixture",
+            "--allow-empty",
+        ],
+    ] {
+        assert!(Command::new("git")
+            .current_dir(repo.path())
+            .args(args)
+            .env("HOME", repo.path())
+            .status()
+            .unwrap()
+            .success());
+    }
+    let mut lists = 0;
+    for row in registry["rows"].as_array().unwrap() {
+        if !row["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["flag"] == "--json" && a["kind"] == "flag")
+        {
+            continue;
+        }
+        let name = row["name"].as_str().unwrap();
+        let mut args: Vec<_> = name.split('.').collect();
+        let extra: &[&str] = match name {
+            "learn.replay.list" => &["fixture", "--repo", repo.path().to_str().unwrap()],
+            "learn.replay.measure" => &["--repo", repo.path().to_str().unwrap(), "--limit", "1"],
+            "telemetry.send" => &["--dry-run"],
+            "jobs.metric" => &["funnel"],
+            "day.loop" => &["status"],
+            "day.handoff" => &["show"],
+            "work.promise.stats" => &["--days", "7"],
+            "work.proofs.view" => &["promo"],
+            "work.proofs.save" => &["--file", "missing.json"],
+            "teach.complete" => &["fixture", "--seconds", "1"],
+            "work.proofs.import" | "work.session.open" | "work.project.rules" | "learn.status"
+            | "learn.next" | "prep.check" | "indie.bet" | "indie.measure" => &["fixture"],
+            "draft.fit" => &["--thread", "fixture"],
+            "draft.replace" => &["fixture", "--file", "missing.txt"],
+            "draft.route" => &["--ask", "fixture", "--directory", "{}"],
+            "career.gain.add" => &[
+                "--stage",
+                "reply",
+                "--tool",
+                "careerbrew",
+                "--how",
+                "fixture",
+                "--evidence",
+                "fixture",
+                "--spend-usd",
+                "0",
+            ],
+            _ => &[],
+        };
+        args.extend_from_slice(extra);
+        args.push("--json");
+        let home = common::prepare_setup(&common::Setup {
+            id: "registry-json",
+            cli: &[],
+            // Keep interactive sign-in and external pay lookups offline.
+            files: if matches!(name, "jobs.levels-sign-in" | "jobs.levels") {
+                &[(".plaintext", ""), ("machine.yaml", "role: corporate\n")]
+            } else {
+                &[(".plaintext", "")]
+            },
+        });
+        let mut cmd = common::native_command(&home, &args);
+        cmd.env("GIT_ALLOW_PROTOCOL", "file")
+            .env("CAREERBREW_NOW", "2026-11-20T09:00:00");
+        if name == "ops.install" {
+            cmd.env("PATH", "");
+        }
+        let out = cmd.output().unwrap();
+        let key = match name {
+            "actions" => "actions",
+            "cards.explain-queue" | "cards.next" => "cards",
+            "learn.replay.list" => "replays",
+            "report.list" => "reports",
+            "signals" => "signals",
+            "work.project.list" => "projects",
+            "work.team.list" => "members",
+            _ => "",
+        };
+        assert!(matches!(out.status.code(), Some(0..=64)), "{name}: {out:?}");
+        let answer = serde_json::from_slice::<serde_json::Value>(&out.stdout);
+        if !key.is_empty() {
+            assert!(out.status.success(), "{name}: {out:?}");
+            lists += 1;
+        } else if !out.status.success() && answer.is_err() {
+            continue;
+        }
+        let value = answer.unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(value.is_object(), "{name}");
+        if !key.is_empty() {
+            assert!(value[key].is_array(), "{name}: {key}");
+        }
+    }
+    assert_eq!(lists, 8);
+}
+
+#[test]
+fn actions_json_preserves_the_frozen_v5_rows() {
     let home = tempfile::tempdir().unwrap();
     let result = native(home.path(), &["actions", "--json"]);
     assert_eq!(result.status.code(), Some(0));
     assert!(result.stderr.is_empty());
-    assert_eq!(text(&result.stdout), REFERENCE);
+    assert_eq!(
+        text(&result.stdout),
+        format!("{{\"actions\": {}}}\n", REFERENCE.trim_end())
+    );
     let rows = parse(REFERENCE).unwrap();
     assert_eq!(rows.as_array().unwrap().len(), catalog::COUNT);
     // Events off: nothing is written.
@@ -77,7 +196,11 @@ fn a_name_selects_the_action_and_its_children() {
                 own == name || own.starts_with(&format!("{name}."))
             })
             .collect();
-        assert_eq!(rows.as_array().unwrap().len(), expected.len(), "{name}");
+        assert_eq!(
+            rows.get("actions").unwrap().as_array().unwrap().len(),
+            expected.len(),
+            "{name}"
+        );
     }
     let text_result = native(home.path(), &["actions", "nosuch"]);
     assert_eq!(
@@ -398,7 +521,10 @@ fn the_text_listing_is_redacted_as_say_does() {
     // --json is printed without redaction in Python too.
     let json = native(home.path(), &["actions", "--json"]);
     assert_eq!(json.status.code(), Some(0));
-    assert_eq!(text(&json.stdout), REFERENCE);
+    assert_eq!(
+        text(&json.stdout),
+        format!("{{\"actions\": {}}}\n", REFERENCE.trim_end())
+    );
 }
 
 /// Python stops with an error when the profile is not a map. The native
@@ -708,7 +834,7 @@ fn agent_discovery_keeps_operational_commands_and_skips_web_mirrors() {
     let result = native(home.path(), &["actions", "@agent", "--json"]);
     assert_eq!(result.status.code(), Some(0));
     let value = parse(text(&result.stdout)).unwrap();
-    let rows = value.as_array().unwrap();
+    let rows = value.get("actions").unwrap().as_array().unwrap();
     let all = parse(REFERENCE).unwrap();
     assert_eq!(rows.len() + 20, all.as_array().unwrap().len());
     let names: Vec<_> = rows

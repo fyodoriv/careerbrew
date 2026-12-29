@@ -13,7 +13,7 @@ Native commands that use the generated argument parser accept both
 | Start everything (watcher, web app, refresh) | `careerbrew` (agents: `/careerbrew`) |
 | Check the native build version or its checkout | `target/release/careerbrew-native --version` or `target/release/careerbrew-native where` |
 | Check which commands, routes and watcher need Python (#1237) | `cargo xtask python-need` (add `--write` to record a reduction) |
-| List every action (web app, agents; CLI where it helps) | `careerbrew actions [--json]` |
+| List every action (web app, agents; CLI where it helps) | `careerbrew actions [--json]` (read `.actions` in JSON) |
 | Plan and check your rows in a team status sheet (off until `work/status-sheet.yaml` exists) | `careerbrew status-sheet plan` · `careerbrew status-sheet check` (JSON on stdin) |
 | Show or change a setting | `careerbrew config` · `careerbrew config set <key> <value>` |
 | One-line setup (idempotent) | `scripts/setup.sh` |

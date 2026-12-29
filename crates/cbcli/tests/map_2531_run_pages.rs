@@ -248,6 +248,8 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
     let summary = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
     let pivot = item(&summary, "blockers", "estimate_ratio");
     assert_eq!(pivot["label"], "estimate_ratio is PIVOT");
+    // The next step is never the command that just ran (#3188).
+    assert_eq!(pivot["command"], "careerbrew open --view week");
     assert!(
         pivot["why"].as_str().unwrap().contains("Split tasks"),
         "{pivot}"
@@ -273,6 +275,36 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
             .starts_with("Act on estimate_ratio")),
         "{summary}"
     );
+}
+
+#[test]
+fn one_practice_answer_is_no_retention_data_and_no_dead_end() {
+    let home = initialised();
+    home.ok(NOW, &["drill", "next"]);
+    home.ok(
+        NOW,
+        &[
+            "drill",
+            "answer",
+            "arrays-two-pointers-1",
+            "--met",
+            "clarify",
+        ],
+    );
+    let (_, out, err) = home.run(NOW, &["review"]);
+    let summary = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
+    // No question was asked a second time, so nothing shows what stayed.
+    let blockers = summary["blockers"].as_array().unwrap();
+    assert!(
+        blockers.iter().all(|b| b["id"] != "retention"),
+        "{summary} {out}{err}"
+    );
+    assert!(
+        blockers.iter().all(|b| b["command"] != "careerbrew review"),
+        "{summary}"
+    );
+    let readiness = item(&summary, "blockers", "readiness");
+    assert_eq!(readiness["command"], "careerbrew drill next");
 }
 
 #[test]
@@ -1470,4 +1502,240 @@ fn a_checkup_log_line_stays_on_the_page() {
         let summary = checkup.home.read(&format!("out/reports/{name}"));
         assert!(!summary.contains(CANARY), "{name}: {summary}");
     }
+}
+
+#[test]
+fn two_report_writers_in_one_second_keep_two_reports() {
+    use careerbrew_day::page::{write, Run};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let home = initialised();
+    let at = "2026-10-19T08:00:00+00:00".parse().unwrap();
+    let start = std::sync::Barrier::new(2);
+    let written: Vec<(&str, PathBuf)> = std::thread::scope(|scope| {
+        let writers = ["first-2139", "second-2139"].map(|name| {
+            let (data, start) = (&home.data, &start);
+            scope.spawn(move || {
+                let run = Run {
+                    run: "review",
+                    title: name.into(),
+                    ..Default::default()
+                };
+                // The first text is hidden after the report has its name, so a
+                // slow call keeps both writers between the name and the files.
+                let slow = AtomicBool::new(false);
+                let redact = |text: &str| {
+                    if !slow.swap(true, Ordering::SeqCst) {
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                    }
+                    text.to_owned()
+                };
+                start.wait();
+                let page = write(data, &run, at, "fixture", &redact).unwrap().page;
+                (name, page)
+            })
+        });
+        writers.map(|writer| writer.join().unwrap()).into()
+    });
+    assert_ne!(written[0].1, written[1].1);
+    for (name, page) in &written {
+        let summary: Value =
+            serde_json::from_slice(&std::fs::read(page.with_extension("json")).unwrap()).unwrap();
+        assert_eq!(summary["title"], *name);
+        assert!(std::fs::read_to_string(page).unwrap().contains(name));
+    }
+    let latest: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let id = latest["id"].as_str().unwrap();
+    assert_eq!(
+        home.read("out/reports/latest.html"),
+        home.read(&format!("out/reports/{id}.html"))
+    );
+}
+
+#[test]
+fn a_command_page_waits_for_the_folder_lock_and_two_runs_keep_two_pages() {
+    let home = initialised();
+    let latest = home.data.join("out/reports/latest.json");
+    let held = careerbrew_vault::lock::acquire_parent(&latest).unwrap();
+    std::thread::scope(|scope| {
+        let runs = [(); 2].map(|()| {
+            let home = &home;
+            scope.spawn(move || home.ok(NOW, &["jobs", "week"]))
+        });
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        // Read, then free the lock, then assert: a panic must not hold it.
+        let early = pages(&home);
+        drop(held);
+        for run in runs {
+            run.join().unwrap();
+        }
+        assert_eq!(early, Vec::<String>::new(), "written under a held lock");
+    });
+    let mut names = pages(&home);
+    names.retain(|name| name.starts_with("job-search-week-"));
+    assert_eq!(names.len(), 2, "{names:?}");
+}
+
+// Intentional difference from Python (#3178). Even the first named page
+// waits for the folder lock. The recorded single-run answers stay unchanged.
+fn locked_publication(home: &Home, args: &[&str], input: &str, copies: usize) {
+    use std::io::Write;
+    use std::process::Stdio;
+    let folder = home.data.join("out/reports");
+    let held = careerbrew_vault::lock::acquire_parent(&folder.join("latest.json")).unwrap();
+    let files = || -> BTreeSet<_> {
+        std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect()
+    };
+    let before = files();
+    let children: Vec<_> = (0..copies)
+        .map(|_| {
+            let mut child = home
+                .command(NOW, &[], args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(input.as_bytes())
+                .unwrap();
+            child
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let early = files();
+    drop(held);
+    let outputs: Vec<_> = children
+        .into_iter()
+        .map(|child| child.wait_with_output().unwrap())
+        .collect();
+    assert!(early.is_subset(&before), "{args:?}: {early:?}");
+    let after = files();
+    let names: Vec<_> = after
+        .difference(&before)
+        .filter(|name| {
+            let path = Path::new(name);
+            path.extension().is_some_and(|ext| ext == "html") && path != Path::new("latest.html")
+        })
+        .collect();
+    assert_eq!(names.len(), copies, "{args:?}: {outputs:?}");
+    let latest: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let id = latest["id"].as_str().unwrap();
+    for ext in ["html", "json"] {
+        assert_eq!(
+            home.read(&format!("out/reports/latest.{ext}")),
+            home.read(&format!("out/reports/{id}.{ext}"))
+        );
+    }
+}
+
+#[test]
+fn two_checkup_reports_wait_and_keep_separate_pages() {
+    checkup_reports(&initialised(), 2);
+}
+
+#[test]
+fn checkup_still_writes_a_page_when_an_older_summary_is_damaged() {
+    let home = initialised();
+    // Malformed JSON is skipped. A nonnumeric sequence fails the summary read.
+    home.write(
+        "out/reports/repo-checkup-20261018-080000.json",
+        r#"{"seq":"damaged"}"#,
+    );
+    checkup_reports(&home, 1);
+}
+
+fn checkup_reports(home: &Home, copies: usize) {
+    for (ext, text) in [
+        ("title", "Health"),
+        ("cmd", "health"),
+        ("log", "ok"),
+        ("rc", "0"),
+    ] {
+        home.write(&format!("logs/01-health.{ext}"), text);
+    }
+    let logs = home.data.join("logs");
+    let out = home.base.join("page.html");
+    locked_publication(
+        home,
+        &[
+            "__report-html",
+            "html",
+            "checkup",
+            logs.to_str().unwrap(),
+            out.to_str().unwrap(),
+            "0",
+        ],
+        "",
+        copies,
+    );
+}
+
+#[test]
+fn setup_pages_wait_for_the_reports_folder() {
+    let home = Home::with_scan_repo(&[]);
+    let dir = home.base.join("plugin");
+    locked_publication(
+        &home,
+        &[
+            "plugin",
+            "new",
+            "Zqfixture Lab",
+            "--dir",
+            dir.to_str().unwrap(),
+            "--connect",
+            "jira",
+            "--jira-url",
+            "https://jira.example.com",
+            "--no-prompt",
+        ],
+        "",
+        1,
+    );
+    let repos = home.base.join("apps");
+    std::fs::create_dir_all(repos.join("svc/.git")).unwrap();
+    locked_publication(
+        &home,
+        &[
+            "machine",
+            "new-user",
+            "--repos",
+            repos.to_str().unwrap(),
+            "--email",
+            "peer@example.com",
+            "--name",
+            "Pat Example",
+        ],
+        "",
+        1,
+    );
+}
+
+#[test]
+fn daily_pages_wait_for_the_reports_folder() {
+    std::thread::scope(|scope| {
+        for args in [
+            &["machine", "ready"][..],
+            &["start", "--no-watch", "--no-web", "--no-refresh"],
+            &["indie", "run"],
+            &["day", "sessions-page"],
+            &["work", "linkedin", "--pack"],
+        ] {
+            scope.spawn(move || {
+                let home = Home::with_scan_repo(&[]);
+                home.ok(NOW, &["init"]);
+                let input = if args[0] == "day" {
+                    r#"{"sessions":[]}"#
+                } else {
+                    ""
+                };
+                locked_publication(&home, args, input, 1);
+            });
+        }
+    });
 }

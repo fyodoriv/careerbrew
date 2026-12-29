@@ -8,7 +8,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 ## Source maps
 
-- CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Use `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.
+- CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Read `.actions` from `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.
 - The native [version and checkout queries](agent-commands.md) run before action dispatch. They have no web form or event.
 - Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md).
 - Acceptance and metric IDs come from the [user stories](user-stories.md). Read the story for its test, outcome metric and linked skills and views.
@@ -191,7 +191,7 @@ Native priority commands use saved project links and daily work results in their
 `work project set <name> --focus focus|background|none` sets which projects matter now; lists, the session list and the day brief put focus first.
 `work project set <name> --window-before <text> --window-days <n>` opens sessions only before a matching calendar meeting. Public holidays count as workdays when they are in `work_days`.
 `work project source --remove` prints a command that restores the last source removed from that project.
-On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
+On a pipe without a business access grant, `work project list --json` lists active sources in `.projects` without project titles, check messages or update text.
 
 **Setup (2/5)** — Project names, priorities and optional linked sources.
 
@@ -229,7 +229,8 @@ A dated count of plaintext results works even when linked settings need a key.
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 `work proofs list --check <draft>` gives each claim of a draft a status and the manager's rating first ([rules](proofs.md#check-a-draft)).
 `work proofs list --one-to-one` shows the manager-review predictions and their misses; off by default ([how](proofs.md#predict-a-one-to-one)).
-`work proofs list --week-page` puts the last sent update on the week page and corrects a draft that claims more; off by default ([how](proofs.md#week-page-of-the-one-to-one)).
+`work proofs list --week-page` puts the last sent update on the week page and corrects a draft that claims more; off by default; a `directions.yaml` of your own groups it by direction, with an index of the weeks ([how](proofs.md#week-page-of-the-one-to-one)).
+`work proofs list --prep` writes a one-screen page for the next one-to-one; off by default ([how](proofs.md#prep-page-of-the-one-to-one)).
 `work proofs view monthly --month YYYY-MM --fill` drafts one month row of a grading document, with its coverage and no score ([month row](proofs.md#the-row-of-one-month)).
 Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`

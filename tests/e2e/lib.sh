@@ -102,22 +102,22 @@ handover_cb() {
   printf 'The native program refused this story command. Check its usage with careerbrew --help.\n' >&2
   return 64
 }
-# The read-only registry has a frozen Python answer (the same one as
-# crates/cbcli/tests/cli.rs). A disabled route reads that answer. An unavailable
-# or refusing override falls back to the release program. Only this query is
-# safe to retry without replaying stdin or duplicating a write.
+# All Python routes replay the frozen bare list, including fallback (#57).
+recorded_actions_json() {
+  local capture="$ROOT/xtask/tests/fixtures/capture" revision
+  revision="$(awk -F'"' '/^ *\("/{print $2; exit}' "$capture/catalog-chain.in")"
+  [ -n "$revision" ] || fail "no frozen actions revision"
+  cat "$capture/actions-reference-$revision.json"
+}
 actions_json() {
-  local selected="${CAREERBREW_NATIVE_BIN:-$NATIVE}" status=0 event reason revision route
+  local selected="${CAREERBREW_NATIVE_BIN:-$NATIVE}" status=0 event reason route
   route="${CAREERBREW_ROUTE_ACTIONS:-}"
   case "$route" in
     python|native) ;;
     *) route="$(awk '$1 == "actions" {print $2}' "$ROOT/config/native-routes.txt")" ;;
   esac
   if [ "${CAREERBREW_NATIVE:-}" = off ] || [ "$route" = python ]; then
-    local capture="$ROOT/xtask/tests/fixtures/capture"
-    revision="$(awk -F'"' '/^ *\("/{print $2; exit}' "$capture/catalog-chain.in")"
-    [ -n "$revision" ] || fail "no frozen actions revision"
-    cat "$capture/actions-reference-$revision.json"
+    recorded_actions_json
     return
   fi
   if [ -x "$selected" ]; then
@@ -134,7 +134,7 @@ actions_json() {
     printf '{"event": "%s", "command": "actions", "reason": "%s", "via": "cli", "ts": "%s"}\n' \
       "$event" "$reason" "$(date -u +%FT%TZ)" >> "$CAREERBREW_HOME/logs/events.jsonl"
   fi
-  HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" actions --json
+  recorded_actions_json
 }
 cb() {
   if [ "$#" = 2 ] && [ "$1" = actions ] && [ "$2" = --json ]; then actions_json; return; fi
@@ -223,7 +223,22 @@ browser_story() {
   CAREERBREW_STORY_DATA_BIN="$(dirname "$CAREERBREW_WEB_SEED_BIN")/story-data"
   export CAREERBREW_WEB_SEED_BIN CAREERBREW_STORY_DATA_BIN
   # The Next step server of web/playwright.config.ts runs these two, beside the seed.
-  (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-web --bin web-component -p careerbrew-cli --bin careerbrew-native) >&2 || fail "the native web programs did not build"
+  local debug
+  debug="$(dirname "$CAREERBREW_WEB_SEED_BIN")"
+  if [ -x "$NATIVE" ] && (cd "$ROOT" && CAREERBREW_NATIVE_BIN="$NATIVE" bash scripts/build-native.sh --check-source); then
+    echo "browser story: using current release CLI" >&2
+    (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-web --bin web-component) >&2 || fail "the web front did not build"
+    # Both programs look beside their own executable. Keep this story's links out of Cargo's output.
+    local bin="$SCRATCH/web-bin" file
+    mkdir -p "$bin"
+    for file in "$debug/web-seed" "$debug/web-component" "$NATIVE" "$NATIVE.key"; do
+      # The second browser run of one story finds its links here.
+      [ "$file" -ef "$bin/${file##*/}" ] || ln -f "$file" "$bin/" 2>/dev/null || cp -f "$file" "$bin/"
+    done
+    CAREERBREW_WEB_SEED_BIN="$bin/web-seed"
+  else
+    (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-web --bin web-component -p careerbrew-cli --bin careerbrew-native) >&2 || fail "the native web programs did not build"
+  fi
   # Build the health helper here: Playwright gives a server 180 s, and another story's build can hold cargo longer (#2003).
   CAREERBREW_LIVE_HEALTH_BIN="$(xtask_tool live-health-fixture)"
   export CAREERBREW_LIVE_HEALTH_BIN

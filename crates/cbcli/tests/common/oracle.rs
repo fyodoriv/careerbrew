@@ -233,7 +233,16 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
             let entry = entry.unwrap();
             assert!(entry.file_type().unwrap().is_file());
             let mode = entry.metadata().unwrap().permissions().mode() & 0o777;
-            let text = normalize(&fs::read_to_string(entry.path()).unwrap());
+            let mut text = normalize(&fs::read_to_string(entry.path()).unwrap());
+            // #3134: these fake checkouts have no ignored files. Both Git
+            // invocations use the same case body. Sign that body unchanged
+            // with the original spelling of its pattern for Python replay.
+            if entry.file_name() == "git" {
+                text = text.replace(
+                    r#""merge --ff-only --quiet @{u}"|"merge --ff-only --no-overwrite-ignore --quiet @{u}")"#,
+                    r#""merge --ff-only --quiet @{u}")"#,
+                );
+            }
             scripts.insert(entry.file_name().into_string().unwrap(), (mode, text));
         }
         inputs.as_array_mut().unwrap().push(json!(scripts));
@@ -759,7 +768,15 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
                         }
                     }
                 }
+                // Intentional difference (#3140). Keep the recorded setup
+                // for later commands when native creation adds an empty lock.
+                let lock = home.data.join(".settings.yaml.lock");
+                let new_lock = args.starts_with(&["plugin", "new"]) && !lock.exists();
                 let output = setup_command(home, args).output().unwrap();
+                if new_lock && lock.exists() {
+                    assert!(fs::read(&lock).unwrap().is_empty());
+                    fs::remove_file(lock).unwrap();
+                }
                 for (saved, target) in inputs {
                     fs::rename(saved, target).unwrap();
                 }
@@ -927,24 +944,62 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
         .flatten()
         .filter_map(Value::as_str)
         .collect();
-    let changed = match args[..] {
-        ["career", "gain", "add" | "judge", ..] => "career/gains.jsonl",
-        ["work", "feed", "mark", ..] => "work/evidence.jsonl",
-        ["machine", "new-user", ..] => "settings.yaml",
-        ["data", "edit", file] => file,
+    let sibling = |file: &str| {
+        let lock = careerbrew_vault::lock::lock_path(std::path::Path::new(file));
+        lock.to_str().unwrap().to_owned()
+    };
+    let locks = match args[..] {
+        ["career", "gain", "add" | "judge", ..] => vec![sibling("career/gains.jsonl")],
+        ["work", "feed", "mark", ..] => vec![sibling("work/evidence.jsonl")],
+        ["machine", "new-user", ..] | ["plugin", "new", ..] => {
+            vec![sibling("settings.yaml")]
+        }
+        ["data", "edit", file] => vec![sibling(file)],
+        // #3142: a sync import saves the settings under their lock.
+        ["sync", "import", ..] => vec![sibling("settings.yaml")],
+        // #3142: the import saves the work notes, job log and profile under
+        // the locks their other writers take.
+        ["import", "notion", ref rest @ ..] if !rest.contains(&"--check") => {
+            vec![
+                sibling("work/evidence.jsonl"),
+                sibling("jobs/applications.jsonl"),
+                ".profile-set.lock".to_owned(),
+            ]
+        }
         _ => return native,
     };
-    let lock = careerbrew_vault::lock::lock_path(std::path::Path::new(changed));
-    let empty = common::file_line(lock.to_str().unwrap(), b"");
-    let has = |files: &Value| {
-        let files = files["files"].as_array();
-        files.is_some_and(|files| files.iter().any(|row| *row == empty))
-    };
-    if has(&native) && !has(recorded) {
-        native["files"]
-            .as_array_mut()
-            .unwrap()
-            .retain(|row| *row != empty);
+    for lock in locks {
+        let empty = common::file_line(&lock, b"");
+        let has = |files: &Value| {
+            let files = files["files"].as_array();
+            files.is_some_and(|files| files.iter().any(|row| *row == empty))
+        };
+        if has(&native) && !has(recorded) {
+            native["files"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|row| *row != empty);
+        }
+    }
+    native
+}
+
+/// Intentional difference (#3188): the `verify` error names a command that
+/// exists. The recorded answers name `careerbrew feed check`, which does not.
+fn with_recorded_example(mut native: Value) -> Value {
+    if let Some(text) = native["stdout"].as_str() {
+        let now = "`verify` must be a command, such as `careerbrew checkup`";
+        if text.contains(now) {
+            native["stdout"] = json!(text.replace(now, &now.replace("checkup", "feed check")));
+        }
+    }
+    native
+}
+
+/// Intentional difference (#3189): see [`common::before_saved_checks_line`].
+fn before_saved_checks(mut native: Value) -> Value {
+    if let Some(text) = native["stdout"].as_str() {
+        native["stdout"] = json!(common::before_saved_checks_line(text));
     }
     native
 }
@@ -959,7 +1014,11 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     if served {
         assert_eq!(
             case["python"],
-            without_new_lock(&case["args"], &case["python"], result(native)),
+            before_saved_checks(with_recorded_example(without_new_lock(
+                &case["args"],
+                &case["python"],
+                result(native)
+            ))),
             "{label}: observation mismatch"
         );
     } else {
@@ -1108,7 +1167,8 @@ pub fn same_but_settings_lock(home: &Home, args: &[&str], label: &str) {
 /// Apply the same input and usage checks before a platform-specific comparison.
 pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     let key = next_case();
-    let case = lookup(&key, &start(home, args));
+    let mut case = lookup(&key, &start(home, args));
+    common::named_json_list(args, &mut case["python"]["stdout"]);
     assert_eq!(
         case["args"],
         json!(portable_args(home, args)),
@@ -1116,6 +1176,28 @@ pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     );
     assert_eq!(case["label"], label, "{key}: stale case");
     case
+}
+
+/// Intentional difference (#3182). Check the complete address, then restore
+/// only Python's shorter address in memory for the recorded file comparison.
+#[allow(dead_code)]
+pub fn assert_whole_task_link(home: &Home, args: &[&str], link: &str, label: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = replay_case(home, args, label);
+    let mut native = common::observe(home, args, &Side::Native);
+    let path = "work/tasks.yaml";
+    let saved = fs::read_to_string(home.data.join(path)).unwrap();
+    let task = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    assert_eq!(task["tasks"][0]["links"][0]["url"], link);
+    let end = link.char_indices().nth(300).unwrap().0;
+    let earlier = saved.replacen(link, &link[..end], 1);
+    let full = common::file_line(path, saved.as_bytes());
+    let row = native.files.iter_mut().find(|line| **line == full).unwrap();
+    *row = common::file_line(path, earlier.as_bytes());
+    compare(&case, &native, true, label);
 }
 
 /// During recording, return the observation from the live comparison.

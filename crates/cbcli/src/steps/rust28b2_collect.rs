@@ -1760,7 +1760,7 @@ fn collect(
         {
             return None;
         }
-        Some(super::rust29b_connectors::Conn::new()?)
+        Some(super::rust29b_connectors::Conn::new(&ctx.root)?)
     } else {
         None
     };

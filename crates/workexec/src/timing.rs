@@ -33,6 +33,22 @@ fn int_of(value: Option<&Value>) -> Option<i64> {
         .and_then(Value::as_i64)
 }
 
+/// The index can lag a day commit. Use the same saved results as day history
+/// for the requested dates and keep the index for archived days.
+fn committed(root: &Path, since: NaiveDate, until: NaiveDate) -> Map<String, Value> {
+    let mut days = history(root);
+    for date in since.iter_days().take_while(|date| *date <= until) {
+        if let Some(results) = careerbrew_workday::status::finished(root, date) {
+            if results.is_empty() {
+                days.remove(&iso_day(date));
+            } else {
+                days.insert(iso_day(date), Value::Object(results));
+            }
+        }
+    }
+    days
+}
+
 /// `int(statistics.median(values))` for nonnegative integers.
 pub fn int_median(values: &[i64]) -> Option<i64> {
     if values.is_empty() {
@@ -71,7 +87,10 @@ pub fn median(step: &str, before: NaiveDate, days: &Map<String, Value>) -> Optio
 /// `{step: {median, slow}}` for the day's rows.
 pub fn flags(root: &Path, rows: &[Value], day: NaiveDate) -> Result<Value> {
     let percent = setting_int(root, "work_slow_percent", 200)?;
-    let days = history(root);
+    let since = day
+        .checked_sub_signed(Duration::days(120))
+        .unwrap_or(NaiveDate::MIN);
+    let days = committed(root, since, day.pred_opt().unwrap_or(day));
     let mut out = Map::new();
     for row in rows {
         let step = text(field(row, "step"));
@@ -105,7 +124,7 @@ pub fn shown(seconds: Option<i64>) -> String {
 pub fn summary(root: &Path, today: NaiveDate, n_days: i64) -> Value {
     let since = iso_day(today - Duration::days(n_days - 1));
     let until = iso_day(today);
-    let days = history(root)
+    let days = committed(root, today - Duration::days(n_days - 1), today)
         .into_iter()
         .filter(|(d, _)| since <= *d && *d <= until)
         .collect::<BTreeMap<_, _>>();

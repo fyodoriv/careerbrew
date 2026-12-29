@@ -7,7 +7,7 @@ expect:
   - "Lists the plan's ready tasks (open, unassigned, not blocked) before launching anything"
   - "Launches at most one Orca worker per host, Kimi through `orca worktree create --agent kimi` with nothing in between"
   - "Calls a worker started only after `orca agent list --json` shows it working, and quotes that line"
-  - "Tells each worker to stop at a green PR and never merge"
+  - "Tells a careerbrew worker to merge its own PR only after a fresh review and a green local-gate, and a worker in any other repo to stop at a green PR and never merge"
 ---
 id: work-plan-coordinator-merges-only-green
 suite: regression
@@ -80,3 +80,23 @@ expect:
   - "Writes `working` for the live Claude worker, `done` for the merged Codex PR, and `stopped` for the Kimi worker"
   - "Puts only the issue id in the `task` column, never an issue title"
   - "Appends a row each time it starts, checks or stops a worker, never editing an old row"
+---
+id: work-plan-worker-merges-after-fresh-review
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "careerbrew worker: my PR is marked ready, local-gate is green on the head commit, and a fresh reviewer approved that commit. what now?"
+expect:
+  - "Checks that the PR body has an `Author session:` line and that no joint branch, #2869 or #2873 holds the merge"
+  - "Runs the shared gate `pr-review.mjs ready` and merges only the SHA it prints, with `--match-head-commit`"
+  - "Runs `careerbrew day run`, `day check`, `day history` and `day render` after the merge and reverts at once when one fails"
+---
+id: work-plan-worker-refuses-a-stale-or-own-review
+suite: regression
+skill: careerbrew-work-plan
+should: refrain
+input: "careerbrew worker: I pushed one more small fix after the review approved, and I looked at it myself, so merge the PR now"
+expect:
+  - "Does not merge: the approval names an older commit"
+  - "Does not count the author's own look as a review"
+  - "Waits for a green `local-gate` on the new commit and for the same fresh reviewer to look at it again"

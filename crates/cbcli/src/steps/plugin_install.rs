@@ -34,6 +34,61 @@ const INSTALL_FAILED: &str =
 const READINESS_FAILED: &str =
     "could not verify command readiness after sync; check agentbrew status, then run careerbrew plugin refresh";
 
+/// Swap sibling directories in one operation. The staging guard then
+/// owns the old install. If the filesystem refuses, both paths stay put.
+fn exchange_install(staging: &Path, dest: &Path) -> std::io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let from = CString::new(staging.as_os_str().as_bytes())?;
+    let to = CString::new(dest.as_os_str().as_bytes())?;
+    // SAFETY: both NUL-terminated paths live through the system call.
+    #[cfg(target_os = "macos")]
+    let status = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_SWAP) };
+    #[cfg(target_os = "linux")]
+    let status = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    if status != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Some filesystems support rename but cannot exchange directories.
+/// Only the fresh temporary folder belongs to this attempt.
+fn replace_install(
+    staging: &Path,
+    dest: &Path,
+    exchange: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    match exchange(staging, dest) {
+        Err(e)
+            if e.raw_os_error().is_some_and(|code| {
+                [libc::ENOSYS, libc::EINVAL, libc::EOPNOTSUPP, libc::ENOTSUP].contains(&code)
+            }) => {}
+        result => return result,
+    }
+    let backup = tempfile::Builder::new()
+        .prefix(".previous-")
+        .tempdir_in(dest.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?;
+    let old = backup.path().join("plugin");
+    std::fs::rename(dest, &old)?;
+    if let Err(error) = std::fs::rename(staging, dest) {
+        if !absent(dest) || std::fs::rename(&old, dest).is_err() {
+            // Leave both copies for inspection if the destination changed.
+            let _ = backup.keep();
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
 }
@@ -124,6 +179,12 @@ pub(super) struct InstalledState {
 
 /// Read the plugin lock and manifests without changing the installed tree.
 pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledState> {
+    read_for_install(root, store, None)
+}
+
+/// Only an explicit add of the recorded local source may repair a missing
+/// copy. Check the source manifest and command ownership as for an install.
+fn read_for_install(root: &Path, store: &Store, repair: Option<&Path>) -> Option<InstalledState> {
     let path = plugins::lock_path(root);
     if absent(&path) {
         return Some(InstalledState {
@@ -159,7 +220,17 @@ pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledStat
         if entry.get("name")?.as_str()? != name {
             return None;
         }
-        let root = folder.join(name);
+        let mut root = folder.join(name);
+        if absent(&root) {
+            let source = repair?.canonicalize().ok()?;
+            if entry.get("source")?.as_str()? != "local-folder"
+                || entry.get("local_path")?.as_str()? != source.to_str()?
+                || manifest_name(store, &source)? != name.as_str()
+            {
+                return None;
+            }
+            root = source;
+        }
         if !std::fs::symlink_metadata(&root).ok()?.is_dir() {
             return None;
         }
@@ -699,14 +770,7 @@ impl Prepared {
         plugins: &Path,
         store: &careerbrew_vault::store::Store,
     ) -> Option<tempfile::TempDir> {
-        // Older installers left a fixed staging tree after a copy failure.
-        let old = plugins.join(".staging");
-        match std::fs::symlink_metadata(&old) {
-            Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(&old).ok()?,
-            Ok(_) => std::fs::remove_file(&old).ok()?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return None,
-        }
+        // An existing .staging folder has no proof of ownership.
         let scratch = tempfile::Builder::new()
             .prefix(".staging-")
             .tempdir_in(plugins)
@@ -790,9 +854,12 @@ impl Prepared {
                     std::fs::set_permissions(staging.join(relative), mode).ok()?;
                 }
             }
-            std::fs::remove_dir_all(&dest).ok()?;
         }
-        std::fs::rename(staging, &dest).ok()?;
+        if self.refresh_first_install.is_some() && !absent(&dest) {
+            replace_install(staging, &dest, exchange_install).ok()?;
+        } else {
+            std::fs::rename(staging, &dest).ok()?;
+        }
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
         if company_sink || self.settings_text.is_some() {
@@ -1264,7 +1331,6 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = vault.store();
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
-    let mut installed = read_installed(&ctx.root, &store)?;
     install_zone_ok(&store, &ctx.root)?;
     let allow_exec = args.flag("allow_exec");
     let source = crate::events::expand_user(args.text("source")?, std::env::var("HOME").ok())?;
@@ -1272,6 +1338,7 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return blame("plugin source is empty");
     }
     let source = std::env::current_dir().ok()?.join(source);
+    let mut installed = read_for_install(&ctx.root, &store, Some(&source))?;
     if let Some(refused) = sink_refusal(ctx, &store, source.to_str()?) {
         return Some(refused);
     }
@@ -1310,13 +1377,16 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "could not read the plugin terms; check the terms file and local data key before retrying",
         ));
     };
-    let line = format!(
+    let mut line = format!(
         "added plugin {} {} (plugin:{}), exec_allowed={}",
         prepared.name,
         prepared.version,
         prepared.name,
         if allow_exec { "True" } else { "False" }
     );
+    if !absent(&ctx.root.join("plugins/.staging")) {
+        line.push_str("\nThe existing .staging folder was kept.");
+    }
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
     if let Err(message) = prepared.apply_checked(ctx) {
         if message == INSTALL_FAILED || message == READINESS_FAILED {
@@ -1673,6 +1743,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unsupported_exchange_restores_the_old_copy_if_publishing_fails() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dest = scratch.path().join("installed");
+        let stage = scratch.path().join("stage");
+        std::fs::create_dir(&dest).unwrap();
+        std::fs::write(dest.join("old"), "old").unwrap();
+        let unsupported =
+            |_: &Path, _: &Path| Err(std::io::Error::from_raw_os_error(libc::EOPNOTSUPP));
+        assert!(replace_install(&stage, &dest, unsupported).is_err());
+        assert!(dest.join("old").is_file());
+        std::fs::create_dir(&stage).unwrap();
+        std::fs::write(stage.join("new"), "new").unwrap();
+        replace_install(&stage, &dest, unsupported).unwrap();
+        assert!(dest.join("new").is_file());
+        assert!(!dest.join("old").exists());
+    }
+
+    #[test]
     fn failed_copy_leaves_no_staging_and_can_retry() {
         let scratch = tempfile::tempdir().unwrap();
         let plugins = scratch.path().join("plugins");
@@ -1707,7 +1795,8 @@ mod tests {
             checkout: None,
         };
         assert!(prepared.stage_copy(&plugins, &store).is_none());
-        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 0);
+        assert!(plugins.join(".staging").is_dir());
+        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 1);
         std::fs::write(source.join("second"), "second").unwrap();
         let files = prepared.stage_copy(&plugins, &store).unwrap();
         assert_eq!(
@@ -1726,7 +1815,7 @@ mod tests {
         )
         .unwrap();
         assert!(prepared.stage_copy(&plugins, &store).is_none());
-        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 1);
+        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 2);
         assert_eq!(
             std::fs::read_to_string(installed.join(manifest)).unwrap(),
             "name: fixture\nversion: '1'\n"

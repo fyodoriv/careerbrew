@@ -6,7 +6,9 @@
 //! print the repair on stderr and exit 64 without starting another process.
 pub mod args;
 pub mod checkup_runs;
-pub mod events;
+pub use careerbrew_setup::entry as events;
+pub(crate) use careerbrew_setup::entry::checkout;
+pub(crate) use careerbrew_setup::scan::all_terms;
 mod handover;
 pub use careerbrew_reports::handovers;
 pub mod help;
@@ -418,35 +420,13 @@ fn token(arg: &str) -> Token<'_> {
     }
 }
 
-/// Inputs that can supply terms for Python's `privacy.redact`.
-const REDACT_INPUTS: &[&str] = &["sensitive-terms.txt", "profile.yaml", "plugins.lock.json"];
-
 /// `privacy.sensitive_terms()` for the data root `root`: the terms Python's
-/// `say` redacts. Without a `REDACT_INPUTS` file the list is empty and
+/// `say` redacts. Without a terms source file the list is empty and
 /// nothing is read. None when a source could read differently from Python,
 /// or when `CAREERBREW_HOME` is not `root` (the readers use that variable).
 pub(crate) fn say_terms(root: &std::path::Path) -> Option<Vec<String>> {
     let (terms, ties) = all_terms(root)?;
     (!ties).then_some(terms)
-}
-
-/// Every term of `say_terms`, and true when a plugin makes two terms of one
-/// length overlap. Python's order between them is not fixed, so a caller
-/// that keeps such terms redacts with `redact_union`.
-pub(crate) fn all_terms(root: &std::path::Path) -> Option<(Vec<String>, bool)> {
-    if REDACT_INPUTS
-        .iter()
-        .all(|file| matches!(root.join(file).try_exists(), Ok(false)))
-    {
-        return Some((Vec::new(), false));
-    }
-    if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
-        return None;
-    }
-    let plugins = careerbrew_setup::redaction::installed()?;
-    let terms = careerbrew_setup::redaction::sensitive_terms(root, &plugins)?;
-    let ties = !plugins.is_empty() && careerbrew_policy::canary::overlapping_ties(&terms);
-    Some((terms, ties))
 }
 
 /// Python's `say` for each line of `stdout`: `print(privacy.redact(line))`.
@@ -525,7 +505,10 @@ fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
     }
     let rows = render::select(&reg.rows, name);
     let stdout = if json {
-        render::json_listing(&rows)
+        format!(
+            "{{\"actions\": {}}}\n",
+            render::json_listing(&rows).trim_end()
+        )
     } else {
         let Some(root) = env.caps.data_root() else {
             return handover::refuse("actions", "home");
@@ -547,25 +530,6 @@ fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
         code: 0,
         emit_event: true,
     }
-}
-
-/// Resolve the launcher checkout, or a binary still in its Cargo target tree.
-/// A copied binary must never report the build machine's checkout or the cwd.
-pub(crate) fn checkout() -> Option<String> {
-    let root = match std::env::var_os("CAREERBREW_NATIVE_REPO") {
-        Some(value) => {
-            let path = std::path::PathBuf::from(value);
-            if !path.is_absolute() {
-                return None;
-            }
-            path.canonicalize().ok()?
-        }
-        None => careerbrew_vault::checkout::around_program()?,
-    };
-    if !careerbrew_vault::checkout::is_checkout(&root) {
-        return None;
-    }
-    root.into_os_string().into_string().ok()
 }
 
 /// One run: `args` are the arguments after the program name.

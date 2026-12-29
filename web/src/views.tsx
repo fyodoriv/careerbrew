@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { CSSProperties, ReactNode } from "react";
-import { api, duration, hhmm, localDate, pct, type ProjectRow } from "./api";
+import { api, ApiError, duration, hhmm, localDate, pct, type ProjectRow } from "./api";
 import type { FeedAsk, FocusBlock, PriorityRow, Horizon, Jobs, Meeting, Metric, Prep, Rating, ScheduleItem, Status, TierRow, WatchedProject } from "./api";
 import { About } from "./about";
 import { AgentActivity } from "./agents";
@@ -55,6 +55,12 @@ export function DataTable({ children }: { children: ReactNode }) {
   return <div className="table-wrap"><table ref={ref}>{children}</table></div>;
 }
 
+// A retry does not make the previous answer current. Keep its warning until a fresh answer arrives.
+export function RefreshError({ q, label }: { q: Loadable<unknown>; label: string }) {
+  if (!q.error || q.data === null) return null;
+  return <BlockError label={label} error={`This information is outdated. ${q.error}`} retry={q.reload} busy={q.loading} />;
+}
+
 // Every block of a page loads, fails, and refreshes on its own (issue #142). While it loads: a visible
 // "Loading <label>…", with the seconds once it takes 3 s or more. When it fails: an error with its fix and a
 // Retry button, and the rest of the page stays. With the last answer cached: that answer at once, marked
@@ -66,7 +72,7 @@ export function State<T>({ q, label, compact, reserveNote, children }: { q: Load
   }
   return (
     <>
-      {q.error && !q.loading && <BlockError label={label} error={q.error} retry={q.reload} />}
+      <RefreshError q={q} label={label} />
       <CachedNote q={q} reserve={reserveNote} />
       {children(q.data)}
     </>
@@ -104,11 +110,11 @@ export function Loading({ label, compact }: { label: string; compact?: boolean }
   );
 }
 
-function BlockError({ label, error, retry }: { label: string; error: string; retry: () => void }) {
+export function BlockError({ label, error, retry, busy }: { label: string; error: string; retry: () => void; busy?: boolean }) {
   return (
     <div className="callout callout-error block-error" role="alert">
       <p>Could not load {label}: {withCode(error)}</p>
-      <button type="button" onClick={retry}>Retry</button>
+      <button type="button" disabled={busy} onClick={retry}>{busy ? "Retrying…" : "Retry"}</button>
     </div>
   );
 }
@@ -322,9 +328,11 @@ function TimeSavedCard() {
 // Issue #268: promises you made in your own messages, tracked as projects until done (`careerbrew work promise list`).
 // Overdue first, then by due day (the server's order), 5 at a time. Done and Not a promise close one: it leaves this
 // block and tomorrow's handoff. With no open promise the block is not shown.
-// Whole days since a sent ask, from its stored local date.
+// Calendar days since a sent ask, from its stored local date. Both dates are counted in UTC, which has no clock change.
 const askedAgo = (madeAt: string) => {
-  const days = Math.max(0, Math.floor((Date.now() - new Date(`${madeAt.slice(0, 10)}T00:00:00`).getTime()) / 86_400_000));
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.max(0, (today - Date.parse(madeAt.slice(0, 10))) / 86_400_000);
   return days === 0 ? "sent today" : days === 1 ? "sent 1 day ago" : `sent ${days} days ago`;
 };
 
@@ -687,16 +695,19 @@ export function TodayView() {
 
 const WEEK_DAYS = [5, 7, 14];
 
-export function WeekView() {
+// Refresh the schedule on cookie recovery without remounting the form or replaying its POST.
+export function WeekView({ epoch = 0 }: { epoch?: number }) {
   // The day count is a filter of the view: it lives in the hash (`#/week?days=14`), so a reload keeps it (issue #146).
   const [state, setState] = useHashState();
   const days = WEEK_DAYS.includes(Number(state.days)) ? Number(state.days) : 7;
   const setDays = (n: number) => setState({ days: n === 7 ? null : String(n) });
-  const q = useData(() => api.week(days), [days], { live: true, key: `/api/week?days=${days}` });
+  const q = useData(() => api.week(days), [days, epoch], { live: true, key: `/api/week?days=${days}` });
   const [title, setTitle] = useState("");
   const [hours, setHours] = useState(1);
   const [due, setDue] = useState("");
-  const act = useAct();
+  const act = useAct((e) => e instanceof ApiError && e.status === 401
+    ? "Your sign-in changed. The task was not saved. Submit the task again."
+    : explain(e));
   const add = async () => {
     if (!title.trim()) return;
     const r = await act.run(() => api.addTask({ title, hours, due: due || undefined }));
@@ -1247,9 +1258,16 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
   { rating: "easy", label: "Easy", key: "4" },
 ];
 
+// Browser-page scope. A remount waits for outstanding posts, including those still in transit.
+const pendingGrades = new Set<ReturnType<typeof api.reviewCard>>();
+async function practiceQueue() {
+  while (pendingGrades.size) await Promise.allSettled(pendingGrades);
+  return api.cards();
+}
+
 export function PracticeView() {
   const [tick, setTick] = useState(0);
-  const q = useData(api.cards, [tick]);
+  const q = useData(practiceQueue, [tick], { key: api.cards.key });
   const study = useData(api.study, [tick]);
   const [shown, setShown] = useState(false);
   const [started, setStarted] = useState(() => Date.now());
@@ -1270,8 +1288,10 @@ export function PracticeView() {
     // A view opened again before the new queue is there shows the kept answer: without this card (issue #3101).
     const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
     if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
+    const request = api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
+    pendingGrades.add(request);
     try {
-      const r = await api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
+      const r = await request;
       setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
       setShown(false);
       setGraded(latest.current);
@@ -1280,6 +1300,7 @@ export function PracticeView() {
     } catch (e) {
       setErr(explain(e));
     } finally {
+      pendingGrades.delete(request);
       setBusy(false);
     }
   };

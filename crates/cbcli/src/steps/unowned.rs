@@ -540,12 +540,16 @@ fn report_latest(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- the data folder (`vault.py`) ----------
 
-/// The store context, when the key path prints and resolves as in Python
-/// and the vault environment is the default.
+/// Keep the default-environment requirement for changes to the vault.
 fn vault_context(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
     if std::env::var_os("CAREERBREW_ENCRYPT").is_some() {
         return None;
     }
+    read_context(ctx)
+}
+
+/// The record header selects how to read it, independent of the write mode.
+fn read_context(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
     let home = std::env::var("HOME").ok()?;
     if !home.starts_with('/') || !plain_path(&home) {
         return None;
@@ -672,7 +676,7 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     // The vault resolves the target before checking its visibility.
-    let context = vault_context(ctx)?;
+    let context = read_context(ctx)?;
     // Python reads a YAML file with a second byte-order mark.
     let yaml = [".yaml", ".yml"].iter().any(|end| name.ends_with(end));
     let saved = yaml.then(|| context.store().read_text(&ctx.root.join(name), None, false));
@@ -1537,6 +1541,21 @@ fn review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
+/// The command that moves a metric when its goal names none. Never
+/// `careerbrew review`: that is the command that just ran (#3188).
+fn next_step(metric: &str) -> &'static str {
+    match metric {
+        "readiness" | "retention" | "practice_pass_rate" => "careerbrew drill next",
+        "estimate_ratio" | "plan_done_rate" | "suggestion_follow_rate" => {
+            "careerbrew open --view week"
+        }
+        "gap_closure" => "careerbrew work gaps",
+        "watcher_cpu_ms" => "careerbrew config",
+        "loops_sourced" => "careerbrew interview-patterns",
+        _ => "careerbrew goals show",
+    }
+}
+
 fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use super::run_page::{Count, Item, Run};
     use careerbrew_reports::review::{get, Clock, Reader};
@@ -1584,7 +1603,7 @@ fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let action = goal_text(&row.goal, "pivot_action", "")?;
         let command = Some(super::rust28b2_collect::command_in(&action))
             .filter(|found| !found.is_empty())
-            .unwrap_or_else(|| "careerbrew review".to_owned());
+            .unwrap_or_else(|| next_step(&row.metric).to_owned());
         let shown = if row.status == "PIVOT" {
             action.as_str()
         } else {

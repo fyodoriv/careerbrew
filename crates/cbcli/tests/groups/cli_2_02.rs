@@ -32,3 +32,5 @@ mod map_pm_checks;
 mod map_pm_sent_learn;
 #[path = "../map_proof_store.rs"]
 mod map_proof_store;
+#[path = "../named_commands.rs"]
+mod named_commands;

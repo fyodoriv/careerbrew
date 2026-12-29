@@ -215,7 +215,10 @@ impl Clock {
             None => Some(self.at - Duration::days(days)),
             Some(zone) => {
                 let wall = self.at.naive_local() - Duration::days(days);
-                Some(zone.from_local_datetime(&wall).earliest()?.fixed_offset())
+                // Use the pre-transition offset in a gap, then normalize
+                // the instant to the first valid hour with the same minutes.
+                let at = careerbrew_career::when::attach(wall, zone);
+                Some(at.with_timezone(&zone).fixed_offset())
             }
         }
     }
@@ -388,10 +391,24 @@ pub fn learning(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Opti
     out.push(("readiness", readiness));
 
     let since = clock.minus_days(30)?;
+    // Only an answer to a question asked before shows what stayed (#3188).
+    let mut answers = Vec::new();
+    for (rows, key) in [(&attempts, "item"), (&reviews, "card")] {
+        for row in rows.iter() {
+            let question = match get(row, key) {
+                Some(Canon::Str(question)) => Some((key, question.clone())),
+                _ => None,
+            };
+            answers.push((aware(str_of(row, "at")?)?, question, row));
+        }
+    }
+    answers.sort_by_key(|a| a.0);
+    let mut asked = std::collections::HashSet::new();
     let mut recent = 0_i64;
     let mut kept = 0_i64;
-    for row in attempts.iter().chain(&reviews) {
-        if aware(str_of(row, "at")?)? >= since {
+    for (answered, question, row) in answers {
+        let again = question.is_some_and(|question| !asked.insert(question));
+        if again && answered >= since {
             recent += 1;
             if get(row, "rating")? != &Canon::Str("again".into()) {
                 kept += 1;
@@ -455,11 +472,9 @@ pub fn charts(r: &Reader, clock: &Clock, repo: &Path, page: &mut Report) -> Opti
         percent,
     );
     let mut promo = Vec::new();
-    for row in r.rows(&r.path("metrics.jsonl"))? {
-        if str_of(&row, "metric") == Some("promo_coverage") {
-            let day = str_of(&row, "at")?.chars().take(10).collect();
-            promo.push((day, need_number(get(&row, "value"))?.f()));
-        }
+    for row in promotion_history(r, &r.rows(&r.path("metrics.jsonl"))?)? {
+        let day = str_of(row, "at")?.chars().take(10).collect();
+        promo.push((day, need_number(get(row, "value"))?.f()));
     }
     page.line("Promotion coverage over time", &promo, 1.0, percent);
     Some(())
@@ -500,6 +515,33 @@ pub fn evidence_time_error(r: &Reader, clock: &Clock) -> Option<&'static str> {
     error
 }
 
+/// Keep the legacy baseline until the first score for the saved target.
+/// A later preview or unlabelled row must not replace that target's score.
+fn promotion_history<'a>(r: &Reader, rows: &'a [Pairs]) -> Option<Vec<&'a Pairs>> {
+    let mut history: Vec<_> = rows
+        .iter()
+        .filter(|row| str_of(row, "metric") == Some("promo_coverage"))
+        .collect();
+    let unlabelled = |row: &Pairs| get(row, "ladder").is_none() && get(row, "level").is_none();
+    if history.iter().all(|row| unlabelled(row)) {
+        return Some(history);
+    }
+    let saved = or_empty_map(r.yaml(&r.path("settings.yaml"))?)?;
+    let mut settings = careerbrew_setup::value::from_canon(&Canon::Map(saved));
+    careerbrew_setup::team_settings::under_saved(&r.root, &mut settings).ok()?;
+    let ladder = settings["ladder"].as_str().unwrap_or("generic-swe");
+    let level = settings["target_level"].as_str().unwrap_or("senior");
+    let matches =
+        |row: &Pairs| str_of(row, "ladder") == Some(ladder) && str_of(row, "level") == Some(level);
+    let mut seen_target = false;
+    history.retain(|row| {
+        let current = matches(row);
+        seen_target |= current;
+        current || (!seen_target && unlabelled(row))
+    });
+    Some(history)
+}
+
 /// `promo_coverage`, `gap_closure` and `estimate_ratio`, from `metrics.jsonl`.
 fn upkeep_before_evidence(r: &Reader, clock: &Clock) -> Option<Metrics> {
     let mut out = Metrics::new();
@@ -510,7 +552,7 @@ fn upkeep_before_evidence(r: &Reader, clock: &Clock) -> Option<Metrics> {
             .filter(|row| matches!(get(row, "metric"), Some(Canon::Str(m)) if m == name))
             .collect::<Vec<_>>()
     };
-    let promo = of("promo_coverage");
+    let promo = promotion_history(r, &metric_rows)?;
     let mut promo_values = Vec::new();
     let six = clock.minus_days(6)?;
     let mut week_ago = None;
@@ -577,4 +619,68 @@ pub fn upkeep(r: &Reader, clock: &Clock) -> Option<Metrics> {
     };
     out.push(("evidence_freshness_days", freshness));
     Some(out)
+}
+
+#[cfg(test)]
+mod promo_review_tests {
+    use super::*;
+
+    fn toronto(stamp: &str) -> Clock {
+        let local = chrono_tz::America::Toronto;
+        Clock {
+            at: aware(stamp).unwrap(),
+            zone: Some(local),
+            local,
+        }
+    }
+
+    /// #3133 intentional difference from Python. A preview must not
+    /// replace the current target or its baseline.
+    #[test]
+    fn review_compares_only_the_configured_promotion_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = Reader {
+            store: Store::new(dir.path(), false, &|_| unreachable!()),
+            root: dir.path().to_owned(),
+        };
+        std::fs::write(
+            r.path("settings.yaml"),
+            "ladder: engineering\ntarget_level: senior\n",
+        )
+        .unwrap();
+        std::fs::write(r.path("metrics.jsonl"), r#"{"metric":"promo_coverage","at":"2026-12-01T12:00:00Z","ladder":"engineering","level":"senior","value":0.9}
+{"metric":"promo_coverage","at":"2026-12-02T12:00:00Z","ladder":"other","level":"senior","value":0.4}
+{"metric":"promo_coverage","at":"2026-12-10T12:00:00Z","ladder":"engineering","level":"senior","value":0.9}
+{"metric":"promo_coverage","at":"2026-12-10T13:00:00Z","ladder":"engineering","level":"staff","value":0.3}
+"#).unwrap();
+        let metrics = upkeep(&r, &toronto("2026-12-10T10:00:00-05:00")).unwrap();
+        assert_eq!(metrics[0], ("promo_coverage", Some(Num::Float(0.9))));
+        assert_eq!(metrics[1], ("gap_closure", Some(Num::Float(0.0))));
+    }
+
+    #[test]
+    fn first_labelled_score_keeps_the_legacy_baseline() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = Reader {
+            store: Store::new(dir.path(), false, &|_| unreachable!()),
+            root: dir.path().to_owned(),
+        };
+        std::fs::write(r.path("metrics.jsonl"), r#"{"metric":"promo_coverage","at":"2026-12-01T12:00:00Z","value":0.7}
+{"metric":"promo_coverage","at":"2026-12-10T12:00:00Z","ladder":"generic-swe","level":"senior","value":0.9}
+{"metric":"promo_coverage","at":"2026-12-10T13:00:00Z","value":0.1}
+"#).unwrap();
+        let metrics = upkeep(&r, &toronto("2026-12-10T10:00:00-05:00")).unwrap();
+        assert_eq!(metrics[0], ("promo_coverage", Some(Num::Float(0.9))));
+        assert_eq!(metrics[1], ("gap_closure", Some(Num::Float(0.2))));
+    }
+
+    /// #3133 Keep Python's cutoff instant but show a valid local hour.
+    #[test]
+    fn review_resolves_the_missing_hour_six_days_ago() {
+        let clock = toronto("2027-03-20T02:30:00-04:00");
+        assert_eq!(
+            clock.minus_days(6).unwrap().to_rfc3339(),
+            "2027-03-14T03:30:00-04:00"
+        );
+    }
 }

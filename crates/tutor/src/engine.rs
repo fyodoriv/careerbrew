@@ -541,6 +541,7 @@ pub fn record_locked(
     }
     let score = careerbrew_projects::python_round(met_set.len() as f64 / ids.len() as f64, 3);
     let rating = fsrs::score_to_rating(score);
+    crate::check_entries(root, cards_path())?;
     let mut cards = cards(root)?;
     let initial;
     let old = match cards.get(item_id) {

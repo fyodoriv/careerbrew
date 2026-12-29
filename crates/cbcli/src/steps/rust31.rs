@@ -65,14 +65,27 @@ fn work_days(
         .collect()
 }
 
-fn session_ids(root: &Path) -> BTreeSet<String> {
-    let state = careerbrew_sessions::sessions::load(root).unwrap_or_default();
-    state["sessions"]
+/// The registered chats, and what to say when the registry cannot be read.
+fn session_ids(root: &Path) -> (BTreeSet<String>, Option<String>) {
+    let (state, note) = match careerbrew_sessions::sessions::load(root) {
+        Ok(state) => (state, None),
+        Err(_) => {
+            let message = careerbrew_vault::damaged::file_message(
+                "work/sessions.json",
+                "saved session records are invalid, so registered chats are not counted",
+                "correct it with careerbrew data edit work/sessions.json",
+            );
+            let note = message.trim_start_matches("error: ").to_owned();
+            (Value::Null, Some(note))
+        }
+    };
+    let ids = state["sessions"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|session| session["id"].as_str().map(str::to_owned))
-        .collect()
+        .collect();
+    (ids, note)
 }
 
 /// Runs one of `COMMANDS`; None refuses (exit 64).
@@ -107,11 +120,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
         return Some(answer(String::new(), message, 2));
     };
+    let (sessions, note) = session_ids(&ctx.root);
     let mut report = tokens::report(&tokens::Input {
         claude: host("CLAUDE_CONFIG_DIR", ".claude", "projects"),
         codex: host("CODEX_HOME", ".codex", "sessions"),
         days: work_days(&ctx.root, since, today),
-        sessions: session_ids(&ctx.root),
+        sessions,
         since,
         zone: careerbrew_tutor::local_zone(&ctx.root),
     });
@@ -122,8 +136,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if json {
         let mut stdout: Value = tokens::json_report(&report, change);
         stdout["since"] = Value::String(since.to_string());
-        return Some(answer(format!("{stdout}\n"), String::new(), 0));
+        // On stderr, so that the answer stays one JSON object.
+        let note = note.map(|note| format!("{note}\n")).unwrap_or_default();
+        return Some(answer(format!("{stdout}\n"), note, 0));
     }
-    let text = tokens::text_report(&report, change);
+    let mut text = tokens::text_report(&report, change);
+    if let Some(note) = note {
+        text = format!("{note}\n{text}");
+    }
     said(answer(text, String::new(), 0), &terms, Said::Unknown)
 }

@@ -512,6 +512,19 @@ fn tasks_text(tasks: &[Pairs]) -> Option<String> {
 }
 
 fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
+    if ["link", "links"]
+        .iter()
+        .filter_map(|key| body.get(*key))
+        .any(|value| {
+            !matches!(value, Value::Null)
+                && value != ""
+                && !value.as_array().is_some_and(Vec::is_empty)
+        })
+    {
+        return Some(bad_request(
+            "this form accepts no task links. Use careerbrew work task with --link",
+        ));
+    }
     // Python reads the fields in this order; the first failure answers.
     let title = match body.get("title") {
         None => return Some(bad_request("'title'")),
@@ -828,6 +841,13 @@ fn teach_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     }
     let store = ctx.store();
     let path = sub(&ctx.root, "teach/drafts.json")?;
+    // Both maps cover every exercise. Hold one lock across both replacements.
+    let Ok(_lock) = careerbrew_vault::lock::acquire_parent(&path) else {
+        return Some(Err((
+            500,
+            "the draft folder could not be locked: keep your code and save again".into(),
+        )));
+    };
     let mut drafts = match store.read_json(&path, Canon::Map(Vec::new()), true).ok()? {
         Canon::Map(pairs) if keys_unique(&pairs) => pairs,
         other if !truthy(&other) => Vec::new(),
@@ -839,8 +859,8 @@ fn teach_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     let times_path = sub(&ctx.root, careerbrew_teacher::teacher::DRAFT_TIMES)?;
     let mut times = match store.read_json(&times_path, Canon::Map(Vec::new()), true) {
         Ok(Canon::Map(pairs)) if keys_unique(&pairs) => pairs,
-        Ok(_) => Vec::new(),
-        Err(_) => {
+        Ok(other) if !truthy(&other) => Vec::new(),
+        _ => {
             return Some(Err((
                 500,
                 "the code is not saved: teach/draft-times.json cannot be read (fix: repair or remove that file, then save again)".into(),
@@ -883,7 +903,7 @@ fn teach_feedback(ctx: &Context, body: &Body) -> Option<Answer> {
         Err(message) => return Some(Err((500, message))),
     };
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-    let words = careerbrew_policy::outputs::cut(&words, 2000, &terms);
+    let words = careerbrew_policy::outputs::uncut(&words, 2000, &terms);
     let step = careerbrew_policy::outputs::cut(&step, 30, &terms);
     let row = vec![
         (text("at"), Canon::Str(now_utc_iso(&ctx.root)?)),

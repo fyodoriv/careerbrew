@@ -252,7 +252,9 @@ fn fake_pagerduty(
             }
             let head = String::from_utf8_lossy(&head);
             let line = head.lines().next().unwrap_or_default().to_owned();
-            let (status, body) = if line.starts_with("GET /users/me ") {
+            let (status, body) = if head.contains("token=synth-rotated") {
+                ("401 Unauthorized", "{}")
+            } else if line.starts_with("GET /users/me ") {
                 ("200 OK", r#"{"user": {"id": "PSYNTH1"}}"#)
             } else {
                 (status, on_calls)
@@ -295,7 +297,7 @@ const SCHEDULED: &str = r#"{"oncalls": [{"schedule": {"id": "SSYNTH1"}}], "more"
 const STANDING: &str = r#"{"oncalls": [{"schedule": null}], "more": false}"#;
 
 #[test]
-fn the_built_in_pagerduty_check_reads_the_schedule_once_per_cache_time() {
+fn pagerduty_reads_the_environment_token_on_each_check() {
     for (body, runs) in [(SCHEDULED, true), (STANDING, false)] {
         let (api, seen) = fake_pagerduty("200 OK", body);
         let h = pagerduty_home(&api);
@@ -308,9 +310,16 @@ fn the_built_in_pagerduty_check_reads_the_schedule_once_per_cache_time() {
             "{asked:?}"
         );
         assert_eq!(paged(&h, "2026-10-28T09:04:00+00:00"), want);
-        assert_eq!(seen.lock().unwrap().len(), 2, "cached");
+        assert_eq!(seen.lock().unwrap().len(), 4, "fresh schedule");
+        let (_, out, _) = h.run_with(
+            NOW,
+            &[("SYNTH_PD_TOKEN", "synth-rotated")],
+            &["day", "run", "--json"],
+        );
+        let got: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(got["skipped"][0]["why"], UNREADABLE);
         assert_eq!(paged(&h, "2026-10-28T09:05:00+00:00"), want);
-        assert_eq!(seen.lock().unwrap().len(), 4, "read again");
+        assert_eq!(seen.lock().unwrap().len(), 7, "read again");
     }
 }
 
@@ -335,6 +344,62 @@ fn the_built_in_pagerduty_check_without_a_connector_skips_with_one_line() {
     let h = home(ONCALL_STEP);
     h.write("oncall.yaml", "check: pagerduty\n");
     assert_eq!(paged(&h, NOW), (false, Some(UNREADABLE.to_owned())));
+}
+
+#[test]
+// Intentional difference from Python: the built-in check follows plugin refreshes.
+fn refreshing_a_plugin_rechecks_its_pagerduty_account() {
+    let (first, _) = fake_pagerduty("200 OK", SCHEDULED);
+    let (second, seen) = fake_pagerduty("200 OK", STANDING);
+    let h = home(ONCALL_STEP);
+    h.write("oncall.yaml", "check: pagerduty\n");
+    let source = h.base.join("source");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: synth\nversion: 1.0.0\nprovides: {evidence_sources: evidence.yaml}\n",
+    )
+    .unwrap();
+    let evidence = source.join("evidence.yaml");
+    std::fs::write(&evidence, pagerduty_connectors(&first)).unwrap();
+    h.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
+    assert_eq!(paged(&h, NOW), (true, None));
+    std::fs::write(&evidence, pagerduty_connectors(&second)).unwrap();
+    h.ok(NOW, &["plugin", "refresh"]);
+    assert_eq!(
+        paged(&h, "2026-10-28T09:01:00+00:00"),
+        (false, Some(OFF_CALL.to_owned()))
+    );
+    assert_eq!(seen.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn pagerduty_keeps_a_non_environment_answer_for_five_minutes() {
+    use std::os::unix::fs::PermissionsExt;
+    let (api, seen) = fake_pagerduty("200 OK", SCHEDULED);
+    let h = pagerduty_home(&api);
+    h.write(
+        "work/connectors.yaml",
+        &pagerduty_connectors(&api).replace("env:SYNTH_PD_TOKEN", "op://Synth/pager/token"),
+    );
+    let op = h.base.join("op");
+    std::fs::write(&op, "#!/bin/sh\necho synthetic\n").unwrap();
+    std::fs::set_permissions(&op, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (now, requests) in [
+        (NOW, 2),
+        ("2026-10-28T09:04:59+00:00", 2),
+        ("2026-10-28T09:05:00+00:00", 4),
+    ] {
+        let (code, out, err) = h.run_with(
+            now,
+            &[("PATH", h.base.to_str().unwrap())],
+            &["day", "run", "--json"],
+        );
+        assert_eq!(code, 0, "{err}");
+        let plan: Value = serde_json::from_str(&out).unwrap();
+        assert!(names(&plan).contains(&"/synth-pager"));
+        assert_eq!(seen.lock().unwrap().len(), requests, "{now}");
+    }
 }
 
 #[test]

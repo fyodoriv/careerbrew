@@ -1755,7 +1755,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a step not in the plan, a bad status, a non-http link, or a summary over 200 characters, when I update it, then it is refused and names the story (tests: `test_update_writes_one_row_and_refuses_bad_input`, `test_errors_name_the_story`).
   - Given rows with summaries and asks, when `careerbrew day render` runs, then the page shows done rows, blocked rows as blockers, and asks and waiting steps as next actions, with the row text on the page only, never in the agent summary or `day run --json` for an agent (tests: `test_the_page_puts_row_text_in_detail_only`, `test_day_run_json_hides_row_text_from_an_agent`).
   - Given a step with `teams` or `oncall: true` whose need is not met, or an on-call schedule that cannot be read, when `careerbrew day run` builds the plan, then the step is left out and one line says why (tests: `a_step_of_another_team_is_skipped_with_one_line`, `an_on_call_step_runs_only_when_the_check_says_so`).
-  - Given `check: pagerduty` in `oncall.yaml` and a PagerDuty connector, then careerbrew reads the schedule itself and keeps a read answer for 5 minutes, never an unread one (tests: `the_built_in_pagerduty_check_reads_the_schedule_once_per_cache_time`, `an_unread_pagerduty_schedule_skips_with_one_line_and_is_not_kept`).
+  - Given `check: pagerduty` in `oncall.yaml` and a PagerDuty connector, then careerbrew reads the schedule itself and reads environment tokens on every check. Other connectors keep a successful answer for 5 minutes (tests: `pagerduty_reads_the_environment_token_on_each_check`, `pagerduty_keeps_a_non_environment_answer_for_five_minutes`, `an_unread_pagerduty_schedule_skips_with_one_line_and_is_not_kept`).
+  - Given a data folder that refuses a write, as in an agent sandbox, when a `careerbrew day` command cannot finish, then one line names that cause and what to do. A refusal keeps exit code 64 (test: `a_day_command_names_a_data_folder_it_cannot_write`).
   - Given the setting `work_scope` (`own` by default), then the plan's session contract says whose items a session may act on (test: `day_run_puts_the_work_scope_into_the_session_contract`).
 - **Metric**: work days whose `/work` run ends with a rendered page. **Target**: every work day `/work` runs.
 - **Skill**: `skills/careerbrew-work-day`
@@ -1855,6 +1856,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a question from a plugin's step, then its recheck command runs only when the plugin was added with `--allow-exec`; otherwise the item stays in the ask as `unknown`, with that fix (test: `test_a_plugin_recheck_runs_only_when_the_plugin_may_run_commands`).
   - Given an answered question, when the day starts or ends, then it closes and says why; a recheck that cannot start or runs too long leaves it open (test: `the_start_and_the_end_of_the_day_close_answered_questions`).
   - Given a recheck command that no command saved on this machine, then it does not run (test: `a_command_that_no_command_saved_here_does_not_run`).
+  - Given saved checks with no yes on this machine (saved before the update, or on another machine), then the day start and end say once how many wait, and `day question recheck` at a terminal runs them only after a typed `yes` (tests: `a_person_approves_the_checks_from_before_the_update`, `a_question_from_another_machine_runs_only_after_a_yes`).
   - Given rechecks that take too long, then the start or the end stops them at one limit of 20 seconds with their child processes, and says which questions it did not check (tests: `the_day_end_stops_its_checks_at_one_time_limit`, `the_time_limit_ends_the_children_of_a_command_too`).
   - Given a refused add, or an imported question with another command, then nothing approves that command (tests: `a_refused_add_leaves_no_approval`, `an_imported_question_with_another_command_stays_open`).
   - Given a day end that hands over, then no recheck runs first (test: `a_day_end_that_hands_over_runs_no_recheck`).
@@ -2124,13 +2126,13 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a careerbrew user, **I want** each action routed to Python or to the native `careerbrew-native` binary one line at a time, with a rollback that needs no code change, **so that** a faster native path can ship without changing what any command prints.
+- **As** a careerbrew user, **I want** to switch an action between Python and `careerbrew-native` without editing code, **so that** I can roll back one action and keep the same rows.
 - **Acceptance criteria**:
-  - Given the committed `config/native-routes.txt` (`actions native` since rust-03 activated; every other action `python`), when I run `careerbrew actions --json`, then `careerbrew-native` answers.
-  - Given `actions` routed native (the route line, or `CAREERBREW_ROUTE_ACTIONS=native`), when I run `careerbrew actions --json`, then `careerbrew-native` answers with the same bytes as Python.
-  - Given a rollback (`CAREERBREW_NATIVE=off`, `CAREERBREW_ROUTE_ACTIONS=python`, or a missing binary), when I run the same command, then Python answers with the same bytes; a missing binary logs `cli.native_fallback`.
+  - Given the committed `config/native-routes.txt` with `actions native`, when I run `careerbrew actions --json`, then `careerbrew-native` answers.
+  - Given `actions` routed native (the route line, or `CAREERBREW_ROUTE_ACTIONS=native`), when I run `careerbrew actions --json`, then `careerbrew-native` returns the recorded row bytes under `.actions` (#57).
+  - Given a rollback (`CAREERBREW_NATIVE=off`, `CAREERBREW_ROUTE_ACTIONS=python`, or a missing binary), when I run the same command, then Python prints a bare array of the same rows. A missing binary logs `cli.native_fallback`.
   - Given the native binary refuses the argv (exit 64), when the command runs, then Python runs it and `cli.native_unsupported` is logged.
-- **Metric**: byte differences in `actions --json` between the python, native and rollback routes. **Target**: 0 in the US-111 runs.
+- **Metric**: byte differences between the array under native `.actions` and the bare Python rollback array. **Target**: 0 in the US-111 runs.
 - **Skill**: `skills/careerbrew-best-practices`
 - **Web views**: none
 
@@ -2476,10 +2478,11 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner with about 30 minutes a day and several agent hosts (Claude, Codex, Kimi), **I want** `/work plan <plan>` to start one Orca worker per host on the plan's ready tasks and merge only their green PRs, **so that** the plan moves every day without me picking tasks or watching workers.
+- **As** an owner with about 30 minutes a day and several agent hosts (Claude, Codex, Kimi), **I want** `/work plan <plan>` to start one Orca worker per host on the plan's ready tasks and to merge only green, freshly reviewed PRs, **so that** the plan moves every day without me picking tasks or watching workers.
 - **Acceptance criteria**:
-  - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host, workers stop at a green PR, and only this session merges; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
+  - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
   - Given the `plan` track, when it loads, then its skill tells the coordinator to launch Kimi through Orca directly, to call a worker started only when `orca agent list --json` shows it working, and to merge only green PRs (evals: `work-plan-one-worker-per-host`, `work-plan-coordinator-merges-only-green`).
+  - Given a careerbrew change of a worker, when `local-gate` is green and a fresh agent approved the exact commit, then the worker merges it itself; a commit after the review, or the author's own review, is refused; in every other repo, or with `work_plan_merge` set to `coordinator`, only this session merges (evals: `work-plan-worker-merges-after-fresh-review`, `work-plan-worker-refuses-a-stale-or-own-review`).
   - Given the coordinator starts, checks or stops a worker, when it acts, then its skill appends one row (`date`, `host`, `task`, `state`) to `~/.local/state/revamp/workers.tsv`; `task` is an issue id only and `state` is `working`, `done`, `blocked` or `stopped`, so agentbrew's revamp story S25 sees each host's newest row (eval: `work-plan-writes-the-worker-receipt`).
 - **Metric**: hosts with a live worker on a ready task at each report time. **Target**: 3 of 3 when tasks and quota allow; the pivot line is 1 of 3 for a week.
 - **Skill**: `skills/careerbrew-work-plan`
@@ -2488,6 +2491,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | personal runs the plan track alone, corporate refuses it | `tests/e2e/us-127-work-plan.sh` | none |
+| one setting gives merging back to the coordinator | `tests/e2e/us-127-work-plan.sh` | none |
 
 ## US-128: Read LinkedIn for my job search, with no way to write
 

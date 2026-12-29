@@ -181,7 +181,12 @@ fn the_project_watch_list_preserves_pages_links_and_other_sources() {
         assert_eq!(added.code, Some(0), "{added:?}");
         let list = observe_current(&home, &["work", "project", "list", "--json"], &side);
         assert_eq!(list.code, Some(0), "{list:?}");
-        let rows: Vec<serde_json::Value> = serde_json::from_str(&list.stdout).unwrap();
+        let answer: serde_json::Value = serde_json::from_str(&list.stdout).unwrap();
+        let rows = answer
+            .get("projects")
+            .unwrap_or(&answer)
+            .as_array()
+            .unwrap();
         assert_eq!(rows.len(), 1);
         let sources = rows[0]["sources"].as_array().unwrap();
         assert_eq!(sources.len(), 2);
@@ -209,6 +214,8 @@ fn the_project_watch_list_preserves_pages_links_and_other_sources() {
             python
         },
     );
+    let mut case = case;
+    common::named_json_list(&["work", "project", "list", "--json"], &mut case[3]);
     assert_eq!(run(Side::Native), case);
 
     let empty = prepare_setup(&Setup {

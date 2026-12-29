@@ -34,3 +34,5 @@ mod rows_issue_239;
 mod rows_issue_265;
 #[path = "../step_work_gate.rs"]
 mod step_work_gate;
+#[path = "../unpinned_clock.rs"]
+mod unpinned_clock;

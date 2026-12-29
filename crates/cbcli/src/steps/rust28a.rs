@@ -24,6 +24,7 @@ use super::unowned::emit_fields;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+pub(super) use careerbrew_setup::scan::checkout_root;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::{server, token};
@@ -617,7 +618,7 @@ fn running_url(
         }
         // A server that left the port needs no signal. If it still listens
         // elsewhere on the port, keep it out of the untracked cleanup.
-        let answering = answering_pids(sport).is_some_and(|pids| pids.contains(&spid));
+        let answering = tracked_listener(sport, spid);
         if answering || listening_pids(sport).contains(&spid) || server::bind(sport).is_err() {
             if !answering || stop_answering(spid, sport, tok).is_none() {
                 *failed = Some(format!(
@@ -765,7 +766,20 @@ pub(super) fn other_server(
     };
     let current = matches!(kind, Some(Canon::Str(kind)) if kind == "native")
         && served_change().is_none_or(|ours| saved.is_some_and(|saved| saved >= ours));
-    !current && answering_pids(port).is_some_and(|pids| pids.contains(&pid))
+    !current && tracked_listener(port, pid)
+}
+
+/// Linux can prove ownership without lsof. Keep an installed tool's
+/// negative or inconclusive result final, including during a stop.
+fn proc_only() -> bool {
+    cfg!(target_os = "linux") && super::rust28b::start::which("lsof").is_none()
+}
+
+fn tracked_listener(port: u16, pid: i64) -> bool {
+    if proc_only() {
+        return verified_listener(port, pid);
+    }
+    answering_pids(port).is_some_and(|pids| pids.contains(&pid))
 }
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
@@ -820,13 +834,18 @@ fn user_listeners(port: u16, candidates: &[i64]) -> Option<Vec<i64>> {
 /// token. Before each signal the same process must still hold the port.
 fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
     let started = started_at(pid)?;
-    let ours =
-        user_listeners(port, &[pid])?.contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
-    if !(ours && answering_pids(port)?.contains(&pid) && ping(port, pid, tok, 10)) {
+    let ours = if proc_only() {
+        verified_listener(port, pid)
+    } else {
+        user_listeners(port, &[pid])?.contains(&pid)
+            && (runs_serve(pid) || runs_named_front(pid))
+            && answering_pids(port)?.contains(&pid)
+    };
+    if !ours || !ping(port, pid, tok, 10) {
         return None;
     }
     for signal in ["-TERM", "-KILL"] {
-        if !(answering_pids(port)?.contains(&pid) && started_at(pid).as_ref() == Some(&started)) {
+        if !(tracked_listener(port, pid) && started_at(pid).as_ref() == Some(&started)) {
             return None;
         }
         let _ = Command::new("/bin/kill")
@@ -1167,8 +1186,12 @@ fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
     // Filter by pid here. Adding -p makes lsof scan files even for a TCP poll.
     let socket = format!("-iTCP:{port}");
     loop {
-        let listening = lsof_pids(&[&socket], STOP_POLL)
-            .is_some_and(|held| pids.iter().any(|pid| held.contains(pid)));
+        let listening = if proc_only() {
+            pids.iter().any(|&pid| verified_listener(port, pid))
+        } else {
+            lsof_pids(&[&socket], STOP_POLL)
+                .is_some_and(|held| pids.iter().any(|pid| held.contains(pid)))
+        };
         if !listening {
             return server::bind(port).is_ok().then_some(true);
         }
@@ -1447,14 +1470,6 @@ impl Held {
 impl Drop for Held {
     fn drop(&mut self) {
         let _ = self.0.unlock();
-    }
-}
-
-pub(super) fn checkout_root() -> Option<PathBuf> {
-    match std::env::var("CAREERBREW_NATIVE_REPO") {
-        Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
-        Ok(_) => None,
-        Err(_) => Some(careerbrew_vault::checkout::program()),
     }
 }
 

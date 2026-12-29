@@ -128,6 +128,9 @@ fn open(root: &Path, url: &str) -> Result<(Value, String, Value, ReviewRead)> {
     ))
 }
 
+/// Bound requests even if the server repeats a full page indefinitely.
+pub const MAX_REVIEW_PAGES: usize = 100;
+
 /// The rows of up to [`PAGES`] pages of `url`, and whether the last page read
 /// was full, so more rows can exist.
 fn pages(reader: &ReviewRead, url: &str) -> Result<(Vec<Value>, bool)> {
@@ -171,10 +174,40 @@ pub fn my_review(
     let me = text(field(&reader.get(&format!("{api}/user"))?, "login"));
     let number = reference["number"].as_i64().unwrap_or_default();
     // GitHub lists the oldest first, so the latest can be on a later page.
-    let (reviews, _) = pages(&reader, &format!("{repo_api}/pulls/{number}/reviews"))?;
+    let mut reviews = Vec::new();
+    for page in 1..=MAX_REVIEW_PAGES {
+        let mut next = format!("{repo_api}/pulls/{number}/reviews?per_page=100");
+        if page > 1 {
+            next.push_str(&format!("&page={page}"));
+        }
+        let reply = reader.get(&next)?;
+        let rows = reply
+            .as_array()
+            .ok_or_else(|| review_error("invalid review page"))?;
+        reviews.extend(
+            rows.iter()
+                .filter(|row| !me.is_empty() && text(row["user"].get("login")) == me)
+                .cloned(),
+        );
+        if rows.len() < 100 {
+            break;
+        }
+        if page == MAX_REVIEW_PAGES {
+            // The reaction cycle keeps its previous verdict on reader errors.
+            emit(
+                root,
+                "work.live.error",
+                vec![
+                    ("source_kind", Canon::Str("reactions".into())),
+                    ("error", Canon::Str("incomplete review history".into())),
+                    ("story", Canon::Str("us-101".into())),
+                ],
+            )?;
+            return Err(review_error("GitHub review history is incomplete"));
+        }
+    }
     let result = reviews
         .iter()
-        .filter(|row| !me.is_empty() && text(row["user"].get("login")) == me)
         .filter_map(|row| {
             let at = careerbrew_vault::clock::aware_at(&text(row.get("submitted_at")))?;
             let result = match text(row.get("state")).as_str() {

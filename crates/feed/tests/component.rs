@@ -63,6 +63,55 @@ fn a_pull_without_fixtures_reads_the_source_over_http() {
 }
 
 #[test]
+fn a_feed_pull_keeps_pagerduty_actions_before_a_failed_page() {
+    // Intentional difference from Python (#3137): the first page survives a 503.
+    let workspace = workspace();
+    let root = &workspace.root;
+    let fixtures = root.join("http");
+    let api = fixtures.join("api.pagerduty.com");
+    std::fs::create_dir_all(&api).unwrap();
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", &fixtures);
+    std::env::set_var("CB_PULL_TOKEN", "synthetic");
+    let write = |file: &str, value: Value| {
+        std::fs::write(api.join(file), value.to_string()).unwrap();
+    };
+    write("users_me.json", json!({"user":{"id":"U1"}}));
+    write("incidents.json", json!({"incidents":[]}));
+    let entries: Vec<_> = (0..100)
+        .map(|id| {
+            json!({
+                "id":format!("ack-{id}"), "type":"acknowledge_log_entry",
+                "agent":{"id":"U1"}, "created_at":"2026-10-21T12:00:00Z",
+                "incident":{"id":format!("P{id}"),"summary":format!("Synthetic incident {id}")}
+            })
+        })
+        .collect();
+    write(
+        "users_U1_log_entries@offset=0.json",
+        json!({"log_entries":entries,"more":true}),
+    );
+    write(
+        "users_U1_log_entries@offset=100.json",
+        json!({"__status":503}),
+    );
+    let cfg = [json!({"kind":"pagerduty","token":"env:CB_PULL_TOKEN"})];
+    let stats = sources::pull_configured(root, &cfg, &NoTools).unwrap();
+    assert_eq!(stats["new"], 100, "{stats}");
+    assert_eq!(feed::load(root).unwrap().len(), 100);
+    assert_eq!(stats["errors"], 0);
+    assert_eq!(stats["reasons"], json!([]), "a cut list is no failure");
+    let note = stats["notes"][0].as_str().unwrap_or_default();
+    let cut = "pagerduty: the list of incident actions is not complete: ";
+    assert!(note.starts_with(cut), "{stats}");
+    write(
+        "users_U1_log_entries@offset=0.json",
+        json!({"__status":503}),
+    );
+    let failed = sources::pull_configured(root, &cfg, &NoTools).unwrap();
+    assert_eq!(failed["errors"], 1, "{failed}");
+}
+
+#[test]
 fn raw_reply_identities_and_skips_match_the_contract() {
     let _env = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let tickets = json!({"tickets": [
@@ -156,7 +205,9 @@ fn malformed_times_and_link_boundaries_fail_closed() {
 /// this lock until it puts the env back.
 static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-const ENV_NAMES: [&str; 9] = [
+const ENV_NAMES: [&str; 11] = [
+    "CAREERBREW_HTTP_FIXTURES",
+    "CB_PULL_TOKEN",
     "HOME",
     "CAREERBREW_HOME",
     "CAREERBREW_KEY_FILE",

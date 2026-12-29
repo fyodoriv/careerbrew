@@ -1,8 +1,9 @@
-//! The one write the pilot makes: a content-free `cli.run` row appended to
+//! How a careerbrew program starts, and its content-free `cli.run` row in
 //! `<data root>/logs/events.jsonl`, the row Python's `events.emit` writes
-//! after `careerbrew actions`. It never sends telemetry
-//! (docs/decisions/0010-native-pilot-hooks.md): the next Python command
-//! sends the queue.
+//! after `careerbrew actions`. `careerbrew-native` (as `events`) and
+//! `careerbrew-scan` share it. It never sends telemetry
+//! (docs/decisions/0010-native-pilot-hooks.md): the next command sends the
+//! queue.
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -10,8 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use careerbrew_vault::events::project_version as version;
 
-/// What the binary may touch, built from the environment only: nothing in
-/// this crate reaches the store or the vault.
+/// What the binary may touch, built from the environment only.
 pub struct Caps {
     /// The data root, or None when it cannot be resolved the way Python
     /// does (an empty `CAREERBREW_HOME`, `~user`, or an unset home with no
@@ -124,7 +124,7 @@ pub fn row(ts: &str, ms: u64, version: &str, via: &str) -> String {
 /// a fixed registry id, so it needs no escaping.
 pub fn command_row(command: &str, ok: bool, ts: &str, ms: u64, version: &str, via: &str) -> String {
     let mut out = String::from("{\"command\": ");
-    crate::render::py_string(command, &mut out);
+    word(command, &mut out);
     out.push_str(", \"event\": \"cli.run\", \"ms\": ");
     out.push_str(&ms.to_string());
     out.push_str(if ok {
@@ -132,13 +132,18 @@ pub fn command_row(command: &str, ok: bool, ts: &str, ms: u64, version: &str, vi
     } else {
         ", \"status\": \"fail\", \"ts\": "
     });
-    crate::render::py_string(ts, &mut out);
+    word(ts, &mut out);
     out.push_str(", \"v\": ");
-    crate::render::py_string(version, &mut out);
+    word(version, &mut out);
     out.push_str(", \"via\": ");
-    crate::render::py_string(via, &mut out);
+    word(via, &mut out);
     out.push_str("}\n");
     out
+}
+
+/// `json.dumps` of a fixed word: each value of the row is plain ASCII.
+fn word(text: &str, out: &mut String) {
+    out.push_str(&serde_json::Value::from(text).to_string());
 }
 
 /// Appends the row when events are on. Errors are ignored: the command's
@@ -200,6 +205,86 @@ pub fn emit_command(caps: &Caps, command: &str, ok: bool, ms: u64) {
         .open(logs.join("events.jsonl"))
     {
         let _ = file.write_all(line.as_bytes());
+    }
+}
+
+/// Python reads these variables through `pathlib`, so `/./` and a leading
+/// `./` name the same folder there. Rewrite them in this process before
+/// anything reads them. Call it in `main`, before a thread starts.
+pub fn fold_dot_steps() {
+    for key in ["HOME", "CAREERBREW_HOME", "CAREERBREW_KEY_FILE"] {
+        if let Ok(value) = std::env::var(key) {
+            if value.split('/').any(|step| step == ".") {
+                std::env::set_var(key, without_dot_steps(&value));
+            }
+        }
+    }
+}
+
+fn without_dot_steps(path: &str) -> String {
+    let kept: Vec<&str> = path.split('/').filter(|step| *step != ".").collect();
+    match kept.join("/") {
+        empty if empty.is_empty() && path.starts_with('/') => "/".to_owned(),
+        empty if empty.is_empty() => ".".to_owned(),
+        folded => folded,
+    }
+}
+
+/// Drops the test-only switches unless the data root this run resolves is a
+/// marked test home (#1577). Called first in `main`.
+pub fn drop_unmarked_switches() {
+    let unset = std::env::var_os("CAREERBREW_HOME").is_none();
+    let home = Caps::from_env(|key| std::env::var(key).ok())
+        .home
+        .or_else(|| {
+            let repo = unset.then(checkout).flatten()?;
+            Some(std::path::PathBuf::from(repo).join("private"))
+        });
+    careerbrew_vault::test_home::drop_unmarked_switches(home.as_deref());
+}
+
+/// Resolve the launcher checkout, or a binary still in its Cargo target tree.
+/// A copied binary must never report the build machine's checkout or the cwd.
+pub fn checkout() -> Option<String> {
+    let root = match std::env::var_os("CAREERBREW_NATIVE_REPO") {
+        Some(value) => {
+            let path = std::path::PathBuf::from(value);
+            if !path.is_absolute() {
+                return None;
+            }
+            path.canonicalize().ok()?
+        }
+        None => careerbrew_vault::checkout::around_program()?,
+    };
+    if !careerbrew_vault::checkout::is_checkout(&root) {
+        return None;
+    }
+    root.into_os_string().into_string().ok()
+}
+
+#[cfg(test)]
+mod dot_tests {
+    use super::without_dot_steps;
+
+    /// Each pair is what `str(pathlib.PurePosixPath(path))` prints, but for
+    /// a doubled or trailing slash, which stays for the slash checks.
+    #[test]
+    fn dot_steps_fold_as_pathlib_folds_them() {
+        for (path, folded) in [
+            ("/x/./data", "/x/data"),
+            ("./x", "x"),
+            ("/x/.", "/x"),
+            ("/.", "/"),
+            ("./", "."),
+            (".", "."),
+            ("~/./data", "~/data"),
+            ("//x/./y", "//x/y"),
+            ("/x/./", "/x/"),
+            ("/x/../y", "/x/../y"),
+            ("/x/.config", "/x/.config"),
+        ] {
+            assert_eq!(without_dot_steps(path), folded, "{path}");
+        }
     }
 }
 

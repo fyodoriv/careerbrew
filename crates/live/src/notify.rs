@@ -2660,14 +2660,14 @@ pub fn task_record(
     status: &str,
     links: &[String],
 ) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root)
+        .map_err(careerbrew_feed::FeedError::value)?;
     let links: Vec<_> = links
         .iter()
-        .map(|link| careerbrew_projects::priorities::parse_link(link))
+        .map(|link| careerbrew_projects::priorities::parse_link_with_terms(link, &terms))
         .filter(|link| link["url"].as_str().is_some_and(|url| !url.is_empty()))
         .take(8)
         .collect();
-    let terms = careerbrew_setup::redaction::terms_for_print(root)
-        .map_err(careerbrew_feed::FeedError::value)?;
     let task = json!({
         "title": title,
         "impact": 3,

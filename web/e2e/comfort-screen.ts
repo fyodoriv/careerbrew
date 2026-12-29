@@ -1,4 +1,10 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from "@playwright/test";
+import { inLanes } from "./lanes";
+
+// Let every opening finish before the fixture starts closing its contexts.
+export function openScreens(count: number, open: () => Promise<Page>) {
+  return inLanes(Array.from({ length: count }), count, open);
+}
 
 export type ComfortScreen = (options: BrowserContextOptions) => Promise<Page>;
 

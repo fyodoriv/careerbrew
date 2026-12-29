@@ -450,17 +450,16 @@ fn a_missing_path_beside_a_git_folder_stays_with_python() {
 }
 
 #[test]
-fn removal_in_an_odd_data_root_stays_with_python() {
-    for folder in ["donn\u{e9}es", "x/.git/records"] {
-        let mut h = home();
-        let root = h.home.join(folder);
-        h.env
-            .push(("CAREERBREW_HOME".into(), root.to_str().unwrap().into()));
-        prepare(&h, &["init"]);
-        install_acme(&h, "", &[]);
-        refused(&h, &["plugin", "remove", "acme"]);
-        assert!(root.join("plugins/acme").is_dir(), "{folder}");
-    }
+fn removal_inside_git_stays_with_python() {
+    // Accented roots now work natively. See plugin_init_native (#3140).
+    let mut h = home();
+    let root = h.home.join("x/.git/records");
+    h.env
+        .push(("CAREERBREW_HOME".into(), root.to_str().unwrap().into()));
+    prepare(&h, &["init"]);
+    install_acme(&h, "", &[]);
+    refused(&h, &["plugin", "remove", "acme"]);
+    assert!(root.join("plugins/acme").is_dir());
 }
 
 #[test]
