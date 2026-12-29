@@ -53,6 +53,7 @@ use super::rust14::{
     string, written,
 };
 use super::rust16::{business_hidden, day_form, out, pin_clock, py_json, Value};
+use super::DayRead;
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::handover::blame;
@@ -1851,21 +1852,28 @@ fn plan_home_with(
     linked_day: Option<&Path>,
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<()> {
-    for entry in std::fs::read_dir(dir).ok()? {
-        let path = entry.ok()?.path();
-        let rel = path.strip_prefix(root).ok()?.to_str()?;
-        let mut meta = std::fs::symlink_metadata(&path).ok()?;
+    for entry in std::fs::read_dir(dir).ok().day_read("folder")? {
+        let path = entry.ok().day_read("folder entry")?.path();
+        let rel = path
+            .strip_prefix(root)
+            .ok()
+            .day_read("relative path")?
+            .to_str()
+            .day_read("relative path")?;
+        let Some(mut meta) = super::day_entry(&path).ok().day_read("file metadata")? else {
+            continue;
+        };
         if meta.file_type().is_symlink() {
             if !day_input(rel) && !day_folder(rel) {
                 continue;
             }
             if rel == "settings.yaml" && path.is_file() {
-                meta = std::fs::metadata(&path).ok()?;
+                meta = std::fs::metadata(&path).ok().day_read("settings link")?;
             } else if rel != "day"
                 || std::fs::canonicalize(&path).ok().as_deref() != linked_day
                 || linked_day.is_none()
             {
-                return None;
+                return None.day_read("input link");
             } else {
                 plan_home_with(root, &path, linked_day, extra)?;
                 continue;
@@ -1879,7 +1887,7 @@ fn plan_home_with(
                     .iter()
                     .any(|end| rel.ends_with(end))
             {
-                return None;
+                return None.day_read("input folder");
             }
             if day_folder(rel) && Some(path.as_path()) != linked_day {
                 plan_home_with(root, &path, linked_day, extra)?;
@@ -1892,7 +1900,7 @@ fn plan_home_with(
             && !initial_list_ok(root, rel)
             && !extra(rel)
         {
-            return None;
+            return None.day_read("plan input");
         }
     }
     Some(())
@@ -2365,17 +2373,17 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
 
 pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan>> {
     let root = ctx.root.as_path();
-    if !opts.started && !plan_store_ok(root)? {
-        return None;
+    if !opts.started && !plan_store_ok(root).day_read("store")? {
+        return None.day_read("store");
     }
     let day_path = root.join("day");
     let linked_day = if opts.linked_day
         && std::fs::symlink_metadata(&day_path).is_ok_and(|meta| meta.is_symlink())
     {
-        let target = std::fs::canonicalize(&day_path).ok()?;
-        let resolved_root = std::fs::canonicalize(root).ok()?;
+        let target = std::fs::canonicalize(&day_path).ok().day_read("day link")?;
+        let resolved_root = std::fs::canonicalize(root).ok().day_read("data folder")?;
         if !target.is_dir() || resolved_root.starts_with(&target) {
-            return None;
+            return None.day_read("day link");
         }
         Some(target)
     } else {
@@ -2405,32 +2413,37 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
                 ))
             || (opts.kept_plans && kept_plan_file(rel))
             || plugin_file(rel)
-    })?;
+    })
+    .day_read("plan inputs")?;
     // A home in daily use holds these; a broken one stops Python.
     if (opts.used || opts.records) && !recent_day_files_ok(root, opts.empty_days || opts.ended) {
-        return None;
+        return None.day_read("recent days");
     }
     if opts.records {
-        super::rust28b::day::machine_ok(root)?;
+        super::rust28b::day::machine_ok(root).day_read("machine")?;
         if !stores_ok(root) {
-            return None;
+            return None.day_read("records");
         }
     }
-    let installed = plan_plugins(ctx)?;
+    let installed = plan_plugins(ctx).day_read("plugins")?;
     if opts.used && !opts.started {
-        super::rust28b::day::projects_ok(root)?;
+        super::rust28b::day::projects_ok(root).day_read("projects")?;
     }
-    let mut settings = pin_clock(root)?;
-    keep_later_aliases(root, &mut settings)?;
+    let mut settings = pin_clock(root).day_read("clock")?;
+    keep_later_aliases(root, &mut settings).day_read("settings aliases")?;
     if !plan_settings_ok(&settings, opts) {
-        return None;
+        return None.day_read("settings");
     }
     let layers = if opts.team && !installed.is_empty() {
-        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let vault = careerbrew_vault::transfer::Context::from_env()
+            .ok()
+            .day_read("vault")?;
         let selected = settings
             .get("selected_team")
             .map(careerbrew_setup::value::to_canon);
-        careerbrew_setup::team_settings::layers(&vault, selected.as_ref(), false).ok()?
+        careerbrew_setup::team_settings::layers(&vault, selected.as_ref(), false)
+            .ok()
+            .day_read("team settings")?
     } else {
         Default::default()
     };
@@ -2441,10 +2454,12 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     });
     let work_days = match days {
         Some(days) => days
-            .as_array()?
+            .as_array()
+            .day_read("work days")?
             .iter()
             .map(Value::as_u64)
-            .collect::<Option<Vec<_>>>()?,
+            .collect::<Option<Vec<_>>>()
+            .day_read("work days")?,
         None => vec![0, 1, 2, 3, 4],
     };
     let day = careerbrew_workday::today();
@@ -2453,16 +2468,18 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         let rel = format!("day/work-{at}.json");
         if root.join(&rel).exists() {
             let empty = Value::Object(Default::default());
-            let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
+            let data = careerbrew_workday::read_json(root, &rel, empty)
+                .ok()
+                .day_read("day record")?;
             // Python reads an older file that is not a map as empty (#2110).
             // `day question add` takes that only before yesterday.
             let empty_day = (opts.empty_days || opts.linked_day && n > 1) && !data.is_object();
             if !empty_day && !day_file_shape_ok(&data, opts) {
-                return None;
+                return None.day_read("day record");
             }
         }
         if n < CARRY_DAYS {
-            at = at.pred_opt()?;
+            at = at.pred_opt().day_read("prior date")?;
         }
     }
     let history = "day/work-history.json";
@@ -2471,10 +2488,10 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         // As Python: a history nobody can read counts as empty, and the next
         // finished step moves it aside. It stops on one it cannot open, so
         // hand that over before any write.
-        std::fs::read(root.join(history)).ok()?;
+        std::fs::read(root.join(history)).ok().day_read("history")?;
         if careerbrew_workday::read_json(root, history, empty).is_ok_and(|data| !history_ok(&data))
         {
-            return None;
+            return None.day_read("history");
         }
     }
     let configured = settings
@@ -2499,7 +2516,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         {
             return Some(Err(error));
         }
-        Err(_) => return None,
+        Err(_) => return None.day_read("step declarations"),
     };
     if opts.step_errors
         && !plan_settings_ok(
@@ -2510,14 +2527,14 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
             },
         )
     {
-        return None;
+        return None.day_read("step settings");
     }
     let team = settings
         .get("selected_team")
         .and_then(Value::as_str)
         .unwrap_or("");
     // Read before the gate: it starts the on-call command (issue #35).
-    let signin = opts.after_start() && signin_failed(root, day)?;
+    let signin = opts.after_start() && signin_failed(root, day).day_read("sign in")?;
     let (found, skipped) = careerbrew_workday::gate::apply(
         root,
         found,
@@ -2525,7 +2542,8 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         &crate::handover::program_started,
         &|| super::oncall::pagerduty(root, &installed),
     )
-    .ok()?;
+    .ok()
+    .day_read("step gate")?;
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
     if signin {
@@ -2538,7 +2556,12 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
                         .any(|u| u.as_str().is_some_and(|u| u.starts_with("browser:")))
                 });
             if browser {
-                late.insert(step.get("step").and_then(Value::as_str)?.to_owned());
+                late.insert(
+                    step.get("step")
+                        .and_then(Value::as_str)
+                        .day_read("step name")?
+                        .to_owned(),
+                );
             }
         }
     }
@@ -2550,7 +2573,8 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     let names = steps
         .iter()
         .map(|s| s.get("step").and_then(Value::as_str).map(str::to_owned))
-        .collect::<Option<Vec<_>>>()?;
+        .collect::<Option<Vec<_>>>()
+        .day_read("step names")?;
     let prior = careerbrew_day::promises::view::sent_day(root, day, &|date| {
         work_days.contains(&weekday(date))
     });
@@ -2887,44 +2911,66 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         step_errors: true,
         ..day_opts()
     };
-    let plan = match plan_result(ctx, opts)? {
+    let plan = match plan_result(ctx, opts).day_read("plan")? {
         Ok(plan) => plan,
         Err(error) if error.class == "StepError" => {
             return super::said(workday_fail(&error.message, "US-100"), terms, Said::One);
         }
-        Err(_) => return None,
+        Err(_) => return None.day_read("step order"),
     };
     // `workflow_check.plugin_preflight`: before the gate's writes.
-    let findings = super::rust28b::day::plugin_preflight(ctx, &plan)?;
+    let findings = super::rust28b::day::plugin_preflight(ctx, &plan).day_read("plugin checks")?;
     let day = careerbrew_workday::today();
-    let wrap = careerbrew_workexec::end::view(root, careerbrew_workday::now()).ok()?;
+    let wrap = careerbrew_workexec::end::view(root, careerbrew_workday::now())
+        .ok()
+        .day_read("wrap")?;
     let wrap_text = |key: &str| wrap.get(key).and_then(Value::as_str).map(str::to_owned);
     let (wrap_at, wrap_phase, wrap_command, wrap_end) = (
-        wrap_text("at")?,
-        wrap_text("phase")?,
-        wrap_text("command")?,
-        wrap_text("end_at")?,
+        wrap_text("at").day_read("wrap time")?,
+        wrap_text("phase").day_read("wrap phase")?,
+        wrap_text("command").day_read("wrap command")?,
+        wrap_text("end_at").day_read("wrap end")?,
     );
-    let wrap_hold = wrap.get("hold").and_then(Value::as_bool)?;
+    let wrap_hold = wrap
+        .get("hold")
+        .and_then(Value::as_bool)
+        .day_read("wrap hold")?;
     let held = wrap_phase == "held";
     let mut limits = Vec::new();
     for step in &plan.steps {
         // A long-running step never ends, so it has no timeout (`gate.check`).
-        if step.get("long_running").and_then(Value::as_bool)? {
+        if step
+            .get("long_running")
+            .and_then(Value::as_bool)
+            .day_read("step duration")?
+        {
             continue;
         }
-        let name = step.get("step").and_then(Value::as_str)?;
-        let minutes = step.get("timeout").and_then(Value::as_i64)?;
+        let name = step
+            .get("step")
+            .and_then(Value::as_str)
+            .day_read("step name")?;
+        let minutes = step
+            .get("timeout")
+            .and_then(Value::as_i64)
+            .day_read("step timeout")?;
         limits.push((name.to_owned(), minutes));
     }
-    plan_locks_ready(root, &plan)?;
+    plan_locks_ready(root, &plan).day_read("lock path")?;
     let answer = (|| {
-        plan_locks(root, &plan)?;
-        let got = careerbrew_workexec::gate::check(root, &plan.steps, day).ok()?;
-        let checked = got.get("checked").and_then(Value::as_i64)?;
-        let retry = value_names(got.get("retry"))?;
-        let failed = value_names(got.get("failed"))?;
-        let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
+        plan_locks(root, &plan).day_read("locked snapshot")?;
+        let got = careerbrew_workexec::gate::check(root, &plan.steps, day)
+            .ok()
+            .day_read("gate")?;
+        let checked = got
+            .get("checked")
+            .and_then(Value::as_i64)
+            .day_read("checked count")?;
+        let retry = value_names(got.get("retry")).day_read("retry list")?;
+        let failed = value_names(got.get("failed")).day_read("failure list")?;
+        let rows = careerbrew_workday::status::rows(root, &plan.names, day)
+            .ok()
+            .day_read("status")?;
         // A failed preflight check holds every step.
         let ready = if findings.is_empty() {
             careerbrew_workday::stages::ready(&plan.steps, &rows)
@@ -2979,14 +3025,14 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             text.push_str(&say_text(finding, terms));
         }
         for step in &retry {
-            let n = limit(step)?;
+            let n = limit(step).day_read("retry limit")?;
             let line = format!(
                 "  {step} timed out after {n} min: retry {most} of {most} (run {step} again)"
             );
             text.push_str(&say_text(&line, terms));
         }
         for step in &failed {
-            let n = limit(step)?;
+            let n = limit(step).day_read("failure limit")?;
             let line = format!("  {step} timed out again after {n} min: failed (tool); careerbrew day run shows its next action");
             text.push_str(&say_text(&line, terms));
         }

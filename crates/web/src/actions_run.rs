@@ -433,18 +433,151 @@ pub const NO_PROGRAM: &str =
 pub const STOPPED: &str =
     "The action stopped before it finished, so check what it changed before you run it again.";
 
+// Only fixed stage names and source line numbers may leave the child.
+// Never forward arbitrary stderr from an unsupported command.
+fn day_refusal(name: &str, stderr: &[u8]) -> String {
+    const READS: &[&str] = &[
+        "calendar error",
+        "calendar errors",
+        "checked count",
+        "checks",
+        "clock",
+        "data folder",
+        "day link",
+        "day record",
+        "empty plan",
+        "end time",
+        "failure limit",
+        "failure list",
+        "file metadata",
+        "folder",
+        "folder entry",
+        "free time",
+        "gate",
+        "history",
+        "input folder",
+        "input link",
+        "lock path",
+        "locked snapshot",
+        "machine",
+        "meetings",
+        "page",
+        "page clock",
+        "page folder",
+        "page terms",
+        "plan",
+        "plan comparison",
+        "plan input",
+        "plan inputs",
+        "plan lock",
+        "plan path",
+        "planner folder",
+        "planner inputs",
+        "planner settings",
+        "plugin checks",
+        "plugins",
+        "prior date",
+        "projects",
+        "reason",
+        "recent days",
+        "records",
+        "relative path",
+        "retry limit",
+        "retry list",
+        "saved plan",
+        "schedule",
+        "settings",
+        "settings aliases",
+        "settings link",
+        "sign in",
+        "start time",
+        "status",
+        "step declarations",
+        "step duration",
+        "step gate",
+        "step name",
+        "step names",
+        "step order",
+        "step settings",
+        "step timeout",
+        "store",
+        "task",
+        "task plan",
+        "team settings",
+        "title",
+        "unplaced tasks",
+        "vault",
+        "work days",
+        "wrap",
+        "wrap command",
+        "wrap end",
+        "wrap hold",
+        "wrap phase",
+        "wrap time",
+    ];
+    let error = String::from_utf8_lossy(stderr);
+    for line in error.lines() {
+        if let Some((stage, number)) = line
+            .strip_prefix("day read: ")
+            .and_then(|s| s.split_once(':'))
+        {
+            if let (Some(stage), Ok(number)) =
+                (READS.iter().find(|&&s| s == stage), number.parse::<u32>())
+            {
+                return format!("{name} stopped at the {stage} check (line {number}).");
+            }
+        }
+        if let Some(text) = line.strip_prefix("refused: - ") {
+            if let Some(sentence) = crate::refusal::named(name, text).filter(|&s| s == text) {
+                if !error.contains("possible causes") {
+                    return sentence.to_owned();
+                }
+            }
+        }
+    }
+    format!("{name} refused this input before the action could run (exit 64).")
+}
+
+// A concurrent atomic save replaces the inode. Re-read only the proof,
+// before starting any process. A stable refusal stays a refusal.
+fn read_proof<T>(path: &std::path::Path, mut read: impl FnMut() -> Option<T>) -> Option<T> {
+    use std::os::unix::fs::MetadataExt;
+    let identity = || std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
+    let before = identity();
+    let result = read();
+    if before != identity() {
+        read()
+    } else {
+        result
+    }
+}
+
 /// Run the action in the native binary and answer as `actions.run`.
 fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     let Some(bin) = native_bin() else {
         return Some(Err((500, NO_PROGRAM.into())));
     };
+    let day_action = matches!(name, "day.check" | "day.plan");
     let token = careerbrew_vault::transfer::Context::from_env()
         .ok()
-        .and_then(|vault| crate::token::stored_token(&vault))
+        .and_then(|vault| {
+            let read = || crate::token::stored_token(&vault);
+            if day_action {
+                read_proof(&crate::token::web_token_path(&vault.root), read)
+            } else {
+                read()
+            }
+        })
         .map(|(token, _)| token);
     // With no stored token the binary has no proof of the owner here; Python
     // runs the action. Nothing was written yet.
     if token.is_none() && !OWNER_FREE.contains(&name) {
+        if day_action {
+            return Some(Err((
+                502,
+                "Could not read the web sign-in proof. Reopen the app and try again.".into(),
+            )));
+        }
         return None;
     }
     let mut command = Command::new(bin);
@@ -482,6 +615,9 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         return Some(Err((500, STOPPED.into())));
     };
     if code == UNSUPPORTED {
+        if day_action {
+            return Some(Err((502, day_refusal(name, &done.stderr))));
+        }
         return None;
     }
     if code == 1 && done.stdout.is_empty() {
@@ -531,6 +667,36 @@ fn display_output(output: String) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_a_replaced_proof_is_read_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("record");
+        let next = dir.path().join("next");
+        std::fs::write(&path, "first").unwrap();
+        std::fs::write(&next, "second").unwrap();
+        let mut reads = 0;
+        let got = read_proof(&path, || {
+            reads += 1;
+            let value = std::fs::read_to_string(&path).ok();
+            if reads == 1 {
+                std::fs::rename(&next, &path).unwrap();
+            }
+            value
+        });
+        assert_eq!(reads, 2);
+        assert_eq!(got.as_deref(), Some("second"));
+        assert!(read_proof(&path, || {
+            reads += 1;
+            None::<String>
+        })
+        .is_none());
+        assert_eq!(reads, 3);
+        assert!(
+            !day_refusal("day.check", b"day read: synthetic private value:123")
+                .contains("synthetic")
+        );
+    }
 
     #[test]
     fn long_action_output_marks_the_gap_and_keeps_both_ends() {
