@@ -20,6 +20,14 @@ use wait_timeout::ChildExt;
 
 const SPEC: &str = include_str!("fixtures/component-parity.json");
 
+/// The empty lock files that Rust keeps in a data root while it publishes.
+const PUBLICATION_LOCKS: [&str; 4] = [
+    careerbrew_vault::lock::MODE_LOCK,
+    "work/.events.jsonl.lock",
+    "work/feed/.events.jsonl.lock",
+    "work/agents/.events.jsonl.lock",
+];
+
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
@@ -334,6 +342,13 @@ fn written(home: &Path) -> (BTreeMap<String, String>, Vec<String>) {
                 text.lines()
                     .map(|line| line.replace(home.to_str().unwrap(), "<root>")),
             );
+            continue;
+        }
+        // Intentional difference (#3234). Rust adds these empty lock files.
+        if raw.is_empty()
+            && !path.is_symlink()
+            && PUBLICATION_LOCKS.iter().any(|lock| path.ends_with(lock))
+        {
             continue;
         }
         let name = path
