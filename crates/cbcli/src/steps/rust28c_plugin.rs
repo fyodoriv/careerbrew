@@ -40,7 +40,6 @@ use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
-const KEEP_PER_RUN: usize = 20;
 const RUN: &str = "plugin-new";
 const TERMS_FIELD: &str = "sensitive_terms";
 const TITLE: &str = "New company plugin";
@@ -599,12 +598,10 @@ fn scaffold(
             Some(_) => {}
         }
         let settings_text = crate::pyyaml::safe_dump(&Canon::Map(settings))?;
-        let kept = if pages {
-            summaries(&reports_folder(ctx))?
-        } else {
-            Vec::new()
-        };
-        Some((settings_text, pages, kept))
+        if pages {
+            summaries(&reports_folder(ctx))?;
+        }
+        Some((settings_text, pages))
     };
     scaffold_settings()?;
 
@@ -790,7 +787,7 @@ fn scaffold(
     let settings_guard =
         careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&settings_path))
             .ok()?;
-    let (settings_text, pages, kept) = scaffold_settings()?;
+    let (settings_text, pages) = scaffold_settings()?;
     let mut terms = ctx.say_terms()?;
     terms.extend(terms_of(&terms_text));
     super::machine_facts::dedupe_longest_first(&mut terms);
@@ -982,24 +979,9 @@ fn scaffold(
 
     // `report.finish`.
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
-    let digits: String = at[..19].chars().filter(char::is_ascii_digit).collect();
-    if digits.len() != 14 {
-        return None;
-    }
     let reports = reports_folder(ctx);
-    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
-    let prefix = format!("{base}-");
-    let same = kept.iter().any(|s| {
-        s.get("id")
-            .and_then(Json::as_str)
-            .is_some_and(|id| id == base || id.starts_with(&prefix))
-    });
-    let id = if same || reports.join(format!("{base}.html")).exists() {
-        format!("{base}-{seq}")
-    } else {
-        base
-    };
+    let writer = crate::steps::run_page::LockedPage::open(&reports, RUN, &at).ok()?;
+    let (id, seq) = (writer.id.clone(), writer.seq);
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let run = Run {
         at,
@@ -1021,21 +1003,7 @@ fn scaffold(
     );
     let html = page(&run, &when);
     let data = summary(&run, &page_path, seq, &terms);
-    std::fs::create_dir_all(&reports).ok()?;
-    std::fs::write(reports.join(format!("{}.html", run.id)), &html).ok()?;
-    std::fs::write(reports.join(format!("{}.json", run.id)), &data).ok()?;
-    std::fs::write(reports.join("latest.html"), &html).ok()?;
-    std::fs::write(reports.join("latest.json"), &data).ok()?;
-    for old in kept
-        .iter()
-        .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
-        .skip(KEEP_PER_RUN - 1)
-    {
-        if let Some(old_id) = old.get("id").and_then(Json::as_str) {
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.json")));
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
-        }
-    }
+    writer.save(&html, &data).ok()?;
     let status = run.status();
     emit_fields(
         &ctx.root,

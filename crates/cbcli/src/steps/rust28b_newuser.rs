@@ -37,7 +37,7 @@ use super::super::rust28c_policy::guide;
 use super::super::rust28c_ready::pages_on;
 use super::super::unowned::{
     canon_int, emit_fields, html_esc, json_int, ok, printable, reports_folder, review_clock_ok,
-    shown_root, summaries, PAGE_CSS,
+    shown_root, PAGE_CSS,
 };
 use super::super::Ctx;
 use crate::args::Parsed;
@@ -52,7 +52,6 @@ const RUN: &str = "machine-new-user";
 const TITLE: &str = "Set up on this corporate machine";
 const AGAIN: &str = "careerbrew machine ready";
 const COMMANDS: [&str; 2] = ["careerbrew machine new-user", "careerbrew machine ready"];
-const KEEP_PER_RUN: usize = 20;
 /// `runs.BUG_REPORT`.
 const BUG_LABEL: &str = "If careerbrew misbehaves, report it from here only if company policy allows, after `careerbrew privacy scan --file <draft>` passes (this clone is pull-only); else report it or open a PR from your personal machine";
 
@@ -850,27 +849,11 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
 
     // `report.finish`: the earlier pages are read after the role change
     // cleared them.
-    let kept = summaries(&reports_folder(ctx))?;
     let now = careerbrew_feed::now();
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
-    let digits: String = at[..19].chars().filter(char::is_ascii_digit).collect();
-    if digits.len() != 14 {
-        return None;
-    }
     let reports = reports_folder(ctx);
-    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
-    let prefix_id = format!("{base}-");
-    let same = kept.iter().any(|s| {
-        s.get("id")
-            .and_then(Json::as_str)
-            .is_some_and(|id| id == base || id.starts_with(&prefix_id))
-    });
-    let id = if same || reports.join(format!("{base}.html")).exists() {
-        format!("{base}-{seq}")
-    } else {
-        base
-    };
+    let writer = crate::steps::run_page::LockedPage::open(&reports, RUN, &at).ok()?;
+    let (id, seq) = (writer.id.clone(), writer.seq);
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let run = Run {
         at,
@@ -896,21 +879,7 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
     );
     let html = page(&run, &when);
     let data = summary(&run, &page_path, seq, &terms);
-    std::fs::create_dir_all(&reports).ok()?;
-    std::fs::write(reports.join(format!("{}.html", run.id)), &html).ok()?;
-    std::fs::write(reports.join(format!("{}.json", run.id)), &data).ok()?;
-    std::fs::write(reports.join("latest.html"), &html).ok()?;
-    std::fs::write(reports.join("latest.json"), &data).ok()?;
-    for old in kept
-        .iter()
-        .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
-        .skip(KEEP_PER_RUN - 1)
-    {
-        if let Some(old_id) = old.get("id").and_then(Json::as_str) {
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.json")));
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
-        }
-    }
+    writer.save(&html, &data).ok()?;
     let status = run.status();
     emit_fields(
         &ctx.root,

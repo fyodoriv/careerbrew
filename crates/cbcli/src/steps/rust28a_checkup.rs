@@ -806,11 +806,9 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => return None,
     };
     let pages = pages_on(&settings)?;
-    let kept = if pages {
-        summaries(&reports_folder(ctx))?
-    } else {
-        Vec::new()
-    };
+    if pages {
+        summaries(&reports_folder(ctx))?;
+    }
     let root_text = shown_root(ctx)?;
 
     // Every input is read before any write, so a refusal leaves nothing.
@@ -1050,7 +1048,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // plugin commands. A retry would compute the delta against this run.
     const MESSAGE: &str = "the run page could not be written";
     Some(
-        match finish_checks(ctx, &checks, &rows, pages, &kept, &root_text) {
+        match finish_checks(ctx, &checks, &rows, pages, &root_text) {
             Ok(Some(page)) => page,
             Ok(None) => not_finished(ctx, MESSAGE),
             Err(error) => not_finished(ctx, &format!("{MESSAGE}: {error}")),
