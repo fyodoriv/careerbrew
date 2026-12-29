@@ -2981,10 +2981,11 @@ fn open_keeps_an_older_server_when_the_new_one_does_not_start() {
 }
 
 /// A new server that is still starting when the wait ends, or that lost its
-/// port, is named as such, with its last line and no private term (#3318).
+/// port, is named as such, with the last new line in the log. Two private terms
+/// that overlap leave no part of either (#3318).
 #[test]
 fn open_names_why_the_new_server_did_not_start() {
-    let slow = "echo 'synthetic cinderholt still loading' >&2\nexec sleep 60";
+    let slow = "echo 'synthetic cinderholtquarry still loading' >&2\nexec sleep 60";
     let taken = "exec /usr/bin/perl -MIO::Socket::INET -e '\
         my $held = IO::Socket::INET->new(LocalAddr => \"127.0.0.1\", \
         LocalPort => $ARGV[0], Listen => 1) or die; exit 1 if fork; sleep 60' \"$3\"";
@@ -3002,7 +3003,11 @@ fn open_names_why_the_new_server_did_not_start() {
     ] {
         let port = free_port();
         let mut h = upgrade_home(id, port);
-        std::fs::write(h.data.join("sensitive-terms.txt"), "cinderholt\n").unwrap();
+        std::fs::write(
+            h.data.join("sensitive-terms.txt"),
+            "cinderholt\nholtquarry\n",
+        )
+        .unwrap();
         let browser = fake_browser(&h.home);
         let mut old = running_server(&h, port);
         save_server(&h, old.0.id(), port, "");
@@ -3015,6 +3020,7 @@ fn open_names_why_the_new_server_did_not_start() {
         assert_ne!(out.code, Some(0), "{id}: {}", out.stdout);
         assert!(out.stdout.contains(cause), "{id}: {}", out.stdout);
         assert!(!out.stdout.contains("cinderholt"), "{id}: {}", out.stdout);
+        assert!(!out.stdout.contains("quarry"), "{id}: {}", out.stdout);
         assert!(old.0.try_wait().unwrap().is_none(), "{id}: the old ended");
     }
 }
