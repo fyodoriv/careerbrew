@@ -15,6 +15,9 @@ use careerbrew_vault::{store::Store, synthetic::key_for_data};
 use common::Home;
 use damage::{Case, Difference};
 use std::path::Path;
+use std::process::Stdio;
+use std::time::Duration;
+use wait_timeout::ChildExt;
 
 const NOW: &str = "2026-12-03T10:00:00";
 
@@ -722,14 +725,26 @@ enum Damaged {
     Folder,
 }
 
-/// `day watch once` in a home where `file` is damaged: the exit code, stderr
-/// and whether the data folder changed.
-fn watch_once_damaged(file: &str, damage: &Damaged) -> (Option<i32>, String, bool) {
+/// What one turn left behind.
+struct Turn {
+    code: Option<i32>,
+    err: String,
+    /// Any saved file changed.
+    changed: bool,
+    /// The damaged file is as it was.
+    kept: bool,
+    cursors: serde_json::Value,
+}
+
+/// `day watch once` in a home where `file` is damaged, beside the `others`.
+/// A turn that hangs fails here.
+fn watch_once_damaged(file: &str, damage: &Damaged, others: &[(&str, &str)]) -> Turn {
     let text = match damage {
         Damaged::Text(text) => *text,
         _ => "",
     };
     let mut files = vec![("day/watch.json", WATCH)];
+    files.extend_from_slice(others);
     files.retain(|(name, _)| *name != file);
     files.push((file, text));
     let h = home_with(&files, false);
@@ -743,14 +758,47 @@ fn watch_once_damaged(file: &str, damage: &Damaged) -> (Option<i32>, String, boo
         }
     }
     let before = common::data_tree(&h.data);
-    let out = common::native_command(&h, &["day", "watch", "once"])
-        .output()
+    let saved = (path.is_dir(), std::fs::read(&path).ok());
+    let mut child = common::native_command(&h, &["day", "watch", "once"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
-    (
-        out.status.code(),
-        String::from_utf8(out.stderr).unwrap(),
-        common::data_tree(&h.data) != before,
-    )
+    if child
+        .wait_timeout(Duration::from_secs(60))
+        .unwrap()
+        .is_none()
+    {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("{file}: the turn did not end");
+    }
+    let out = child.wait_with_output().unwrap();
+    let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
+    let cursors = Store::new(&h.data, true, &keys)
+        .read_text(&h.data.join("day/cursors.json"), None, false)
+        .ok()
+        .flatten()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    Turn {
+        code: out.status.code(),
+        err: String::from_utf8(out.stderr).unwrap(),
+        changed: common::data_tree(&h.data) != before,
+        kept: (path.is_dir(), std::fs::read(&path).ok()) == saved,
+        cursors,
+    }
+}
+
+/// Cursors of sources that are all due.
+const DUE: &str = r#"{"calendar": {"at": "2020-01-01T10:00:00", "ok": true}, "feed": {"at": "2020-01-01T10:00:00", "ok": true}, "mail": {"at": "2020-01-01T10:00:00", "ok": true, "last_good": "2020-01-01T10:00:00"}}"#;
+const OLD: &str = "2020-01-01T10:00:00";
+
+/// The source read its input and moved on.
+fn moved(turn: &Turn, source: &str) -> bool {
+    let cursor = &turn.cursors[source];
+    cursor["ok"] == true && cursor["at"].as_str().is_some_and(|at| at != OLD)
 }
 
 /// The forms of a file that holds a mapping: cut off, wrong type, not UTF-8
@@ -776,7 +824,6 @@ fn watch_once_names_each_damaged_file() {
     for file in [
         "day/cursors.json",
         "day/inbox.json",
-        "day/loops.json",
         "day/plan-2026-12-03.json",
         "day/signal-resets.json",
         "day/watch.json",
@@ -810,8 +857,9 @@ fn watch_once_names_each_damaged_file() {
     cases.push(("day/notifications.json", "wrong type", Damaged::Text("3")));
     cases.push(("day/notifications.json", "not UTF-8", Damaged::NotUtf8));
     cases.push(("day/notifications.json", "a folder", Damaged::Folder));
-    // A turn only lists these.
+    // A turn only lists these. A cut loop record has its own test.
     for file in [
+        "day/loops.json",
         "day/pm-resets.json",
         "day/work-today.json",
         "work/checks.yaml",
@@ -820,7 +868,9 @@ fn watch_once_names_each_damaged_file() {
     }
     let mut wrong = Vec::new();
     for (file, form, damage) in &cases {
-        let (code, err, changed) = watch_once_damaged(file, damage);
+        let Turn {
+            code, err, changed, ..
+        } = watch_once_damaged(file, damage, &[]);
         let named = err.starts_with(&format!("error: {file}"))
             && err.contains("(fix: ")
             && err.ends_with("Nothing was changed.\n");
@@ -833,20 +883,84 @@ fn watch_once_names_each_damaged_file() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-// #2694: a damaged calendar or mail list stops that source only. The turn
-// runs the other parts and names the file.
+// A damaged source list stops that source only. The others move on.
 #[test]
 fn watch_once_names_a_damaged_source_list() {
     common::strict_here(NOW);
-    for file in ["day/calendars.yaml", "mail.yaml"] {
+    for (file, source) in [("day/calendars.yaml", "calendar"), ("mail.yaml", "mail")] {
         for (form, damage) in forms("accounts: [{id: \"a") {
-            let (code, err, _) = watch_once_damaged(file, &damage);
-            assert_eq!(code, Some(0), "{file}, {form}: {err}");
+            let turn = watch_once_damaged(file, &damage, &[("day/cursors.json", DUE)]);
+            let case = format!("{file}, {form}: {} {}", turn.err, turn.cursors);
+            assert_eq!(turn.code, Some(0), "{case}");
             assert_eq!(
-                err,
+                turn.err,
                 format!("warning: {file} cannot be read, so this turn skipped it (fix: restore it from a backup).\n"),
-                "{file}, {form}"
+                "{case}"
             );
+            assert!(turn.kept, "{case}");
+            assert_eq!(turn.cursors[source]["ok"], false, "{case}");
+            if source == "mail" {
+                assert_eq!(turn.cursors[source]["last_good"], OLD, "{case}");
+            }
+            assert!(moved(&turn, "feed"), "{case}");
         }
     }
+}
+
+// A source that is not due was not read, so its damage skipped nothing.
+#[test]
+fn watch_once_says_nothing_of_a_source_that_is_not_due() {
+    common::strict_here(NOW);
+    const FRESH: &str = r#"{"mail": {"at": "2999-01-01T00:00:00", "ok": true}}"#;
+    let turn = watch_once_damaged(
+        "mail.yaml",
+        &Damaged::Text("accounts: [{id: \"a"),
+        &[("day/cursors.json", FRESH)],
+    );
+    assert_eq!((turn.code, turn.err.as_str()), (Some(0), ""));
+    assert_eq!(turn.cursors["mail"]["at"], "2999-01-01T00:00:00");
+}
+
+// A cut loop record does not stop the rest of the turn.
+#[test]
+fn watch_once_warns_about_a_cut_loop_record() {
+    common::strict_here(NOW);
+    for (form, damage) in forms("{\"loops\": [") {
+        if matches!(damage, Damaged::Folder) {
+            continue;
+        }
+        let turn = watch_once_damaged("day/loops.json", &damage, &[("day/cursors.json", DUE)]);
+        let case = format!("{form}: {} {}", turn.err, turn.cursors);
+        assert_eq!(turn.code, Some(0), "{case}");
+        assert_eq!(
+            turn.err,
+            "warning: day/loops.json cannot be read, so this turn did not check the loop record (fix: restore it from a backup).\n",
+            "{case}"
+        );
+        assert!(turn.kept, "{case}");
+        assert!(moved(&turn, "feed"), "{case}");
+    }
+}
+
+// These two are read only when a sent update is saved.
+#[test]
+fn watch_once_names_each_damaged_sent_input() {
+    common::strict_here(NOW);
+    const SENT: (&str, &str) = ("day/pm-sent-2026-12-03.md", "sample update\n");
+    let mut wrong = Vec::new();
+    for file in ["day/pm-edits.jsonl", "day/pm-resets.json"] {
+        for (form, damage) in forms("{\"day\": \"2026") {
+            let turn = watch_once_damaged(file, &damage, &[SENT]);
+            let named = turn.err.starts_with(&format!("error: {file}"))
+                && turn.err.contains("(fix: ")
+                && turn.err.ends_with("Nothing was changed.\n");
+            if turn.code != Some(1) || !named || turn.changed || !turn.kept {
+                wrong.push(format!(
+                    "{file}, {form}: {:?} changed={} {:?}",
+                    turn.code, turn.changed, turn.err
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
