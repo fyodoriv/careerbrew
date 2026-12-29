@@ -433,6 +433,10 @@ fn invalid_assignments_record_a_failed_inbox_step() {
         .any(|row| row["event"] == "day.source.error"
             && row["source_kind"] == "inbox"
             && row["error"] == "invalidticketlist"));
+    assert!(home
+        .events()
+        .iter()
+        .any(|row| row["event"] == "day.inbox" && row["status"] == "partial"));
 }
 
 #[test]
