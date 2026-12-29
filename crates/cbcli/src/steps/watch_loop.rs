@@ -819,6 +819,15 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
         return Some(stop);
     }
+    // A refusal names the damaged file that caused it.
+    run_once(ctx, &vault).or_else(|| {
+        crate::steps::rust23::watch_damage::refused(&vault.store(), &ctx.root)
+            .map(crate::steps::rust23::watch_damage::stop)
+    })
+}
+
+/// The turn of `watch_once` after its input checks. None refuses.
+fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let examples = super::examples()?;
     // The work turn also serves the kept records `read_as_python` checked.
@@ -828,7 +837,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
             || (work
                 && (refresh::WORK_RECORDS.contains(&rel) || rel == "work/feed/originals.jsonl"))
     };
-    let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    let cycle = prepare_cycle(ctx, vault, &examples, &extra)?;
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (
             format!(

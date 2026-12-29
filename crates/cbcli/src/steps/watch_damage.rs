@@ -1,6 +1,6 @@
 //! Read-only checks shared by text startup, watcher turns and status.
 use crate::steps::rust14::get;
-use careerbrew_vault::{canon::Canon, store::Store};
+use careerbrew_vault::{canon::Canon, damaged::message, json_yaml, store::Store};
 use careerbrew_web::watch_input::Record;
 use std::path::Path;
 
@@ -113,6 +113,67 @@ pub(in crate::steps) fn web(store: &Store, root: &Path) -> Option<String> {
         ));
     }
     None
+}
+
+/// The records and lists one watch turn reads. Only a turn that would refuse
+/// looks here, to name the damaged file.
+const TURN_FILES: &[&str] = &[
+    "settings.yaml",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "machine.yaml",
+    "work/team.yaml",
+    "work/checks.yaml",
+    "metrics.jsonl",
+    "day/watch.json",
+    "day/cursors.json",
+    "day/inbox.json",
+    "day/loops.json",
+    "day/signal-resets.json",
+    "day/pm-resets.json",
+    "day/work-today.json",
+];
+
+pub(in crate::steps) fn refused(store: &Store, root: &Path) -> Option<String> {
+    TURN_FILES
+        .iter()
+        .find_map(|file| unreadable(store, root, file))
+}
+
+/// The stop for a file that is not what its name says. A missing file and an
+/// empty document are not damage.
+pub(in crate::steps) fn unreadable(store: &Store, root: &Path, file: &str) -> Option<String> {
+    let path = root.join(file);
+    let kind = std::fs::metadata(&path).ok()?;
+    // A read of a pipe would not end.
+    let wrong = if !kind.is_file() {
+        "cannot read the file"
+    } else {
+        match store.read_text(&path, None, false) {
+            Ok(text) => wrong_form(file, &text?)?,
+            Err(_) => "cannot read the file",
+        }
+    };
+    Some(message(file, "item 1, key record", wrong, RESTORE))
+}
+
+fn wrong_form(file: &str, text: &str) -> Option<&'static str> {
+    fn map<E>(value: Result<Canon, E>) -> Option<&'static str> {
+        match value {
+            Ok(Canon::Null | Canon::Map(_)) => None,
+            Ok(_) => Some("expected a mapping"),
+            Err(_) => Some("cannot parse the file"),
+        }
+    }
+    match file.rsplit('.').next()? {
+        "json" => map(json_yaml::json_read(text)),
+        "yaml" => map(json_yaml::yaml_read(text)),
+        "jsonl" => text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .find_map(|line| map(json_yaml::json_read(line))),
+        _ => None,
+    }
 }
 
 pub(in crate::steps) fn turn(
