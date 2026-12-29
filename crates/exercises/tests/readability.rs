@@ -11,6 +11,7 @@ case "$*" in
     case "$code" in
       *bad_json*) echo '[{' ; exit 1 ;;
       *missing_code*) echo '[{}]' ; exit 1 ;;
+      *empty_code*) echo '[{"code":""}]' ; exit 1 ;;
       *wrong_success*) echo '[{"code":"F401"}]' ; exit 0 ;;
       *wrong_failure*) echo '[]' ; exit 1 ;;
     esac
@@ -48,14 +49,18 @@ fn a_correct_answer_with_an_unused_import_gets_a_style_note() {
     let clean = practice.grade(ex, &code.replace("    import sys\n", ""), &result);
     assert_eq!(clean["correct"], true);
     assert_eq!(clean["style"], serde_json::json!([]));
-    for case in ["bad_json", "missing_code", "wrong_success", "wrong_failure"] {
+    for case in [
+        "bad_json",
+        "missing_code",
+        "empty_code",
+        "wrong_success",
+        "wrong_failure",
+    ] {
         let skipped = practice.grade(ex, &format!("# {case}\n{code}"), &result);
         assert_eq!(skipped["correct"], true, "{case}");
         assert_eq!(skipped["style_checked"], false, "{case}");
         assert_eq!(skipped["style"], serde_json::json!([]), "{case}");
-        assert!(
-            skipped["score"].as_f64().unwrap() < clean["score"].as_f64().unwrap(),
-            "{case}"
-        );
+        // 0.7 for correctness, 0.2 for complexity and exactly zero for style.
+        assert_eq!(skipped["score"], serde_json::json!(0.9), "{case}");
     }
 }
