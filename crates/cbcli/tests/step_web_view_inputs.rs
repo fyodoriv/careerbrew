@@ -203,8 +203,17 @@ fn populated_views_answer_as_python() {
         )
         .unwrap();
     }
-    let expected = recorded_view(&old, "/api/reports");
+    // Intentional difference (#3274): retain Python's list but count skipped summaries.
+    let mut expected = recorded_view(&old, "/api/reports");
     assert_eq!(expected[0], 200, "{expected}");
+    expected[1]["unread"] = json!(1);
+    assert_eq!(native(&new, "/api/reports"), expected);
+    std::fs::create_dir(
+        new.data
+            .join("out/reports/day-sessions-20261117-090000.json"),
+    )
+    .unwrap();
+    expected[1]["unread"] = json!(2);
     assert_eq!(native(&new, "/api/reports"), expected);
 
     for (file, text, path, message) in [

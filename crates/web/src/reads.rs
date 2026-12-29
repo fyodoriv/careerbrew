@@ -29,7 +29,7 @@ const REGISTRY: &str = include_str!("../../cbcli/registry/registry.json");
 /// `report.all_summaries()[:50]` in `server.reports_view`.
 const REPORTS_SHOWN: usize = 50;
 pub const BAD_PAGES: &str =
-    "A run page record cannot be read, so remove the damaged file in out/reports and retry.";
+    "A run page record cannot be read. Check file access or restore the record and retry.";
 
 /// Deeper nesting is refused: Python's recursion limit would differ.
 const MAX_DEPTH: usize = 200;
@@ -398,7 +398,8 @@ fn sort_key(items: &[(String, J)]) -> Option<(i64, String)> {
 /// way (non-ASCII, a newline), a file this reader cannot read like
 /// `json.loads`, a summary that is not an object, an odd `seq` or `at`, or
 /// two summaries with the same sort key (their order is the directory's).
-fn all_summaries(ctx: &Context) -> Option<Vec<J>> {
+fn all_summaries(ctx: &Context) -> Option<(Vec<J>, i64)> {
+    let mut unread = 0;
     let dir = reports_folder(ctx)?;
     let mut rows: Vec<((i64, String, String), J)> = Vec::new();
     for entry in std::fs::read_dir(&dir).ok()? {
@@ -420,9 +421,11 @@ fn all_summaries(ctx: &Context) -> Option<Vec<J>> {
         // An unreadable file (a folder, no permission) is skipped, as the
         // OSError in Python; text that is not UTF-8 is a ValueError there.
         let Ok(bytes) = std::fs::read(&path) else {
+            unread += 1;
             continue;
         };
         if careerbrew_reports::python_skips_json(&bytes) {
+            unread += 1;
             continue;
         }
         let text = String::from_utf8(bytes).ok()?;
@@ -439,18 +442,22 @@ fn all_summaries(ctx: &Context) -> Option<Vec<J>> {
         rows.push(((seq, at, stem.to_owned()), J::Obj(items)));
     }
     rows.sort_by(|a, b| b.0.cmp(&a.0));
-    Some(rows.into_iter().map(|(_, row)| row).collect())
+    Some((rows.into_iter().map(|(_, row)| row).collect(), unread))
 }
 
 /// `GET /api/reports`.
 pub fn reports_get(ctx: &Context) -> Option<J> {
-    let mut rows = all_summaries(ctx)?;
+    let (mut rows, unread) = all_summaries(ctx)?;
     rows.truncate(REPORTS_SHOWN);
-    Some(J::Obj(vec![("reports".into(), J::List(rows))]))
+    let mut body = vec![("reports".into(), J::List(rows))];
+    if unread > 0 {
+        body.push(("unread".into(), J::Int(unread)));
+    }
+    Some(J::Obj(body))
 }
 
 fn latest(ctx: &Context, run: Option<&str>) -> Option<Option<J>> {
-    let rows = all_summaries(ctx)?;
+    let (rows, _) = all_summaries(ctx)?;
     Some(rows.into_iter().find(|row| match (run, row) {
         (None, _) => true,
         (Some(run), J::Obj(items)) => matches!(get(items, "run"), Some(J::Str(r)) if r == run),

@@ -430,7 +430,7 @@ export const api = {
     async (): Promise<Handovers | null> => (await servedByPython() ? null : call<Handovers>("/api/handovers")),
     { key: "/api/handovers" },
   ),
-  reports: view<{ reports: RunSummary[] }>("/api/reports"),
+  reports: view<{ reports: RunSummary[]; unread?: number }>("/api/reports"),
   report: (id: string) => call<{ summary: RunSummary; html: string }>(`/api/reports/${encodeURIComponent(id)}`),
   setup: view<Setup>("/api/setup"),
   workday: view<WorkDay>("/api/workday"),
