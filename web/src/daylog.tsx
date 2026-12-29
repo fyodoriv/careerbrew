@@ -113,23 +113,38 @@ function cutDate({ date_basis, recorded_at, report_day }: PmCutCandidate): strin
   return "Date unavailable";
 }
 
+// Browser-page scope, keyed by work day. Keep an in-flight edit across navigation until
+// it succeeds or is replaced. A returning editor can also await the original refusal.
+interface PmEdit { text: string; done: Promise<void>; error?: string }
+const pmEdits = new Map<string, PmEdit>();
+
 function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
-  const [body, setBody] = useState(pm.body);
-  const [saved, setSaved] = useState<string | null>(pm.edited ? "Your edits are saved for this day." : null);
+  const [previous] = useState(() => pmEdits.get(day));
+  const [body, setBody] = useState(previous?.text ?? pm.body);
+  const [refusal, setRefusal] = useState(previous?.error);
+  useEffect(() => {
+    if (previous) void previous.done.then(() => {
+      if (pmEdits.get(day) === previous) setRefusal(previous.error);
+    });
+  }, [day, previous]);
+  const [saved, setSaved] = useState<string | null>(!previous && pm.edited ? "Your edits are saved for this day." : null);
   // Edits are kept per day on the server (issue #52), so a reload keeps them; an empty box resets to the draft.
   const act = useAct();
   const sendAct = useAct();
   // What the server holds. Saves run one after another, so a later text is never dropped behind a running save.
   const stored = useRef(pm.body);
   // What the box holds now: a save answer speaks only for this text.
-  const box = useRef(pm.body);
+  const box = useRef(body);
   useEffect(() => { box.current = body; }, [body]);
   useEffect(() => { stored.current = pm.body; }, [pm.body]);
-  const saving = useRef<Promise<void>>(Promise.resolve());
+  const saving = useRef(previous?.done ?? Promise.resolve());
   const waiting = useRef(0); // saves asked for and not yet answered
-  const write = async (text: string) => {
+  const write = async (text: string, edit: PmEdit) => {
     if (text === stored.current && !(pm.edited && text === "")) return;
-    const r = await act.run(() => api.savePmDraft(day, text));
+    const r = await act.run(() => api.savePmDraft(day, text).catch((e: unknown) => {
+      edit.error = explain(e);
+      throw e;
+    }));
     if (!r) return;
     stored.current = text;
     // An empty save resets to the draft, so the box holds the draft then.
@@ -137,7 +152,14 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   };
   const save = (text: string) => {
     waiting.current += 1;
-    return saving.current = saving.current.then(() => write(text)).finally(() => { waiting.current -= 1; });
+    setRefusal(undefined);
+    const edit: PmEdit = { text: text || (pm.draft ?? pm.body), done: saving.current };
+    pmEdits.set(day, edit);
+    edit.done = saving.current.then(() => write(text, edit)).finally(() => {
+      waiting.current -= 1;
+      if (!edit.error && pmEdits.get(day) === edit) pmEdits.delete(day);
+    });
+    return saving.current = edit.done;
   };
   // A short pause in typing saves too: a reload while the box has the focus fires no blur. An empty box waits for
   // the blur, so clearing it to type again does not reset it to the draft.
@@ -150,6 +172,9 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   const typed = (text: string) => {
     hold();
     box.current = text;
+    pmEdits.delete(day);
+    setRefusal(undefined);
+    act.clear();
     setSaved(null);
     if (text) pause.current = window.setTimeout(() => { pause.current = undefined; void save(text); }, 800);
   };
@@ -231,7 +256,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
         </div>
       )}
       <CopyResult copied={copied} via={pm.via} onClose={clear} />
-      <ActStatus act={{ busy: false, error: act.error ?? sendAct.error }} />
+      <ActStatus act={{ busy: false, error: act.error ?? refusal ?? sendAct.error }} />
     </Section>
   );
 }
