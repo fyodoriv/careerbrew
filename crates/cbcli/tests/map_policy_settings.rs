@@ -1988,3 +1988,89 @@ fn a_backup_dated_before_an_earlier_one_prunes_nothing() {
     );
     assert!(!repository.join("pruned").exists(), "pruned: {out}");
 }
+
+// #3295: two names that differ in letter case left one file and said two.
+/// A Linux disk that reads `A.md` and `a.md` as one name needs a mount, which
+/// the hosted runner allows.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_restore_of_two_names_one_disk_reads_as_one_restores_nothing() {
+    use std::os::unix::fs::MetadataExt;
+    struct Mounted(PathBuf);
+    impl Drop for Mounted {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("sudo")
+                .args(["-n", "umount"])
+                .arg(&self.0)
+                .status();
+        }
+    }
+    let sudo = |args: &[&std::ffi::OsStr]| {
+        std::process::Command::new("sudo")
+            .arg("-n")
+            .args(args)
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    let (from, archive) = backup(&[("work/A.md", "first\n"), ("work/a.md", "second\n")]);
+
+    // A disk that keeps the two names apart restores both, as before.
+    let apart = from.base.join("apart");
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &apart);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&apart.join("work/A.md")), "first\n");
+    assert_eq!(text(&apart.join("work/a.md")), "second\n");
+
+    let image = from.base.join("fat.img");
+    std::fs::File::create(&image)
+        .unwrap()
+        .set_len(16 << 20)
+        .unwrap();
+    let disk = from.base.join("disk");
+    std::fs::create_dir(&disk).unwrap();
+    let owner = std::fs::metadata(&disk).unwrap();
+    let options = format!(
+        "loop,uid={},gid={},umask=077,quiet",
+        owner.uid(),
+        owner.gid()
+    );
+    let mounted = sudo(&["mkfs.vfat".as_ref(), image.as_os_str()])
+        && sudo(&[
+            "mount".as_ref(),
+            "-t".as_ref(),
+            "vfat".as_ref(),
+            "-o".as_ref(),
+            options.as_ref(),
+            image.as_os_str(),
+            disk.as_os_str(),
+        ]);
+    if !mounted {
+        assert!(
+            std::env::var_os("GITHUB_ACTIONS").is_none(),
+            "the runner must allow the vfat mount"
+        );
+        return;
+    }
+    let _mounted = Mounted(disk.clone());
+
+    let used = disk.join("used");
+    std::fs::create_dir(&used).unwrap();
+    std::fs::write(used.join("keep.md"), "live\n").unwrap();
+    for dest in [disk.join("recovered"), used.clone()] {
+        let (code, out) = restore_on_corporate(&from, &from, &archive, &dest);
+        assert_ne!(code, 0, "{dest:?}: {out}");
+        assert!(
+            out.contains("Two archive names collide on this disk. Nothing restored."),
+            "{dest:?}: {out}"
+        );
+        assert!(!out.contains("restored 2"), "{out}");
+    }
+    let names = |folder: &Path| {
+        std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&used), ["keep.md"]);
+    assert_eq!(names(&disk), ["used"]);
+}

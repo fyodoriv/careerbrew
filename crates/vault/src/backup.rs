@@ -37,6 +37,8 @@ pub enum BackupError {
     ReadArchive,
     InvalidNames,
     DestinationLink,
+    /// The destination disk reads two names of the archive as one.
+    NameCollision,
     Role,
     Interrupted,
     /// A rename failed after the first one could have happened.
@@ -47,7 +49,9 @@ pub enum BackupError {
 impl BackupError {
     pub fn python_kind(&self) -> &'static str {
         match self {
-            Self::Io | Self::RestoreDestination | Self::PartlyReplaced => "OSError",
+            Self::Io | Self::RestoreDestination | Self::NameCollision | Self::PartlyReplaced => {
+                "OSError"
+            }
             Self::Value => "ValueError",
             Self::Verification | Self::HashMismatch | Self::NameMismatch => "RuntimeError",
             Self::ReadArchive => "ReadError",
@@ -67,6 +71,7 @@ impl BackupError {
     pub fn message(&self, archive: &Path) -> String {
         let name = archive.file_name().unwrap_or_default().to_string_lossy();
         match self {
+            Self::NameCollision => "Two archive names collide on this disk. Nothing restored. Restore on a disk that tells upper and lower case apart.".into(),
             Self::Verification => format!("backup {name} failed verification: wrong key or corrupted file"),
             Self::HashMismatch => format!("backup {name} hash mismatch"),
             Self::NameMismatch => format!("backup {name} content does not match its name"),
@@ -559,6 +564,7 @@ fn prepare(
         folders: Vec::new(),
         leftovers: stopped_restores(&destination, &selected),
     };
+    let clashes = case_clashes(&selected);
     for member in selected {
         crate::snapshot_stage::check().map_err(|_| BackupError::Interrupted)?;
         let path = destination.join(&member.name);
@@ -585,9 +591,45 @@ fn prepare(
             std::fs::Permissions::from_mode(filter_mode(member.mode)),
         )
         .map_err(denied)?;
+        // Only the disk knows. No target has changed yet, and dropping
+        // `prepared` removes the new files.
+        if clashes.contains(&member.name.to_lowercase()) && folds_case(&staged.0) {
+            return Err(BackupError::NameCollision);
+        }
         prepared.files.push((staged, path));
     }
     Ok(prepared)
+}
+
+/// The lowercase form of each name that another file or folder of the archive
+/// also has, in another letter case.
+fn case_clashes(selected: &[&Member]) -> std::collections::HashSet<String> {
+    let mut spellings = std::collections::HashMap::new();
+    let mut clashes = std::collections::HashSet::new();
+    let files = selected.iter().map(|member| member.name.as_str());
+    let folders = selected.iter().flat_map(|member| {
+        member
+            .name
+            .match_indices('/')
+            .map(|(end, _)| &member.name[..end])
+    });
+    let folders = folders.collect::<std::collections::HashSet<_>>();
+    for name in files.chain(folders) {
+        let key = name.to_lowercase();
+        if spellings.insert(key.clone(), name).is_some() {
+            clashes.insert(key);
+        }
+    }
+    clashes
+}
+
+/// Whether the disk of `file` reads another letter case as the same name.
+fn folds_case(file: &Path) -> bool {
+    file.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            std::fs::symlink_metadata(file.with_file_name(name.to_uppercase())).is_ok()
+        })
 }
 
 const RESTORE_TEMP: &str = "restore";
