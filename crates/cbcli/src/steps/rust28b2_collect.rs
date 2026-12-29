@@ -1972,7 +1972,7 @@ fn collect(
     }
     ran.sort_by_key(|(n, ..)| *n);
     // `work collect` counts what each source returned (#101). A turn does not.
-    let mut counts = step.is_none().then(|| SourceCounts::new(&have));
+    let mut counts = step.is_none().then(SourceCounts::default);
     for (_, kind, result, mut events) in ran {
         let complete = !events.iter().any(|event| matches!(event, Ev::Cut(_)));
         if !complete {
@@ -2032,11 +2032,6 @@ fn collect(
     }
 
     let errors = reasons.len() as i64;
-    let mut ids: Vec<&str> = have.iter().map(|(id, _)| id.as_str()).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let existing = ids.len() as i64;
-
     // No refusal after this point. Keep the OS reason without a path.
     before_writes();
     let save_error = |step: &str, error: Option<std::io::Error>| {
@@ -2100,6 +2095,11 @@ fn collect(
     // A row another command saved or removed since this run read the file
     // stays that way: ours can be the older read (#3297).
     let mut left = 0;
+    // Another command can save during the run, so the totals come from the
+    // same read as the write (#3297).
+    let mut existing = 0;
+    let mut seen = HashSet::new();
+    let mut marked = HashSet::new();
     let save = store.upsert_jsonl_with(&path, VERSION_FIELDS, |stored| {
         let now = jsonl_rows(&store, &feed_path)
             .ok_or(careerbrew_vault::atomic::StoreError::Codec("feed"))?;
@@ -2110,6 +2110,12 @@ fn collect(
         found.retain(|row| !matches!(get(row, "id"), Some(Canon::Str(id)) if gone.contains(id)));
         let before = last_by_id(have.iter().map(|(_, row)| row));
         let after = last_by_id(stored);
+        existing = after.len() as i64;
+        seen = before
+            .keys()
+            .chain(after.keys())
+            .map(|id| (*id).to_owned())
+            .collect();
         found.retain(|row| {
             let Some(Canon::Str(id)) = get(row, "id") else {
                 return true;
@@ -2126,6 +2132,7 @@ fn collect(
             left += usize::from(!same);
             false
         });
+        marked = gone;
         Ok(found)
     });
     let new = match save {
@@ -2146,7 +2153,9 @@ fn collect(
     // The totals of this collect, for the warning of the next one.
     let counts_path = root.join("work").join("collect-counts.json");
     let mut fewer = Vec::new();
-    let sources = counts.map(|counts| counts.sources).unwrap_or_default();
+    let sources = counts
+        .map(|counts| counts.against(seen, &marked))
+        .unwrap_or_default();
     if !sources.is_empty() {
         // Unreadable totals only lose one warning, so they never stop a run.
         let last: BTreeMap<String, i64> = store
@@ -2309,58 +2318,63 @@ struct SourceCount {
     count: Option<(i64, i64)>,
 }
 
+/// The ids each source gave, counted once the stored ids are known.
+#[derive(Default)]
 struct SourceCounts {
-    sources: Vec<SourceCount>,
-    /// The stored ids, then those of the sources counted so far.
-    seen: HashSet<String>,
+    /// The source's name and its ids. None: the source failed.
+    sources: Vec<(String, Option<HashSet<String>>)>,
 }
 
 impl SourceCounts {
-    fn new(have: &[(String, Canon)]) -> Self {
-        Self {
-            sources: Vec::new(),
-            seen: have.iter().map(|(id, _)| id.clone()).collect(),
-        }
-    }
-
     /// Personal events never become evidence, so they are not counted.
-    fn add(&mut self, kind: &str, rows: Option<&[Canon]>, complete: bool) {
+    fn add(&mut self, kind: &str, rows: Option<&[Canon]>) {
         let repeats = self
             .sources
             .iter()
-            .filter(|source| source.id.split('#').next() == Some(kind))
+            .filter(|(id, _)| id.split('#').next() == Some(kind))
             .count();
         let id = match repeats {
             0 => kind.to_owned(),
             n => format!("{kind}#{}", n + 1),
         };
-        let count = rows.map(|rows| {
-            let ids: HashSet<&str> = rows
-                .iter()
+        let ids = rows.map(|rows| {
+            rows.iter()
                 .filter(|row| !canon_truthy(get(row, "personal")))
                 .filter_map(|row| match get(row, "id") {
-                    Some(Canon::Str(id)) => Some(id.as_str()),
+                    Some(Canon::Str(id)) => Some(id.clone()),
                     _ => None,
                 })
-                .collect();
-            let new = ids
-                .iter()
-                .filter(|id| self.seen.insert((**id).to_owned()))
-                .count();
-            (new as i64, ids.len() as i64)
+                .collect()
         });
-        // Keep the ids in seen so later sources cannot claim them as new.
-        self.sources.push(SourceCount {
-            id,
-            count: count.filter(|_| complete),
-        });
+        self.sources.push((id, ids));
     }
 
     /// The work feed is a source only when it gives rows.
     fn add_feed(&mut self, rows: &[Canon]) {
         if !rows.is_empty() {
-            self.add("feed", Some(rows), true);
+            self.add("feed", Some(rows));
         }
+    }
+
+    /// `seen` holds the stored ids. An id is new for its first source only.
+    /// `marked` ids became personal during the run, so they count nowhere.
+    fn against(self, mut seen: HashSet<String>, marked: &HashSet<String>) -> Vec<SourceCount> {
+        let mut out = Vec::new();
+        for (id, mut ids) in self.sources {
+            if let Some(ids) = ids.as_mut() {
+                ids.retain(|id| !marked.contains(id));
+                if id == "feed" && ids.is_empty() {
+                    continue;
+                }
+            }
+            let count = ids.map(|ids| {
+                let total = ids.len() as i64;
+                let new = ids.into_iter().filter(|id| seen.insert(id.clone())).count();
+                (new as i64, total)
+            });
+            out.push(SourceCount { id, count });
+        }
+        out
     }
 }
 

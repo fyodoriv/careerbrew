@@ -128,3 +128,11 @@ fn a_slower_collect_keeps_the_newer_title() {
         "{out}"
     );
 }
+
+#[test]
+fn a_collect_that_saves_second_reports_the_stored_row_as_old() {
+    let (_h, out) = overlapping("collect-3297-counts", "Released", "Released");
+    assert!(out.contains("evidence: 0 new, 1 total"), "{out}");
+    assert!(out.contains("source gh: 0 new, 1 total"), "{out}");
+    assert!(!out.contains("changed while this collect"), "{out}");
+}
