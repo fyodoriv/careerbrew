@@ -34,7 +34,10 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     let context = inbox_vault()?;
     let store = context.store();
     std::fs::create_dir_all(root.join("day")).ok()?;
-    let _lock = careerbrew_vault::lock::acquire_exact(&root.join("day/inbox.lock")).ok()?;
+    let _lock = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::writer_lock(
+        &root.join("day/inbox.json"),
+    ))
+    .ok()?;
     let path = root.join("day/suggestions.jsonl");
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;

@@ -8,7 +8,6 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
-use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -2147,15 +2146,8 @@ pub fn refresh_at(installed_at: Option<&str>) -> Result<Vec<String>> {
 fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
     let day = ctx.root.join("day");
     std::fs::create_dir_all(&day)?;
-    let lock = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(day.join("inbox.lock"))?;
-    // SAFETY: the invocation owns this descriptor; Drop releases the lock.
-    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
-        return Err(SetupError::io());
-    }
     let inbox_path = day.join("inbox.json");
+    let _inbox = careerbrew_vault::lock::hold_writer(&inbox_path)?;
     let inbox = ctx.store().read_json(
         &inbox_path,
         careerbrew_vault::canon::Canon::Map(Vec::new()),
@@ -2191,6 +2183,7 @@ fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
         {
             continue;
         }
+        let _records = careerbrew_vault::lock::hold_writer(&path)?;
         let rows = ctx.store().read_jsonl(&path, true)?;
         let before = rows.len();
         let mut kept = Vec::new();

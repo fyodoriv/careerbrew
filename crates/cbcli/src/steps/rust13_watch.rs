@@ -319,7 +319,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     let day = at.date_naive();
     let today = day.to_string();
     let path = root.join("day/inbox.json");
-    let lock = root.join("day/inbox.lock");
+    let lock = careerbrew_vault::lock::writer_lock(&root.join("day/inbox.json"));
     if !plain_or_absent(&lock) || !super::super::rust16::suggestion_rows(store, root)?.is_empty() {
         return None;
     }

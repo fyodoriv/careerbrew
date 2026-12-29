@@ -194,7 +194,7 @@ fn store_records(
     now: &str,
 ) -> Option<Outcome> {
     let path = ctx.root.join("work/proofs/records.jsonl");
-    let lock = careerbrew_vault::lock::lock_path(&path);
+    let lock = careerbrew_vault::lock::writer_lock(&path);
     if !super::record_state::usable(&ctx.root, &lock) {
         return None;
     }

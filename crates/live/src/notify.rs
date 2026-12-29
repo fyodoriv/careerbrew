@@ -2600,7 +2600,7 @@ pub fn inbox_load(root: &Path) -> Result<Vec<Value>> {
 }
 
 fn inbox_locked<T>(root: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
-    let path = root.join("day/inbox.lock");
+    let path = careerbrew_vault::lock::writer_lock(&root.join("day/inbox.json"));
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }

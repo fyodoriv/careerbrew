@@ -854,7 +854,7 @@ fn project_updates(
 
 pub fn cycle_research(root: &Path, event_id: &str, found: &[Value]) -> Result<Value> {
     let updated = careerbrew_vault::lock::with_exact_lock(
-        &feed::feed_dir(root).join(".lock"),
+        &careerbrew_vault::lock::writer_lock(&feed::events_path(root)),
         || -> Result<Value> {
             let mut rows = feed::load(root)?
                 .into_iter()

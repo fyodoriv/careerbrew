@@ -110,7 +110,10 @@ fn propose(ctx: &Ctx, repo: &std::path::Path) -> Option<Option<(String, String)>
     let (terms, _) = ctx.scan_terms()?;
     std::fs::create_dir_all(ctx.root.join("day")).ok()?;
     // Inbox decisions take the inbox lock first, then the task lock.
-    let _lock = careerbrew_vault::lock::acquire_exact(&ctx.root.join("day/inbox.lock")).ok()?;
+    let _lock = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::writer_lock(
+        &ctx.root.join("day/inbox.json"),
+    ))
+    .ok()?;
     let (_, stored) = inbox_items(&store, &path)?;
     let now = careerbrew_teacher::now_local(&ctx.root);
     let mut stored = stored;

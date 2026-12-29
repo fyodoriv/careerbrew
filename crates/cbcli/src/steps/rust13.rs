@@ -1119,7 +1119,9 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
         retriage_ready(ctx)?;
         team_yaml(&planned)?;
     }
-    let Ok(lock) = careerbrew_vault::lock::acquire_exact(&ctx.root.join("work/.team.lock")) else {
+    let Ok(lock) = careerbrew_vault::lock::hold_exact(&careerbrew_vault::lock::writer_lock(
+        &ctx.root.join("work/team.yaml"),
+    )) else {
         return Some(team_change_error());
     };
     let Some(mut rows) = team_rows(&store, &ctx.root) else {
@@ -1175,7 +1177,9 @@ fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if before.iter().any(matches) {
         retriage_ready(ctx)?;
     }
-    let Ok(lock) = careerbrew_vault::lock::acquire_exact(&ctx.root.join("work/.team.lock")) else {
+    let Ok(lock) = careerbrew_vault::lock::hold_exact(&careerbrew_vault::lock::writer_lock(
+        &ctx.root.join("work/team.yaml"),
+    )) else {
         return Some(team_change_error());
     };
     let Some(mut rows) = team_rows(&store, &ctx.root) else {
@@ -1671,7 +1675,7 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = vault.store();
     let path = root.join("work/feed/events.jsonl");
-    let lock_path = path.with_file_name(".lock");
+    let lock_path = careerbrew_vault::lock::writer_lock(&path);
     if !dirs_ok(root, &["work", "feed"]) || !plain_or_absent(&path) || !plain_or_absent(&lock_path)
     {
         return None;
@@ -3623,7 +3627,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return None;
     }
     let path = root.join("day/inbox.json");
-    let lock = root.join("day/inbox.lock");
+    let lock = careerbrew_vault::lock::writer_lock(&root.join("day/inbox.json"));
     if !plain_or_absent(&lock) {
         return None;
     }
@@ -4534,7 +4538,7 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let settings = work::read_map_yaml(&store, &root.join("settings.yaml"))?;
     let added_at = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
     let inbox = root.join("day/inbox.json");
-    let lock = root.join("day/inbox.lock");
+    let lock = careerbrew_vault::lock::writer_lock(&root.join("day/inbox.json"));
     let task_lock = careerbrew_vault::lock::lock_path(&tasks_path);
     let lock_error = |record| {
         Some(record_state::refused(
@@ -4875,7 +4879,7 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
     let path = ctx.root.join("work/feed/events.jsonl");
-    let lock_path = path.with_file_name(".lock");
+    let lock_path = careerbrew_vault::lock::writer_lock(&path);
     if !plain_or_absent(&path) || !plain_or_absent(&lock_path) {
         return None;
     }

@@ -1864,7 +1864,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let purge_data = args.flag("purge_data");
     let origin = format!("plugin:{name}");
     let inbox = ctx.root.join("day/inbox.json");
-    let inbox_lock = ctx.root.join("day/inbox.lock");
+    let inbox_lock = careerbrew_vault::lock::writer_lock(&inbox);
     if purge_data
         && (!matches!(kind(&ctx.root.join("day"))?, Kind::Dir | Kind::Absent)
             || !super::regular_or_missing(&inbox)
@@ -1879,7 +1879,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if purge_data {
         // Python holds this exact lock while deciding what to remove from
         // the inbox. The sibling locks also exclude concurrent JSONL writers.
-        let Ok(guard) = careerbrew_vault::lock::acquire_exact(&inbox_lock) else {
+        let Ok(guard) = careerbrew_vault::lock::hold_exact(&inbox_lock) else {
             return failed();
         };
         guards.push(guard);
@@ -1896,14 +1896,17 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         paths.sort();
         for path in paths {
-            let lock = careerbrew_vault::lock::lock_path(&path);
-            if !super::regular_or_missing(&lock) {
-                return failed();
+            // The folder lock precedes each legacy sibling, even when
+            // several records in this purge share the folder.
+            for lock in careerbrew_vault::lock::writer_locks(&path) {
+                if !super::regular_or_missing(&lock) {
+                    return failed();
+                }
+                let Ok(guard) = careerbrew_vault::lock::hold_exact(&lock) else {
+                    return failed();
+                };
+                guards.push(guard);
             }
-            let Ok(guard) = careerbrew_vault::lock::acquire_exact(&lock) else {
-                return failed();
-            };
-            guards.push(guard);
             let Some((kept, removed)) = purge_rows(store.read_jsonl(&path, false).ok(), &origin)
             else {
                 return unreadable();

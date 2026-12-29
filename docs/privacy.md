@@ -306,6 +306,16 @@ Success: Each event log retains 50 of 50 appended rows and every rewritten row. 
 Pivot: Revisit lock order on 1 missing row, 1 missing Inbox decision or 1 timeout.
 Anchor: #3234, 29 December 2026.
 
+A web log save takes the vault mode lock after reading calendars and before its first write.
+Inbox previews skip that lock. Both bulk commands read the header first, then lock and reread a record before replacing it.
+Decryption checks again after the plaintext marker is in place. If interrupted, rerun `careerbrew data decrypt --yes` to finish the remaining sealed records.
+
+The Feed and agent event writers use a folder lock. Appends, plugin purges and bulk conversions take that lock before the sibling lock used by older writers.
+Inbox decisions use `day/inbox.lock`. Other appended logs use a sibling lock.
+A nested operation on the same thread reuses the open lock by device and inode until its last guard drops.
+The empty mode lock and any new empty record locks are intentional differences from Python. The recorded answers stay unchanged.
+Conversion adds no locks inside a replay checkout or Git metadata.
+
 ## Backups
 
 Before creating a key, the vault checks for sealed files. Only this check

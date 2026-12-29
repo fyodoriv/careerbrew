@@ -218,7 +218,13 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
     let live = home.home.parent().unwrap();
     let data = snap.join(home.data.strip_prefix(live).unwrap());
     let key = snap.join(std::path::Path::new(&home.key).strip_prefix(live).unwrap());
-    let files = snapshot(&data, &key, normalize, mask);
+    let mut files = snapshot(&data, &key, normalize, mask);
+    // Intentional difference (#3234). Native setup can leave an empty
+    // mode lock. Keep links, sealed files and nonempty content signed.
+    let mode = careerbrew_vault::lock::MODE_LOCK;
+    if files[mode] == json!(["file", false, digest(&json!(""))]) {
+        files.as_object_mut().unwrap().remove(mode);
+    }
     let mut inputs = json!([
         normalize(&home.fixture),
         files,
@@ -610,6 +616,17 @@ fn trust_planted_rechecks(home: &Home, files: &[(&str, &str)]) {
     }
 }
 
+// Only after a synthetic setup command exits, before recording the home.
+fn remove_bulk_locks(locks: Vec<std::path::PathBuf>) {
+    for path in locks {
+        if path.try_exists().unwrap() {
+            assert!(path.symlink_metadata().unwrap().is_file());
+            assert!(fs::read(&path).unwrap().is_empty());
+            fs::remove_file(path).unwrap();
+        }
+    }
+}
+
 pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
     let mut home = common::prepare_step(setup, dir, |home, scenario| {
         if recording() {
@@ -736,7 +753,9 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
                         )
                     };
                     let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+                    let locks = common::new_bulk_locks(home, args);
                     careerbrew_vault::bulk::encrypt_all(&store).unwrap();
+                    remove_bulk_locks(locks);
                     continue;
                 }
                 if *args == ["machine", "set", "corporate"] {
@@ -772,7 +791,9 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
                 // for later commands when native creation adds an empty lock.
                 let lock = home.data.join(".settings.yaml.lock");
                 let new_lock = args.starts_with(&["plugin", "new"]) && !lock.exists();
+                let locks = common::new_bulk_locks(home, args);
                 let output = setup_command(home, args).output().unwrap();
+                remove_bulk_locks(locks);
                 if new_lock && lock.exists() {
                     assert!(fs::read(&lock).unwrap().is_empty());
                     fs::remove_file(lock).unwrap();
@@ -1395,6 +1416,12 @@ fn replay_signs_files_arguments_and_environment() {
     assert_eq!(expected, start(&home, args));
     assert_ne!(expected, start(&scenario(&[("fixture.txt", "b")]), args));
     assert_ne!(expected, start(&home, &["checkup", "--offline"]));
+    let mode = home._dir.path().join("snap/data/.encryption.lock");
+    fs::write(&mode, "").unwrap();
+    assert_eq!(expected, start(&home, args));
+    fs::write(&mode, "unexpected").unwrap();
+    assert_ne!(expected, start(&home, args));
+    fs::remove_file(mode).unwrap();
     let planted = home._dir.path().join("snap/data/fixture.txt");
     fs::write(&planted, "b").unwrap();
     assert_ne!(expected, start(&home, args));

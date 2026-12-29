@@ -326,6 +326,7 @@ pub(super) fn save_web<T>(
     wall: i64,
     remote_calendars: bool,
     preview: &Preview,
+    dry: bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let mut today = DayPlan::new(wall);
@@ -346,7 +347,18 @@ pub(super) fn save_web<T>(
             || rel == careerbrew_day::pm_learn::HISTORY
             || rel == careerbrew_day::pm_learn::RESETS
     };
-    save(ctx, wall, view, &used, check, &mut "")
+    // Read calendars first. The PM draft in check can be the first write.
+    // Keep the guard in this frame until the final log rename.
+    let mut mode = None;
+    let before_write = |saved: &Saved| {
+        if !dry {
+            mode = Some(careerbrew_vault::bulk::lock_encryption_mode(&ctx.root).ok()?);
+        }
+        check(saved)
+    };
+    let result = save(ctx, wall, view, &used, before_write, &mut "");
+    drop(mode);
+    result
 }
 
 /// `daylog.save()`: the outer None refuses before any write, the inner one

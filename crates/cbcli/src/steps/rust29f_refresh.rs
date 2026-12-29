@@ -533,7 +533,7 @@ fn regenerate(
     // this rebuild has one.
     careerbrew_day::inbox::signal_resets(store, root).ok()?;
     let path = root.join("day/inbox.json");
-    let lock = root.join("day/inbox.lock");
+    let lock = careerbrew_vault::lock::writer_lock(&root.join("day/inbox.json"));
     if std::fs::symlink_metadata(&lock).is_ok_and(|m| !m.is_file()) {
         return None;
     }

@@ -9,7 +9,9 @@ use crate::atomic::{self, StoreError};
 use std::cell::RefCell;
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// The sibling lock file Python uses: `.{name}.lock`.
 pub fn lock_path(path: &Path) -> PathBuf {
@@ -20,14 +22,77 @@ pub fn lock_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.lock"))
 }
 
+/// Keep coordination files outside Git metadata and replay worktrees.
+pub(crate) fn checkout_root(path: &Path) -> Option<&Path> {
+    // Use the path shape even while recovering a damaged Git checkout.
+    path.ancestors()
+        .filter(|dir| {
+            if dir.ends_with(".git") {
+                return true;
+            }
+            let mut parts = dir.components().rev().map(|part| part.as_os_str());
+            let Some(number) = parts.next().and_then(|value| value.to_str()) else {
+                return false;
+            };
+            number.bytes().all(|b| b.is_ascii_digit())
+                && parts.next().is_some_and(|value| value == "replay")
+                && parts.nth(1).is_some_and(|value| value == "learn")
+        })
+        .last()
+}
+
+/// Match the record's writer. Feed records and agent events are rewritten
+/// under a folder lock. An Inbox decision uses the named Inbox lock.
+pub fn writer_lock(path: &Path) -> PathBuf {
+    if let Some(checkout) = checkout_root(path) {
+        return lock_path(checkout);
+    }
+    if path.ends_with("day/inbox.json") {
+        return path.with_file_name("inbox.lock");
+    }
+    if path.ends_with("work/team.yaml") {
+        return path.with_file_name(".team.lock");
+    }
+    if path.ends_with("work/feed-rules.yaml") {
+        return path.with_file_name("feed").join(".lock");
+    }
+    if path
+        .parent()
+        .is_some_and(|dir| dir.ends_with("work/feed") || dir.ends_with("work/agents"))
+    {
+        return path.with_file_name(".lock");
+    }
+    lock_path(path)
+}
+
+/// Take the writer lock first, then the sibling still used by older JSONL
+/// writers. Bulk operations, appends and plugin purges share this order.
+pub fn writer_locks(path: &Path) -> Vec<PathBuf> {
+    let first = writer_lock(path);
+    let sibling = lock_path(path);
+    if first != sibling
+        && checkout_root(path).is_none()
+        && path.extension().is_some_and(|ext| ext == "jsonl")
+    {
+        vec![first, sibling]
+    } else {
+        vec![first]
+    }
+}
+
+pub fn hold_writer(path: &Path) -> std::io::Result<Vec<Held>> {
+    writer_locks(path).iter().map(|p| hold_exact(p)).collect()
+}
+
 /// The lock `day start --update-only` holds, at the data root (#1949).
 pub const UPDATE_LOCK: &str = ".update.lock";
 
-/// True for [`UPDATE_LOCK`], by its path under the data folder. The file is
-/// empty and holds no user data, so every check of which files a data folder
-/// may hold skips it.
-pub fn is_update_lock(rel: &str) -> bool {
-    rel == UPDATE_LOCK
+/// Web saves and bulk mode changes hold this empty file until the last write.
+pub const MODE_LOCK: &str = ".encryption.lock";
+
+/// These data-root locks hold no records.
+pub fn is_root_lock(rel: &str) -> bool {
+    matches!(rel, UPDATE_LOCK | MODE_LOCK)
 }
 
 /// Lock the parent directory across an atomic file replacement. The
@@ -72,41 +137,78 @@ pub fn acquire_exact(path: &Path) -> std::io::Result<File> {
     Ok(lock)
 }
 
-thread_local! {
-    /// The paths this thread locked with [`hold_exact`].
-    static HELD: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+struct Entry {
+    path: PathBuf,
+    identity: (u64, u64),
+    file: Rc<File>,
 }
 
-/// A lock that stays held across calls. A second `flock` of the same path on
-/// the same thread waits for ever, so a callee asks [`held_here`] first.
+thread_local! {
+    // Only the owning thread can reuse a lock. Other writers must still wait.
+    static HELD: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A thread-bound guard. Nested holds share one open file description,
+/// including when two names refer to the same lock on a case-insensitive disk.
 pub struct Held {
     path: PathBuf,
-    _file: File,
+    file: Rc<File>,
 }
 
 impl Drop for Held {
     fn drop(&mut self) {
         HELD.with_borrow_mut(|held| {
-            if let Some(at) = held.iter().position(|path| *path == self.path) {
+            if let Some(at) = held
+                .iter()
+                .position(|entry| entry.path == self.path && Rc::ptr_eq(&entry.file, &self.file))
+            {
                 held.swap_remove(at);
             }
         });
     }
 }
 
-/// [`acquire_exact`], recorded for this thread until the value drops.
 pub fn hold_exact(path: &Path) -> std::io::Result<Held> {
-    let file = acquire_exact(path)?;
-    HELD.with_borrow_mut(|held| held.push(path.to_owned()));
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let opened = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let meta = opened.metadata()?;
+    if !meta.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let identity = (meta.dev(), meta.ino());
+    let existing = HELD.with_borrow(|held| {
+        held.iter()
+            .find(|entry| entry.identity == identity)
+            .map(|entry| Rc::clone(&entry.file))
+    });
+    let file = match existing {
+        Some(file) => file,
+        None => {
+            opened.lock()?;
+            Rc::new(opened)
+        }
+    };
+    HELD.with_borrow_mut(|held| {
+        held.push(Entry {
+            path: path.to_owned(),
+            identity,
+            file: Rc::clone(&file),
+        })
+    });
     Ok(Held {
         path: path.to_owned(),
-        _file: file,
+        file,
     })
 }
 
-/// True when this thread holds `path` through [`hold_exact`].
 pub fn held_here(path: &Path) -> bool {
-    HELD.with_borrow(|held| held.iter().any(|held| held == path))
+    HELD.with_borrow(|held| held.iter().any(|entry| entry.path == path))
 }
 
 /// [`with_exact_lock`] that does not wait: None when another holder has it.
@@ -125,7 +227,7 @@ pub fn try_with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Re
 /// Runs `f` while holding an exclusive lock on the exact supplied path.
 /// The caller owns lock-path identity; the handle releases it on drop.
 pub fn with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<T> {
-    let lock = acquire_exact(path)?;
+    let lock = hold_exact(path)?;
     let out = f();
     drop(lock);
     Ok(out)
@@ -133,7 +235,8 @@ pub fn with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result
 
 /// Runs `f` while holding the exclusive lock for `path`.
 pub fn with_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<T> {
-    with_exact_lock(&lock_path(path), f)
+    let _locks = hold_writer(path)?;
+    Ok(f())
 }
 
 /// `store.append_jsonl` for rows already encoded as JSON lines.

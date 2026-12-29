@@ -1406,7 +1406,7 @@ fn plan_file_ok(rel: &str) -> bool {
     // Run pages are output: no command here reads them.
     if rel.starts_with("logs/")
         || rel.starts_with("out/reports/")
-        || careerbrew_vault::lock::is_update_lock(rel)
+        || careerbrew_vault::lock::is_root_lock(rel)
     {
         return true;
     }

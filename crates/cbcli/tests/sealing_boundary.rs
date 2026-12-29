@@ -280,13 +280,27 @@ fn bulk_transitions_keep_plain_logs_and_restore_data_bytes() {
 #[test]
 fn decrypt_recovers_a_replay_that_was_sealed_before() {
     let home = home();
-    let (_, [code, _, head]) = checkout(&home);
+    let (checkout, [code, _, head]) = checkout(&home);
     let key = std::fs::read_to_string(&home.key).unwrap();
     let plain: [(&Path, &[u8]); 2] = [(&code, b"value = 1\n"), (&head, b"ref: refs/heads/main\n")];
     for (path, bytes) in plain {
         std::fs::write(path, careerbrew_vault::seal(key.trim(), bytes).unwrap()).unwrap();
     }
+    let files = || {
+        let mut paths = Vec::new();
+        for folder in [checkout.clone(), checkout.join(".git")] {
+            paths.extend(
+                std::fs::read_dir(folder)
+                    .unwrap()
+                    .map(|e| e.unwrap().path()),
+            );
+        }
+        paths.sort();
+        paths
+    };
+    let before = files();
     home.ok(&["data", "decrypt", "--yes"]);
+    assert_eq!(files(), before);
     for (path, bytes) in plain {
         assert_eq!(std::fs::read(path).unwrap(), bytes);
     }

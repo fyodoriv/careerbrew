@@ -1666,7 +1666,7 @@ pub(crate) mod work {
         let at = when::iso_seconds(&utc);
         let cutoff = utc_iso(utc.timestamp() - b.keep_days * 86_400)?;
         let path = ctx.root.join(AGENT_LOG);
-        let lock = ctx.root.join("work/agents/.lock");
+        let lock = careerbrew_vault::lock::writer_lock(&path);
         if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
             return agent_log_refusal();
         }
@@ -1684,7 +1684,7 @@ pub(crate) mod work {
         if agent_rows(&store, &path).is_none() {
             return damaged_agent_log(&store, &path);
         }
-        let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+        let Ok(write_lock) = careerbrew_vault::lock::hold_exact(&lock) else {
             return agent_log_refusal();
         };
         let Some((_, rows)) = agent_rows(&store, &path) else {

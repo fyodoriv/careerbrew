@@ -7,7 +7,7 @@ use crate::atomic::{self, StoreError};
 use crate::store::Store;
 use base64::{engine::general_purpose, Engine as _};
 use std::fs::OpenOptions;
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -174,6 +174,7 @@ fn temporary(path: &Path) -> PathBuf {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RewritePoint {
+    Lock,
     Temp,
     Write,
     Flush,
@@ -229,14 +230,43 @@ pub(crate) fn is_fernet_token(path: &Path) -> Result<bool, BulkError> {
     Ok(decoded.len() >= 73 && decoded.first() == Some(&0x80))
 }
 
+#[derive(PartialEq)]
+enum Change {
+    SealFiles,
+    Encrypt,
+    Decrypt,
+}
+
+fn sealed_header(path: &Path) -> std::io::Result<bool> {
+    let mut header = [0; crate::MAGIC.len()];
+    match std::fs::File::open(path)?.read_exact(&mut header) {
+        Ok(()) => Ok(header == crate::MAGIC),
+        Err(error) if error.kind() == ErrorKind::UnexpectedEof => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 fn rewrite_targets(
     store: &Store,
     targets: &[PathBuf],
-    decrypt: bool,
+    change: Change,
     mut fault: impl FnMut(&Path, RewritePoint) -> Result<(), BulkError>,
 ) -> Result<usize, BulkError> {
     let mut count = 0;
     for path in targets {
+        let decrypt = change == Change::Decrypt;
+        // Skip matching records without leaving locks. Only the second,
+        // locked read supplies the bytes that can replace a record.
+        if sealed_header(path)? != decrypt {
+            continue;
+        }
+        let _locks = if change == Change::SealFiles || crate::lock::checkout_root(path).is_some() {
+            // The mode guard covers replay copies without modifying their tree.
+            Vec::new()
+        } else {
+            fault(path, RewritePoint::Lock)?;
+            crate::lock::hold_writer(path)?
+        };
         let raw = std::fs::read(path)?;
         if raw.starts_with(crate::MAGIC) != decrypt {
             continue;
@@ -259,7 +289,7 @@ pub fn seal_files(store: &Store, targets: &[PathBuf]) -> Result<usize, BulkError
 pub(crate) fn seal_files_with(
     store: &Store,
     targets: &[PathBuf],
-    mut fault: impl FnMut(&Path, RewritePoint) -> Result<(), BulkError>,
+    fault: impl FnMut(&Path, RewritePoint) -> Result<(), BulkError>,
 ) -> Result<usize, BulkError> {
     ensure_root(store)?;
     if !enabled(store) {
@@ -270,10 +300,11 @@ pub(crate) fn seal_files_with(
         .filter(|path| path.is_file() && store.sealable(path))
         .cloned()
         .collect();
-    rewrite_targets(store, &sealable, false, |path, point| fault(path, point))
+    rewrite_targets(store, &sealable, Change::SealFiles, fault)
 }
 
 pub fn encrypt_all(store: &Store) -> Result<usize, BulkError> {
+    let _mode = lock_encryption_mode(&store.root)?;
     let targets = files(store)?;
     encrypt_all_with_targets(store, &targets, |_, _| Ok(()))
 }
@@ -304,7 +335,7 @@ pub(crate) fn encrypt_all_with_targets(
         Err(error) if error.kind() == ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
-    rewrite_targets(store, targets, false, fault)
+    rewrite_targets(store, targets, Change::Encrypt, fault)
 }
 
 /// Decryption includes replay copies that bulk encryption leaves out.
@@ -312,9 +343,26 @@ pub fn decrypt_files(store: &Store) -> Result<Vec<PathBuf>, BulkError> {
     files_with(store, true)
 }
 
+/// A goal preview can already hold the root directory lock.
+pub fn lock_encryption_mode(root: &Path) -> std::io::Result<crate::lock::Held> {
+    crate::lock::hold_exact(&root.join(crate::lock::MODE_LOCK))
+}
+
 pub fn decrypt_all(store: &Store) -> Result<usize, BulkError> {
+    decrypt_with(store, |_, _| Ok(()))
+}
+
+pub(crate) fn decrypt_with(
+    store: &Store,
+    mut fault: impl FnMut(&Path, RewritePoint) -> Result<(), BulkError>,
+) -> Result<usize, BulkError> {
+    let _mode = lock_encryption_mode(&store.root)?;
     let targets = decrypt_files(store)?;
-    decrypt_all_with_targets(store, &targets, |_, _| Ok(()))
+    let count = decrypt_all_with_targets(store, &targets, &mut fault)?;
+    // Other writers may have sealed files after the first scan. New saves
+    // now see the plaintext marker. Only rewrite remaining sealed files.
+    let late = decrypt_files(store)?;
+    Ok(count + rewrite_targets(store, &late, Change::Decrypt, fault)?)
 }
 
 pub(crate) fn decrypt_all_with_targets(
@@ -322,7 +370,7 @@ pub(crate) fn decrypt_all_with_targets(
     targets: &[PathBuf],
     fault: impl FnMut(&Path, RewritePoint) -> Result<(), BulkError>,
 ) -> Result<usize, BulkError> {
-    let count = rewrite_targets(store, targets, true, fault)?;
+    let count = rewrite_targets(store, targets, Change::Decrypt, fault)?;
     std::fs::write(store.root.join(MARKER), MARKER_TEXT)?;
     Ok(count)
 }
