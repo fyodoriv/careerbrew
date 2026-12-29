@@ -458,9 +458,6 @@ fn native_turn(
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
-    if let Some(line) = day_folder_held(&ctx.root) {
-        eprintln!("{line}");
-    }
     let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
         Ok(stats) => stats,
         Err(step) => {
@@ -832,6 +829,10 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
                 && (refresh::WORK_RECORDS.contains(&rel) || rel == "work/feed/originals.jsonl"))
     };
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    // The loop says this in `turn`; a manual turn does not pass through it.
+    if let Some(line) = day_folder_held(&ctx.root) {
+        eprintln!("{line}");
+    }
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (
             format!(

@@ -4236,11 +4236,42 @@ fn a_manual_turn_ends_while_an_older_loop_holds_the_day_folder() {
     assert!(out.status.success(), "{out:?}");
     // #3309: it names what holds the folder and what to do.
     let said = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        said.contains("`day loop run` started before an update"),
+    assert_eq!(
+        said.matches("`day loop run` started before an update")
+            .count(),
+        1,
         "{out:?}"
     );
     let after = fs::read(day.join("cursors.json")).unwrap();
     let after: Value = serde_json::from_slice(&after).unwrap();
     assert_ne!(after["mail"]["at"], earlier, "{after}");
+}
+
+/// #3309: one turn of the loop says it once.
+#[test]
+fn a_loop_turn_names_the_held_day_folder_once() {
+    let home = Home::new();
+    let old_loop = fs::File::open(home.data().join("day")).unwrap();
+    old_loop.lock_shared().unwrap();
+    let child = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (send, ended) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn(move || send.send(child.wait_with_output().unwrap()));
+    let out = ended.recv_timeout(std::time::Duration::from_secs(60));
+    drop(old_loop);
+    waiter.join().unwrap().ok();
+    let out = out.expect("the turn waited for the day folder");
+    assert!(out.status.success(), "{out:?}");
+    let said = [out.stdout.as_slice(), out.stderr.as_slice()].concat();
+    assert_eq!(
+        String::from_utf8_lossy(&said)
+            .matches("another program holds the day folder")
+            .count(),
+        1,
+        "{out:?}"
+    );
 }
