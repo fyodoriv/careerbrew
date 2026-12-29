@@ -1005,6 +1005,24 @@ fn before_short_terms(mut native: Value) -> Value {
     native
 }
 
+/// Intentional difference (#3309): `learn concepts --check` refuses a file
+/// with no `concepts:` list, as the import does. The record passes it.
+fn before_unlisted_concepts(recorded: &Value, mut native: Value) -> Value {
+    let refused = "  the file has no `concepts:` list\nconcepts check: 1 problem(s)\n";
+    let passed = "concepts check: pass\n";
+    if native["stdout"] != refused || native["code"] != 1 || recorded["stdout"] != passed {
+        return native;
+    }
+    native["stdout"] = json!(passed);
+    native["code"] = json!(0);
+    for event in native["events"].as_array_mut().into_iter().flatten() {
+        if let Some(text) = event.as_str() {
+            *event = json!(text.replace(r#"status": "fail""#, r#"status": "ok""#));
+        }
+    }
+    native
+}
+
 fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
@@ -1013,10 +1031,11 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     }
     assert!(!was_served || served, "{label}: native coverage regressed");
     if served {
+        let known = before_unlisted_concepts(&case["python"], result(native));
         assert_eq!(
             case["python"],
             before_short_terms(before_saved_checks(with_recorded_example(
-                without_new_lock(&case["args"], &case["python"], result(native))
+                without_new_lock(&case["args"], &case["python"], known)
             ))),
             "{label}: observation mismatch"
         );

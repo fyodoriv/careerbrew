@@ -3429,6 +3429,21 @@ const NOTE_EVIDENCE: &str = concat!(
     "\n",
 );
 
+/// Intentional difference (#3309): two projects share one notes file, so each
+/// saved note also keeps its section heading. The record lacks it.
+fn without_headings(value: &mut Value) {
+    match value {
+        Value::Array(row)
+            if row.len() == 5 && row[2].is_null() && row[3].is_null() && row[4].is_string() =>
+        {
+            row.truncate(2);
+        }
+        Value::Array(rows) => rows.iter_mut().for_each(without_headings),
+        Value::Object(map) => map.values_mut().for_each(without_headings),
+        _ => {}
+    }
+}
+
 #[test]
 fn project_sync_writes_the_notes_python_writes() {
     strict(NOW);
@@ -3461,7 +3476,8 @@ fn project_sync_writes_the_notes_python_writes() {
             let read = |rel: &str| std::fs::read_to_string(home.data.join(rel)).unwrap();
             let projects = careerbrew_setup::value::yaml_read(&read("work/projects.yaml")).unwrap();
             let state = portable(read("work/memory-sync.json"), &home.aliases);
-            let state: Value = serde_json::from_str(&state).unwrap();
+            let mut state: Value = serde_json::from_str(&state).unwrap();
+            without_headings(&mut state);
             let memory = [read("notes.md"), read("../agent-notes.md")]
                 .map(|note| portable(note, &home.aliases));
             json!([oracle::result(&seen), projects, state, memory])
