@@ -253,7 +253,16 @@ fn an_update_from_a_python_install_switches_to_the_program() {
     let machine = machine();
     std::fs::create_dir_all(machine.launcher().parent().unwrap()).unwrap();
     script(&machine.launcher(),"# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=yes\nexit 97");
-    machine.install();
+    // The previous updater runs these repairs in order, without install.sh.
+    let check = machine
+        .command("bash")
+        .args(["scripts/native-program.sh", "--check"])
+        .output()
+        .unwrap();
+    assert!(!check.status.success(), "{check:?}");
+    for repair in ["scripts/native-program.sh", "scripts/install-launcher.sh"] {
+        ok(machine.command("bash").arg(repair));
+    }
     machine.works_without_python();
 }
 
