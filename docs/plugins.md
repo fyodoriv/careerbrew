@@ -375,6 +375,8 @@ Read the `python inventory v2` line for the number of plugins, files read, files
 A missing inventory line means **not checked**. Update the program and run the command again.
 `careerbrew plugin list --json` returns the inventory with `version`, `plugins`, `files`, `by_lines`, `skipped`, `examples`, `uses`, `complete` and `ready`.
 Only a complete scan with no uses reports ready.
+Unreadable files, files over 1 MiB, links and excluded folders (`node_modules`, `__pycache__`) make the check incomplete.
+Each excluded folder counts once. The first three skipped paths appear in name order. Git metadata is outside the scan.
 The check pairs `command` and `args` within one JSON, YAML or TOML object.
 It also looks for imports after a colon and literal calls to `importlib.import_module` and `runpy.run_module`.
 Files in other formats and files that fail to parse get a line check and count toward `by_lines`.

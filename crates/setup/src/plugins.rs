@@ -1991,27 +1991,45 @@ impl PythonInventory {
 pub fn python_form(plugins: &[Installed]) -> PythonInventory {
     let mut scan = PythonInventory::default();
     for plugin in plugins {
+        let relative = |path: &Path| {
+            let inside = path
+                .strip_prefix(&plugin.root)
+                .expect("walk stays under plugin");
+            Path::new(&plugin.name)
+                .join(inside)
+                .to_string_lossy()
+                .into_owned()
+        };
         let mut folders = vec![plugin.root.clone()];
         while let Some(folder) = folders.pop() {
             let Ok(entries) = std::fs::read_dir(&folder) else {
+                scan.skipped.push(relative(&folder));
                 continue;
             };
-            for entry in entries.flatten() {
-                let (Ok(kind), path) = (entry.file_type(), entry.path()) else {
+            for entry in entries {
+                let Ok(entry) = entry else {
+                    scan.skipped.push(relative(&folder));
                     continue;
                 };
-                if kind.is_dir() {
-                    let name = entry.file_name();
-                    if !matches!(name.to_str(), Some(".git" | "node_modules" | "__pycache__")) {
-                        folders.push(path);
+                let path = entry.path();
+                let Ok(meta) = entry.metadata() else {
+                    scan.skipped.push(relative(&path));
+                    continue;
+                };
+                if meta.is_dir() {
+                    match entry.file_name().to_str() {
+                        Some(".git") => (),
+                        Some("node_modules" | "__pycache__") => scan.skipped.push(relative(&path)),
+                        _ => folders.push(path),
                     }
                     continue;
                 }
-                // A link is skipped, and so is a file too large to be a script.
-                if !kind.is_file() || entry.metadata().is_ok_and(|meta| meta.len() > 1 << 20) {
+                if !meta.is_file() || meta.len() > 1 << 20 || meta.mode() & 0o444 == 0 {
+                    scan.skipped.push(relative(&path));
                     continue;
                 }
                 let Ok(text) = std::fs::read_to_string(&path) else {
+                    scan.skipped.push(relative(&path));
                     continue;
                 };
                 scan.files += 1;
@@ -2021,9 +2039,7 @@ pub fn python_form(plugins: &[Installed]) -> PythonInventory {
                 if let Some(replacement) =
                     structured.or_else(|| text.lines().find_map(python_form_line))
                 {
-                    let inside = path.strip_prefix(&plugin.root).unwrap_or(&path);
-                    scan.uses
-                        .push((format!("{}/{}", plugin.name, inside.display()), replacement));
+                    scan.uses.push((relative(&path), replacement));
                 }
             }
         }
