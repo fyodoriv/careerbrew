@@ -1311,6 +1311,37 @@ fn generated_sections(rec: &Value, text: &str) -> Vec<std::ops::Range<usize>> {
     sections
 }
 
+// Only the successful append itself or a later match of both the saved
+// heading and its bullet proves ownership. A match elsewhere (or an old
+// addition without a heading digest) stays pending for review.
+fn settle_additions(rec: &Value, text: &str, additions: &mut Map<String, Value>) {
+    if additions.is_empty() {
+        return;
+    }
+    let mut expected = BTreeMap::<_, Vec<_>>::new();
+    for note in additions.values_mut() {
+        if let (Some(heading), Some(line)) = (note[4].as_str(), note[0].as_str()) {
+            expected
+                .entry((heading.to_owned(), line.to_owned()))
+                .or_default()
+                .push(note);
+        }
+    }
+    let lines = splitlines(text);
+    for range in generated_sections(rec, text) {
+        let heading = line_id(lines[range.start]);
+        for line in &lines[range.start + 1..range.end] {
+            // One written bullet can settle only one record.
+            if let Some(note) = expected
+                .get_mut(&(heading.clone(), line_id(line)))
+                .and_then(Vec::pop)
+            {
+                *note = json!([note[0], note[1]]);
+            }
+        }
+    }
+}
+
 // Before either file write, save all affected digests together. On retry
 // the current feed decision and the generated bullets decide the outcome.
 fn stage_notes<'a>(
@@ -1474,15 +1505,15 @@ fn sync_out_inner(
                     .into_iter()
                     .map(|line| strip(line).to_owned())
                     .collect::<BTreeSet<_>>();
-                let mut groups = BTreeMap::<String, Vec<String>>::new();
+                let mut groups = BTreeMap::<String, Vec<_>>::new();
                 let hashes: BTreeSet<_> = present.iter().map(|line| digest(line)).collect();
-                let mut pending = Map::new();
+                let mut retry = Map::new();
                 for (id, item) in &work.items {
                     let id_digest = digest(id);
                     let old = notes.get(&id_digest);
                     if let Some(note) = old.filter(|note| adding(note)) {
                         if note[0].as_str().is_some_and(|h| hashes.contains(h)) {
-                            notes[id_digest] = json!([note[0], note[1]]);
+                            retry.insert(id_digest, note.clone());
                             continue;
                         }
                     } else if old.is_some_and(|note| {
@@ -1493,7 +1524,7 @@ fn sync_out_inner(
                     }
                     let line = note_line(root, item, &terms);
                     if present.contains(&format!("- {line}")) {
-                        if let Some(note) = old {
+                        if let Some(note) = old.filter(|note| !adding(note)) {
                             notes[id_digest] = json!([null, note[1]]);
                         }
                         continue;
@@ -1501,31 +1532,35 @@ fn sync_out_inner(
                     let day = parse_when(root, &text(field(item, "when")))
                         .map(|when| when.date_naive().to_string())
                         .unwrap_or_default();
-                    let hash = digest(&format!("- {line}"));
-                    pending.insert(id_digest, json!([hash, day]));
                     groups
                         .entry(header_for(&work.for_[id]))
                         .or_default()
-                        .push(line);
+                        .push((id_digest, day, line));
+                }
+                settle_additions(&rec, before.as_deref().unwrap_or_default(), &mut retry);
+                for (id, value) in retry {
+                    notes[id] = value;
                 }
                 if !groups.is_empty() {
-                    let section_text = groups
-                        .iter()
-                        .map(|(tag, lines)| {
-                            section(
-                                &format!("{header}: {} new item(s){tag}", lines.len()),
-                                lines,
-                            )
-                        })
-                        .collect::<String>();
+                    let mut section_text = String::new();
+                    let mut pending = Map::new();
+                    for (tag, items) in groups {
+                        let title = format!("{header}: {} new item(s){tag}", items.len());
+                        let heading = digest(&format!("## {title}"));
+                        let mut lines = Vec::new();
+                        for (id, day, line) in items {
+                            let hash = digest(&format!("- {line}"));
+                            pending.insert(id, json!([hash, day, "add", null, heading]));
+                            lines.push(line);
+                        }
+                        section_text.push_str(&section(&title, &lines));
+                    }
                     wrote(
                         &mut rec,
                         before.as_deref().unwrap_or_default(),
                         &section_text,
                     );
-                    let changes = pending
-                        .iter()
-                        .map(|(id, note)| (id, json!([note[0], note[1], "add"])));
+                    let changes = pending.iter().map(|(id, note)| (id, note.clone()));
                     stage_notes(root, &mut state, &key, &rec, changes)?;
                     observer(&work.path)?;
                     append_file(
@@ -1541,11 +1576,12 @@ fn sync_out_inner(
                         &format!("{}{}", before.as_deref().unwrap_or_default(), section_text),
                         &mut rec,
                     )?;
-                    increment(&mut out, "notes", groups.values().map(Vec::len).sum());
+                    settle_additions(&rec, &section_text, &mut pending);
+                    increment(&mut out, "notes", pending.len());
                     written.extend(work.projects.iter().cloned());
-                }
-                for (id, value) in pending {
-                    notes[id] = value;
+                    for (id, value) in pending {
+                        notes[id] = value;
+                    }
                 }
                 prune(&cutoff, &mut notes, Some(&hashes));
                 rec["notes"] = notes;
