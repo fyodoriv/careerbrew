@@ -117,6 +117,9 @@ The hosted guard and the second pass's stand-in still apply.
 The native build controls in `map_native_build` cover concurrent builders,
 abandoned staging folders, failed renames and a failed startup after publication.
 They also check the scanner with only GNU SHA-256 available (#3233).
+Run `shellcheck -x scripts/build-native.sh` from the repository root (#3286).
+The builder assigns variables that `scripts/publish-native.sh` reads.
+Checking the helper alone loses those assignments.
 The build lock records its owner PID and treats a dead owner as stale.
 No process listing is required. A waiting builder checks freshness under
 the lock before moving any files. A rollback ignores further interrupts.
