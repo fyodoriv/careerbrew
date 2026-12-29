@@ -213,6 +213,10 @@ fn day_control(ctx: &Ctx, control: careerbrew_web::watch_acts::Control) -> Optio
                 .to_owned(),
             1,
         ),
+        Ok(done) if control == Control::Resume && !done.running => (
+            "error: the watcher is not running. Run careerbrew day watch on".to_owned(),
+            1,
+        ),
         Ok(done) => {
             let line = match control {
                 Control::Off => format!(
