@@ -715,10 +715,12 @@ describe("views", () => {
       ? Response.json({ watcher: { state: "off", running: false, reloads: 0 } })
       : Response.json({ error: message }, { status: 500 })));
     render(view);
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(message);
-    expect(alert).not.toHaveTextContent("scripts/doctor.sh");
-    expect(within(alert).getByRole("button", { name: "Retry" })).toBeVisible();
+    // Setup reads two answers, so each of its two boxes keeps the repair.
+    for (const alert of await screen.findAllByRole("alert")) {
+      expect(alert).toHaveTextContent(message);
+      expect(alert).not.toHaveTextContent("scripts/doctor.sh");
+      expect(within(alert).getByRole("button", { name: "Retry" })).toBeVisible();
+    }
   });
 
   it("Setup lists the steps for a connector that is not ready", async () => {

@@ -487,7 +487,32 @@ fn changes_fetched_pages_match_python() {
         "CAREERBREW_HTTP_FIXTURES",
         folder.to_str().unwrap(),
     );
-    assert_same(&later, args, true, "a changed and a removed page");
+    let label = "a changed and a removed page";
+    if oracle::recording() {
+        assert_same(&later, args, true, label);
+        return;
+    }
+    // Intentional difference (#3278): a tracked page that does not answer keeps
+    // its saved hash, and the command fails. Python called that page removed.
+    let case = oracle::replay_case(&later, args, label);
+    let native = observe(&later, args, &Side::Native);
+    let gone = "removed: page careers-datadog-careers ";
+    let python = case["python"]["stdout"].as_str().unwrap();
+    assert_eq!(python.matches(gone).count(), 1, "{python}");
+    let shown: String = python
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with(gone))
+        .collect();
+    assert_eq!((native.code, native.stdout), (Some(2), shown));
+    let saved = std::fs::read_to_string(later.data.join("changes/snapshot.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    let pages = saved["pages"].as_object().unwrap();
+    assert_eq!(pages["careers-datadog-careers"], "0000000000000000");
+    assert_ne!(
+        pages["careers-datadog-the-candidate-experience"],
+        "0000000000000000"
+    );
+    assert!(!pages.contains_key("retired-source"), "{saved}");
 }
 
 /// Python stops on a task list that is a number (src/careerbrew/day/planner.py),
