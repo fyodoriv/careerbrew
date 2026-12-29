@@ -1704,16 +1704,24 @@ fn older_python_server(h: &Home, port: u16) -> Child {
 /// The upgrade: the older Python server is named, stopped and replaced.
 #[test]
 fn open_replaces_a_tracked_python_server_with_the_rust_one() {
-    replace_tracked_python_server("/usr/bin:/bin:/usr/sbin");
+    replace_tracked_python_server("/usr/bin:/bin:/usr/sbin", &["open"]);
+}
+
+#[test]
+fn start_replaces_a_tracked_python_server_after_upgrade() {
+    replace_tracked_python_server(
+        "/usr/bin:/bin:/usr/sbin",
+        &["start", "--no-watch", "--no-refresh"],
+    );
 }
 
 #[cfg(target_os = "linux")]
 #[test]
 fn open_replaces_the_tracked_python_server_without_lsof() {
-    replace_tracked_python_server("/nonexistent");
+    replace_tracked_python_server("/nonexistent", &["open"]);
 }
 
-fn replace_tracked_python_server(path: &str) {
+fn replace_tracked_python_server(path: &str, args: &[&str]) {
     let port = free_port();
     let setting = Box::leak(format!("serve_port: {port}\nweb_server: python\n").into_boxed_str());
     let mut h = rust_home(
@@ -1725,8 +1733,15 @@ fn replace_tracked_python_server(path: &str) {
     let mut old = older_python_server(&h, port);
     let _rust = RustServer(h.data.clone(), port);
     let mut cmd = Command::new(BIN);
-    cmd.arg("open");
+    cmd.args(args);
     base(&mut cmd, &h);
+    if args[0] == "start" {
+        // Start needs the actual build root. Only the web pages are synthetic.
+        cmd.env_remove("CAREERBREW_NATIVE_REPO").env(
+            "CAREERBREW_WEB_DIST",
+            h._dir.path().join("fixture-checkout/web/dist"),
+        );
+    }
     let out = cmd.env("BROWSER", &browser.0).output().unwrap();
     assert_eq!(out.status.code(), Some(0));
     let said = String::from_utf8(out.stderr).unwrap();
