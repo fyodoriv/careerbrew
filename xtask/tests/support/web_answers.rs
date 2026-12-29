@@ -307,10 +307,27 @@ fn action_rows(
         if mode == "naive" && !NAIVE_CASES.contains(&id) {
             continue;
         }
-        assert!(
-            rows.insert(id.to_owned(), line.to_owned()).is_none(),
-            "duplicate {id}"
-        );
+        let line = if reference.is_none() && id.starts_with("goals-") {
+            // Intentional difference #3203: check the local day, then compare
+            // every other field and the original wire length with Python.
+            let mut answer = row.clone();
+            let body = answer["body"].as_object_mut().unwrap();
+            assert_eq!(body.remove("today"), Some(json!("2026-11-20")), "{id}");
+            let length = answer["headers"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|header| header[0] == "content-length")
+                .unwrap();
+            let bytes: usize = length[1].as_str().unwrap().parse().unwrap();
+            length[1] = (bytes - r#", "today": "2026-11-20""#.len())
+                .to_string()
+                .into();
+            answer.to_string()
+        } else {
+            line.to_owned()
+        };
+        assert!(rows.insert(id.to_owned(), line).is_none(), "duplicate {id}");
     }
     rows
 }
