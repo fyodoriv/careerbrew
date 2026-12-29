@@ -333,7 +333,7 @@ Stop the web server and run `careerbrew day watch off` first. Quit agents that r
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
 A local build needs no machine lookup. If a download is needed, the existing native program can read encrypted machine settings. The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
-On a personal Mac with a sealed `machine.yaml`, no Rust and no working program, run `scripts/install.sh --role personal` from the original checkout first.
+On a personal Mac with a sealed `machine.yaml`, no Rust and no working program, type `personal` when the block asks. Do not run the installer first. The block prepares a temporary launcher and replaces the installed one only after all checks pass.
 The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
 ```bash
@@ -358,10 +358,10 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   launcher="$bin/careerbrew"
   marker='# careerbrew launcher, written by scripts/install-launcher.sh'
   if test -e "$launcher"; then grep -Fxq "$marker" "$launcher"; fi
-  tmp=
+  stage=
   hint='Keep the previous rollback folder. Use a fresh clone in another parent folder with CAREERBREW_HOME set to your existing absolute path.'
   trap 'if [ "$?" -ne 0 ]; then echo "Rollback stopped. $hint" >&2; fi
-        if [ -n "$tmp" ]; then rm -f "$tmp"; fi' EXIT
+        if [ -n "$stage" ]; then rm -f "$stage/careerbrew"; rmdir "$stage"; fi' EXIT
   pin=$(git rev-parse --verify "$(cat config/rollback-commit.txt)^{commit}")
   if ! git show-ref --verify --quiet refs/heads/careerbrew-pin; then
     git branch careerbrew-pin "$pin"
@@ -388,12 +388,20 @@ The old server needs its own web pages. Build them in the rollback checkout and 
      ! (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 &&
      ! bash scripts/build-native.sh --check-source; then
     hint='For a corporate machine or unreadable role, install the pinned Rust tools or, only after approval, run git config careerbrew.allowDownload true in the original checkout and repeat the block.'
-    shown=$(CAREERBREW_NATIVE_REPO="$current" "$current/target/release/careerbrew-native" machine show)
-    case "${shown%%$'\n'*}" in
-      "role: personal label:"*) role=personal; hint='Reconnect or install the pinned Rust tools, then retry.' ;;
-      *) exit 1 ;;
-    esac
+    if shown=$(CAREERBREW_NATIVE_REPO="$current" "$current/target/release/careerbrew-native" machine show 2>/dev/null); then
+      case "${shown%%$'\n'*}" in
+        "role: personal label:"*) role=personal ;;
+        *) exit 1 ;;
+      esac
+    else
+      printf 'Cannot read machine settings. Only on a personal Mac, type personal to allow downloads: ' >&2
+      read -r role && [ "$role" = personal ] || exit 1
+    fi
   fi
+  hint='Check the launcher folder permissions and free disk space, then repeat the block.'
+  stage=$(mktemp -d "$bin/.rollback.XXXXXX")
+  export CAREERBREW_BIN_DIR="$stage"
+  hint='Reconnect or install the pinned Rust tools, then retry.'
   CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh
   marker_file=target/release/careerbrew-native.release
   if [ -e "$marker_file" ]; then
@@ -407,7 +415,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   scripts/build-web.sh
   test -s web/dist/index.html
   hint='Check the launcher folder permissions and free disk space, then retry from the original checkout.'
-  tmp=$(mktemp "$bin/.rollback.XXXXXX")
+  tmp="$stage/careerbrew"
   {
     printf '#!/bin/bash\n%s\nmode=native\n' "$marker"
     printf 'export CAREERBREW_HOME=%q\n' "$original"

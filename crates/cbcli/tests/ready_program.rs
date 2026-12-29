@@ -356,7 +356,12 @@ impl Rollback {
         script(
             &repo.join("scripts/native-program.sh"),
             r#"mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native
-if [ -n "${FIXTURE_RELEASE:-}" ]; then echo "$FIXTURE_RELEASE" > target/release/careerbrew-native.release; fi"#,
+if [ -n "${FIXTURE_RELEASE:-}" ]; then echo "$FIXTURE_RELEASE" > target/release/careerbrew-native.release; fi
+if [ -n "${FIXTURE_PREPARE:-}" ]; then
+  [ "$CAREERBREW_MACHINE_ROLE" = personal ] || exit 1
+  printf 'prepared\n' > "${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew"
+  echo "$CAREERBREW_BIN_DIR" > "$HOME/prepared-in"
+fi"#,
         );
         script(
             &repo.join("scripts/native-output"),
@@ -584,6 +589,37 @@ fn rollback_without_the_current_program_builds_or_requires_download_approval() {
         ok(&mut fixture.install());
         assert!(ok(fixture.command("careerbrew").arg("where")).contains("careerbrew-rollback"));
     }
+}
+
+#[test]
+fn sealed_personal_rollback_stages_away_from_the_installed_launcher() {
+    let fixture = Rollback::new("test home");
+    std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+    let launcher = fixture.bin.join("careerbrew");
+    script(
+        &launcher,
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let original = std::fs::read(&launcher).unwrap();
+    ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
+    let old = fixture
+        .command("bash")
+        .args(["-c", &format!("{} <<< personal", fixture.steps.trim())])
+        .env("FIXTURE_PREPARE", "1")
+        .env("FIXTURE_RELEASE", "v1.0.0")
+        .output()
+        .unwrap();
+    assert!(!old.status.success());
+    assert!(
+        text(&old).contains("does not contain the rollback pin"),
+        "{}",
+        text(&old)
+    );
+    let stage =
+        std::fs::read_to_string(fixture.repo.parent().unwrap().join("prepared-in")).unwrap();
+    assert_ne!(Path::new(stage.trim()), fixture.bin);
+    assert!(!Path::new(stage.trim()).exists());
+    assert_eq!(std::fs::read(launcher).unwrap(), original);
 }
 
 #[test]
