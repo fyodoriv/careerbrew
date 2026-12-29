@@ -260,8 +260,18 @@ fn a_sink_or_a_no_that_appears_between_batches_stops_the_rest() {
 /// first check and the first request.
 #[test]
 fn a_telemetry_false_after_the_first_check_sends_nothing() {
+    check_policy_at_lookup(EVENT, 20);
+}
+
+#[test]
+fn a_policy_change_stops_the_cursor_even_when_no_event_qualifies() {
+    // Before consent, so no batch can run the second policy check.
+    check_policy_at_lookup(&EVENT.replace("2099-", "2025-"), 1);
+}
+
+fn check_policy_at_lookup(event: &str, rounds: usize) {
     let sent = Sent::new("telemetry_sink: {kind: posthog}");
-    sent.queue(1);
+    std::fs::write(sent.log(), format!("{event}\n")).unwrap();
     let base = &sent.home.base;
     std::fs::write(base.join("next.yaml"), manifest("telemetry: false")).unwrap();
     let tool = base.join("security");
@@ -280,12 +290,24 @@ fn a_telemetry_false_after_the_first_check_sends_nothing() {
         ("PLUGIN", plugin.to_str().unwrap()),
         ("USER", "fixture"),
     ];
-    let (code, out, err) = sent.home.run_with(NOW, &envs, &["telemetry", "send"]);
-    assert_eq!(code, 0, "{out}{err}");
-    let calls = std::fs::read_to_string(base.join("calls")).unwrap();
-    assert_eq!(calls, "lookup\n", "the first check passed: {out}{err}");
-    assert!(out.contains(FORBIDDEN), "{out}{err}");
-    assert_eq!(sent.posts(), 0);
+    let calls = base.join("calls");
+    for round in 1..=rounds {
+        // Reuse the collector and the same pending event. Only reset policy
+        // and the lookup record between sends.
+        sent.home
+            .write(MANIFEST, &manifest("telemetry_sink: {kind: posthog}"));
+        let (code, out, err) = sent.home.run_with(NOW, &envs, &["telemetry", "send"]);
+        assert_eq!(code, 0, "round {round}: {out}{err}");
+        assert_eq!(
+            std::fs::read_to_string(&calls).unwrap(),
+            "lookup\n",
+            "round {round}"
+        );
+        assert!(out.contains(FORBIDDEN), "round {round}: {out}{err}");
+        assert_eq!(sent.posts(), 0, "round {round}");
+        assert_eq!(sent.offset("telemetry.json"), 0, "round {round}");
+        std::fs::remove_file(&calls).unwrap();
+    }
 }
 
 #[test]
