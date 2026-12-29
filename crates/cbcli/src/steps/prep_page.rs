@@ -109,7 +109,9 @@ fn meetings(
         found.next = "No calendar is connected (`careerbrew connect outlook`).".into();
         return Some(found);
     }
-    found.read = calendar.errors.is_empty();
+    found.read = calendar.errors.is_empty()
+        && (number(from)..number(today) + AHEAD as i64)
+            .all(|day| calendar.errors_on(day).is_empty());
     // A meeting that runs now has not ended.
     let on = |day: NaiveDate, ended: bool| {
         calendar
@@ -133,9 +135,10 @@ fn meetings(
                 cut(&event.title, LINE, terms)
             )
         }
+        None if !found.read => "Calendar unread. The next one-to-one cannot be confirmed.".into(),
         None => format!("No one-to-one is on the calendar in the next {AHEAD} days."),
     };
-    if !found.read {
+    if !found.read && found.found {
         found
             .next
             .push_str(" A calendar source was not read, so a meeting may be missing.");

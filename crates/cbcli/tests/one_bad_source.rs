@@ -857,21 +857,31 @@ fn a_cut_mail_page_keeps_the_live_cursor_and_reports_incomplete_coverage() {
     assert_eq!(cycle["sources"]["chat"]["new"], 1);
 }
 
-#[test]
-fn prep_reads_the_entire_empty_calendar_in_one_request() {
-    let (api, asked) = serve(|_, _| ok(r#"{"value":[]}"#));
+fn prep_calendar(api: &str, ics: bool) -> String {
     let home = Home::new(&[(
         "settings.yaml",
         "timezone: Etc/UTC\nrun_pages: false\none_to_one_prep: true\n",
     )]);
-    feed(&home, "outlook", &api);
+    if ics {
+        let link = "calendars: [{kind: ics, url: env:SYNTH_ICS}]\n";
+        home.write("day/calendars.yaml", link);
+    } else {
+        feed(&home, "outlook", api);
+    }
     let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let (code, out, err) = home.run_with(
         NOW,
-        &[TOKEN, ("CAREERBREW_REPO_DIR", repo)],
+        &[TOKEN, ("SYNTH_ICS", api), ("CAREERBREW_REPO_DIR", repo)],
         &["work", "proofs", "list", "--prep"],
     );
     assert_eq!(code, 0, "{out}{err}");
+    home.read("work/one-to-one/prep-2026-10-20.md")
+}
+
+#[test]
+fn prep_reads_the_entire_empty_calendar_in_one_request() {
+    let (api, asked) = serve(|_, _| ok(r#"{"value":[]}"#));
+    prep_calendar(&api, false);
     let requests = asked.lock().unwrap();
     assert_eq!(requests.len(), 1, "{requests:?}");
     assert!(
@@ -882,4 +892,23 @@ fn prep_reads_the_entire_empty_calendar_in_one_request() {
         requests[0].contains("endDateTime=2026-11-17"),
         "{requests:?}"
     );
+}
+
+#[test]
+fn prep_finds_a_one_to_one_on_the_second_calendar_page() {
+    let (api, asked) = serve(|line, own| {
+        if line.contains("skip=1") {
+            let meeting = r#"{"subject":"1:1","start":{"dateTime":"2026-10-21T10:00:00"},"end":{"dateTime":"2026-10-21T11:00:00"}}"#;
+            return ok(&format!(r#"{{"value":[{meeting}]}}"#));
+        }
+        let next = format!("{own}/me/calendarView?skip=1");
+        ok(&format!(r#"{{"value":[],"@odata.nextLink":"{next}"}}"#))
+    });
+    assert!(prep_calendar(&api, false).contains("Next one-to-one: 2026-10-21 10:00"));
+    assert_eq!(asked.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn prep_reports_a_failed_ics_subscription() {
+    assert!(prep_calendar(&closed_port(), true).contains("cannot be confirmed"));
 }

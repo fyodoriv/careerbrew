@@ -1338,12 +1338,15 @@ pub fn graph_calendar_window(
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%SZ");
     let data = fetch(&format!("{api}/me/calendarView?startDateTime={start}&endDateTime={end}&$select=id,subject,start,end,showAs,isAllDay,sensitivity,isOrganizer,type&$top={top}"))?;
+    let mut pages = vec![data];
+    while let Some(next) = pages.last().and_then(|p| p["@odata.nextLink"].as_str()) {
+        if pages.len() >= 10 || !crate::http::same_origin(next, api) {
+            return Err(SourceError::value("incomplete Graph calendar"));
+        }
+        pages.push(fetch(next)?);
+    }
     let mut out = GraphWindow::default();
-    for event in field(&data, "value")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or(&[])
-    {
+    for event in pages.iter().filter_map(|p| p["value"].as_array()).flatten() {
         let show = text(field(event, "showAs"));
         let busy = if field(event, "isAllDay") == Some(&Value::Bool(true)) {
             matches!(show.as_str(), "oof" | "busy")
