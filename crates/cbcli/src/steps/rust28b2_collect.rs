@@ -67,6 +67,9 @@ fn saved_report_seq(value: &Json) -> Option<i64> {
     }
 }
 
+/// The key in the source totals for when their reads ended. No source has it.
+const TOTALS_READ: &str = "@read";
+
 /// `evidence.VERSION_FIELDS`.
 const VERSION_FIELDS: &[&str] = &[
     "kind",
@@ -1141,6 +1144,16 @@ fn note_end(ends: &mut BTreeMap<String, String>, row: &Canon, at: &str) {
     }
 }
 
+/// The moment of a source read: the caller's fixed time, else the real one.
+pub(super) fn read_stamp() -> String {
+    let now = if super::rust16::caller_gave_clock() {
+        careerbrew_feed::now_utc()
+    } else {
+        chrono::Utc::now()
+    };
+    now.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
+}
+
 /// The row with the moment its source was read.
 fn stamped(mut row: Canon, at: &str) -> Canon {
     if let Canon::Map(pairs) = &mut row {
@@ -1852,15 +1865,7 @@ fn collect(
     // after this collect's read of that source had ended.
     // `pin_clock` froze the command's clock at its start, so without a time
     // from the caller each read takes the real one.
-    let caller_clock = super::rust16::caller_gave_clock();
-    let stamp = || {
-        let now = if caller_clock {
-            careerbrew_feed::now_utc()
-        } else {
-            chrono::Utc::now()
-        };
-        now.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
-    };
+    let stamp = read_stamp;
     let feed_read_at = stamp();
     let feed = jsonl_rows(&store, &feed_path)?;
     let feed_read_to = stamp();
@@ -2011,6 +2016,13 @@ fn collect(
         ran.push((n, kind, result, events, read_from, read_to));
     }
     ran.sort_by_key(|(n, ..)| *n);
+    let read_end = ran
+        .iter()
+        .map(|(.., read_to)| read_to)
+        .chain([&feed_read_to])
+        .max()
+        .and_then(|at| careerbrew_vault::clock::aware_at(at))
+        .map_or(0, |at| at.timestamp());
     // `work collect` counts what each source returned (#101). A turn does not.
     let mut counts = step.is_none().then(SourceCounts::default);
     // When the read of each row ended. A later copy of an id replaces an
@@ -2232,6 +2244,12 @@ fn collect(
             .flatten()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
+        // A collect whose reads ended after ours saved first, so its totals
+        // are the newer ones (#3309). A gap of over a day is a moved clock.
+        let theirs = last.get(TOTALS_READ).copied();
+        if theirs.is_some_and(|at| (read_end + 1..=read_end + 86_400).contains(&at)) {
+            return Ok(());
+        }
         let mut next = BTreeMap::new();
         for source in &sources {
             let was = last.get(&source.id).copied();
@@ -2244,6 +2262,10 @@ fn collect(
             if let Some(total) = source.count.map(|(_, total)| total).or(was) {
                 next.insert(source.id.clone(), total);
             }
+        }
+        let counted = sources.iter().any(|source| source.count.is_some());
+        if let Some(at) = counted.then_some(read_end).or(theirs) {
+            next.insert(TOTALS_READ.to_owned(), at);
         }
         serde_json::to_string(&next)
             .map_err(|_| careerbrew_vault::atomic::StoreError::Codec("json"))

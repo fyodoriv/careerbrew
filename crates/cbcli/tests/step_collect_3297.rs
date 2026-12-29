@@ -349,3 +349,45 @@ fn a_row_read_after_our_read_ended_stays() {
         "{out}"
     );
 }
+
+#[test]
+fn an_older_collect_that_saves_last_keeps_the_newer_totals() {
+    let h = setup("collect-3309-totals", &[QUIET, PLAIN, SOURCES], TWICE);
+    let bin = h._dir.path().join("fake-bin");
+    let older = format!("[{},{}]", pull(7, "Kept"), pull(8, "Gone"));
+    std::fs::write(bin.join("old.json"), older).unwrap();
+    std::fs::write(bin.join("new.json"), format!("[{}]", pull(7, "Kept"))).unwrap();
+    std::fs::write(bin.join("overlap"), "").unwrap();
+    let second = bin.join("second");
+    let script =
+        format!("#!/bin/sh\nCAREERBREW_NOW=2026-11-20T09:05:00 exec '{BIN}' work collect\n");
+    std::fs::write(&second, script).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&second, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, out) = run(&h, &["work", "collect"]);
+    assert_eq!(code, Some(0), "{out}");
+    let counts = std::fs::read_to_string(h.data.join("work/collect-counts.json")).unwrap();
+    assert!(counts.contains(r#""gh":1"#), "{counts}");
+}
+
+/// A feed of one evidence event with this title.
+fn feed_titled(h: &Home, title: &str) {
+    let row = FEED.1.replace("Resolved page", title);
+    std::fs::write(h.data.join("work/feed/events.jsonl"), row).unwrap();
+}
+
+#[test]
+fn a_day_refresh_saves_the_title_the_feed_has_when_it_holds_the_lock() {
+    let mut h = setup("collect-3309-refresh", &[ZONE, PLAIN, FEED], "printf '[]'");
+    let checkout = repo().display().to_string();
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", &checkout);
+    with_env(&mut h, "CAREERBREW_NOTIFY", "off");
+    let (code, out) = run(&h, &["start", "--no-watch", "--no-web"]);
+    assert_eq!(code, Some(0), "{out}");
+    feed_titled(&h, "Second title");
+    let (held, mut child) = start_behind_lock(&h, "work/evidence.jsonl", &["day", "watch", "once"]);
+    feed_titled(&h, "Third title");
+    drop(held);
+    assert!(child.wait().unwrap().success());
+    assert!(stored(&h).contains("Third title"), "{}", stored(&h));
+}
