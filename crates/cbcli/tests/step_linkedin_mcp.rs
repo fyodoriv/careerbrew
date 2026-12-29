@@ -328,6 +328,29 @@ fn interactive(
     (child, input, receive)
 }
 
+/// Send the list request only after the first tool call proves the server is live.
+fn live_session(
+    home: &Home,
+    through_first_call: &[String],
+    after: &[String],
+    env: &[(&str, &str)],
+) -> Vec<Value> {
+    let (child, mut input, receive) = interactive(home, env);
+    let mut answers = Vec::new();
+    for line in through_first_call {
+        writeln!(input, "{line}").unwrap();
+        answers.push(receive.recv_timeout(Duration::from_secs(10)).unwrap());
+    }
+    assert_eq!(answers.last().unwrap()["result"]["done"], true);
+    for line in after {
+        writeln!(input, "{line}").unwrap();
+    }
+    drop(input);
+    assert!(ended(child).status.success());
+    answers.extend(receive);
+    answers
+}
+
 #[test]
 fn discovery_replies_before_the_first_call_can_finish() {
     let home = Home::new();
@@ -484,10 +507,12 @@ fn a_missing_launcher_reports_each_attempt_once() {
 #[test]
 fn a_session_passes_only_the_read_tools() {
     let home = Home::new();
-    let lines = [
+    let startup = [
         request(1, "initialize"),
         request(2, "tools/list"),
         call(3, "search_jobs"),
+    ];
+    let lines = [
         request(9, "tools/list"),
         call(4, "send_message"),
         call(5, "get_conversation"),
@@ -508,9 +533,7 @@ fn a_session_passes_only_the_read_tools() {
         ("DAEMON_ENABLED", "true"),
         ("TRANSPORT", "streamable-http"),
     ];
-    let output = home.serve(&lines, &env);
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    let replies = replies(&output);
+    let replies = live_session(&home, &startup, &lines, &env);
     assert_eq!(replies.len(), 10, "{replies:?}");
     assert_eq!(
         by_id(&replies, 1)["result"]["protocolVersion"],
@@ -1084,12 +1107,13 @@ fn an_empty_careerbrew_home_stops_the_run() {
 fn a_tool_list_that_is_not_a_list_becomes_empty() {
     for mode in ["odd-list", "null-list"] {
         let home = Home::new();
-        let output = home.serve(
-            &[call(2, "search_jobs"), request(1, "tools/list")],
+        let answers = live_session(
+            &home,
+            &[call(2, "search_jobs")],
+            &[request(1, "tools/list")],
             &[("FAKE_MODE", mode)],
         );
-        assert_eq!(output.status.code(), Some(0));
-        assert_eq!(by_id(&replies(&output), 1)["result"], json!({"tools": []}));
+        assert_eq!(by_id(&answers, 1)["result"], json!({"tools": []}));
     }
 }
 
@@ -1137,15 +1161,13 @@ fn a_late_call_is_answered_while_the_upstream_is_shutting_down() {
 fn audit_events_keep_verdicts_and_counts_without_tool_content() {
     let home = Home::new();
     let tools = json!([{"name": "search_jobs", "description": CANARY}]).to_string();
-    let output = home.serve(
-        &[
-            call(1, "search_jobs"),
-            call(2, "send_message"),
-            request(3, "tools/list"),
-        ],
+    let answers = live_session(
+        &home,
+        &[call(1, "search_jobs")],
+        &[call(2, "send_message"), request(3, "tools/list")],
         &[("FAKE_MODE", "recorded-list"), ("FAKE_TOOLS", &tools)],
     );
-    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(answers.len(), 3);
     let log = home.read("data/logs/events.jsonl");
     assert!(!log.contains(CANARY));
     let rows: Vec<Value> = log
