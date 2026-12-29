@@ -2405,10 +2405,12 @@ pub fn removal_locks(
     use careerbrew_vault::lock::{acquire_parent, hold_exact};
     let inbox = if purge {
         let day = root.join("day");
-        if day.is_symlink() {
+        let lock = day.join("inbox.lock");
+        // `hold_exact` follows a linked lock. A purge must not.
+        if day.is_symlink() || lock.is_symlink() {
             return Err(std::io::ErrorKind::InvalidInput.into());
         }
-        Some(hold_exact(&day.join("inbox.lock"))?)
+        Some(hold_exact(&lock)?)
     } else {
         None
     };
