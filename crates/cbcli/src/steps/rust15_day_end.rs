@@ -438,8 +438,12 @@ pub(super) fn first_end(
     let by = EndBy::Owner(taken, &swept);
     let mut end = run_end(ctx, pages, args.flag("json"), by, Default::default());
     let mut lines = Swept::lines(&swept.borrow());
-    if let Some(line) = super::waiting_line(&ctx.root, careerbrew_workday::today()) {
-        lines.push_str(&format!("{line}\n"));
+    // A refused end says only what to repair.
+    let refused = |end: &Outcome| end.code != 0 && end.stdout.is_empty();
+    if !end.as_ref().is_some_and(refused) {
+        if let Some(line) = super::waiting_line(&ctx.root, careerbrew_workday::today()) {
+            lines.push_str(&format!("{line}\n"));
+        }
     }
     if let Some(end) = end.as_mut() {
         if !lines.is_empty() && !args.flag("json") {

@@ -109,6 +109,7 @@ npm-script,web/package.json,typecheck,rust-27
 npm-script,web/package.json,visual,rust-27
 npm-script,web/package.json,visual:update,rust-27
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
+embedded,tests/e2e/us-127-work-plan.sh,"body=""$1"" R=""${2-owner/careerbrew}"" line=""${merge_line//<PR>/1}"" bash -c '",rust-27
 pyproject-script,pyproject.toml,careerbrew,rust-26
 pyproject-script,pyproject.toml,careerbrew-sponsors-count,rust-26
 workflow-run,.github/workflows/career-ops-drift.yml,run: |,rust-27
@@ -200,7 +201,6 @@ agent-skill,skills/careerbrew-switch-strategy/SKILL.md,skills/careerbrew-switch-
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,skills/careerbrew-company-shortlist/SKILL.md,rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,skills/careerbrew-study-plan/SKILL.md,rust-27
 agent-skill,skills/careerbrew-profession-switch/SKILL.md,skills/careerbrew-profession-switch/SKILL.md,rust-27
-embedded,tests/e2e/us-127-work-plan.sh,"body=""$1"" R=""${2-owner/careerbrew}"" line=""${merge_line//<PR>/1}"" bash -c '",rust-27
 embedded,tests/e2e/us-282-telemetry-sink.sh,"perl -MFcntl=:flock -e 'open(my $dir, ""<&="", 9) or die $!; flock($dir, LOCK_EX) or die $!'",rust-27
 agent-skill,skills/careerbrew-meeting-invite/SKILL.md,skills/careerbrew-meeting-invite/SKILL.md,rust-27
 agent-skill,skills/careerbrew-meeting-deck/SKILL.md,skills/careerbrew-meeting-deck/SKILL.md,rust-27
