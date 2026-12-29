@@ -1583,7 +1583,7 @@ pub fn forget_personal(root: &Path) -> Result<usize> {
     forget(root, &personal_ids(root)?)
 }
 
-/// Remove the notes for exactly the events marked personal by this command.
+/// Remove the requested notes and finish pending removals in the same files.
 pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
     Ok(forget_with(root, ids, false, false, &mut |_| Ok(()))?.0)
 }
@@ -1657,12 +1657,18 @@ fn forget_with(
                 .flat_map(|rows| rows.keys())
                 .filter(|id| {
                     (want.contains(*id) && notes[*id].get(0) != Some(&Value::Null))
-                        || (resume_removals && removal_keep(&notes[*id]).is_some())
+                        || removal_keep(&notes[*id]).is_some()
                 })
                 .cloned()
                 .collect::<Vec<_>>();
-            if hit.is_empty() {
+            if hit.is_empty() || (!resume_removals && !hit.iter().any(|id| want.contains(id))) {
                 continue;
+            }
+            // Replacing this file invalidates every staged fingerprint in it.
+            // Resolve older marks (including Undo) against the same original.
+            let mut also_personal = BTreeSet::new();
+            if !resume_removals && hit.iter().any(|id| !want.contains(id)) {
+                also_personal.extend(personal_ids(root)?.iter().map(|id| digest(id)));
             }
             // Neither a staged addition nor a later sighting proves ownership.
             let requested = hit.len();
@@ -1776,7 +1782,7 @@ fn forget_with(
                             uncertain.insert(id);
                             continue;
                         }
-                        if !want.contains(&id) {
+                        if !want.contains(&id) && !also_personal.contains(&id) {
                             // Undo won before the rewrite. Keep the original bullet.
                             cancelled.insert(id);
                             continue;

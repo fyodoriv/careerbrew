@@ -1296,6 +1296,30 @@ fn a_failed_replacement_at_mark_time_is_retried_by_sync() {
 }
 
 #[test]
+fn a_second_mark_finishes_the_failed_replacement_in_the_same_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = items();
+    fx.write();
+    let parent = fx.mem.parent().unwrap();
+    let before = fx.text();
+    let original = parent.metadata().unwrap().permissions();
+    std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let first = fx.mark_personal(MENTION);
+    std::fs::set_permissions(parent, original).unwrap();
+    assert!(first.contains("Could not remove the note"), "{first}");
+    assert_eq!(fx.text(), before);
+    let second = fx.mark_personal("pagerduty:Q9");
+    assert!(
+        second.contains("2 project memory note(s) removed"),
+        "{second}"
+    );
+    assert!(!fx.text().contains("Mention from sam"));
+    assert!(!fx.text().contains("Invoice export failing"));
+    assert_eq!(notes(&fx.mem).len(), 2);
+    assert_eq!(fx.write()["removed"], 0);
+}
+
+#[test]
 fn a_rewrite_during_a_removal_keeps_the_other_writers_text() {
     let fx = items();
     fx.write();
