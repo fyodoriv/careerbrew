@@ -488,10 +488,14 @@ describe("views", () => {
       : new Response(JSON.stringify(String(url).includes("/api/study") ? study : cards), { status: 200 }))));
     const { container } = render(<PracticeView />);
     const page = within(container);
-    expect(await page.findByRole("alert")).toHaveTextContent("Could not load your cards: synthetic read failure");
+    await waitFor(() => expect(page.getAllByRole("alert")).toHaveLength(2));
+    const [cardsError, studyError] = page.getAllByRole("alert");
+    expect(cardsError).toHaveTextContent("Could not load your cards: synthetic read failure");
+    expect(studyError).toHaveTextContent("Could not load your study numbers");
+    expect(within(studyError).getByRole("button", { name: "Retry" })).toBeEnabled();
 
     fail = false;
-    fireEvent.click(page.getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(cardsError).getByRole("button", { name: "Retry" }));
     expect(await page.findByText("No reviews yet. Answer the card to start your numbers.")).toBeInTheDocument();
     expect(page.queryByRole("alert")).toBeNull();
     cleanup();  // the next test counts every alert on the page
@@ -931,4 +935,12 @@ it("keeps ranking controls and agent activity when Work fails (#3276)", async ()
   expect(await screen.findByRole("alert")).toHaveTextContent("your work");
   expect(await screen.findByRole("button", { name: "Remove from ranking: Sample" })).toBeEnabled();
   expect(await screen.findByText(/No agent has reported yet/)).toBeVisible();
+});
+
+it("shows study progress without inventing card counts when cards fail (#3276)", async () => {
+  failPanel("/api/cards", { "/api/study": { reviews_total: 4, reviews_week: 3, due_now: 2, weeks: [] } });
+  render(<PracticeView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("your cards");
+  expect(await screen.findByText("Reviews this week")).toBeVisible();
+  expect(screen.queryByText(/No cards yet/)).toBeNull();
 });

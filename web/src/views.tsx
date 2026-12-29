@@ -1323,13 +1323,15 @@ export function PracticeView() {
     return () => window.removeEventListener("keydown", on);
   });
 
-  // A failed cards read hides the study block, so its one Retry reads both again.
+  // Keep the one-click recovery when both reads failed.
+  const d = q.data;
   const cards = { ...q, reload: () => { q.reload(); if (study.error) study.reload(); } };
 
   return (
-    <State q={cards} label="your cards">
-      {(d) => (
-        <div className="split split-main">
+    <div className="split split-main">
+      <div className="stack">
+        <State q={cards} label="your cards">
+          {(d) => (
           <Section title={card ? `${card.mode === "new" ? "New card" : "Review"} · ${card.topic_label ?? card.topic}` : "All done for now"} className="study" block="card" action={card ? <span className="count">{d.queue.length} in queue</span> : undefined}>
             {card ? (
               <div className="flashcard">
@@ -1353,10 +1355,13 @@ export function PracticeView() {
             {note && !busy && !err && <p className="muted small" role="status">{note}</p>}
             {err && <p className="error" role="alert">{withCode(err)}</p>}
           </Section>
-          <Section title="Progress" block="progress">
+          )}
+        </State>
+      </div>
+      <Section title="Progress" block="progress">
             <State q={study} label="your study numbers">
               {(n) => n.reviews_total === 0 ? (
-                <Empty>{d.stats.total ? "No reviews yet. Answer the card to start your numbers." : <>No cards yet. Add one with <code>careerbrew cards add</code>.</>}</Empty>
+                <Empty>{!d ? "No reviews yet." : d.stats.total ? "No reviews yet. Answer the card to start your numbers." : <>No cards yet. Add one with <code>careerbrew cards add</code>.</>}</Empty>
               ) : (
                 <div className="stats">
                   <Stat label="Open question" value={n.open_question?.topic_label ?? n.open_question?.topic ?? "None"} sub={`${n.due_now} due now`} />
@@ -1366,12 +1371,14 @@ export function PracticeView() {
               )}
             </State>
             <details><summary>All numbers</summary>
+            {d && <>
             <div className="stats">
               <Stat label="New" value={d.stats.new} sub={`of ${d.stats.total} cards`} />
               <Stat label="Reviewed today" value={d.stats.reviewed_today} />
               <Stat label="Retention" value={d.stats.retention_30d === null ? "—" : pct(d.stats.retention_30d)} sub={d.stats.retention_30d === null ? "no data yet" : "last 30 days"} />
             </div>
             <p className="muted small">Streak {d.stats.streak_days} d, {d.stats.new_per_day} new a day, leeches {d.stats.suspended.length}</p>
+            </>}
             {study.data && (
               <>
                 <p className="muted small">{study.data.minutes_per_study_day === null ? "No study time recorded this week." : `${study.data.minutes_per_study_day} minutes per study day this week.`}</p>
@@ -1381,12 +1388,12 @@ export function PracticeView() {
               </>
             )}
             {/* Two lines per topic: the narrow column stacked a five-row table block per topic (blind judge, 2026-10-22). */}
-            <ul className="rows topics" aria-label="Cards by topic">{Object.entries(d.stats.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 15).map(([t, r]) => (
+            {d && <ul className="rows topics" aria-label="Cards by topic">{Object.entries(d.stats.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 15).map(([t, r]) => (
               <li key={t}>
                 <div className="row-head"><span>{d.stats.by_topic_labels?.[t] ?? t}</span><span className="nowrap"><strong>{r.due}</strong> due · {r.retention === null ? "no retention yet" : `${pct(r.retention)} kept`}</span></div>
                 <div className="muted">{`${r.total} cards · ${r.new} new`}</div>
               </li>
-            ))}</ul>
+            ))}</ul>}
             <ul className="list small" aria-label="How this works">
               <li>Recall before you reveal: answering from memory strengthens it more than re-reading.</li>
               <li>Spaced repetition (FSRS) schedules each card just before you would forget it.</li>
@@ -1395,10 +1402,8 @@ export function PracticeView() {
               <li>A card you fail 8 times is suspended as a leech: rewrite it smaller.</li>
             </ul>
             </details>
-          </Section>
-        </div>
-      )}
-    </State>
+      </Section>
+    </div>
   );
 }
 
