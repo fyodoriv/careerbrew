@@ -1877,12 +1877,10 @@ pub(super) fn register(
     Some(())
 }
 
-// One removal at a time under the registration lock. Replay each step even
-// if a previous writer already moved the folder or removed the registration.
-pub(super) fn finish_removal(
+fn pending_removal(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
-) -> Option<Option<String>> {
+) -> Option<Option<(String, String)>> {
     let marker = ctx.root.join(REMOVAL);
     if absent(&marker)? {
         return Some(None);
@@ -1900,6 +1898,20 @@ pub(super) fn finish_removal(
     {
         return None;
     }
+    Some(Some((name, target)))
+}
+
+// One removal at a time under the registration lock. Replay each step even
+// if a previous writer already moved the folder or removed the registration.
+pub(super) fn finish_removal(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Option<String>> {
+    let Some((name, target)) = pending_removal(ctx, vault)? else {
+        return Some(None);
+    };
+    let store = vault.store();
+    let plugins = ctx.root.join("plugins");
     let folder = plugins.join(&name);
     let moved = plugins.join(target);
     let kept = super::plugin_install::read_for_install(&ctx.root, &store, None, Some(&name))?;
@@ -1921,7 +1933,7 @@ pub(super) fn finish_removal(
     if !removable_tree(&moved)? || !gone(std::fs::remove_dir_all(moved)) {
         return None;
     }
-    std::fs::remove_file(marker).ok()?;
+    std::fs::remove_file(ctx.root.join(REMOVAL)).ok()?;
     Some(Some(name))
 }
 
@@ -1937,15 +1949,24 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
-    if finish_removal(ctx, &vault)?.as_deref() == Some(name) {
+    let purge_data = args.flag("purge_data");
+    // A retry can request a purge that the original removal did not perform.
+    let retry_purge =
+        purge_data && pending_removal(ctx, &vault)?.is_some_and(|(pending, _)| pending == name);
+    if !retry_purge && finish_removal(ctx, &vault)?.as_deref() == Some(name) {
         return super::unowned::ok("Finished removing the plugin.\n".into(), 0);
     }
     // Python can remove an installed plugin whose manifest is damaged.
     let super::plugin_install::InstalledState {
         plugins: mut installed,
         ..
-    } = super::plugin_install::read_installed(&ctx.root, &store)?;
-    if !installed.iter().any(|p| p.name == name) {
+    } = super::plugin_install::read_for_install(
+        &ctx.root,
+        &store,
+        None,
+        retry_purge.then_some(name),
+    )?;
+    if !retry_purge && !installed.iter().any(|p| p.name == name) {
         let message = format!("plugin {name} is not installed (see `careerbrew plugin list`)");
         return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);
     }
@@ -2034,7 +2055,6 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "could not read evidence to purge; repair the inbox or evidence file before removing the plugin",
         ))
     };
-    let purge_data = args.flag("purge_data");
     let origin = format!("plugin:{name}");
     let inbox = ctx.root.join("day/inbox.json");
     let inbox_lock = ctx.root.join("day/inbox.lock");
@@ -2097,20 +2117,22 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return failed();
     };
     let target = format!(".remove-{name}");
-    if !absent(&plugins.join(&target))? || store.prepare_write_key().is_err() {
+    if (!retry_purge && !absent(&plugins.join(&target))?) || store.prepare_write_key().is_err() {
         return failed();
     }
-    match careerbrew_setup::plugins::migrate_legacy_commands(name) {
-        Ok(()) => {}
-        // Python prints a failed check of the archive as it is.
-        Err(error)
-            if error
-                .message
-                .starts_with("legacy command archive verification failed") =>
-        {
-            return Some(super::recovery(&error.message));
+    if !retry_purge {
+        match careerbrew_setup::plugins::migrate_legacy_commands(name) {
+            Ok(()) => {}
+            // Python prints a failed check of the archive as it is.
+            Err(error)
+                if error
+                    .message
+                    .starts_with("legacy command archive verification failed") =>
+            {
+                return Some(super::recovery(&error.message));
+            }
+            Err(_) => return failed(),
         }
-        Err(_) => return failed(),
     }
     // Finish the requested purge before recording an uninstall that add
     // or split can complete without the original purge flag (#3073).
@@ -2134,7 +2156,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return failed();
     }
     let record = serde_json::to_string(&(name, target)).ok()?;
-    if store.write_text(&ctx.root.join(REMOVAL), &record).is_err()
+    if (!retry_purge && store.write_text(&ctx.root.join(REMOVAL), &record).is_err())
         || finish_removal(ctx, &vault).is_none()
     {
         return failed();

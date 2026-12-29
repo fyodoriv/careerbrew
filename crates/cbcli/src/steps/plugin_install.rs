@@ -426,7 +426,7 @@ pub(super) fn prepare_source(
         base_defaults: None,
         allow_exec,
         refresh_first_install: refresh.map(|(_, first)| first.to_owned()),
-        replacement: false,
+        replacement: refresh.is_some(),
         prior_entries: Vec::new(),
         other_plugins: Vec::new(),
         commands,
@@ -694,6 +694,8 @@ impl Prepared {
 
     /// The writes of `plugins.add`, in Python's order.
     pub(super) fn apply_after_another_install(mut self, ctx: &Ctx, store: &Store) -> Option<()> {
+        // Split owns its pending list until every install in the batch succeeds.
+        self.replacement = false;
         self.prior_entries = read_installed(&ctx.root, store)?.entries;
         self.apply(ctx)
     }

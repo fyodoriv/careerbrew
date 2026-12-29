@@ -389,6 +389,24 @@ fn a_reinstalled_name_does_not_inherit_a_stopped_split() {
 }
 
 #[test]
+fn refresh_retires_the_old_split_plan() {
+    // Refresh used to leave a pending install for a resource the new manifest dropped.
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    let journal = home.data().join("work/split-install.json");
+    fs::write(&journal, r#"["zqfixture"]"#).unwrap();
+    fs::write(
+        home.source().join("careerbrew-plugin.yaml"),
+        "name: zqfixture\nversion: 0.2.0\nprovides: {}\n",
+    )
+    .unwrap();
+    home.run(&["plugin", "refresh"], 0);
+    assert!(!journal.exists());
+    assert!(home.split(0).starts_with(NOTHING));
+    home.no_private_files();
+}
+
+#[test]
 fn retry_keeps_unsaved_personal_entries_in_a_second_file() {
     let home = Home::new();
     let source = home.source();

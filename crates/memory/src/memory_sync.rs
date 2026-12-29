@@ -1560,9 +1560,13 @@ pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
     Ok(forget_reporting(root, ids)?.0)
 }
 
-/// [`forget`] that also names the files it left as they are, because they
-/// are not UTF-8. Their notes stay listed for the next run.
-pub fn forget_reporting(root: &Path, ids: &BTreeSet<String>) -> Result<(usize, Vec<PathBuf>)> {
+pub enum KeptNote {
+    NotUtf8(PathBuf),
+    MultipleMatches(PathBuf),
+}
+
+/// [`forget`] that also reports notes left for the next run.
+pub fn forget_reporting(root: &Path, ids: &BTreeSet<String>) -> Result<(usize, Vec<KeptNote>)> {
     forget_with(root, ids, &mut |_| Ok(()))
 }
 
@@ -1570,7 +1574,7 @@ fn forget_with(
     root: &Path,
     ids: &BTreeSet<String>,
     observer: &mut impl FnMut(&Path) -> Result<()>,
-) -> Result<(usize, Vec<PathBuf>)> {
+) -> Result<(usize, Vec<KeptNote>)> {
     let mut left = Vec::new();
     if ids.is_empty() {
         return Ok((0, left));
@@ -1590,7 +1594,7 @@ fn forget_with(
         for key in keys {
             let mut rec = state["files"][&key].clone();
             let mut notes = rec.get("notes").cloned().unwrap_or_else(|| json!({}));
-            let hit = notes
+            let mut hit = notes
                 .as_object()
                 .into_iter()
                 .flat_map(|rows| rows.keys())
@@ -1614,7 +1618,7 @@ fn forget_with(
                     return Ok(true);
                 };
                 if not_utf8(root, &path) {
-                    left.push(path.clone());
+                    left.push(KeptNote::NotUtf8(path.clone()));
                     return Ok(false);
                 }
                 catch_up(root, &key, Some(&before), &mut state)?;
@@ -1622,12 +1626,26 @@ fn forget_with(
                     rec = current;
                 }
                 let mut lines = keep_ends(&before);
-                let sections = generated_sections(&rec, &before);
+                // With sync off, legacy records have only the line digest.
+                let legacy = rec.get("own").is_none() && !enabled(root)?;
+                let sections = if legacy {
+                    std::iter::once(0..lines.len()).collect()
+                } else {
+                    generated_sections(&rec, &before)
+                };
                 // Record how many equal copies must survive. A retry after
                 // the rewrite must not spend the same removal twice.
                 let mut counts = BTreeMap::new();
                 for i in sections.iter().cloned().flatten() {
                     *counts.entry(line_id(lines[i])).or_insert(0usize) += 1;
+                }
+                if legacy {
+                    let total = copies.len();
+                    copies.retain(|hash, _| counts.get(hash).copied().unwrap_or_default() <= 1);
+                    if copies.len() != total {
+                        left.push(KeptNote::MultipleMatches(path.clone()));
+                        hit.retain(|id| copies.contains_key(&text(notes[id].get(0))));
+                    }
                 }
                 for (hash, ids) in &mut copies {
                     let count = counts.entry(hash.clone()).or_default();
@@ -1637,13 +1655,16 @@ fn forget_with(
                 for section in sections {
                     let block = &mut lines[section];
                     let count = deleted.len();
-                    for line in &mut block[1..] {
+                    for line in &mut block[usize::from(!legacy)..] {
                         if let Some(id) = copies.get_mut(&line_id(line)).and_then(Vec::pop) {
                             deleted.insert(id);
                             *line = "";
                         }
                     }
-                    if count != deleted.len() && block[1..].iter().all(|l| l.trim().is_empty()) {
+                    if !legacy
+                        && count != deleted.len()
+                        && block[1..].iter().all(|l| l.trim().is_empty())
+                    {
                         block.fill("");
                     }
                 }

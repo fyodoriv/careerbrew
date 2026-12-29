@@ -1095,6 +1095,7 @@ fn each_plugin_writer_finishes_an_interrupted_removal() {
     for stop in ["record", "folder", "registration", "commands", "cleanup"] {
         for args in [
             &["plugin", "remove", "helper"][..],
+            &["plugin", "remove", "helper", "--purge-data"],
             &["plugin", "add", source.to_str().unwrap()],
             &["machine", "split-plugin-evidence"],
         ] {
@@ -1116,8 +1117,16 @@ fn each_plugin_writer_finishes_an_interrupted_removal() {
             if stop == "cleanup" {
                 std::fs::remove_dir_all(&moved).unwrap();
             }
+            // A retry used to finish the plain removal before reading --purge-data.
+            let evidence = h.data.join("work/evidence.jsonl");
+            std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+            std::fs::write(&evidence, "{\"origin\":\"plugin:helper\"}\n").unwrap();
             let got = observe_current(&h, args, &Side::Native);
             assert_eq!(got.code, Some(0), "{stop} {args:?} {got:?}");
+            assert_eq!(
+                std::fs::read(&evidence).unwrap().is_empty(),
+                args.contains(&"--purge-data")
+            );
             assert!(!marker.exists() && !moved.exists());
             assert_eq!(folder.exists(), args[1] == "add");
             assert_eq!(
