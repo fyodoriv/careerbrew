@@ -348,6 +348,13 @@ fn dashboard(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut text = String::new();
     for project in data["projects"].as_array()? {
         text.push_str(&super::say_union(&project_line(project, show), terms));
+        if let Some(reasons) = project["attention"]["reasons"].as_array() {
+            for reason in reasons.iter().filter_map(serde_json::Value::as_str) {
+                if reason.starts_with("Stripe ") {
+                    text.push_str(&super::say_union(reason, terms));
+                }
+            }
+        }
     }
     let totals = &data["totals"];
     let last = format!(

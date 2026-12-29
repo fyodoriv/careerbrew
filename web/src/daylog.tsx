@@ -9,6 +9,7 @@ import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
 import type { Choice, Sort } from "./pager";
 import { slug } from "./paging";
+import { pmEdits, type PmEdit } from "./useDayLog";
 import { useData } from "./useData";
 import type { Loadable } from "./useData";
 import { friendlyDay, longDay, shortDay } from "./dates";
@@ -16,7 +17,7 @@ import { keepDates, withCode, withIds } from "./text";
 import { CopyResult } from "./copy";
 import { useCopy } from "./useCopy";
 import { timeDone, useOpened } from "./timing";
-import { CachedNote, DataTable, Empty, Section, State } from "./views";
+import { CachedNote, DataTable, Empty, RefreshError, Section, State } from "./views";
 
 // The daily log: done today, plan for tomorrow, the PM draft (copy or send), and what careerbrew needs from you.
 
@@ -34,7 +35,8 @@ const dayLogFresh = (q: Loadable<DayLogView>) => q.data !== null && !q.loading &
 // Dashboard has no PM box, so it needs its own day-log read.
 export function DashboardCopyBar() {
   const log = useData(api.daylog, [], { live: true });
-  return <PmCopyBar log={log} />;
+  // Today already has this warning in the editor. Dashboard has only the copy bar.
+  return <><RefreshError q={log} label="the PM update" /><PmCopyBar log={log} /></>;
 }
 
 // On Today the heading and PM box share one answer, including its cache status.
@@ -114,22 +116,32 @@ function cutDate({ date_basis, recorded_at, report_day }: PmCutCandidate): strin
 }
 
 function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
-  const [body, setBody] = useState(pm.body);
-  const [saved, setSaved] = useState<string | null>(pm.edited ? "Your edits are saved for this day." : null);
+  const [previous] = useState(() => pmEdits.get(day));
+  const [body, setBody] = useState(previous?.text ?? pm.body);
+  const [refusal, setRefusal] = useState(previous?.error);
+  useEffect(() => {
+    if (previous) void previous.done.then(() => {
+      if (pmEdits.get(day) === previous) setRefusal(previous.error);
+    });
+  }, [day, previous]);
+  const [saved, setSaved] = useState<string | null>(!previous && pm.edited ? "Your edits are saved for this day." : null);
   // Edits are kept per day on the server (issue #52), so a reload keeps them; an empty box resets to the draft.
   const act = useAct();
   const sendAct = useAct();
   // What the server holds. Saves run one after another, so a later text is never dropped behind a running save.
   const stored = useRef(pm.body);
   // What the box holds now: a save answer speaks only for this text.
-  const box = useRef(pm.body);
+  const box = useRef(body);
   useEffect(() => { box.current = body; }, [body]);
   useEffect(() => { stored.current = pm.body; }, [pm.body]);
-  const saving = useRef<Promise<void>>(Promise.resolve());
+  const saving = useRef(previous?.done ?? Promise.resolve());
   const waiting = useRef(0); // saves asked for and not yet answered
-  const write = async (text: string) => {
+  const write = async (text: string, edit: PmEdit) => {
     if (text === stored.current && !(pm.edited && text === "")) return;
-    const r = await act.run(() => api.savePmDraft(day, text));
+    const r = await act.run(() => api.savePmDraft(day, text).catch((e: unknown) => {
+      edit.error = explain(e);
+      throw e;
+    }));
     if (!r) return;
     stored.current = text;
     // An empty save resets to the draft, so the box holds the draft then.
@@ -137,7 +149,14 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   };
   const save = (text: string) => {
     waiting.current += 1;
-    return saving.current = saving.current.then(() => write(text)).finally(() => { waiting.current -= 1; });
+    setRefusal(undefined);
+    const edit: PmEdit = { text: text || (pm.draft ?? pm.body), done: saving.current };
+    pmEdits.set(day, edit);
+    edit.done = saving.current.then(() => write(text, edit)).finally(() => {
+      waiting.current -= 1;
+      if (!edit.error && pmEdits.get(day) === edit) pmEdits.delete(day);
+    });
+    return saving.current = edit.done;
   };
   // A short pause in typing saves too: a reload while the box has the focus fires no blur. An empty box waits for
   // the blur, so clearing it to type again does not reset it to the draft.
@@ -150,6 +169,9 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   const typed = (text: string) => {
     hold();
     box.current = text;
+    pmEdits.delete(day);
+    setRefusal(undefined);
+    act.clear();
     setSaved(null);
     if (text) pause.current = window.setTimeout(() => { pause.current = undefined; void save(text); }, 800);
   };
@@ -231,7 +253,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
         </div>
       )}
       <CopyResult copied={copied} via={pm.via} onClose={clear} />
-      <ActStatus act={{ busy: false, error: act.error ?? sendAct.error }} />
+      <ActStatus act={{ busy: false, error: act.error ?? refusal ?? sendAct.error }} />
     </Section>
   );
 }
@@ -353,7 +375,9 @@ function Item({ item, onDone, draft, onDraft }: { item: InboxItem; onDone: (v: D
 // Issue #147: alike suggestions (the children of one tracker, one agent's tasks for one reason) as one row. Accept all
 // and Dismiss all are hard to undo, so each asks first; Review each shows every row with its own buttons.
 // Issue #848: rows that failed stay open; the group names each failure (the first three past three) and rows added since.
-function GroupFailures({ result, action }: { result: InboxGroupResult; action: "accept" | "dismiss" }) {
+interface GroupOutcome { result: InboxGroupResult; action: "accept" | "dismiss" }
+
+function GroupFailures({ result, action }: GroupOutcome) {
   const shown = result.failed.slice(0, 3);
   const more = result.failed.length - shown.length;
   return (
@@ -365,10 +389,12 @@ function GroupFailures({ result, action }: { result: InboxGroupResult; action: "
   );
 }
 
-function GroupRow({ g, members, onDone }: { g: InboxGroup; members: InboxItem[]; onDone: (v: DayLogView) => void }) {
+function GroupRow({ g, members, onDone, outcome, setOutcome }: {
+  g: InboxGroup; members: InboxItem[]; onDone: (v: DayLogView) => void;
+  outcome?: GroupOutcome | null; setOutcome: (value: GroupOutcome | null) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [ask, setAsk] = useState<"accept" | "dismiss" | null>(null);
-  const [outcome, setOutcome] = useState<{ action: "accept" | "dismiss"; result: InboxGroupResult } | null>(null);
   const a = useAct();
   const decide = async (action: "accept" | "dismiss") => {
     if (action === "accept") timeDone("inbox", "accept");
@@ -505,6 +531,8 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
   const b = INBOX[type];
   const rows = items.data?.inbox.filter((i) => i.type === type) ?? [];
   useOpened("inbox", type === "proposal" && rows.length > 0);
+  // The inbox owns failures because a partial approval can leave too few rows for a group.
+  const [outcomes, setOutcomes] = useState<Record<string, GroupOutcome | null>>({});
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const setDraft: SetDraft = (id, change) => setDrafts((all) => {
     const next = { ...all };
@@ -526,9 +554,15 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
           ) : <Empty>{b.empty}</Empty>
         ) : (
           <>
+            {Object.entries(outcomes).map(([id, outcome]) => {
+              if (!outcome || d.groups?.some((g) => g.id === id)) return null;
+              const failed = outcome.result.failed.filter((f) => rows.some((row) => row.id === f.id));
+              return failed.length ? <GroupFailures key={id} action={outcome.action} result={{ ...outcome.result, failed }} /> : null;
+            })}
             {rows.length ? (
               <Paged id={b.block} rows={entries(rows, d.groups ?? [])} size={PAGE_SIZE[b.block]} noun={b.noun} facet={(e) => e.kind} facetName={(v) => entries(rows, d.groups ?? []).find((e) => e.kind === v)?.kind_label ?? v} choices={CHOICES} sorts={SORTS}>
-                {(shown) => <ul className="rows">{shown.map((e) => (e.group ? <GroupRow key={e.key} g={e.group} members={e.members ?? []} onDone={onDone} /> : <Item key={e.key} item={e.item as InboxItem} onDone={onDone} />))}</ul>}
+                {(shown) => <ul className="rows">{shown.map((e) => (e.group ? <GroupRow key={e.key} g={e.group} members={e.members ?? []} onDone={onDone}
+                  outcome={outcomes[e.key]} setOutcome={(value) => setOutcomes((all) => ({ ...all, [e.key]: value }))} /> : <Item key={e.key} item={e.item as InboxItem} onDone={onDone} />))}</ul>}
               </Paged>
             ) : <Empty>{b.empty}</Empty>}
             <DoneElsewhere rows={d.expired ?? []} onDone={onDone} />
