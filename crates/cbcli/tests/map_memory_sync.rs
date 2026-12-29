@@ -582,19 +582,73 @@ fn retry_after_rewrite_never_adopts_the_owners_copy() {
     }
 }
 
+fn removal_after_edits(after_rewrite: bool, edit_heading: bool) -> Fx {
+    let (fx, copy) = stop_removal_with_owner_copy(after_rewrite);
+    if edit_heading {
+        let edited = fx
+            .text()
+            .strip_suffix(&copy)
+            .unwrap()
+            .replace("new item(s)", "new item(s) (reviewed)");
+        std::fs::write(&fx.mem, edited).unwrap();
+    }
+    fx
+}
+
+#[test]
+fn collect_leaves_an_unclear_removal_for_project_sync() {
+    let fx = removal_after_edits(false, true);
+    let before = fx.text();
+    let file = "billing-research-log.md";
+    let record = || {
+        let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+        state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)]
+            .clone()
+    };
+    let pending = record();
+    assert_eq!(pending[2], "remove");
+    fx.run(&["config", "set", "run_pages", "false"]);
+    let (code, out) = fx.home.tty(NOW, &[], &["work", "collect"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains(file), "{out}");
+    assert_eq!(fx.text(), before);
+    assert_eq!(record(), pending);
+    let sync = || fx.run(&["work", "project", "sync"]);
+    assert_eq!(sync().matches(file).count(), 1);
+    assert!(!sync().contains(file));
+    assert_eq!(fx.text(), before);
+}
+
+#[test]
+fn disabled_sync_reports_the_copy_once_before_the_setting() {
+    let fx = removal_after_edits(false, true);
+    fx.home.write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_memory_sync: false\n",
+    );
+    let sync = || fx.run(&["work", "project", "sync"]);
+    let file = "billing-research-log.md";
+    let answer = sync();
+    let (review, _) = answer.split_once("project memory sync is off").unwrap();
+    assert_eq!(review.matches(file).count(), 1, "{answer}");
+    assert!(!sync().contains(file));
+}
+
+#[test]
+fn removal_review_redacts_the_file_name() {
+    let fx = removal_after_edits(false, true);
+    fx.home
+        .write("sensitive-terms.txt", "billing-research-log\n");
+    let answer = fx.run(&["work", "project", "sync"]);
+    assert!(answer.contains("[REDACTED].md"), "{answer}");
+    assert!(!answer.contains("billing-research-log"), "{answer}");
+}
+
 #[test]
 fn finished_removal_reviews_a_possible_owner_copy_only_once() {
     for sync in [true, false] {
         for (after_rewrite, edit_heading) in [(false, true), (true, false), (true, true)] {
-            let (fx, copy) = stop_removal_with_owner_copy(after_rewrite);
-            if edit_heading {
-                let edited = fx
-                    .text()
-                    .strip_suffix(&copy)
-                    .unwrap()
-                    .replace("new item(s)", "new item(s) (reviewed)");
-                std::fs::write(&fx.mem, edited).unwrap();
-            }
+            let fx = removal_after_edits(after_rewrite, edit_heading);
             let before = fx.text();
             let retry = || {
                 if sync {

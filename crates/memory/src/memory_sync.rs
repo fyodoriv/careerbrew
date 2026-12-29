@@ -1338,26 +1338,36 @@ pub fn sync_out(root: &Path, allowed: bool) -> Result<Value> {
 pub fn sync_out_with(
     root: &Path,
     allowed: bool,
+    observer: impl FnMut(&Path) -> Result<()>,
+) -> Result<Value> {
+    sync_out_inner(root, allowed, false, observer)
+}
+
+fn sync_out_inner(
+    root: &Path,
+    allowed: bool,
+    can_report: bool,
     mut observer: impl FnMut(&Path) -> Result<()>,
 ) -> Result<Value> {
     let mut out = empty_out();
     // Finish removals even if Undo has already changed the feed decision.
-    let (removed, kept) = forget_with(root, &personal_ids(root)?, true, &mut observer)?;
+    let (removed, kept) = forget_with(root, &personal_ids(root)?, true, can_report, &mut observer)?;
     out["removed"] = json!(removed);
-    let enabled = enabled(root)?;
-    let mut reasons = Vec::new();
-    if !enabled {
-        reasons.push(OFF_SYNC.to_owned());
-    } else if !allowed {
-        reasons.push(OFF_BUSINESS.to_owned());
-    }
+    let mut review = String::new();
     for note in kept {
         if let KeptNote::ReviewCopy(message) = note {
-            reasons.push(message);
+            review.push_str(&format!("note: {message}\n"));
         }
     }
-    out["reason"] = json!(reasons.join("\n"));
-    if !enabled || !allowed {
+    if !review.is_empty() {
+        out["review"] = json!(review);
+    }
+    if !enabled(root)? {
+        out["reason"] = json!(OFF_SYNC);
+        return Ok(out);
+    }
+    if !allowed {
+        out["reason"] = json!(OFF_BUSINESS);
         return Ok(out);
     }
     let every = projects::load(root)?;
@@ -1571,7 +1581,7 @@ pub fn forget_personal(root: &Path) -> Result<usize> {
 
 /// Remove the notes for exactly the events marked personal by this command.
 pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
-    Ok(forget_reporting(root, ids)?.0)
+    Ok(forget_with(root, ids, false, false, &mut |_| Ok(()))?.0)
 }
 
 pub enum KeptNote {
@@ -1583,13 +1593,14 @@ pub enum KeptNote {
 
 /// [`forget`] that also reports notes left for review or retry.
 pub fn forget_reporting(root: &Path, ids: &BTreeSet<String>) -> Result<(usize, Vec<KeptNote>)> {
-    forget_with(root, ids, false, &mut |_| Ok(()))
+    forget_with(root, ids, false, true, &mut |_| Ok(()))
 }
 
 fn forget_with(
     root: &Path,
     ids: &BTreeSet<String>,
     resume_removals: bool,
+    can_report: bool,
     observer: &mut impl FnMut(&Path) -> Result<()>,
 ) -> Result<(usize, Vec<KeptNote>)> {
     let mut left = Vec::new();
@@ -1721,11 +1732,15 @@ fn forget_with(
                     if deleted.contains(id) || remaining == 0 {
                         return true;
                     }
-                    let finished = remaining as u64 <= removal_keep(&notes[id]).unwrap_or(0);
-                    review_copy |= finished && unknown_section;
-                    finished
+                    if remaining as u64 > removal_keep(&notes[id]).unwrap_or(0) {
+                        return false;
+                    }
+                    // Only finish an uncertain removal when the caller can
+                    // show the one-time warning. Silent sync leaves it pending.
+                    review_copy |= unknown_section;
+                    !unknown_section || can_report
                 });
-                if hit.len() != total {
+                if can_report && hit.len() != total {
                     left.push(KeptNote::MultipleMatches(path.clone()));
                 }
                 if deleted.is_empty() {
@@ -1752,7 +1767,7 @@ fn forget_with(
                 Ok(true)
             })();
             if result.unwrap_or(false) {
-                if review_copy {
+                if can_report && review_copy {
                     let file = path.file_name().unwrap_or_default().to_string_lossy();
                     let message = format!("Review {file}. The remaining line may be your own copy or an old generated line.");
                     let message = careerbrew_setup::redaction::terms_for_print(root)
@@ -1835,8 +1850,14 @@ pub fn append_locked<T>(
 }
 
 pub fn run(root: &Path, allowed: bool) -> Result<Value> {
+    run_with_reporting(root, allowed, false)
+}
+
+/// Only the project sync command prints the review returned with the counts.
+pub fn run_with_reporting(root: &Path, allowed: bool, can_report: bool) -> Result<Value> {
     research::normalize_sources(root)?;
-    Ok(json!({"enabled": enabled(root)?, "in": sync_in(root)?, "out": sync_out(root, allowed)?}))
+    Ok(json!({"enabled": enabled(root)?, "in": sync_in(root)?,
+        "out": sync_out_inner(root, allowed, can_report, |_| Ok(()))?}))
 }
 
 #[cfg(test)]
