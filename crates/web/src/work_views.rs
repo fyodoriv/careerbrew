@@ -964,8 +964,7 @@ fn timed_row_ok(line: &str) -> bool {
     matches!(mget(pairs, "ts"), Some(Canon::Str(ts)) if utc_stamp(ts))
 }
 
-/// The event log, when both readers split it into the same lines and every
-/// timed row is safe.
+/// Reject non-regular logs before computing savings.
 fn event_log_ok(log: &Path) -> Option<()> {
     let meta = match std::fs::symlink_metadata(log) {
         Ok(meta) => meta,
@@ -975,19 +974,18 @@ fn event_log_ok(log: &Path) -> Option<()> {
     if !meta.is_file() {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(log).ok()?).ok()?;
-    if text.contains([
+    Some(())
+}
+
+fn event_line_ok(line: &str) -> bool {
+    if line.contains([
         '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
     ]) {
-        return None;
+        return false;
     }
-    for line in text.split('\n') {
-        let timed = line.contains("\"cli.run\"") || line.contains("\"web.timing\"");
-        if timed && !timed_row_ok(line) {
-            return None;
-        }
-    }
-    Some(())
+
+    let timed = line.contains("\"cli.run\"") || line.contains("\"web.timing\"");
+    !timed || timed_row_ok(line)
 }
 
 /// A computed value as response JSON; a float prints as Python's `repr`.
@@ -1109,8 +1107,8 @@ fn time_saved(ctx: &Context) -> Option<J> {
     }
     let log = careerbrew_vault::events::log_path(&ctx.root);
     event_log_ok(&log)?;
+    let value = careerbrew_reports::time_saved::compute_checked(&log, event_line_ok).ok()?;
     make_dirs(ctx, &["logs"])?;
-    let value = careerbrew_reports::time_saved::compute(&log).ok()?;
     let data = careerbrew_reports::canon(&value);
     if negative_zero_inside(&data) || nonfinite_inside(&data) {
         return None;

@@ -225,16 +225,18 @@ fn evidence_row(ctx: &Ctx, kind: Kind, found: &regex::Captures<'_>) -> Option<Op
         Kind::Url => Some(None),
         Kind::Event => {
             let log = ctx.root.join("logs/events.jsonl");
-            if !log.exists() {
-                return Some(None);
-            }
-            let rows = std::fs::read_to_string(log).ok()?;
-            Some(
-                careerbrew_day::splitlines(&rows)
-                    .iter()
-                    .filter_map(|line| serde_json::from_str::<Json>(line).ok())
-                    .find(|row| row["event"] == first && row["ts"] == second),
-            )
+            let mut matched = None;
+            careerbrew_vault::events::visit_lines(&log, 0, |line| {
+                // Still check UTF-8 after the first match, as read_to_string did.
+                if matched.is_none() {
+                    matched = careerbrew_day::splitlines(line)
+                        .iter()
+                        .filter_map(|line| serde_json::from_str::<Json>(line).ok())
+                        .find(|row| row["event"] == first && row["ts"] == second);
+                }
+                Some(())
+            })?;
+            Some(matched)
         }
         Kind::Drill => Some(
             careerbrew_tutor::engine::attempts(&ctx.root)
@@ -431,7 +433,7 @@ fn budget(ctx: &Ctx, gain: &Pairs) -> Option<Budget> {
     })
 }
 
-fn prompt(ctx: &Ctx, gain: &Pairs, lens: &str) -> Option<String> {
+fn judge_record(ctx: &Ctx, gain: &Pairs) -> Option<String> {
     let evidence = word(gain, "evidence")?;
     let tool = word(gain, "tool")?;
     let role = TOOLS.iter().find(|(t, _)| *t == tool)?.1;
@@ -455,7 +457,11 @@ fn prompt(ctx: &Ctx, gain: &Pairs, lens: &str) -> Option<String> {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    Some(format!(
+    Some(record)
+}
+
+fn prompt(record: &str, lens: &str) -> String {
+    format!(
         "You are one of three blind judges. You see one career gain record and nothing else.\n\
          Your lens: {lens}\n\
          Question: would this gain have happened in the same time without this tool?\n\
@@ -463,7 +469,7 @@ fn prompt(ctx: &Ctx, gain: &Pairs, lens: &str) -> Option<String> {
          Cite the evidence pointer you relied on exactly as given, or none.\n\
          Reply with exactly three lines:\nVERDICT: caused|helped|no\nCITE: <evidence pointer or none>\nREASON: <one sentence>\n\n\
          Record:\n{record}\n",
-    ))
+    )
 }
 
 struct Opinion {
@@ -643,8 +649,9 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
             None => Box::new(models::HttpTransport),
         };
         let mut opinions = Vec::new();
+        let record = judge_record(ctx, &gain).ok_or(Stop::Damaged(BAD_EVENTS))?;
         for (name, lens) in LENSES {
-            let asked = prompt(ctx, &gain, lens).ok_or(Stop::Damaged(BAD_EVENTS))?;
+            let asked = prompt(&record, lens);
             let (reply, route) =
                 models::complete(&asked, "personal", &String::new, transport.as_mut())
                     .map_err(|_| Stop::Damaged(BAD_ROUTES))?;
