@@ -178,16 +178,13 @@ fn a_stale_step_declaration_does_not_stop_the_refresh() {
     assert_same(&h, UPDATE, true, "stale step declaration");
 }
 
-/// The plan after an update reads the refreshed plugin's steps, not the old
-/// ones.
-#[test]
-fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
+fn local_plugin_home(old_step: &str) -> Home {
     strict(NOW);
     let h = home("map-update-plan", "behind", MARK);
     let snap = h.home.parent().unwrap().with_file_name("snap").join("data");
     let source = h._dir.path().join("source");
     let installed = snap.join("plugins/sample");
-    for (folder, version, step) in [(&source, 2, "/new-step"), (&installed, 1, "/old-step")] {
+    for (folder, version, step) in [(&source, 2, "/new-step"), (&installed, 1, old_step)] {
         std::fs::create_dir_all(folder).unwrap();
         std::fs::write(
             folder.join("careerbrew-plugin.yaml"),
@@ -205,6 +202,32 @@ fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
     let lock = serde_json::json!({"plugins": {"sample": entry}});
     std::fs::write(snap.join("plugins.lock.json"), lock.to_string()).unwrap();
     restore(&h);
+    h
+}
+
+#[test]
+fn update_discovers_plugin_steps_without_reading_saved_evidence() {
+    let h = local_plugin_home("/standup");
+    let evidence = h.data.join("work/evidence.jsonl");
+    std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+    let saved = "{\"id\":\"synthetic\"}\n";
+    std::fs::write(&evidence, saved).unwrap();
+    let out = observe_current(&h, &["update", "--force", "--json"], &Side::Native);
+    assert_eq!(out.code, Some(0), "{out:?}");
+    let update: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(update["ok"], true);
+    assert_eq!(
+        update["changed_files"],
+        serde_json::json!(["plugin:sample"])
+    );
+    assert_eq!(std::fs::read_to_string(evidence).unwrap(), saved);
+}
+
+/// The plan after an update reads the refreshed plugin's steps, not the old
+/// ones.
+#[test]
+fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
+    let h = local_plugin_home("/old-step");
     let out = observe_current(&h, UPDATE, &Side::Native);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     let update: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();

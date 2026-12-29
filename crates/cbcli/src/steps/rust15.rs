@@ -2333,6 +2333,8 @@ pub(super) struct Opts {
     pub(super) sessions: bool,
     /// The work-day runner can read normal saved session and day outputs.
     pub(super) used: bool,
+    /// Source discovery for updates never opens the evidence log.
+    pub(super) discover_sources: bool,
     /// The command only builds the plan: the home may hold `other_record`.
     pub(super) records: bool,
     /// The command reads the step names only, and checks the history itself.
@@ -2403,6 +2405,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
+            || (opts.discover_sources && rel == "work/evidence.jsonl")
             || (opts.records && (unread_search(rel) || other_record(root, rel)))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
