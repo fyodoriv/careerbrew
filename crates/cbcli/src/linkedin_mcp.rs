@@ -70,6 +70,8 @@ const HIDDEN: &str =
     "careerbrew does not offer this LinkedIn tool: only the read tools on its allowlist pass.";
 const STOPPED: &str =
     "the LinkedIn server stopped before it answered: start a new agent session to reconnect.";
+const START_FAILED: &str =
+    "The LinkedIn server did not finish starting. The next allowed call in this same chat will try again.";
 const STUCK: &str =
     "the LinkedIn server did not stop when asked, so careerbrew ended it and its browser.";
 const NO_DATA: &str = "careerbrew cannot find its data folder, so it cannot read this machine's role: run `careerbrew init`, or point CAREERBREW_HOME at the folder.";
@@ -442,7 +444,7 @@ fn wait_limit(limit: u64) -> Duration {
 }
 
 /// Wait for the upstream to exit; end its group if it lingers. A test shortens
-/// both waits with `CAREERBREW_LINKEDIN_STOP_WAIT` (seconds).
+/// the waits with `CAREERBREW_LINKEDIN_STOP_WAIT` (seconds).
 fn stop(child: &mut Child) -> Option<i32> {
     for (limit, next) in [(30, libc::SIGTERM), (10, libc::SIGKILL)] {
         match child.wait_timeout(wait_limit(limit)) {
@@ -528,6 +530,8 @@ fn discovery(message: &Value, init: &mut Value) -> Option<Value> {
             if let Some(params) = message["params"].as_object() {
                 init["params"].as_object_mut()?.extend(params.clone());
             }
+            // Negotiate the version used to capture the pinned server's tools.
+            init["params"]["protocolVersion"] = json!("2025-06-18");
             Some(json!({
                 "protocolVersion": init["params"]["protocolVersion"],
                 "serverInfo": {"name":"careerbrew-linkedin","version":env!("CARGO_PKG_VERSION")},
@@ -583,7 +587,7 @@ fn handshake(child: &mut Child, init: &Value, proxy: &Proxy, inbox: &mut Inbox) 
     std::thread::spawn(move || {
         let _ = tx.send(initialized(output, &client));
     });
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + wait_limit(120);
     let mut closing = None;
     let output = loop {
         if inbox.closed && closing.is_none() {
@@ -638,7 +642,7 @@ fn serve() -> i32 {
         closed: false,
     };
     // Direct callers may omit the handshake. Otherwise retain the client's
-    // capabilities and protocol but use a private request id on the new pipe.
+    // capabilities but use a private request id on the new pipe.
     let mut init = json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{
         "protocolVersion":"2025-06-18","capabilities":{},
         "clientInfo":{"name":"careerbrew-linkedin","version":env!("CARGO_PKG_VERSION")}
@@ -691,8 +695,19 @@ fn serve() -> i32 {
                 ("error", Canon::Str("upstream_exit".into())),
             ],
         );
-        proxy.fail_pending(STOPPED, false);
-        inbox.queue.clear();
+        // Discovery queued for live forwarding can still succeed locally.
+        for queued in inbox.queue.drain(..) {
+            let id = &queued["id"];
+            if !id.is_null() {
+                if let Some(result) = discovery(&queued, &mut init) {
+                    proxy.owed().pending.remove(&id.to_string());
+                    proxy
+                        .client
+                        .send(&json!({"jsonrpc":"2.0","id":id,"result":result}));
+                }
+            }
+        }
+        proxy.fail_pending(START_FAILED, false);
     }
     0
 }

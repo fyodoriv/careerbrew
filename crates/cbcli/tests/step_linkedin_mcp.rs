@@ -318,7 +318,7 @@ fn a_failed_handshake_answers_once_and_the_next_call_retries() {
     writeln!(input, "{}", call(1, "search_jobs")).unwrap();
     let failed = receive.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(failed["id"], 1);
-    refusal(&failed, -32603, "stopped");
+    refusal(&failed, -32603, "same chat");
     writeln!(input, "{}", call(2, "search_jobs")).unwrap();
     drop(input);
     assert!(ended(child).status.success());
@@ -329,18 +329,59 @@ fn a_failed_handshake_answers_once_and_the_next_call_retries() {
 }
 
 #[test]
+fn startup_times_out_with_agent_input_still_open() {
+    let home = Home::new();
+    let mut child = home
+        .command(
+            "serve",
+            &[
+                ("FAKE_MODE", "stuck-init"),
+                ("CAREERBREW_LINKEDIN_STOP_WAIT", "1"),
+            ],
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let start = Instant::now();
+    writeln!(input, "{}", call(1, "search_jobs")).unwrap();
+    let answer: Value = serde_json::from_str(&first_line(&mut child)).unwrap();
+    assert!(start.elapsed() >= Duration::from_secs(1));
+    assert_eq!(answer["id"], 1);
+    refusal(&answer, -32603, "same chat");
+    drop(input);
+    assert!(ended(child).status.success());
+}
+
+#[test]
 fn eof_bounds_a_stalled_handshake() {
     let home = Home::new();
     let output = home.serve(
-        &[call(1, "search_jobs")],
+        &[json!({"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"unknown"},"id":0}).to_string(),
+          call(1, "search_jobs"), request(2,"ping"), request(3,"tools/list")],
         &[
             ("FAKE_MODE", "stuck-init"),
             ("CAREERBREW_LINKEDIN_STOP_WAIT", "1"),
         ],
     );
-    assert_eq!(replies(&output).len(), 1);
-    refusal(&replies(&output)[0], -32603, "stopped");
+    let answers = replies(&output);
+    assert_eq!(answers.len(), 4);
+    assert_eq!(
+        by_id(&answers, 0)["result"]["protocolVersion"],
+        "2025-06-18"
+    );
+    refusal(by_id(&answers, 1), -32603, "same chat");
+    assert_eq!(by_id(&answers, 2)["result"], json!({}));
+    assert_eq!(
+        by_id(&answers, 3)["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .len(),
+        11
+    );
     let log = home.read("fake.log");
+    assert!(!log.contains("unknown"));
     assert!(!alive(
         log.lines().find_map(|l| l.strip_prefix("pid ")).unwrap()
     ));
