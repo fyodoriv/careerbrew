@@ -378,6 +378,11 @@ A missing inventory line means **not checked**. Update the program and run the c
 Only a complete scan with no uses reports ready.
 Unreadable files, files over 1 MiB, links and excluded folders (`node_modules`, `__pycache__`) make the check incomplete.
 Each excluded folder counts once. The first three skipped paths appear in name order. Git metadata is outside the scan.
+
+Checkup also reads the current user's LaunchAgents plist files.
+It names jobs that run `python -m careerbrew`, a virtual environment's `.venv/bin/careerbrew` or `uv run --project … careerbrew`.
+Replace the Python invocation with the installed launcher and reload the job.
+Checkup never edits a job or prints its arguments. Plugin inventory readiness covers plugins only.
 The check pairs `command` and `args` within one JSON, YAML or TOML object.
 It also looks for imports after a colon and literal calls to `importlib.import_module` and `runpy.run_module`.
 Files in other formats and files that fail to parse get a line check and count toward `by_lines`.

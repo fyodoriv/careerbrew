@@ -718,6 +718,112 @@ fn encryption_row(status: &careerbrew_vault::bulk::Status) -> CheckRow {
     )
 }
 
+/// launchd uses Program if present. The first ProgramArguments entry is argv[0].
+fn python_job(job: &plist::Dictionary) -> bool {
+    let mut words = job
+        .get("ProgramArguments")
+        .and_then(plist::Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|arg| arg.as_string().unwrap_or_default());
+    let first = words.next();
+    let Some(program) = job
+        .get("Program")
+        .and_then(plist::Value::as_string)
+        .or(first)
+    else {
+        return false;
+    };
+    let path = Path::new(program);
+    match path.file_name().and_then(|name| name.to_str()) {
+        Some("careerbrew") => path.ends_with(".venv/bin/careerbrew"),
+        Some("python" | "python3") => {
+            words.next() == Some("-m")
+                && words
+                    .next()
+                    .is_some_and(|name| name == "careerbrew" || name.starts_with("careerbrew."))
+        }
+        Some("uv") if words.next() == Some("run") => match words.next() {
+            Some("--project") => words.next().is_some() && words.next() == Some("careerbrew"),
+            Some(flag) if flag.starts_with("--project=") => words.next() == Some("careerbrew"),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Read only the user's own regular plist files. No job arguments or parser
+/// diagnostics enter the report. Never run or reload a job here.
+fn launch_agent_rows(rows: &mut Vec<CheckRow>) {
+    let Some(home) = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+    else {
+        return;
+    };
+    let library = home.join("Library");
+    let folder = library.join("LaunchAgents");
+    if library.is_symlink() || folder.is_symlink() {
+        return;
+    }
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(_) => {
+            rows.push(row(
+                "LaunchAgents check not complete",
+                false,
+                "Check access to your LaunchAgents folder",
+            ));
+            return;
+        }
+    };
+    let mut names = Vec::new();
+    let mut incomplete = false;
+    for entry in entries {
+        let Ok(entry) = entry else {
+            incomplete = true;
+            continue;
+        };
+        let path = entry.path();
+        if path.extension().is_none_or(|ext| ext != "plist") {
+            continue;
+        }
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            incomplete = true;
+            continue;
+        }
+        let Ok(plist::Value::Dictionary(job)) = plist::Value::from_file(&path) else {
+            incomplete = true;
+            continue;
+        };
+        if python_job(&job) {
+            let file = entry.file_name();
+            let label = job
+                .get("Label")
+                .and_then(plist::Value::as_string)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| file.to_str().unwrap_or("unnamed job"));
+            names.push(label.replace(char::is_control, " "));
+        }
+    }
+    names.sort();
+    for name in names {
+        rows.push(row(
+            &format!("LaunchAgent {name} uses the Python package"),
+            false,
+            "Use the installed careerbrew launcher instead of Python or uv, then reload the job",
+        ));
+    }
+    if incomplete {
+        rows.push(row(
+            "LaunchAgents check not complete",
+            false,
+            "Check for unreadable or invalid job files",
+        ));
+    }
+}
+
 /// Runs `checkup` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let offline = args.flag("offline");
@@ -1046,6 +1152,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "careerbrew plugin list",
         ));
     }
+    launch_agent_rows(&mut rows);
     let bad = rows.iter().filter(|r| !r.ok).count();
     emit_fields(
         &ctx.root,

@@ -269,6 +269,52 @@ fn checkup_warns_even_when_every_plugin_file_was_read() {
     assert!(checkup_blockers(&home).contains("demo/script.py"));
 }
 
+#[test]
+fn checkup_names_only_the_affected_user_jobs_and_the_repair() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let jobs = home.base.join("Library/LaunchAgents");
+    std::fs::create_dir_all(&jobs).unwrap();
+    for (name, words) in [
+        ("module", "demo/.venv/bin/python -m careerbrew"),
+        ("entry", "demo/.venv/bin/careerbrew"),
+        ("project", "uv run --project demo careerbrew"),
+        ("other", "demo/.venv/bin/python -m careerbrewing"),
+        ("native", "bin/careerbrew"),
+        ("echo", "echo demo/.venv/bin/careerbrew"),
+    ] {
+        let args: String = words
+            .split_whitespace()
+            .map(|word| format!("<string>{word}</string>"))
+            .collect();
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>demo.{name}</string>
+<key>ProgramArguments</key><array>{args}<string>CANARY_ARG</string></array>
+<key>WorkingDirectory</key><string>CANARY_VALUE</string></dict></plist>"#
+        );
+        let path = jobs.join(format!("{name}.plist"));
+        std::fs::write(&path, xml).unwrap();
+        if name == "entry" {
+            plist::Value::from_file(&path)
+                .unwrap()
+                .to_file_binary(path)
+                .unwrap();
+        }
+    }
+    let (code, out, err) = home.run(NOW, &["checkup"]);
+    assert_eq!(code, 1);
+    let report = home.read("out/reports/latest.json");
+    for text in [&out, &err, &report] {
+        assert!(!text.contains("CANARY_") && !text.contains(".venv/bin"));
+    }
+    for name in ["demo.module", "demo.entry", "demo.project", "reload"] {
+        assert!(report.contains(name), "{name}");
+    }
+    for name in ["demo.native", "demo.other", "demo.echo"] {
+        assert!(!report.contains(name));
+    }
+}
+
 /// The process that holds the watcher's two locks, as a live watcher does,
 /// and the native loop that may replace it. Both end with the test.
 struct Watcher(Child, PathBuf);
