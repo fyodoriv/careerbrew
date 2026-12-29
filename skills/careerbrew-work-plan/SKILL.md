@@ -12,7 +12,7 @@ This session is the **coordinator**. Workers do the tasks. Who merges depends on
 - **careerbrew**: the worker merges its own PR, when every line of step 4 holds.
 - **Every other repo**: only the coordinator merges. The worker stops at a green PR.
 
-One setting gives merging back to the coordinator in careerbrew too: `careerbrew config set work_plan_merge coordinator`. Undo it with `careerbrew config unset work_plan_merge`. Read it at the start of each pass: `careerbrew config show --json`. No `work_plan_merge` row means `worker`.
+One setting gives merging back to the coordinator in careerbrew too: `careerbrew config set work_plan_merge coordinator`. Undo it with `careerbrew config unset work_plan_merge`. Read it at the start of each pass: `careerbrew config show`. No `work_plan_merge` row means `worker`.
 
 ## 0. Check the machine
 
@@ -80,7 +80,7 @@ Use this only in the careerbrew repository, and only while `work_plan_merge` is 
    Never run `record` for a reviewer. In an agent sandbox `gh` and `record` can fail on a certificate error: tell the reviewer to run those two outside the sandbox. A risky path needs two reviewers, each in its own session with its own review id. The gate counts only the ids, so starting two sessions is your part.
 4. **Answer a "no".** `changes` is a question, not a stop. Answer each finding with a fix or with evidence. The same reviewer looks again under the same review id. A fix is a new commit, so go back to line 2.
 5. **Check that nobody holds the merge.** Do not merge while one of these is true:
-   - `careerbrew config show --json` shows `work_plan_merge` as `coordinator`. The owner can set it while you work: stop and comment `ready for coordinator`.
+   - `careerbrew config show` shows `work_plan_merge` as `coordinator`. The owner can set it while you work: stop and comment `ready for coordinator`.
    - The change is in an open joint branch (`train/`), or the owner of an open one asks for it. It joins that branch; do not merge it alone.
    - #2869 or #2873 is open and out of draft. The message board shows the start and the end.
    - The change adds a command, an option or a web route, and main moved since your last full gate. Bring in main, then go back to line 2. Look at main again right before line 6: these merge one at a time.
