@@ -5300,6 +5300,8 @@ It still hands over for an unreadable `day/web-token.json`, because Python makes
 Intentional difference from Python (#3064). An authenticated ping requires the expected user-owned loopback listener running `serve`, including on retries. A saved process ID alone cannot authorize a link.
 
 Linux upgrade check (#3213). A verified old server must give way to the installed native server even without `lsof`.
+When Linux cannot find `lsof`, replacement uses the same process, user and socket checks in `/proc` as the authenticated ping.
+Before each signal the listener and process start time must still match. A failed lookup by an installed `lsof` still stops the replacement.
 The hosted `step_rust28a` suite checks the saved PID, server kind and ping with and without `lsof`.
 Expect both replacement cases to pass and zero signals to unrelated listeners. Revisit the proof if either check fails.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
