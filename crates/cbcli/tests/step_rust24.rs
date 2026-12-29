@@ -7032,10 +7032,11 @@ fn an_invalid_project_name_outside_ascii_matches_python() {
 #[cfg(target_os = "linux")]
 #[test]
 fn status_skips_the_consumed_prefix() {
+    activity_child(&["telemetry", "status"]);
     strict(NOW);
     let log = old_polls();
     let saved = state(&format!("{YES_TIME}, \"offset\": {}", log.len()));
     let h = telemetry_home("tel-cursor", YES, saved);
-    let output = activity_reads(&h, &["telemetry", "status"], &log, 0);
+    let output = activity_reads(&h, &log, 0);
     assert!(output.contains("pending: 0"), "{output}");
 }

@@ -799,13 +799,9 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
 #[cfg(target_os = "linux")]
 #[test]
 fn weekly_checks_and_collects_in_one_log_pass() {
+    activity_child(&["metrics", "weekly", "--dry-run"]);
     strict(NOW);
     let h = home("weekly-empty", &[SETTINGS, PLAIN, ID], false);
-    let output = activity_reads(
-        &h,
-        &["metrics", "weekly", "--dry-run"],
-        &(old_polls() + LOG),
-        1,
-    );
+    let output = activity_reads(&h, &(old_polls() + LOG), 1);
     assert!(output.contains("\"sessions\": 2"), "{output}");
 }
