@@ -4,19 +4,28 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import { CHANGED_EVENT, startLiveRefresh } from "./live";
 import { useData } from "./useData";
-import { BlockError, State } from "./views";
+import { State } from "./views";
 
 // Issue #142: every block says what it loads, fails on its own with Retry, and shows its last answer at once.
 
-it("disables a busy Retry until the request finishes (#3288)", () => {
+it("keeps keyboard focus and blocks clicks while Retry is busy (#3288)", () => {
   const retry = vi.fn();
-  const props = { label: "a report", error: "Synthetic error", retry };
-  const { rerender } = render(<BlockError {...props} busy />);
-  const button = screen.getByRole("button", { name: "Retrying…" });
-  expect(button).toBeDisabled();
+  const report = (loading: boolean) => (
+    <State label="a report" q={{ data: null, error: "Synthetic error", reload: retry, cached: null, loading }}>
+      {() => null}
+    </State>
+  );
+  const { rerender } = render(report(false));
+  const button = screen.getByRole("button", { name: "Retry" });
+  button.focus();
+  rerender(report(true));
+  expect(screen.getByRole("button", { name: "Retrying…" })).toHaveFocus();
+  expect(button).not.toHaveAttribute("disabled");
+  expect(button).toHaveAttribute("aria-disabled", "true");
   fireEvent.click(button);
   expect(retry).not.toHaveBeenCalled();
-  rerender(<BlockError {...props} busy={false} />);
+  rerender(report(false));
+  expect(button).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(retry).toHaveBeenCalledTimes(1);
 });

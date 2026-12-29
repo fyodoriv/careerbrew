@@ -67,7 +67,7 @@ export function RefreshError({ q, label }: { q: Loadable<unknown>; label: string
 // "Updated hh:mm", while the fresh one loads.
 export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
-    if (q.error && !q.loading) return <BlockError label={label} error={q.error} retry={q.reload} />;
+    if (q.error) return <BlockError label={label} error={q.error} retry={q.reload} busy={q.loading} />;
     return <Loading label={label} compact={compact} />;
   }
   return (
@@ -114,7 +114,7 @@ export function BlockError({ label, error, retry, busy }: { label: string; error
   return (
     <div className="callout callout-error block-error" role="alert">
       <p>Could not load {label}: {withCode(error)}</p>
-      <button type="button" aria-busy={busy} disabled={busy} onClick={retry}>{busy ? "Retrying…" : "Retry"}</button>
+      <button type="button" aria-busy={busy} aria-disabled={busy} onClick={busy ? undefined : retry}>{busy ? "Retrying…" : "Retry"}</button>
     </div>
   );
 }

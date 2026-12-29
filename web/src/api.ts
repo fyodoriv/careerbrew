@@ -342,9 +342,9 @@ const longWrites = new Set([
   "backup.create", "backup.restore", "day.start", "day.run",
 ]);
 const readActions = new Set([
-  "actions", "checklist", "signals", "settings.team", "metrics.weekly", "metrics.time-saved",
+  "actions", "checklist", "signals", "settings.team", "metrics.time-saved",
   "metrics.field", "telemetry.users", "cards.stats", "cards.public-check", "cards.explain-queue",
-  "approvals.guidance", "teach.improvements", "drill.progress", "work.project.rules",
+  "approvals.guidance", "teach.improvements", "work.project.rules",
   "work.feed.pending", "work.feed.links", "work.feed.rules", "work.promise.outcomes",
   "work.promise.stats", "work.gaps", "work.proofs.view", "ladder.levels", "report.latest",
   "changes", "day.log", "day.inbox", "day.suggestions", "day.results", "day.active",
@@ -358,7 +358,8 @@ function requestPolicy(path: string, init: RequestInit | undefined, readOnly: bo
   // Only the fetch variant refreshes source pages and saves the result.
   const fetchChanges = action === "changes" && JSON.parse(String(init?.body)).values.fetch === true;
   const resetSignals = action === "signals" && JSON.parse(String(init?.body)).values.action === "reset";
-  const read = !fetchChanges && !resetSignals && (!post || readOnly || longReads.has(action) || readActions.has(action) || /\.(show|list|status)$/.test(action));
+  const selectTeam = action === "settings.team" && !!JSON.parse(String(init?.body)).values.name;
+  const read = !fetchChanges && !resetSignals && !selectTeam && (!post || readOnly || longReads.has(action) || readActions.has(action) || /\.(show|list|status)$/.test(action));
   // rust19ops gives four Git steps and npm one day each, and web scripts 900 s.
   const long = fetchChanges || longReads.has(action) || longWrites.has(action) || voice || path === "/api/indie"
     || (post && path === "/api/jobs/profession");
