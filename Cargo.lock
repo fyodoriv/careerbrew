@@ -503,6 +503,7 @@ dependencies = [
  "flate2",
  "glob",
  "libc",
+ "regex",
  "serde_json",
  "sha2",
  "tempfile",

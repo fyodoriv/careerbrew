@@ -1937,127 +1937,56 @@ fn imports_package(line: &str) -> bool {
     before_comment(line).split(';').any(uses_package)
 }
 
-pub enum PythonCommand<'a> {
-    Words(&'a [&'a str]),
-    Text(&'a str),
+/// Scan each line, including examples in prose. A possible use is worth a
+/// manual check. Never evaluate shell syntax or combine different lines.
+pub fn uses_python_program(text: &str) -> bool {
+    static PROGRAM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(concat!(
+            r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*careerbrew\b"#,
+            r"|venv/bin/careerbrew(?:$|[^A-Za-z0-9_-])",
+            r"|\b(?:uvx|uv\b.*?\b(?:run|tool\s+install)|pipx\s+(?:run|install))\b",
+            r".*[^\w/]careerbrew(?:$|[^\w/])",
+        ))
+        .expect("Python program patterns")
+    });
+    text.lines().any(|line| {
+        line.contains("careerbrew")
+            && (PROGRAM.is_match(line)
+                || (line.contains("python")
+                    && line.split_once("-c").is_some_and(|(_, code)| {
+                        imports_package(code.trim().trim_matches(['\'', '"']))
+                    })))
+    })
 }
 
-/// Classify the executable and its arguments without executing any command.
-/// Keep argv boundaries. Only shell text and nested command strings need splitting.
-pub fn uses_python(command: PythonCommand<'_>) -> bool {
-    fn detect(input: PythonCommand<'_>, depth: usize) -> bool {
-        if depth > 16 {
-            return false;
+fn plugin_text_form(path: &Path, text: &str) -> Option<&'static str> {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let script = matches!(
+        ext,
+        "py" | "pyw"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "fish"
+            | "ksh"
+            | "yaml"
+            | "yml"
+            | "rb"
+            | "pl"
+            | "ps1"
+    ) || (text.starts_with("#!") && !matches!(ext, "md" | "markdown"));
+    let joined = text.replace("\\\r\n", "").replace("\\\n", "");
+    joined.lines().find_map(|line| {
+        let line = line.trim_start();
+        if script && line.starts_with('#') && !line.starts_with("#!") {
+            return None;
         }
-        let mut words = match input {
-            PythonCommand::Words(words) => words,
-            PythonCommand::Text(text) => {
-                let text = text.trim_start();
-                let text = before_comment(text.strip_prefix("#!").unwrap_or(text));
-                let Some(tokens) = shell_words(text) else {
-                    return false;
-                };
-                let args: Vec<_> = tokens.iter().map(String::as_str).collect();
-                return args
-                    .split(|s| matches!(*s, "&&" | "||" | ";" | "|"))
-                    .any(|part| detect(PythonCommand::Words(part), depth + 1));
-            }
-        };
-        let mut runner = false;
-        while let Some((&program, args)) = words.split_first() {
-            let path = Path::new(program);
-            let name = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or_default();
-            if (runner && program == "careerbrew")
-                || path.ends_with(".venv/bin/careerbrew")
-                || path.ends_with("venv/bin/careerbrew")
-            {
-                return true;
-            }
-            if name.starts_with("python") {
-                return args.windows(2).any(|pair| match pair[0] {
-                    "-m" => {
-                        pair[1] == "careerbrew"
-                            || pair[1]
-                                .strip_prefix("careerbrew.")
-                                .is_some_and(|s| !s.is_empty())
-                    }
-                    "-c" => pair[1].lines().any(imports_package),
-                    _ => false,
-                });
-            }
-            if matches!(name, "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh") {
-                return args.windows(2).any(|pair| {
-                    matches!(pair[0], "-c" | "-lc")
-                        && detect(PythonCommand::Text(pair[1]), depth + 1)
-                });
-            }
-            words = match name {
-                "env" | "exec" | "command" => args,
-                "uv" | "pipx" if args.first() == Some(&"run") => {
-                    runner = true;
-                    &args[1..]
-                }
-                "uvx" => {
-                    runner = true;
-                    args
-                }
-                _ => return false,
-            };
-            while let Some((&word, rest)) = words.split_first() {
-                if word == "--" {
-                    words = rest;
-                    break;
-                }
-                if name == "env" && word.contains('=') {
-                    words = rest;
-                    continue;
-                }
-                if !word.starts_with('-') {
-                    break;
-                }
-                words = if matches!(
-                    word,
-                    "--project"
-                        | "--directory"
-                        | "--with"
-                        | "--with-editable"
-                        | "--with-requirements"
-                        | "--python"
-                        | "-p"
-                        | "--from"
-                        | "--spec"
-                        | "--extra"
-                        | "--group"
-                        | "--index"
-                        | "--index-url"
-                        | "--env-file"
-                        | "--config-file"
-                        | "--cache-dir"
-                        | "--unset"
-                        | "-u"
-                        | "-C"
-                ) {
-                    rest.get(1..).unwrap_or_default()
-                } else {
-                    rest
-                };
-            }
-        }
-        false
-    }
-    detect(command, 0)
-}
-
-fn python_form_line(line: &str) -> Option<&'static str> {
-    if !line.contains("careerbrew")
-        || !(imports_package(line) || uses_python(PythonCommand::Text(line)))
-    {
-        return None;
-    }
-    Some(replacement(line))
+        (line.contains("careerbrew") && (uses_python_program(line) || imports_package(line)))
+            .then(|| replacement(line))
+    })
 }
 
 fn replacement(line: &str) -> &'static str {
@@ -2083,42 +2012,36 @@ fn command_document(path: &Path, text: &str) -> Option<Value> {
     }
 }
 
-/// Only pair an executable with arguments in the same hook or server.
+/// Preserve multiline argument lists using the document reader. The same
+/// line check also runs on the source, including unrecognized manifest fields.
 fn structured_python_form(node: &Value) -> Option<&'static str> {
     match node {
         Value::Object(map) => {
-            for key in ["command", "run"] {
-                let Some(command) = map.get(key) else {
-                    continue;
-                };
-                match command {
-                    Value::String(text) if !map.contains_key("args") => {
-                        if uses_python(PythonCommand::Text(text)) {
-                            return Some(replacement(text));
-                        }
-                    }
-                    Value::String(_) | Value::Array(_) => {
-                        let mut words: Vec<_> = match command {
-                            Value::String(s) => vec![s.as_str()],
-                            Value::Array(items) => items
-                                .iter()
-                                .map(|v| v.as_str().unwrap_or_default())
-                                .collect(),
-                            _ => unreachable!(),
-                        };
-                        if let Some(args) = map.get("args").and_then(Value::as_array) {
-                            words.extend(args.iter().map(|v| v.as_str().unwrap_or_default()));
-                        }
-                        if uses_python(PythonCommand::Words(&words)) {
-                            return Some(replacement(&format!("{} ", words.join(" "))));
-                        }
-                    }
-                    _ => (),
+            if let (Some(program), Some(args)) = (
+                map.get("command").and_then(Value::as_str),
+                map.get("args").and_then(Value::as_array),
+            ) {
+                let line = std::iter::once(program)
+                    .chain(args.iter().filter_map(Value::as_str))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if uses_python_program(&line) {
+                    return Some(replacement(&line));
                 }
             }
             map.values().find_map(structured_python_form)
         }
-        Value::Array(items) => items.iter().find_map(structured_python_form),
+        Value::Array(items) => {
+            let line = items
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(" ");
+            if uses_python_program(&line) {
+                return Some(replacement(&line));
+            }
+            items.iter().find_map(structured_python_form)
+        }
         _ => None,
     }
 }
@@ -2233,9 +2156,7 @@ pub fn python_form(plugins: &[Installed]) -> PythonInventory {
                 let document = command_document(&path, &text);
                 scan.by_lines += usize::from(document.is_none());
                 let structured = document.as_ref().and_then(structured_python_form);
-                if let Some(replacement) =
-                    structured.or_else(|| text.lines().find_map(python_form_line))
-                {
+                if let Some(replacement) = structured.or_else(|| plugin_text_form(&path, &text)) {
                     scan.uses.push((relative(&path), replacement));
                 }
             }

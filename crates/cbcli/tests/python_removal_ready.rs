@@ -203,9 +203,9 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
         ),
         (
             "split.json",
-            r#"[{"command":"python"},{"command":"echo","args":["-m","careerbrew"]}]"#,
+            r#"[{"command":"python","args":["-m"]},{"command":"careerbrew"}]"#,
         ),
-        ("echo.yml", "command: echo\nargs: ['-m', careerbrew]"),
+        ("echo.yml", "command: echo\nargs: ['-m', careerbrew_tools]"),
         ("text.toml", "command = 'careerbrew'"),
         ("comment.py", "# try: import careerbrew"),
         ("neighbor.py", "if enabled: import careerbrewing"),
@@ -214,7 +214,7 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
             "string.py",
             "print(\"importlib.import_module('careerbrew')\")",
         ),
-        ("comment.sh", "python -m other # python -m careerbrew"),
+        ("comment.sh", "  # python -m careerbrew"),
         ("native.sh", "careerbrew day list"),
     ];
     for (file, text) in uses.into_iter().chain(harmless) {
@@ -236,110 +236,71 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
 }
 
 #[test]
-fn commands_mean_the_same_in_jobs_servers_hooks_and_scripts() {
+fn python_program_mentions_in_plugin_text() {
     let home = inventory_home();
-    let jobs = home.base.join("Library/LaunchAgents");
-    std::fs::create_dir_all(&jobs).unwrap();
-    let cases: &[(&[&str], bool)] = &[
-        // Jobs used to match only a fixed executable and the first two arguments.
+    let cases = [
+        // Looking at the first executable missed wrappers, shell syntax and prose.
+        ("python3 -m careerbrew.work.drafts save \\\n  draft", true),
+        ("python3 -m \\\n  careerbrew day", true),
+        ("CAREERBREW_HOME=/x uv run careerbrew day", true),
+        ("timeout 60 python3 -m careerbrew day", true),
+        ("nohup uv run careerbrew &", true),
+        ("zsh -lc \"cd x; uv run careerbrew\"", true),
+        ("(cd x && uv run careerbrew)", true),
+        ("out=$(python3 -m careerbrew day)", true),
+        ("if python3 -m careerbrew day; then", true),
+        ("Run `python3 -m careerbrew day`", true),
+        ("- Run: uv run careerbrew day", true),
+        ("cycle: python -m careerbrew work feed cycle", true),
+        ("verify: python3 -m careerbrew x", true),
+        ("review_ask_cycle: uvx careerbrew day", true),
+        // Separate argv checks missed compact flags, tool installs and quoted arrays.
+        ("python3 -mcareerbrew day", true),
+        ("python3 -Im careerbrew day", true),
+        ("python3 -um careerbrew day", true),
+        ("uv --project x run careerbrew", true),
+        ("uv tool run careerbrew", true),
+        ("uv tool install careerbrew", true),
+        ("pipx run careerbrew", true),
+        ("pipx install careerbrew", true),
+        ("/x/.venv/bin/careerbrew day", true),
+        (r#"["python3", "-u", "-m", "careerbrew"]"#, true),
+        ("python -m other # python -m careerbrew", true),
+        ("command: echo\nargs: ['-m', careerbrew]", true),
         (
-            &["/bin/zsh", "-lc", "cd demo && uv run careerbrew day start"],
+            r#"[{"command":"python"},{"command":"echo","args":["-m","careerbrew"]}]"#,
             true,
         ),
-        (&["sh", "-c", "uv run careerbrew"], true),
-        (&["uv", "run", "careerbrew"], true),
-        (
-            &["uv", "run", "--quiet", "--project", "x", "careerbrew"],
-            true,
-        ),
-        (&["uv", "run", "python", "-m", "careerbrew"], true),
-        (&[".venv/bin/python3.12", "-m", "careerbrew"], true),
-        (&["/usr/bin/env", "python3", "-m", "careerbrew"], true),
-        // Plugin commands used to require adjacent python, -m and module words.
-        (
-            &["uv", "run", "--project", "x", "careerbrew", "day", "list"],
-            true,
-        ),
-        (&["/x/.venv/bin/careerbrew"], true),
-        (&["venv/bin/careerbrew", "day"], true),
-        (&["python3", "-u", "-m", "careerbrew"], true),
-        (
-            &["uvx", "--directory", "x", "--with", "y", "careerbrew"],
-            true,
-        ),
-        (
-            &["pipx", "run", "-p", "x", "python3", "-m", "careerbrew.day"],
-            true,
-        ),
-        // Substring matches confuse prose, unrelated tools and paths with programs.
-        (&["#", "python", "-m", "careerbrew"], false),
-        (
-            &["See", "python3", "-m", "careerbrew", "in", "the", "README."],
-            false,
-        ),
-        (&["python3", "other.py"], false),
-        (&["uv", "run", "pytest"], false),
-        (&["uv", "run", "--directory", "careerbrew", "pytest"], false),
+        ("#!/x/venv/bin/careerbrew", true),
+        // Only script comments, paths, unrelated packages and native calls are harmless here.
+        ("# python3 -m careerbrew day", false),
+        ("python3 other.py", false),
+        ("uv run pytest", false),
+        ("uv run --project /x/careerbrew pytest", false),
+        ("python3 -m careerbrew_tools", false),
+        ("careerbrew day list", false),
+        ("/folder/careerbrew/", false),
+        ("/x/venv/bin/careerbrew-tool", false),
+        ("uv run pytest\ncareerbrew day", false),
     ];
-    for (i, &(words, _)) in cases.iter().enumerate() {
-        let text = words
-            .iter()
-            .map(|word| {
-                if word.contains(' ') {
-                    format!("'{word}'")
-                } else {
-                    word.to_string()
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
-        let server =
-            serde_json::json!({"servers":{"demo":{"command":words[0],"args":&words[1..]}}});
-        let hook = serde_json::json!({"hooks":[{"command":text}]});
-        for (name, data) in [
-            ("script.sh", text),
-            ("hook.json", hook.to_string()),
-            ("server.json", server.to_string()),
-        ] {
-            home.write(&format!("plugins/demo/{i}-{name}"), &data);
-        }
-        let mut job = plist::Dictionary::new();
-        job.insert("Label".into(), format!("fixture-{i}-job").into());
-        job.insert("WorkingDirectory".into(), "demo".into());
-        job.insert(
-            "ProgramArguments".into(),
-            plist::Value::Array(
-                words
-                    .iter()
-                    .map(|s| plist::Value::String(s.to_string()))
-                    .collect(),
-            ),
-        );
-        plist::Value::Dictionary(job)
-            .to_file_xml(jobs.join(format!("{i}.plist")))
-            .unwrap();
+    for (i, (text, _)) in cases.iter().enumerate() {
+        home.write(&format!("plugins/demo/{i}.sh"), text);
     }
+    home.write("plugins/demo/skill.md", "# Run python3 -m careerbrew day");
+    home.write("plugins/demo/comment.yml", "  # uv run careerbrew");
     let check = home.json(NOW, &["plugin", "list", "--json"]);
-    let report = checkup_blockers(&home);
-    for (i, &(_, expected)) in cases.iter().enumerate() {
-        for name in ["script.sh", "hook.json", "server.json"] {
-            let file = format!("demo/{i}-{name}");
-            assert_eq!(
-                check["uses"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|hit| hit["file"] == file),
-                expected,
-                "{file}"
-            );
-        }
-        assert_eq!(
-            report.contains(&format!("fixture-{i}-job")),
-            expected,
-            "job {i}"
-        );
+    let found = |file: &str| {
+        check["uses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|hit| hit["file"] == file)
+    };
+    for (i, (text, expected)) in cases.iter().enumerate() {
+        assert_eq!(found(&format!("demo/{i}.sh")), *expected, "{text}");
     }
+    assert!(found("demo/skill.md"));
+    assert!(!found("demo/comment.yml"));
 }
 
 #[test]
@@ -360,14 +321,26 @@ fn clean_jobs_have_a_count_and_unread_jobs_have_names() {
     use std::os::unix::fs::symlink;
     let home = inventory_home();
     let folder = home.base.join("Library/LaunchAgents");
+    // Missing directories used to add an extra row to recorded macOS runs.
+    home.run(NOW, &["checkup", "--offline"]);
+    assert!(!home
+        .read("out/reports/latest.json")
+        .contains("LaunchAgents:"));
     std::fs::create_dir_all(&folder).unwrap();
     let mut job = plist::Dictionary::new();
     job.insert("Program".into(), "bin/careerbrew".into());
     plist::Value::Dictionary(job)
         .to_file_xml(folder.join("clean.plist"))
         .unwrap();
-    let (_, out, _) = home.run(NOW, &["checkup", "--offline"]);
-    assert!(out.contains("pass  LaunchAgents: 1 files read"));
+    // Run pages put the individual checks in the saved report.
+    home.run(NOW, &["checkup", "--offline"]);
+    let saved: serde_json::Value =
+        serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    assert!(saved["done"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["label"] == "LaunchAgents: 1 files read"));
     symlink("clean.plist", folder.join("link.plist")).unwrap();
     std::fs::write(folder.join("broken.plist"), "invalid").unwrap();
     let report = checkup_blockers(&home);
@@ -471,7 +444,7 @@ fn checkup_names_only_the_affected_user_jobs_and_the_repair() {
         ("project", "uv run --project demo careerbrew"),
         ("other", "demo/.venv/bin/python -m careerbrewing"),
         ("native", "bin/careerbrew"),
-        ("echo", "echo demo/.venv/bin/careerbrew"),
+        ("wrapped", "timeout 60 uv run careerbrew"),
     ] {
         let args: String = words
             .split_whitespace()
@@ -498,10 +471,16 @@ fn checkup_names_only_the_affected_user_jobs_and_the_repair() {
     for text in [&out, &err, &report] {
         assert!(!text.contains("CANARY_") && !text.contains(".venv/bin"));
     }
-    for name in ["demo.module", "demo.entry", "demo.project", "reload"] {
+    for name in [
+        "demo.module",
+        "demo.entry",
+        "demo.project",
+        "demo.wrapped",
+        "reload",
+    ] {
         assert!(report.contains(name), "{name}");
     }
-    for name in ["demo.native", "demo.other", "demo.echo"] {
+    for name in ["demo.native", "demo.other"] {
         assert!(!report.contains(name));
     }
 }

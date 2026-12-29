@@ -370,7 +370,8 @@ Call the `careerbrew` command instead.
 Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `careerbrew checkup-runs`.
 
 `careerbrew plugin list` names each installed plugin file that imports `careerbrew` or runs `python -m careerbrew`, one `python form:` line with the replacement.
-`careerbrew checkup` reports uses and incomplete reads as failed checks in the terminal and in `out/reports/latest.json`.
+`careerbrew checkup` records uses and incomplete reads as failed checks in `out/reports/latest.json`.
+Detailed rows appear on stdout only when run pages are off. With run pages on, open the saved report for details.
 An unrelated link in an installed tree does not disable a plugin's allowed checkup steps.
 Installation still rejects links.
 Read the `python inventory v2` line for the number of plugins, files read, files checked by lines and entries skipped.
@@ -383,14 +384,16 @@ If the program cannot read plugin metadata or safely hide private terms, the JSO
 Each excluded folder counts once. The first three skipped paths appear in name order. Git metadata is outside the scan.
 
 Checkup also reads the current user's LaunchAgents plist files.
-A clean check reports how many files it read. Linked folders and invalid or linked plist files get a warning.
-Jobs, plugin servers, hooks and scripts share one command check.
-It recognizes versioned Python commands, `env`, shell command strings, `uv run`, `uvx`, `pipx run` and the launcher in a `venv` or `.venv` directory.
+A clean check reports how many files it read when the folder exists. A missing folder adds no row. Linked folders and invalid or linked plist files get a warning.
+Jobs, plugin servers, hooks, scripts and instructions share one text check.
+It flags module options ending in `m` that name careerbrew, virtual environment launchers and uses through `uv`, `uvx` or `pipx`.
+Review each match. A quoted example or a Markdown heading counts because someone may follow it.
 Replace the Python invocation with the installed launcher and reload the job.
 Checkup never edits a job or prints its arguments. Plugin inventory readiness covers plugins only.
-The check pairs `command` and `args` within one JSON, YAML or TOML object.
+The check joins backslash continuations, reads every plugin text file line by line and joins argument lists in JSON, YAML and TOML.
+It skips full-line script and YAML comments and checks shebangs.
 It also looks for imports after a colon and literal calls to `importlib.import_module` and `runpy.run_module`.
-Files in other formats and files that fail to parse get a line check and count toward `by_lines`.
+Files checked by lines alone, including files that fail to parse, count toward `by_lines`.
 
 ## Problems a plugin command finds
 

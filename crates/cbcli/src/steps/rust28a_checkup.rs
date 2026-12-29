@@ -726,24 +726,22 @@ fn encryption_row(status: &careerbrew_vault::bulk::Status) -> CheckRow {
     )
 }
 
-/// launchd uses Program if present. The first ProgramArguments entry is argv[0].
+/// Include both Program and ProgramArguments, but never print either.
 fn python_job(job: &plist::Dictionary) -> bool {
-    use careerbrew_setup::plugins::{uses_python, PythonCommand};
-    let mut words: Vec<_> = job
+    let args = job
         .get("ProgramArguments")
         .and_then(plist::Value::as_array)
         .into_iter()
         .flatten()
-        .map(|arg| arg.as_string().unwrap_or_default())
-        .collect();
-    if let Some(program) = job.get("Program").and_then(plist::Value::as_string) {
-        if words.is_empty() {
-            words.push(program);
-        } else {
-            words[0] = program;
-        }
-    }
-    uses_python(PythonCommand::Words(&words))
+        .filter_map(plist::Value::as_string);
+    let text = job
+        .get("Program")
+        .and_then(plist::Value::as_string)
+        .into_iter()
+        .chain(args)
+        .collect::<Vec<_>>()
+        .join(" ");
+    careerbrew_setup::plugins::uses_python_program(&text)
 }
 
 /// Read only the user's own regular plist files. No job arguments or parser
@@ -774,14 +772,7 @@ fn launch_agent_rows(rows: &mut Vec<CheckRow>) {
     }
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            // A missing folder is an empty job set on macOS. Other platforms
-            // have no LaunchAgents service, but can still supply a fixture.
-            if cfg!(target_os = "macos") {
-                rows.push(row("LaunchAgents: 0 files read", true, ""));
-            }
-            return;
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
         Err(_) => {
             rows.push(row(
                 "LaunchAgents check not complete",
