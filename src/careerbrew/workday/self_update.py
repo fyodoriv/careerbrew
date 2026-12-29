@@ -165,14 +165,15 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
     out: dict[str, Any] = {"ok": not refused, "updated": any(start.moved(r["status"]) for r in refresh), "changed_files": changed, "refresh": refresh, "repairs": []}
     if refused:
         return out
-    commands = [
-        ("dependencies", ["uv", "sync"]),
-        ("launcher", ["bash", "scripts/install-launcher.sh"]),
-        ("plugins", ["uv", "run", "careerbrew", "plugin", "refresh"]),
-    ]
+    # The pull can remove this very package. Use the program we install below.
+    python_project = (root / "pyproject.toml").is_file()
+    program = ["uv", "run", "careerbrew"] if python_project else ["target/release/careerbrew-native"]
+    commands = [("launcher", ["bash", "scripts/install-launcher.sh"]), ("plugins", [*program, "plugin", "refresh"])]
     for name, script in (("web pages", "scripts/build-web.sh"), ("native program", "scripts/native-program.sh" if (root / "scripts/native-program.sh").is_file() else "scripts/build-native.sh")):
         if (root / script).is_file():
-            commands.insert(1, (name, ["bash", script]))
+            commands.insert(0, (name, ["bash", script]))
+    if python_project:
+        commands.insert(0, ("dependencies", ["uv", "sync"]))
     agentbrew = shutil.which("agentbrew")
     if clients and (root / "Agentfile.yaml").is_file():
         if not agentbrew:
