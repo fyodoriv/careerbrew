@@ -1124,7 +1124,10 @@ fn same_but_retention(home: &Home, args: &[&str], label: &str) {
     }
     let mut case = oracle::replay_case(home, args, label);
     let mut native = observe(home, args, &Side::Native);
-    assert!(native.stdout.contains("no-data  Retention"), "{native:?}");
+    assert!(
+        native.stdout.contains("no-data  Retention [retention]"),
+        "{native:?}"
+    );
     let without = |text: &str| -> String {
         let lines = text.split_inclusive('\n');
         lines.filter(|line| !line.contains(" Retention ")).collect()
@@ -1342,9 +1345,9 @@ fn review_comparison_detects_outcome_data() {
     let native = observe(&fresh, &["review"], &Side::Native);
     let python = oracle::control(&data, &["review"]);
     assert_ne!(native, python);
-    assert!(native
-        .stdout
-        .contains("no-data  Promo coverage           None"));
+    assert!(native.stdout.lines().any(|line| line
+        .starts_with("no-data  Promo coverage [promo_coverage]")
+        && line.contains(" None ")));
     assert!(
         python.stdout.contains("promo_coverage           0.5"),
         "{}",
