@@ -335,7 +335,11 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     assert_eq!(cold["stars"]["value"], 7);
     assert_eq!(saved["users"]["value"].as_f64(), Some(5432.0));
     assert_eq!(saved["mrr"], good["mrr"]);
-    assert_eq!(entry()["at"], written);
+    let cached = entry();
+    assert_eq!(cached["at"], written);
+    assert_eq!(cached["stripe_failed"], true);
+    assert_eq!(cached["value"]["mrr"].as_f64(), Some(120.0));
+    assert_eq!(cached["value"]["users"].as_f64(), Some(5432.0));
     let after = facts();
     let added = after.strip_prefix(&before).unwrap();
     assert_eq!(added.lines().count(), 1);
@@ -343,10 +347,14 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     assert_eq!(sample["field"], "users");
     assert_eq!(sample["value"].as_f64(), Some(5432.0));
     fs::write(subscription, answer(15000)).unwrap();
-    assert_eq!(
-        project(&board(false), "alpha")["mrr"]["value"].as_f64(),
-        Some(150.0)
-    );
+    let recovered = board(false);
+    for id in ["alpha", "beta"] {
+        assert_eq!(
+            project(&recovered, id)["mrr"]["value"].as_f64(),
+            Some(150.0)
+        );
+    }
+    assert!(entry().get("stripe_failed").is_none());
     std::env::set_var("PATH", old_path);
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
     std::env::remove_var("SYNTHETIC_STRIPE_KEY");

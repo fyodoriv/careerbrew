@@ -2,7 +2,7 @@
 
 Intentional differences from Python (#3206). A failed refresh must identify the source and preserve the last good data. Recorded answers stay unchanged.
 - Research pages with no visible text leave the last readable text, timestamp and digest unchanged. The page command reports the empty response.
-- If Stripe fails, the Indie dashboard warns about stale revenue and keeps the previous board and expiry. An expired board retries on the next ordinary read.
+- If Stripe fails, the Indie dashboard warns about stale revenue and keeps the last amount and cache timestamp. It still saves fresh user counts and GitHub facts. The next ordinary read retries Stripe.
 - A profession check lists O*NET as unread if a required table has no records. The next ordinary check can reuse the saved occupations.
 - GitHub collection reports incomplete review pages and skips replacing the daily review count. Individual pull requests still save.
 - Day inbox keeps open ticket suggestions when Jira is unavailable. A successful empty search removes them.

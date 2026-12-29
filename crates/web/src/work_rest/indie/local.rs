@@ -175,10 +175,7 @@ pub(super) fn cache(
         .duration_since(UNIX_EPOCH)
         .ok()?
         .as_secs_f64();
-    let previous = |stripe_failed: bool| {
-        if !file.exists() {
-            return Some(None);
-        }
+    if !refresh && file.exists() {
         let entry = ctx.store().read_json(&file, Canon::Null, false).ok()?;
         let fields = super::fields(&entry)?;
         let written = match mget(fields, "at")? {
@@ -186,7 +183,9 @@ pub(super) fn cache(
             Canon::Int(value) => value.to_string().parse().ok()?,
             _ => return None,
         };
-        if stripe_failed || now - written < 6.0 * 3600.0 {
+        if now - written < 6.0 * 3600.0
+            && !matches!(mget(fields, "stripe_failed"), Some(Canon::Bool(true)))
+        {
             let value = super::fields(mget(fields, "value")?)?;
             let github = match mget(value, "github") {
                 Some(Canon::Map(pairs)) if !pairs.is_empty() => {
@@ -195,20 +194,14 @@ pub(super) fn cache(
                 Some(Canon::Null | Canon::Map(_)) | None => None,
                 _ => return None,
             };
-            return Some(Some(Cache {
-                stripe_failed,
+            return Some(Cache {
+                stripe_failed: false,
                 read_at: super::string(value, "read_at")
                     .unwrap_or_default()
                     .to_owned(),
                 github,
                 pending: None,
-            }));
-        }
-        Some(None)
-    };
-    if !refresh {
-        if let Some(hit) = previous(false)? {
-            return Some(hit);
+            });
         }
     }
     let setting = |key| match mget(bet, key) {
@@ -228,17 +221,9 @@ pub(super) fn cache(
     let (mrr, source) = if stripe.is_empty() {
         (run_number(path, mrr_command), "command")
     } else {
-        let Some(amount) = stripe_mrr(&transport, stripe) else {
-            // Keep both the previous facts and the original expiry.
-            return Some(previous(true)?.unwrap_or(Cache {
-                stripe_failed: true,
-                read_at: String::new(),
-                github: None,
-                pending: None,
-            }));
-        };
-        (Some(amount), "stripe")
+        (stripe_mrr(&transport, stripe), "stripe")
     };
+    let stripe_failed = !stripe.is_empty() && mrr.is_none();
     let sampled = [("users", users, "command"), ("mrr", mrr, source)];
     let github = gh
         .as_deref()
@@ -260,6 +245,22 @@ pub(super) fn cache(
             ]))
         })
         .collect();
+    // Only fresh readings become samples. Retain the last revenue in the
+    // cache and retry Stripe even if the last success was under six hours ago.
+    let (at, cached_mrr) = if stripe_failed && file.exists() {
+        let old = ctx.store().read_json(&file, Canon::Null, false).ok()?;
+        let fields = super::fields(&old)?;
+        let value = super::fields(mget(fields, "value")?)?;
+        (
+            mget(fields, "at")?.clone(),
+            mget(value, "mrr").cloned().unwrap_or(Canon::Null),
+        )
+    } else {
+        (
+            Canon::Float(if stripe_failed { 0.0 } else { now }),
+            mrr.map_or(Canon::Null, Canon::Float),
+        )
+    };
     let value = Canon::Map(vec![
         (
             string("github"),
@@ -271,23 +272,20 @@ pub(super) fn cache(
             string("users"),
             sampled[0].1.map_or(Canon::Null, Canon::Float),
         ),
-        (
-            string("mrr"),
-            sampled[1].1.map_or(Canon::Null, Canon::Float),
-        ),
+        (string("mrr"), cached_mrr),
         (string("read_at"), string(&read_at)),
     ]);
-    let entry = Canon::Map(vec![
-        (string("at"), Canon::Float(now)),
-        (string("value"), value),
-    ]);
+    let mut fields = vec![(string("at"), at), (string("value"), value)];
+    if stripe_failed {
+        fields.push((string("stripe_failed"), Canon::Bool(true)));
+    }
     Some(Cache {
-        stripe_failed: false,
+        stripe_failed,
         read_at,
         github,
         pending: Some(Pending {
             path: file,
-            entry,
+            entry: Canon::Map(fields),
             samples,
         }),
     })
