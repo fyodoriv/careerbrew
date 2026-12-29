@@ -12,7 +12,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 const NOTE_DAYS: i64 = 7;
@@ -1677,6 +1677,7 @@ fn forget_with(
             let path = PathBuf::from(&key);
             let mut deleted = BTreeMap::new();
             let mut cancelled = BTreeSet::new();
+            let mut uncertain = BTreeSet::new();
             let reported = left.len();
             let result = (|| -> Result<bool> {
                 if hit.is_empty() {
@@ -1695,6 +1696,17 @@ fn forget_with(
                     rec = current;
                 }
                 let mut lines = keep_ends(&before);
+                // Both rewrite paths replace the file by rename. Even identical
+                // text on a replacement file cannot prove we still own a line.
+                let metadata = std::fs::metadata(&path)?;
+                let fingerprint = |text: &str| {
+                    digest(&format!(
+                        "{}:{}:{}",
+                        metadata.dev(),
+                        metadata.ino(),
+                        text.trim_end()
+                    ))
+                };
                 // A heading edit can hide the section. Count the whole file
                 // before deciding whether a digest is unique or absent.
                 let sections = if rec.get("own").is_some() {
@@ -1702,6 +1714,12 @@ fn forget_with(
                 } else {
                     Vec::new()
                 };
+                // Edits elsewhere need not block a retry in an intact section.
+                let originals = sections
+                    .iter()
+                    .map(|s| (s.start, fingerprint(&lines[s.clone()].concat())))
+                    .collect::<BTreeMap<_, _>>();
+                let whole = std::cell::OnceCell::new();
                 let mut positions = BTreeMap::<String, Vec<usize>>::new();
                 for (index, line) in lines.iter().enumerate() {
                     let hash = line_id(line);
@@ -1732,12 +1750,26 @@ fn forget_with(
                             continue;
                         }
                         let Some(id) = ids.pop() else { break };
+                        let original = section.map_or_else(
+                            || whole.get_or_init(|| fingerprint(&before)),
+                            |s| &originals[&s.start],
+                        );
+                        if want.contains(&id)
+                            && removal_keep(&notes[&id]).is_some()
+                            && notes[&id][5].as_str() != Some(original.as_str())
+                        {
+                            uncertain.insert(id);
+                            continue;
+                        }
                         if !want.contains(&id) {
                             // Undo won before the rewrite. Keep the original bullet.
                             cancelled.insert(id);
                             continue;
                         }
-                        deleted.insert(id, section.map(|s| line_id(lines[s.start])));
+                        deleted.insert(
+                            id,
+                            (section.map(|s| line_id(lines[s.start])), original.clone()),
+                        );
                         lines[index] = "";
                         remaining -= 1;
                         if let Some(section) = section {
@@ -1758,6 +1790,10 @@ fn forget_with(
                 // A finished rewrite may leave the person's copies behind.
                 let total = hit.len();
                 hit.retain(|id| {
+                    if uncertain.contains(id) {
+                        review_copy = true;
+                        return can_report;
+                    }
                     let remaining = counts
                         .get(&text(notes[id].get(0)))
                         .copied()
@@ -1783,10 +1819,13 @@ fn forget_with(
                     return Ok(true);
                 }
                 let new = lines.concat();
-                let changes = deleted.iter().map(|(id, heading)| {
+                let changes = deleted.iter().map(|(id, (heading, original))| {
                     let note = &notes[id];
                     let keep = counts[&text(note.get(0))];
-                    (id, json!([note[0], note[1], "remove", keep, heading]))
+                    (
+                        id,
+                        json!([note[0], note[1], "remove", keep, heading, original]),
+                    )
                 });
                 stage_notes(root, &mut state, &key, &rec, changes)?;
                 observer(&path)?;

@@ -584,6 +584,38 @@ fn stop_removal_with_owner_copy(after_rewrite: bool) -> (Fx, String) {
     (fx, copy)
 }
 
+fn owner_line_after_rewrite() -> (Fx, String) {
+    let fx = items();
+    fx.write();
+    let line = notes(&fx.mem)
+        .into_iter()
+        .find(|s| s.contains("Mention from sam"))
+        .unwrap();
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| {
+            assert!(fx.text().contains(&line), "stop after removal");
+            Ok(())
+        })
+        .unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert!(!fx.text().contains(&line));
+    (fx, line)
+}
+
+#[test]
+fn retry_keeps_a_retyped_line_under_a_generated_heading() {
+    let (fx, line) = owner_line_after_rewrite();
+    fx.append(&format!("- My own note\n{line}\n"));
+    let before = fx.text();
+    let answer = fx.run(&["work", "project", "sync"]);
+    assert_eq!(fx.text(), before);
+    assert!(answer.contains("billing-research-log.md"), "{answer}");
+    fx.mark_personal(MENTION);
+    assert_eq!(fx.text(), before);
+}
+
 #[test]
 fn retry_after_rewrite_never_adopts_the_owners_copy() {
     for retry in [true, false] {
