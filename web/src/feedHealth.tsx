@@ -22,15 +22,10 @@ function RepairRequest({ status }: { status: SourceHealthStatus }) {
 
 export function FeedHealthNotice({ data, loading = false, error = null, onRetry }: { data: FeedHealth | null; loading?: boolean; error?: string | null; onRetry?: () => void }) {
   const valid = data && data.version === 1 ? data : null;
-  if (error) {
-    const message = error.startsWith("This view is not available here:")
-      ? "This view is not available here. Check the machine role in Setup."
-      : "Retry the check to see whether your sources are current.";
-    return <section className="feed-health" aria-label="Work source health">
-      <BlockError label="work source health" error={message}
-        retry={onRetry ?? (() => window.location.reload())} busy={loading} />
-    </section>;
-  }
+  const failure = error && <BlockError label="work source health"
+    error={error.startsWith("This view is not available here:") ? `${error}. Fix: check the machine role in Setup.` : error}
+    retry={onRetry ?? (() => window.location.reload())} busy={loading} />;
+  if (!valid && failure) return <section className="feed-health" aria-label="Work source health">{failure}</section>;
   if (!valid && loading) {
     return <section className="callout feed-health" aria-label="Work source health" aria-busy="true"><p aria-live="polite"><strong>Checking work source freshness…</strong></p></section>;
   }
@@ -38,7 +33,8 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry 
   if (!valid) return <section className="callout callout-warn feed-health" aria-label="Work source health"><p><strong>Work source freshness is unknown.</strong></p><RepairRequest status="unknown" /></section>;
   const warning = valid.status !== "healthy" || valid.reason === "optional-gap";
   return <section className={`${warning ? "callout callout-warn" : "callout"} feed-health`} aria-label="Work source health">
-    <p><strong>{messages[valid.status]}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
+    {failure}
+    <p><strong>{error ? `Last known status: ${valid.status}.` : messages[valid.status]}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
     {valid.reason === "optional-gap" && <p>An optional source needs attention.</p>}
     {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {source.health_label ?? source.health}; acquired {age(source.age_seconds)}.</li>)}</ul>}
     {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}

@@ -183,12 +183,17 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
             if matches!(
                 name,
                 "not-json" | "open-brace" | "json-list" | "json-number"
-            ) || (name == "http-error-then-again" && post["status"] == 400)
-            {
+            ) {
                 assert_eq!(status, 502);
                 assert_eq!(
                     text,
                     r#"{"error": "Slack delivery is uncertain. Check the conversation before you send again."}"#
+                );
+            } else if name == "http-error-then-again" && post["status"] == 400 {
+                assert_eq!(status, 502);
+                assert_eq!(
+                    text,
+                    r#"{"error": "Slack could not be reached. Slack delivery is uncertain. Check the conversation before you send again."}"#
                 );
             } else {
                 assert_eq!(json!(status), post["status"], "{name}");

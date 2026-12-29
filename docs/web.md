@@ -75,8 +75,14 @@ Success: Both mount orders issue 1 day-log read, leave 0 note rows on a cold vis
 Pivot: Revisit cache handling if either order adds 1 row or any PM control moves by more than 0 px.
 Anchor: https://web.dev/articles/cls (2020).
 
-Standup shows the number of failed proof checks even when other rows pass.
-Job search shows invalid weeks before it considers the study plan empty.
+When Slack delivery is uncertain, check the conversation. If the update is missing,
+tick “I checked Slack and the update is missing” and choose “Send again”.
+Ticking the box alone sends nothing.
+Work day tells you when it hides saved steps and questions. For unreadable drafts,
+check access or repair the drafts and run `careerbrew work session list`.
+Standup and its saved HTML page show failed proof counts even when other rows pass.
+Job search names the unreadable report or invalid weeks in Study plan.
+A borrowed plan names both reports so you can copy it into the newer one.
 
 ## Design
 
@@ -84,7 +90,7 @@ Today and Standup share `feedHealth.tsx`. It reads uncached
 `GET /api/feed/health`, shows distinct acquisition states and fixed CLI repairs,
 and labels the saved row bundle's review age separately. While the first read is
 in flight it says "Checking work source freshness…". If `/api/feed/health` itself
-fails, the error replaces the previous status and stays visible through Retry.
+fails, the reason and repair stay above the last known status through Retry.
 A successful check restores the status. If the machine role blocks access, the warning points to Setup.
 Only a missing or invalid answer with no read error says "Work source freshness is
 unknown" (#855). Healthy direct coverage

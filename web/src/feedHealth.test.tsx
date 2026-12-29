@@ -40,7 +40,8 @@ it("855-2 a failed health check shows the explained error and Retry, never the u
   render(<LiveNotice />);
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Could not load work source health");
-  expect(alert).not.toHaveTextContent("synthetic health endpoint broke");
+  expect(alert).toHaveTextContent("synthetic health endpoint broke");
+  expect(alert).toHaveTextContent("Fix:");
   const region = screen.getByRole("region", { name: "Work source health" });
   expect(region).not.toHaveTextContent("freshness is unknown");
   expect(region).not.toHaveTextContent("Ask Claude");
@@ -52,12 +53,12 @@ it("855-2 a failed health check shows the explained error and Retry, never the u
   expect(region).toHaveTextContent("Work sources are current.");
 });
 
-it("keeps the machine restriction without exposing the server detail", () => {
+it("keeps the machine restriction and points to Setup", () => {
   render(<FeedHealthNotice data={current} error="This view is not available here: synthetic detail" />);
   const alert = screen.getByRole("alert");
   expect(alert).toHaveTextContent("not available here");
   expect(alert).toHaveTextContent("Setup");
-  expect(alert).not.toHaveTextContent("synthetic detail");
+  expect(alert).toHaveTextContent("synthetic detail");
   expect(screen.queryByText("Work sources are current.")).toBeNull();
 });
 
@@ -132,7 +133,7 @@ it("keeps the refresh failure above a cached healthy answer while retrying", () 
   expect(screen.queryByText("Work sources are current.")).toBeNull();
 });
 
-it("855-4 a failed refresh replaces the last answer, names the refresh error, and recovers without a write", async () => {
+it("855-4 a failed refresh labels the last answer, names the refresh error, and recovers without a write", async () => {
   vi.useFakeTimers();
   const fetch = vi.spyOn(api, "feedHealth").mockResolvedValueOnce(current).mockRejectedValueOnce(new Error("synthetic unavailable")).mockResolvedValue({ ...current, status: "stale", next_expiry: null });
   render(<LiveNotice />);
@@ -142,7 +143,10 @@ it("855-4 a failed refresh replaces the last answer, names the refresh error, an
   expect(region).not.toHaveTextContent("Work sources are current.");
   expect(region).not.toHaveTextContent("freshness is unknown");
   expect(screen.getByRole("alert")).toHaveTextContent("Could not load work source health");
-  expect(region).not.toHaveTextContent("synthetic unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("synthetic unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Fix:");
+  expect(region).toHaveTextContent("Last known");
+  expect(region).toHaveTextContent("1 of 1 required sources");
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
   expect(fetch).toHaveBeenCalledTimes(3);

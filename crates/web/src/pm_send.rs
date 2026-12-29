@@ -349,19 +349,23 @@ pub enum Failure {
     Mark,
     /// An earlier attempt is marked and nobody asked for another.
     Already(String),
-    /// Slack could not be reached, or refused.
+    /// A preparation error or a confirmed refusal.
     Send(String),
-    /// The answer is not JSON.
+    /// No usable reply after attempting delivery.
+    Transport,
     Json,
-    /// The answer is JSON and not an object: this Python type.
-    NotObject(&'static str),
+    NotObject,
 }
 
 /// What the owner reads after a failed receipt write.
 pub const NOT_SAVED: &str = "sent, but the receipt was not saved";
 
-/// Python's words for an answer that is not JSON.
-pub const NOT_JSON: &str = "Expecting value: line 1 column 1 (char 0)";
+pub const UNCERTAIN: &str =
+    "Slack delivery is uncertain. Check the conversation before you send again.";
+
+pub fn unreachable_slack() -> String {
+    format!("Slack could not be reached. {UNCERTAIN}")
+}
 
 /// `send_marked` as the web route answers it.
 pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
@@ -378,13 +382,9 @@ fn answer(target: &str, sent: Result<Sent, Failure>) -> Answer {
             return Err((500, "server error: the send could not be marked".into()))
         }
         Err(Failure::Already(text)) => return Err((409, text)),
-        Err(Failure::Send(text)) if text.starts_with("Slack refused") => return Err((400, text)),
-        Err(Failure::Send(_) | Failure::Json | Failure::NotObject(_)) => {
-            return Err((
-                502,
-                "Slack delivery is uncertain. Check the conversation before you send again.".into(),
-            ))
-        }
+        Err(Failure::Send(text)) => return Err((400, text)),
+        Err(Failure::Transport) => return Err((502, unreachable_slack())),
+        Err(Failure::Json | Failure::NotObject) => return Err((502, UNCERTAIN.into())),
     };
     let mut out = vec![
         ("via", json::s("slack")),
@@ -422,31 +422,11 @@ pub fn send_marked(ctx: &Context, message: &Message, send: Sender) -> Result<Sen
             "{done}; confirm to send it again (nothing was sent now)"
         )));
     }
-    let raw = match send(URL, &message.token, &message.body) {
-        Ok(raw) => raw,
-        Err(error) => {
-            return Err(Failure::Send(format!(
-                "Slack could not be reached: {error}"
-            )))
-        }
-    };
-    // Python's `json.loads` error reaches the handler's bad-input answer.
-    let answer = match serde_json::from_slice::<Value>(&raw) {
-        Ok(answer) if answer.is_object() => answer,
-        // `resp.get` on a list, a string or a number: Python's handler fails.
-        Ok(other) => {
-            let kind = match other {
-                Value::Array(_) => "list",
-                Value::String(_) => "str",
-                Value::Bool(_) => "bool",
-                Value::Null => "NoneType",
-                Value::Number(n) if n.is_f64() => "float",
-                _ => "int",
-            };
-            return Err(Failure::NotObject(kind));
-        }
-        Err(_) => return Err(Failure::Json),
-    };
+    let raw = send(URL, &message.token, &message.body).map_err(|_| Failure::Transport)?;
+    let answer = serde_json::from_slice::<Value>(&raw).map_err(|_| Failure::Json)?;
+    if !answer.is_object() {
+        return Err(Failure::NotObject);
+    }
     if answer.get("ok").and_then(Value::as_bool) != Some(true) {
         let _ = pm_learn::settle_send(&ctx.root, day, &mark.key, &mark.attempt, false);
         let error = answer

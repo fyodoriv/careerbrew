@@ -174,7 +174,7 @@ fn drafts(ctx: &Context, now: DateTime<FixedOffset>) -> Option<Vec<J>> {
 fn goals_of(ctx: &Context) -> Option<BTreeMap<String, String>> {
     let stored = crate::work_views::read_stored(ctx, "work/projects.yaml", true)?;
     let data = careerbrew_setup::value::from_canon(&stored);
-    let Some(projects) = data.get("projects") else {
+    let Some(projects) = data.get("projects").filter(|value| !value.is_null()) else {
         return Some(BTreeMap::new());
     };
     let every = projects.as_object()?;
@@ -324,11 +324,11 @@ pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
             let mut warnings = Vec::new();
             if plan_failed && matches!(id, "needs_you" | "steps") {
                 warnings.push(
-                    "Could not verify the team plan. Check work settings and plugins, then retry.",
+                    "Could not verify the team plan. Saved steps and questions are hidden. Check work settings and plugins, then retry.",
                 );
             }
             if drafts_failed && id == "needs_you" {
-                warnings.push("Could not read waiting drafts. Check draft access, then retry.");
+                warnings.push("Saved drafts could not be read. Check access or repair the drafts. Run careerbrew work session list.");
             }
             if goals.is_none() && matches!(id, "commitments" | "projects") {
                 warnings.push("Could not read project goals. Check saved projects, then retry.");

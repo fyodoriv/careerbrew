@@ -387,6 +387,21 @@ pub fn before_816(rel: &str, text: &str) -> String {
     original
 }
 
+/// Intentional difference (#3273). step_rust18 checks both new counts.
+/// Compare every other byte with the recorded Python Standup pages.
+pub fn before_proof_count(text: &str) -> String {
+    text.replacen(
+        "<p class=\"note\">1 row failed the proof check. Check the evidence before sharing.</p>\n",
+        "",
+        1,
+    )
+    .replacen(
+        "<p class=\"note\">4 rows failed the proof check. Check the evidence before sharing.</p>\n",
+        "",
+        1,
+    )
+}
+
 /// One data-root file as compared: its path and size, plus a content digest
 /// after `strict`, when the bytes are not a Fernet token
 /// (whose IV makes every encryption differ).
@@ -396,6 +411,10 @@ pub fn file_line(rel: &str, bytes: &[u8]) -> String {
     // promotion document ends with its claim label. Python wrote none.
     let unlabelled;
     let bytes = match std::str::from_utf8(bytes) {
+        Ok(text) if rel == "out/standup.html" => {
+            unlabelled = before_proof_count(text);
+            unlabelled.as_bytes()
+        }
         Ok(text) if text.starts_with("# Promotion case:") => {
             unlabelled = text.replace(" [self-reported]\n", "\n");
             unlabelled.as_bytes()

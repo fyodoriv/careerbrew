@@ -169,9 +169,14 @@ describe("daily log panel", () => {
 
   it("keeps both the draft failure and uncertain Slack delivery visible", async () => {
     const data = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const attempts: boolean[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith("/api/pm/draft")) return Response.json({ error: "Add a link" }, { status: 400 });
-      if (url.endsWith("/api/pm/send")) return Response.json({ error: "synthetic detail" }, { status: 502 });
+      if (url.endsWith("/api/pm/send")) {
+        attempts.push((JSON.parse(String(init?.body)) as { again: boolean }).again);
+        return attempts.length === 1 ? Response.json({ error: "synthetic detail" }, { status: 502 })
+          : Response.json({ sent: { to: "#billing-pm" } });
+      }
       return Response.json(data);
     }));
     render(<DayLogPanel />);
@@ -184,8 +189,27 @@ describe("daily log panel", () => {
     expect(screen.getByText(/Add a link/)).toHaveAttribute("role", "alert");
     expect(screen.getByRole("button", { name: "Check Slack" })).toBeDisabled();
     expect(screen.queryByText(/synthetic detail/)).toBeNull();
+    fireEvent.click(screen.getByLabelText(/I checked Slack/));
+    expect(attempts).toEqual([false]);
+    expect(screen.getByText(/Check the conversation before you send again/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Send again" }));
+    expect(await screen.findByRole("button", { name: "Sent to #billing-pm" })).toBeDisabled();
+    expect(attempts).toEqual([false, true]);
     pmEdits.delete(view.log.day);
     clearCache();
+  });
+
+  it("keeps the server repair and lets the owner check Slack before retrying", async () => {
+    const data = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/api/pm/send")) throw new TypeError("offline");
+      return Response.json(data);
+    }));
+    render(<DayLogPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send to Slack #billing-pm" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("careerbrew is not answering");
+    fireEvent.click(screen.getByLabelText(/I checked Slack/));
+    expect(screen.getByRole("button", { name: "Send again" })).toBeEnabled();
   });
 
   it("warns about an unsaved receipt without inviting another send", async () => {

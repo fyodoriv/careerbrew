@@ -15,7 +15,10 @@ test("invalid saved weeks show their problems before the empty state", () => {
   const page = render(<StudyPlan s={{ ...plan, plan_problems: [problem] }} today={today} />);
   expect(page.container).toHaveTextContent(problem);
   expect(page.container).toHaveTextContent("careerbrew-switch-strategy");
-  expect(page.container).not.toHaveTextContent("synthetic-file");
+  expect(page.container).toHaveTextContent("synthetic-file");
+  const borrowed = "the plan comes from job-switch-2026-12-02.json: copy that plan into this file";
+  page.rerender(<StudyPlan s={{ ...plan, plan_problems: [borrowed] }} today={today} />);
+  expect(page.container).toHaveTextContent(`${plan.file}: ${borrowed}`);
   expect(page.container).not.toHaveTextContent("No study plan yet");
   page.rerender(<StudyPlan s={plan} today={today} />);
   expect(page.container).toHaveTextContent("No study plan yet");

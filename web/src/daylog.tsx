@@ -128,8 +128,12 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   // Edits are kept per day on the server (issue #52), so a reload keeps them; an empty box resets to the draft.
   const act = useAct();
   const uncertain = "Slack delivery is uncertain. Check the conversation before you send again.";
-  const sendAct = useAct((e) =>
-    !(e instanceof ApiError) || e.status === 502 || e.status < 400 ? uncertain : explain(e));
+  const sendAct = useAct((e) => {
+    if (e instanceof TypeError) return `careerbrew is not answering. Fix: start it with \`careerbrew\`. ${uncertain}`;
+    if (!(e instanceof ApiError) || e.status < 400) return uncertain;
+    if (e.status === 502) return e.message === `Slack could not be reached. ${uncertain}` ? e.message : uncertain;
+    return explain(e);
+  });
   // What the server holds. Saves run one after another, so a later text is never dropped behind a running save.
   const stored = useRef(pm.body);
   // What the box holds now: a save answer speaks only for this text.
@@ -184,7 +188,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   };
   const { copied, copy, clear } = useCopy();
   const [sent, setSent] = useState<{ to: string; warning?: string } | null>(null);
-  // Set when the server says this text was posted today: the next click confirms a second post.
+  // This editor arms a repeat after a duplicate warning or an explicit Slack check.
   const [again, setAgain] = useState(false);
   useOpened("pm_update", true);
   // A new answer (the fresh one after the page's cached one, issue #142, or a live refresh) brings the server's text.
@@ -204,18 +208,25 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
     return () => { pmBoxText.delete(day); };
   }, [day, body]);
   const slackReady = Boolean(pm.to) && pm.slack_configured === true;
-  const checkSlack = Boolean(sent?.warning) || sendAct.error === uncertain;
+  const checkSlack = Boolean(sent?.warning || sendAct.error?.endsWith(uncertain));
   const deliveryWarning = sent?.warning
     ? "Sent, but the receipt was not saved. Check the conversation before you send again."
     : sendAct.error;
   const sendSlack = async () => {
-    if (!slackReady) return;
+    if (!slackReady || (checkSlack && !again)) return;
+    if (checkSlack) {
+      setSent(null);
+      setAgain(false);
+    }
     timeDone("pm_update", "send");
     const r = await sendAct.run(() => api.sendPm(`*${pm.subject}*\n${body}`, pm.to ?? "", again).catch((e: unknown) => {
       setAgain(e instanceof ApiError && e.status === 409);
       throw e;
     }));
-    if (r) setSent(r.sent);
+    if (r) {
+      setAgain(false);
+      setSent(r.sent);
+    }
   };
   const { cuts, unknown } = pmCuts(pm, body);
   return (
@@ -227,9 +238,12 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       <div className="quick-add">
         <button type="button" onClick={() => { timeDone("pm_update", "copy"); const payload = pmCopyPayload(pm, body); copy(payload.text, payload.html); }}>{copied?.ok ? "Copied" : "Copy"}</button>
         {pm.via === "slack" ? (
-          <button type="button" onClick={sendSlack} disabled={sendAct.busy || !slackReady || sent !== null || checkSlack}>
-            {checkSlack ? "Check Slack" : sent ? `Sent to ${sent.to}` : pm.to ? `Send to Slack ${pm.to}${again ? " again" : ""}` : "Send to Slack"}
-          </button>
+          <>
+            {checkSlack && <label><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> I checked Slack and the update is missing</label>}
+            <button type="button" onClick={sendSlack} disabled={sendAct.busy || !slackReady || (checkSlack ? !again : sent !== null)}>
+              {checkSlack ? (again ? "Send again" : "Check Slack") : sent ? `Sent to ${sent.to}` : pm.to ? `Send to Slack ${pm.to}${again ? " again" : ""}` : "Send to Slack"}
+            </button>
+          </>
         ) : (
           <a className="button" href={mailto(pm.to, pm.subject, body)} onClick={() => timeDone("pm_update", "send")}>{pm.to ? `Email ${pm.to}` : "Email…"}</a>
         )}

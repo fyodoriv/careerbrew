@@ -812,7 +812,7 @@ fn render_send(
                     String::new()
                 } else {
                     format!(
-                        " ({}; do not send it again)",
+                        " ({}. Check the conversation before you send again.)",
                         careerbrew_web::pm_send::NOT_SAVED
                     )
                 };
@@ -1341,27 +1341,14 @@ fn send_failed(
     failure: careerbrew_web::pm_send::Failure,
     terms: &[String],
 ) -> Option<Outcome> {
-    use careerbrew_web::pm_send::{Failure, NOT_JSON};
+    use careerbrew_web::pm_send::{Failure, UNCERTAIN};
     let (class, message) = match failure {
         Failure::Mark => ("oserror", "the send could not be marked".to_string()),
         Failure::Already(text) => ("alreadysenterror", text),
         Failure::Send(text) => ("senderror", text),
-        Failure::Json => ("jsondecodeerror", NOT_JSON.to_string()),
-        // Python's `resp.get` fails here and the command crashes.
-        Failure::NotObject(kind) => {
-            emit(
-                ctx,
-                "cli.error",
-                &[
-                    ("command", F::S("day.send")),
-                    ("error", F::S("attributeerror")),
-                    ("via", F::S(ctx.env.caps.via)),
-                ],
-            );
-            let mut out = done(String::new(), 1, false);
-            out.stderr = format!("AttributeError: '{kind}' object has no attribute 'get'\n");
-            return Some(out);
-        }
+        Failure::Transport => ("senderror", careerbrew_web::pm_send::unreachable_slack()),
+        Failure::Json => ("jsondecodeerror", UNCERTAIN.to_string()),
+        Failure::NotObject => ("attributeerror", UNCERTAIN.to_string()),
     };
     let out = super::rust14::cli_error(ctx, "day.send", class, &message);
     super::said(out, terms, super::Said::One)

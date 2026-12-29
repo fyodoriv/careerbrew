@@ -232,7 +232,7 @@ export function StudyPlan({ s, today }: { s: JobSearch["switch"]; today: string 
         {s.this_week !== null ? <>This is week <strong>{s.this_week}</strong> of {s.weeks.length}.</> : s.ended ? <>The plan ended {friendlyDay(s.ended)}: {s.weeks.length} weeks. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill for the next plan.</> : notYet && s.starts ? <>Study starts <strong>{friendlyDay(s.starts)}</strong>: {s.weeks.length} weeks.</> : <>{s.weeks.length} weeks.</>}
         {hours > 0 && ` ${hours} h in all.`}{s.before_start && !s.ended && ` ${s.before_start}`}
       </p>}
-      {(s.plan_problems ?? []).map((p, i) => <p key={i} className="callout callout-warn">Study plan: {p.replace(/job-switch-[\d-]+\.json/g, "an earlier report")}. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill again.</p>)}
+      {(s.plan_problems ?? []).map((p, i) => <p key={i} className="callout callout-warn">{s.file}: {p}. Ask your agent to run the <code>careerbrew-switch-strategy</code> skill again.</p>)}
       {(s.open_questions ?? []).length > 0 && (
         <>
           <h3>Open questions</h3>

@@ -104,7 +104,7 @@ fn failed_plan_hides_unchecked_steps_and_questions() {
             assert!(report["sections"][i]["warning"]
                 .as_str()
                 .unwrap()
-                .contains("team"));
+                .contains("Saved steps and questions are hidden"));
         }
         assert!(!report.to_string().contains("synthetic question"));
     }
@@ -115,12 +115,17 @@ fn unavailable_drafts_and_project_links_warn_only_in_affected_sections() {
     let home = home();
     let clean = view(&home, NINE);
     assert!(!clean.to_string().contains("warning"));
+    home.write("work/projects.yaml", "projects:\n");
+    assert_eq!(view(&home, NINE)["sections"], clean["sections"]);
     home.write("drafts", "not a directory");
     home.write("work/projects.yaml", "projects: [");
     let report = view(&home, TEN);
     for i in [0usize, 2, 3] {
         assert!(report["sections"][i]["warning"].is_string());
     }
+    let warning = report["sections"][0]["warning"].as_str().unwrap();
+    assert!(warning.contains("careerbrew work session list"));
+    assert!(warning.contains("repair"));
     assert_eq!(report["steps"], clean["steps"]);
 }
 
