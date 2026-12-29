@@ -74,9 +74,9 @@ impl Home {
     }
 
     /// The private lessons file, opened with this home's key.
-    fn private_text(&self) -> String {
+    fn private_text(&self, path: &Path) -> String {
         let key = std::fs::read_to_string(self.base().join("key/backup.key")).unwrap();
-        let sealed = std::fs::read(self.private()).unwrap();
+        let sealed = std::fs::read(path).unwrap();
         String::from_utf8(careerbrew_vault::open(Some(key.trim()), &sealed).unwrap()).unwrap()
     }
 
@@ -125,7 +125,7 @@ fn a_pull_only_checkout_stays_clean_after_three_lessons() {
     // A repeat of the second lesson adds nothing and drops nothing.
     let (code, said) = home.lesson("synthetic lesson 2");
     assert_eq!(code, 0, "{said}");
-    let kept = home.private_text();
+    let kept = home.private_text(&home.private());
     for n in 1..=3 {
         let line = format!("synthetic lesson {n}");
         assert_eq!(kept.matches(&line).count(), 1, "{kept}");
@@ -164,7 +164,16 @@ fn corporate_skills_direct_lessons_to_private_storage() {
         ]);
         assert_eq!(code, 0, "{said}");
         assert_eq!(std::fs::read_to_string(tracked).unwrap(), BEFORE);
-        assert_sealed(&home.data().join(format!("lessons/{skill}.md")));
+        let path = home.data().join(format!("lessons/{skill}.md"));
+        assert_sealed(&path);
+        let saved = home.private_text(&path);
+        assert_eq!(
+            saved
+                .lines()
+                .filter(|line| line.ends_with(": synthetic lesson"))
+                .count(),
+            1
+        );
     }
 }
 
