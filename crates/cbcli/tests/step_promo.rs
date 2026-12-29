@@ -236,15 +236,21 @@ fn the_model_does_not_count_or_answer_an_incomplete_post() {
     use std::net::{Shutdown, TcpStream};
 
     let (port, asked) = model::fake_reply(serde_json::json!({}));
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    stream
-        .write_all(b"POST /v1/chat/completions HTTP/1.1\r\nContent-Length: 2\r\n\r\n{")
-        .unwrap();
-    stream.shutdown(Shutdown::Write).unwrap();
-    let mut reply = Vec::new();
-    stream.read_to_end(&mut reply).unwrap();
-    assert_eq!(asked.load(Ordering::SeqCst), 0);
-    assert!(reply.is_empty());
+    for framing in [
+        "Content-Length: 2",
+        "Content-Length: invalid",
+        "Transfer-Encoding: chunked",
+        "Transfer-Encoding: chunked\r\nContent-Length: 1",
+    ] {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let request = format!("POST /v1/chat/completions HTTP/1.1\r\n{framing}\r\n\r\n{{");
+        stream.write_all(request.as_bytes()).unwrap();
+        stream.shutdown(Shutdown::Write).unwrap();
+        let mut reply = Vec::new();
+        stream.read_to_end(&mut reply).unwrap();
+        assert_eq!(asked.load(Ordering::SeqCst), 0, "{framing}");
+        assert!(reply.is_empty(), "{framing}");
+    }
 }
 
 /// Python crashes on these replies: exit 1 and a `cli.error` row, no run row.

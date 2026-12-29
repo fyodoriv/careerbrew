@@ -48,12 +48,30 @@ pub fn serve(
                     }
                 } else if let Some(end) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
                     let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
-                    let length = head
+                    // This fixture only reads a single, fixed-length body.
+                    if head
                         .lines()
-                        .find_map(|line| line.strip_prefix("content-length:"))
-                        .and_then(|value| value.trim().parse::<usize>().ok())
-                        .unwrap_or(0);
-                    need = Some(end + 4 + length);
+                        .any(|line| line.starts_with("transfer-encoding:"))
+                    {
+                        continue 'connection;
+                    }
+                    let mut lengths = head
+                        .lines()
+                        .filter_map(|line| line.strip_prefix("content-length:"));
+                    let Some(value) = lengths.next().map(str::trim) else {
+                        continue 'connection;
+                    };
+                    if lengths.next().is_some() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                        continue 'connection;
+                    }
+                    let Some(total) = value
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|n| (end + 4).checked_add(n))
+                    else {
+                        continue 'connection;
+                    };
+                    need = Some(total);
                     continue;
                 }
                 match stream.read(&mut chunk) {

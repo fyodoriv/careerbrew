@@ -260,8 +260,18 @@ fn a_sink_or_a_no_that_appears_between_batches_stops_the_rest() {
 /// first check and the first request.
 #[test]
 fn a_telemetry_false_after_the_first_check_sends_nothing() {
+    check_policy_at_lookup(EVENT, 20);
+}
+
+#[test]
+fn a_policy_change_stops_the_cursor_even_when_no_event_qualifies() {
+    // Before consent, so no batch can run the second policy check.
+    check_policy_at_lookup(&EVENT.replace("2099-", "2025-"), 1);
+}
+
+fn check_policy_at_lookup(event: &str, rounds: usize) {
     let sent = Sent::new("telemetry_sink: {kind: posthog}");
-    sent.queue(1);
+    std::fs::write(sent.log(), format!("{event}\n")).unwrap();
     let base = &sent.home.base;
     std::fs::write(base.join("next.yaml"), manifest("telemetry: false")).unwrap();
     let tool = base.join("security");
@@ -281,7 +291,7 @@ fn a_telemetry_false_after_the_first_check_sends_nothing() {
         ("USER", "fixture"),
     ];
     let calls = base.join("calls");
-    for round in 1..=20 {
+    for round in 1..=rounds {
         // Reuse the collector and the same pending event. Only reset policy
         // and the lookup record between sends.
         sent.home
