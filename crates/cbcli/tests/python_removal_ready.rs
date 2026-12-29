@@ -348,6 +348,12 @@ fn python_program_mentions_in_plugin_text() {
         ("Reads the plan from careerbrew and shows it.", false),
         ("Get the list from careerbrew.", false),
         ("from careerbrew.day import plan", true),
+        ("from . import careerbrew", true),
+        // Skill prose can mention the native command without running Python.
+        ("activate the plugin first.\ncareerbrew day list", false),
+        ("import a profile with careerbrew profile import", false),
+        ("import your notes, then careerbrew day start", false),
+        ("from the plan of today careerbrew shows three items", false),
         // An alias and a custom import call need the same package check.
         ("import os as operating_system, careerbrew", true),
         (r#"__import__("careerbrew")"#, true),
@@ -397,8 +403,17 @@ fn python_program_mentions_in_plugin_text() {
         ("uv run pytest\ncareerbrew day", false),
     ];
     let file = |i: usize, text: &str| match text {
+        "activate the plugin first.\ncareerbrew day list"
+        | "import a profile with careerbrew profile import"
+        | "import your notes, then careerbrew day start"
+        | "from the plan of today careerbrew shows three items"
+        | "you can import careerbrew-tools"
+        | "Reads the plan from careerbrew and shows it."
+        | "Get the list from careerbrew."
+        | "from careerbrew.day import plan" => format!("demo/{i}.md"),
         s if s.starts_with("subprocess.run(")
             || s.starts_with("import ")
+            || s.starts_with("from . ")
             || s.starts_with("__import__") =>
         {
             format!("demo/{i}.py")
@@ -406,10 +421,6 @@ fn python_program_mentions_in_plugin_text() {
         s if s.starts_with("name: demo") => "demo/careerbrew-plugin.yaml".to_owned(),
         s if s.starts_with("hook:") => format!("demo/{i}.yaml"),
         s if s.starts_with('{') => format!("demo/{i}.json"),
-        "you can import careerbrew-tools"
-        | "Reads the plan from careerbrew and shows it."
-        | "Get the list from careerbrew."
-        | "from careerbrew.day import plan" => format!("demo/{i}.md"),
         _ => format!("demo/{i}.sh"),
     };
     for (i, (text, _)) in cases.iter().enumerate() {
