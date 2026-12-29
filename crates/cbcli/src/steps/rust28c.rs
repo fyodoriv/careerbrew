@@ -1927,6 +1927,11 @@ pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // Startup settings take precedence over the focus inputs for this turn.
     startup_problem(store, root)
         .or_else(|| damaged_loop(store, root))
+        // A cut loop record holds no rows to check, so it stops here.
+        .or_else(|| {
+            crate::steps::rust23::watch_damage::unreadable(store, root, "day/loops.json")
+                .map(damaged_stop)
+        })
         .or_else(|| {
             let day = wall_day(local_now(root)?);
             inputs::watch_damage(store, root, &day).map(damaged_stop)
