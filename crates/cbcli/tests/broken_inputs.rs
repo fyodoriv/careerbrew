@@ -714,3 +714,139 @@ fn every_done_used_home_row_is_covered() {
         );
     }
 }
+
+/// What one damaged file holds: text for the store, bytes, or a folder.
+enum Damaged {
+    Text(&'static str),
+    NotUtf8,
+    Folder,
+}
+
+/// `day watch once` in a home where `file` is damaged: the exit code, stderr
+/// and whether the data folder changed.
+fn watch_once_damaged(file: &str, damage: &Damaged) -> (Option<i32>, String, bool) {
+    let text = match damage {
+        Damaged::Text(text) => *text,
+        _ => "",
+    };
+    let mut files = vec![("day/watch.json", WATCH)];
+    files.retain(|(name, _)| *name != file);
+    files.push((file, text));
+    let h = home_with(&files, false);
+    let path = h.data.join(file);
+    match damage {
+        Damaged::Text(_) => {}
+        Damaged::NotUtf8 => std::fs::write(&path, [0xff, 0xfe]).unwrap(),
+        Damaged::Folder => {
+            std::fs::remove_file(&path).unwrap();
+            std::fs::create_dir(&path).unwrap();
+        }
+    }
+    let before = common::data_tree(&h.data);
+    let out = common::native_command(&h, &["day", "watch", "once"])
+        .output()
+        .unwrap();
+    (
+        out.status.code(),
+        String::from_utf8(out.stderr).unwrap(),
+        common::data_tree(&h.data) != before,
+    )
+}
+
+/// The forms of a file that holds a mapping: cut off, wrong type, not UTF-8
+/// and a folder in place of the file.
+fn forms(cut: &'static str) -> [(&'static str, Damaged); 4] {
+    [
+        ("cut off", Damaged::Text(cut)),
+        ("wrong type", Damaged::Text("3")),
+        ("not UTF-8", Damaged::NotUtf8),
+        ("a folder", Damaged::Folder),
+    ]
+}
+
+// #2694: each file that one watch turn reads. The turn stops, names the file
+// and the next step, and changes no saved file. Python gives a traceback or
+// guesses here, so these are native answers.
+#[test]
+fn watch_once_names_each_damaged_file() {
+    common::strict_here(NOW);
+    const JSON: &str = r#"{"items": [{"id": "a"#;
+    const YAML: &str = "items: [{id: \"a";
+    let mut cases = Vec::new();
+    for file in [
+        "day/cursors.json",
+        "day/inbox.json",
+        "day/loops.json",
+        "day/plan-2026-12-03.json",
+        "day/signal-resets.json",
+        "day/watch.json",
+        "plugins.lock.json",
+        "day/2026-12-03.jsonl",
+        "metrics.jsonl",
+        "work/evidence.jsonl",
+        "work/feed/events.jsonl",
+        "work/feed/originals.jsonl",
+    ] {
+        cases.extend(forms(JSON).map(|(form, damage)| (file, form, damage)));
+    }
+    for file in [
+        "goals.yaml",
+        "machine.yaml",
+        "profile.yaml",
+        "settings.yaml",
+        "work/connectors.yaml",
+        "work/feed-rules.yaml",
+        "work/projects.yaml",
+        "work/sources.yaml",
+        "work/tasks.yaml",
+        "work/team.yaml",
+    ] {
+        cases.extend(forms(YAML).map(|(form, damage)| (file, form, damage)));
+    }
+    // Any text is a term list.
+    cases.push(("sensitive-terms.txt", "not UTF-8", Damaged::NotUtf8));
+    cases.push(("sensitive-terms.txt", "a folder", Damaged::Folder));
+    // A cut notification list is read as far as it goes (#2693).
+    cases.push(("day/notifications.json", "wrong type", Damaged::Text("3")));
+    cases.push(("day/notifications.json", "not UTF-8", Damaged::NotUtf8));
+    cases.push(("day/notifications.json", "a folder", Damaged::Folder));
+    // A turn only lists these.
+    for file in [
+        "day/pm-resets.json",
+        "day/work-today.json",
+        "work/checks.yaml",
+    ] {
+        cases.push((file, "a folder", Damaged::Folder));
+    }
+    let mut wrong = Vec::new();
+    for (file, form, damage) in &cases {
+        let (code, err, changed) = watch_once_damaged(file, damage);
+        let named = err.starts_with(&format!("error: {file}"))
+            && err.contains("(fix: ")
+            && err.ends_with("Nothing was changed.\n");
+        if code != Some(1) || !named || changed {
+            wrong.push(format!(
+                "{file}, {form}: {code:?} changed={changed} {err:?}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// #2694: a damaged calendar or mail list stops that source only. The turn
+// runs the other parts and names the file.
+#[test]
+fn watch_once_names_a_damaged_source_list() {
+    common::strict_here(NOW);
+    for file in ["day/calendars.yaml", "mail.yaml"] {
+        for (form, damage) in forms("accounts: [{id: \"a") {
+            let (code, err, _) = watch_once_damaged(file, &damage);
+            assert_eq!(code, Some(0), "{file}, {form}: {err}");
+            assert_eq!(
+                err,
+                format!("warning: {file} cannot be read, so this turn skipped it (fix: restore it from a backup).\n"),
+                "{file}, {form}"
+            );
+        }
+    }
+}
