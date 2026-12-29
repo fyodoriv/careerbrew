@@ -1,6 +1,7 @@
 //! Each invocation owns its checkout path, output destination and polling deadline.
 use super::{
-    checks, latest_tag, plan, reject_trigger, reports_later, valid_repo, workflow, Commit, Run,
+    checks, latest_tag, plan, programs, reject_trigger, reports_later, valid_repo, workflow,
+    Commit, Run,
 };
 use serde_json::Value;
 use std::{
@@ -14,7 +15,7 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Driver {
     repo: String,
@@ -43,6 +44,12 @@ pub(super) fn run() -> ExitCode {
         output: options.remove("--github-output").unwrap_or_default(),
     };
     let result = match action.as_str() {
+        "programs" => {
+            if !options.is_empty() {
+                return invalid();
+            }
+            programs::finish(&driver.repo, &driver.dir)
+        }
         "gate" => {
             let Some(event) = options.remove("--event") else {
                 return invalid();
@@ -101,8 +108,45 @@ fn invalid() -> ExitCode {
     ExitCode::from(2)
 }
 
-/// One plain sentence on the page of the run, so a release that did not happen is seen.
-fn summary(reason: &str) -> Result<()> {
+fn pushed_to_main(run: &Value) -> bool {
+    run["event"] == "push" && run["head_branch"] == "main"
+}
+
+fn suite(run: &Value) -> Option<u64> {
+    run["check_suite_id"].as_u64()
+}
+
+/// Another branch at the same commit must not hold a release back or let one pass.
+/// A check of another service has no workflow run, so it stays.
+fn drop_other_runs(checks: &mut Vec<Run>, runs: &[Value]) {
+    let other: Vec<_> = runs
+        .iter()
+        .filter(|run| !pushed_to_main(run))
+        .filter_map(suite)
+        .collect();
+    checks.retain(|check| {
+        !check
+            .check_suite
+            .as_ref()
+            .is_some_and(|s| other.contains(&s.id))
+    });
+}
+
+/// The check suites of the unfinished push runs whose end starts this gate again.
+fn starting_suites(runs: &[Value]) -> Vec<u64> {
+    let starts = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/public-readiness.yml",
+    ];
+    runs.iter()
+        .filter(|run| run["status"] != "completed" && pushed_to_main(run))
+        .filter(|run| run["path"].as_str().is_some_and(|p| starts.contains(&p)))
+        .filter_map(suite)
+        .collect()
+}
+
+/// One line on the page of the run.
+pub(super) fn job_summary(line: &str) -> Result<()> {
     let Some(path) = env::var_os("GITHUB_STEP_SUMMARY") else {
         return Ok(());
     };
@@ -110,12 +154,17 @@ fn summary(reason: &str) -> Result<()> {
         .create(true)
         .append(true)
         .open(path)?;
-    writeln!(file, "No release: {}.", reason.replace(['\r', '\n'], " "))?;
+    writeln!(file, "{}", line.replace(['\r', '\n'], " "))?;
     Ok(())
 }
 
+/// One plain sentence, so a release that did not happen is seen.
+fn summary(reason: &str) -> Result<()> {
+    job_summary(&format!("No release: {reason}."))
+}
+
 // Spool large check histories and logs without blocking a child on a full pipe.
-fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
+pub(super) fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
     let mut file = tempfile::tempfile()?;
     let mut child = Command::new(tool)
         .current_dir(dir)
@@ -139,7 +188,7 @@ fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
     Ok(text)
 }
 
-fn api(args: &[&str]) -> Result<Value> {
+pub(super) fn api(args: &[&str]) -> Result<Value> {
     Ok(serde_json::from_str(&command("gh", args, ".")?)?)
 }
 
@@ -248,32 +297,29 @@ impl Driver {
             .collect::<std::result::Result<_, _>>()?)
     }
 
-    /// The check suites of the unfinished push runs whose end starts this gate again.
-    fn starting_suites(&self, tip: &str) -> Result<Vec<u64>> {
-        let data = api(&[
-            "api",
-            "-X",
-            "GET",
-            &format!("repos/{}/actions/runs", self.repo),
-            "-f",
-            &format!("head_sha={tip}"),
-            "-f",
-            "event=push",
-            "-f",
-            "per_page=100",
-        ])?;
-        let starts = [
-            ".github/workflows/ci.yml",
-            ".github/workflows/public-readiness.yml",
-        ];
-        Ok(data["workflow_runs"]
-            .as_array()
-            .ok_or("missing workflow runs")?
-            .iter()
-            .filter(|run| run["status"] != "completed" && run["event"] == "push")
-            .filter(|run| run["path"].as_str().is_some_and(|p| starts.contains(&p)))
-            .filter_map(|run| run["check_suite_id"].as_u64())
-            .collect())
+    /// Every workflow run of the commit, of all branches and events.
+    fn workflow_runs(&self, tip: &str) -> Result<Vec<Value>> {
+        let pages = command(
+            "gh",
+            &[
+                "api",
+                "--paginate",
+                &format!(
+                    "repos/{}/actions/runs?head_sha={tip}&per_page=100",
+                    self.repo
+                ),
+            ],
+            ".",
+        )?;
+        let mut runs = vec![];
+        for page in serde_json::Deserializer::from_str(&pages).into_iter::<Value>() {
+            let page = page?;
+            let rows = page["workflow_runs"]
+                .as_array()
+                .ok_or("missing workflow runs")?;
+            runs.extend_from_slice(rows);
+        }
+        Ok(runs)
     }
 
     fn gate(&self, event: &str, path: &str, wait: Duration, interval: Duration) -> Result<()> {
@@ -319,16 +365,16 @@ impl Driver {
             if status[0] != true && completed {
                 return self.skip("release", status[1].as_str().unwrap());
             }
-            let Ok(runs) = self.runs(&tip) else {
+            let Ok(mut runs) = self.runs(&tip) else {
                 return unavailable();
             };
-            let waited = start.elapsed() >= wait;
-            let later = waited && {
-                let Ok(suites) = self.starting_suites(&tip) else {
-                    return unavailable();
-                };
-                reports_later(&runs, &suites)
+            // Read after the check runs, so that each of their runs is in the list.
+            let Ok(all) = self.workflow_runs(&tip) else {
+                return unavailable();
             };
+            drop_other_runs(&mut runs, &all);
+            let waited = start.elapsed() >= wait;
+            let later = waited && reports_later(&runs, &starting_suites(&all));
             let check = checks(runs, required.clone());
             let detail = check[1].as_str().unwrap();
             if status[0] == true && check[0] == "pass" {

@@ -171,7 +171,7 @@ esac
     fn unfinished_runs(&self, runs: &[(&str, u64)]) {
         let runs: Vec<_> = runs
             .iter()
-            .map(|(file, suite)| json!({"path":format!(".github/workflows/{file}"),"event":"push","status":"in_progress","check_suite_id":suite}))
+            .map(|(file, suite)| json!({"path":format!(".github/workflows/{file}"),"event":"push","head_branch":"main","status":"in_progress","check_suite_id":suite}))
             .collect();
         fs::write(
             self.root().join("runs"),
@@ -290,6 +290,55 @@ fn require_green_ci_and_complete_checks_for_current_tip() {
     assert!(repo.summary().starts_with("No release: still waiting: "));
     repo.green();
     fs::write(&path, "invalid").unwrap();
+    let (out, notice, _) = repo.gate(&sha, "success");
+    assert_eq!(out, "release=false\n");
+    assert!(notice.contains("could not verify checks"));
+}
+
+#[test]
+fn only_checks_of_a_push_to_main_and_of_other_services_count() {
+    let repo = Repo::new();
+    let sha = repo.commit("fix: something");
+    repo.green();
+    let path = repo.root().join("checks");
+    let checks = fs::read_to_string(&path).unwrap();
+    let check = |id: u64, name: &str, conclusion: &str, suite: u64| json!({"id":id,"name":name,"status":"completed","conclusion":conclusion,"check_suite":{"id":suite}});
+    let add = |rows: &[serde_json::Value]| {
+        let rows: String = rows.iter().map(|row| format!("{row}\n")).collect();
+        fs::write(&path, format!("{checks}{rows}")).unwrap();
+    };
+    let run = |branch: &str, suite: u64| json!({"path":".github/workflows/ci.yml","event":"push","head_branch":branch,"status":"completed","check_suite_id":suite});
+    // Two pages of runs, as `gh api --paginate` prints them.
+    let pages = format!(
+        "{}{}",
+        json!({"workflow_runs":[run("main", 20)]}),
+        json!({"workflow_runs":[run("probe", 21), run("other", 22)]})
+    );
+    fs::write(repo.root().join("runs"), pages).unwrap();
+    add(&[
+        check(30, "e2e-2 (ubuntu-24.04) / part", "cancelled", 21),
+        check(31, "probe-only", "success", 22),
+    ]);
+    let (out, _, _) = repo.gate(&sha, "success");
+    assert_eq!(out, format!("release=true\nsha={sha}\n"));
+    // A later green run of another branch does not hide the red check of main.
+    for conclusion in ["failure", "cancelled"] {
+        add(&[
+            check(30, "suite", conclusion, 20),
+            check(31, "suite", "success", 22),
+        ]);
+        let (out, _, _) = repo.gate(&sha, "success");
+        assert_eq!(out, "release=false\n");
+        assert_eq!(
+            repo.summary(),
+            format!("No release: check 'suite' concluded {conclusion}.\n")
+        );
+    }
+    // No workflow run has the suite of a check from another service.
+    add(&[check(30, "scanner", "failure", 99)]);
+    assert_eq!(repo.gate(&sha, "success").0, "release=false\n");
+    add(&[]);
+    fs::write(repo.root().join("runs"), "invalid").unwrap();
     let (out, notice, _) = repo.gate(&sha, "success");
     assert_eq!(out, "release=false\n");
     assert!(notice.contains("could not verify checks"));

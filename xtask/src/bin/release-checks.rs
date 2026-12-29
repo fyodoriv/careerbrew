@@ -1,6 +1,9 @@
 //! Offline policy replay by default. The gate and plan commands never publish.
+//! `programs` starts the build of a missing ready program.
 #[path = "release-checks/driver.rs"]
 mod driver;
+#[path = "release-checks/programs.rs"]
+mod programs;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{json, Value};
