@@ -12,3 +12,4 @@ Standup accepts YAML dates in row titles, proof fields and extra actions. Quote 
 Saved proof uses a space between date and time. At five minutes ahead the gate still accepts it. One second later the gate hides the row.
 The upgrade check runs `careerbrew start --no-watch --no-refresh` against a tracked pre-update server. It checks the stop notice, the old process exit, the new native server record and a successful ping.
 `work project set billing --g team` still sets the group. Spell `--goal` in full to set the separate goal.
+LinkedIn tool discovery uses the pinned schemas before the server starts (#3246). An incompatible installation reports the repair on the first allowed call. A later call can retry in the same session.

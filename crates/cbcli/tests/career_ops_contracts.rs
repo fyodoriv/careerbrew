@@ -42,6 +42,23 @@ fn guides_and_manifest_keep_the_career_ops_promises() {
     let at = |step: &str| doc.find(step).unwrap_or_else(|| panic!("{step}"));
     assert!(at("ops mode intake") < at("ops mode onboarding"));
     assert!(at("ops mode onboarding") < at("ops run scan`, then"));
+    let quickstart = include_str!("../../../README.md")
+        .split_once("## Quickstart")
+        .unwrap()
+        .1;
+    let mut rest = quickstart;
+    for step in [
+        "ops install",
+        "ops mode onboarding",
+        "portals.yml",
+        "onboardingNeeded",
+        "ops run scan",
+        "ops mode pipeline",
+        "reports",
+        "jobs strategy",
+    ] {
+        rest = rest.split_once(step).unwrap_or_else(|| panic!("{step}")).1;
+    }
     for text in [doc, skill] {
         assert!(text.contains("careerbrew ops mode onboarding"));
         assert!(text.contains("<data root>/career-ops"));

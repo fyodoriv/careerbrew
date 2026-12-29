@@ -1,4 +1,4 @@
-//! A promise case that needs a Linux lock list. It runs the native binary
+//! Decision cases that need a Linux lock list. It runs the native binary
 //! only. A recorded suite may not hold it, because a recording must have the
 //! same cases on every system (#2247).
 #![cfg(target_os = "linux")]
@@ -18,25 +18,47 @@ const NOW: &str = "2026-11-20T09:00:00";
 
 #[test]
 fn adding_a_promise_checks_its_parent_after_the_project_lock() {
-    use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
-
     strict(NOW);
     let home = prepare_setup(&PROMISES);
     let projects = home.data.join("work/projects.yaml");
-    let lock = careerbrew_vault::lock::lock_path(&projects);
-    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
-    let mut cmd = Command::new(common::BIN);
-    common::base(&mut cmd, &home);
-    let mut child = cmd
-        .args([
+    let output = queued(
+        &home,
+        &[
             "work",
             "promise",
             "add",
             "Synthetic review",
             "--parent",
             "new-parent",
-        ])
+        ],
+        &projects,
+        &format!("{PROJECTS_YAML}  new-parent:\n    title: New parent\n"),
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert!(std::fs::read_to_string(projects)
+        .unwrap()
+        .contains("    parent: new-parent"));
+}
+
+fn queued(
+    home: &Home,
+    args: &[&str],
+    file: &std::path::Path,
+    replacement: &str,
+) -> std::process::Output {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let lock = if file.ends_with("notifications.json") {
+        file.with_extension("lock")
+    } else {
+        careerbrew_vault::lock::lock_path(file)
+    };
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, home);
+    let mut child = cmd
+        .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -54,19 +76,80 @@ fn adding_a_promise_checks_its_parent_after_the_project_lock() {
     }) {
         if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
             let _ = child.kill();
-            panic!("the promise writer did not open the project lock");
+            panic!("{args:?} did not open {lock:?}");
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    std::fs::write(
-        &projects,
-        format!("{PROJECTS_YAML}  new-parent:\n    title: New parent\n"),
-    )
-    .unwrap();
+    std::fs::write(file, replacement).unwrap();
     drop(held);
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "{output:?}");
-    assert!(std::fs::read_to_string(projects)
-        .unwrap()
-        .contains("    parent: new-parent"));
+    child.wait_with_output().unwrap()
+}
+
+// Intentional differences from Python (#3202). No queued decision may
+// overwrite a replacement or report a successful decision.
+fn refused(home: &Home, args: &[&str], rel: &str, replacement: &str, message: &str) {
+    let file = home.data.join(rel);
+    let output = queued(home, args, &file, replacement);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains(message),
+        "{output:?}"
+    );
+    assert_eq!(std::fs::read_to_string(file).unwrap(), replacement);
+}
+
+#[test]
+fn completion_keeps_a_replacement_task_and_its_suggestion_open() {
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/web_inbox.json")).unwrap();
+    let tasks = fixture["homes"]["plain"]["files"]["work/tasks.yaml"]
+        .as_str()
+        .unwrap();
+    std::fs::write(home.data.join("work/tasks.yaml"), tasks).unwrap();
+    let inbox = home.data.join("day/inbox.json");
+    std::fs::create_dir_all(inbox.parent().unwrap()).unwrap();
+    let item = r#"{"items":[{"id":"proposal-task","kind":"task-done","type":"proposal","status":"open","text":"Synthetic task decision","data":{"task":"t001","title":"write the synthetic doc"}}]}"#;
+    std::fs::write(&inbox, item).unwrap();
+    refused(
+        &home,
+        &["day", "accept", "proposal-task"],
+        "work/tasks.yaml",
+        &tasks.replace("write the synthetic doc", "a replacement synthetic task"),
+        "the task changed",
+    );
+    assert_eq!(std::fs::read_to_string(inbox).unwrap(), item);
+}
+
+#[test]
+fn closing_keeps_a_replacement_promise_open() {
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    refused(
+        &home,
+        &["work", "promise", "done", "promise-aaaa1111"],
+        "work/projects.yaml",
+        &PROJECTS_YAML.replace("Send the synthetic report", "Review contract"),
+        "the promise changed",
+    );
+}
+
+#[test]
+fn dismissing_keeps_a_new_message_unread() {
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    std::fs::create_dir_all(home.data.join("day")).unwrap();
+    let rel = "day/notifications.json";
+    let mut queue = serde_json::json!({"items":[{"id":"n-0004","kind":"dm","status":"new","count":1,"refs":["first"]}],"popups":[]});
+    std::fs::write(home.data.join(rel), queue.to_string()).unwrap();
+    queue["items"][0]["refs"] = serde_json::json!(["first", "second"]);
+    queue["items"][0]["count"] = serde_json::json!(2);
+    refused(
+        &home,
+        &["notify", "act", "n-0004", "dismiss"],
+        rel,
+        &queue.to_string(),
+        "the notification changed",
+    );
 }

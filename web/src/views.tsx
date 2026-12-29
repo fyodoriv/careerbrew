@@ -722,7 +722,7 @@ export function WeekView({ epoch = 0 }: { epoch?: number }) {
       }>
         <form className="quick-add" onSubmit={(e) => { e.preventDefault(); void add(); }}>
           <input aria-label="New task" placeholder="Add a task to plan…" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <label className="field">Hours <input aria-label="Hours" type="number" min={0.25} step={0.25} value={hours} onChange={(e) => setHours(Number(e.target.value))} /></label>
+          <label className="field">Hours <input aria-label="Hours" type="number" min={0.05} max={200} step="any" required value={hours} onChange={(e) => setHours(Number(e.target.value))} /></label>
           <label className="field">Due <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
           <button type="submit" className="primary" disabled={act.busy || !title.trim()}>Add task</button>
         </form>

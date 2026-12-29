@@ -267,7 +267,7 @@ exec {git} "$@"
             (
                 "repo/scripts/doctor.sh",
                 "doctor",
-                "",
+                "--contributor",
                 if case == "U08" { 9 } else { 0 },
             ),
             ("repo/scripts/leak-check.sh", "leaks", "--staged", 0),
@@ -675,9 +675,10 @@ fn contract(case: &'static str) {
     let config = "git\t3\tconfig\t--get\tcore.hooksPath";
     let root = "git\t2\trev-parse\t--show-toplevel";
     let secrets = "secrets\t6\tgit\t--staged\t--no-banner\t--redact\t-l\twarn";
+    let doctor = "doctor\t1\t--contributor";
     let expected = match case {
-        "U01" | "U02" | "U08" => vec![config, "launcher\t0", "doctor\t0"],
-        "U03" => vec![config, "lefthook\t1\tinstall", "launcher\t0", "doctor\t0"],
+        "U01" | "U02" | "U08" => vec![config, "launcher\t0", doctor],
+        "U03" => vec![config, "lefthook\t1\tinstall", "launcher\t0", doctor],
         "U04" | "U05" => vec![root, "lefthook\t3\trun\t--no-auto-install\tpre-commit"],
         "U06" => vec![
             root,

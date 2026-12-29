@@ -171,7 +171,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ if out.code == 2 => Said::One,
         // A saved link can span lines. project_since redacts whole rows.
         "work.project.check" if args.flag("since") => return Some(out),
-        "signals" if json && args.text("action") == Some("reset") => return Some(out),
+        "signals" if json => return Some(out),
         // Project values are already redacted. Metrics use a plain `print`.
         "metrics.time-saved" | "work.project.list" if json => return Some(out),
         // The JSON is a plain `print`; the text form redacts its own lines.
@@ -244,7 +244,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outco
         "work.project.show" => project_show(args, ctx),
         "work.project.sync" => project_sync(ctx),
         "drill.progress" => drill_progress(ctx),
-        "signals" => signals(args, ctx),
+        "signals" => signals(args, ctx, terms),
         "telemetry.status" => telemetry_status(ctx),
         "telemetry.on" => telemetry_on(ctx),
         // The domain crates panic on a pinned clock they cannot parse.
@@ -6694,7 +6694,7 @@ fn signal_effect(row: &InboxRow) -> String {
     }
 }
 
-fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn signals(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let action = args.text("action");
     if !matches!(action, None | Some("reset")) {
         return None;
@@ -6810,6 +6810,14 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.push_str("[\n");
         out.push_str(&blocks.join(",\n"));
         out.push_str("\n]\n");
+        // A term such as "false" can also be JSON syntax. Apply the same
+        // value-only redaction as project lists, on decoded strings.
+        if !terms.is_empty() {
+            let mut rows = careerbrew_vault::json_yaml::json_read(&out).ok()?;
+            redact_strings(&mut rows, terms);
+            out = super::rust20::indented_json_with_finite_floats(&rows)?;
+            out.push('\n');
+        }
         return said(out, 0);
     }
     if total == 0 {
@@ -7254,20 +7262,31 @@ fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
     let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time").filter(|v| truthy(v)) else {
         return none;
     };
-    let data = match std::fs::read(log) {
-        Ok(data) => data,
+    use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+    let mut file = match std::fs::File::open(log) {
+        Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return none,
         Err(_) => return None,
     };
+    let len = usize::try_from(file.metadata().ok()?.len()).ok()?;
+    let mut end = if offset > len { 0 } else { offset };
+    if end == len {
+        return Some((Vec::new(), end));
+    }
+    file.seek(SeekFrom::Start(end as u64)).ok()?;
+    let mut reader = BufReader::new(file.take((len - end) as u64));
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
     let cap = crate::events::stamp(now.saturating_sub(30 * 24 * 60 * 60));
     let since = yes.as_str().max(cap.as_str());
-    let mut end = if offset > data.len() { 0 } else { offset };
-    let mut out = Vec::new();
-    for line in data[end..].split_inclusive(|byte| *byte == b'\n') {
+    let mut out = std::collections::VecDeque::new();
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        reader.read_until(b'\n', &mut bytes).ok()?;
+        let line = bytes.as_slice();
         if !line.ends_with(b"\n") {
             break;
         }
@@ -7282,13 +7301,14 @@ fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
         if let Some(row) = row {
             let event = careerbrew_reports::telemetry::to_event(&row, install, since);
             if !event.is_null() {
-                out.push((event, end));
+                if out.len() == 2000 {
+                    out.pop_front();
+                }
+                out.push_back((event, end));
             }
         }
     }
-    let skip = out.len().saturating_sub(2000);
-    out.drain(..skip);
-    Some((out, end))
+    Some((out.into(), end))
 }
 
 /// `json.dumps(value, indent=1, sort_keys=True)` input.
@@ -7351,12 +7371,12 @@ pub(super) fn telemetry_send(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Ou
     telemetry_or_refuse(ctx, |ctx| send_of(ctx, dry, json_only, None))
 }
 
-/// `total` is the daily send's time limit; the rest waits for the next send.
+/// The daily send brings its resolved key and original deadline.
 fn send_of(
     ctx: &Ctx,
     dry: bool,
     json_only: bool,
-    total: Option<std::time::Duration>,
+    daily: Option<(String, std::time::Instant)>,
 ) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let done = |stdout: String, code: i32| {
@@ -7424,7 +7444,7 @@ fn send_of(
     if dry {
         let (items, _) = pending_events(&state, &log, &install)?;
         let (key, missing) = if blocked.is_empty() {
-            send_key()?
+            send_key(None)?
         } else {
             (None, false)
         };
@@ -7460,10 +7480,15 @@ fn send_of(
     if !blocked.is_empty() {
         return done(format!("nothing sent: {blocked}\n"), 0);
     }
-    let (key, missing) = send_key()?;
-    let Some(key) = key else {
-        miss(missing);
-        return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
+    let (key, deadline) = if let Some((key, end)) = daily {
+        (key, Some(end))
+    } else {
+        let (key, missing) = send_key(None)?;
+        let Some(key) = key else {
+            miss(missing);
+            return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
+        };
+        (key, None)
     };
     let lock = std::fs::OpenOptions::new()
         .append(true)
@@ -7520,20 +7545,19 @@ fn send_of(
         )
     };
     let mut sent = 0;
-    let deadline = total.map(|total| std::time::Instant::now() + total);
     for (index, chunk) in items.chunks(500).enumerate() {
-        let wait = deadline.map_or(std::time::Duration::from_secs(10), |end| {
-            end.saturating_duration_since(std::time::Instant::now())
-        });
-        if wait.is_zero() {
-            break;
-        }
         let batch: Vec<_> = chunk.iter().map(|(e, _)| e.clone()).collect();
         let body = spaced_json(&serde_json::json!({"api_key": key, "batch": batch}));
         match gate() {
             Some(why) if why.is_empty() => {}
             Some(why) => return stop(why),
             None => return fail("OSError"),
+        }
+        let wait = deadline.map_or(std::time::Duration::from_secs(10), |end| {
+            end.saturating_duration_since(std::time::Instant::now())
+        });
+        if wait.is_zero() {
+            break;
         }
         let posted =
             transport
@@ -7576,12 +7600,16 @@ fn send_of(
 
 /// `telemetry.resolve_key()`: a valid key, and whether the Keychain entry is
 /// missing.
-fn send_key() -> Option<(Option<String>, bool)> {
+fn send_key(deadline: Option<std::time::Instant>) -> Option<(Option<String>, bool)> {
     let value = match std::env::var("CAREERBREW_POSTHOG_KEY") {
         Ok(value) => Ok(value),
-        Err(std::env::VarError::NotPresent) => {
-            careerbrew_sources::transport::secret("keychain:posthog_key")
-        }
+        Err(std::env::VarError::NotPresent) => match deadline {
+            Some(end) => careerbrew_sources::transport::secret_within(
+                "keychain:posthog_key",
+                end.checked_duration_since(std::time::Instant::now())?,
+            ),
+            None => careerbrew_sources::transport::secret("keychain:posthog_key"),
+        },
         Err(std::env::VarError::NotUnicode(_)) => return None,
     };
     let (value, missing) = match value {
@@ -7630,6 +7658,7 @@ fn heed_no(ctx: &Ctx) -> Option<()> {
 }
 
 fn daily(ctx: &Ctx) -> Option<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     if !telemetry_env_off()?.is_empty() {
         return None;
     }
@@ -7676,11 +7705,14 @@ fn daily(ctx: &Ctx) -> Option<()> {
         Some(())
     };
     patch("last_attempt_day", today)?;
-    let (key, missing) = send_key()?;
+    let (key, missing) = send_key(Some(deadline))?;
     if missing {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
-    key?;
+    let key = key?;
+    if std::time::Instant::now() >= deadline {
+        return None;
+    }
     // `_record_upgrade`: the first version seen is only the baseline.
     let version = events::version();
     let release = |text: &str| {
@@ -7705,7 +7737,7 @@ fn daily(ctx: &Ctx) -> Option<()> {
         patch("last_version", version.to_owned())?;
     }
     record_week(ctx, &vault, &state, &patch);
-    send_of(ctx, false, false, Some(std::time::Duration::from_secs(3)))?;
+    send_of(ctx, false, false, Some((key, deadline)))?;
     Some(())
 }
 
@@ -7761,19 +7793,24 @@ fn record_week(
             .is_some_and(|day| start <= day && day < end)
     };
     let rows = |rel: &str| reader.rows(&reader.path(rel));
-    let days = rows("logs/events.jsonl").map(|rows| {
-        rows.iter()
-            .filter(|row| {
-                text(row, "event").as_deref() == Some("cli.run")
-                    && text(row, "command").is_some_and(|command| {
-                        careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
-                    })
-                    && in_week(row, "ts")
-            })
-            .filter_map(|row| clock.local_day(&text(row, "ts")?).ok().flatten())
-            .collect::<std::collections::BTreeSet<_>>()
-            .len()
-    });
+    let mut active = std::collections::BTreeSet::new();
+    let days = reader
+        .visit_events(0, |row| {
+            if text(row, "event").as_deref() == Some("cli.run")
+                && text(row, "command").is_some_and(|command| {
+                    careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
+                })
+            {
+                if let Some(day) = text(row, "ts")
+                    .and_then(|ts| clock.local_day(&ts).ok().flatten())
+                    .filter(|day| start <= *day && *day < end)
+                {
+                    active.insert(day);
+                }
+            }
+            Some(())
+        })
+        .map(|_| active.len());
     let cards = rows("tutor/card-reviews.jsonl")
         .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
     let exercises = rows("tutor/exercise-attempts.jsonl").map(|rows| {
