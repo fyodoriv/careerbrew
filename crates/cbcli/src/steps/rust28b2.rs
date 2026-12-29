@@ -1209,59 +1209,46 @@ fn work_metrics(ctx: &Ctx, today: chrono::NaiveDate, days: i64) -> Option<[Optio
             .read_json(&path, Canon::Map(Vec::new()), false)
             .ok()?
     };
-    let since = (today - chrono::Duration::days(days - 1))
-        .format("%Y-%m-%d")
-        .to_string();
-    let until = today.format("%Y-%m-%d").to_string();
+    let first = today.checked_sub_signed(chrono::Duration::try_days(days - 1)?)?;
+    let results = super::rust16::work_results(&ctx.root, &data, first, today);
     // step -> (runs, failed, blocked, done seconds)
     let mut per: Vec<(String, usize, usize, usize, Vec<i64>)> = Vec::new();
-    if let Some(Canon::Map(days)) = key(&data, "days") {
-        for (day, value) in days {
-            let Canon::Str(day) = day else {
+    for entries in results.values() {
+        for (step, entry) in entries {
+            let Canon::Str(step) = step else {
                 return None;
             };
-            let Canon::Map(entries) = value else {
-                continue;
-            };
-            if !(since.as_str() <= day.as_str() && day.as_str() <= until.as_str()) {
+            if !matches!(entry, Canon::Map(_)) {
                 continue;
             }
-            for (step, entry) in entries {
-                let Canon::Str(step) = step else {
-                    return None;
-                };
-                if !matches!(entry, Canon::Map(_)) {
-                    continue;
+            let status = match key(entry, "status") {
+                Some(Canon::Str(s)) => s.as_str(),
+                _ => "",
+            };
+            let seconds = match key(entry, "seconds") {
+                None => None,
+                Some(Canon::Bool(_)) => return None,
+                Some(value @ Canon::Int(_)) => Some(small_int(value)?),
+                Some(_) => None,
+            };
+            let at = match per.iter().position(|p| p.0 == *step) {
+                Some(at) => at,
+                None => {
+                    per.push((step.clone(), 0, 0, 0, Vec::new()));
+                    per.len() - 1
                 }
-                let status = match key(entry, "status") {
-                    Some(Canon::Str(s)) => s.as_str(),
-                    _ => "",
-                };
-                let seconds = match key(entry, "seconds") {
-                    None => None,
-                    Some(Canon::Bool(_)) => return None,
-                    Some(value @ Canon::Int(_)) => Some(small_int(value)?),
-                    Some(_) => None,
-                };
-                let at = match per.iter().position(|p| p.0 == *step) {
-                    Some(at) => at,
-                    None => {
-                        per.push((step.clone(), 0, 0, 0, Vec::new()));
-                        per.len() - 1
+            };
+            let p = &mut per[at];
+            p.1 += 1;
+            match status {
+                "failed" => p.2 += 1,
+                "blocked" => p.3 += 1,
+                "done" => {
+                    if let Some(s) = seconds {
+                        p.4.push(s);
                     }
-                };
-                let p = &mut per[at];
-                p.1 += 1;
-                match status {
-                    "failed" => p.2 += 1,
-                    "blocked" => p.3 += 1,
-                    "done" => {
-                        if let Some(s) = seconds {
-                            p.4.push(s);
-                        }
-                    }
-                    _ => {}
                 }
+                _ => {}
             }
         }
     }

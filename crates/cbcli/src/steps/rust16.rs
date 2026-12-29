@@ -1896,6 +1896,50 @@ fn ask_counts(
     totals
 }
 
+/// Resolve the history index against committed results for the requested days.
+pub(super) fn work_results(
+    root: &Path,
+    data: &Canon,
+    first: chrono::NaiveDate,
+    today: chrono::NaiveDate,
+) -> std::collections::BTreeMap<String, Vec<(Canon, Canon)>> {
+    let (since, until) = (first.to_string(), today.to_string());
+    let stored: &[(Canon, Canon)] = match get(data, "days") {
+        Some(Canon::Map(pairs)) => pairs,
+        _ => &[],
+    };
+    let mut by_day = std::collections::BTreeMap::new();
+    for (day, entries) in stored {
+        if let (Canon::Str(day), Canon::Map(entries)) = (day, entries) {
+            if since.as_str() <= day.as_str() && day.as_str() <= until.as_str() {
+                by_day.insert(day.clone(), entries.clone());
+            }
+        }
+    }
+    // History is an index. A stop can leave either side of a day save
+    // missing. Prefer committed rows and keep days archived without them.
+    for date in first.iter_days().take_while(|date| *date <= today) {
+        let Some(results) = careerbrew_workday::status::finished(root, date) else {
+            continue;
+        };
+        let key = date.to_string();
+        if results.is_empty() {
+            by_day.remove(&key);
+        } else {
+            by_day.insert(
+                key,
+                results
+                    .into_iter()
+                    .map(|(name, entry)| {
+                        (Canon::Str(name), careerbrew_setup::value::to_canon(&entry))
+                    })
+                    .collect(),
+            );
+        }
+    }
+    by_day
+}
+
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Where business data shows, each step keeps its own name.
     let show = ctx.business_visibility()?;
@@ -1979,39 +2023,7 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let first = since;
     let (since, until) = (since.to_string(), today.to_string());
-    let stored: &[(Canon, Canon)] = match get(&data, "days") {
-        Some(Canon::Map(pairs)) => pairs,
-        _ => &[],
-    };
-    let mut by_day = std::collections::BTreeMap::new();
-    for (day, entries) in stored {
-        if let (Canon::Str(day), Canon::Map(entries)) = (day, entries) {
-            if since.as_str() <= day.as_str() && day.as_str() <= until.as_str() {
-                by_day.insert(day.clone(), entries.clone());
-            }
-        }
-    }
-    // History is an index. A stop can leave either side of a day save
-    // missing. Prefer committed rows and keep days archived without them.
-    for date in first.iter_days().take_while(|date| *date <= today) {
-        let Some(results) = careerbrew_workday::status::finished(root, date) else {
-            continue;
-        };
-        let key = date.to_string();
-        if results.is_empty() {
-            by_day.remove(&key);
-        } else {
-            by_day.insert(
-                key,
-                results
-                    .into_iter()
-                    .map(|(name, entry)| {
-                        (Canon::Str(name), careerbrew_setup::value::to_canon(&entry))
-                    })
-                    .collect(),
-            );
-        }
-    }
+    let by_day = work_results(root, &data, first, today);
     let mut days: Vec<(&str, &[(Canon, Canon)])> = by_day
         .iter()
         .map(|(day, entries)| (day.as_str(), entries.as_slice()))
