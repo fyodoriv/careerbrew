@@ -414,7 +414,6 @@ print(json.dumps([catalog, walk, fallback, json.dumps(catalog, indent=1) + "\n",
         "missing registry must return the parser rows directly"
     );
     let rows = json_listing(&registry.rows.iter().collect::<Vec<_>>());
-    let rows = common::before_group_review(&rows);
     assert!(rows == catalog::ACTIONS, "native catalog drift");
     assert!(
         result[3].as_str() == Some(PYTHON_CATALOG),

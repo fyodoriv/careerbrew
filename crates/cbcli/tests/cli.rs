@@ -171,7 +171,7 @@ fn actions_json_preserves_the_frozen_v5_rows() {
     assert_eq!(result.status.code(), Some(0));
     assert!(result.stderr.is_empty());
     assert_eq!(
-        common::before_group_review(text(&result.stdout)),
+        text(&result.stdout),
         format!("{{\"actions\": {}}}\n", REFERENCE.trim_end())
     );
     let rows = parse(REFERENCE).unwrap();
@@ -522,7 +522,7 @@ fn the_text_listing_is_redacted_as_say_does() {
     let json = native(home.path(), &["actions", "--json"]);
     assert_eq!(json.status.code(), Some(0));
     assert_eq!(
-        common::before_group_review(text(&json.stdout)),
+        text(&json.stdout),
         format!("{{\"actions\": {}}}\n", REFERENCE.trim_end())
     );
 }

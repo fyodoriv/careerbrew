@@ -23,15 +23,7 @@ jq -e 'type == "array"' "$SCRATCH/python.json" >/dev/null || fail "Python rollba
 # 2. Native: the committed route table sends actions to careerbrew-native.
 CAREERBREW_NATIVE_BIN="$wrapper" cb actions --json > "$SCRATCH/native.json"
 [ "$(wc -l < "$SCRATCH/native-ran")" -eq 1 ] || fail "the default route did not run careerbrew-native once"
-# Intentional difference (#3202). Add the review field and hint only to the two group actions.
-jq -n --indent 1 '{name:"review",flag:"--review",kind:"text",choices:null,required:false,many:false,help:"eight-character code from the group preview",default:null}' | sed 's/^/   /' > "$SCRATCH/review.json"
-sed -e 's/the count you showed> only/the count you showed> --review <preview code> only/' -e '/the group now holds another number/{
-  n
-  n
-  s/}$/},/
-  r '"$SCRATCH/review.json"'
-}' "$SCRATCH/python.json" > "$SCRATCH/reviewed.json"
-printf '{"actions": %s}\n' "$(cat "$SCRATCH/reviewed.json")" > "$SCRATCH/expected.json"
+printf '{"actions": %s}\n' "$(cat "$SCRATCH/python.json")" > "$SCRATCH/expected.json"
 cmp -s "$SCRATCH/expected.json" "$SCRATCH/native.json" || fail "native .actions must preserve the recorded rows"
 
 # 3. Rollback: the kill switch and a missing binary each print the same bytes from Python.

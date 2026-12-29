@@ -1965,11 +1965,6 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
     ),
 ];
 
-// Intentional difference (#3202). Compare all other catalog bytes to the frozen pair.
-pub fn before_group_review(text: &str) -> String {
-    text.replace(",\n   {\n    \"name\": \"review\",\n    \"flag\": \"--review\",\n    \"kind\": \"text\",\n    \"choices\": null,\n    \"required\": false,\n    \"many\": false,\n    \"help\": \"eight-character code from the group preview\",\n    \"default\": null\n   }", "").replace(" --review <preview code>", "")
-}
-
 /// Pages of commands that only the native program has.
 pub const NEWER_PAGES: &[&str] = &["day budget", "jobs levels-sign-in"];
 
