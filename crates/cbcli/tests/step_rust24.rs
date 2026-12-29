@@ -5741,6 +5741,26 @@ fn work_project_reads_on_a_latin_terminal_stay_with_python() {
 }
 
 #[test]
+fn both_terminal_descriptors_close_on_exec() {
+    use std::os::fd::AsRawFd;
+
+    let (reader, writer) = terminal_pair();
+    for file in [reader, writer] {
+        // SAFETY: file owns the descriptor throughout the call.
+        let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFD) };
+        assert!(flags >= 0);
+        assert_ne!(flags & libc::FD_CLOEXEC, 0);
+    }
+}
+
+#[test]
+#[should_panic(expected = "terminal read failed")]
+fn terminal_reader_rejects_other_errors() {
+    // Reading a directory fails with EISDIR, not terminal hangup.
+    read_terminal(&mut std::fs::File::open(".").unwrap());
+}
+
+#[test]
 fn nonblocking_terminal_keeps_output_across_would_block() {
     use std::fs::File;
     use std::io::{self, Read, Write};

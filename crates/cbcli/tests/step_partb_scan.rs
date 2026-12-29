@@ -160,10 +160,7 @@ fn show_prints_the_match_to_the_terminal_only() {
     let mut child = command.spawn().unwrap();
     drop(command);
     drop(terminal);
-    let mut shown = String::new();
-    if let Err(error) = screen.read_to_string(&mut shown) {
-        assert_eq!(error.raw_os_error(), Some(libc::EIO));
-    }
+    let shown = read_terminal(&mut screen);
     let mut piped = String::new();
     child
         .stdout

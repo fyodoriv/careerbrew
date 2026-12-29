@@ -183,22 +183,9 @@ fn route302_proof_history() {
 
 /// Run the native refusal on a real terminal without starting a Python PTY.
 fn terminal_refusal(home: &Home, args: &[&str], label: &str) {
-    use std::{fs::File, io::Read, os::fd::FromRawFd, process::Command, ptr};
+    use std::process::Command;
     restore(home);
-    let (mut master, mut slave) = (-1, -1);
-    // SAFETY: both descriptors are writable. Request default terminal settings.
-    let opened = unsafe {
-        libc::openpty(
-            &mut master,
-            &mut slave,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            ptr::null_mut(),
-        )
-    };
-    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
-    // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
-    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    let (mut reader, terminal) = terminal_pair();
     let mut cmd = Command::new(BIN);
     base(&mut cmd, home);
     let mut child = cmd
@@ -209,11 +196,7 @@ fn terminal_refusal(home: &Home, args: &[&str], label: &str) {
         .spawn()
         .unwrap();
     drop(cmd);
-    let mut output = String::new();
-    if let Err(err) = reader.read_to_string(&mut output) {
-        // Linux reports EIO after the last slave handle closes.
-        assert_eq!(err.raw_os_error(), Some(libc::EIO));
-    }
+    let output = read_terminal(&mut reader);
     assert_eq!(child.wait().unwrap().code(), Some(64), "{label}");
     assert!(output
         .lines()
