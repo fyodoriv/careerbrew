@@ -221,7 +221,7 @@ export interface Action { name_label?: string; name: string; command: string; he
 export interface ActionResult { action: string; argv: string[]; exit: number; output: string }
 export interface Metric { metric_label?: string; status_label?: string; metric: string; value: number | null; status: Status; success: number; pivot: number; question: string; action: string; higher_is_better: boolean }
 export interface Review { metrics: Metric[] }
-export interface Handovers { calls: number; handed: number; share: number | null; commands: { command: string; count: number }[] }
+export interface Handovers { incomplete?: boolean; calls: number; handed: number; share: number | null; commands: { command: string; count: number }[] }
 // A run page's content-free summary (`careerbrew report latest --json`); the page itself comes from /api/reports/<id>.
 export interface RunItem { id: string; label: string; evidence?: string; why?: string; command: string }
 export interface RunSummary { status_label?: string; id: string; run: string; title: string; at: string; status: "ok" | "blocked"; personal: boolean; counts: Record<string, number>; commands: string[]; done: RunItem[]; blockers: RunItem[]; next: RunItem[] }

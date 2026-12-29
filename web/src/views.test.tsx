@@ -704,17 +704,24 @@ describe("views", () => {
     expect(screen.getByText(/keep ≤ 1.3 · pivot > 2/)).toBeInTheDocument();
   });
 
-  const mockHandovers = (server: string) => {
+  const mockHandovers = (server: string, incomplete = false) => {
     const paths: string[] = [];
     vi.stubGlobal("fetch", vi.fn((url: string) => {
       paths.push(String(url));
       const body = String(url).includes("/api/handovers")
-        ? { calls: 40, handed: 3, share: 92.5, commands: [{ command: "day plan", count: 2 }, { command: "work collect", count: 1 }] }
+        ? incomplete ? { ...NO_HANDOVERS, incomplete } : { calls: 40, handed: 3, share: 92.5, commands: [{ command: "day plan", count: 2 }, { command: "work collect", count: 1 }] }
         : String(url).includes("/api/ping") ? { ok: true } : { metrics: [] };
       return Promise.resolve(new Response(JSON.stringify(body), { headers: { Server: server } }));
     }));
     return paths;
   };
+
+  it("Review warns when unreadable days make a zero count incomplete", async () => {
+    mockHandovers("native", true);
+    render(<ReviewView />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check access to the daily logs");
+    expect(screen.queryByText(/No hand-over/)).toBeNull();
+  });
 
   it("Review lists the commands that still needed Python (issue #1682)", async () => {
     mockHandovers("native");

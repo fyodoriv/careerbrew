@@ -1975,12 +1975,16 @@ fn handovers_get() -> J {
             ("count", number(*count)),
         ])
     });
-    json::obj(vec![
+    let mut fields = vec![
         ("calls", number(found.calls)),
         ("handed", number(found.handed)),
         ("share", found.share().map_or(J::Null, number)),
         ("commands", J::List(commands.collect())),
-    ])
+    ];
+    if found.incomplete {
+        fields.push(("incomplete", J::Bool(true)));
+    }
+    json::obj(fields)
 }
 
 #[cfg(test)]
@@ -2440,6 +2444,19 @@ mod tests {
         assert_eq!(status(None), 401);
         assert_eq!(status(Some("wrong")), 401);
         assert_eq!(status(Some("synthetic")), 200);
+        assert!(!json::dumps(&handovers_get()).contains("incomplete"));
+        let logs = PathBuf::from(std::env::var_os("HOME").unwrap()).join("careerbrew/handovers");
+        let today = chrono::Local::now().date_naive();
+        std::fs::create_dir_all(logs.join(today.to_string())).unwrap();
+        std::fs::write(
+            logs.join(today.pred_opt().unwrap().to_string()),
+            "actions\tpipe\tpython\n",
+        )
+        .unwrap();
+        let body: serde_json::Value = serde_json::from_str(&json::dumps(&handovers_get())).unwrap();
+        assert_eq!(body["incomplete"], true);
+        assert_eq!(body["handed"], 1);
+        assert!(careerbrew_reports::handovers::report(true).contains("incomplete"));
     }
 
     #[test]
@@ -2452,6 +2469,7 @@ mod tests {
                 "server::tests::handovers_token_child",
                 "--ignored",
             ])
+            .env("XDG_STATE_HOME", tmp.path())
             .env("HOME", tmp.path())
             .env("CAREERBREW_HOME", tmp.path().join("data"))
             .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))

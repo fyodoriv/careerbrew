@@ -1146,8 +1146,10 @@ function HandoversCard() {
   if (!d) return q.error && !q.loading ? <BlockError label="hand-overs" error={q.error} retry={q.reload} /> : null;
   return (
     <Section title="Hand-overs to Python" block="handovers">
+      <RefreshError q={q} label="hand-overs" />
+      {d.incomplete && <BlockError label="all hand-overs" error="The count is incomplete. Check access to the daily logs and retry." retry={q.reload} busy={q.loading} />}
       {d.share !== null && <p className="big-number">{d.share}% <span className="muted small">of {d.calls} calls stayed native</span></p>}
-      {d.handed === 0 ? <Empty>No hand-over in the last 7 days.</Empty> : (
+      {d.handed === 0 ? !d.incomplete && <Empty>No hand-over in the last 7 days.</Empty> : (
         <DataTable>
           <thead><tr><th>Command</th><th className="num">Hand-overs</th></tr></thead>
           <tbody>{d.commands.map((c) => <tr key={c.command}><td><code>{c.command}</code></td><td className="num">{c.count}</td></tr>)}</tbody>
