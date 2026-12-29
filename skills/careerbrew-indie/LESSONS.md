@@ -5,6 +5,7 @@ Process rules of the indie track of `/work` (the founder), and its verdicts on t
 - `- [L-indie-<n>] <rule> (metric <name>: <before> -> <after>, KEEP)`: a lesson of this side.
 - `- [L-work-<n>] adopted|declined|trial: <note>`: this side's verdict on a `/work` lesson.
 - `Peer source reviewed at: <commit>`: the last `/work` source commit this side has read.
+- 2026-12-28: Check the selected task against the current default branch. A local task file can still name an open item after its queue moved to issues.
 
 ## Lessons
 
@@ -19,4 +20,4 @@ Process rules of the indie track of `/work` (the founder), and its verdicts on t
 - [L-work-2] adopted: a session saves each ask and the owner gets one batched ask
 - [L-work-3] adopted: one session per bet, reused all day, with claims on shared pull requests
 
-Peer source reviewed at: 64bc41ac
+Peer source reviewed at: cb2e97bb8
