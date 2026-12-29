@@ -1855,6 +1855,18 @@ fn python_form_line(line: &str) -> Option<&'static str> {
         "careerbrew draft"
     } else if line.contains("careerbrew.checkup_runs") {
         "careerbrew checkup-runs"
+    } else if line
+        .split_once("from careerbrew.day.watch import ")
+        .is_some_and(|(_, names)| {
+            names.split(',').any(|name| {
+                name.trim_start_matches([' ', '('])
+                    .split([' ', ')', ';'])
+                    .next()
+                    == Some("stop")
+            })
+        })
+    {
+        "careerbrew day watch off"
     } else if line.contains("careerbrew.day.watch") {
         "careerbrew day watch on"
     } else if line.contains("-m careerbrew ") {
