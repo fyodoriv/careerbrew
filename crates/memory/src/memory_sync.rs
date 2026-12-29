@@ -1018,14 +1018,24 @@ fn candidates(root: &Path) -> Result<Vec<Value>> {
             .map(|value| json!(value.to_rfc3339()))
             .unwrap_or(Value::Null);
     }
-    out.retain(|item| {
-        parse_when(root, &text(field(item, "when"))).is_some_and(|when| {
+    let marked_work = feed
+        .iter()
+        .filter(|row| field(row, "marked") == Some(&Value::Bool(false)))
+        .map(|row| text(field(row, "id")))
+        .collect::<BTreeSet<_>>();
+    out.retain_mut(|item| {
+        let recent = parse_when(root, &text(field(item, "when"))).is_some_and(|when| {
             if wall_clock {
                 when.naive_local() >= cut.naive_local()
             } else {
                 when >= cut
             }
-        })
+        });
+        if !recent && !item["when"].is_null() && marked_work.contains(&text(field(item, "id"))) {
+            item["restore_only"] = json!(true);
+            return true;
+        }
+        recent
     });
     out.sort_by_key(|item| {
         (
@@ -1329,12 +1339,20 @@ pub fn sync_out_with(
         .map_err(careerbrew_projects::ProjectError::value)?;
     with_lock(root, || {
         let mut state = read_state(root)?;
-        for (key, work) in plan {
+        for (key, mut work) in plan {
             let mut rec = state["files"]
                 .get(&key)
                 .cloned()
                 .unwrap_or_else(|| json!({}));
             let mut notes = rec.get("notes").cloned().unwrap_or_else(|| json!({}));
+            // An old work mark alone must not make us read another notes file.
+            work.items.retain(|(id, item)| {
+                item["restore_only"] != true
+                    || notes.get(digest(id)).and_then(|note| note.get(0)) == Some(&Value::Null)
+            });
+            if work.items.is_empty() {
+                continue;
+            }
             let result = (|| -> Result<()> {
                 let before = read(root, &work.path)?;
                 catch_up(root, &key, before.as_deref(), &mut state)?;
@@ -1350,7 +1368,10 @@ pub fn sync_out_with(
                 let mut pending = Map::new();
                 for (id, item) in &work.items {
                     let id_digest = digest(id);
-                    if notes.get(&id_digest).is_some() {
+                    if notes
+                        .get(&id_digest)
+                        .is_some_and(|note| note.get(0) != Some(&Value::Null))
+                    {
                         continue;
                     }
                     let line = note_line(root, item, &terms);
@@ -1495,7 +1516,7 @@ fn forget_with(
                 .as_object()
                 .into_iter()
                 .flat_map(|rows| rows.keys())
-                .filter(|id| want.contains(*id))
+                .filter(|id| want.contains(*id) && notes[*id].get(0) != Some(&Value::Null))
                 .cloned()
                 .collect::<Vec<_>>();
             if hit.is_empty() {
@@ -1507,6 +1528,7 @@ fn forget_with(
                 .map(str::to_owned)
                 .collect::<BTreeSet<_>>();
             let path = PathBuf::from(&key);
+            let mut deleted = BTreeSet::new();
             let result = (|| -> Result<bool> {
                 let Some(before) = read(root, &path)? else {
                     // No file means no line to remove. Forget the reference.
@@ -1524,7 +1546,14 @@ fn forget_with(
                 let lines = keep_ends(&before);
                 let kept = lines
                     .iter()
-                    .filter(|line| !drop.contains(&line_id(line)))
+                    .filter(|line| {
+                        let hash = line_id(line);
+                        if drop.contains(&hash) {
+                            deleted.insert(hash);
+                            return false;
+                        }
+                        true
+                    })
                     .cloned()
                     .collect::<Vec<_>>();
                 if kept.len() >= lines.len() {
@@ -1536,13 +1565,23 @@ fn forget_with(
                 }
                 if enabled(root)? {
                     record(root, &path, &new, &mut rec)?;
+                } else {
+                    deleted.clear();
                 }
                 removed += lines.len() - kept.len();
                 Ok(true)
             })();
             if result.unwrap_or(false) {
                 for id in hit {
-                    if let Some(map) = notes.as_object_mut() {
+                    // Keep just the event digest and day for Undo in this file.
+                    // Normal pruning expires it. Never save the removed text.
+                    if notes[&id]
+                        .get(0)
+                        .and_then(Value::as_str)
+                        .is_some_and(|hash| deleted.contains(hash))
+                    {
+                        notes[&id][0] = Value::Null;
+                    } else if let Some(map) = notes.as_object_mut() {
                         map.remove(&id);
                     }
                 }

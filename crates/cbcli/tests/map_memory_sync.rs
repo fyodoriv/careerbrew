@@ -479,6 +479,34 @@ fn a_notes_file_that_is_not_utf8_is_left_as_it_is_and_named() {
 }
 
 #[test]
+fn undo_restores_an_eight_day_old_ask_once() {
+    // Intentional difference from Python (#3216): Undo survives the seven-day cutoff.
+    let fx = items();
+    fx.write();
+    let mut original = notes(&fx.mem);
+    original.sort();
+    assert!(fx.text().contains("Mention from sam"));
+    drop(fx.home.front("2026-10-29T16:00:00"));
+    fx.mark_personal(MENTION);
+    assert!(!fx.text().contains("Mention from sam"));
+    assert_eq!(fx.write()["notes"], 0);
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    fx.run(&["work", "project", "sync"]);
+    assert!(
+        !fx.text().contains("Mention from sam"),
+        "business reading is off"
+    );
+    fx.let_business();
+    fx.run(&["work", "project", "sync"]);
+    let mut restored = notes(&fx.mem);
+    restored.sort();
+    assert_eq!(restored, original);
+    assert_eq!(fx.write()["notes"], 0);
+    fx.mark_personal(MENTION);
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[test]
 fn an_event_marked_personal_later_leaves_memory_and_keeps_the_mode() {
     use std::os::unix::fs::PermissionsExt;
     let fx = items();
