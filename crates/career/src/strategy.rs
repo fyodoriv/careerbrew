@@ -870,6 +870,7 @@ pub fn prepare(
     files: Vec<ReportFile>,
     chosen: Option<Pairs>,
 ) -> Option<Plan> {
+    let saving_choice = chosen.is_some();
     let picks = match chosen {
         Some(picks) => picks,
         None => pairs(
@@ -1002,11 +1003,17 @@ pub fn prepare(
         return None;
     }
     for file in [&path, &snapshot] {
-        if file.is_symlink()
-            || (file.try_exists().ok()?
-                && (!file.is_file() || file.metadata().ok()?.permissions().readonly()))
-        {
+        if file.is_symlink() {
             return None;
+        }
+        if file.try_exists().ok()? {
+            let metadata = file.metadata().ok()?;
+            // A directory at the generated page blocks only save_page.
+            // The web caller can still save both records and report that failure.
+            let blocked_page = saving_choice && file == &path && metadata.is_dir();
+            if !blocked_page && (!metadata.is_file() || metadata.permissions().readonly()) {
+                return None;
+            }
         }
         let dir = file.parent()?;
         if dir.is_symlink()

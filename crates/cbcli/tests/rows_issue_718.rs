@@ -88,6 +88,8 @@ fn a_web_run_captures_the_script_and_leaves_the_server_stdout_alone() {
     std::env::set_var("CAREERBREW_NATIVE_BIN", BIN);
     let result = web_run();
     assert_eq!(result["exit"], 4, "{result}");
+    // Intentional difference from Python (#3275). Omit argv, keep all script output.
+    assert_eq!(result["argv"], serde_json::json!([]));
     let output = result["output"].as_str().unwrap();
     assert!(
         output.contains("scan: 3 new (run --silent scan -- remote)"),

@@ -334,3 +334,26 @@ describe("Teach boxes show a failed read", () => {
     expect(await screen.findByText(shown)).toBeInTheDocument();
   });
 });
+
+it("keeps the goal and observations when the next step fails (#3276)", async () => {
+  clearCache();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/teach") return new Response("{}", { status: 500 });
+    return json(url === "/api/goals" ? goals([goal("Sample goal")]) : { improvements: [{ signal: "slow", proposal: "Shorter drills" }] });
+  }));
+  render(<TeachView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("next step");
+  expect(await screen.findByText("Sample goal")).toBeVisible();
+  expect(await screen.findByText(/What the teacher noticed \(1\)/)).toBeVisible();
+});
+
+it("explains missing feedback without a loading message for empty observations (#3276)", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/teach") return new Response("{}", { status: 500 });
+    return json(url === "/api/goals" ? goals([]) : { improvements: [] });
+  }));
+  render(<TeachView />);
+  const feedback = screen.getByRole("region", { name: "Help the teacher improve" });
+  expect(await within(feedback).findByText(/Retry.*feedback/)).toBeVisible();
+  expect(feedback).not.toHaveTextContent(/Loading/);
+});

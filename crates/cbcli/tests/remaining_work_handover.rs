@@ -598,7 +598,17 @@ fn project_sync_removes_a_personal_note_from_an_external_memory_file() {
         let projects = fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
         let projects = careerbrew_setup::value::yaml_read(&projects).unwrap();
         let state = fs::read_to_string(home.data.join("work/memory-sync.json")).unwrap();
-        let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+        let mut state: serde_json::Value = serde_json::from_str(&state).unwrap();
+        if matches!(side, Side::Native) {
+            // Intentional difference (#3216): the native record keeps the event
+            // and date with no line, so that Undo can restore the note.
+            let files = state["files"].as_object_mut().unwrap();
+            let notes = files.values_mut().next().unwrap()["notes"]
+                .as_object_mut()
+                .unwrap();
+            let kept = notes.remove(&careerbrew_memory::digest("sample-event"));
+            assert_eq!(kept, Some(serde_json::json!([null, "2026-11-20"])));
+        }
         let notes = fs::read_to_string(home.home.join("notes.md")).unwrap();
         assert_eq!(result.code, Some(0));
         assert!(result

@@ -123,7 +123,12 @@ export function StandupView() {
       {(d) => (
         <div className="stack">
           <CopyResult copied={copied} via="slack" onClose={clear} />
-          {noRowPassed(d) && <p className="callout" role="status">No row passed the proof check.</p>}
+          {(noRowPassed(d) || (d.counts.failed ?? 0) > 0) && (
+            <p className="callout" role="status">
+              {noRowPassed(d) && "No row passed the proof check."}
+              {(d.counts.failed ?? 0) > 0 && <> {d.counts.failed} {d.counts.failed === 1 ? "row" : "rows"} failed the proof check. Check the evidence before sharing.</>}
+            </p>
+          )}
           {!d.has_rows && !noRowPassed(d) && (
             <p className="callout" role="status">
               No rows to report on yet: a plugin or an agent passes them with <code>careerbrew work standup --rows &lt;file.json|-&gt;</code> (title, status, owner, keys). Until then, your work shows under Other work.

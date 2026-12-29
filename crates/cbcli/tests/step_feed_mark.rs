@@ -85,6 +85,37 @@ fn personal_forgets_only_the_recorded_note() {
 }
 
 #[test]
+fn personal_reports_ambiguous_legacy_notes_and_keeps_the_record() {
+    // A legacy record without ownership used to disappear even with two matches.
+    use careerbrew_memory::digest;
+    let h = home(&[
+        PLAIN,
+        EVENTS,
+        ("settings.yaml", "project_memory_sync: false\n"),
+        ("notes.md", "- linked\n- linked\n"),
+    ]);
+    restore(&h);
+    let path = h.data.join("notes.md");
+    let state = h.data.join("work/memory-sync.json");
+    let record = serde_json::json!({"files":{(path.to_str().unwrap()):{"notes":{(digest("slack:123.456")):[digest("- linked"),"2026-11-19"]}}}});
+    std::fs::write(&state, record.to_string()).unwrap();
+    let out = observe_current(&h, &["work", "feed", "mark", ID, "personal"], &Side::Native);
+    assert_eq!(out.code, Some(0));
+    assert!(
+        out.stdout.contains("notes.md") && out.stdout.contains("multiple"),
+        "{out:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap(),
+        "- linked\n- linked\n"
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(state).unwrap()).unwrap(),
+        record
+    );
+}
+
+#[test]
 fn personal_forgets_a_missing_note_without_counting_a_removed_line() {
     use careerbrew_memory::digest;
     let h = home(&[

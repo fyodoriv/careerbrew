@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # rust-tooling: publishes the executables built by build-native.sh.
 # Sourced by build-native.sh. All state belongs to this build process.
+build_identity="$$"
 log=""
 stage=""
 replaced=()
@@ -16,7 +17,7 @@ cleanup() {
     fi
   done
   [ -z "$stage" ] || rm -rf "$stage"
-  if [ "$(readlink "$build_lock" 2>/dev/null)" = "$$" ]; then rm -f "$build_lock"; fi
+  if [ "$(readlink "$build_lock" 2>/dev/null)" = "$build_identity" ]; then rm -f "$build_lock"; fi
 }
 trap cleanup EXIT
 trap 'exit 129' HUP
@@ -30,10 +31,33 @@ unwritable() {
 # The checkout owns one publication lock, from the freshness check through
 # rollback. As in open-work.sh, claim atomically and recheck before recovery.
 build_lock=target/native-build.lock
+build_start() {
+  LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null
+}
+
+build_owner_live() {
+  local pid="${1%%:*}" started created epoch
+  kill -0 "$pid" 2>/dev/null || return 1
+  # Keep a live owner when the sandbox blocks process inspection.
+  started="$(build_start "$pid")" && [ -n "$started" ] || return 0
+  if [ "$pid" != "$1" ]; then
+    [ "$1" = "$pid:${started//[[:space:]]/}" ]
+    return
+  fi
+  # For a PID-only lock, require proof that the process started later.
+  created="$(stat -c %Y "$build_lock" 2>/dev/null || stat -f %m "$build_lock" 2>/dev/null)" || return 0
+  epoch="$(LC_ALL=C date -u -d "$started" +%s 2>/dev/null ||
+    LC_ALL=C date -ju -f '%a %b %e %T %Y' "$started" +%s 2>/dev/null)" || return 0
+  [ "$epoch" -le "$created" ]
+}
+
 lock_build() {
-  local owner dir link_error misses=0 reported=0 deadline=$((SECONDS + 1800))
+  local owner dir link_error started misses=0 reported=0 deadline=$((SECONDS + 1800))
+  if started="$(build_start "$$")" && [ -n "$started" ]; then
+    build_identity="$$:${started//[[:space:]]/}"
+  fi
   mkdir -p target || unwritable
-  while ! link_error="$(LC_ALL=C ln -s "$$" "$build_lock" 2>&1)"; do
+  while ! link_error="$(LC_ALL=C ln -s "$build_identity" "$build_lock" 2>&1)"; do
     if (( SECONDS >= deadline )); then
       echo "native program: stopped waiting after 30 minutes for $build_lock" >&2
       echo "If no build is running, remove $build_lock and $build_lock.recover, then retry scripts/build-native.sh" >&2
@@ -54,8 +78,8 @@ lock_build() {
       continue
     fi
     misses=0
-    [[ $owner =~ ^[1-9][0-9]*$ ]] || unwritable
-    if ! kill -0 "$owner" 2>/dev/null && mkdir "$build_lock.recover" 2>/dev/null; then
+    [[ $owner =~ ^[1-9][0-9]*(:[a-zA-Z0-9:]+)?$ ]] || unwritable
+    if ! build_owner_live "$owner" && mkdir "$build_lock.recover" 2>/dev/null; then
       # Remove the recovery directory even if the waiting process is interrupted.
       (
         trap 'rmdir "$build_lock.recover"' EXIT
@@ -64,7 +88,7 @@ lock_build() {
       continue
     fi
     if [ "$reported" = 0 ]; then
-      echo "native program: waiting for PID $owner to release $build_lock" >&2
+      echo "native program: waiting for PID ${owner%%:*} to release $build_lock" >&2
       reported=1
     fi
     sleep 0.2

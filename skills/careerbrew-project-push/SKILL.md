@@ -1,11 +1,13 @@
 ---
 name: careerbrew-project-push
-description: Pushes one tracked work project forward in one pass. Collects what changed (the project record, its memory note, every source read fresh, plus new review comments and chat replies where the PR or ticket was posted), acts on it (verifies each review claim, fixes it on the PR branch, drafts a reply for every thread), records it (sources, checks, absorbed links, the memory state block), and ends with the next blocker, its owner, and one action. Use when the user says "push project X forward", "move X along", "catch up on X and fix what you can", or "what is blocking X". Don't use to explain a project (use careerbrew-learn-project), to plan the whole day across projects (use careerbrew-work-companion), or when the user names no project and none matches.
+description: Fix review issues and identify project blockers. Use when asked "push project X forward", "move X along", "catch up on X and fix what you can" or "what is blocking X". Don't use for news alone or a project explanation.
 ---
 
 # Project push
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+For explanations and learning use `careerbrew-learn-project`. For priorities across projects use `careerbrew-work-companion`.
 
 One project, one pass. If the request names no project, or matches more than one (`careerbrew work project list`), ask one question and stop.
 

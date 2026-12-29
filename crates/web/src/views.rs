@@ -20,6 +20,7 @@
 //!   A shape a view does not serve keeps the Python view.
 use crate::json::J;
 use crate::setting_values::Checked;
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
@@ -414,16 +415,31 @@ fn agent_row(row: &Canon) -> Option<Vec<(String, String)>> {
         .collect()
 }
 
-/// `store.read_jsonl` of a sealed or plain file (no file: no rows), for text
-/// whose lines Python's `splitlines` and Rust's `lines` split the same way.
-fn read_rows(ctx: &Context, rel: &str) -> Option<Vec<Canon>> {
+/// None preserves the fallback for unsupported content. Only a failed
+/// filesystem lookup or read gets an access error.
+type ActivityRead<T> = Option<Result<T, ()>>;
+
+fn read_activity<T: Default>(
+    ctx: &Context,
+    rel: &str,
+    decode: fn(&str) -> Option<T>,
+) -> ActivityRead<T> {
     let path = ctx.root.join(rel);
-    match std::fs::symlink_metadata(&path) {
-        Err(_) => return Some(Vec::new()),
-        Ok(meta) if !meta.is_file() => return None,
-        Ok(_) => {}
+    match crate::work_views::record_present(&path) {
+        None => return Some(Err(())),
+        Some(false) => return Some(Ok(T::default())),
+        Some(true) => {}
     }
-    let text = ctx.store().read_text(&path, Some(""), true).ok()??;
+    match ctx.store().read_text(&path, None, true) {
+        Ok(Some(text)) => decode(&text).map(Ok),
+        Ok(None) => Some(Ok(T::default())),
+        Err(StoreError::Io(_)) => Some(Err(())),
+        Err(_) => None,
+    }
+}
+
+/// Only text that Python's `splitlines` and Rust's `lines` split the same way.
+fn decode_rows(text: &str) -> Option<Vec<Canon>> {
     let odd = [
         '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
     ];
@@ -539,8 +555,13 @@ fn agent_runs(rows: &[Vec<(String, String)>], cutoff: &str, quiet: &str) -> Vec<
 
 /// `GET /api/agents` (rust-10, `agents.view`): runs grouped by project, from
 /// `work/agents/events.jsonl` (no file: no runs).
-pub fn agents_get(ctx: &Context) -> Option<J> {
-    let stored = read_rows(ctx, "work/agents/events.jsonl")?;
+pub fn agents_get(ctx: &Context) -> Option<Answer> {
+    let Ok(stored) = read_activity(ctx, "work/agents/events.jsonl", decode_rows)? else {
+        return Some(Err((
+            500,
+            "Cannot read agent activity. Check file access and retry.".into(),
+        )));
+    };
     let rows = stored.iter().map(agent_row).collect::<Option<Vec<_>>>()?;
     let values = effective_values(ctx)?;
     let quiet = agent_int(&values, "agent_quiet_minutes", 1_000_000)?;
@@ -589,11 +610,11 @@ pub fn agents_get(ctx: &Context) -> Option<J> {
             ])
         })
         .collect();
-    Some(J::Obj(vec![
+    Some(Ok(J::Obj(vec![
         ("counts".into(), J::Obj(counts)),
         ("quiet_minutes".into(), num(quiet)),
         ("groups".into(), J::List(groups)),
-    ]))
+    ])))
 }
 
 type UtcTime = chrono::DateTime<chrono::Utc>;
@@ -790,7 +811,7 @@ pub fn feed_health_get(ctx: &Context) -> Option<J> {
     required.sort();
     required.dedup();
     let identity = direct_identity(&tools, &required, limit)?;
-    let direct = read_map(ctx, "work/feed/direct-cycle.json")?;
+    let direct = read_map(ctx, "work/feed/direct-cycle.json")?.ok()?;
     let at = crate::token::now(ctx).with_timezone(&chrono::Utc);
     let checked_raw = mget(&direct, "checked_at").filter(|v| **v != Canon::Null);
     let direct_bound = !required.is_empty()
@@ -936,7 +957,7 @@ fn row_review(
     let saved = if absent(ctx, "work/standup.json") {
         Vec::new()
     } else {
-        read_map(ctx, "work/standup.json")?
+        read_map(ctx, "work/standup.json")?.ok()?
     };
     let stamp = mget(&saved, "saved_at");
     // No high-water mark: the age is against now alone.
@@ -1068,23 +1089,17 @@ fn notice_time(ctx: &Context, value: &Canon) -> Option<chrono::DateTime<chrono::
 }
 
 /// A stored file the view reads as JSON (`store.read_json(path, {}) or {}`):
-/// absent or null is an empty map; a non-file or a non-map returns None.
-fn read_map(ctx: &Context, rel: &str) -> Option<Vec<(Canon, Canon)>> {
-    let path = ctx.root.join(rel);
-    match std::fs::symlink_metadata(&path) {
-        Err(_) => return Some(Vec::new()),
-        Ok(meta) if !meta.is_file() => return None,
-        Ok(_) => {}
-    }
-    match ctx
-        .store()
-        .read_json(&path, Canon::Map(Vec::new()), true)
-        .ok()?
-    {
-        Canon::Null => Some(Vec::new()),
-        Canon::Map(pairs) => Some(pairs),
-        _ => None,
-    }
+/// Absent or null means an empty map. Other shapes keep the fallback.
+fn read_map(ctx: &Context, rel: &str) -> ActivityRead<Vec<(Canon, Canon)>> {
+    read_activity(
+        ctx,
+        rel,
+        |text| match careerbrew_vault::json_yaml::json_read(text).ok()? {
+            Canon::Null => Some(Vec::new()),
+            Canon::Map(pairs) => Some(pairs),
+            _ => None,
+        },
+    )
 }
 
 /// `st.get(name, [])` as a list of maps.
@@ -1272,8 +1287,13 @@ fn note_row(
 
 /// `GET /api/notifications` (rust-14, `notify.view`): the stored
 /// notifications and the status block with their current feed and inbox targets.
-pub fn notifications_get(ctx: &Context) -> Option<J> {
-    let state = read_map(ctx, "day/notifications.json")?;
+pub fn notifications_get(ctx: &Context) -> Option<Answer> {
+    let Ok(state) = read_map(ctx, "day/notifications.json")? else {
+        return Some(Err((
+            500,
+            "Cannot read notifications. Check file access and retry.".into(),
+        )));
+    };
     notifications_in(ctx, &state, None, None)
 }
 
@@ -1283,7 +1303,7 @@ pub(crate) fn notifications_in(
     state: &[(Canon, Canon)],
     changed_inbox: Option<&[Canon]>,
     changed_feed: Option<&[Canon]>,
-) -> Option<J> {
+) -> Option<Answer> {
     let items = map_list(state, "items")?;
     let popups = map_list(state, "popups")?;
     let mut unconfirmed = Vec::new();
@@ -1303,7 +1323,13 @@ pub(crate) fn notifications_in(
         let feed = if let Some(feed) = changed_feed {
             feed
         } else {
-            saved_feed = read_rows(ctx, "work/feed/events.jsonl")?;
+            let Ok(events) = read_activity(ctx, "work/feed/events.jsonl", decode_rows)? else {
+                return Some(Err((
+                    500,
+                    "Cannot read the notification feed. Check file access and retry.".into(),
+                )));
+            };
+            saved_feed = events;
             &saved_feed
         };
         let feed_values = feed
@@ -1403,13 +1429,13 @@ pub(crate) fn notifications_in(
         ("open".into(), num(open_count)),
         ("unread".into(), num(unread)),
     ]);
-    Some(J::Obj(vec![
+    Some(Ok(J::Obj(vec![
         (
             "items".into(),
             J::List(rows.into_iter().map(|r| r.3).collect()),
         ),
         ("status".into(), status),
-    ]))
+    ])))
 }
 
 #[cfg(test)]

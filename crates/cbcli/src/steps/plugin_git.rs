@@ -442,6 +442,9 @@ pub(super) fn install(
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
+    if command == "plugin.add" {
+        super::rust07::finish_removal(ctx, &vault)?;
+    }
     let mut installed = plugin_install::read_installed(&ctx.root, &store)?;
     let current_plugins = installed.plugins.clone();
     // A plain source whose manifest was renamed is a new plugin.

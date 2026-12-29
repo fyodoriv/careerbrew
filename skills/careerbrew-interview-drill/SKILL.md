@@ -1,11 +1,13 @@
 ---
 name: careerbrew-interview-drill
-description: Coaches interview practice with spaced repetition (FSRS) and binary rubrics, then charts readiness. Teaches before the first attempt, withholds solutions until the user tries, and grades each rubric criterion with evidence. Use when the user says "drill", "practice", "mock interview", "quiz me", or asks how ready they are. Don't use for a quick factual question, on a corporate-role machine, or to pick companies (use careerbrew-job-hunt).
+description: Grade answers and review flashcards. Use when the user says "mock interview", "practice", "drill" or "quiz me". Don't use for project quizzes or a company preparation plan.
 ---
 
 # Interview drill
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Stop on a corporate-role machine. Answer quick factual questions directly. Route company selection to `careerbrew-job-hunt`. Use spaced repetition (FSRS) and binary criteria for practice.
 
 1. `careerbrew drill next --json`. In `learn` mode, teach the lesson first in 3–5 sentences.
 2. Ask the question. Set a timer: coding 25 min, system design 35 min, behavioral 5 min.

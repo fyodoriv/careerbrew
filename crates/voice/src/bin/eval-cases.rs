@@ -341,9 +341,9 @@ fn skills(cases: &[Value], errors: &mut Vec<String>) -> Result<usize> {
             errors.push(format!("{name}: frontmatter name mismatch"));
         }
         let desc = header["description"].as_str().unwrap_or_default();
-        if !desc.contains("Use when") || !desc.contains("Don't use") {
+        if !desc.contains("Use when") || desc.matches("Don't use").count() > 1 {
             errors.push(format!(
-                "{name}: description needs 'Use when' and 'Don't use'"
+                "{name}: description needs 'Use when' and at most one 'Don't use'"
             ));
         }
         let limit = first

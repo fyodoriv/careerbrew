@@ -1951,8 +1951,16 @@ fn collect(
     // `work collect` counts what each source returned (#101). A turn does not.
     let mut counts = step.is_none().then(|| SourceCounts::new(&have));
     for (_, kind, result, mut events) in ran {
+        let complete = !events.iter().any(|event| matches!(event, Ev::Cut(_)));
+        if !complete {
+            reasons.push(format!(
+                "{kind}: incomplete list (fix: careerbrew work collect)"
+            ));
+            events.retain(|event| !matches!(event, Ev::Run(..)));
+            source_events.push(Ev::CollectError(kind.to_owned()));
+        }
         if let Some(counts) = counts.as_mut() {
-            counts.add(kind, result.as_deref().ok());
+            counts.add(kind, result.as_deref().ok(), complete);
         }
         source_events.append(&mut events);
         match result {
@@ -2254,7 +2262,7 @@ impl SourceCounts {
     }
 
     /// Personal events never become evidence, so they are not counted.
-    fn add(&mut self, kind: &str, rows: Option<&[Canon]>) {
+    fn add(&mut self, kind: &str, rows: Option<&[Canon]>, complete: bool) {
         let repeats = self
             .sources
             .iter()
@@ -2279,13 +2287,17 @@ impl SourceCounts {
                 .count();
             (new as i64, ids.len() as i64)
         });
-        self.sources.push(SourceCount { id, count });
+        // Keep the ids in seen so later sources cannot claim them as new.
+        self.sources.push(SourceCount {
+            id,
+            count: count.filter(|_| complete),
+        });
     }
 
     /// The work feed is a source only when it gives rows.
     fn add_feed(&mut self, rows: &[Canon]) {
         if !rows.is_empty() {
-            self.add("feed", Some(rows));
+            self.add("feed", Some(rows), true);
         }
     }
 }

@@ -202,9 +202,10 @@ pub fn cycle_output_with_view(
     }
     (
         i32::from(
-            rec["not_stored"]
-                .as_array()
-                .is_some_and(|sources| !sources.is_empty()),
+            rec["status"] == "failed"
+                || rec["not_stored"]
+                    .as_array()
+                    .is_some_and(|sources| !sources.is_empty()),
         ),
         out,
     )

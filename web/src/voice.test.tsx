@@ -103,8 +103,77 @@ describe("VoicePractice", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ...VIEW, stt: true })))));
     const view = render(<VoicePractice />);
     fireEvent.click(await within(view.container).findByRole("button", { name: "Record answer" }));
-    expect(await within(view.container).findByRole("alert")).toHaveTextContent("synthetic recorder failure");
+    const error = await within(view.container).findByRole("alert");
+    expect(error).toHaveTextContent(/microphone.*type your answer/i);
+    expect(error).toHaveTextContent("(synthetic recorder failure)");
     expect(stopped).toHaveBeenCalled();
     view.unmount();
   });
+});
+
+it.each(["conversion", "recorder", "upload"])("keeps audio for Retry after a %s failure (#3276)", async (failure) => {
+  const stopped = vi.fn();
+  const stream = { getTracks: () => [{ stop: stopped }] };
+  class Recorder {
+    stream = stream;
+    ondataavailable?: (e: { data: Blob }) => void;
+    onerror?: () => void;
+    onstop?: () => void;
+    start() {}
+    stop() {
+      if (failure === "recorder") this.onerror?.();
+      this.ondataavailable?.({ data: new Blob(["abc"]) });
+      this.onstop?.();
+    }
+  }
+  vi.stubGlobal("MediaRecorder", Recorder);
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => stream } });
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    if (!init?.body) return new Response(JSON.stringify({ ...VIEW, stt: true }));
+    const body = JSON.parse(String(init.body));
+    if (body.text) return new Response(JSON.stringify(PROPOSAL));
+    if (body.confirm) return new Response(JSON.stringify({ error: "Question expired" }), { status: 400 });
+    sent.push(body.audio);
+    if (failure === "upload" && sent.length === 1) return new Response(JSON.stringify({ error: "Transcript empty. Speak closer." }), { status: 400 });
+    return new Response(JSON.stringify({ ...PROPOSAL, source: "audio" }));
+  }));
+  const reader = vi.spyOn(FileReader.prototype, "readAsDataURL");
+  if (failure === "conversion") reader.mockImplementationOnce(function (this: FileReader) {
+    this.dispatchEvent(new ProgressEvent("error"));
+  });
+  render(<VoicePractice />);
+  fireEvent.change(await screen.findByLabelText("Typed answer"), { target: { value: "I decided" } });
+  fireEvent.click(screen.getByText("Grade typed answer"));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Gave a measurable result" }));
+  fireEvent.click(await screen.findByText("Record answer"));
+  fireEvent.click(await screen.findByText("Stop and grade"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/type your answer/i);
+  reader.mockRestore();
+  expect(stopped).toHaveBeenCalled();
+  expect(screen.getByLabelText("Typed answer")).toBeEnabled();
+  expect(sent).toHaveLength(failure === "upload" ? 1 : 0);
+  if (failure === "upload") expect(screen.getByRole("alert")).toHaveTextContent(/Transcript empty. Speak closer.*Fix:/);
+  expect(screen.getByRole("checkbox", { name: "Gave a measurable result" })).toBeChecked();
+  expect(screen.getByText("Next question")).toBeEnabled();
+  fireEvent.click(screen.getByText("Record grade"));
+  expect(await screen.findByText(/Question expired/)).toHaveTextContent(/Could not save your grade.*Question expired.*Fix:/);
+  fireEvent.click(screen.getByText("Retry"));
+  expect(await screen.findByText(/You said:/)).toBeVisible();
+  expect(screen.getByText("Proposed: ownership")).toBeVisible();
+  expect(sent.at(-1)).toBe("YWJj");
+});
+
+it.each(["throw", "event"])("offers typing after a read-aloud %s failure (#3276)", async (mode) => {
+  vi.stubGlobal("fetch", server());
+  vi.stubGlobal("SpeechSynthesisUtterance", class {});
+  vi.stubGlobal("speechSynthesis", { cancel() {}, speak(u: SpeechSynthesisUtterance) {
+    if (mode === "throw") throw new Error("synthetic speech detail");
+    u.onerror?.(new Event("error") as SpeechSynthesisErrorEvent);
+  } });
+  render(<VoicePractice />);
+  fireEvent.click(await screen.findByText("Read question aloud"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/read.*type your answer/i);
+  expect(screen.getByRole("alert")).not.toHaveTextContent("synthetic speech detail");
+  expect(screen.getByLabelText("Typed answer")).toBeEnabled();
 });

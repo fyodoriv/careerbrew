@@ -1,6 +1,7 @@
 //! #279: one short lesson for each local day, off until `daily_lesson` is true.
 //! Synthetic data only.
 
+mod port_home;
 use serde_json::Value;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -125,6 +126,24 @@ fn assert_no_job_talk(lesson: &Value) {
         "sample co",
     ] {
         assert!(!text.contains(word), "{word}: {lesson}");
+    }
+}
+
+// Intentional difference from Python (#3273): Today distinguishes a failed read from off.
+#[test]
+fn today_warns_only_when_an_enabled_lesson_cannot_be_read() {
+    for enabled in [true, false] {
+        let settings = if enabled { ON } else { "timezone: UTC\n" };
+        let home = port_home::Home::new(&[
+            ("settings.yaml", settings),
+            ("teach/daily.json", "synthetic invalid lesson"),
+        ]);
+        let (status, today) = home.get("2026-11-20T10:00:00+00:00", "/api/today").unwrap();
+        assert_eq!(status, 200);
+        assert!(today.get("plan").is_some());
+        assert!(today.get("lesson").is_none());
+        assert_eq!(today.get("lesson_error").is_some(), enabled);
+        assert!(!today.to_string().contains("synthetic invalid lesson"));
     }
 }
 

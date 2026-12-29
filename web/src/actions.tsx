@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { explain } from "./act";
-import { api } from "./api";
+import { actionFailure, api } from "./api";
 import type { Action, ActionArg, ActionResult } from "./api";
 import { friendlyDay } from "./dates";
 import { withCode, withIds } from "./text";
 import { useData } from "./useData";
-import { CachedNote, Empty, Section, State } from "./views";
+import { CachedNote, Empty, RefreshError, Section, State } from "./views";
 
 // Every careerbrew action, generated from the CLI: pick one, fill its form, run it. The CLI and agents run the same list.
 
@@ -130,7 +130,9 @@ function Runner({ action }: { action: Action }) {
         k,
         lists.has(k) ? (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : splitItems(String(v ?? ""))) : v,
       ]));
-      setResult(await api.runAction(action.name, sent, confirm));
+      const answer = await api.runAction(action.name, sent, confirm);
+      if (answer.exit !== 0) setError(actionFailure(action.name, answer));
+      else setResult(answer);
     } catch (e) {
       setError(explain(e));
     } finally {
@@ -144,11 +146,12 @@ function Runner({ action }: { action: Action }) {
       {action.args.filter((a) => !((action.name === "work.promise.accept" && a.name === "proposal_id") || (action.confirm && a.name === "yes" && a.flag === "--yes" && a.kind === "flag"))).map((a) => <Field key={a.name} arg={a} value={values[a.name]} set={(v) => setValues({ ...values, [a.name]: v })} />)}
       {action.confirm && <label className="field"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> I understand: it {action.confirm}</label>}
       <div className="quick-add"><button type="submit" disabled={busy || (Boolean(action.confirm) && !confirm) || (action.name === "work.promise.accept" && !values.proposal_id)}>Run</button>{busy && <span className="muted small working" aria-live="polite">Running…</span>}</div>
-      {error && <p className="error" role="alert">{withCode(error)}</p>}
+      {error && (error.includes("\n")
+        ? <pre className="page error" role="alert">{error}</pre>
+        : <p className="error" role="alert">{withCode(error)}</p>)}
       {result && (
         <div aria-label="Result">
-          {result.exit !== 0 && <p className="error" role="alert">Failed: exit {result.exit}</p>}
-          <p className="muted small">{result.exit === 0 && "exit 0 · "}<code>{result.argv.join(" ")}</code></p>
+          <p className="muted small">exit 0 · <code>{result.argv.join(" ")}</code></p>
           <pre className="page">{result.output || "(no output)"}</pre>
         </div>
       )}
@@ -171,6 +174,7 @@ export function ActionsView({ name }: { name?: string }) {
   return (
     <div className="split">
       <Section title={`Actions (${q.data.actions.length})`} block="list">
+        <RefreshError q={q} label="actions" />
         <CachedNote q={q} />
         <input className="filter" aria-label="Filter actions" placeholder="Filter, e.g. day or backup" value={filter} onChange={(e) => setFilter(e.target.value)} />
         {list.length ? (
