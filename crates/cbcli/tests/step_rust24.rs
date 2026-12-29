@@ -5741,6 +5741,54 @@ fn work_project_reads_on_a_latin_terminal_stay_with_python() {
 }
 
 #[test]
+fn nonblocking_terminal_keeps_output_across_would_block() {
+    use std::fs::File;
+    use std::io::{self, Read, Write};
+    use std::os::fd::{AsRawFd, RawFd};
+
+    // Start the command only after a real empty read, regardless of scheduling.
+    struct DelayedCommand {
+        reader: File,
+        writer: Option<File>,
+    }
+    impl AsRawFd for DelayedCommand {
+        fn as_raw_fd(&self) -> RawFd {
+            self.reader.as_raw_fd()
+        }
+    }
+    impl Read for DelayedCommand {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let result = self.reader.read(buf);
+            if matches!(&result, Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
+                if let Some(writer) = self.writer.take() {
+                    assert!(std::process::Command::new("printf")
+                        .arg("café")
+                        .stdout(writer)
+                        .status()?
+                        .success());
+                }
+            }
+            result
+        }
+    }
+
+    let (reader, mut writer) = terminal_pair();
+    let fd = reader.as_raw_fd();
+    // SAFETY: the reader owns this descriptor for both calls.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        assert!(flags >= 0);
+        assert_eq!(libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK), 0);
+    }
+    writer.write_all(b"before: ").unwrap();
+    let mut terminal = DelayedCommand {
+        reader,
+        writer: Some(writer),
+    };
+    assert_eq!(read_terminal(&mut terminal), "before: café");
+}
+
+#[test]
 fn work_project_show_prints_any_language_on_a_terminal() {
     strict(NOW);
     let home = prepare_setup(&Setup {

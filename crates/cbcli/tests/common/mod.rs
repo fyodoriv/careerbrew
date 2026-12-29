@@ -1564,11 +1564,17 @@ pub fn terminal_current(home: &Home, args: &[&str]) -> Observed {
     terminal_current_typed(home, args, "")
 }
 
+pub fn read_terminal(reader: &mut (impl std::io::Read + std::os::fd::AsRawFd)) -> String {
+    let mut output = String::new();
+    if let Err(err) = reader.read_to_string(&mut output) {
+        // Linux reports EIO after the last slave handle closes.
+        assert_eq!(err.raw_os_error(), Some(libc::EIO));
+    }
+    output
+}
+
 fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
-    use std::{
-        io::{Read, Write},
-        process::Command,
-    };
+    use std::io::Write;
     let (mut reader, terminal) = terminal_pair();
     reader.write_all(typed.as_bytes()).unwrap();
     let mut cmd = Command::new(BIN);
@@ -1581,11 +1587,7 @@ fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
         .spawn()
         .unwrap();
     drop(cmd);
-    let mut output = String::new();
-    if let Err(err) = reader.read_to_string(&mut output) {
-        // Linux reports EIO after the last slave handle closes.
-        assert_eq!(err.raw_os_error(), Some(libc::EIO));
-    }
+    let output = read_terminal(&mut reader);
     let code = child.wait().unwrap().code();
     let mut files = observed_files(home);
     compare_python_files(args, code, &mut files);
