@@ -178,9 +178,20 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
                 Ok(body) => (200, json::dumps(&body)),
                 Err((status, message)) => (status, json::dumps(&json::error(message))),
             };
-            assert_eq!(json!(status), post["status"], "{name}");
-            // Python words where its parser stopped; the status is the same.
-            if name != "open-brace" {
+            // Intentional difference from Python (#3273): no parser or transport text
+            // when Slack may have accepted the message. Keep the same send mark.
+            if matches!(
+                name,
+                "not-json" | "open-brace" | "json-list" | "json-number"
+            ) || (name == "http-error-then-again" && post["status"] == 400)
+            {
+                assert_eq!(status, 502);
+                assert_eq!(
+                    text,
+                    r#"{"error": "Slack delivery is uncertain. Check the conversation before you send again."}"#
+                );
+            } else {
+                assert_eq!(json!(status), post["status"], "{name}");
                 assert_eq!(json!(text), post["answer"], "{name}");
             }
             assert_eq!(json!(sent), post["sent"], "{name}");
@@ -606,7 +617,9 @@ fn a_failed_receipt_write_after_the_post_still_reads_as_sent() {
     let (status, body) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
     assert_eq!(status, 200, "{body}");
     assert!(
-        body.contains("sent, but the receipt was not saved"),
+        body.contains(
+            "sent, but the receipt was not saved. Check the conversation before you send again."
+        ),
         "{body}"
     );
     assert_eq!(post_once(dir.path(), "2026-11-20T10:00", &mut calls).0, 409);

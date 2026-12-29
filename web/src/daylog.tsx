@@ -127,7 +127,9 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   const [saved, setSaved] = useState<string | null>(!previous && pm.edited ? "Your edits are saved for this day." : null);
   // Edits are kept per day on the server (issue #52), so a reload keeps them; an empty box resets to the draft.
   const act = useAct();
-  const sendAct = useAct();
+  const uncertain = "Slack delivery is uncertain. Check the conversation before you send again.";
+  const sendAct = useAct((e) =>
+    !(e instanceof ApiError) || e.status === 502 || e.status < 400 ? uncertain : explain(e));
   // What the server holds. Saves run one after another, so a later text is never dropped behind a running save.
   const stored = useRef(pm.body);
   // What the box holds now: a save answer speaks only for this text.
@@ -181,7 +183,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
     await save("");
   };
   const { copied, copy, clear } = useCopy();
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ to: string; warning?: string } | null>(null);
   // Set when the server says this text was posted today: the next click confirms a second post.
   const [again, setAgain] = useState(false);
   useOpened("pm_update", true);
@@ -202,6 +204,10 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
     return () => { pmBoxText.delete(day); };
   }, [day, body]);
   const slackReady = Boolean(pm.to) && pm.slack_configured === true;
+  const checkSlack = Boolean(sent?.warning) || sendAct.error === uncertain;
+  const deliveryWarning = sent?.warning
+    ? "Sent, but the receipt was not saved. Check the conversation before you send again."
+    : sendAct.error;
   const sendSlack = async () => {
     if (!slackReady) return;
     timeDone("pm_update", "send");
@@ -209,7 +215,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       setAgain(e instanceof ApiError && e.status === 409);
       throw e;
     }));
-    if (r) setSent(r.sent.warning ? `Sent to ${r.sent.to}, but the receipt was not saved` : `Sent to ${r.sent.to}`);
+    if (r) setSent(r.sent);
   };
   const { cuts, unknown } = pmCuts(pm, body);
   return (
@@ -221,7 +227,9 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       <div className="quick-add">
         <button type="button" onClick={() => { timeDone("pm_update", "copy"); const payload = pmCopyPayload(pm, body); copy(payload.text, payload.html); }}>{copied?.ok ? "Copied" : "Copy"}</button>
         {pm.via === "slack" ? (
-          <button type="button" onClick={sendSlack} disabled={sendAct.busy || !slackReady || sent !== null}>{sent ?? (pm.to ? `Send to Slack ${pm.to}${again ? " again" : ""}` : "Send to Slack")}</button>
+          <button type="button" onClick={sendSlack} disabled={sendAct.busy || !slackReady || sent !== null || checkSlack}>
+            {checkSlack ? "Check Slack" : sent ? `Sent to ${sent.to}` : pm.to ? `Send to Slack ${pm.to}${again ? " again" : ""}` : "Send to Slack"}
+          </button>
         ) : (
           <a className="button" href={mailto(pm.to, pm.subject, body)} onClick={() => timeDone("pm_update", "send")}>{pm.to ? `Email ${pm.to}` : "Email…"}</a>
         )}
@@ -253,7 +261,8 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
         </div>
       )}
       <CopyResult copied={copied} via={pm.via} onClose={clear} />
-      <ActStatus act={{ busy: false, error: act.error ?? refusal ?? sendAct.error }} />
+      <ActStatus act={{ busy: false, error: act.error ?? refusal ?? null }} />
+      <ActStatus act={{ busy: false, error: deliveryWarning }} />
     </Section>
   );
 }

@@ -167,6 +167,37 @@ describe("daily log panel", () => {
     clearCache();
   });
 
+  it("keeps both the draft failure and uncertain Slack delivery visible", async () => {
+    const data = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/api/pm/draft")) return Response.json({ error: "Add a link" }, { status: 400 });
+      if (url.endsWith("/api/pm/send")) return Response.json({ error: "synthetic detail" }, { status: 502 });
+      return Response.json(data);
+    }));
+    render(<DayLogPanel />);
+    const box = await screen.findByLabelText("PM update");
+    fireEvent.change(box, { target: { value: "New draft" } });
+    fireEvent.blur(box);
+    await screen.findByText(/Add a link/);
+    fireEvent.click(screen.getByRole("button", { name: "Send to Slack #billing-pm" }));
+    expect(await screen.findByText(/Check the conversation before you send again/)).toHaveAttribute("role", "alert");
+    expect(screen.getByText(/Add a link/)).toHaveAttribute("role", "alert");
+    expect(screen.getByRole("button", { name: "Check Slack" })).toBeDisabled();
+    expect(screen.queryByText(/synthetic detail/)).toBeNull();
+    pmEdits.delete(view.log.day);
+    clearCache();
+  });
+
+  it("warns about an unsaved receipt without inviting another send", async () => {
+    const data = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.endsWith("/api/pm/send")
+      ? { sent: { to: "#billing-pm", warning: "receipt missing" } } : data)));
+    render(<DayLogPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send to Slack #billing-pm" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("receipt was not saved. Check the conversation before you send again.");
+    expect(screen.getByRole("button", { name: "Check Slack" })).toBeDisabled();
+  });
+
   it("sends the edited update to Slack by default", async () => {
     const posts: { url: string; body: string }[] = [];
     const slackView = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };

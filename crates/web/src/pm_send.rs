@@ -378,12 +378,11 @@ fn answer(target: &str, sent: Result<Sent, Failure>) -> Answer {
             return Err((500, "server error: the send could not be marked".into()))
         }
         Err(Failure::Already(text)) => return Err((409, text)),
-        Err(Failure::Send(text)) => return Err((400, text)),
-        Err(Failure::Json) => return Err((400, format!("bad request: {NOT_JSON}"))),
-        Err(Failure::NotObject(kind)) => {
+        Err(Failure::Send(text)) if text.starts_with("Slack refused") => return Err((400, text)),
+        Err(Failure::Send(_) | Failure::Json | Failure::NotObject(_)) => {
             return Err((
-                400,
-                format!("bad request: '{kind}' object has no attribute 'get'"),
+                502,
+                "Slack delivery is uncertain. Check the conversation before you send again.".into(),
             ))
         }
     };
@@ -393,7 +392,12 @@ fn answer(target: &str, sent: Result<Sent, Failure>) -> Answer {
         ("ts", J::Str(sent.ts)),
     ];
     if !sent.saved {
-        out.push(("warning", json::s(NOT_SAVED)));
+        out.push((
+            "warning",
+            json::s(format!(
+                "{NOT_SAVED}. Check the conversation before you send again."
+            )),
+        ));
     }
     Ok(json::obj(vec![("sent", json::obj(out))]))
 }
