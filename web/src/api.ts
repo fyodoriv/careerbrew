@@ -1,8 +1,7 @@
 // Typed client for the local careerbrew API (`careerbrew serve`, 127.0.0.1 only).
 // The token arrives once in the URL fragment (#token=...), moves to sessionStorage,
 // and is sent as a header; the fragment never reaches the server. It lasts across
-// restarts (issue #141), and the server keeps it in an HttpOnly cookie, so a reload,
-// a new tab, or a bookmark gets it back from `GET /api/session` (signIn below).
+// restarts (issue #141). New tabs need both a cookie and proof from this origin.
 
 import { slackCopy } from "./pm-copy";
 
@@ -271,48 +270,143 @@ export function captureToken(hash: string = window.location.hash): string | null
 
 // Sent when the server answers 401 (a rotated or expired token, or a tab that never had one): the app signs in again or shows the sign-in page.
 export const SIGNED_OUT_EVENT = "careerbrew:signed-out";
-export type SignIn = "ok" | "signed-out" | "offline" | { error: string };
+export type SignIn = "ok" | "signed-out" | "offline" | { error: string; status?: number };
 
-// A tab that holds the token asks the server for the sign-in cookie, so a reload, a new tab, or a bookmark of this origin signs in too.
+// Browser-profile scope, isolated by scheme, host and port. Rotation and
+// expiry invalidate both halves. A storage refusal leaves this tab usable.
+const PROOF_KEY = "careerbrew-proof";
+const PROOF_HEADER = "X-Careerbrew-Proof";
+// An empty store is normal. Only a failed read or write warrants a warning.
+export function storageWarning(): string | null {
+  const probe = "careerbrew-storage-check";
+  try {
+    if (localStorage.getItem(probe) === null) {
+      localStorage.setItem(probe, "1");
+      localStorage.removeItem(probe);
+    }
+    return null;
+  } catch {
+    return "Site storage is unavailable. A new tab cannot restore your sign-in. Allow site storage for this address or continue in the signed-in tab.";
+  }
+}
+
+function rememberProof(res: Response): void {
+  const proof = res.headers.get(PROOF_HEADER);
+  if (proof) {
+    try { localStorage.setItem(PROOF_KEY, proof); } catch { /* storage disabled */ }
+  }
+}
 export async function keepSignIn(): Promise<void> {
   const token = sessionStorage.getItem(TOKEN_KEY);
   if (!token) return;
-  const { res } = await request("/api/session", { method: "POST", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
+  const { res } = await request("/api/session", { method: "POST", mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
+  if (res.ok) rememberProof(res);
   if (res.status === 401 || res.status === 403) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 }
 
-// Sign this tab in from the HttpOnly cookie (the server returns the token to this app's own pages only).
-export async function signIn(): Promise<SignIn> {
+// Only exact, actionable repairs can cross the server boundary as text.
+const knownRepairs = new Set([
+  "server error: web_token_max_days is infinity, so set it to a number of days",
+  "bad request: web_token_max_days is infinity, so set it to a number of days",
+  "server error: the sign-in token cannot be read or saved, so check the data folder",
+  "server error: machine.yaml cannot be read, so check it with careerbrew data edit machine.yaml.",
+  "Invalid settings. Run careerbrew config show.",
+]);
+function knownRepair(body: unknown): string | undefined {
+  const message = (body as { error?: unknown } | null)?.error;
+  return typeof message === "string" && knownRepairs.has(message) ? message : undefined;
+}
+
+// Restore from both halves, or upgrade a pre-#3064 cookie on first use.
+export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): Promise<SignIn> {
+  let proof: string | null = null;
+  try { proof = localStorage.getItem(PROOF_KEY); } catch { /* storage disabled */ }
   let answer;
   try {
-    answer = await request("/api/session");
+    answer = await request("/api/session", {
+      mode: "same-origin", redirect: "error", headers: proof ? { [PROOF_HEADER]: proof } : {},
+    });
   } catch (error) {
-    if (error instanceof ApiError) return { error: error.message };
+    if (error instanceof ApiError) return { error: error.message, status: error.status };
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
   }
   const { res } = answer;
-  // Only a refused cookie calls for a new sign-in. Keep the two token repairs
-  // without forwarding arbitrary response text.
   if (!res.ok && res.status !== 401) {
-    const failure = answer.body as { error?: string } | null;
-    if (failure?.error === "server error: web_token_max_days is infinity, so set it to a number of days") return { error: failure.error };
+    const repair = knownRepair(answer.body);
+    if (repair) return { error: repair };
     return { error: res.status >= 500
       ? "Sign-in failed. Check the data folder and retry."
       : "Sign-in was refused. Run `careerbrew open` and retry." };
   }
   const body = res.ok ? ((answer.body ?? {}) as { token?: string }) : {};
   if (!body.token) {
-    sessionStorage.removeItem(TOKEN_KEY);  // a rotated or expired token never comes back
+    // A second tab may already have saved a fresh proof during this request.
+    if (res.status === 401 && proof) {
+      try {
+        if (localStorage.getItem(PROOF_KEY) === proof) localStorage.removeItem(PROOF_KEY);
+      } catch { /* storage disabled */ }
+    }
+    // A new link can replace the token while a request is in flight.
+    if (refusedToken && sessionStorage.getItem(TOKEN_KEY) === refusedToken) sessionStorage.removeItem(TOKEN_KEY);
     return "signed-out";
   }
+  rememberProof(res);
   sessionStorage.setItem(TOKEN_KEY, body.token);
   return "ok";
+}
+
+const EXERCISES_OFFLINE = "The web app does not answer. Run careerbrew open.";
+export class ExerciseStorageError extends Error {
+  constructor() {
+    super("Site storage is unavailable. Allow site storage for this address, or run careerbrew open and open the exercises in the tab it opens.");
+  }
+}
+
+// A form navigation cannot attach a header. Use the tab first and restore at most once.
+export async function exercisePage(): Promise<string> {
+  const initial = sessionStorage.getItem(TOKEN_KEY);
+  let token = initial;
+  let restored = false;
+  for (;;) {
+    if (!token) {
+      const state = await signIn(initial);
+      restored = true;
+      if (typeof state === "object") throw new ApiError(state.status ?? 0, state.error);
+      if (state === "offline") throw new ApiError(0, EXERCISES_OFFLINE);
+      if (state === "signed-out" && storageWarning()) throw new ExerciseStorageError();
+      token = sessionStorage.getItem(TOKEN_KEY);
+      if (!token || state === "signed-out") throw new ApiError(401, "Sign in with careerbrew open and reload this page.");
+    }
+    let answer;
+    try {
+      answer = await request("/exercises" + window.location.search, {
+        mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": token },
+      });
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(0, EXERCISES_OFFLINE);
+    }
+    const { res, body } = answer;
+    if (res.ok && typeof body === "string") return body;
+    if (res.status === 401 && !restored) {
+      token = null;
+      continue;
+    }
+    if ((body as { error?: unknown } | null)?.error === "Cannot check exercise text.") {
+      throw new ApiError(res.status, "Cannot check exercise text. Check the exercise files and retry.");
+    }
+    const repair = knownRepair(body);
+    if (repair) throw new ApiError(res.status, repair);
+    if (res.status === 401) throw new ApiError(401, "Sign in with careerbrew open and reload this page.");
+    if (res.status === 403) throw new ApiError(403, "Exercises unavailable. Check your access and retry.");
+    throw new ApiError(res.status, "Could not load exercises. Check the data folder and retry.");
+  }
 }
 
 // The sign-in page's button: the server opens a signed-in tab in the default browser, as `careerbrew open` does. Null when it did.
 export async function openSignedInTab(view: string): Promise<string | null> {
   try {
-    const { res } = await request("/api/session/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
+    const { res } = await request("/api/session/open", { method: "POST", mode: "same-origin", redirect: "error", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
     if (res.ok) return null;
     return "Could not open a signed-in tab. Run `careerbrew open` in a terminal.";
   } catch (error) {
@@ -380,7 +474,9 @@ async function request(path: string, init?: RequestInit, readOnly = false) {
   }, limit);
   try {
     const res = await fetch(path, { ...init, signal: controller.signal });
-    const body: unknown = await res.json().catch(() => undefined);
+    // The exercise form is HTML on success. Errors still use the JSON envelope.
+    const html = res.ok && (path === "/exercises" || path.startsWith("/exercises?"));
+    const body: unknown = html ? await res.text() : await res.json().catch(() => undefined);
     controller.signal.throwIfAborted();
     return { res, body };
   } catch (error) {

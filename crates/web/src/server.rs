@@ -58,6 +58,12 @@ pub const WRITE_REFUSED: &str = "this change was not made and nothing was saved,
 /// A session answer (body and extra headers) or an API error, or a bad-request text.
 type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>>;
 
+#[derive(Clone, Copy)]
+enum Credential<'a> {
+    Token(&'a str),
+    Scoped(&'a str, &'a str),
+}
+
 /// Who answers a route: this server, or the Python handler until the named
 /// step ports the route's domain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -620,12 +626,29 @@ impl State {
         eprintln!("careerbrew serve: {kind} {route} failed: {name}");
     }
 
-    fn check_token(&self, given: &str) -> Result<Option<DateTime<FixedOffset>>, ApiError> {
+    fn check_token(
+        &self,
+        credential: Credential<'_>,
+    ) -> Result<(String, Option<DateTime<FixedOffset>>), ApiError> {
         if let Some(name) = self.tokens.fault(&self.ctx) {
             return Err(token_fault(name));
         }
         let (tok, expires) = self.tokens.current(&self.ctx);
-        if tok.is_empty() || !ct_eq(given.as_bytes(), tok.as_bytes()) {
+        let valid = match credential {
+            Credential::Token(given) => ct_eq(given.as_bytes(), tok.as_bytes()),
+            Credential::Scoped(cookie, proof) => {
+                let cookie_ok = ct_eq(
+                    cookie.as_bytes(),
+                    self.cookie_value(&tok, "cookie").as_bytes(),
+                );
+                let proof_ok = ct_eq(
+                    proof.as_bytes(),
+                    self.cookie_value(&tok, "origin").as_bytes(),
+                );
+                cookie_ok & proof_ok
+            }
+        };
+        if tok.is_empty() || !valid {
             return Err(api_error(
                 401,
                 format!("missing or wrong token ({SIGN_IN})"),
@@ -639,7 +662,8 @@ impl State {
                 ));
             }
         }
-        Ok(expires)
+        // Use the same snapshot for the reply, even during a rotation.
+        Ok((tok, expires))
     }
 
     /// `machine.role()` of the saved `machine.yaml`, read as PyYAML reads it.
@@ -707,17 +731,10 @@ impl State {
         if !self.host_ok(req) {
             return Err(answer(api_error(403, "bad host")));
         }
-        // A normal HTML form uses the signed-in browser's same-site cookie.
-        let cookie;
-        let token = match req.header("X-Careerbrew-Token") {
-            Some(token) => token,
-            None if path == "/exercises" && req.method == "GET" => {
-                cookie = self.cookie_token(req);
-                &cookie
-            }
-            None => "",
-        };
-        self.check_token(token).map_err(answer)?;
+        self.check_token(Credential::Token(
+            req.header("X-Careerbrew-Token").unwrap_or(""),
+        ))
+        .map_err(answer)?;
         let corporate = match self.machine_role() {
             Role::Corporate => true,
             Role::Other => false,
@@ -769,21 +786,40 @@ impl State {
         format!("careerbrew-{}", self.port)
     }
 
-    fn cookie_token(&self, req: &Request) -> String {
+    // Browser-profile scope. The HttpOnly cookie and origin proof are
+    // independent. Both survive a restart and expire with the same token.
+    fn cookie_value(&self, token: &str, purpose: &str) -> String {
+        use hmac::{Hmac, Mac};
+        let mut mac =
+            Hmac::<sha2::Sha256>::new_from_slice(token.as_bytes()).expect("any key length");
+        mac.update(format!("careerbrew-cookie-v1:{}:{purpose}", self.port).as_bytes());
+        format!("{:x}", mac.finalize().into_bytes())
+    }
+
+    fn cookie_token<'a>(&self, req: &'a Request) -> Option<Credential<'a>> {
         let name = self.cookie_name();
+        let scoped = format!("{name}-scoped");
+        let mut legacy = None;
         for part in req.header("Cookie").unwrap_or("").split(';') {
             let part = part.trim();
             let (k, v) = part.split_once('=').unwrap_or((part, ""));
-            if k == name {
-                return v.trim().to_owned();
+            if k == scoped {
+                return Some(Credential::Scoped(
+                    v.trim(),
+                    req.header("X-Careerbrew-Proof").unwrap_or(""),
+                ));
+            }
+            if k == name && !v.trim().is_empty() {
+                legacy = Some(Credential::Token(v.trim()));
             }
         }
-        String::new()
+        legacy
     }
 
     fn set_cookie(
         &self,
         req: &Request,
+        token: &str,
         expires: Option<DateTime<FixedOffset>>,
     ) -> (J, Vec<(String, String)>) {
         let left = match expires {
@@ -801,13 +837,16 @@ impl State {
         if req.header("Host") != Some(format!("127.0.0.1:{}", self.port).as_str()) {
             return (body(false), Vec::new());
         }
-        let cookie = format!(
-            "{}={}; Max-Age={}; Path=/; HttpOnly; SameSite=Strict",
-            self.cookie_name(),
-            self.tokens.current(&self.ctx).0,
-            left.max(0)
-        );
-        (body(true), vec![("Set-Cookie".to_owned(), cookie)])
+        let name = self.cookie_name();
+        let age = left.max(0);
+        let value = self.cookie_value(token, "cookie");
+        let headers = vec![
+            ("Set-Cookie".to_owned(), format!("{name}-scoped={value}; Max-Age={age}; Path=/api/session; HttpOnly; SameSite=Strict")),
+            // Delete any pre-upgrade root credential in this browser.
+            ("Set-Cookie".to_owned(), format!("{name}=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict")),
+            ("X-Careerbrew-Proof".to_owned(), self.cookie_value(token, "origin")),
+        ];
+        (body(true), headers)
     }
 
     /// A pinned token is not stored, so the native program could not prove
@@ -920,7 +959,8 @@ impl State {
             ("POST", "/api/session/open") => "open",
             _ => return send_json(404, &json::error("no such endpoint"), &[]),
         };
-        let had_cookie = !self.cookie_token(req).is_empty();
+        let cookie = self.cookie_token(req);
+        let had_cookie = cookie.is_some();
         let started = Instant::now();
         let result: SessionResult = (|| {
             if !self.host_ok(req) {
@@ -934,17 +974,23 @@ impl State {
             }
             match action {
                 "set" => {
-                    let expires = self
-                        .check_token(req.header("X-Careerbrew-Token").unwrap_or(""))
+                    let (token, expires) = self
+                        .check_token(Credential::Token(
+                            req.header("X-Careerbrew-Token").unwrap_or(""),
+                        ))
                         .map_err(Ok)?;
-                    Ok(self.set_cookie(req, expires))
+                    Ok(self.set_cookie(req, &token, expires))
                 }
                 "restore" => {
-                    self.check_token(&self.cookie_token(req)).map_err(Ok)?;
-                    Ok((
-                        json::obj(vec![("token", json::s(self.tokens.current(&self.ctx).0))]),
-                        Vec::new(),
-                    ))
+                    let (token, expires) = self
+                        .check_token(cookie.unwrap_or(Credential::Token("")))
+                        .map_err(Ok)?;
+                    let headers = if matches!(cookie, Some(Credential::Token(_))) {
+                        self.set_cookie(req, &token, expires).1
+                    } else {
+                        Vec::new()
+                    };
+                    Ok((json::obj(vec![("token", json::s(token))]), headers))
                 }
                 _ => {
                     self.open_tab(req, body)?;
@@ -1266,6 +1312,16 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                 Outcome::Answer(self.session("GET", &path, req, body))
             }
             "GET" if path == "/exercises" => {
+                // A navigation cannot add the token header. The app restores
+                // the session before fetching the actual form with that header.
+                let navigation = req.header("Sec-Fetch-Mode") == Some("navigate")
+                    || (req.header("Sec-Fetch-Mode").is_none()
+                        && req
+                            .header("Accept")
+                            .is_some_and(|accept| accept.contains("text/html")));
+                if navigation && self.host_ok(req) && req.header("X-Careerbrew-Token").is_none() {
+                    return Outcome::Answer(self.static_file("/"));
+                }
                 if let Err(outcome) = self.guard(req, &path) {
                     return outcome;
                 }
