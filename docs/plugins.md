@@ -258,7 +258,9 @@ proofs:
 `careerbrew work linkedin --pack` reads these rows and the evidence log, then applies the owner's public-facts filter to all of them:
 
 - It keeps numbers, role titles and public product names by default. When any plugin sets `public_metrics: false`, each row's `metric` is empty and About omits "Recent results". The LinkedIn block and proof pack remove digits and standalone number words. A number after a preposition goes with the rest of its clause ("revenue to 1.2 million dollars" becomes "revenue"). A later clause that holds a number is dropped whole.
-- A hyphenated headcount starts with digits, a number word from two through twenty, dozen or hundred. A hyphen must then join it to person, people, member, engineer, developer, designer, manager, analyst, scientist, researcher, tester, writer or strong. Plurals count too. Surrounding words do not affect this rule. Both "five-designer team" and "five-designer engineering team" lose the count. "Zero-trust team", "two-way group messaging", "one-click", "two-week team offsite", "three-step group review" and "first-class" stay.
+- Standalone number words include zero, one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen, twenty, thirty, forty, fifty, sixty, seventy, eighty, ninety, hundred(s), thousand(s), million(s), billion(s), trillion(s), dozen(s), half.
+- Headcount words include two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen, twenty, thirty, forty, fifty, sixty, seventy, eighty, ninety, dozen, hundred.
+- A hyphenated headcount starts with digits or a headcount word. A multiple of ten from twenty through ninety can take a hyphen and one through nine, as in "twenty-one-person team". A hyphen must then join it to person, people, member, engineer, developer, designer, manager, analyst, scientist, researcher, tester, writer or strong. Plurals count too. Counts such as "five-hundred" and ranges such as "five-to-ten-person" also qualify. The same range rule applies before "-strong" and "-team", including ranges joined by a hyphen, “to” or an en dash. The public filter removes the whole compound when it contains digits, so "10-engineer-team lead" becomes "lead". When a further hyphen joins "strong" or "team" to a spelled-out headcount, only the count and its hyphen go. "Ten-engineer-team" becomes "engineer-team". Other endings such as "two-person-review gate" stay whole. Surrounding words do not affect this rule. Both "five-designer team" and "five-designer engineering team" lose the count. "Zero-trust team", "two-way group messaging", "one-click", "two-week team offsite", "three-step group review" and "first-class" stay.
 - It drops internal project names (your sensitive terms and every plugin's `sensitive_terms`), ticket keys, internal URLs and private repo names.
 - A link stays only when it is an https link on `github.com` or `gitlab.com` and its `owner/repo` is in `public_repos` in your `profile.yaml`, or the plugin marks it `public: true`. A leak check runs on it either way. The page shows the link without its query and fragment, and a link with login details (`user:password@`) is held back.
 - Each dropped item shows on the page as "held back: internal", with no text. A row that is not a mapping with a `title` is skipped and counted as a blocker. A file that is not valid YAML is skipped and counted the same way.
@@ -371,10 +373,34 @@ Call the `careerbrew` command instead.
 Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `careerbrew checkup-runs`.
 
 `careerbrew plugin list` names each installed plugin file that imports `careerbrew` or runs `python -m careerbrew`, one `python form:` line with the replacement.
-`careerbrew checkup` puts the count and the same files in one passing row, and in its JSON report (`out/reports/latest.json`).
+`careerbrew checkup` records uses and incomplete reads as failed checks in `out/reports/latest.json`.
+Detailed rows appear on stdout only when run pages are off. With run pages on, open the saved report for details.
+An unrelated link in an installed tree does not disable a plugin's allowed checkup steps.
+Installation still rejects links.
+Read the `python inventory v2` line for the number of plugins, files read, files checked by lines and entries skipped.
+A missing inventory line means **not checked**. Update the program and run the command again.
 With plugins installed, the Python launcher warns if the native program is missing or too old to confirm the check.
-Only a complete check with no warning lines means 0 files.
-Links, files over 1 MiB and files that are not text are not read.
+`careerbrew plugin list --json` returns the inventory with `version`, `plugins`, `files`, `by_lines`, `binaries`, `caches`, `skipped`, `examples`, `uses`, `complete` and `ready`.
+Only a complete scan with no uses reports ready.
+Links, unreadable files, text files over 1 MiB and `node_modules` make the check incomplete.
+Known binary assets and `__pycache__` directories count separately and do not block readiness.
+If the program cannot read plugin metadata or safely hide private terms, the JSON command exits with an error and does not start Python.
+Each excluded folder counts once. The first three skipped paths appear in name order. Git metadata is outside the scan.
+
+Checkup also reads the current user's LaunchAgents plist files.
+A clean check reports how many files it read when the folder exists. A missing folder adds no row. Linked folders and invalid or linked plist files get a warning.
+Jobs, plugin servers, hooks, scripts and instructions share one text check.
+It flags module options ending in `m` that name careerbrew, virtual environment launchers and uses through `uv`, `uvx` or `pipx`.
+Review each match. A quoted example or a Markdown heading counts because someone may follow it.
+A false report stops when you edit or remove the plugin or job that triggered it.
+Replace the Python invocation with the installed launcher and reload the job.
+Checkup never edits a job or prints its arguments. Plugin inventory readiness covers plugins only.
+The check joins backslash continuations and scans each plugin file as a whole. It also checks decoded strings and argument lists in JSON, YAML and TOML.
+It skips full-line script and YAML comments and checks shebangs.
+An import in text counts too, even inside a quote. You can review the match in a minute.
+The check includes aliased imports and calls such as `__import__("careerbrew")`.
+After a script runs a path ending in `/activate`, a later `careerbrew` command counts even on another line.
+Files checked as plain text alone, including files that fail to parse, count toward `by_lines`.
 
 ## Problems a plugin command finds
 

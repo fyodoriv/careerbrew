@@ -26,6 +26,7 @@ name = "careerbrew-sponsors-count"
 path = "src/bin/careerbrew-sponsors-count.rs"
 
 [dependencies]
+plist = { version = "=1.11.0", default-features = false }
 careerbrew-setup = { path = "../setup" }
 careerbrew-vault = { path = "../vault" }
 # Every domain crate a step module in `src/steps/` may call, listed up front

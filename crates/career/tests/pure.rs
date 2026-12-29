@@ -89,7 +89,8 @@ fn the_clean_drops_tickets_prefixes_repos_and_optional_numbers() {
         ("Led a five-people team", "Led team."),
         ("Led a two-pizza team", "Led a two-pizza team."),
         ("Led a one-person team", "Led a one-person team."),
-        ("Led a thirty-designer team", "Led a thirty-designer team."),
+        // Intentional difference from Python (#3266): hide tens just like smaller headcounts.
+        ("Led a thirty-designer team", "Led team."),
         ("Led a team of twenty-one", "Led a team."),
         (
             "Grew revenue 25% year over year",

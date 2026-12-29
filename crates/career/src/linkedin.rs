@@ -82,13 +82,48 @@ const WORDS: &str = "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleve
 const UNITS: &str = r"percent|pct|x|times|ms|s|secs?|seconds?|mins?|minutes?|hrs?|hours?|(?:days?|weeks?|months?|years?)(?!\s+over\b)|k|m|bn|dollars?|euros?|pounds?|usd|eur|gbp";
 const PREPS: &str = "to|from|by|at|in|into|over|under|across|of|with|within|between|than|per|around|about|for|after|before|on";
 
+const COUNT: &str = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozen|hundred";
+
+#[test]
+fn plugin_guide_lists_the_public_metrics_number_words() {
+    let guide = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/plugins.md"),
+    )
+    .unwrap();
+    for (label, words) in [
+        ("Standalone number words", WORDS),
+        ("Headcount words", COUNT),
+    ] {
+        let listed = guide
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("- {label} include ")))
+            .unwrap();
+        let expected = words
+            .split('|')
+            .map(|word| word.replace("s?", "(s)"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        assert_eq!(listed, format!("{expected}."));
+    }
+}
+
+const ROLE: &str = "person|people|member|engineer|developer|designer|manager|analyst|scientist|researcher|tester|writer|strong";
+
+fn headcount() -> String {
+    const TENS: &str = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
+    const ONES: &str = "one|two|three|four|five|six|seven|eight|nine";
+    let word = format!(r"(?:{COUNT}|(?:{TENS})-(?:{ONES})|(?:{ONES})-hundred)");
+    let endpoint = format!(r"(?:{word}|\d+)");
+    format!(r"(?:{word}|{endpoint}(?:-to-|[-–]|\s+to\s+){endpoint})")
+}
+
 /// `_ANY`: every digit run and number word.
 fn any() -> String {
-    // Only the compound itself decides whether a number word is a headcount.
-    const COUNT: &str = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|hundred";
-    const ROLE: &str = "person|people|member|engineer|developer|designer|manager|analyst|scientist|researcher|tester|writer|strong";
+    let count = headcount();
     let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
-    format!(r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b(?:{COUNT})-(?:{ROLE})s?\b|(?<!no ){joined}\b(?!-)")
+    format!(
+        r"(?<!-)\b{count}-(?:{ROLE})s?\b(?!-)|\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!no )(?<!-to-){joined}\b(?!-)"
+    )
 }
 
 fn any_num() -> Re {
@@ -147,7 +182,14 @@ fn cut_numbers(clause: &str) -> String {
 /// `_no_numbers(text)`: the first clause is cut, a later clause that holds a
 /// number is dropped whole.
 fn no_numbers(text: &str) -> String {
-    let parts = Re::new(r"(\s*[.;:]\s+|,\s+|\s+[-–—]\s+)", false).split(text);
+    // Keep the descriptive suffix of a longer headcount, even after a preposition.
+    let count = headcount();
+    let prefix = Re::new(
+        &format!(r"(?<!-)\b{count}-(?=(?:{ROLE})s?-(?:strong|team)\b(?!-))"),
+        true,
+    );
+    let text = prefix.sub(text, "");
+    let parts = Re::new(r"(\s*[.;:]\s+|,\s+|\s+[-–—]\s+)", false).split(&text);
     let any_num = any_num();
     let mut out = String::new();
     for i in (0..parts.len()).step_by(2) {

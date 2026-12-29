@@ -14,9 +14,10 @@ use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
 use std::path::{Path, PathBuf};
 
 fn excluded(relative: &Path) -> bool {
-    relative
-        .components()
-        .any(|part| matches!(part.as_os_str().to_str(), Some("cache" | ".staging")))
+    relative == Path::new(crate::lock::MODE_LOCK)
+        || relative
+            .components()
+            .any(|part| matches!(part.as_os_str().to_str(), Some("cache" | ".staging")))
 }
 
 fn collect_files(root: &Path, folder: &Path, found: &mut Vec<PathBuf>) -> Result<(), BackupError> {
@@ -246,6 +247,10 @@ impl Workspace {
         let mut rows = Vec::new();
         for path in files {
             let raw = std::fs::read(&path).map_err(io)?;
+            // Intentional difference (#3234). Only Rust creates this empty lock.
+            if path == root.join(crate::lock::MODE_LOCK) && raw.is_empty() {
+                continue;
+            }
             let mut row = Map::new();
             row.insert(
                 "path".into(),

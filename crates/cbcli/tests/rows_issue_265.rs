@@ -343,8 +343,11 @@ fn files(root: &Path, dir: &Path, out: &mut Vec<String>) {
     }
 }
 
-fn empty_feed_lock(root: &Path, name: &str) -> bool {
-    name == "work/feed/.lock"
+// Rust adds the mode lock beside the records (#3234). The feed lock is older.
+const EMPTY_LOCKS: [&str; 2] = ["work/feed/.lock", careerbrew_vault::lock::MODE_LOCK];
+
+fn empty_lock(root: &Path, name: &str) -> bool {
+    EMPTY_LOCKS.contains(&name)
         && root
             .join(name)
             .symlink_metadata()
@@ -352,21 +355,22 @@ fn empty_feed_lock(root: &Path, name: &str) -> bool {
 }
 
 #[test]
-fn only_an_empty_regular_feed_lock_is_allowed() {
+fn only_empty_regular_locks_are_allowed() {
     let root = tempfile::tempdir().unwrap();
-    let name = "work/feed/.lock";
-    let path = root.path().join(name);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, "").unwrap();
-    assert!(empty_feed_lock(root.path(), name));
-    std::fs::write(&path, "report").unwrap();
-    assert!(!empty_feed_lock(root.path(), name));
-    std::fs::remove_file(&path).unwrap();
     let other = root.path().join("work/extra-report.md");
+    std::fs::create_dir_all(root.path().join("work/feed")).unwrap();
     std::fs::write(&other, "").unwrap();
-    std::os::unix::fs::symlink(other, path).unwrap();
-    assert!(!empty_feed_lock(root.path(), name));
-    assert!(!empty_feed_lock(root.path(), "work/extra-report.md"));
+    for name in EMPTY_LOCKS {
+        let path = root.path().join(name);
+        std::fs::write(&path, "").unwrap();
+        assert!(empty_lock(root.path(), name), "{name}");
+        std::fs::write(&path, "report").unwrap();
+        assert!(!empty_lock(root.path(), name), "{name}");
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&other, path).unwrap();
+        assert!(!empty_lock(root.path(), name), "{name}");
+    }
+    assert!(!empty_lock(root.path(), "work/extra-report.md"));
 }
 
 #[test]
@@ -460,7 +464,7 @@ fn a_day_end_writes_no_second_report() {
     ];
     for name in after.iter().filter(|name| !before.contains(name)) {
         // An empty lock file is no report; a lock with text in it would be.
-        let lock = empty_feed_lock(&root, name);
+        let lock = empty_lock(&root, name);
         assert!(
             name.starts_with("day/.") || lock || allowed.contains(name),
             "end of day wrote {name}: {after:?}"

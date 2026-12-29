@@ -686,7 +686,10 @@ fn suggestion_message(kind: &str, title: &str, text: &str) -> String {
 /// or team file that Python cannot read stays with it (`python_reads`).
 pub(super) fn daily_record(root: &Path, rel: &str) -> bool {
     match rel {
-        "work/sessions.json" | "work/agents/events.jsonl" | "work/agents/.lock" => true,
+        "work/sessions.json"
+        | "work/agents/events.jsonl"
+        | "work/agents/.lock"
+        | "work/agents/.events.jsonl.lock" => true,
         "day/loops.json" | "day/work-history.json" => true,
         "growth/days.jsonl" => true,
         "machine.yaml" | "work/team.yaml" => careerbrew_vault::transfer::Context::from_env()
@@ -1009,7 +1012,12 @@ fn cycle(
         return python_turn(store, &ctx.root, interval, lock);
     };
     if let Some(now) = now {
-        let Some(weekends) = s.weekends else {
+        let day = (now.date() - chrono::NaiveDate::default()).num_days();
+        // A scheduled day does not need the weekend override.
+        let Some(weekends) = s
+            .weekends
+            .or_else(|| s.schedule.workday(day).then_some(false))
+        else {
             log("watcher: weekend collection skipped. Run `careerbrew data edit settings.yaml` and set `watch_weekends: true` or `watch_weekends: false` (breaks US-26)");
             return Some(0);
         };

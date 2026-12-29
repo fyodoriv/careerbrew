@@ -271,6 +271,35 @@ fn a_live_lock_is_reported_once_and_never_stolen() {
 }
 
 #[test]
+fn cargo_run_reuses_the_target_directory_unless_cross_compiling() {
+    shell(
+        r#"
+        cp "$REPO/scripts/native.sh" scripts/
+        export CI=true CARGO_TARGET_DIR="$HOME/shared target"
+        tool cargo '[ "$1" = run ] && [ "$CARGO_TARGET_DIR" = "$HOME/shared target" ] || exit 90
+            case " $* " in
+              *" --target-dir "*) exit 91 ;;
+              *" --target fixture-host "*) echo host ;;
+              *" --target "*) exit 92 ;;
+              *) echo default ;;
+            esac'
+        run() { bash scripts/native.sh privacy scan --staged; }
+        [ "$(run)" = default ]
+        [ "$(CARGO_BUILD_TARGET=another-target run)" = host ]
+        [ "$(CARGO_BUILD_TARGET=fixture-host run)" = default ]
+        mkdir -p .cargo
+        printf '[build]\ntarget-dir = "other"\n' >.cargo/config.toml
+        [ "$(run)" = default ]
+        echo 'target = "another-target"' >>.cargo/config.toml
+        [ "$(run)" = host ]
+        rm .cargo/config.toml
+        mkdir -p "$HOME/.cargo"
+        echo 'build.target = "another-target"' >"$HOME/.cargo/config"
+        [ "$(run)" = host ]"#,
+    );
+}
+
+#[test]
 fn selector_never_caches_an_old_debug_program_for_a_cross_target() {
     shell(
         r#"
@@ -576,10 +605,11 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         tool rustc '[ "$1" = -vV ] || exit 93; echo "host: fixture-host"'
         tool cargo 'case "$*" in *" --bin scan_cache") mkdir -p target/fixture-host/debug; cp "$HOME/selector" target/fixture-host/debug/scan_cache; exit ;; esac
             echo build >>"$HOME/builds"
+            case "$*" in *" --target fixture-host "*) ;; *) exit 92 ;; esac
             if [ "$1" = run ]; then echo hosted; exit 0; fi
             [ ! -f "$HOME/break-build" ] || exit 101
-            mkdir -p target/debug
-            cp "$HOME/tools/scanner" target/debug/careerbrew-scan'
+            mkdir -p target/fixture-host/debug
+            cp "$HOME/tools/scanner" target/fixture-host/debug/careerbrew-scan'
         tool scanner 'if [ "$1" = --version ]; then [ ! -f "$HOME/bad-version" ]; exit; fi
             [ "$CAREERBREW_NATIVE_REPO" = "$PWD" ] || exit 9
             echo "$*"
@@ -588,7 +618,7 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
                 while [ ! -f "$HOME/go" ]; do sleep 0.1; done
             fi
             exit "${SCAN_STATUS:-0}"'
-        scan() { bash scripts/native.sh privacy scan --staged; }
+        scan() { CARGO_BUILD_TARGET=another-target bash scripts/native.sh privacy scan --staged; }
         cache="$HOME/.cache/careerbrew/leak-check"
         mkdir -p "$cache"
         touch "$cache/.run-99999999" "$cache/.build-99999999" "$cache/.run-$$"
@@ -640,7 +670,7 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         rm "$HOME/bad-version" "$HOME/break-build"
         [ "$(CI=true scan)" = hosted ]
         builds 11
-        # An unfinished scan goes to the whole program.
+        # The same host check covers the full program after an unfinished scan.
         [ "$(SCAN_STATUS=75 scan)" = "$(printf 'privacy scan --staged\nhosted')" ]
         builds 12
         # A scan that waits builds nothing again, and does not wait for a scan.

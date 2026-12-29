@@ -91,6 +91,10 @@ fn capture(h: &Home, dir: &Path, store: &Store, files: &mut Value, initial: bool
         }
         assert!(kind.is_file());
         let bytes = fs::read(&path).unwrap();
+        // Intentional difference (#3234). Restoring a sealed file adds the lock.
+        if bytes.is_empty() && common::PUBLICATION_LOCKS.contains(&rel) {
+            continue;
+        }
         let sealed = bytes.starts_with(b"CBV1\n") || bytes.starts_with(b"gAAAAA");
         let mut text = if sealed {
             store.read_text(&path, None, false).unwrap().unwrap()
