@@ -559,3 +559,61 @@ fn a_script_only_page_keeps_the_saved_research() {
         "{out:?}"
     );
 }
+
+#[test]
+fn quiet_watch_includes_a_result_saved_while_the_pivot_log_waits() {
+    let mut h = home(&[]);
+    common::strict("2026-10-19T09:00:00");
+    common::with_env(
+        &mut h,
+        "CAREERBREW_NATIVE_REPO",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../.."),
+    );
+    common::with_env(&mut h, "CAREERBREW_NOTIFY", "off");
+    run(&h, &["start", "--no-watch", "--no-web"]);
+    fs::create_dir_all(h.data.join("work")).unwrap();
+    fs::write(
+        h.data.join("work/tasks.yaml"),
+        "tasks:\n- id: t1\n  title: Synthetic follow-up\n  status: open\n  source: user\n",
+    )
+    .unwrap();
+    let log = h.data.join("day/log-2026-10-19.md");
+    let results = h.data.join("day/2026-10-19.jsonl");
+    let age = || {
+        File::open(&log)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap()
+    };
+    let once = ["day", "watch", "once"];
+    fs::write(&results, "").unwrap();
+    fs::write(&log, "# Earlier log\n").unwrap();
+    age();
+    run(&h, &once);
+    age();
+    let pivot = "{\"id\":\"pivot:a\",\"kind\":\"pivot\",\"title\":\"Synthetic pivot\"}\n";
+    fs::write(&results, pivot).unwrap();
+    // Preflight also locks the log. Wait for the inbox write between the
+    // two builds so the second writer interrupts the real save.
+    let inbox = h.data.join("day/inbox.lock");
+    let gate = acquire_exact(&inbox).unwrap();
+    let child = common::native_command(&h, &once)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    assert!(common::waiting_on_lock(&child, &inbox));
+    let (held, folder) = folder_lock(&log);
+    drop(gate);
+    assert!(common::waiting_on_lock(&child, &folder));
+    let row = serde_json::json!({
+        "id":"note:a", "kind":"note", "title":"Shipped search", "origin":"user",
+        "at":"2026-10-19T08:20:00Z", "source":"evidence"
+    });
+    fs::write(&results, format!("{pivot}{row}\n")).unwrap();
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    run(&h, &once);
+    assert_eq!(text(&log).matches("Shipped search").count(), 1);
+}
