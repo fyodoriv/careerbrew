@@ -29,7 +29,10 @@ The December updater needs uv for this last sync. It removes the old package and
 If the old process reports a missing Python module at exit, check the version and repeat `careerbrew day start --update-only` with the new launcher.
 Use `careerbrew update` or the `--force` option only after upgrading.
 
-If the checkout already advanced but the launcher does not work, repair it from that checkout.
+If another checkout has local edits, the December updater can stop after it removes the old source but before it replaces the launcher.
+Repeating the old command cannot repair that launcher. Run the two commands below from the updated careerbrew checkout.
+On a work machine, get approval for a release download first. After approval, run `git config careerbrew.allowDownload true` in that checkout before the first command.
+If downloads are not allowed, install the pinned Rust toolchain for a local build.
 
 ```bash
 scripts/native-program.sh
