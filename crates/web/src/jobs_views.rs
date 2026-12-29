@@ -318,15 +318,18 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
     }
     let started = Instant::now();
     if let Err(error) = plan.save_page(root) {
-        return Some(Err(page_failed(root, path, started, &error)));
+        page_failed(root, path, started, &error);
+        return Some(Ok(json::obj(vec![
+            ("chosen", J::Obj(chosen)),
+            ("warning", json::s("Choice saved. The strategy page could not be written. Check write access and run `careerbrew jobs strategy`.")),
+        ])));
     }
     emit(root, "jobs.strategy", plan.phase);
     Some(Ok(json::obj(vec![("chosen", J::Obj(chosen))])))
 }
 
-/// The 500 of `do_POST` and its `web.api` row when `out/strategy.md` cannot
-/// be written: `str(exc)` of the `OSError`.
-fn page_failed(root: &Path, path: &str, started: Instant, error: &std::io::Error) -> (u16, String) {
+/// Keep the page failure event separate from the successful choice.
+fn page_failed(root: &Path, path: &str, started: Instant, error: &std::io::Error) {
     let class = match error.kind() {
         ErrorKind::IsADirectory => "IsADirectoryError",
         ErrorKind::PermissionDenied => "PermissionError",
@@ -344,15 +347,6 @@ fn page_failed(root: &Path, path: &str, started: Instant, error: &std::io::Error
             ("ms", Canon::Int(ms.into())),
         ],
     );
-    let shown = error.to_string();
-    let reason = shown.split(" (os error ").next().unwrap_or(&shown);
-    let file = root.join("out/strategy.md");
-    let message = format!(
-        "server error: [Errno {}] {reason}: {}",
-        error.raw_os_error().unwrap_or_default(),
-        careerbrew_voice::py_repr_str(&file.display().to_string()),
-    );
-    (500, message.chars().take(300).collect())
 }
 
 fn emit(root: &Path, event: &str, tier: &str) {

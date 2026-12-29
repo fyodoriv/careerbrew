@@ -1,11 +1,13 @@
 ---
 name: careerbrew-interview-coach
-description: Coaches the user through a specific company's interview loop. Explains every step with its tips and traps from sourced knowledge, runs the interactive preparation check, builds the STAR story bank, and schedules drills for the weakest step. Use when the user says "I have an interview at X", "how does X interview", "prepare me for X", "am I ready for X", or "add a STAR story". Don't use for picking companies (use careerbrew-job-hunt), for a single drill question (use careerbrew-interview-drill), or on a corporate-role machine.
+description: Check company interview readiness. Use when asked "prepare me for an interview", "I have an interview at X", "how does X interview", "am I ready for X", "prepare me for X" or "add a STAR story". Don't use for a single drill.
 ---
 
 # Interview coach
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Stop on a corporate-role machine. Use `careerbrew-job-hunt` to pick companies. For the chosen company, explain each round’s tips and traps, build a STAR story bank and schedule practice for the weakest step with `careerbrew-interview-drill`.
 
 1. `careerbrew interview "<company>" --show`. Summarize the loop in one line per step. If it says "shared default loop", offer to research the company with the careerbrew-company-research skill first.
 2. `careerbrew prep check "<company>" --json`. Then walk the `ask` items with the user one by one. Record answers with `careerbrew prep check "<company>" --yes <ids>`.

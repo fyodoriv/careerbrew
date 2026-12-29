@@ -86,10 +86,19 @@ describe("Standup view (issue #110)", () => {
     expect(row).not.toHaveTextContent("No actions of yours since the last standup.");
   });
 
+  it("counts failed proofs beside a row that passed", async () => {
+    stub({ ...report, rows: [report.rows[1]], counts: { ...report.counts, gated: true, passed: 1, failed: 1 } });
+    render(<StandupView />);
+    expect(await screen.findByRole("region", { name: "Billing ledger" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("1 row failed the proof check.");
+    expect(screen.queryByText(/No row passed/)).toBeNull();
+  });
+
   it("issue #271: says no row passed the proof check when every row failed or the rows were cleared", async () => {
     stub({ ...report, rows: [], groups: [], hidden: 0, counts: { ...report.counts, gated: true, passed: 0, failed: 2 } });
     render(<StandupView />);
     expect(await screen.findByRole("status")).toHaveTextContent("No row passed the proof check.");
+    expect(screen.getByRole("status")).toHaveTextContent("2 rows failed the proof check.");
     cleanup();
     stub({ ...report, rows: [], groups: [], hidden: 0, has_rows: false, cleared: true });
     render(<StandupView />);

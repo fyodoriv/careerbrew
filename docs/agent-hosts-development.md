@@ -3,6 +3,18 @@
 For people and agents who change careerbrew, or who repair a command or a step.
 A running session reads [agent hosts](agent-hosts.md) instead.
 
+## Skill descriptions
+
+Write a request someone would say and its result in the first 100 characters of
+each skill description. Put steps and safety rules in the body. Use one
+exclusion only when a similar skill could handle the same request.
+
+- **Hypothesis**. Short, distinct descriptions keep the choice visible when a host limits the skill list (#3271).
+- **Measurement**. Hosted `cargo test -p careerbrew-xtask --test check_stories skill_description -- --nocapture` reports the count, longest description, total characters and request matches. Each request must appear before “Don't use”. The test ignores exclusions and ranks skills by the number of distinct meaningful words shared with the request. At equal counts, a skill that quotes the entire request wins over one that does not. A remaining tie fails. This checks phrase coverage. Actual skill selection depends on the host.
+- **Success**. At most 250 characters each and 10,000 total. All 71 requests must have one winner. Each published skill needs a request with at least two meaningful words. Short triggers such as “practice” are extra cases. Preserve every rule.
+- **Pivot**. If more than 4 of 40 requests cannot match within 250 characters, document which need up to 300.
+- **Anchor**. On 29 December 2026 the 41 descriptions used 24,185 characters. Some appeared as only two words (#3271).
+
 ## Step source lookup
 
 Work steps resolve the owning checkout's declared command files and skill

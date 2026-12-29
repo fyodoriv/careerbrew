@@ -1090,6 +1090,82 @@ fn command_home() -> Home {
     h
 }
 
+#[test]
+fn failed_command_sync_keeps_removal_retries_native() {
+    // A failed retry used to return 64 after the registration was already gone.
+    let mut h = command_home();
+    restore(&h);
+    let args = ["plugin", "remove", "helper"];
+    let marker = h.data.join("plugin-removal.json");
+    common::fake_tools(&mut h, &[("agentbrew", "exit 1")]);
+    for _ in 0..2 {
+        let got = observe_current(&h, &args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(
+            got.stdout.contains("careerbrew plugin remove helper"),
+            "{got:?}"
+        );
+        assert!(marker.is_file());
+        assert!(!h.data.join("plugins/helper").exists());
+    }
+    common::fake_tools(&mut h, &[("agentbrew", "exit 0")]);
+    let done = observe_current(&h, &args, &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(!marker.exists());
+}
+
+#[test]
+fn each_plugin_writer_finishes_an_interrupted_removal() {
+    // Previously the missing folder or registration blocked the next writer.
+    let h = command_home();
+    let source = h.home.join("helper");
+    for stop in ["record", "folder", "registration", "commands", "cleanup"] {
+        for args in [
+            &["plugin", "remove", "helper"][..],
+            &["plugin", "remove", "helper", "--purge-data"],
+            &["plugin", "add", source.to_str().unwrap()],
+            &["machine", "split-plugin-evidence"],
+        ] {
+            restore(&h);
+            let marker = h.data.join("plugin-removal.json");
+            let folder = h.data.join("plugins/helper");
+            let moved = h.data.join("plugins/.remove-helper");
+            let fragment = h.data.join("agentbrew/Agentfile.yaml");
+            std::fs::write(&marker, r#"["helper",".remove-helper"]"#).unwrap();
+            if stop != "record" {
+                std::fs::rename(&folder, &moved).unwrap();
+            }
+            if matches!(stop, "registration" | "commands" | "cleanup") {
+                std::fs::write(h.data.join(PLUGIN_LOCK), r#"{"plugins":{}}"#).unwrap();
+            }
+            if matches!(stop, "commands" | "cleanup") {
+                std::fs::write(&fragment, "commands: []\n").unwrap();
+            }
+            if stop == "cleanup" {
+                std::fs::remove_dir_all(&moved).unwrap();
+            }
+            // A retry used to finish the plain removal before reading --purge-data.
+            let evidence = h.data.join("work/evidence.jsonl");
+            std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+            std::fs::write(&evidence, "{\"origin\":\"plugin:helper\"}\n").unwrap();
+            let got = observe_current(&h, args, &Side::Native);
+            assert_eq!(got.code, Some(0), "{stop} {args:?} {got:?}");
+            assert_eq!(
+                std::fs::read(&evidence).unwrap().is_empty(),
+                args.contains(&"--purge-data")
+            );
+            assert!(!marker.exists() && !moved.exists());
+            assert_eq!(folder.exists(), args[1] == "add");
+            assert_eq!(
+                std::fs::read_to_string(fragment)
+                    .unwrap()
+                    .contains("helper.md"),
+                args[1] == "add"
+            );
+        }
+    }
+}
+
 /// Refresh, remove and a second add, each compared with Python.
 fn command_changes_match(h: &Home, label: &str) {
     let other = h.home.join("other");

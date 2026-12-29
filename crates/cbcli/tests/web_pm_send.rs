@@ -178,9 +178,25 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
                 Ok(body) => (200, json::dumps(&body)),
                 Err((status, message)) => (status, json::dumps(&json::error(message))),
             };
-            assert_eq!(json!(status), post["status"], "{name}");
-            // Python words where its parser stopped; the status is the same.
-            if name != "open-brace" {
+            // Intentional difference from Python (#3273): keep the transport reason but omit parser text
+            // when Slack may have accepted the message. Keep the same send mark.
+            if matches!(
+                name,
+                "not-json" | "open-brace" | "json-list" | "json-number"
+            ) {
+                assert_eq!(status, 502);
+                assert_eq!(
+                    text,
+                    r#"{"error": "Slack delivery is uncertain. Check the conversation before you send again."}"#
+                );
+            } else if name == "http-error-then-again" && post["status"] == 400 {
+                assert_eq!(status, 502);
+                assert_eq!(
+                    text,
+                    r#"{"error": "Slack could not be reached: HTTP Error 500: Internal Server Error. Slack delivery is uncertain. Check the conversation before you send again."}"#
+                );
+            } else {
+                assert_eq!(json!(status), post["status"], "{name}");
                 assert_eq!(json!(text), post["answer"], "{name}");
             }
             assert_eq!(json!(sent), post["sent"], "{name}");
@@ -472,6 +488,33 @@ fn a_send_across_midnight_is_recorded_on_the_day_it_arrived() {
     assert!(!day.join("pm-sent-2026-11-20.md").exists());
 }
 
+#[test]
+fn network_failure_keeps_the_reason_without_the_token_or_address() {
+    let dir = home([
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/connectors.yaml", SLACK),
+    ]);
+    at(dir.path(), "2026-11-20T10:00", |ctx| {
+        let body = json!({"text": "update", "to": "#synthetic"});
+        let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
+            .unwrap()
+            .unwrap();
+        let (status, error) = deliver(ctx, &message, &mut |_, token, _| {
+            Err(format!(
+                "connection timed out. https://example.invalid/?key=canary {token}"
+            ))
+        })
+        .unwrap_err();
+        assert_eq!(status, 502);
+        assert!(error.starts_with("Slack could not be reached: connection timed out"));
+        assert!(error.ends_with("Check the conversation before you send again."));
+        for hidden in ["synthetic", "example.invalid", "canary"] {
+            assert!(!error.contains(hidden));
+        }
+    });
+}
+
 /// Send `update` once at `now` on `root`; the status, or 200 with the body.
 fn post_once(root: &Path, now: &str, calls: &mut usize) -> (u16, String) {
     post_update(root, now, calls, false)
@@ -606,7 +649,9 @@ fn a_failed_receipt_write_after_the_post_still_reads_as_sent() {
     let (status, body) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
     assert_eq!(status, 200, "{body}");
     assert!(
-        body.contains("sent, but the receipt was not saved"),
+        body.contains(
+            "sent, but the receipt was not saved. Check the conversation before you send again."
+        ),
         "{body}"
     );
     assert_eq!(post_once(dir.path(), "2026-11-20T10:00", &mut calls).0, 409);
