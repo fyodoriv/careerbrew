@@ -13,10 +13,11 @@ parallel. The summary fails if readiness fails, is cancelled or is skipped,
 even when all selected parts pass.
 
 For a PR that only changes Markdown under `docs/` or the root README,
-CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
+CONTRIBUTING or RECURRING Markdown files, readiness also runs the
 documentation, source, story, leak, secret, task and merge checks. Both
 matrices skip these PRs. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
+A change to `INSTALL.md` runs both matrices because the launcher tests and the December upgrade story execute its rollback commands.
 A PR whose changed paths are all under `web/` runs `checks` on one machine
 and both browser shares on another. A mixed or empty diff runs all nine
 parts on five machines. Pushes to `main`, scheduled CI, manual

@@ -944,8 +944,9 @@ fn bash(script: &str, dir: &Path, vars: &[(&str, &str)]) -> Output {
 #[test]
 fn pr_diff_classifies_both_sides_of_every_path() {
     type Case = (&'static [&'static str], &'static [&'static str], [bool; 2]);
-    let cases: [Case; 10] = [
+    let cases: [Case; 11] = [
         (&[], &[], [false, false]),
+        (&[], &["INSTALL.md"], [false, false]),
         (&[], &["README.md", "docs/nested/guide.md"], [true, false]),
         (&[], &["code\nREADME.md"], [false, false]),
         (
