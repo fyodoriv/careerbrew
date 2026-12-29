@@ -52,6 +52,15 @@ it("855-2 a failed health check shows the explained error and Retry, never the u
   expect(region).toHaveTextContent("Work sources are current.");
 });
 
+it("keeps the machine restriction without exposing the server detail", () => {
+  render(<FeedHealthNotice data={current} error="This view is not available here: synthetic detail" />);
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent("not available here");
+  expect(alert).toHaveTextContent("Setup");
+  expect(alert).not.toHaveTextContent("synthetic detail");
+  expect(screen.queryByText("Work sources are current.")).toBeNull();
+});
+
 it("855-3 error, loading and unknown each render a distinct message", () => {
   const { rerender } = render(<FeedHealthNotice data={null} loading />);
   const checking = screen.getByRole("region").textContent;

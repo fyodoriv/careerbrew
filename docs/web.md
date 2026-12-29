@@ -85,7 +85,7 @@ Today and Standup share `feedHealth.tsx`. It reads uncached
 and labels the saved row bundle's review age separately. While the first read is
 in flight it says "Checking work source freshness…". If `/api/feed/health` itself
 fails, the error replaces the previous status and stays visible through Retry.
-A successful check restores the status.
+A successful check restores the status. If the machine role blocks access, the warning points to Setup.
 Only a missing or invalid answer with no read error says "Work source freshness is
 unknown" (#855). Healthy direct coverage
 does not pretend adapters are running. Today result ages use explicit canonical

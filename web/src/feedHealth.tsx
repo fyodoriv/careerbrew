@@ -23,8 +23,11 @@ function RepairRequest({ status }: { status: SourceHealthStatus }) {
 export function FeedHealthNotice({ data, loading = false, error = null, onRetry }: { data: FeedHealth | null; loading?: boolean; error?: string | null; onRetry?: () => void }) {
   const valid = data && data.version === 1 ? data : null;
   if (error) {
+    const message = error.startsWith("This view is not available here:")
+      ? "This view is not available here. Check the machine role in Setup."
+      : "Retry the check to see whether your sources are current.";
     return <section className="feed-health" aria-label="Work source health">
-      <BlockError label="work source health" error="Retry the check to see whether your sources are current."
+      <BlockError label="work source health" error={message}
         retry={onRetry ?? (() => window.location.reload())} busy={loading} />
     </section>;
   }
