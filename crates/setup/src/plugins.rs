@@ -1942,21 +1942,24 @@ fn imports_package(line: &str) -> bool {
 pub fn uses_python_program(text: &str) -> bool {
     static PROGRAM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(concat!(
-            r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*careerbrew\b"#,
-            r"|venv/bin/careerbrew(?:$|[^A-Za-z0-9_-])",
-            r"|\b(?:uvx|uv\b.*?\b(?:run|tool\s+install)|pipx\s+(?:run|install))\b",
-            r".*[^\w/]careerbrew(?:$|[^\w/])",
+            r"(?:",
+            r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*"#,
+            r"|venv/bin/",
+            // Inline imports can be surrounded by shell syntax or prose.
+            r"|python.*[^\w-]-[A-Za-z]*c\b.*(?:",
+            r"\bfrom\s+|\bimport\s+(?:[\w.]+\s*,\s*)*",
+            r#"|(?:importlib\.import_module|runpy\.run_module)\s*\(\s*['"]"#,
+            r")",
+            // A runner may have options before its verb or use quoted argv.
+            r#"|(?:\buvx\b|\buv\b.*?\b(?:run|tool[\s'",]+install)\b"#,
+            r#"|\bpipx[\s'",]+(?:run|install)\b|venv/bin/activate\b)"#,
+            r".*[^\w/-]",
+            r")careerbrew(?:$|[^\w/-])",
         ))
         .expect("Python program patterns")
     });
-    text.lines().any(|line| {
-        line.contains("careerbrew")
-            && (PROGRAM.is_match(line)
-                || (line.contains("python")
-                    && line.split_once("-c").is_some_and(|(_, code)| {
-                        imports_package(code.trim().trim_matches(['\'', '"']))
-                    })))
-    })
+    text.lines()
+        .any(|line| line.contains("careerbrew") && PROGRAM.is_match(line))
 }
 
 fn plugin_text_form(path: &Path, text: &str) -> Option<&'static str> {
@@ -1978,7 +1981,17 @@ fn plugin_text_form(path: &Path, text: &str) -> Option<&'static str> {
             | "pl"
             | "ps1"
     ) || (text.starts_with("#!") && !matches!(ext, "md" | "markdown"));
-    let joined = text.replace("\\\r\n", "").replace("\\\n", "");
+    let mut joined = String::with_capacity(text.len());
+    for line in text.lines() {
+        if !line.trim_start().starts_with('#') {
+            if let Some(prefix) = line.strip_suffix('\\') {
+                joined.push_str(prefix);
+                continue;
+            }
+        }
+        joined.push_str(line);
+        joined.push('\n');
+    }
     joined.lines().find_map(|line| {
         let line = line.trim_start();
         if script && line.starts_with('#') && !line.starts_with("#!") {
@@ -2012,10 +2025,25 @@ fn command_document(path: &Path, text: &str) -> Option<Value> {
     }
 }
 
+/// A decoded value may contain a script or one command wrapped across lines.
+fn decoded_form(text: &str) -> Option<&'static str> {
+    let check = |line: &str| {
+        (uses_python_program(line) || imports_package(line)).then(|| replacement(line))
+    };
+    text.lines().find_map(check).or_else(|| {
+        if text.contains(['\n', '\r']) {
+            check(&text.replace(['\n', '\r'], " "))
+        } else {
+            None
+        }
+    })
+}
+
 /// Preserve multiline argument lists using the document reader. The same
 /// line check also runs on the source, including unrecognized manifest fields.
 fn structured_python_form(node: &Value) -> Option<&'static str> {
     match node {
+        Value::String(text) => decoded_form(text),
         Value::Object(map) => {
             if let (Some(program), Some(args)) = (
                 map.get("command").and_then(Value::as_str),
@@ -2025,8 +2053,8 @@ fn structured_python_form(node: &Value) -> Option<&'static str> {
                     .chain(args.iter().filter_map(Value::as_str))
                     .collect::<Vec<_>>()
                     .join(" ");
-                if uses_python_program(&line) {
-                    return Some(replacement(&line));
+                if let Some(found) = decoded_form(&line) {
+                    return Some(found);
                 }
             }
             map.values().find_map(structured_python_form)
@@ -2037,10 +2065,7 @@ fn structured_python_form(node: &Value) -> Option<&'static str> {
                 .filter_map(Value::as_str)
                 .collect::<Vec<_>>()
                 .join(" ");
-            if uses_python_program(&line) {
-                return Some(replacement(&line));
-            }
-            items.iter().find_map(structured_python_form)
+            decoded_form(&line).or_else(|| items.iter().find_map(structured_python_form))
         }
         _ => None,
     }

@@ -388,6 +388,7 @@ A clean check reports how many files it read when the folder exists. A missing f
 Jobs, plugin servers, hooks, scripts and instructions share one text check.
 It flags module options ending in `m` that name careerbrew, virtual environment launchers and uses through `uv`, `uvx` or `pipx`.
 Review each match. A quoted example or a Markdown heading counts because someone may follow it.
+A false report stops when you edit or remove the plugin or job that triggered it.
 Replace the Python invocation with the installed launcher and reload the job.
 Checkup never edits a job or prints its arguments. Plugin inventory readiness covers plugins only.
 The check joins backslash continuations, reads every plugin text file line by line and joins argument lists in JSON, YAML and TOML.

@@ -272,6 +272,52 @@ fn python_program_mentions_in_plugin_text() {
             true,
         ),
         ("#!/x/venv/bin/careerbrew", true),
+        // Splitting at -c lost quoted imports with trailing text or a path containing -c.
+        (r#"python3 -c "import careerbrew" && echo ok"#, true),
+        ("python3 -c 'import careerbrew' || exit 1", true),
+        (
+            r#"if python -c "import careerbrew" 2>/dev/null; then"#,
+            true,
+        ),
+        (r#"Run `python -c "import careerbrew"` first"#, true),
+        (r#""command": "python3 -c 'import careerbrew'","#, true),
+        (r#"/x/my-code/bin/python -c "import careerbrew""#, true),
+        ("python -Ic 'import x, careerbrew; print(1)'", true),
+        ("python -uc 'from careerbrew import day'", true),
+        ("python -c 'import careerbrew, sys'", true),
+        ("python -c 'import careerbrew-tools'", false),
+        // Raw lines miss folded YAML and escaped line breaks inside JSON strings.
+        (
+            "name: demo\nversion: 1.0.0\ncycle: >-\n  python3 -m\n  careerbrew work feed cycle\n",
+            true,
+        ),
+        (
+            r#"{"command":"python3","args":["-c","import sys\nimport careerbrew"]}"#,
+            true,
+        ),
+        (r#"{"args":["import sys\nimport careerbrew"]}"#, true),
+        (r#"{"hook":"uv run\ncareerbrew day"}"#, true),
+        (r#"{"hook":"python3 -m\ncareerbrew day"}"#, true),
+        ("hook: |-\n  python3 -m\n  careerbrew day", true),
+        // A regex word boundary alone admitted hyphenated filenames.
+        ("uv run yamllint careerbrew-plugin.yaml", false),
+        ("uv run careerbrew_tools", false),
+        ("uv run careerbrew/x", false),
+        ("uv run careerbrew2", false),
+        ("uv run careerbrewing", false),
+        ("python3 -m careerbrew-plugin", false),
+        ("pipx install careerbrew==1.2", true),
+        ("uv tool install careerbrew[web]", true),
+        ("uvx careerbrew@git...", true),
+        // A space-only separator missed lists of quoted words.
+        (r#"subprocess.run(["pipx", "run", "careerbrew"])"#, true),
+        (r#"["uv", "tool", "install", "careerbrew"]"#, true),
+        // Joining a comment continuation swallowed the following command.
+        ("# note \\\nuv run careerbrew day", true),
+        // Activation can select Python without a direct launcher path.
+        ("source .venv/bin/activate && careerbrew day", true),
+        (". venv/bin/activate; careerbrew", true),
+        ("source .venv/bin/activate && careerbrew-plugin", false),
         // Only script comments, paths, unrelated packages and native calls are harmless here.
         ("# python3 -m careerbrew day", false),
         ("python3 other.py", false),
@@ -283,8 +329,14 @@ fn python_program_mentions_in_plugin_text() {
         ("/x/venv/bin/careerbrew-tool", false),
         ("uv run pytest\ncareerbrew day", false),
     ];
+    let file = |i: usize, text: &str| match text {
+        s if s.starts_with("name: demo") => "demo/careerbrew-plugin.yaml".to_owned(),
+        s if s.starts_with("hook:") => format!("demo/{i}.yaml"),
+        s if s.starts_with('{') => format!("demo/{i}.json"),
+        _ => format!("demo/{i}.sh"),
+    };
     for (i, (text, _)) in cases.iter().enumerate() {
-        home.write(&format!("plugins/demo/{i}.sh"), text);
+        home.write(&format!("plugins/{}", file(i, text)), text);
     }
     home.write("plugins/demo/skill.md", "# Run python3 -m careerbrew day");
     home.write("plugins/demo/comment.yml", "  # uv run careerbrew");
@@ -297,7 +349,7 @@ fn python_program_mentions_in_plugin_text() {
             .any(|hit| hit["file"] == file)
     };
     for (i, (text, expected)) in cases.iter().enumerate() {
-        assert_eq!(found(&format!("demo/{i}.sh")), *expected, "{text}");
+        assert_eq!(found(&file(i, text)), *expected, "{text}");
     }
     assert!(found("demo/skill.md"));
     assert!(!found("demo/comment.yml"));
