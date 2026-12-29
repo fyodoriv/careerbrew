@@ -734,6 +734,7 @@ fn status_error(code: u16, reason: &str) -> SourceError {
         class: "HTTPError",
         message: format!("HTTP Error {code}: {reason}"),
         status: Some(code),
+        retry_after_seconds: None,
     }
 }
 
@@ -2160,6 +2161,13 @@ fn exchange(
                     && value == "application/x-www-form-urlencoded"
             });
         if !(200..300).contains(&code) && !form_error {
+            if code == 429 && body.is_some() {
+                let mut error = status_error(code, &reason);
+                error.retry_after_seconds = response
+                    .header("Retry-After")
+                    .and_then(|value| value.trim().parse().ok());
+                return Err(error);
+            }
             return Ok((code, reason, Vec::new()));
         }
         let mut data = Vec::new();
@@ -3621,6 +3629,21 @@ esac
                 "{request}"
             );
         }
+    }
+
+    #[test]
+    fn a_rate_limited_json_post_keeps_retry_after() {
+        let (base, server) = serve(vec![answer(
+            "429 Too Many Requests",
+            "Retry-After: 120\r\n",
+            "",
+        )]);
+        let error = NET
+            .post_json(&base, &[], &serde_json::json!({}), None)
+            .unwrap_err();
+        assert_eq!(error.http_error_status(), Some(429));
+        assert_eq!(error.retry_after_seconds, Some(120));
+        server.join().unwrap();
     }
 
     #[test]
