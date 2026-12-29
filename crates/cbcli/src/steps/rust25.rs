@@ -5445,6 +5445,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         ),
         0,
     )
+    .and_then(finish)
 }
 
 /// One `changes.check` as the refresh needs it: the stored snapshot text,
