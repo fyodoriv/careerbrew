@@ -112,7 +112,7 @@ ln -s "$RESTIC_PASSWORD_FILE" "$CAREERBREW_HOME/deep/link"
 mkdir "$SCRATCH/expected"
 cp -R "$CAREERBREW_HOME/." "$SCRATCH/expected/"
 rm -rf "$SCRATCH/expected/deep/cache" "$SCRATCH/expected/.staging"
-rm -f "$SCRATCH/expected/deep/link" "$SCRATCH/expected/machine.yaml"
+rm -f "$SCRATCH/expected/deep/link" "$SCRATCH/expected/machine.yaml" "$SCRATCH/expected/.encryption.lock"
 find "$SCRATCH/expected" -depth -type d -empty -delete
 out="$(cb backup create)"
 expect "$out" "backup written and verified" "backup create verifies"

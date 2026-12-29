@@ -143,11 +143,14 @@ fn hold(path: &Path, shared: bool) -> std::io::Result<Held> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let opened = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
+    let mut options = OpenOptions::new();
+    options.append(true).create(true);
+    // Only the native mode lock refuses a link. A linked record can keep its
+    // lock behind a link too, and Python opens that one.
+    if path.ends_with(MODE_LOCK) {
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let opened = options.open(path)?;
     let meta = opened.metadata()?;
     if !meta.is_file() {
         return Err(ErrorKind::InvalidInput.into());
