@@ -7091,8 +7091,9 @@ fn signals_redact_values_without_rewriting_booleans_or_keys() {
     );
     let result = observe(&home, &["signals", "--json"], &Side::Native);
     assert_eq!(result.code, Some(0));
-    let rows: Value = serde_json::from_str(&result.stdout).unwrap();
-    assert_eq!(rows[0]["muted"], false);
-    assert_eq!(rows[0]["kind"], "[REDACTED]");
-    assert_eq!(rows[0]["dismissed"], 1);
+    let report: Value = serde_json::from_str(&result.stdout).unwrap();
+    let row = &report["signals"][0];
+    assert_eq!(row["muted"], false);
+    assert_eq!(row["kind"], "[REDACTED]");
+    assert_eq!(row["dismissed"], 1);
 }
