@@ -171,7 +171,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ if out.code == 2 => Said::One,
         // A saved link can span lines. project_since redacts whole rows.
         "work.project.check" if args.flag("since") => return Some(out),
-        "signals" if json && args.text("action") == Some("reset") => return Some(out),
+        "signals" if json => return Some(out),
         // Project values are already redacted. Metrics use a plain `print`.
         "metrics.time-saved" | "work.project.list" if json => return Some(out),
         // The JSON is a plain `print`; the text form redacts its own lines.
@@ -244,7 +244,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outco
         "work.project.show" => project_show(args, ctx),
         "work.project.sync" => project_sync(ctx),
         "drill.progress" => drill_progress(ctx),
-        "signals" => signals(args, ctx),
+        "signals" => signals(args, ctx, terms),
         "telemetry.status" => telemetry_status(ctx),
         "telemetry.on" => telemetry_on(ctx),
         // The domain crates panic on a pinned clock they cannot parse.
@@ -6698,7 +6698,7 @@ fn signal_effect(row: &InboxRow) -> String {
     }
 }
 
-fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn signals(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let action = args.text("action");
     if !matches!(action, None | Some("reset")) {
         return None;
@@ -6814,6 +6814,14 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.push_str("[\n");
         out.push_str(&blocks.join(",\n"));
         out.push_str("\n]\n");
+        // A term such as "false" can also be JSON syntax. Apply the same
+        // value-only redaction as project lists, on decoded strings.
+        if !terms.is_empty() {
+            let mut rows = careerbrew_vault::json_yaml::json_read(&out).ok()?;
+            redact_strings(&mut rows, terms);
+            out = super::rust20::indented_json_with_finite_floats(&rows)?;
+            out.push('\n');
+        }
         return said(out, 0);
     }
     if total == 0 {

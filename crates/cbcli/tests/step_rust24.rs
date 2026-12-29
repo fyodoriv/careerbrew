@@ -7070,3 +7070,29 @@ fn an_invalid_project_name_outside_ascii_matches_python() {
         same(&home, args, "name outside ASCII");
     }
 }
+
+// Intentional difference from Python: privacy terms match JSON strings only.
+#[test]
+fn signals_redact_values_without_rewriting_booleans_or_keys() {
+    strict(NOW);
+    let home = signals_home("signals-empty", false, false);
+    let item = signal_item(
+        "q1",
+        "impact",
+        "dismissed",
+        "2026-11-20T08:00:00Z",
+        r#", "type":"question", "data":{"source":"github"}"#,
+    );
+    plant(&home, "day/inbox.json", &format!(r#"{{"items":[{item}]}}"#));
+    plant(
+        &home,
+        "profile.yaml",
+        "sensitive: ['false', muted, impact]\n",
+    );
+    let result = observe(&home, &["signals", "--json"], &Side::Native);
+    assert_eq!(result.code, Some(0));
+    let rows: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(rows[0]["muted"], false);
+    assert_eq!(rows[0]["kind"], "[REDACTED]");
+    assert_eq!(rows[0]["dismissed"], 1);
+}
