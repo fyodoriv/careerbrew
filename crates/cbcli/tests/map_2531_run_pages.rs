@@ -1574,3 +1574,168 @@ fn a_command_page_waits_for_the_folder_lock_and_two_runs_keep_two_pages() {
     names.retain(|name| name.starts_with("job-search-week-"));
     assert_eq!(names.len(), 2, "{names:?}");
 }
+
+// Intentional difference from Python (#3178). Even the first named page
+// waits for the folder lock. The recorded single-run answers stay unchanged.
+fn locked_publication(home: &Home, args: &[&str], input: &str, copies: usize) {
+    use std::io::Write;
+    use std::process::Stdio;
+    let folder = home.data.join("out/reports");
+    let held = careerbrew_vault::lock::acquire_parent(&folder.join("latest.json")).unwrap();
+    let files = || -> BTreeSet<_> {
+        std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect()
+    };
+    let before = files();
+    let children: Vec<_> = (0..copies)
+        .map(|_| {
+            let mut child = home
+                .command(NOW, &[], args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(input.as_bytes())
+                .unwrap();
+            child
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let early = files();
+    drop(held);
+    let outputs: Vec<_> = children
+        .into_iter()
+        .map(|child| child.wait_with_output().unwrap())
+        .collect();
+    assert!(early.is_subset(&before), "{args:?}: {early:?}");
+    let after = files();
+    let names: Vec<_> = after
+        .difference(&before)
+        .filter(|name| {
+            let path = Path::new(name);
+            path.extension().is_some_and(|ext| ext == "html") && path != Path::new("latest.html")
+        })
+        .collect();
+    assert_eq!(names.len(), copies, "{args:?}: {outputs:?}");
+    let latest: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let id = latest["id"].as_str().unwrap();
+    for ext in ["html", "json"] {
+        assert_eq!(
+            home.read(&format!("out/reports/latest.{ext}")),
+            home.read(&format!("out/reports/{id}.{ext}"))
+        );
+    }
+}
+
+#[test]
+fn two_checkup_reports_wait_and_keep_separate_pages() {
+    checkup_reports(&initialised(), 2);
+}
+
+#[test]
+fn checkup_still_writes_a_page_when_an_older_summary_is_damaged() {
+    let home = initialised();
+    // Malformed JSON is skipped. A nonnumeric sequence fails the summary read.
+    home.write(
+        "out/reports/repo-checkup-20261018-080000.json",
+        r#"{"seq":"damaged"}"#,
+    );
+    checkup_reports(&home, 1);
+}
+
+fn checkup_reports(home: &Home, copies: usize) {
+    for (ext, text) in [
+        ("title", "Health"),
+        ("cmd", "health"),
+        ("log", "ok"),
+        ("rc", "0"),
+    ] {
+        home.write(&format!("logs/01-health.{ext}"), text);
+    }
+    let logs = home.data.join("logs");
+    let out = home.base.join("page.html");
+    locked_publication(
+        home,
+        &[
+            "__report-html",
+            "html",
+            "checkup",
+            logs.to_str().unwrap(),
+            out.to_str().unwrap(),
+            "0",
+        ],
+        "",
+        copies,
+    );
+}
+
+#[test]
+fn setup_pages_wait_for_the_reports_folder() {
+    let home = Home::with_scan_repo(&[]);
+    let dir = home.base.join("plugin");
+    locked_publication(
+        &home,
+        &[
+            "plugin",
+            "new",
+            "Zqfixture Lab",
+            "--dir",
+            dir.to_str().unwrap(),
+            "--connect",
+            "jira",
+            "--jira-url",
+            "https://jira.example.com",
+            "--no-prompt",
+        ],
+        "",
+        1,
+    );
+    let repos = home.base.join("apps");
+    std::fs::create_dir_all(repos.join("svc/.git")).unwrap();
+    locked_publication(
+        &home,
+        &[
+            "machine",
+            "new-user",
+            "--repos",
+            repos.to_str().unwrap(),
+            "--email",
+            "peer@example.com",
+            "--name",
+            "Pat Example",
+        ],
+        "",
+        1,
+    );
+}
+
+#[test]
+fn daily_pages_wait_for_the_reports_folder() {
+    std::thread::scope(|scope| {
+        for args in [
+            &["machine", "ready"][..],
+            &["start", "--no-watch", "--no-web", "--no-refresh"],
+            &["indie", "run"],
+            &["day", "sessions-page"],
+            &["work", "linkedin", "--pack"],
+        ] {
+            scope.spawn(move || {
+                let home = Home::with_scan_repo(&[]);
+                home.ok(NOW, &["init"]);
+                let input = if args[0] == "day" {
+                    r#"{"sessions":[]}"#
+                } else {
+                    ""
+                };
+                locked_publication(&home, args, input, 1);
+            });
+        }
+    });
+}

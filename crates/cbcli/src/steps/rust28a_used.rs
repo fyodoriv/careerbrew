@@ -8,8 +8,8 @@
 
 use super::watch_loop::daily_record;
 use super::{
-    begin, crash, opening_steps, publish, refresh, served_extra, stamp, stdout_line,
-    watch_loop::read_as_python, web_step, Ctx, Item, Outcome, Ready, Run,
+    begin, crash, opening_steps, publish, refresh, served_extra, stamp, watch_loop::read_as_python,
+    web_step, Ctx, Item, Outcome, Ready, Run,
 };
 use crate::args::Parsed;
 use careerbrew_day::inbox;
@@ -157,7 +157,7 @@ pub(super) fn start(
         inbox::open_items(&store, root, now).ok()?;
         Some(now)
     })?;
-    let stamp = stamp(ready)?;
+    let (at, when) = stamp();
     if let Err(ended) = web_step(args, ctx, vault, ready) {
         return ended;
     }
@@ -172,8 +172,8 @@ pub(super) fn start(
         ));
     }
     let mut run = Run {
-        at: stamp.at.clone(),
-        id: stamp.id.clone(),
+        at,
+        id: String::new(),
         headline: String::new(),
         headline_words: String::new(),
         counts: Vec::new(),
@@ -228,10 +228,7 @@ pub(super) fn start(
     if fill(&mut run, &day, &items, &stale).is_none() {
         return crash(ctx, "report");
     }
-    let Some(stdout) = stdout_line(&run, &stamp.page_path) else {
-        return crash(ctx, "report");
-    };
-    publish(ctx, ready, &run, &stamp, link, stdout)
+    publish(ctx, ready, &mut run, &when, link)
 }
 
 /// `day/<YYYY-MM-DD>.jsonl`: one day's results. A turn reads only today's.
