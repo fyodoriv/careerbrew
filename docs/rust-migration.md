@@ -1,5 +1,9 @@
 # Rust migration plan
 
+Intentional differences from Python (#3202). Recorded answers stay unchanged.
+
+- `day accept` checks the task title again under the task lock. If it changed, both the task and the completion suggestion stay open.
+
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 
 - After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.

@@ -2056,7 +2056,7 @@ impl<'s> Plan<'s> {
             "feed-rule" => self.accept_feed_rule(&d)?,
             "task-done" => {
                 let id = need("task")?;
-                let seen = if web { self.title_on_disk(&id)? } else { None };
+                let seen = self.title_on_disk(&id)?;
                 self.task_done(&id, seen.as_deref())?;
             }
             "new-task" => self.add_task(ctext(need("title")?), "a ticket assigned to you", None)?,
