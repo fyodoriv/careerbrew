@@ -550,6 +550,12 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ### Shared Linux preparation (#3260)
 
+Review prediction (#3260, 2026): the hosted `gate_parts` fixtures should
+allow zero mismatched dispatch cancellations and expose every failed or
+cancelled step. Reject the change on one missed result or one wrong
+cancellation. Compare `gh run view <run> --json jobs` with the baseline
+below and remove any pair reaching 35 minutes.
+
 Linux runs both browser shares in one job. The second step runs after a first
 failure. A skipped or failed share fails the job. Named stories still run once.
 The nightly and optional no-Python reports retain separate machines for their

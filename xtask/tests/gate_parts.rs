@@ -3285,6 +3285,10 @@ fn dispatch_replaces_only_older_runs_of_other_commits_for_the_same_selection() {
         r#"#!/bin/bash
 if [[ $2 == *runs ]]; then
     cat runs
+elif [[ $2 == */8/cancel ]]; then
+    exit 1
+elif [[ $2 == */8 ]]; then
+    echo completed
 else
     echo "$*" >> cancelled
 fi
@@ -3297,8 +3301,11 @@ fi
         row(3,"topic","old","CI native","queued"),
         row(4,"other","old","CI checks","queued"),
         row(5,"topic","old","CI checks","completed"),
-        row(6,"topic","new","CI checks","in_progress"),
-        row(7,"topic","later","CI checks","in_progress")
+        row(6,"topic","old","CI checks","waiting"),
+        row(7,"topic","old","CI checks suites=B","in_progress"),
+        row(8,"topic","old","CI checks","in_progress"),
+        row(9,"topic","new","CI checks","in_progress"),
+        row(10,"topic","later","CI checks","in_progress")
     ]});
     write(&dir.path().join("runs"), &runs.to_string());
     let path = format!("{}:{}", dir.path().display(), env::var("PATH").unwrap());
@@ -3308,7 +3315,7 @@ fi
         &[
             ("PATH", &path),
             ("GITHUB_REPOSITORY", "example/repo"),
-            ("GITHUB_RUN_ID", "6"),
+            ("GITHUB_RUN_ID", "9"),
             ("GITHUB_REF_NAME", "topic"),
             ("GITHUB_SHA", "new"),
         ],
@@ -3316,7 +3323,10 @@ fi
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         lines(&dir.path().join("cancelled")),
-        ["api repos/example/repo/actions/runs/1/cancel --method POST"]
+        [
+            "api repos/example/repo/actions/runs/1/cancel --method POST",
+            "api repos/example/repo/actions/runs/6/cancel --method POST"
+        ]
     );
 }
 
@@ -3383,4 +3393,102 @@ fn batches_validate_every_name_before_starting_one_test_job() {
     assert!(text(&cli["if"]).contains("!cancelled()"));
     assert_eq!(text(&cli["env"]["RUST_TEST_GROUP"]), "cli-nextest");
     assert!(cli["continue-on-error"].is_badvalue());
+}
+
+#[test]
+fn the_default_branch_never_replaces_manual_runs() {
+    let step = ci_step("dispatch", "Replace obsolete dispatches");
+    for (kind, name, replace) in [
+        ("branch", "main", false),
+        ("tag", "topic", false),
+        ("branch", "topic", true),
+    ] {
+        let ctx = json!({"github":{"ref_type":kind,"ref_name":name,"event":{"repository":{"default_branch":"main"}}}});
+        assert_eq!(truthy(&expr(text(&step["if"]), &ctx)), replace);
+    }
+}
+
+#[test]
+fn manual_runs_distinguish_suites_and_every_option() {
+    let ci = workflow(CI);
+    let title = text(&ci["run-name"]);
+    for input in keys(&ci["on"]["workflow_dispatch"]["inputs"]) {
+        assert!(
+            title.contains(&format!("toJSON(inputs.{input})")),
+            "{input}"
+        );
+    }
+    assert!(text(&ci["concurrency"]["group"])
+        .ends_with("github.event.pull_request.number || github.run_id }}"));
+}
+
+#[test]
+fn every_part_has_its_own_timeout_and_room_for_setup() {
+    let flow = workflow("gate-part.yml");
+    let job = &flow["jobs"]["part"];
+    for id in ["gate", "partner", "batch-cli"] {
+        assert_eq!(
+            named_step(job, "id", id)["timeout-minutes"].as_i64(),
+            Some(90)
+        );
+    }
+    assert_eq!(text(&job["timeout-minutes"]), "${{ inputs.batch_cli && inputs.partner != '' && !inputs.skip_native && 300 || (inputs.partner != '' || inputs.batch_cli) && 210 || 120 }}");
+}
+
+#[test]
+fn cancelled_parts_fail_the_gate_and_leave_time_for_the_partner() {
+    let flow = workflow("gate-part.yml");
+    let job = &flow["jobs"]["part"];
+    let guard = named_step(job, "name", "Require both parts");
+    let run = named_step(job, "id", "partner");
+    let mut ctx = json!({"inputs":{"partner":"checks","batch_cli":true,"rust_group":"workspace-libs"},"steps":{
+        "gate":{"outcome":"success"},"partner":{"outcome":"success"},
+        "batch-cli":{"outcome":"success"},"command-format":{"outcome":"success"}
+    }});
+    assert!(!truthy(&expr(text(&guard["if"]), &ctx)));
+    for id in ["gate", "partner", "batch-cli", "command-format"] {
+        for bad in ["failure", "cancelled", "skipped", ""] {
+            ctx["steps"][id]["outcome"] = json!(bad);
+            assert!(truthy(&expr(text(&guard["if"]), &ctx)), "{id} {bad}");
+            if id == "gate" && bad == "cancelled" {
+                assert!(truthy(&expr(text(&run["if"]), &ctx)));
+            }
+        }
+        ctx["steps"][id]["outcome"] = json!("success");
+    }
+    ctx["inputs"]["skip_native"] = json!(true);
+    ctx["steps"]["gate"]["outcome"] = json!("skipped");
+    ctx["steps"]["command-format"]["outcome"] = json!("skipped");
+    assert!(!truthy(&expr(text(&guard["if"]), &ctx)));
+}
+
+#[test]
+fn format_and_each_xtask_replay_report_their_own_failures() {
+    let flow = workflow("gate-part.yml");
+    let job = &flow["jobs"]["part"];
+    let guard = named_step(job, "name", "Require native format and xtask replays");
+    assert_eq!(text(&guard["run"]), "exit 1");
+    let ids = [
+        "command-format",
+        "release-check",
+        "component-check",
+        "web-check",
+        "source-check",
+    ];
+    let mut ctx = json!({"inputs":{"partner":"native"},"steps":{}});
+    for id in ids {
+        ctx["steps"][id] = json!({"outcome":"success"});
+    }
+    assert!(!truthy(&expr(text(&guard["if"]), &ctx)));
+    for id in ids {
+        for bad in ["failure", "cancelled", "skipped", ""] {
+            ctx["steps"][id]["outcome"] = json!(bad);
+            assert!(truthy(&expr(text(&guard["if"]), &ctx)), "{id} {bad}");
+        }
+        ctx["steps"][id]["outcome"] = json!("success");
+        assert!(
+            named_step(job, "id", id)["continue-on-error"].is_badvalue(),
+            "{id}"
+        );
+    }
 }
