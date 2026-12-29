@@ -73,7 +73,7 @@ fn agents_get_the_catalog_the_web_app_shows() {
     let page = ask(&server, "GET", "/api/actions", &[token(TOKEN)], "").json();
     let page = page["actions"].as_array().unwrap();
     let agent = cli(&["actions", "--json"]);
-    assert_eq!(names(&agent), names(page));
+    assert_eq!(&agent, page);
     let guide = std::fs::read_to_string(repo().join("commands/careerbrew.md")).unwrap();
     assert!(guide.contains("careerbrew actions"));
     let shown = agent.iter().find(|a| a["name"] == "config.show").unwrap();

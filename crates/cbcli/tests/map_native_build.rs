@@ -256,6 +256,35 @@ fn install_says_what_is_missing_with_an_old_rust() {
 }
 
 #[test]
+fn documented_commands_reach_the_expected_tools() {
+    shell(
+        r#"
+        # Pass the example as words to a stub. Never evaluate Markdown as shell code.
+        tool careerbrew 'case " $* " in
+          *" --github-api https://github.example.com/api/v3 "*) exit 0 ;;
+          *) exit 1 ;;
+        esac'
+        read -ra args < <(grep '^careerbrew plugin new ' "$REPO/docs/corporate-machine.md")
+        [ "${args[0]}" = careerbrew ]
+        "$HOME/tools/careerbrew" "${args[@]:1}"
+        tool gh '[ "$*" = "workflow run ci.yml --ref <branch> -f part=native-cli -f suites=all" ]'
+        read -ra args < <(sed -n '/^### Run the whole part/,/^### Quick runs/p' "$REPO/docs/ci.md" | grep '^gh .* part=native-cli ')
+        [ "${args[0]}" = gh ]
+        "$HOME/tools/gh" "${args[@]:1}"
+        cd "$REPO"
+        tool cargo 'echo "$*" >> "$HOME/tests"; echo "test result: ok. 1 passed"'
+        read -ra args < <(grep '^| Several related test files' docs/agent-commands.md | cut -d'`' -f2)
+        [ "${args[0]}" = scripts/native-suites.sh ]
+        scripts/native-suites.sh "${args[@]:1}"
+        grep -q -- '--test step_registry ' "$HOME/tests"
+        grep -q -- ' -- step_report_html::' "$HOME/tests"
+        grep '^| Run only some gate steps' docs/agent-commands.md |
+            grep -Fq '`CHECK_STEPS="web-unit exercises" scripts/check.sh`'
+        "#,
+    );
+}
+
+#[test]
 fn the_guides_give_the_same_time_limit() {
     shell(
         r#"

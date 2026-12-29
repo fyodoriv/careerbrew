@@ -2187,9 +2187,6 @@ mod learnw {
                 "careerbrew does not look up a home folder by account name; give the full path, or a path that starts with ~/",
             );
         }
-        if !args.list("repo").is_empty() {
-            return start_with_repo(args, ctx, terms);
-        }
         if !plain_text(project) {
             return None;
         }
@@ -2200,6 +2197,13 @@ mod learnw {
             return None;
         }
         let folder = root.join("learn").join(&slug);
+        // Serialize both import paths with concept imports from the first
+        // manifest read until the saved copies have been verified.
+        let _project =
+            careerbrew_vault::lock::acquire_parent(&folder.join("manifest.json")).ok()?;
+        if !args.list("repo").is_empty() {
+            return start_with_repo(args, ctx, terms);
+        }
         let manifest = read_map(&folder.join("manifest.json"))?;
         let mut specs: Vec<Spec> = Vec::new();
         // Python stages the sources one by one, so a missing file stops it

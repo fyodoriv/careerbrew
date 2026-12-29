@@ -8,7 +8,8 @@ The posting check returns HTTP 400 with the career-ops install command when no r
 A failed update points to the previous native executable and the rebuild command.
 The launcher regression checks that a missing program stops refresh with exit 1 and leaves every byte of the installed launcher intact.
 Web refresh tests keep a working native executable in both checkout layouts so that a failed page build tests page recovery independently.
-Standup converts unquoted YAML dates and timestamps to text throughout rows, talking points, extra actions and proof before validation.
+Standup accepts YAML dates in row titles, proof fields and extra actions. Quote dates used as talking points or matcher words. A bare date in those fields is refused without replacing saved rows or notes.
 Saved proof uses a space between date and time. At five minutes ahead the gate still accepts it. One second later the gate hides the row.
 The upgrade check runs `careerbrew start --no-watch --no-refresh` against a tracked pre-update server. It checks the stop notice, the old process exit, the new native server record and a successful ping.
 `work project set billing --g team` still sets the group. Spell `--goal` in full to set the separate goal.
+LinkedIn tool discovery uses the pinned schemas before the server starts (#3246). An incompatible installation reports the repair on the first allowed call. A later call can retry in the same session.

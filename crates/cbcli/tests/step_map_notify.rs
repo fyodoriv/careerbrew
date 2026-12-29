@@ -265,6 +265,40 @@ fn only_news_at_the_threshold_notifies() {
 }
 
 #[test]
+fn priority_five_allows_top_project_messages_and_reviews() {
+    let desk = Desk::new("notify_min_priority: 5\nproject_priority: ['nightjar=*invoice*']");
+    desk.feed(
+        NOW,
+        &[
+            dm("slack:C1:1.0", FRESH),
+            ev("slack:C2:2.0", "dm", json!({"title": "invoice"})),
+            ev(
+                "gh:rr-12",
+                "review-request",
+                json!({"source": "github", "title": "invoice", "thread": null,
+                    "url": "https://github.example.com/example/project/pull/12"}),
+            ),
+        ],
+    );
+    desk.check(NOW);
+    let items = desk.items();
+    assert_eq!(items.len(), 2, "{items:?}");
+    for kind in ["dm", "review"] {
+        assert!(items
+            .iter()
+            .any(|item| item["kind"] == kind && item["priority"] == 5));
+    }
+    let skill = include_str!("../../../skills/careerbrew-day-watch/SKILL.md");
+    assert!(skill.lines().any(|line| {
+        line.contains("notify_min_priority")
+            && line.contains('5')
+            && line.contains("direct messages")
+            && line.contains("review requests")
+            && line.contains("top-ranked project")
+    }));
+}
+
+#[test]
 fn two_asks_on_one_pr_are_one_notification_and_your_review_closes_it() {
     let desk = Desk::new("notify_min_priority: 3");
     let pr = "https://github.example.com/acme/shop/pull/12";
@@ -329,6 +363,21 @@ fn an_accept_click_plans_the_task() {
     assert_eq!(desk.inbox_status(), "accepted");
     assert_eq!(desk.items()[0]["status"], "done");
     assert_eq!(desk.items()[0]["resolved"], "accepted");
+}
+
+#[test]
+fn priority_five_includes_direct_messages_on_the_top_project() {
+    let desk = Desk::new("notify_min_priority: 5\nproject_priority: ['billing=*invoice*']");
+    let invoice = json!({"title": "Can you check the invoice?"});
+    desk.feed(NOW, &[ev("slack:C3:3.0", "dm", invoice)]);
+    desk.check(NOW);
+    assert_eq!(desk.items()[0]["priority"], 5);
+    assert_eq!(arg(&desk.calls()[0], "-subtitle"), DM);
+
+    let skill = include_str!("../../../skills/careerbrew-day-watch/SKILL.md");
+    assert!(!skill.contains("5: pages only"));
+    assert!(skill.contains("priority 5") && skill.contains("rank-1 project"));
+    assert!(skill.contains("direct messages and review requests"));
 }
 
 #[test]

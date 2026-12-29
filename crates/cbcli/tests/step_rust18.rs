@@ -803,6 +803,61 @@ fn standup_saves_yaml_dates_as_text_and_checks_the_proof_time() {
 }
 
 #[test]
+fn standup_rejects_dates_in_string_only_fields_without_replacing_saved_files() {
+    use std::io::{Seek, Write};
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-strict-dates",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Order export","mine":true}]}"#,
+            ),
+            (
+                "work/standup-notes.json",
+                r#"{"window":"2026-11-19T10:00:00+00:00","talk":{"Order export":"Saved"},"extra":[],"proof":null}"#,
+            ),
+        ],
+    });
+    restore(&home);
+    let files = || {
+        ["work/standup.json", "work/standup-notes.json"]
+            .map(|name| std::fs::read(home.data.join(name)).unwrap())
+    };
+    let before = files();
+    for (flag, yaml) in [
+        ("--talk", "Order export: 2026-11-19"),
+        ("--talk", "Order export: [Shipped, 2026-11-19T12:00:00]"),
+        ("--rows", "- title: Order export\n  aliases: 2026-11-19"),
+        (
+            "--rows",
+            "- title: Order export\n  aliases: [note, 2026-11-19]",
+        ),
+        (
+            "--rows",
+            "rows: []\ngroups: [{label: Notes, repos: [2026-11-19]}]",
+        ),
+    ] {
+        let mut stdin = tempfile::tempfile().unwrap();
+        writeln!(stdin, "{yaml}").unwrap();
+        stdin.rewind().unwrap();
+        let got = observe_configured(
+            &home,
+            &["work", "standup", flag, "-"],
+            &Side::Native,
+            |cmd| {
+                cmd.stdin(stdin);
+            },
+        );
+        assert_eq!(got.code, Some(2), "{yaml}: {got:?}");
+        assert_eq!(files(), before, "{yaml}");
+    }
+}
+
+#[test]
 fn standup_normalizes_actions_and_checks_the_row_before_its_bullets() {
     strict(NOW);
     let home = prepare_setup(&Setup {

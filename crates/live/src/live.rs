@@ -1161,6 +1161,19 @@ pub fn cycle_with_ingest(
     })
 }
 
+/// Only incoming events need thread context. Keep queue sweeps, source
+/// health, goal updates and publishing independent of the batch size.
+pub(crate) fn batch_history<T: Default>(
+    count: usize,
+    load: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if count == 0 {
+        Ok(T::default())
+    } else {
+        load()
+    }
+}
+
 pub fn cycle_with_publish(
     root: &Path,
     read_allowed: bool,
@@ -1177,7 +1190,7 @@ pub fn cycle_with_publish(
     }
     let sources = sources(root)?;
     let mut results = BTreeMap::new();
-    let mut stored_ids = Vec::new();
+    let mut stored_ids = BTreeSet::new();
     let mut clock_valid = observe_clock(&mut state, now_utc());
     for source in &sources {
         let name = text(field(source, "name"));
@@ -1239,12 +1252,12 @@ pub fn cycle_with_publish(
                 let mut cursor = String::new();
                 for item in &items {
                     let cleaned = feed::clean_with_terms(item, "event", &terms)?;
-                    stored_ids.push(text(field(&cleaned, "id")));
+                    stored_ids.insert(feed::whole_id(&item["id"]));
                     cursor = cursor.max(text(field(&cleaned, "at")));
                 }
-                // A later page failed: the rows stay saved, the source counts
-                // as failed, and the cursor stays before the unread rows.
-                if let Some(short) = notes.iter().find(|n| n.contains(" is not complete: ")) {
+                // The feed reader emits notes only for incomplete lists,
+                // including refused next links. Keep the rows and old cursor.
+                if let Some(short) = notes.first() {
                     return Err(live_error(short.clone()));
                 }
                 row["cursor"] = json!(cursor);
@@ -1282,15 +1295,19 @@ pub fn cycle_with_publish(
         )?;
         results.insert(name, row);
     }
-    let rows = feed::load(root)?
+    let rows = batch_history(stored_ids.len(), || feed::load(root))?
         .into_iter()
         .map(|row| (text(field(&row, "id")), row))
         .collect::<BTreeMap<_, _>>();
-    let mine = stored_ids
-        .into_iter()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .filter_map(|id| rows.get(&id).cloned())
+    // Ingest resolves shared prefixes across batches. Match the original ID,
+    // then use the actual stored key for verdicts and follow-up.
+    let mine = rows
+        .values()
+        .filter(|row| {
+            let id = row.get("full_id").unwrap_or(&row["id"]);
+            id.as_str().is_some_and(|id| stored_ids.contains(id))
+        })
+        .cloned()
         .collect::<Vec<_>>();
     let open_ids = feed::open_asks(
         root,
@@ -1377,7 +1394,7 @@ pub fn cycle_with_publish(
         )?;
     }
     let goal_updates = listen::goal_updates(root, &state["attached"]).unwrap_or_default();
-    let fresh = feed::load(root)?
+    let fresh = batch_history(mine.len(), || feed::load(root))?
         .into_iter()
         .map(|row| (text(field(&row, "id")), row))
         .collect::<BTreeMap<_, _>>();
@@ -1443,4 +1460,26 @@ pub(crate) fn status_with_record(root: &Path) -> Result<(Value, Canon)> {
 
 pub fn cycle_text(rec: &Value) -> Result<String> {
     compact(&typed(rec))
+}
+
+#[test]
+fn unchanged_inbox_skips_history_but_new_ids_keep_the_thread() {
+    for n in [14_600, 29_200, 146_000] {
+        let history = (0..n).map(Value::from).collect::<Vec<_>>();
+        let mut read = 0;
+        let rows = batch_history(0, || {
+            read += history.len();
+            Ok(history.clone())
+        })
+        .unwrap();
+        assert_eq!(read, 0);
+        assert!(rows.is_empty());
+        let rows = batch_history(1, || {
+            read += history.len();
+            Ok(history)
+        })
+        .unwrap();
+        assert_eq!(read, n);
+        assert!(rows.into_iter().eq((0..n).map(Value::from)));
+    }
 }

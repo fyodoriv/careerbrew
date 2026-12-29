@@ -273,8 +273,14 @@ if [ -f Cargo.toml ]; then
       xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask --no-fail-fast ;;
       # Linux only: nextest runs the test files side by side (#1240).
     xtask-nextest)
-      cargo build --workspace --bins &&
-        cargo nextest run -p careerbrew-xtask --no-fail-fast &&
+      local -a component_env=(env -u CB_COMPONENT_BINS)
+      # Nested checkouts inherit the runner environment but own their builds.
+      if [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_OS:-} == Linux && . -ef "$GITHUB_WORKSPACE" ]]; then
+        component_env+=("CB_COMPONENT_BINS=$RUNNER_TEMP/component-bins")
+        "${CARGO_TARGET_DIR:-target}/debug/careerbrew-xtask" gate-steps verify-components || return 1
+      fi
+      cargo build --locked --workspace --bins &&
+        "${component_env[@]}" cargo nextest run -p careerbrew-xtask --no-fail-fast &&
         cargo test --doc -p careerbrew-xtask
       ;;
     cli-census)

@@ -161,13 +161,18 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     for (name, text) in [
         (
             "careerbrew-plugin.yaml",
-            "name: demo\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic plugin.\n",
+            "name: demo\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic plugin.\n\
+             sources: [{kind: command, run: 'python3 collect.py'}]\n\
+             checkup: [{name: history, run: [python3, -m, careerbrew.checkup_runs, last, demo, .]}]\n",
         ),
+        ("collect.py", "if __name__ == \"__main__\": import careerbrew.paths\n"),
         (
             "commands/draft.md",
             "Then run:\n\npython3 -m careerbrew.work.drafts save\n",
         ),
         ("commands/watch.py", "import careerbrew.day.watch\n"),
+        ("commands/stop.py", "from careerbrew.day.watch import stop\nstop()\n"),
+        ("commands/stop_many.py", "from careerbrew.day.watch import (\n    status,  # local\n    stop,\n)\nstop()\n"),
         ("commands/list.py", "import os, careerbrew\n"),
         ("commands/inline.md", "python -c \"if True: import careerbrew\"\n"),
         ("commands/quoted.md", "python -c \"if '#': import careerbrew\"\n"),
@@ -182,6 +187,9 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     home.ok(NOW, &["plugin", "add", plugin.to_str().unwrap()]);
 
     let listed = home.ok(NOW, &["plugin", "list"]);
+    let env = [("CAREERBREW_PYTHON_INVENTORY", "1")];
+    let (_, checked, _) = home.run_with(NOW, &env, &["plugin", "list"]);
+    assert_eq!(checked, format!("python inventory v1\n{listed}"));
     let found: Vec<&str> = listed
         .lines()
         .filter(|line| line.starts_with("python form:"))
@@ -189,10 +197,14 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     assert_eq!(
         found,
         [
+            "python form: demo/careerbrew-plugin.yaml -> use `careerbrew checkup-runs`",
+            "python form: demo/collect.py -> use `the careerbrew command (docs/plugins.md)`",
             "python form: demo/commands/draft.md -> use `careerbrew draft`",
             "python form: demo/commands/inline.md -> use `the careerbrew command (docs/plugins.md)`",
             "python form: demo/commands/list.py -> use `the careerbrew command (docs/plugins.md)`",
             "python form: demo/commands/quoted.md -> use `the careerbrew command (docs/plugins.md)`",
+            "python form: demo/commands/stop.py -> use `careerbrew day watch off`",
+            "python form: demo/commands/stop_many.py -> use `careerbrew day watch off`",
             "python form: demo/commands/watch.py -> use `careerbrew day watch on`",
         ],
         "{listed}"
@@ -202,7 +214,7 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
     let report = home.read("out/reports/latest.json");
     assert!(
-        report.contains("5 plugin file(s) use the Python form"),
+        report.contains("9 plugin file(s) use the Python form"),
         "{report}"
     );
     assert!(report.contains("demo/commands/draft.md"), "{report}");

@@ -223,6 +223,9 @@ only after source review and execution release.
 
 ## 5. Check and fix
 
+For a user installation, put the installed launcher on PATH and run the standard check below.
+Contributor setup runs `scripts/doctor.sh --contributor` to also check for gitleaks and the `.metrics/` folder that holds check results.
+
 Run `scripts/doctor.sh`. Fix every failing line with the person: each line
 names its fix. Run the doctor again until it ends with 0 failed, or until
 the only failures need the person (a token, a password); say which.
@@ -332,7 +335,12 @@ The old server needs its own web pages. Build them in the rollback checkout and 
 ```bash
 (
   set -eu
-  original=$(cd "${CAREERBREW_HOME:-$PWD/private}" && pwd -P)
+  original=${CAREERBREW_HOME-"$PWD/private"}
+  if [ -z "$original" ]; then
+    echo 'CAREERBREW_HOME is empty. Set it to the existing data folder or unset it.' >&2
+    exit 1
+  fi
+  original=$(cd -- "$original" && pwd -P)
   export CAREERBREW_HOME="$original"
   bin=${CAREERBREW_BIN_DIR:-$HOME/.local/bin}
   mkdir -p "$bin"

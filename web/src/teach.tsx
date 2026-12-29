@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { About } from "./about";
-import { api, ApiError, localDate, localStamp } from "./api";
+import { api, ApiError, localStamp } from "./api";
 import type { Goal, Goals, GrowthReport, Rating, Step, SubmitResult, Teach } from "./api";
 import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
@@ -476,7 +476,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
     setMsg("Saved. Today's schedule and the teacher now follow " + (r.upcoming ? `"${r.upcoming.title}"` : "your plan") + ".");
   };
   const savedDate = editing !== null && editing >= 0 ? queue[editing]?.date : null;
-  const minDate = savedDate && g.date === savedDate ? undefined : localDate(new Date().toISOString());
+  const minDate = savedDate && g.date === savedDate ? undefined : data.today;
   const submit = () => {
     const goal = { ...g, topics: topics.split(",").map((t) => t.trim()).filter(Boolean), date: g.date || null, company: g.company || null };
     void saveQueue(editing !== null && editing >= 0 ? queue.map((x, i) => (i === editing ? goal : x)) : [...queue, goal]);

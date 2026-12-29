@@ -3,14 +3,16 @@ description: Start careerbrew (watcher, web app, refresh), show the run page, an
 allowed-tools: Bash(careerbrew:*)
 ---
 
-Run `careerbrew` from any folder. It starts the day watcher (it updates the daily log on every new change from your work sources), the local web app in the background, and one refresh. It prints the path of a run page and one summary line. The page shows today's counts, open proposals and questions, overdue tasks, and stale project sources.
+Run `careerbrew` anywhere to start the day watcher, local web app and one refresh.
 
 When the owner supplies a name or employer for setup, use `careerbrew data set profile.yaml --name "<name>" --employer "<employer>"` without an editor. Leave out an option that was not supplied. Process listings and shell history can show the values: never use this action for secrets.
 
-Then, answer first:
+Without a `page:` line (e.g. `run_pages` off), skip the report steps. Use only the current output for counts, blockers and next actions. Ask what to do next.
 
-1. Read `careerbrew report latest --run start --json`. It holds counts, ids, statuses, and each Next item's exact command, and no business text. Do not open the page file yourself: it holds the user's own data.
-2. Show the page: run `careerbrew open --report start` (it opens in the user's browser, in the web app's Reports view). Never publish it as an Artifact.
+With a new page, follow these steps.
+
+1. Read `careerbrew report latest --run start --json` for counts, ids, statuses and Next commands. Never read the personal page file yourself.
+2. Show the user the page with `careerbrew open --report start`. Never publish it as an Artifact.
 3. In two or three lines: the web app address (the Done item `web`), today's counts (done today, planned for tomorrow), and the blockers (overdue tasks) with their fix.
 4. Ask the user which next actions to take, with the page's Next items as the options (each option: its label and its command; offer the first four). Then act on the answer:
    - an open question: ask it in plain words, then apply the answer with `careerbrew day answer <id> "<answer>"`. Never invent an answer.
@@ -27,7 +29,7 @@ On a personal machine, set study hours with `jobs search-start --hours-per-week 
 
 For "what does this level pay at X?": the `levels` MCP server. For pay by city, or if a move pays more: `careerbrew-job-market`. To find, filter or score jobs: `careerbrew-job-hunt` (`careerbrew ops run scan`, `careerbrew ops mode oferta`).
 
-Long runs (`review`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`, `plugin new`) end the same way: read `careerbrew report latest --json`, open the page with `careerbrew open --report latest`, and ask which Next item to take.
+Long runs (`review`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`, `plugin new`) that print `page:` end the same way. Read `careerbrew report latest --json`, open the page with `careerbrew open --report latest`, and ask which Next item to take.
 
 Usage counts: when the user asks about usage data, or wants it on or off, run `careerbrew telemetry status`; run `telemetry on` only after they say yes, `telemetry off` at once. Never answer the consent question for them. Keys (`posthog_key`, `posthog_personal_key`) are typed by the owner with `careerbrew secret set`, never in chat. Details: `docs/observability.md` "Field telemetry".
 

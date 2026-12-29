@@ -357,8 +357,28 @@ fn failed_native_field_collection_keeps_the_last_report() {
     let report = root.join("docs/proof/metrics.json");
     let before = r#"{"metrics":{"field_actions_done":{"value":7}}}"#;
     fs::write(&report, before).unwrap();
-    for response in ["echo omit-canary; exit 1", "echo omit-canary", "echo '{}'"] {
-        stub(root, "scripts/native.sh", response);
+    let valid = json!({
+        "since":"2026-12-01", "runs":1, "action_runs":1, "runs_failed":0,
+        "minutes_saved":12, "minutes_saved_by_week":{"2026-W49":12},
+        "success_rate":100, "measured_baselines":1, "baselines":3
+    });
+    let mut responses = vec![
+        "echo omit-canary; exit 1".to_owned(),
+        "echo omit-canary".to_owned(),
+        "echo '{}'".to_owned(),
+    ];
+    for key in valid.as_object().unwrap().keys() {
+        let mut partial = valid.clone();
+        partial.as_object_mut().unwrap().remove(key);
+        responses.push(format!("echo '{partial}'"));
+    }
+    for key in ["minutes_saved", "success_rate", "minutes_saved_by_week"] {
+        let mut invalid = valid.clone();
+        invalid[key] = Value::Null;
+        responses.push(format!("echo '{invalid}'"));
+    }
+    for response in responses {
+        stub(root, "scripts/native.sh", &response);
         let out = collect_command(root, Some("1")).output().unwrap();
         assert!(!out.status.success());
         assert!(!String::from_utf8_lossy(&out.stderr).contains("omit-canary"));

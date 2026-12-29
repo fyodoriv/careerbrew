@@ -356,6 +356,54 @@ fn a_dead_collector_costs_one_try_a_day_and_never_fails_the_command() {
 }
 
 #[test]
+fn keychain_and_collector_share_the_daily_three_seconds() {
+    // Intentional difference from Python (#3254): key lookup counts too.
+    // Each short step fits alone, but the reply comes after the shared deadline.
+    // The longer lookup must be stopped before it can return the key.
+    for delay in ["1", "5"] {
+        let home = opted_in("role: personal\n");
+        log(&home, [json!({"event":"cli.run"})]);
+        let requests = Arc::new(Mutex::new(0));
+        let count = requests.clone();
+        let server = Fixture::respond(move |_| {
+            *count.lock().unwrap() += 1;
+            std::thread::sleep(Duration::from_millis(2500));
+            reply(200)
+        })
+        .unwrap();
+        let url = address(&server);
+        command(
+            &home.base.join("security"),
+            r#"echo lookup >> "$HOME/calls"
+/bin/sleep "$DELAY"
+echo answer >> "$HOME/calls"
+printf '%s_%s\n' phc synthetic0000"#,
+        );
+        let env = [
+            ("PATH", home.base.to_str().unwrap()),
+            ("USER", "fixture"),
+            ("DELAY", delay),
+            ("CAREERBREW_TELEMETRY_URL", &url),
+            ("DO_NOT_TRACK", "0"),
+            EVENTS_ON,
+        ];
+        let (code, out, err) = home.run_with(NOW, &env, TICK);
+        assert_eq!(code, 0, "{out}{err}");
+        let calls = fs::read_to_string(home.base.join("calls")).unwrap();
+        let requests = *requests.lock().unwrap();
+        if delay == "1" {
+            assert_eq!(calls, "lookup\nanswer\n");
+            assert_eq!(requests, 1);
+        } else {
+            assert_eq!(calls, "lookup\n");
+            assert_eq!(requests, 0);
+        }
+        assert_eq!(state(&home)["offset"], 0);
+        assert_eq!(state(&home)["last_attempt_day"], "2026-11-20");
+    }
+}
+
+#[test]
 fn the_automatic_send_gives_up_on_a_silent_collector_in_three_seconds() {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let note = asked.clone();
