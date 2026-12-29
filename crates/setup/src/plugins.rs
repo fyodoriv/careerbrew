@@ -1840,126 +1840,24 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
     Ok(out)
 }
 
-/// Whether one Python statement imports the package or a module in it.
-fn imports_careerbrew(statement: &str) -> bool {
-    let ours = |module: &str| module == "careerbrew" || module.starts_with("careerbrew.");
-    let statement = statement.trim_start();
-    if let Some(names) = statement.strip_prefix("import ") {
-        return names
-            .split(',')
-            .any(|name| name.split_whitespace().next().is_some_and(ours));
-    }
-    statement
-        .strip_prefix("from ")
-        .and_then(|rest| rest.split_once(" import "))
-        .is_some_and(|(module, _)| ours(module.trim()))
-}
-
-/// A hash inside a quoted command or string does not end the source line.
-fn before_comment(line: &str) -> &str {
-    let mut quote = None;
-    let mut chars = line.char_indices();
-    while let Some((at, ch)) = chars.next() {
-        match ch {
-            '\\' => {
-                chars.next();
-            }
-            '#' if quote.is_none() => return &line[..at],
-            '"' | '\'' if quote.is_none() => quote = Some(ch),
-            _ if quote == Some(ch) => quote = None,
-            _ => {}
-        }
-    }
-    line
-}
-
-/// Match literal module arguments, including assignments. Ignore quoted examples.
-fn dynamic_import(statement: &str) -> bool {
-    let mut quote = None;
-    let mut chars = statement.char_indices();
-    while let Some((at, ch)) = chars.next() {
-        if ch == '\\' {
-            chars.next();
-        } else if quote == Some(ch) {
-            quote = None;
-        } else if quote.is_none() && matches!(ch, '"' | '\'') {
-            quote = Some(ch);
-        } else if quote.is_none()
-            && matches!(ch, 'i' | 'r')
-            && !statement[..at].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.'))
-        {
-            let call = &statement[at..];
-            let Some(arg) = call
-                .strip_prefix("importlib.import_module")
-                .or_else(|| call.strip_prefix("runpy.run_module"))
-                .and_then(|rest| rest.trim_start().strip_prefix('('))
-                .map(str::trim_start)
-            else {
-                continue;
-            };
-            if let Some(module) = arg
-                .strip_prefix(['\'', '"'])
-                .and_then(|s| s.strip_prefix("careerbrew"))
-            {
-                if module.starts_with(['.', '\'', '"']) {
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
-fn imports_package(line: &str) -> bool {
-    let uses_package = |statement: &str| {
-        imports_careerbrew(statement)
-            || statement.split_once(':').is_some_and(|(head, body)| {
-                matches!(
-                    head.split_whitespace().next(),
-                    Some(
-                        "if" | "elif"
-                            | "else"
-                            | "for"
-                            | "while"
-                            | "with"
-                            | "try"
-                            | "except"
-                            | "finally"
-                            | "def"
-                            | "class"
-                            | "case"
-                            | "async"
-                    )
-                ) && imports_careerbrew(body)
-            })
-            || dynamic_import(statement)
-    };
-    before_comment(line).split(';').any(uses_package)
-}
-
-/// Scan each line, including examples in prose. A possible use is worth a
-/// manual check. Never evaluate shell syntax or combine different lines.
+/// Scan the whole text once. Argument separators may span lines. Options
+/// stay on one line so an unrelated next command cannot become the target.
 pub fn uses_python_program(text: &str) -> bool {
     static PROGRAM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(concat!(
             r"(?:",
             r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*"#,
             r"|venv/bin/",
-            // Inline imports can be surrounded by shell syntax or prose.
-            r"|(?:python|sys\.executable).*[^\w-]-[A-Za-z]*c\b.*(?:",
-            r"\bfrom\s+|\bimport\s+(?:[\w.]+\s*,\s*)*",
-            r#"|(?:importlib\.import_module|runpy\.run_module)\s*\(\s*['"]"#,
-            r")",
-            // A runner may have options before its verb or use quoted argv.
-            r#"|(?:\buvx\b|\buv\b.*?\b(?:run|tool[\s'",]+install)\b"#,
+            r"|\bfrom\s+|\bimport\s+(?:[\w.]+\s*,\s*)*",
+            r#"|\b(?:import_module|run_module)\s*\(\s*['"]"#,
+            r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|.*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
             r#"|\bpipx[\s'",]+(?:run|install)\b|venv/bin/activate\b)"#,
-            r".*[^\w/-]",
+            r#"(?:[\s'",]+|.*[^\w/\r\n-])"#,
             r")careerbrew(?:$|[^\w/-])",
         ))
         .expect("Python program patterns")
     });
-    text.lines()
-        .any(|line| line.contains("careerbrew") && PROGRAM.is_match(line))
+    text.contains("careerbrew") && PROGRAM.is_match(text)
 }
 
 fn plugin_text_form(path: &Path, text: &str) -> Option<&'static str> {
@@ -1983,23 +1881,23 @@ fn plugin_text_form(path: &Path, text: &str) -> Option<&'static str> {
     ) || (text.starts_with("#!") && !matches!(ext, "md" | "markdown"));
     let mut joined = String::with_capacity(text.len());
     for line in text.lines() {
-        if !line.trim_start().starts_with('#') {
-            if let Some(prefix) = line.strip_suffix('\\') {
-                joined.push_str(prefix);
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('#') {
+            if script && !trimmed.starts_with("#!") {
                 continue;
             }
+        } else if let Some(prefix) = line.strip_suffix('\\') {
+            joined.push_str(prefix);
+            continue;
         }
         joined.push_str(line);
         joined.push('\n');
     }
-    joined.lines().find_map(|line| {
-        let line = line.trim_start();
-        if script && line.starts_with('#') && !line.starts_with("#!") {
-            return None;
-        }
-        (line.contains("careerbrew") && (uses_python_program(line) || imports_package(line)))
-            .then(|| replacement(line))
-    })
+    python_form_in_text(&joined)
+}
+
+fn python_form_in_text(text: &str) -> Option<&'static str> {
+    uses_python_program(text).then(|| replacement(text))
 }
 
 fn replacement(line: &str) -> &'static str {
@@ -2025,25 +1923,10 @@ fn command_document(path: &Path, text: &str) -> Option<Value> {
     }
 }
 
-/// A decoded value may contain a script or one command wrapped across lines.
-fn decoded_form(text: &str) -> Option<&'static str> {
-    let check = |line: &str| {
-        (uses_python_program(line) || imports_package(line)).then(|| replacement(line))
-    };
-    text.lines().find_map(check).or_else(|| {
-        if text.contains(['\n', '\r']) {
-            check(&text.replace(['\n', '\r'], " "))
-        } else {
-            None
-        }
-    })
-}
-
-/// Preserve multiline argument lists using the document reader. The same
-/// line check also runs on the source, including unrecognized manifest fields.
+/// Check decoded strings and joined argument lists as well as the file text.
 fn structured_python_form(node: &Value) -> Option<&'static str> {
     match node {
-        Value::String(text) => decoded_form(text),
+        Value::String(text) => python_form_in_text(text),
         Value::Object(map) => {
             if let (Some(program), Some(args)) = (
                 map.get("command").and_then(Value::as_str),
@@ -2053,7 +1936,7 @@ fn structured_python_form(node: &Value) -> Option<&'static str> {
                     .chain(args.iter().filter_map(Value::as_str))
                     .collect::<Vec<_>>()
                     .join(" ");
-                if let Some(found) = decoded_form(&line) {
+                if let Some(found) = python_form_in_text(&line) {
                     return Some(found);
                 }
             }
@@ -2065,7 +1948,7 @@ fn structured_python_form(node: &Value) -> Option<&'static str> {
                 .filter_map(Value::as_str)
                 .collect::<Vec<_>>()
                 .join(" ");
-            decoded_form(&line).or_else(|| items.iter().find_map(structured_python_form))
+            python_form_in_text(&line).or_else(|| items.iter().find_map(structured_python_form))
         }
         _ => None,
     }

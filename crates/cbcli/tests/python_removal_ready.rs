@@ -212,7 +212,7 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
         ("other.py", "runpy.run_module('careerbrewing')"),
         (
             "string.py",
-            "print(\"importlib.import_module('careerbrew')\")",
+            "print(\"importlib.import_module('careerbrew-tools')\")",
         ),
         ("comment.sh", "  # python -m careerbrew"),
         ("native.sh", "careerbrew day list"),
@@ -292,6 +292,34 @@ fn python_program_mentions_in_plugin_text() {
         ),
         (r#"[sys.executable, "-m", "careerbrew"]"#, true),
         (r#"[sys.executable, "-c", "import json"]"#, false),
+        // Per-line matching missed argument lists split across lines.
+        (
+            r#"subprocess.run([
+    sys.executable,
+    "-c",
+    "import careerbrew",
+], check=True)"#,
+            true,
+        ),
+        (
+            r#"subprocess.run([
+    sys.executable,
+    "-m",
+    "careerbrew",
+], check=True)"#,
+            true,
+        ),
+        ("[\"pipx\",\n \"run\",\n \"careerbrew\"]", true),
+        (
+            "[\"uv\",\n \"tool\",\n \"install\",\n \"careerbrew\"]",
+            true,
+        ),
+        ("[\"uvx\",\n \"careerbrew\"]", true),
+        // Quoted imports count even when no interpreter is named.
+        ("print(\"importlib.import_module('careerbrew')\")", true),
+        ("import_module(\"careerbrew\")", true),
+        ("run_module(\"careerbrew\")", true),
+        ("you can import careerbrew-tools", false),
         // Raw lines miss folded YAML and escaped line breaks inside JSON strings.
         (
             "name: demo\nversion: 1.0.0\ncycle: >-\n  python3 -m\n  careerbrew work feed cycle\n",
@@ -339,6 +367,7 @@ fn python_program_mentions_in_plugin_text() {
         s if s.starts_with("name: demo") => "demo/careerbrew-plugin.yaml".to_owned(),
         s if s.starts_with("hook:") => format!("demo/{i}.yaml"),
         s if s.starts_with('{') => format!("demo/{i}.json"),
+        "you can import careerbrew-tools" => format!("demo/{i}.md"),
         _ => format!("demo/{i}.sh"),
     };
     for (i, (text, _)) in cases.iter().enumerate() {

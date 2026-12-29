@@ -391,10 +391,10 @@ Review each match. A quoted example or a Markdown heading counts because someone
 A false report stops when you edit or remove the plugin or job that triggered it.
 Replace the Python invocation with the installed launcher and reload the job.
 Checkup never edits a job or prints its arguments. Plugin inventory readiness covers plugins only.
-The check joins backslash continuations, reads every plugin text file line by line and joins argument lists in JSON, YAML and TOML.
+The check joins backslash continuations and scans each plugin file as a whole. It also checks decoded strings and argument lists in JSON, YAML and TOML.
 It skips full-line script and YAML comments and checks shebangs.
-It also looks for imports after a colon and literal calls to `importlib.import_module` and `runpy.run_module`.
-Files checked by lines alone, including files that fail to parse, count toward `by_lines`.
+An import in text counts too, even inside a quote. You can review the match in a minute.
+Files checked as plain text alone, including files that fail to parse, count toward `by_lines`.
 
 ## Problems a plugin command finds
 
