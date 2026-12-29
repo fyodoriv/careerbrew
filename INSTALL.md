@@ -22,6 +22,9 @@ On an existing Mac, run `careerbrew checkup --offline` and read `careerbrew repo
 For each “LaunchAgent … uses the Python package” finding, change the job to call the absolute path of the installed launcher (normally `$HOME/.local/bin/careerbrew`) and reload it. Repeat the check before updating.
 If the report lacks a LaunchAgents check or says the inventory is incomplete, check the jobs manually for calls to Python, uv or the old virtual environment first.
 
+If the December updater says “agent commands: install agentbrew”, it stopped before refreshing the launcher.
+From the updated checkout, run `scripts/native-program.sh` and then `scripts/install-launcher.sh --native`. On a work machine, get approval before enabling downloads. Install agentbrew to refresh the agent commands.
+
 ## 1. Choose where the code goes
 
 Ask: "Where should I put the careerbrew code? It is a git clone; your own
