@@ -70,6 +70,16 @@ fn recorded_python(h: &Home, args: &[&str], label: &str) -> serde_json::Value {
     })
 }
 
+/// Intentional difference (#3298): setup saves the profile under the lock of
+/// `data set`. Python made no lock file, so drop that one empty row.
+fn without_profile_lock(mut result: serde_json::Value) -> serde_json::Value {
+    let empty = file_line(".profile-set.lock", b"");
+    if let Some(files) = result["files"].as_array_mut() {
+        files.retain(|row| *row != empty);
+    }
+    result
+}
+
 /// An installed plugin with two tools on a personal machine: the role
 /// change, the profile, the sources, the connectors (an older jira entry is
 /// replaced), the readiness rows and the run page.
@@ -292,7 +302,7 @@ fn new_user_without_a_company_plugin_explains_the_next_step() {
         b"name: Saved Name\n"
     );
     assert_eq!(
-        oracle::result(&got),
+        without_profile_lock(oracle::result(&got)),
         recorded_python(&h, &args, "no-company-plugin")
     );
 }
@@ -335,7 +345,10 @@ fn new_user_records_repositories_from_a_relative_search_root() {
             serde_json::json!([oracle::result(&output), saved])
         },
     );
-    assert_eq!(serde_json::json!([oracle::result(&got), sources]), want);
+    assert_eq!(
+        serde_json::json!([without_profile_lock(oracle::result(&got)), sources]),
+        want
+    );
 }
 
 #[test]
@@ -379,7 +392,7 @@ fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
         serde_json::json!([oracle::result(&output), shown(saved)])
     });
     assert_eq!(
-        serde_json::json!([oracle::result(&got), shown(direct)]),
+        serde_json::json!([without_profile_lock(oracle::result(&got)), shown(direct)]),
         want
     );
 }
@@ -416,7 +429,7 @@ fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
         "{got:?}"
     );
     assert_eq!(
-        oracle::result(&got),
+        without_profile_lock(oracle::result(&got)),
         recorded_python(&h, &args, "selected-team-ladder")
     );
 }
@@ -460,7 +473,7 @@ esac
     assert!(!h.data.join("plugins.lock.json").exists());
     assert!(!h.data.join("profile.yaml").exists());
     assert_eq!(
-        oracle::result(&got),
+        without_profile_lock(oracle::result(&got)),
         recorded_python(&h, &url, "failed-plugin-clone")
     );
 }
@@ -505,7 +518,7 @@ esac
         .join("plugins/remote-company/careerbrew-plugin.yaml")
         .is_file());
     assert_eq!(
-        oracle::result(&got),
+        without_profile_lock(oracle::result(&got)),
         recorded_python(&h, &args, "synthetic-remote-plugin")
     );
 }

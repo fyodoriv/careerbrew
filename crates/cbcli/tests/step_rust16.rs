@@ -1011,7 +1011,10 @@ fn day_loop_dispatch_matches_python() {
             saved["passes"][0] = 0.into();
             saved["last"]["seconds"] = 0.into();
             got.files.retain(|line| {
-                !line.starts_with("day/loops.json ") && !line.starts_with("settings.yaml ")
+                !line.starts_with("day/loops.json ")
+                    && !line.starts_with("settings.yaml ")
+                    // Intentional difference (#3298): only Rust holds a run lock.
+                    && !line.starts_with("day/watch.run.lock ")
             });
             let duration =
                 regex::Regex::new(r#""?seconds": [0-9.]+|[0-9.]+ s; next pass"#).unwrap();
