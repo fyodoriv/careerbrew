@@ -1538,6 +1538,21 @@ fn open_replaces_a_tracked_server_that_stops_answering() {
     assert_eq!(out.links.len(), 1);
 }
 
+#[test]
+fn serve_rejects_an_out_of_range_port_before_starting() {
+    let h = rust_home("rust28a-invalid-port", vec![PLAIN]);
+    let mut cmd = Command::new(BIN);
+    cmd.args(["serve", "--port", "65536"]);
+    base(&mut cmd, &h);
+    let out = cmd.output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "error: use a port from 0 through 65535\n"
+    );
+    assert!(!h.data.join("day/web-token.json").exists());
+}
+
 /// A foreground `serve` on a taken port names the port. No token is written.
 #[test]
 fn serve_on_a_busy_port_says_so() {

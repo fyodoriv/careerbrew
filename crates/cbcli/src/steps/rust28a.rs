@@ -1533,6 +1533,9 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
 
     let port = args.int("port").unwrap_or(DEFAULT_PORT);
+    if u16::try_from(port).is_err() {
+        return refused("use a port from 0 through 65535");
+    }
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     if !front_named() {
         serve_here(port, ctx);
