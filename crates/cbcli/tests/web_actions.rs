@@ -74,6 +74,12 @@ fn agents_get_the_catalog_the_web_app_shows() {
     let page = page["actions"].as_array().unwrap();
     let agent = cli(&["actions", "--json"]);
     assert_eq!(names(&agent), names(page));
+    for name in ["day.accept-all", "day.dismiss-all"] {
+        let row = page.iter().find(|a| a["name"] == name).unwrap();
+        assert_eq!(Some(row), agent.iter().find(|a| a["name"] == name));
+        let args = row["args"].as_array().unwrap();
+        assert!(args.iter().any(|a| a["flag"] == "--review"));
+    }
     let guide = std::fs::read_to_string(repo().join("commands/careerbrew.md")).unwrap();
     assert!(guide.contains("careerbrew actions"));
     let shown = agent.iter().find(|a| a["name"] == "config.show").unwrap();

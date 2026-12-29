@@ -179,6 +179,14 @@ impl Home {
     pub fn run(&self, now: &str, args: &[&str]) -> Ran {
         self.run_with(now, &[], args)
     }
+    pub fn review(&self, now: &str, action: &str, id: &str) -> String {
+        let (code, out, err) = self.run(now, &["day", action, id]);
+        assert_eq!(code, 2, "{out}{err}");
+        let (_, rest) = out.split_once("--review ").unwrap();
+        let review = rest.split_whitespace().next().unwrap();
+        assert!(review.len() == 8 && review.bytes().all(|b| b.is_ascii_hexdigit()));
+        format!("--review={review}")
+    }
     pub fn ok(&self, now: &str, args: &[&str]) -> String {
         let (code, out, err) = self.run(now, args);
         assert_eq!(code, 0, "{args:?}: {out}{err}");
