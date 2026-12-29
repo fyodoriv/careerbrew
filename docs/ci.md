@@ -570,6 +570,11 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ### Browser job budget (#3056)
 
+The four-worker build trial still took 20 minutes 37 seconds.
+Test two independent Linux shares next. A full run must start both
+shares once, and a named run must start only one. Include both setup
+steps when comparing runner minutes.
+
 - **Hypothesis**: Reducing repeated setup and idle time across the browser
   stories saves at least one runner minute with all checks intact.
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-72-every-control us-72-more-controls"`.

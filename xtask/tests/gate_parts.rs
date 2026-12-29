@@ -1728,7 +1728,7 @@ fn a_short_e2e_run_starts_one_job() {
     };
     assert_eq!(started("us-62-notifications"), ["e2e-1"]);
     for whole in ["", "all"] {
-        assert_eq!(started(whole), ["e2e-1"], "{whole}");
+        assert_eq!(started(whole), ["e2e-1", "e2e-2"], "{whole}");
     }
 }
 
@@ -3170,24 +3170,34 @@ fn a_quick_run_also_tests_the_library_and_the_programs() {
 }
 
 #[test]
-fn browser_shares_use_one_machine() {
+fn full_browser_shares_run_once_on_separate_machines() {
     let flow = workflow(CI);
     let job = &flow["jobs"]["linux"];
-    let machines: Vec<_> = list(&job["strategy"]["matrix"]["part"])
-        .iter()
-        .filter(|row| {
-            let context =
-                json!({"inputs":{"part":"e2e","suites":"all"}, "matrix":{"part":to_json(row)}});
-            truthy(&expr(text(&job["with"]["selected"]), &context))
-        })
-        .map(part_name)
-        .collect();
-    assert_eq!(machines, ["e2e-1"]);
+    for inputs in [
+        json!({}),
+        json!({"part":"all"}),
+        json!({"part":"e2e","suites":"all"}),
+    ] {
+        let mut machines = Vec::new();
+        for row in list(&job["strategy"]["matrix"]["part"]) {
+            let context = json!({"inputs":inputs,"matrix":{"part":to_json(row)}});
+            if truthy(&expr(text(&job["with"]["selected"]), &context)) {
+                machines.push((part_name(row), expr(text(&job["with"]["shard"]), &context)));
+            }
+        }
+        assert_eq!(
+            machines,
+            [
+                ("e2e-1".to_owned(), json!("1/2")),
+                ("e2e-2".to_owned(), json!("2/2"))
+            ],
+            "{inputs}"
+        );
+    }
+    assert!(job["with"]["partner"].is_badvalue());
     let called = workflow("gate-part.yml");
-    let partner = named_step(&called["jobs"]["part"], "id", "partner");
-    let ctx = json!({"inputs":{"partner":"e2e-2"}});
-    assert_eq!(expr(text(&partner["env"]["E2E_SHARD"]), &ctx), "2/2");
-    assert_eq!(text(&job["with"]["partner_steps"]), "e2e");
+    let gate = named_step(&called["jobs"]["part"], "id", "gate");
+    assert_eq!(text(&gate["env"]["E2E_SHARD"]), "${{ inputs.shard }}");
 }
 
 #[test]
