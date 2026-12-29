@@ -467,7 +467,9 @@ pub fn private_reason(url: &str) -> Result<String> {
     Ok(String::new())
 }
 
-fn summary_of(html: &str, reference: &str, terms: &[String]) -> String {
+fn summary_of(html: &str, reference: &str, terms: &[String]) -> Result<String> {
+    let stripped = careerbrew_sources::http::page_text(html)
+        .map_err(|reason| crate::error("ReadError", reason))?;
     let title = Regex::new(r"(?is)<title>(.*?)</title>")
         .expect("HTML title")
         .captures(html)
@@ -475,19 +477,18 @@ fn summary_of(html: &str, reference: &str, terms: &[String]) -> String {
         .unwrap_or_else(|| reference.to_owned());
     let head = one_line(&title);
     let head = careerbrew_policy::outputs::cut(&head, 120, terms);
-    let stripped = Regex::new(r"<[^>]+>")
-        .expect("HTML tags")
-        .replace_all(html, "\n");
     let key = Regex::new(r"(?i)\b(decid\w*|agreed|scope|deadline|due|launch|ship|blocked|risk|owner|action|todo|open question|\d{4}-\d{2}-\d{2})\b|\?\s*$").expect("research key line");
-    if let Some(note) = stripped
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && key.is_match(line))
-    {
-        format!("{head}: {}", one_line(note))
-    } else {
-        head
-    }
+    Ok(
+        if let Some(note) = stripped
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty() && key.is_match(line))
+        {
+            format!("{head}: {}", one_line(note))
+        } else {
+            head
+        },
+    )
 }
 
 fn forbidden_address(ip: std::net::IpAddr) -> bool {
@@ -551,7 +552,7 @@ fn read_url_with_terms(url: &str, terms: &[String]) -> Result<String> {
         .public_page(url, allowed.as_deref(), MAX_PAGE_BYTES, resolve_public)
         .map_err(page_read_error)?;
     let bytes = &bytes[..bytes.len().min(MAX_PAGE_BYTES)];
-    Ok(summary_of(&String::from_utf8_lossy(bytes), url, terms))
+    summary_of(&String::from_utf8_lossy(bytes), url, terms)
 }
 
 fn page_read_error(error: careerbrew_sources::SourceError) -> FeedError {

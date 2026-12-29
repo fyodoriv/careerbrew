@@ -390,6 +390,20 @@ fn a_private_or_loopback_link_is_skipped() {
 }
 
 #[test]
+fn a_sign_in_page_leaves_the_link_pending() {
+    let home = Home::new();
+    home.open_links();
+    home.put(
+        "http/status.example.com/budget.html",
+        "<title>Sign in</title><form><input type='password'></form>",
+    );
+    home.cycle();
+    let entry = home.row(ASK)["research"][0].clone();
+    assert_eq!(entry["opened"], false, "{entry}");
+    assert_eq!(entry["reason"], "page requires sign-in");
+}
+
+#[test]
 fn a_page_over_the_size_cap_is_cut_before_it_is_read() {
     let home = Home::new();
     home.open_links();
