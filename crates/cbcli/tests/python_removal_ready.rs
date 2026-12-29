@@ -96,6 +96,7 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
         ("commands/stop.py", "from careerbrew.day.watch import stop\nstop()\n"),
         ("commands/stop_comment.py", "from careerbrew.day.watch import (\n    status,  # status()\n    stop,\n)\n"),
         ("commands/stop_many.py", "from careerbrew.day.watch import (\n    status,  # local\n    stop,\n)\nstop()\n"),
+        ("commands/stop_tight.py", "from careerbrew.day.watch import(stop); stop()\n"),
         ("commands/list.py", "import os, careerbrew\n"),
         ("commands/inline.md", "python -c \"if True: import careerbrew\"\n"),
         ("commands/quoted.md", "python -c \"if '#': import careerbrew\"\n"),
@@ -129,6 +130,7 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
             "python form: demo/commands/stop.py -> use `careerbrew day watch off`",
             "python form: demo/commands/stop_comment.py -> use `careerbrew day watch off`",
             "python form: demo/commands/stop_many.py -> use `careerbrew day watch off`",
+            "python form: demo/commands/stop_tight.py -> use `careerbrew day watch off`",
             "python form: demo/commands/watch.py -> use `careerbrew day watch on`",
         ],
         "{listed}"
@@ -138,7 +140,7 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
     let report = home.read("out/reports/latest.json");
     assert!(
-        report.contains("10 plugin file(s) use the Python form"),
+        report.contains("11 plugin file(s) use the Python form"),
         "{report}"
     );
     assert!(report.contains("demo/commands/draft.md"), "{report}");

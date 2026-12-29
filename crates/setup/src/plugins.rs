@@ -1901,8 +1901,9 @@ fn python_form_in_text(text: &str) -> Option<&'static str> {
 }
 
 fn imports_watch_stop(text: &str) -> bool {
-    text.split("from careerbrew.day.watch import ")
+    text.split("from careerbrew.day.watch import")
         .skip(1)
+        .filter(|tail| tail.starts_with(char::is_whitespace) || tail.starts_with('('))
         .any(|tail| {
             let list = tail.trim_start().strip_prefix('(');
             for line in list.unwrap_or(tail).lines() {
