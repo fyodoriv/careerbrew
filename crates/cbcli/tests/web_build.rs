@@ -74,9 +74,8 @@ impl Fixture {
         }
         if python_project {
             put(&upstream, "pyproject.toml", "[project]\nname = 'fixture'\n");
-        } else {
-            put(&upstream, ".gitignore", "/target/\n");
         }
+        put(&upstream, ".gitignore", "/target/\n");
         put(&upstream, "commands/careerbrew.md", "Synthetic command.\n");
         put(
             &upstream,
@@ -110,11 +109,10 @@ impl Fixture {
             &fixture.root,
             &["clone", "-q", "--template=", "upstream", "checkout"],
         );
-        if !python_project {
-            let release = fixture.checkout.join("target/release");
-            fs::create_dir_all(&release).unwrap();
-            tool(&release.join("careerbrew-native"), "#!/bin/sh\nexit 0\n");
-        }
+        // The launcher probes the installed program even with a legacy manifest.
+        let release = fixture.checkout.join("target/release");
+        fs::create_dir_all(&release).unwrap();
+        tool(&release.join("careerbrew-native"), "#!/bin/sh\nexit 0\n");
         fixture
     }
 
