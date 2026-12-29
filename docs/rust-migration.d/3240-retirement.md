@@ -8,3 +8,6 @@ The posting check returns HTTP 400 with the career-ops install command when no r
 A failed update points to the previous native executable and the rebuild command.
 The launcher regression checks that a missing program stops refresh with exit 1 and leaves every byte of the installed launcher intact.
 Web refresh tests keep a working native executable in both checkout layouts so that a failed page build tests page recovery independently.
+Standup converts unquoted YAML dates and timestamps to text throughout rows, talking points, extra actions and proof before validation.
+Saved proof uses a space between date and time. At five minutes ahead the gate still accepts it. One second later the gate hides the row.
+The upgrade check runs `careerbrew start --no-watch --no-refresh` against a tracked pre-update server. It checks the stop notice, the old process exit, the new native server record and a successful ping.

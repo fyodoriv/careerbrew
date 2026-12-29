@@ -751,6 +751,58 @@ fn work_standup_saved_work_and_input_fallback() {
 }
 
 #[test]
+fn standup_saves_yaml_dates_as_text_and_checks_the_proof_time() {
+    use std::io::{Seek, Write};
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-yaml-dates",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    restore(&home);
+    let send = |flag: &str, yaml: &str| {
+        let mut stdin = tempfile::tempfile().unwrap();
+        writeln!(stdin, "{yaml}").unwrap();
+        stdin.rewind().unwrap();
+        let got = observe_configured(
+            &home,
+            &["work", "standup", flag, "-"],
+            &Side::Native,
+            |cmd| {
+                cmd.stdin(stdin);
+            },
+        );
+        assert_eq!(got.code, Some(0), "{got:?}");
+        got.stdout
+    };
+    send(
+        "--rows",
+        "- title: 2026-11-19\n  owner: me\n  mine: true\n  updated: 2026-11-20",
+    );
+    send("--talk", "2026-11-19: Shipped");
+    for (time, verdict) in [
+        ("09:05:00", "1 passed, 0 failed"),
+        ("09:05:01", "0 passed, 1 failed"),
+    ] {
+        let out = send("--proof", &format!("2026-11-19:\n  verdict: pass\n  proofs:\n    - source: git\n      url: https://example.com/12\n      quote: merged\n      checked_at: 2026-11-20T{time}"));
+        assert!(out.contains(&format!("proof check: {verdict}")), "{out}");
+        assert_eq!(
+            out.contains("checked_at is in the future"),
+            time == "09:05:01"
+        );
+        let notes: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(home.data.join("work/standup-notes.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(notes["talk"]["2026-11-19"], "Shipped");
+        assert_eq!(
+            notes["proof"]["2026-11-19"]["proofs"][0]["checked_at"],
+            format!("2026-11-20 {time}")
+        );
+    }
+}
+
+#[test]
 fn standup_normalizes_actions_and_checks_the_row_before_its_bullets() {
     strict(NOW);
     let home = prepare_setup(&Setup {
