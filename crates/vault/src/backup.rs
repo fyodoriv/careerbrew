@@ -10,6 +10,16 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+/// Only these personal folders allow agent reads. Offers have a further restriction.
+pub(crate) const AGENT_READABLE_DIRS: &[&str] = &["jobs", "tutor", "prep", "linkedin"];
+
+/// Corporate setup and both restore formats also refuse CVs and applications.
+pub fn personal_dirs() -> impl Iterator<Item = &'static str> {
+    AGENT_READABLE_DIRS.iter().copied().chain(["career-ops"])
+}
+
+pub const REPORTS_DIR: &str = "reports";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Personal,
@@ -274,13 +284,14 @@ fn plain_name(member: &Member) -> bool {
         && member.name == normalized(&member.name)
 }
 
-fn personal_output(name: &str) -> bool {
-    name.strip_prefix("out/").is_some_and(|rest| {
-        (rest.starts_with("interview-") && rest.ends_with(".md"))
-            || rest == "strategy.md"
-            || rest == "progress.html"
-            || rest.starts_with("reports/")
-    })
+/// Paths relative to the output folder.
+pub fn personal_output(rest: &str) -> bool {
+    (rest.starts_with("interview-") && rest.ends_with(".md"))
+        || rest == "strategy.md"
+        || rest == "progress.html"
+        || rest
+            .split_once('/')
+            .is_some_and(|(dir, _)| dir == REPORTS_DIR)
 }
 
 fn profile_has_job_hunt(text: &str) -> bool {
@@ -372,8 +383,8 @@ pub(crate) fn job_hunt_path(name: &str, read: impl FnOnce() -> Option<String>) -
     if name
         .split('/')
         .next()
-        .is_some_and(|first| matches!(first, "jobs" | "tutor" | "prep" | "linkedin"))
-        || personal_output(&name)
+        .is_some_and(|first| personal_dirs().any(|dir| dir == first))
+        || name.strip_prefix("out/").is_some_and(personal_output)
     {
         return true;
     }

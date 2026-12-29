@@ -210,11 +210,20 @@ describe("Teach me exercise draft saves (issue #857)", () => {
     rules_version: "1",
   });
 
-  function draftServer(teach: Teach, onDraft: (body: { id: string; code: string }, call: number) => Promise<Response> | Response) {
+  function draftServer(teach: Teach, onDraft: (body: { id: string; code: string }, call: number) => Promise<Response> | Response, correct = true) {
     const drafts: { id: string; code: string }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       const path = String(url);
       if (path.endsWith("/api/tab-key")) return json({ key: null });
+      if (path.endsWith("/api/teach/complete")) return json({
+        next: teach.step, message: correct ? "All tests pass." : "Two tests failed.",
+        result: {
+          grade: correct
+            ? { passed: 5, total: 5, correct, score: 0.9, style_checked: false, style: [] }
+            : { passed: 3, total: 5, correct, score: 0.42, style: [] },
+          failing: [],
+        },
+      });
       if (path.endsWith("/api/teach/draft") && init?.method === "POST") {
         const body = JSON.parse(String(init.body)) as { id: string; code: string };
         drafts.push(body);
@@ -227,6 +236,14 @@ describe("Teach me exercise draft saves (issue #857)", () => {
     }));
     return drafts;
   }
+
+  it.each([true, false])("shows unchecked style when Ruff did not run (correct=%s)", async (correct) => {
+    draftServer(exerciseTeach("unchecked-style"), () => json({ saved: true }), correct);
+    render(<TeachView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run and submit" }));
+    const style = await screen.findByRole("group", { name: "Style" });
+    expect(style).toHaveTextContent(/^StyleNot checked$/);
+  });
 
   it("Tab indents, and Escape then Tab or Shift+Tab leaves the editor (issue #3079)", async () => {
     const drafts = draftServer(exerciseTeach("editor-keys-3079"), () => json({ saved: true }));

@@ -275,10 +275,9 @@ pub fn cmd_data_show_with_host(
     mediate_host(host, &mut attempt, HostChannel::Socket)?;
     let personal = relative.components().count() == 1
         || relative.components().next().is_some_and(|part| {
-            matches!(
-                part.as_os_str().to_str(),
-                Some("jobs" | "tutor" | "prep" | "linkedin")
-            )
+            part.as_os_str()
+                .to_str()
+                .is_some_and(|dir| crate::backup::AGENT_READABLE_DIRS.contains(&dir))
         });
     // Your offers name employers: business data, although they are in a job-hunt folder.
     let offers = rel.eq_ignore_ascii_case("jobs/market.yaml");
@@ -345,6 +344,7 @@ pub fn cmd_data_show_with_host(
         });
     }
     if hidden {
+        let readable = crate::backup::AGENT_READABLE_DIRS.join("/, ");
         let exception = if offers {
             " jobs/market.yaml is the exception: it holds your offers."
         } else {
@@ -353,7 +353,7 @@ pub fn cmd_data_show_with_host(
         let output = Outcome::line(
             3,
             format!(
-                "{rel} may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/.{exception} For its structure: careerbrew data show {rel} --keys"
+                "{rel} may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in {readable}/.{exception} For its structure: careerbrew data show {rel} --keys"
             ),
         );
         emit("hidden", None)?;

@@ -240,7 +240,7 @@ export interface Step { kind_label?: string;
   exercise?: Exercise; attempts?: number;
   drill?: { id: string; topic: string; teach: string; prompt: string; minutes: number; criteria: { id: string; text: string }[] }; job?: TierRow & { posting_id: string; skills?: string[] }; tier?: "dream" | "target" | "practice"; checklist?: string[]; summary?: TeachSummary;
 }
-export interface Grade { passed: number; total: number; correct: boolean; complexity: { expected: string; ratio: number | null; ok: boolean } | null; style: string[]; score: number }
+export interface Grade { passed: number; total: number; correct: boolean; complexity: { expected: string; ratio: number | null; ok: boolean } | null; style: string[]; style_checked?: boolean; score: number }
 export interface SubmitResult { grade: Grade; error: string | null; failing: { i: number; args: unknown; expected: unknown; got?: string; error?: string; line?: number }[]; mistakes: Mistake[]; solution: string | null }
 export interface TeachReply { message: string; next: Step; result?: SubmitResult }
 export interface Teach { step: Step; summary: TeachSummary; rules_version: string }

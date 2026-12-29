@@ -89,13 +89,19 @@ fn blocked(why: &str) -> Option<Outcome> {
 /// for matching machines so recorded checkup reports stay comparable.
 fn arch_row() -> Option<CheckRow> {
     let cpu = own_arch()?;
-    let hw = if cfg!(target_os = "macos") {
+    if cfg!(target_os = "macos") {
         match std::process::Command::new("sysctl")
             .args(["-n", "hw.optional.arm64"])
             .output()
         {
-            Ok(out) if String::from_utf8_lossy(&out.stdout).trim() == "1" => "arm64",
-            Ok(_) => cpu,
+            Ok(out) => {
+                return Some(mac_arch(
+                    cpu,
+                    out.status.code(),
+                    &String::from_utf8_lossy(&out.stdout),
+                    &String::from_utf8_lossy(&out.stderr),
+                ))
+            }
             // No `sysctl` on `PATH`: `arch_step` raises, and `checkup.run`
             // keeps the error's class name as the fix.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -103,10 +109,22 @@ fn arch_row() -> Option<CheckRow> {
             }
             Err(_) => return None,
         }
-    } else {
-        cpu
-    };
-    Some(arch_result(hw, cpu))
+    }
+    Some(arch_result(cpu, cpu))
+}
+
+fn mac_arch(cpu: &str, exit: Option<i32>, answer: &str, error: &str) -> CheckRow {
+    match (exit, answer.trim()) {
+        (Some(0), "1") => arch_result("arm64", cpu),
+        (Some(0), "0") => arch_result("x86_64", cpu),
+        // Intel Macs can lack the optional arm64 key altogether.
+        (Some(1), "") if error.contains("unknown oid") => arch_result("x86_64", cpu),
+        _ => row(
+            "arch",
+            false,
+            "Could not verify the processor. Check sysctl -n hw.optional.arm64 and retry.",
+        ),
+    }
 }
 
 fn arch_result(hw: &str, cpu: &str) -> CheckRow {
@@ -1080,6 +1098,20 @@ fn not_finished(ctx: &Ctx, message: &str) -> Outcome {
 mod tests {
     use super::*;
     use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn a_failed_mac_probe_cannot_confirm_a_translated_program() {
+        let intel = "sysctl: unknown oid 'hw.optional.arm64'\n";
+        assert!(mac_arch("x86_64", Some(1), "", intel).ok);
+        assert!(!mac_arch("x86_64", Some(2), "", intel).ok);
+        for (exit, answer) in [(1, ""), (1, "1"), (0, ""), (0, "?")] {
+            let check = mac_arch("x86_64", Some(exit), answer, "");
+            assert!(!check.ok);
+            assert!(check.fix.contains("processor"));
+        }
+        assert!(mac_arch("x86_64", Some(0), "0\n", "").ok);
+        assert!(!mac_arch("x86_64", Some(0), "1\n", "").ok);
+    }
 
     #[test]
     fn a_translated_program_never_recommends_rebuilding_python() {

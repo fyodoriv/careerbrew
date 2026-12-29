@@ -1451,6 +1451,15 @@ fn read_input(name: &str) -> Result<(Vec<u8>, bool, bool), Unread> {
         let name = careerbrew_policy::approvals::py_repr(&path);
         Unread::Refused(class, format!("{what}: {name}"))
     })?;
+    if file.metadata().is_ok_and(|meta| meta.is_dir()) {
+        return Err(Unread::Refused(
+            "isadirectoryerror",
+            format!(
+                "{} is a directory. Pass a readable file.",
+                careerbrew_policy::approvals::py_repr(&path)
+            ),
+        ));
+    }
     let on_stdin = STDIN_PATHS.contains(&path.as_str());
     let once = if on_stdin {
         stdin_mark().is_none()

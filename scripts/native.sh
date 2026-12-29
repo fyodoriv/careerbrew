@@ -22,7 +22,7 @@ fi
 # Only prepare the shared scanner on a miss. Never retry a failed scan.
 if [ "$PWD" = "$root" ] && [ "${check[1]:-}" = --scan ] &&
    [ -z "${CI:-}${GITHUB_ACTIONS:-}${CAREERBREW_NATIVE_BIN:-}" ] &&
-   [ -n "${HOME:-}" ] && [ -f "$root/crates/cbcli/src/scan_cache.rs" ] &&
+   [ -n "${HOME:-}" ] && [ -f "$root/crates/setup/src/bin/scan_cache.rs" ] &&
    helper="$(bash scripts/build-native.sh --scan-selector)"; then
   exec "$helper" "${helper%/*}" "$@"
 fi

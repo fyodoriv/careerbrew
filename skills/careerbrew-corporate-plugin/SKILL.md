@@ -35,4 +35,6 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append one dated line to `skills/careerbrew-corporate-plugin/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill and add a case in `evals/cases/`.
+Once the machine role is corporate, save what worked, what failed and why privately with
+`careerbrew day handoff add lessons "<line>" --skill corporate-plugin`.
+Keep company lessons out of tracked files.
