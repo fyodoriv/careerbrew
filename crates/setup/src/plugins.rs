@@ -1847,9 +1847,9 @@ pub fn uses_python_program(text: &str) -> bool {
         regex::Regex::new(concat!(
             r"\bfrom\s+careerbrew(?:\.\w+)*\s+import\b|(?:",
             r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*"#,
-            r"|venv/bin/activate\b.*[^\w/\r\n-]|venv/bin/",
-            r"|\bimport\s+(?:[\w.]+\s*,\s*)*",
-            r#"|\b(?:import_module|run_module)\s*\(\s*['"]"#,
+            r#"|\bactivate\b(?s:.*?)[;&|(\r\n]\s*['"]?|venv/bin/"#,
+            r"|(?:\bimport\b|(?m:^[ \t]*from\b))(?:\\\r?\n|[^#\r\n])*?\b",
+            r#"|\b\w*(?:import|run_module)\w*\s*\([^)]*?['"]"#,
             r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
             r#"|\bpipx[\s'",]+(?:run|install)\b)"#,
             r#"(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?(?:,\s*|[^\w/;&|\r\n-]))"#,

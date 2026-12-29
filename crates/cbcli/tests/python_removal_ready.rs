@@ -348,6 +348,10 @@ fn python_program_mentions_in_plugin_text() {
         ("Reads the plan from careerbrew and shows it.", false),
         ("Get the list from careerbrew.", false),
         ("from careerbrew.day import plan", true),
+        // An alias and a custom import call need the same package check.
+        ("import os as operating_system, careerbrew", true),
+        (r#"__import__("careerbrew")"#, true),
+        (r#"__import__("careerbrewing")"#, false),
         // Raw lines miss folded YAML and escaped line breaks inside JSON strings.
         (
             "name: demo\nversion: 1.0.0\ncycle: >-\n  python3 -m\n  careerbrew work feed cycle\n",
@@ -378,6 +382,7 @@ fn python_program_mentions_in_plugin_text() {
         ("# note \\\nuv run careerbrew day", true),
         // Activation can select Python without a direct launcher path.
         ("source .venv/bin/activate && careerbrew day", true),
+        ("source .venv/bin/activate\ncareerbrew day", true),
         (". venv/bin/activate; careerbrew", true),
         ("source .venv/bin/activate && careerbrew-plugin", false),
         // Only script comments, paths, unrelated packages and native calls are harmless here.
@@ -392,7 +397,12 @@ fn python_program_mentions_in_plugin_text() {
         ("uv run pytest\ncareerbrew day", false),
     ];
     let file = |i: usize, text: &str| match text {
-        s if s.starts_with("subprocess.run(") => format!("demo/{i}.py"),
+        s if s.starts_with("subprocess.run(")
+            || s.starts_with("import ")
+            || s.starts_with("__import__") =>
+        {
+            format!("demo/{i}.py")
+        }
         s if s.starts_with("name: demo") => "demo/careerbrew-plugin.yaml".to_owned(),
         s if s.starts_with("hook:") => format!("demo/{i}.yaml"),
         s if s.starts_with('{') => format!("demo/{i}.json"),

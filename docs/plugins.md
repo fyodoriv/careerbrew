@@ -395,6 +395,8 @@ Checkup never edits a job or prints its arguments. Plugin inventory readiness co
 The check joins backslash continuations and scans each plugin file as a whole. It also checks decoded strings and argument lists in JSON, YAML and TOML.
 It skips full-line script and YAML comments and checks shebangs.
 An import in text counts too, even inside a quote. You can review the match in a minute.
+The check includes aliased imports and calls such as `__import__("careerbrew")`.
+After a virtual environment is activated, a later `careerbrew` command counts even on another line.
 Files checked as plain text alone, including files that fail to parse, count toward `by_lines`.
 
 ## Problems a plugin command finds
