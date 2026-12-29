@@ -595,7 +595,7 @@ fn notify_act(ctx: &Context, dist: &std::path::Path, nid: &str, action: &str) ->
                 )));
             };
             let r = &mut items[index];
-            if submitted != Some(r) {
+            if !careerbrew_vault::lock::unchanged(submitted, r) {
                 return Some(Err((
                     409,
                     "the notification changed while this request waited; reload Notifications and review it".into(),
