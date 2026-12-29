@@ -19,8 +19,8 @@
 # with that name (until #304); or this hook's own file. The last one keeps the
 # block, and says so, when a checkout loses both names (#2461).
 # Opt-out: CAREERBREW_ALLOW_LOCAL_TESTS=1, exported before the agent starts.
-# Setting it inside an agent command has no effect: the hook reads its own
-# environment, not the command text.
+# Only the owner may set it: the hook refuses a command that sets it, with a
+# prefix, `export` or `env` (#1353). Text that only names it passes.
 # Limits: static matching cannot catch indirection, such as `x=pytest; $x`,
 # base64 text piped into sh, a shell alias or function, or a script file
 # that runs tests. It is a guard rail against habit, not a sandbox.
@@ -35,7 +35,7 @@ input=$(cat)
 
 # Fast exit: most commands hold no word that can start a test run.
 case "$input" in
-  *test*|*cargo*|*check.sh*|*e2e*|*batch-gate*|*run.sh*|*playwright*|*visual*|*npm*|*yarn*|*bun*|*jest*|*deno*|*xtask*|*make*|*oracle*) ;;
+  *test*|*cargo*|*check.sh*|*e2e*|*batch-gate*|*run.sh*|*playwright*|*visual*|*npm*|*yarn*|*bun*|*jest*|*deno*|*xtask*|*make*|*oracle*|*CAREERBREW_ALLOW_LOCAL_TESTS=*) ;;
   *) exit 0 ;;
 esac
 
@@ -347,6 +347,48 @@ _is_test_run() {
   esac
   return 1
 }
+
+# True when one simple command gives the opt-out a value of its own.
+_sets_opt_out() {
+  local -a w
+  local declaring=0
+  read -r -a w <<< "$1" || true
+  set -- ${w[@]+"${w[@]}"}
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      CAREERBREW_ALLOW_LOCAL_TESTS=?*) return 0 ;;
+      export|declare|typeset|readonly|local) declaring=1 ;;
+      *=*|-*) ;;
+      if|while|until|then|do|else|elif|'!'|time|nohup|exec|command|builtin|eval|heavy-run|env|*/env|sudo) ;;
+      *) [ "$declaring" = 1 ] || return 1 ;;
+    esac
+    shift
+  done
+  return 1
+}
+
+# Prints each simple command on its own line. An empty {} is an xargs or find
+# placeholder, not a brace group.
+_segments() {
+  printf '%s\n' "$stripped" | sed -E 's/\{\}/ARG/g; s/(&&|\|\||;|\||&|[(){}])/\n/g'
+}
+
+set_opt_out=0
+while IFS= read -r seg; do
+  if _sets_opt_out "$seg"; then set_opt_out=1; break; fi
+done < <(_segments)
+if [ "$set_opt_out" = 1 ]; then
+  for d in "${dirs[@]}"; do
+    if _is_careerbrew_checkout "$d"; then
+      cat >&2 <<'MSG'
+BLOCKED: this command sets CAREERBREW_ALLOW_LOCAL_TESTS, and only the owner may set it,
+before the agent starts. An agent that sets it would lift its own guard.
+Run the command without it, and read the test result from the hosted checks.
+MSG
+      exit 2
+    fi
+  done
+fi
 
 hit=""
 while IFS= read -r line; do
