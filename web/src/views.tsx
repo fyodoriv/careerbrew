@@ -644,7 +644,11 @@ export function TodayView() {
           )}
         </State>
       </Section>
-      {q.data?.lesson && (
+      {q.data?.lesson_error ? (
+        <Section title="Today's lesson">
+          <BlockError label="today's lesson" error={q.data.lesson_error} retry={q.reload} busy={q.loading} />
+        </Section>
+      ) : q.data?.lesson && (
         <Section title="Today's lesson">
           <p className="next-how">{q.data.lesson.title}</p>
           <p className="muted small">

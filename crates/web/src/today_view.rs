@@ -349,17 +349,19 @@ fn next_step(
     Some((next, false))
 }
 
-/// The lesson of the day, or None when the setting is off.
-fn daily_lesson(ctx: &Context, dist: &Path) -> Option<J> {
+/// Outer None means the read failed. Inner None means off or nothing due.
+fn daily_lesson(ctx: &Context, dist: &Path) -> Option<Option<J>> {
     let repo = crate::tutor_views::repo(dist)?;
     let public = crate::tutor_views::public_dir(dist)?;
-    let lesson = crate::teach_view::daily_lesson(ctx, repo, public)??;
+    let Some(lesson) = crate::teach_view::daily_lesson(ctx, repo, public)? else {
+        return Some(None);
+    };
     let part = |key: &str| Some(json::s(lesson.get(key)?.as_str()?));
-    Some(json::obj(vec![
+    Some(Some(json::obj(vec![
         ("kind", part("kind")?),
         ("title", part("title")?),
         ("why", part("why")?),
-    ]))
+    ])))
 }
 
 /// The body of `GET /api/today`, or None to forward.
@@ -456,9 +458,13 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
         ("summary", summary),
         ("feed_health", health),
     ];
-    // Only a set `daily_lesson` adds the key, so the recorded answers stay.
-    if let Some(lesson) = daily_lesson(ctx, dist) {
-        out.push(("lesson", lesson));
+    match daily_lesson(ctx, dist) {
+        Some(Some(lesson)) => out.push(("lesson", lesson)),
+        Some(None) => {}
+        None => out.push((
+            "lesson_error",
+            json::s("Check your saved lesson and study settings, then retry."),
+        )),
     }
     Some(json::obj(out))
 }
