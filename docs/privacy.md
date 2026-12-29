@@ -298,6 +298,14 @@ inbox id and `new`, `updated` or `decided` status (`map_c_worker2.rs`).
 3. Tests and evals use synthetic data with canary strings only (`CANARY-PERSON-7Q`, `CANARY-EMPLOYER-3X`, `PROJECTZEBRA`).
 4. Never add a hosted route with `private_data: true` unless the user accepts that provider's data terms in writing (an ADR).
 
+## Concurrent vault changes (#3234)
+
+Hypothesis: Converting records under their writers' locks prevents a bulk rename from losing a concurrent edit.
+Measurement: Run the vault and feed tests in hosted native, and the sealing_boundary, step_map_daylog_native and web_inbox suites in hosted native-cli.
+Success: Each event log retains 50 of 50 appended rows and every rewritten row. A successful decrypt leaves 0 sealed records and 0 new checkout files.
+Pivot: Revisit lock order on 1 missing row, 1 missing Inbox decision or 1 timeout.
+Anchor: #3234, 29 December 2026.
+
 ## Backups
 
 Before creating a key, the vault checks for sealed files. Only this check
