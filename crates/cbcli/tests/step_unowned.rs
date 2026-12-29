@@ -530,7 +530,7 @@ fn the_comparison_detects_a_planted_difference() {
     let native = observe(&one, &["report", "latest"], &Side::Native);
     let python = oracle::control(&two, &["report", "latest"]);
     assert_ne!(native, python);
-    assert!(native.stdout.contains("review: ok at"));
+    assert!(native.stdout.contains("Review: OK at"));
     assert!(python.stdout.contains("checkup: blocked at"));
 }
 
@@ -1124,10 +1124,10 @@ fn same_but_retention(home: &Home, args: &[&str], label: &str) {
     }
     let mut case = oracle::replay_case(home, args, label);
     let mut native = observe(home, args, &Side::Native);
-    assert!(native.stdout.contains("no-data  retention"), "{native:?}");
+    assert!(native.stdout.contains("no-data  Retention"), "{native:?}");
     let without = |text: &str| -> String {
         let lines = text.split_inclusive('\n');
-        lines.filter(|line| !line.contains(" retention ")).collect()
+        lines.filter(|line| !line.contains(" Retention ")).collect()
     };
     native.stdout = without(&native.stdout);
     let recorded = without(case["python"]["stdout"].as_str().unwrap());
@@ -1341,7 +1341,7 @@ fn review_comparison_detects_outcome_data() {
     assert_ne!(native, python);
     assert!(native
         .stdout
-        .contains("no-data  promo_coverage           None"));
+        .contains("no-data  Promo coverage           None"));
     assert!(
         python.stdout.contains("promo_coverage           0.5"),
         "{}",

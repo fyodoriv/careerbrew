@@ -886,6 +886,7 @@ pub fn result(observed: &Observed) -> Value {
         } else {
             observed.stdout.clone()
         };
+        let stdout = common::before_command_labels(&stdout);
         json!(common::before_session_contract(&before_1952(&stdout)))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
@@ -1154,6 +1155,32 @@ pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     let key = next_case();
     let mut case = lookup(&key, &start(home, args));
     common::named_json_list(args, &mut case["python"]["stdout"]);
+    // Intentional difference (#2959). Only the metric column in a plain
+    // review changes. Compare all values, actions and stored files as before.
+    if args.first() == Some(&"review") {
+        if let Some(table) = case["python"]["stdout"].as_str() {
+            let shown: String = table
+                .split_inclusive('\n')
+                .map(|line| {
+                    if matches!(
+                        line.get(..9).map(str::trim),
+                        Some("no-data" | "KEEP" | "WATCH" | "PIVOT")
+                    ) {
+                        if let Some(metric) = line.get(9..33) {
+                            return format!(
+                                "{}{:24}{}",
+                                &line[..9],
+                                careerbrew_web::label(metric.trim()),
+                                &line[33..]
+                            );
+                        }
+                    }
+                    line.to_owned()
+                })
+                .collect();
+            case["python"]["stdout"] = shown.into();
+        }
+    }
     assert_eq!(
         case["args"],
         json!(portable_args(home, args)),

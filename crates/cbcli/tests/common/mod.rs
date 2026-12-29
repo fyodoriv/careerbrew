@@ -1223,6 +1223,9 @@ pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
 /// Multi-command recordings store stdout without argv. Check the #57 key
 /// while the flow still knows the command, then compare the exact row bytes.
 pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    if args.starts_with(&["report", "latest"]) && !args.contains(&"--json") {
+        *stdout = before_command_labels(stdout);
+    }
     // Intentional Rust difference (#3258). python_removal_ready checks the new line.
     if args == ["plugin", "list"] {
         *stdout = stdout
@@ -1244,6 +1247,65 @@ pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
         .and_then(|s| s.strip_suffix("}\n"))
         .unwrap_or_else(|| panic!("missing list object for {args:?}"));
     *stdout = format!("{rows}\n");
+}
+
+/// Intentional difference (#2959). Compare the rest of each recorded line
+/// byte for byte. map_2531_run_pages checks the new labels on actual stdout.
+pub fn before_command_labels(text: &str) -> String {
+    if text == "no run pages yet: turn them on with `careerbrew config set run_pages true`, then run scripts/checkup.sh, `careerbrew`, or `careerbrew review`\n" {
+        return "no run pages yet: run scripts/checkup.sh, `careerbrew`, or `careerbrew review` (the run_pages setting must be on)\n".to_owned();
+    }
+    if text.starts_with("live feed: ") {
+        return text.replacen("\n  Not stored: chat\n", "\n  not_stored: chat\n", 1);
+    }
+    if text.starts_with("page: ") {
+        return text
+            .replacen("\nCheckup: Blocked at ", "\ncheckup: blocked at ", 1)
+            .replacen("\nReview: OK at ", "\nreview: ok at ", 1)
+            .replacen("\n[REDACTED]: OK at ", "\n[REDACTED]: ok at ", 1)
+            .replacen(
+                "\nWork collect: Blocked at ",
+                "\nwork-collect: blocked at ",
+                1,
+            )
+            .replacen("\nPlugin new: Blocked at ", "\nplugin-new: blocked at ", 1);
+    }
+    if text.contains("run page(s) in ") {
+        let mut out = text.to_owned();
+        for (name, id, status) in [
+            ("Review", "review-20261119-080000", "OK"),
+            ("Checkup", "checkup-20261120-090000", "Blocked"),
+        ] {
+            out = out.replace(
+                &format!("{name} [{id}] {status:<8} "),
+                &format!("{id:<36} {:<8} ", status.to_ascii_lowercase()),
+            );
+        }
+        return out;
+    }
+    if text.contains("Standup window [standup_window]")
+        || text.contains("Notify backend [notify_backend]")
+    {
+        return text
+            .split_inclusive('\n')
+            .map(|line| {
+                if line.starts_with("Standup window [standup_window] ") {
+                    line.replace(
+                        "Standup window [standup_window] Previous day ",
+                        "standup_window     previous-day ",
+                    )
+                    .replace("Previous day [previous-day]", "previous-day")
+                    .replace("Since last [since-last]", "since-last")
+                } else if line.starts_with("Notify backend [notify_backend] ") {
+                    line.replace("Notify backend [notify_backend] ", "notify_backend     ")
+                        .replace("Terminal notifier [terminal-notifier]", "terminal-notifier")
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect();
+    }
+    text.to_owned()
 }
 
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {

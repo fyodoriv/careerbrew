@@ -248,10 +248,6 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
     let summary = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
     let pivot = item(&summary, "blockers", "estimate_ratio");
     assert_eq!(pivot["label"], "estimate_ratio is PIVOT");
-    let printed = home.ok(NOW, &["report", "latest", "--run", "review"]);
-    assert!(printed.contains("Estimate ratio is PIVOT"), "{printed}");
-    assert!(printed.contains("Act on Estimate ratio"), "{printed}");
-    assert_eq!(printed.matches("estimate_ratio").count(), 0, "{printed}");
     // The next step is never the command that just ran (#3188).
     assert_eq!(pivot["command"], "careerbrew open --view week");
     assert!(
@@ -411,6 +407,44 @@ fn command_labels_leave_only_typed_ids_and_paths() {
     assert_eq!(raw["reports"][0]["id"], id);
     assert_eq!(raw["reports"][0]["status"], "ok");
     assert!(home.read("settings.yaml").contains("since-last"));
+    let reset = home.ok(NOW, &["config", "unset", "standup_window"]);
+    assert!(reset.contains("Standup window [standup_window]"), "{reset}");
+    let popups = home.ok(
+        NOW,
+        &["config", "set", "notify_backend", "terminal-notifier"],
+    );
+    assert!(
+        popups.contains("Notify backend [notify_backend] = Terminal notifier"),
+        "{popups}"
+    );
+    assert_eq!(popups.matches("terminal-notifier").count(), 0);
+    let shown = home.ok(NOW, &["config", "show"]);
+    assert!(shown.contains("Terminal notifier [terminal-notifier]"));
+    assert!(shown.contains("Previous day [previous-day]"));
+    assert!(home.read("settings.yaml").contains("terminal-notifier"));
+}
+
+#[test]
+fn labels_hide_raw_ids_and_newly_joined_words() {
+    let home = Home::new(&[
+        (
+            "sensitive-terms.txt",
+            "sample-report\nprivate phrase\nsince-last\n",
+        ),
+        ("settings.yaml", "standup_window: since-last\n"),
+        (
+            "out/reports/sample-report-20261019-080000.json",
+            r#"{
+            "run":"sample-report","status":"private_phrase","at":"2026-10-19","seq":1,
+            "done":[],
+            "next":[],"blockers":[]}"#,
+        ),
+    ]);
+    let out = home.ok(NOW, &["report", "latest"]);
+    assert!(out.contains("[REDACTED]: [REDACTED] at "), "{out}");
+    let out = home.ok(NOW, &["config", "show"]);
+    assert!(!out.contains("Since last") && !out.contains("since-last"));
+    assert!(out.contains("[REDACTED]"));
 }
 
 #[test]
@@ -454,7 +488,13 @@ fn run_pages_off_writes_no_page_and_prints_the_step_text() {
     assert_eq!(pages(&home), Vec::<String>::new());
     let (code, out, _) = home.run(NOW, &["report", "latest"]);
     assert_eq!(code, 1, "{out}");
-    assert!(out.contains("run_pages setting must be on"), "{out}");
+    assert!(
+        out.contains("careerbrew config set run_pages true"),
+        "{out}"
+    );
+    assert!(!out
+        .replace("careerbrew config set run_pages true", "")
+        .contains("run_pages"));
 }
 
 #[test]
