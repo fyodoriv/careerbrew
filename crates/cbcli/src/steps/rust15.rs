@@ -2259,6 +2259,7 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
+            read_unmarked: true,
             empty_days: true,
             team: true,
             ..day_opts()
@@ -2271,6 +2272,7 @@ pub(super) fn history_plan(ctx: &Ctx) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
+            read_unmarked: true,
             team: true,
             names_only: true,
             ..day_opts()
@@ -2306,6 +2308,9 @@ fn day_opts() -> Opts {
 /// What a command lets `plan_with` accept beyond `plan`'s home.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Opts {
+    /// A plan reader can open sealed records even when the process sets
+    /// encryption off and the folder has no plaintext marker.
+    pub(super) read_unmarked: bool,
     /// Day files may hold `day end`'s `end` and `wrapup` records.
     pub(super) ended: bool,
     /// The settings may hold `run_pages: false`.
@@ -2355,10 +2360,15 @@ impl Opts {
     }
 }
 
-/// Keep the explicit marker requirement when encryption is disabled.
-fn plan_store_ok(root: &Path) -> Option<bool> {
+/// Writers still require a file marker when encryption is disabled.
+fn plan_store_ok(root: &Path, read_unmarked: bool) -> Option<bool> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    Some(context.store().encryption_enabled() || root.join(".plaintext").is_file())
+    let marker = root.join(".plaintext");
+    Some(
+        context.store().encryption_enabled()
+            || marker.is_file()
+            || (read_unmarked && !marker.try_exists().ok()?),
+    )
 }
 
 /// `plan`, with the extra records `opts` names.
@@ -2368,7 +2378,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
 
 pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan>> {
     let root = ctx.root.as_path();
-    if !opts.started && !plan_store_ok(root).at(Stage::STORE)? {
+    if !opts.started && !plan_store_ok(root, opts.read_unmarked).at(Stage::STORE)? {
         return None;
     }
     let day_path = root.join("day");
@@ -2891,6 +2901,7 @@ fn value_names(value: Option<&Value>) -> Option<Vec<String>> {
 fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let opts = Opts {
+        read_unmarked: true,
         team: true,
         step_errors: true,
         ..day_opts()
@@ -3706,7 +3717,7 @@ fn ask_provider(
 fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> Option<Outcome> {
     use careerbrew_workday::questions;
     let root = ctx.root.as_path();
-    if !plan_store_ok(root)? {
+    if !plan_store_ok(root, false)? {
         return None;
     }
     let ordinary_home = plan_home_ok(root, root).is_some();
@@ -4536,7 +4547,7 @@ const STAMP_MINUTES: i64 = 15;
 /// and carried day files whose questions may hold a live stamp.
 fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
     let root = ctx.root.as_path();
-    if !plan_store_ok(root)? {
+    if !plan_store_ok(root, false)? {
         return None;
     }
     plan_home_ok(root, root)?;

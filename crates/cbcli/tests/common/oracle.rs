@@ -1145,6 +1145,28 @@ pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     case
 }
 
+/// Intentional difference (#3182). Check the complete address, then restore
+/// only Python's shorter address in memory for the recorded file comparison.
+#[allow(dead_code)]
+pub fn assert_whole_task_link(home: &Home, args: &[&str], link: &str, label: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = replay_case(home, args, label);
+    let mut native = common::observe(home, args, &Side::Native);
+    let path = "work/tasks.yaml";
+    let saved = fs::read_to_string(home.data.join(path)).unwrap();
+    let task = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    assert_eq!(task["tasks"][0]["links"][0]["url"], link);
+    let end = link.char_indices().nth(300).unwrap().0;
+    let earlier = saved.replacen(link, &link[..end], 1);
+    let full = common::file_line(path, saved.as_bytes());
+    let row = native.files.iter_mut().find(|line| **line == full).unwrap();
+    *row = common::file_line(path, earlier.as_bytes());
+    compare(&case, &native, true, label);
+}
+
 /// During recording, return the observation from the live comparison.
 /// Replay checks and returns the native result without running Python.
 pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {

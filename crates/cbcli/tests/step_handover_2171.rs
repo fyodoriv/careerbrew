@@ -79,7 +79,9 @@ fn a_task_link_that_is_not_a_plain_web_address_matches_python() {
     );
     let long = format!("ftp://example.com/{}", "a".repeat(320));
     let label = format!("{}=https://example.com", "b".repeat(90));
-    same(&h, &task(&[long.as_str(), &label]), "long values");
+    let args = task(&[&long, &label]);
+    let args: Vec<_> = args.iter().map(String::as_str).collect();
+    oracle::assert_whole_task_link(&h, &args, &long, "long values");
     same(
         &h,
         &task(&["", "a", "b", "c", "d", "e", "f", "g", "h", "i"]),
