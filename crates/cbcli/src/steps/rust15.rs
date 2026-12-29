@@ -54,6 +54,7 @@ use super::rust14::{
 };
 use super::rust16::{business_hidden, day_form, out, pin_clock, py_json, Value};
 use super::{say_text, Ctx, Said};
+use super::{DayRead, DayStage as Stage};
 use crate::args::Parsed;
 use crate::handover::blame;
 use crate::Outcome;
@@ -1851,16 +1852,18 @@ fn plan_home_with(
     linked_day: Option<&Path>,
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<()> {
-    for entry in std::fs::read_dir(dir).ok()? {
+    for entry in std::fs::read_dir(dir).ok().at(Stage::FOLDER)? {
         let path = entry.ok()?.path();
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        let mut meta = std::fs::symlink_metadata(&path).ok()?;
+        let Some(mut meta) = super::day_entry(&path).ok().at(Stage::FILE_METADATA)? else {
+            continue;
+        };
         if meta.file_type().is_symlink() {
             if !day_input(rel) && !day_folder(rel) {
                 continue;
             }
             if rel == "settings.yaml" && path.is_file() {
-                meta = std::fs::metadata(&path).ok()?;
+                meta = std::fs::metadata(&path).ok().at(Stage::SETTINGS_LINK)?;
             } else if rel != "day"
                 || std::fs::canonicalize(&path).ok().as_deref() != linked_day
                 || linked_day.is_none()
@@ -2375,15 +2378,15 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
 
 pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan>> {
     let root = ctx.root.as_path();
-    if !opts.started && !plan_store_ok(root, opts.read_unmarked)? {
+    if !opts.started && !plan_store_ok(root, opts.read_unmarked).at(Stage::STORE)? {
         return None;
     }
     let day_path = root.join("day");
     let linked_day = if opts.linked_day
         && std::fs::symlink_metadata(&day_path).is_ok_and(|meta| meta.is_symlink())
     {
-        let target = std::fs::canonicalize(&day_path).ok()?;
-        let resolved_root = std::fs::canonicalize(root).ok()?;
+        let target = std::fs::canonicalize(&day_path).ok().at(Stage::DAY_LINK)?;
+        let resolved_root = std::fs::canonicalize(root).ok().at(Stage::DATA_FOLDER)?;
         if !target.is_dir() || resolved_root.starts_with(&target) {
             return None;
         }
@@ -2415,23 +2418,24 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
                 ))
             || (opts.kept_plans && kept_plan_file(rel))
             || plugin_file(rel)
-    })?;
+    })
+    .at(Stage::PLAN_INPUTS)?;
     // A home in daily use holds these; a broken one stops Python.
     if (opts.used || opts.records) && !recent_day_files_ok(root, opts.empty_days || opts.ended) {
-        return None;
+        return None.at(Stage::RECENT_DAYS);
     }
     if opts.records {
-        super::rust28b::day::machine_ok(root)?;
+        super::rust28b::day::machine_ok(root).at(Stage::MACHINE)?;
         if !stores_ok(root) {
-            return None;
+            return None.at(Stage::RECORDS);
         }
     }
-    let installed = plan_plugins(ctx)?;
+    let installed = plan_plugins(ctx).at(Stage::PLUGINS)?;
     if opts.used && !opts.started {
-        super::rust28b::day::projects_ok(root)?;
+        super::rust28b::day::projects_ok(root).at(Stage::PROJECTS)?;
     }
-    let mut settings = pin_clock(root)?;
-    keep_later_aliases(root, &mut settings)?;
+    let mut settings = pin_clock(root).at(Stage::CLOCK)?;
+    keep_later_aliases(root, &mut settings).at(Stage::SETTINGS)?;
     if !plan_settings_ok(&settings, opts) {
         return None;
     }
@@ -2440,7 +2444,9 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         let selected = settings
             .get("selected_team")
             .map(careerbrew_setup::value::to_canon);
-        careerbrew_setup::team_settings::layers(&vault, selected.as_ref(), false).ok()?
+        careerbrew_setup::team_settings::layers(&vault, selected.as_ref(), false)
+            .ok()
+            .at(Stage::TEAM_SETTINGS)?
     } else {
         Default::default()
     };
@@ -2463,7 +2469,9 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         let rel = format!("day/work-{at}.json");
         if root.join(&rel).exists() {
             let empty = Value::Object(Default::default());
-            let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
+            let data = careerbrew_workday::read_json(root, &rel, empty)
+                .ok()
+                .at(Stage::DAY_RECORD)?;
             // Python reads an older file that is not a map as empty (#2110).
             // `day question add` takes that only before yesterday.
             let empty_day = (opts.empty_days || opts.linked_day && n > 1) && !data.is_object();
@@ -2481,7 +2489,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         // As Python: a history nobody can read counts as empty, and the next
         // finished step moves it aside. It stops on one it cannot open, so
         // hand that over before any write.
-        std::fs::read(root.join(history)).ok()?;
+        std::fs::read(root.join(history)).ok().at(Stage::HISTORY)?;
         if careerbrew_workday::read_json(root, history, empty).is_ok_and(|data| !history_ok(&data))
         {
             return None;
@@ -2527,7 +2535,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         .and_then(Value::as_str)
         .unwrap_or("");
     // Read before the gate: it starts the on-call command (issue #35).
-    let signin = opts.after_start() && signin_failed(root, day)?;
+    let signin = opts.after_start() && signin_failed(root, day).at(Stage::SIGN_IN)?;
     let (found, skipped) = careerbrew_workday::gate::apply(
         root,
         found,
@@ -2898,7 +2906,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         step_errors: true,
         ..day_opts()
     };
-    let plan = match plan_result(ctx, opts)? {
+    let plan = match plan_result(ctx, opts).at(Stage::PLAN)? {
         Ok(plan) => plan,
         Err(error) if error.class == "StepError" => {
             return super::said(workday_fail(&error.message, "US-100"), terms, Said::One);
@@ -2906,9 +2914,11 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Err(_) => return None,
     };
     // `workflow_check.plugin_preflight`: before the gate's writes.
-    let findings = super::rust28b::day::plugin_preflight(ctx, &plan)?;
+    let findings = super::rust28b::day::plugin_preflight(ctx, &plan).at(Stage::PLUGIN_CHECKS)?;
     let day = careerbrew_workday::today();
-    let wrap = careerbrew_workexec::end::view(root, careerbrew_workday::now()).ok()?;
+    let wrap = careerbrew_workexec::end::view(root, careerbrew_workday::now())
+        .ok()
+        .at(Stage::WRAP)?;
     let wrap_text = |key: &str| wrap.get(key).and_then(Value::as_str).map(str::to_owned);
     let (wrap_at, wrap_phase, wrap_command, wrap_end) = (
         wrap_text("at")?,
@@ -2928,14 +2938,18 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let minutes = step.get("timeout").and_then(Value::as_i64)?;
         limits.push((name.to_owned(), minutes));
     }
-    plan_locks_ready(root, &plan)?;
+    plan_locks_ready(root, &plan).at(Stage::LOCK_PATH)?;
     let answer = (|| {
-        plan_locks(root, &plan)?;
-        let got = careerbrew_workexec::gate::check(root, &plan.steps, day).ok()?;
+        plan_locks(root, &plan).at(Stage::LOCKED_SNAPSHOT)?;
+        let got = careerbrew_workexec::gate::check(root, &plan.steps, day)
+            .ok()
+            .at(Stage::GATE)?;
         let checked = got.get("checked").and_then(Value::as_i64)?;
         let retry = value_names(got.get("retry"))?;
         let failed = value_names(got.get("failed"))?;
-        let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
+        let rows = careerbrew_workday::status::rows(root, &plan.names, day)
+            .ok()
+            .at(Stage::STATUS)?;
         // A failed preflight check holds every step.
         let ready = if findings.is_empty() {
             careerbrew_workday::stages::ready(&plan.steps, &rows)

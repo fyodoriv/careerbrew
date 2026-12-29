@@ -158,12 +158,16 @@ impl PublicReads<'_> {
     fn csv(&self, table: &str) -> Result<Vec<BTreeMap<String, String>>, &'static str> {
         let data = self.get(&format!("{ONET}{table}.csv"))?;
         let data = data.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&data);
-        csv::ReaderBuilder::new()
+        let rows = csv::ReaderBuilder::new()
             .flexible(true)
             .from_reader(data)
             .deserialize()
-            .collect::<Result<_, _>>()
-            .map_err(|_| "ValueError")
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| "ValueError")?;
+        if rows.is_empty() {
+            return Err("ValueError");
+        }
+        Ok(rows)
     }
 
     fn occupations(&self) -> Result<Value, &'static str> {

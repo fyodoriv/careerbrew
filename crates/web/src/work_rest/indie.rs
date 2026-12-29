@@ -409,6 +409,9 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         reasons.push(json::s("CI is red on the default branch"));
     }
     let now = !reasons.is_empty();
+    if cache.as_ref().is_some_and(|cache| cache.stripe_failed) {
+        reasons.push(json::s("Stripe unavailable. Revenue was not refreshed."));
+    }
     if proposed {
         reasons.push(json::s("no bet yet: say how it leads to income"));
     } else if active && !lacks.is_empty() {

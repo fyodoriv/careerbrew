@@ -408,6 +408,7 @@ impl Conn {
             });
         let q = quote(&format!("reviewed-by:{user} type:pr updated:>={since}"));
         let search = format!("{api}/search/issues?q={q}&per_page=50");
+        let review_start = self.events.len();
         let found = self.search(&search, 50, "reviewed pull requests", &auth)?;
         let mut count = 0;
         for pr in &found {
@@ -466,7 +467,12 @@ impl Conn {
                 count += 1;
             }
         }
-        if count > 0 {
+        // Individual pulls stand alone. The daily count needs both complete
+        // search results and complete review reads for those pulls.
+        let partial = self.events[review_start..]
+            .iter()
+            .any(|event| matches!(event, Ev::Cut(_)));
+        if count > 0 && !partial {
             let at = now.format("%Y-%m-%dT%H:%M:%S+00:00").to_string();
             out.push(Canon::Map(item(
                 "github",

@@ -5255,8 +5255,7 @@ fn fetch_pages(ctx: &Ctx, targets: &[(String, String)]) -> Option<Vec<(String, S
         if !url.starts_with("https://") {
             continue;
         }
-        if let Some(page) =
-            super::rust10::hunt::save_page(ctx, &transport, allowed.as_deref(), url)?
+        if let Ok(page) = super::rust10::hunt::save_page(ctx, &transport, allowed.as_deref(), url)?
         {
             assign(&mut out, id.clone(), page.sha.get(..16)?.to_owned());
         }

@@ -15,6 +15,13 @@ fn output(home: &common::Home, command: &mut Command, invalid: bool) -> Value {
 }
 
 #[test]
+fn work_day_skill_opens_the_view() {
+    let skill = include_str!("../../../skills/careerbrew-work-day/SKILL.md");
+    assert!(skill.contains("`careerbrew open --view workday`"));
+    assert!(!skill.contains("`careerbrew web`"));
+}
+
+#[test]
 fn group_usage() {
     let registry = Registry::load().unwrap();
     let home = oracle::prepare_setup(&common::Setup {

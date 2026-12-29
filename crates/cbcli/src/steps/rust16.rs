@@ -39,6 +39,7 @@ mod suggest;
 #[path = "rust16_watch.rs"]
 mod watch_dispatch;
 use super::{Ctx, Said};
+use super::{DayRead, DayStage as Stage};
 use crate::args::Parsed;
 use crate::handover::blame;
 use crate::Outcome;
@@ -4310,7 +4311,10 @@ fn planner_home(
 ) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
-        let mut kind = std::fs::symlink_metadata(&path).ok()?.file_type();
+        let Some(meta) = super::day_entry(&path).ok()? else {
+            continue;
+        };
+        let mut kind = meta.file_type();
         let rel = path.strip_prefix(root).ok()?.to_str()?.to_owned();
         if kind.is_symlink() {
             if !(links && linked_output(&rel)) {
@@ -4722,17 +4726,19 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         None => super::rust18::py_now(ctx)?.date_naive().to_string(),
     };
     let command = super::rust28c::DayCommand::Plan;
-    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
+    if let Some(stop) =
+        super::rust28c::day_input_stop(ctx, &day, command).at(Stage::PLANNER_INPUTS)?
+    {
         return Some(stop);
     }
-    if has_planner_inputs(ctx) || !short_home(ctx, &day)? {
+    if has_planner_inputs(ctx) || !short_home(ctx, &day).at(Stage::PLANNER_FOLDER)? {
         let super::rust28c::TaskPlan {
             day,
             record,
             tasks,
             titles,
             pages,
-        } = super::rust28c::task_plan(ctx, requested.as_deref())?;
+        } = super::rust28c::task_plan(ctx, requested.as_deref()).at(Stage::TASK_PLAN)?;
         let due = due_checks(ctx, &day);
         let record = careerbrew_projects::checks::in_plan(record, &due)?;
         let data = careerbrew_setup::value::from_canon(&record);
@@ -4820,7 +4826,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         }
         return Some(plan_output(ctx, started, line));
     }
-    let plan = plan_ctx(ctx)?;
+    let plan = plan_ctx(ctx).at(Stage::PLANNER_SETTINGS)?;
     let day = requested.unwrap_or_else(|| plan.today.clone());
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
@@ -4911,7 +4917,7 @@ pub(super) fn replace_plan(
     // Python rebuilds a plan that it cannot read.
     let saved = match store.read_json(path, Canon::Null, false) {
         Err(careerbrew_vault::atomic::StoreError::Codec(_)) => Canon::Null,
-        read => read.ok()?,
+        read => read.ok().at(Stage::SAVED_PLAN)?,
     };
     let same = careerbrew_day::planner::same_plan(&saved, plan)? && same_checks(&saved, plan);
     Some(if same {

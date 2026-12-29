@@ -377,6 +377,39 @@ fn a_waiting_action_does_not_block_or_mix_with_another() {
     });
 }
 
+#[test]
+fn day_scans_skip_a_temp_name_renamed_after_listing() -> std::io::Result<()> {
+    use careerbrew_cli::steps::day_entry;
+    let dir = tempfile::tempdir()?;
+    let target = dir.path().join("pm-shown-2026-10-02.json");
+    let tmp = careerbrew_vault::atomic::tmp_for(&target);
+    std::fs::write(&tmp, "{}")?;
+    let listed = std::fs::read_dir(dir.path())?.next().unwrap()?.path();
+    std::fs::rename(&tmp, &target)?;
+    assert_eq!(
+        listed.symlink_metadata().unwrap_err().kind(),
+        std::io::ErrorKind::NotFound
+    );
+    assert!(day_entry(&listed)?.is_none());
+    assert!(day_entry(&target)?.unwrap().is_file());
+    assert!(day_entry(&dir.path().join(".other.tmp")).is_err());
+    Ok(())
+}
+
+#[test]
+fn day_check_names_a_refused_feed_lock() {
+    let home = action_home("");
+    std::fs::write(home.data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+    store(&home, TOKEN, &chrono::Utc::now().to_rfc3339());
+    std::fs::create_dir_all(home.data.join("work/feed/.lock")).unwrap();
+    let server = serve(&home, NOW.trim_end_matches("+00:00"));
+    let reply = run(&server, "day.check", json!({"values": {}}));
+    assert_eq!(reply.status, 502, "{}", reply.body);
+    assert!(reply.body.contains("lock path"), "{}", reply.body);
+    assert!(reply.body.contains("careerbrew checkup"), "{}", reply.body);
+    assert!(!reply.body.contains("damaged"), "{}", reply.body);
+}
+
 /// Each action that needs no value and no confirm, in a fresh home, ends with
 /// an exit code and no crash. A hand-over to Python fails here.
 #[test]
@@ -398,7 +431,7 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
         .collect();
     assert!(free.len() >= 121, "{}", free.len());
     let mut failed = Vec::new();
-    for name in free {
+    for name in free.into_iter().chain(["day.check", "day.plan"].repeat(2)) {
         // As in Python, the home has no settings of its own: the day actions
         // hand over for keys outside their shape. The token is dated today.
         let home = action_home("");
@@ -442,6 +475,9 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
             continue;
         };
         let done: Value = serde_json::from_str(&reply.body).unwrap_or(Value::Null);
+        if matches!(name, "day.check" | "day.plan") {
+            assert_eq!(done["exit"], 0, "{name}: {}", reply.body);
+        }
         let ended = reply.status == 200
             && done["exit"].is_i64()
             && !done["output"].as_str().unwrap_or("").contains("panicked");

@@ -7,7 +7,7 @@ import { ActStatus } from "./act-status";
 import { useData } from "./useData";
 import { friendlyDay } from "./dates";
 import { cardKey, keepDates, withCode } from "./text";
-import { DataTable, Empty, Markdown, ReportProblem, Section, Stat, State } from "./views";
+import { DataTable, Empty, Markdown, RefreshError, ReportProblem, Section, Stat, State } from "./views";
 
 // ---------- teacher mode: one step at a time ----------
 
@@ -522,6 +522,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
         )}
       </Section>
       <div className="stack">
+        <RefreshError q={growth} label="Growing into AI engineering" />
         {growth.data && <Growth report={growth.data} corporate={overview.data?.role === "corporate"} fill={fillGrowth} />}
         {!growth.data && growth.error && <State q={growth} label="Growing into AI engineering">{() => null}</State>}
         <Section title="Long-term goals" block="long-term">

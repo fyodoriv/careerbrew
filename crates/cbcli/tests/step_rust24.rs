@@ -448,6 +448,23 @@ fn checklist_matches_python() {
     refused(&legacy, &["checklist"], "checklist task with a legacy link");
 }
 
+// Intentional difference: a privacy term cannot replace JSON syntax.
+#[test]
+fn project_json_redacts_values_only() {
+    strict(NOW);
+    let home = projects_home("list-projects");
+    plant(&home, "profile.yaml", "sensitive: ['Null', Name, Alpha]\n");
+    let result = observe(&home, &["work", "project", "list", "--json"], &Side::Native);
+    assert_eq!(result.code, Some(0));
+    let value: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert!(value["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["name"] == "[REDACTED]" && row.get("latest_update") == Some(&Value::Null)));
+    assert!(!result.stdout.contains("alpha"));
+}
+
 #[test]
 fn work_project_list_matches_python() {
     strict(NOW);
@@ -3706,6 +3723,31 @@ fn signals_home(id: &'static str, inbox: bool, pm: bool) -> Home {
         plant(&home, "day/pm-edits.jsonl", PM_EDITS);
     }
     home
+}
+
+// Intentional difference: a successful JSON reset returns no explanatory text.
+#[test]
+fn reset_json_counts_one_dismissal() {
+    strict(NOW);
+    let home = signals_home("signals-empty", false, false);
+    let item = signal_item(
+        "q1",
+        "impact",
+        "dismissed",
+        "2026-11-20T08:00:00Z",
+        r#", "type":"question", "data":{"source":"github"}"#,
+    );
+    plant(&home, "day/inbox.json", &format!(r#"{{"items":[{item}]}}"#));
+    plant(&home, "sensitive-terms.txt", "status\ncount\n");
+    let result = observe(
+        &home,
+        &["signals", "reset", "impact", "github", "--json"],
+        &Side::Native,
+    );
+    assert_eq!(result.code, Some(0));
+    let value: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(value, json!({"status":"ok", "count":1}));
+    assert!(home.data.join("day/signal-resets.json").is_file());
 }
 
 #[test]
