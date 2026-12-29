@@ -1,5 +1,5 @@
 name: CI
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' || inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' || inputs.part == 'native-cli' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || inputs.part && format('CI {0}', inputs.part) || '' }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' || inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' || inputs.part == 'native-cli' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || inputs.part == 'batch' && format('CI batch {0}: {1}', inputs.parts, inputs.suites) || inputs.part && format('CI {0}', inputs.part) || '' }}"
 
 # The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
 # the same commands a contributor runs, split into parts that run in parallel
@@ -29,10 +29,14 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: run one part only; it reports no local-gate
+        description: choose all for the gate, or one part or batch for a focused run
         type: choice
-        options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
+        options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof, batch]
         default: all
+      parts:
+        description: For batch, two or three of native checks native-cli separated by spaces
+        type: string
+        default: ""
       suites:
         description: Test names for record-steps or short native-cli (empty is quick, all runs every suite), oracle-drivers for the pinned fixture recorders, or story names for short e2e
         type: string
@@ -62,7 +66,7 @@ concurrency:
   group: >-
     ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref
     || github.event.pull_request.number
-    || github.event_name == 'workflow_dispatch' && format('{0}:{1}:{2}', github.ref, inputs.part, github.sha)
+    || github.event_name == 'workflow_dispatch' && format('{0}:{1}:{2}:{3}', github.ref, inputs.part, inputs.parts, github.sha)
     || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -74,13 +78,43 @@ jobs:
   # Native cancellation cannot compare two SHAs. Keep write access out of
   # every test job. This job never checks out or runs the branch's programs.
   dispatch:
-    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    if: github.event_name == 'workflow_dispatch'
+    outputs:
+      native: ${{ steps.selection.outputs.native }}
+      checks: ${{ steps.selection.outputs.checks }}
+      cli: ${{ steps.selection.outputs.cli }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
       actions: write
     steps:
+      - name: Validate batch
+        id: selection
+        if: inputs.part == 'batch'
+        env:
+          PARTS: ${{ inputs.parts }}
+          SUITES: ${{ inputs.suites }}
+        run: |
+          [[ $PARTS != *$'\n'* ]] || exit 1
+          read -ra names <<< "$PARTS"
+          (( ${#names[@]} >= 2 )) || { echo "Choose at least two parts"; exit 1; }
+          native=false checks=false cli=false
+          for name in "${names[@]}"; do
+            case "$name" in
+              native) [[ $native == false ]]; native=true ;;
+              checks) [[ $checks == false ]]; checks=true ;;
+              native-cli) [[ $cli == false ]]; cli=true ;;
+              *) echo "Choose native, checks or native-cli"; exit 1 ;;
+            esac
+          done
+          if [[ $SUITES == all || ( $cli == false && -n $SUITES ) ]]; then
+            echo "Only quick or named native-cli suites can join a batch"
+            exit 1
+          fi
+          printf 'native=%s\nchecks=%s\ncli=%s\n' "$native" "$checks" "$cli" >> "$GITHUB_OUTPUT"
+
       - name: Replace obsolete dispatches
+        if: github.ref_type == 'branch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -427,6 +461,27 @@ jobs:
       cold: ${{ inputs.cold == true }}
       skip_release: ${{ matrix.part.skip_release == true }}
       rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
+      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+  batch:
+    needs: dispatch
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'batch'
+    name: batch (ubuntu-24.04)
+    uses: ./.github/workflows/gate-part.yml
+    with:
+      os: ubuntu-24.04
+      steps: *native
+      rust_group: workspace-libs
+      skip_native: ${{ needs.dispatch.outputs.native != 'true' }}
+      partner: ${{ needs.dispatch.outputs.checks == 'true' && 'checks' || '' }}
+      partner_steps: *checks
+      batch_cli: ${{ needs.dispatch.outputs.cli == 'true' }}
+      suites: ${{ needs.dispatch.outputs.cli == 'true' && (inputs.suites || 'quick') || '' }}
+      skip_release: true
+      rehearse: true
+      cold: ${{ inputs.cold }}
+      rust_cache: ${{ inputs.rust_cache }}
+      gitleaks_asset: linux_x64
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   # A manual run only: every story in one job, then the README proof numbers (docs/metrics.md).

@@ -76,10 +76,22 @@ can follow.
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part; the schedule adds the six `broken-inputs` jobs | Yes |
+| `workflow_dispatch` with `part=batch` | validation and one shared test job for [several parts](#run-several-parts-together) | No |
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` the replay and both shares, `native-cli-census` the settings census alone, `broken-inputs` its six jobs); `native-cli` is a [quick run](#quick-runs) unless `suites` says `all` or [names suites](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
+
+### Run several parts together
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=batch -f parts="native checks native-cli" -f suites="step_rust28a step_rust20"
+```
+
+Choose two or three distinct names from that example. The dispatch job checks
+the list before the test machine starts. Empty suites select the quick CLI set.
+Name suites only with native-cli. Use a separate native-cli run for `suites=all`
+so that replay keeps its own machine. A batch never reports `local-gate`.
 
 ### Replacing a manual run
 
@@ -164,7 +176,7 @@ If you change a settings reader, also run the settings census on its own:
 gh workflow run ci.yml --ref <branch> -f part=native-cli-census
 ```
 
-Full gates still run all four CLI jobs on ready pull requests, pushes to
+Full gates still run all four CLI parts on ready pull requests, pushes to
 `main`, nightly runs and manual runs with `part=all`. Neither one-part
 command reports `local-gate`.
 
@@ -682,7 +694,7 @@ The same by hand: use the target and module prefix together, for example `cargo 
 Plain `cargo test --test <group>` without a module filter is unsupported.
 Suites can change the process clock and home directory. Use `cargo nextest run -p careerbrew-cli --test replay_01` for the whole group.
 The recorder keeps the original file name and strips the outer module from case keys.
-The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs separately, so the four jobs add up to the whole run.
+The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs separately, so the four parts add up to the whole run.
 A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
 A suite whose cases grade an exercise asks the same question (`rows_2088_component_answers`), so those cases run in a share, where the guard lets the exact practice harness through.
 The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.

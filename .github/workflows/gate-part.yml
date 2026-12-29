@@ -11,6 +11,12 @@ on:
       os:
         type: string
         required: true
+      batch_cli:
+        type: boolean
+        default: false
+      skip_native:
+        type: boolean
+        default: false
       partner:
         type: string
         default: ""
@@ -226,8 +232,8 @@ jobs:
       # these modules. A draft skips the test that covers them (#1402).
       - name: Format of the command step files
         id: command-format
-        if: contains(inputs.steps, 'rust-fmt') || inputs.partner == 'native'
-        continue-on-error: ${{ inputs.partner == 'native' }}
+        if: (contains(inputs.steps, 'rust-fmt') && !inputs.skip_native) || inputs.partner == 'native'
+        continue-on-error: ${{ inputs.partner == 'native' || inputs.batch_cli || inputs.partner == 'checks' }}
         run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
 
       - name: Cache compiled Rust dependencies
@@ -275,7 +281,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Install nextest (pinned release, checked SHA-256)
-        if: inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'cli-census' || inputs.rust_group == 'broken-inputs' || inputs.rust_group == 'xtask-nextest' || inputs.rust_group == 'xtask-new-user' || inputs.rust_group == 'new-user' || inputs.rust_group == 'workspace-rest' || steps.pr.outputs.suites != ''
+        if: inputs.batch_cli || inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'cli-census' || inputs.rust_group == 'broken-inputs' || inputs.rust_group == 'xtask-nextest' || inputs.rust_group == 'xtask-new-user' || inputs.rust_group == 'new-user' || inputs.rust_group == 'workspace-rest' || steps.pr.outputs.suites != ''
         env:
           VERSION: "0.9.154"
           ASSET: ${{ runner.os == 'macOS' && 'universal-apple-darwin' || 'x86_64-unknown-linux-gnu' }}
@@ -409,6 +415,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
 
       - name: Setup (scripts/setup.sh)
+        id: setup
         if: inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs'
         env:
           SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
@@ -444,7 +451,7 @@ jobs:
 
       - name: Gate part (scripts/check.sh)
         id: gate
-        if: inputs.rust_group != 'cli-replay'
+        if: inputs.rust_group != 'cli-replay' && !inputs.skip_native
         env:
           CHECK_STEPS: ${{ inputs.steps }}
           REHEARSE: ${{ inputs.rehearse }}
@@ -463,9 +470,21 @@ jobs:
           fi
           scripts/check.sh
 
+      - name: Batch native-cli
+        id: batch-cli
+        if: "!cancelled() && inputs.batch_cli && steps.setup.outcome == 'success'"
+        env:
+          CHECK_STEPS: rust-test
+          RUST_TEST_GROUP: cli-nextest
+          NATIVE_SUITES: ${{ steps.quick.outputs.suites || inputs.suites }}
+          NATIVE_QUICK: ${{ inputs.suites == 'quick' && '1' || '' }}
+          REHEARSE: true
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        run: bash scripts/no-python.sh gate
+
       - name: ${{ inputs.partner }} (scripts/check.sh)
         id: partner
-        if: "!cancelled() && inputs.partner != '' && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure')"
+        if: "!cancelled() && inputs.partner != '' && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure' || (inputs.skip_native && steps.setup.outcome == 'success'))"
         env:
           CHECK_STEPS: ${{ inputs.partner_steps }}
           RUST_TEST_GROUP: ${{ inputs.partner_group }}
@@ -488,7 +507,12 @@ jobs:
         run: exit 1
 
       - name: Require both parts
-        if: always() && inputs.partner != '' && (steps.gate.outcome != 'success' || steps.partner.outcome != 'success')
+        if: >-
+          always() && (inputs.partner != '' || inputs.batch_cli) &&
+          ((!inputs.skip_native && steps.gate.outcome != 'success') ||
+          (inputs.partner != '' && steps.partner.outcome != 'success') ||
+          (inputs.batch_cli && steps.batch-cli.outcome != 'success') ||
+          steps.command-format.outcome == 'failure')
         run: exit 1
 
       # A report, never a gate: it prints how many story files pass (#2246).

@@ -452,7 +452,7 @@ fn push_ci_replaces_pending_runs_and_lets_running_runs_finish() {
     let concurrency = &workflow(CI)["concurrency"];
     assert_eq!(
         text(&concurrency["group"]),
-        "ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.event_name == 'workflow_dispatch' && format('{0}:{1}:{2}', github.ref, inputs.part, github.sha) || github.run_id }}"
+        "ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.event_name == 'workflow_dispatch' && format('{0}:{1}:{2}:{3}', github.ref, inputs.part, inputs.parts, github.sha) || github.run_id }}"
     );
     assert_eq!(
         text(&concurrency["cancel-in-progress"]),
@@ -1550,6 +1550,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
         "transport-repeat",
         "record-steps",
         "proof",
+        "batch",
     ];
     for part in &options[1..] {
         let expected = match *part {
@@ -1558,7 +1559,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
             "native-cli" => set(&["native-cli-1"]),
             "broken-inputs" => set(&BROKEN_INPUTS),
             // The repeats are no gate part: the dispatch starts none of them.
-            "transport-repeat" => BTreeSet::new(),
+            "transport-repeat" | "batch" => BTreeSet::new(),
             other => set(&[other]),
         };
         assert_eq!(
@@ -1638,7 +1639,7 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     );
     assert_eq!(
         steps[gate]["if"].as_str(),
-        Some("inputs.rust_group != 'cli-replay'")
+        Some("inputs.rust_group != 'cli-replay' && !inputs.skip_native")
     );
     let cache = position("name", "Expose the restored cache at the default uv path");
     assert!(text(&steps[cache]["if"]).contains("inputs.rust_group != 'broken-inputs'"));
@@ -3052,9 +3053,14 @@ fn a_pull_request_a_push_the_nightly_run_and_part_all_are_never_quick() {
         let suites = expr(text(&job["with"]["suites"]), &json!({"inputs": inputs}));
         assert_eq!(suites.as_str(), Some(""), "{inputs}");
     }
-    // Every other job that calls gate-part.yml passes no suites at all, the draft job too.
+    // The batch job is manual only. No other job can request short suites.
     for (name, other) in ci["jobs"].as_hash().unwrap() {
-        if text(name) != "linux-rust" {
+        if text(name) == "batch" {
+            assert_eq!(
+                text(&other["if"]),
+                "github.event_name == 'workflow_dispatch' && inputs.part == 'batch'"
+            );
+        } else if text(name) != "linux-rust" {
             assert!(other["with"]["suites"].is_badvalue(), "{name:?}");
         }
     }
@@ -3162,6 +3168,11 @@ fn browser_shares_use_one_machine() {
         .map(part_name)
         .collect();
     assert_eq!(machines, ["e2e-1"]);
+    let called = workflow("gate-part.yml");
+    let partner = named_step(&called["jobs"]["part"], "id", "partner");
+    let ctx = json!({"inputs":{"partner":"e2e-2"}});
+    assert_eq!(expr(text(&partner["env"]["E2E_SHARD"]), &ctx), "2/2");
+    assert_eq!(text(&job["with"]["partner_steps"]), "e2e");
 }
 
 #[test]
@@ -3307,4 +3318,69 @@ fi
         lines(&dir.path().join("cancelled")),
         ["api repos/example/repo/actions/runs/1/cancel --method POST"]
     );
+}
+
+#[test]
+fn batches_validate_every_name_before_starting_one_test_job() {
+    let ci = workflow(CI);
+    let job = &ci["jobs"]["batch"];
+    assert_eq!(text(&job["needs"]), "dispatch");
+    assert_eq!(text(&job["uses"]), "./.github/workflows/gate-part.yml");
+    assert!(job["strategy"].is_badvalue());
+    let step = ci_step("dispatch", "Validate batch");
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("selection");
+    let run = |parts, suites| {
+        write(&output, "");
+        bash(
+            text(&step["run"]),
+            dir.path(),
+            &[
+                ("PARTS", parts),
+                ("SUITES", suites),
+                ("GITHUB_OUTPUT", output.to_str().unwrap()),
+            ],
+        )
+    };
+    for invalid in [
+        "",
+        "native",
+        "native native",
+        "native-cli checks unknown",
+        "all checks",
+        "native\nchecks",
+        "native checks;",
+    ] {
+        assert!(!run(invalid, "").status.success(), "{invalid}");
+        assert!(lines(&output).is_empty());
+    }
+    assert!(!run("native checks", "step_a").status.success());
+    assert!(!run("native-cli checks", "all").status.success());
+    for (parts, suites, expected) in [
+        (
+            "native checks native-cli",
+            "step_a step_b",
+            "native=true\nchecks=true\ncli=true",
+        ),
+        (
+            "checks native-cli",
+            "",
+            "native=false\nchecks=true\ncli=true",
+        ),
+        (
+            "native native-cli",
+            "quick",
+            "native=true\nchecks=false\ncli=true",
+        ),
+        ("checks native", "", "native=true\nchecks=true\ncli=false"),
+    ] {
+        let out = run(parts, suites);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(lines(&output).join("\n"), expected);
+    }
+    let flow = workflow("gate-part.yml");
+    let cli = named_step(&flow["jobs"]["part"], "id", "batch-cli");
+    assert!(text(&cli["if"]).contains("!cancelled()"));
+    assert_eq!(text(&cli["env"]["RUST_TEST_GROUP"]), "cli-nextest");
+    assert!(cli["continue-on-error"].is_badvalue());
 }
