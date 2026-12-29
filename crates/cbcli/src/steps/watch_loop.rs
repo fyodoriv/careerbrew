@@ -850,7 +850,7 @@ fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
     };
     Some(Outcome {
         stdout: crate::steps::say_text(&line, &terms),
-        stderr: String::new(),
+        stderr: crate::steps::rust23::watch_damage::skipped_sources(&vault.store(), &ctx.root),
         code,
         emit_event: true,
     })
