@@ -1106,6 +1106,8 @@ pub fn walk_with(
             // Intentional difference (#3138). Only the empty local end lock is new.
             if rel != "logs/events.jsonl"
                 && !(rel == "logs/.day-end.lock" && bytes.is_empty())
+                // Intentional difference (#3234). Only Rust holds this empty mode lock.
+                && !(rel == careerbrew_vault::lock::MODE_LOCK && bytes.is_empty())
                 && rel != SOURCE_COUNTS_FILE
                 && rel != "tutor/public-links.json"
             {

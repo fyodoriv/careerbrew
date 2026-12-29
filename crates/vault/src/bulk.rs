@@ -274,6 +274,7 @@ pub(crate) fn seal_files_with(
 }
 
 pub fn encrypt_all(store: &Store) -> Result<usize, BulkError> {
+    let _mode = lock_encryption_mode(&store.root)?;
     let targets = files(store)?;
     encrypt_all_with_targets(store, &targets, |_, _| Ok(()))
 }
@@ -312,15 +313,19 @@ pub fn decrypt_files(store: &Store) -> Result<Vec<PathBuf>, BulkError> {
     files_with(store, true)
 }
 
-/// Web log saves and bulk decryption share the marker's parent directory.
+/// A goal preview can already hold the root directory lock.
 pub fn lock_encryption_mode(root: &Path) -> std::io::Result<std::fs::File> {
-    crate::lock::acquire_parent(&root.join(MARKER))
+    crate::lock::acquire_exact(&root.join(crate::lock::MODE_LOCK))
 }
 
 pub fn decrypt_all(store: &Store) -> Result<usize, BulkError> {
     let _mode = lock_encryption_mode(&store.root)?;
     let targets = decrypt_files(store)?;
-    decrypt_all_with_targets(store, &targets, |_, _| Ok(()))
+    let count = decrypt_all_with_targets(store, &targets, |_, _| Ok(()))?;
+    // Other writers may have sealed files after the first scan. New saves
+    // now see the plaintext marker. Only rewrite remaining sealed files.
+    let late = decrypt_files(store)?;
+    Ok(count + rewrite_targets(store, &late, true, |_, _| Ok(()))?)
 }
 
 pub(crate) fn decrypt_all_with_targets(

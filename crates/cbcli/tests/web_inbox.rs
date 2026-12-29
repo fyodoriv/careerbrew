@@ -430,6 +430,25 @@ fn what_python_must_do_is_forwarded_unwritten() {
 }
 
 #[test]
+fn a_goal_accept_finishes_while_validating_the_new_day_log() {
+    let home = Home::new(&fixture(), "plain");
+    home.write("machine.yaml", "role: personal\n");
+    let inbox = json!({"items": [{
+        "id": "goal-1", "type": "proposal", "kind": "goal", "status": "open",
+        "text": "Practise reviews", "why": "synthetic", "created_at": "2026-11-19T09:00:00+00:00",
+        "data": {"kind": "learn", "title": "Practise reviews", "date": "2026-12-04", "minutes_per_day": 30}
+    }]});
+    home.write("day/inbox.json", &inbox.to_string());
+    let child = home.start("/api/inbox/goal-1/accept", &json!({}));
+    let (status, body) = served(&finish(child, "accepting a goal under the goals lock"));
+    assert_eq!(status, 200, "{body}");
+    assert!(home.files()["goals.yaml"]
+        .as_str()
+        .unwrap()
+        .contains("Practise reviews"));
+}
+
+#[test]
 fn two_accepts_at_once_both_land() {
     let record = fixture();
     let (ids, _) = plain(&record);

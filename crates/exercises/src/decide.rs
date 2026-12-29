@@ -230,10 +230,8 @@ pub(crate) fn grade_with_style(ex: &Value, outcome: &Value, style: Option<&[Stri
     out.insert("complexity".into(), cx.unwrap_or(Value::Null));
     if skipped {
         out.insert("style_checked".into(), json!(false));
-        out.insert("style".into(), json!(["Not checked"]));
-    } else {
-        out.insert("style".into(), json!(style));
     }
+    out.insert("style".into(), json!(style));
     out.insert("score".into(), py::float_value(py::round2(score)));
     Value::Object(out)
 }

@@ -123,7 +123,9 @@ function Result({ r }: { r: SubmitResult }) {
         <Stat label="Tests" value={`${g.passed}/${g.total}`} />
         <Stat label="Score" value={`${Math.round(g.score * 100)}%`} />
         <Stat label="Complexity" value={g.complexity ? (g.complexity.ok ? "ok" : "too slow") : "—"} sub={g.complexity?.expected} />
-        <Stat label="Style" value={g.style.length ? g.style.length : "clean"} sub={g.style.join(", ")} />
+        {g.style_checked === false
+          ? <Stat label="Style" value="Not checked" />
+          : <Stat label="Style" value={g.style.length ? g.style.length : "clean"} sub={g.style.join(", ")} />}
       </div>
       {r.error && <p className="callout callout-error">{r.error}</p>}
       {r.failing.length > 0 && (

@@ -75,8 +75,10 @@ fn view(ctx: &Ctx, key: &str, head: &J, calendar: &daylog_web::DecisionCalendar)
             "the decision is saved, but the day log could not be read".to_owned(),
         )
     };
-    let saved =
-        daylog::save_web(ctx, calendar.wall, true, &calendar.preview(), |_| Some(())).flatten();
+    let saved = daylog::save_web(ctx, calendar.wall, true, &calendar.preview(), false, |_| {
+        Some(())
+    })
+    .flatten();
     let Some(view) = saved.and_then(|_| daylog_web::after_inbox_decision(calendar)) else {
         return failed();
     };

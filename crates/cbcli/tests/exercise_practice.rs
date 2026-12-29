@@ -24,7 +24,8 @@ impl seams::Runner for WithoutRuff {
         };
         let grade = missing.grade(exercise, code, outcome);
         if grade["correct"] == true {
-            assert_eq!(grade["style"], serde_json::json!(["Not checked"]));
+            assert_eq!(grade["style_checked"], false);
+            assert_eq!(grade["style"], serde_json::json!([]));
         }
         Ok(grade)
     }

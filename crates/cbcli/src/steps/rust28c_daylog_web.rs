@@ -285,7 +285,7 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let saved = daylog::save_web(&ctx, wall, remote_calendars, &preview, check);
+    let saved = daylog::save_web(&ctx, wall, remote_calendars, &preview, dry, check);
     if dry {
         return passed.get().then(String::new);
     }

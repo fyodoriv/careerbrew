@@ -775,7 +775,7 @@ mod tests {
     }
 
     #[test]
-    fn a_web_log_cannot_be_sealed_between_decrypt_scan_and_marker() {
+    fn decrypt_also_opens_a_terminal_log_saved_after_the_scan() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let keys = |_: bool| Ok(KEY.to_owned());
@@ -784,21 +784,23 @@ mod tests {
             .write_text(&root.join("profile.yaml"), "synthetic")
             .unwrap();
         let log = root.join("day/log-2026-11-30.md");
-        // The key is requested after enumeration. Simulate the cache writer
-        // at precisely that point, without timing a second process.
+        // A terminal writer can still save after enumeration.
         let during_rewrite = |_: bool| {
-            let dir = std::fs::File::open(root).unwrap();
-            if dir.try_lock().is_ok() {
+            if !log.exists() {
                 writer.write_text(&log, "today").unwrap();
             }
             Ok(KEY.to_owned())
         };
         let reader = Store::new(root, true, &during_rewrite);
-        assert_eq!(crate::bulk::decrypt_all(&reader).unwrap(), 1);
-        let _lock = crate::bulk::lock_encryption_mode(root).unwrap();
-        writer.write_text_if_changed(&log, "today").unwrap();
+        assert_eq!(crate::bulk::decrypt_all(&reader).unwrap(), 2);
         assert_eq!(std::fs::read(&log).unwrap(), b"today");
         assert_eq!(crate::bulk::status(&reader).unwrap().sealed, 0);
+        let lock = root.join(".encryption.lock");
+        assert_eq!(crate::bulk::encrypt_all(&writer).unwrap(), 2);
+        assert_eq!(crate::bulk::status(&writer).unwrap().files, 2);
+        assert_eq!(std::fs::metadata(&lock).unwrap().len(), 0);
+        assert_eq!(crate::bulk::decrypt_all(&writer).unwrap(), 2);
+        assert_eq!(std::fs::metadata(lock).unwrap().len(), 0);
     }
 
     #[test]

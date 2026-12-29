@@ -23,11 +23,12 @@ pub fn lock_path(path: &Path) -> PathBuf {
 /// The lock `day start --update-only` holds, at the data root (#1949).
 pub const UPDATE_LOCK: &str = ".update.lock";
 
-/// True for [`UPDATE_LOCK`], by its path under the data folder. The file is
-/// empty and holds no user data, so every check of which files a data folder
-/// may hold skips it.
-pub fn is_update_lock(rel: &str) -> bool {
-    rel == UPDATE_LOCK
+/// Web saves and bulk mode changes hold this empty file until the last write.
+pub const MODE_LOCK: &str = ".encryption.lock";
+
+/// These data-root locks hold no records.
+pub fn is_root_lock(rel: &str) -> bool {
+    matches!(rel, UPDATE_LOCK | MODE_LOCK)
 }
 
 /// Lock the parent directory across an atomic file replacement. The

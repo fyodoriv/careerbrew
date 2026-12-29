@@ -326,6 +326,7 @@ pub(super) fn save_web<T>(
     wall: i64,
     remote_calendars: bool,
     preview: &Preview,
+    dry: bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let mut today = DayPlan::new(wall);
@@ -345,6 +346,13 @@ pub(super) fn save_web<T>(
             || crate::steps::rust15::pm_plan_file(rel)
             || rel == careerbrew_day::pm_learn::HISTORY
             || rel == careerbrew_day::pm_learn::RESETS
+    };
+    // A preview writes nothing. A real save holds the mode lock through
+    // both the PM draft in check and the final log rename.
+    let _mode = if dry {
+        None
+    } else {
+        Some(careerbrew_vault::bulk::lock_encryption_mode(&ctx.root).ok()?)
     };
     save(ctx, wall, view, &used, check, &mut "")
 }
@@ -802,16 +810,6 @@ fn save<T>(
     let reads = week_reads(focus_planner, &today)?;
     let items = i64::try_from(done_count(&saved.day)).ok()?;
     let path = root.join(format!("day/log-{}.md", report_clock.day));
-    // The web check can save a PM draft too. Hold the mode through the
-    // final log rename so neither write can race the decrypt scan.
-    let _mode = if web {
-        match careerbrew_vault::bulk::lock_encryption_mode(root) {
-            Ok(lock) => Some(lock),
-            Err(_) => return Some(None),
-        }
-    } else {
-        None
-    };
     // A dated request must keep a log another writer saved while we built it.
     let lock = if log {
         match careerbrew_vault::lock::acquire_parent(&path) {

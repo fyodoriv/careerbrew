@@ -97,8 +97,9 @@ fn arch_row() -> Option<CheckRow> {
             Ok(out) => {
                 return Some(mac_arch(
                     cpu,
-                    out.status.success(),
+                    out.status.code(),
                     &String::from_utf8_lossy(&out.stdout),
+                    &String::from_utf8_lossy(&out.stderr),
                 ))
             }
             // No `sysctl` on `PATH`: `arch_step` raises, and `checkup.run`
@@ -112,10 +113,12 @@ fn arch_row() -> Option<CheckRow> {
     Some(arch_result(cpu, cpu))
 }
 
-fn mac_arch(cpu: &str, success: bool, answer: &str) -> CheckRow {
-    match (success, answer.trim()) {
-        (true, "1") => arch_result("arm64", cpu),
-        (true, "0") => arch_result("x86_64", cpu),
+fn mac_arch(cpu: &str, exit: Option<i32>, answer: &str, error: &str) -> CheckRow {
+    match (exit, answer.trim()) {
+        (Some(0), "1") => arch_result("arm64", cpu),
+        (Some(0), "0") => arch_result("x86_64", cpu),
+        // Intel Macs can lack the optional arm64 key altogether.
+        (Some(1), "") if error.contains("unknown oid") => arch_result("x86_64", cpu),
         _ => row(
             "arch",
             false,
@@ -1098,13 +1101,16 @@ mod tests {
 
     #[test]
     fn a_failed_mac_probe_cannot_confirm_a_translated_program() {
-        for (ok, answer) in [(false, ""), (false, "1"), (true, ""), (true, "?")] {
-            let check = mac_arch("x86_64", ok, answer);
+        let intel = "sysctl: unknown oid 'hw.optional.arm64'\n";
+        assert!(mac_arch("x86_64", Some(1), "", intel).ok);
+        assert!(!mac_arch("x86_64", Some(2), "", intel).ok);
+        for (exit, answer) in [(1, ""), (1, "1"), (0, ""), (0, "?")] {
+            let check = mac_arch("x86_64", Some(exit), answer, "");
             assert!(!check.ok);
             assert!(check.fix.contains("processor"));
         }
-        assert!(mac_arch("x86_64", true, "0\n").ok);
-        assert!(!mac_arch("x86_64", true, "1\n").ok);
+        assert!(mac_arch("x86_64", Some(0), "0\n", "").ok);
+        assert!(!mac_arch("x86_64", Some(0), "1\n", "").ok);
     }
 
     #[test]
