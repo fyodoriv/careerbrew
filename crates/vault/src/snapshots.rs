@@ -208,13 +208,17 @@ impl Backups<'_> {
             let id = repo
                 .mark_verified(&pending, &vault_tag)
                 .map_err(|failure| restic_error("mark verified", failure))?;
-            repo.retain(&vault_tag)
+            let pruned = repo
+                .retain(&vault_tag, &id)
                 .map_err(|failure| restic_error("retention", failure))?;
             let path = repo.path.join("snapshots").join(id);
             output.push_str(&format!(
                 "backup written and verified: {}\n",
                 path.display()
             ));
+            if !pruned {
+                output.push_str("Clock moved backward. New backup kept. Pruning skipped. Check the date on this computer.\n");
+            }
         }
         self.emit("backup.create", "targets", paths.len())
     }

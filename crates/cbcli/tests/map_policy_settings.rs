@@ -1967,3 +1967,24 @@ fn a_backup_of_a_folder_with_no_owner_records_is_refused() {
     assert!(!out.contains("backup written"), "{out}");
     assert!(!repository.exists(), "a refusal wrote to the repository");
 }
+
+// #3295: after the clock moved back, pruning removed the backup just written.
+#[test]
+fn a_backup_dated_before_an_earlier_one_prunes_nothing() {
+    let home = Home::new(&[("work/note.md", "made-up\n")]);
+    let (code, out, repository) = create_backup(&home);
+    assert_eq!(code, 0, "{out}");
+    assert!(repository.join("pruned").is_file(), "{out}");
+    assert!(!out.contains("Clock moved backward"), "{out}");
+
+    std::fs::remove_file(repository.join("pruned")).unwrap();
+    std::fs::write(repository.join("later"), "").unwrap();
+    let (code, out, _) = create_backup(&home);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("backup written and verified"), "{out}");
+    assert!(
+        out.contains("Clock moved backward. New backup kept. Pruning skipped."),
+        "{out}"
+    );
+    assert!(!repository.join("pruned").exists(), "pruned: {out}");
+}
