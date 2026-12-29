@@ -346,19 +346,41 @@ fn removed_pending_plugin_does_not_block_another_split() {
     fs::rename(home.source(), &moved).unwrap();
     let message = home.split(2);
     assert!(
-        message.contains("zqfixture") && message.contains("evidence.yaml"),
+        message.contains("plugin remove zqfixture") && message.contains("evidence.yaml"),
         "{message}"
     );
     home.no_private_files();
     fs::rename(moved, home.source()).unwrap();
     home.run(&["plugin", "remove", "zqfixture"], 0);
     assert!(home.dry().contains("would move 1 source"));
-    assert!(journal.is_file());
+    assert!(!journal.exists());
     home.no_private_files();
     assert!(home.split(0).contains("moved 1 source"));
     assert!(!journal.exists());
     assert_eq!(home.mine("sources"), list(&[REPO_A]));
     assert_eq!(home.run(&["plugin", "verify"], 0), "ok  other\n");
+}
+
+#[test]
+fn a_reinstalled_name_does_not_inherit_a_stopped_split() {
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    // Stop after saving the install plan, before changing any evidence.
+    let journal = home.data().join("work/split-install.json");
+    fs::write(&journal, r#"["zqfixture"]"#).unwrap();
+    home.run(&["plugin", "remove", "zqfixture"], 0);
+    let replacement = home.0.path().join("replacement");
+    fs::create_dir_all(&replacement).unwrap();
+    fs::write(
+        replacement.join("careerbrew-plugin.yaml"),
+        "name: zqfixture\nversion: 0.2.0\nprovides: {}\n",
+    )
+    .unwrap();
+    home.run(&["plugin", "add", replacement.to_str().unwrap()], 0);
+    assert!(home.split(0).starts_with(NOTHING));
+    assert!(!journal.exists());
+    assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
+    home.no_private_files();
 }
 
 #[test]

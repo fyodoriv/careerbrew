@@ -695,6 +695,14 @@ fn repo_root() -> Option<PathBuf> {
     }
 }
 
+fn pending_installs(store: &careerbrew_vault::store::Store, journal: &Path) -> Option<Vec<String>> {
+    if !super::regular_or_missing(journal) {
+        return None;
+    }
+    let text = store.read_text(journal, Some("[]"), false).ok()??;
+    serde_json::from_str(&text).ok()
+}
+
 /// Move the records in the evidence files of one local plugin. Build the new
 /// private and shared documents before changing either copy.
 fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
@@ -741,15 +749,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     let mut reinstall = Vec::new();
     // One record per data root, protected by the plugin directory lock.
     let journal = work.join("split-install.json");
-    if !super::regular_or_missing(&journal) {
-        return Some(super::recovery("check work/split-install.json"));
-    }
-    let Some(mut pending) = store
-        .read_text(&journal, Some("[]"), false)
-        .ok()
-        .flatten()
-        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
-    else {
+    let Some(mut pending) = pending_installs(&store, &journal) else {
         return Some(super::recovery("check work/split-install.json"));
     };
     let recorded = pending.len();
@@ -775,7 +775,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             && !source.is_some_and(|dir| Path::new(dir).join(relative).is_file())
         {
             let message = format!(
-                "plugin {}: restore the source folder containing {file} before retrying",
+                "plugin {0}: restore the source folder containing {file} before retrying. To uninstall it and clear the pending split, run `careerbrew plugin remove {0}`",
                 plugin.name
             );
             return super::said(super::recovery(&message), &terms, super::Said::One);
@@ -904,7 +904,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     // A reinstall replaces every evidence file, including unedited siblings.
     if let Some(name) = pending.iter().find(|name| !reinstall.contains(name)) {
         let message = format!(
-            "plugin {name}: check evidence_sources in careerbrew-plugin.yaml before retrying"
+            "plugin {name}: check evidence_sources in careerbrew-plugin.yaml before retrying. To uninstall it and clear the pending split, run `careerbrew plugin remove {name}`"
         );
         return super::said(super::recovery(&message), &terms, super::Said::One);
     }
@@ -2010,6 +2010,12 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(line) = said(ctx, &installed, &summary) else {
         return failed();
     };
+    let journal = ctx.root.join("work/split-install.json");
+    let Some(mut pending) = pending_installs(&store, &journal) else {
+        return Some(super::recovery("check work/split-install.json"));
+    };
+    let recorded = pending.len();
+    pending.retain(|plugin| plugin != name);
     if store.prepare_write_key().is_err() || std::fs::create_dir_all(&plugins).is_err() {
         return failed();
     }
@@ -2057,7 +2063,20 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Canon::Str("plugins".to_owned()),
         Canon::Map(entries),
     )]);
-    if store.write_json(&lock_path, &lock).is_err() {
+    // Retire this install before its name becomes available for reuse.
+    if pending.len() < recorded {
+        let empty = pending.is_empty();
+        let remaining = Canon::List(pending.into_iter().map(Canon::Str).collect());
+        if store
+            .write_json_pair((&journal, &remaining), (&lock_path, &lock))
+            .is_err()
+        {
+            return failed();
+        }
+        if empty {
+            let _ = std::fs::remove_file(&journal);
+        }
+    } else if store.write_json(&lock_path, &lock).is_err() {
         return failed();
     }
     // A crash must never leave a registration pointing at a missing copy.

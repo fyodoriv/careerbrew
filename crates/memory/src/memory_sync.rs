@@ -1277,6 +1277,56 @@ fn prune(cut: &str, notes: &mut Value, present: Option<&BTreeSet<String>>) {
     }
 }
 
+// A digest identifies content. Only its occurrence in a section we wrote
+// belongs to sync. An identical bullet in the person's notes stays there.
+fn generated_notes(rec: &Value, text: &str) -> BTreeMap<usize, String> {
+    let header = Regex::new(r"^## \d{4}-\d{2}-\d{2} work tools: (\d+) new item\(s\)").unwrap();
+    let owned = own(rec, text);
+    let mut generated = BTreeMap::new();
+    let mut remaining = 0usize;
+    let mut started = false;
+    for (index, line) in splitlines(text).into_iter().enumerate() {
+        if let Some(found) = header.captures(line) {
+            remaining = if owned.contains(&line_id(line)) {
+                found[1].parse().unwrap_or(0)
+            } else {
+                0
+            };
+            started = false;
+        } else if remaining > 0 && line.starts_with("- ") {
+            started = true;
+            remaining -= 1;
+            let hash = line_id(line);
+            if owned.contains(&hash) {
+                generated.insert(index, hash);
+            }
+        } else if started || !line.trim().is_empty() {
+            remaining = 0;
+        }
+    }
+    generated
+}
+
+// Before either file write, save all affected digests together. On retry
+// the current feed decision and the generated bullets decide the outcome.
+fn stage_notes<'a>(
+    root: &Path,
+    state: &mut Value,
+    key: &str,
+    rec: &Value,
+    changes: impl Iterator<Item = (&'a String, &'a Value)>,
+) -> Result<()> {
+    let file = &mut state["files"][key];
+    if let Some(owned) = rec.get("own") {
+        file["own"] = owned.clone();
+    }
+    for (id, note) in changes {
+        file["notes"][id] = json!([note[0], note[1], "pending"]);
+    }
+    write_json_if_changed(root, "work/memory-sync.json", state)?;
+    Ok(())
+}
+
 pub fn sync_out(root: &Path, allowed: bool) -> Result<Value> {
     sync_out_with(root, allowed, |_| Ok(()))
 }
@@ -1402,38 +1452,43 @@ pub fn sync_out_with(
                     .collect::<BTreeSet<_>>();
                 let mut groups = BTreeMap::<String, Vec<String>>::new();
                 let hashes: BTreeSet<_> = present.iter().map(|line| digest(line)).collect();
-                let mut restoring = false;
+                let mut generated = None;
                 let mut pending = Map::new();
                 for (id, item) in &work.items {
                     let id_digest = digest(id);
                     let old = notes.get(&id_digest);
                     if let Some(note) = old.filter(|note| note[2] == "pending") {
-                        if note[0].as_str().is_some_and(|h| hashes.contains(h)) {
-                            pending.insert(id_digest, json!([note[0], note[1]]));
+                        let generated = generated.get_or_insert_with(|| {
+                            generated_notes(&rec, before.as_deref().unwrap_or_default())
+                                .into_values()
+                                .collect::<BTreeSet<_>>()
+                        });
+                        if note[0].as_str().is_some_and(|h| generated.contains(h)) {
+                            notes[id_digest] = json!([note[0], note[1]]);
                             continue;
                         }
-                    } else if old.is_some_and(|note| !note[0].is_null()) {
-                        continue;
-                    }
-                    if old.is_some() && feed.get(id).is_none_or(|row| row["personal"] != false) {
+                    } else if old.is_some_and(|note| {
+                        !note[0].is_null()
+                            || feed.get(id).is_none_or(|row| row["personal"] != false)
+                    }) {
                         continue;
                     }
                     let line = note_line(root, item, &terms);
+                    if present.contains(&format!("- {line}")) {
+                        if let Some(note) = old {
+                            notes[id_digest] = json!([null, note[1]]);
+                        }
+                        continue;
+                    }
                     let day = parse_when(root, &text(field(item, "when")))
                         .map(|when| when.date_naive().to_string())
                         .unwrap_or_default();
                     let hash = digest(&format!("- {line}"));
-                    if old.is_some() {
-                        restoring = true;
-                        state["files"][&key]["notes"][&id_digest] = json!([hash, day, "pending"]);
-                    }
                     pending.insert(id_digest, json!([hash, day]));
-                    if !present.contains(&format!("- {line}")) {
-                        groups
-                            .entry(header_for(&work.for_[id]))
-                            .or_default()
-                            .push(line);
-                    }
+                    groups
+                        .entry(header_for(&work.for_[id]))
+                        .or_default()
+                        .push(line);
                 }
                 if !groups.is_empty() {
                     let section_text = groups
@@ -1450,21 +1505,15 @@ pub fn sync_out_with(
                         before.as_deref().unwrap_or_default(),
                         &section_text,
                     );
-                    if restoring {
-                        // A stopped append must never turn generated links into project sources.
-                        state["files"][&key]["own"] = rec["own"].clone();
-                        write_json_if_changed(root, "work/memory-sync.json", &state)?;
-                        observer(&work.path)?;
-                    }
+                    stage_notes(root, &mut state, &key, &rec, pending.iter())?;
+                    observer(&work.path)?;
                     append_file(
                         root,
                         &work.path,
                         before.as_deref().unwrap_or_default(),
                         &section_text,
                     )?;
-                    if restoring {
-                        observer(&work.path)?;
-                    }
+                    observer(&work.path)?;
                     record(
                         root,
                         &work.path,
@@ -1600,27 +1649,38 @@ fn forget_with(
                 if let Some(current) = state["files"].get(&key).cloned() {
                     rec = current;
                 }
-                observer(&path)?;
+                let generated = generated_notes(&rec, &before);
+                // Legacy records with sync disabled have only a line digest.
+                let legacy = rec.get("own").is_none() && !enabled(root)?;
                 let lines = keep_ends(&before);
                 let kept = lines
                     .iter()
-                    .filter(|line| {
+                    .enumerate()
+                    .filter_map(|(index, &line)| {
                         let hash = line_id(line);
-                        if drop.contains(&hash) {
-                            deleted.insert(hash);
-                            return false;
+                        if (legacy || generated.contains_key(&index))
+                            && drop.contains(&hash)
+                            && deleted.insert(hash)
+                        {
+                            return None;
                         }
-                        true
+                        Some(line)
                     })
-                    .cloned()
                     .collect::<Vec<_>>();
                 if kept.len() >= lines.len() {
                     return Ok(true);
                 }
                 let new = drop_empty_sections(&kept.join(""));
+                let changes = hit
+                    .iter()
+                    .map(|id| (id, &notes[id]))
+                    .filter(|(_, note)| note[0].as_str().is_some_and(|h| deleted.contains(h)));
+                stage_notes(root, &mut state, &key, &rec, changes)?;
+                observer(&path)?;
                 if !rewrite(root, &path, &before, &new)? {
                     return Ok(false);
                 }
+                observer(&path)?;
                 if enabled(root)? {
                     record(root, &path, &new, &mut rec)?;
                 } else {

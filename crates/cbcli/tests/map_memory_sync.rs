@@ -507,6 +507,80 @@ fn undo_restores_an_eight_day_old_ask_once() {
 }
 
 #[test]
+fn undo_survives_a_stop_after_removing_an_eight_day_old_note() {
+    let fx = items();
+    fx.write();
+    drop(fx.home.front("2026-10-29T16:00:00"));
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| {
+            assert!(fx.text().contains("Mention from sam"), "stop after removal");
+            Ok(())
+        })
+        .unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert!(!fx.text().contains("Mention from sam"));
+    fx.write(); // Finish the removal before Undo.
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    assert_eq!(fx.write()["notes"], 1);
+    assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+}
+
+#[test]
+fn personal_after_a_stopped_mixed_append_removes_the_new_note() {
+    let fx = items();
+    fx.write();
+    fx.mark_personal(MENTION);
+    drop(fx.home.front("2026-10-29T16:00:00"));
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let new = "slack:C0BILL:42";
+    let link = "https://example.com/new-question";
+    fx.ingest(&[json!({"id": new, "source": "slack", "kind": "mention",
+        "at": "2026-10-29T14:00:00Z", "title": "New billing question",
+        "url": link, "channel": "eng-billing", "to_me": true})]);
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| {
+            assert!(!fx.text().contains(link), "stop after append");
+            Ok(())
+        })
+        .unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert!(fx.text().contains(link));
+    fx.mark_personal(new);
+    assert!(!fx.text().contains("New billing question"));
+    assert!(!fx.text().contains(link));
+    assert!(!fx.project("billing")["sources"].to_string().contains(link));
+    assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+}
+
+#[test]
+fn undo_never_claims_the_owners_copy_of_a_note() {
+    for copy_first in [false, true] {
+        let fx = items();
+        fx.write();
+        let line = notes(&fx.mem)
+            .into_iter()
+            .find(|s| s.contains("Mention from sam"))
+            .unwrap();
+        let copy = format!("\n## My notes\n{line}\n");
+        if copy_first {
+            fx.append(&copy);
+        }
+        fx.mark_personal(MENTION);
+        if !copy_first {
+            fx.append(&copy);
+        }
+        fx.run(&["work", "feed", "mark", MENTION, "work"]);
+        assert_eq!(fx.write()["notes"], 0);
+        fx.mark_personal(MENTION);
+        assert!(fx.text().ends_with(&copy));
+        assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+    }
+}
+
+#[test]
 fn personal_still_removes_a_day_60_restore_after_the_next_days_sync() {
     let fx = items();
     fx.write();
