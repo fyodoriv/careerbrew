@@ -1204,6 +1204,14 @@ pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
 /// Multi-command recordings store stdout without argv. Check the #57 key
 /// while the flow still knows the command, then compare the exact row bytes.
 pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    // Intentional Rust difference (#3258). python_removal_ready checks the new line.
+    if args == ["plugin", "list"] {
+        *stdout = stdout
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with("python inventory v2: "))
+            .collect();
+        return;
+    }
     if !args.contains(&"--json") {
         return;
     }

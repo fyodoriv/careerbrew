@@ -770,7 +770,8 @@ fn legacy_list(repo: &Path) {
         root: plugin,
         entry,
         manifest: serde_json::json!({}),
-    }]);
+    }])
+    .uses;
     assert_eq!(files.len(), 4);
     let warnings: String = files
         .iter()

@@ -497,7 +497,10 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
         assert_eq!(result.code, Some(0));
         assert!(result.stdout.contains("[REDACTED]"), "{result:?}");
         assert!(!result.stdout.contains("second-plugin"), "{result:?}");
-        let listed = observe_current(&h, &["plugin", "list"], side);
+        let mut listed = observe_current(&h, &["plugin", "list"], side);
+        if matches!(side, Side::Native) {
+            common::recorded_flow_rows(&["plugin", "list"], &mut listed.stdout);
+        }
         assert_eq!(listed.code, Some(0));
         assert!(listed.stdout.contains("acme"), "{listed:?}");
         assert!(h
