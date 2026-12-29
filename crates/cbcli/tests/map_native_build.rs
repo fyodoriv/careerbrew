@@ -242,6 +242,22 @@ fn install_says_what_is_missing_with_an_old_rust() {
 }
 
 #[test]
+fn documented_commands_reach_the_expected_tools() {
+    shell(
+        r#"
+        # Pass the example as words to a stub. Never evaluate Markdown as shell code.
+        tool careerbrew 'case " $* " in
+          *" --github-api https://github.example.com/api/v3 "*) exit 0 ;;
+          *) exit 1 ;;
+        esac'
+        read -ra args < <(grep '^careerbrew plugin new ' "$REPO/docs/corporate-machine.md")
+        [ "${args[0]}" = careerbrew ]
+        "$HOME/tools/careerbrew" "${args[@]:1}"
+        "#,
+    );
+}
+
+#[test]
 fn the_guides_give_the_same_time_limit() {
     shell(
         r#"
