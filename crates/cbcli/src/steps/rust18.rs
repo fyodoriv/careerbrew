@@ -1626,9 +1626,17 @@ fn standup_input(input: &str, data: &mut Canon) -> Result<(), String> {
             // feed.project_label chooses title or name before checking its type.
             // A date is truthy, but it is not a project label.
             let label = match &*value {
-                Canon::Map(pairs) => canon_get(pairs, "title")
-                    .filter(|v| !canon_empty(v))
-                    .or_else(|| canon_get(pairs, "name")),
+                Canon::Map(pairs) => {
+                    let last = |name: &str| {
+                        pairs
+                            .iter()
+                            .rfind(|(key, _)| canon_str(key) == Some(name))
+                            .map(|(_, value)| value)
+                    };
+                    last("title")
+                        .filter(|v| !canon_empty(v))
+                        .or_else(|| last("name"))
+                }
                 scalar => Some(scalar),
             };
             *value = Canon::Str(label.and_then(canon_str).unwrap_or_default().to_owned());

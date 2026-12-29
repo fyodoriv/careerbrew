@@ -788,6 +788,7 @@ fn standup_saves_yaml_dates_as_text_and_checks_the_proof_time() {
             "[{title: Release, project: {title: 2026-11-19, name: Billing}}]",
             "",
         ),
+        ("[{title: Release, project: {title: A, title: B}}]", "B"),
         ("[{title: Release, metadata: {key: 2026-11-19}}]", ""),
         ("[{title: Release, 2026-11-19: done}]", ""),
         (
