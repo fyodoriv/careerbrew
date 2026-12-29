@@ -806,7 +806,8 @@ fn the_installer_asks_for_the_role_before_it_downloads() {
     let status = child.wait().unwrap();
     drop(typed);
     let shown = std::fs::read_to_string(shown).unwrap();
-    assert!(!status.success(), "{shown}");
+    assert_eq!(status.code(), Some(1), "{shown}");
+    assert!(!machine.checkout.join("private/machine.yaml").exists());
     assert!(shown.contains("Which machine is this?"), "{shown}");
     assert!(shown.contains("allowDownload"), "{shown}");
     assert!(!machine
