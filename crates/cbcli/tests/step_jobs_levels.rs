@@ -704,7 +704,6 @@ fn a_band_file_that_cannot_be_read_is_named() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
-/// `bool` is an `int` to `time.time() - entry["at"]`: True is long ago.
 #[test]
 fn a_clock_correction_invalidates_a_future_reply() {
     // Intentional difference from Python (#3212). Keep a usable reply but
@@ -726,6 +725,7 @@ fn a_clock_correction_invalidates_a_future_reply() {
     assert_eq!(seen.lock().unwrap().len(), 2);
 }
 
+/// `bool` is an `int` to `time.time() - entry["at"]`: True is long ago.
 #[test]
 fn a_cache_entry_with_a_boolean_time_is_fetched_again() {
     let (url, seen) = server(200, bands());
