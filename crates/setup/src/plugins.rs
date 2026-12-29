@@ -1864,6 +1864,24 @@ fn python_form_line(line: &str) -> Option<&'static str> {
     })
 }
 
+/// Checkup runs an argument list. YAML need not place the words together.
+fn checkup_python_form(manifest: &Value) -> Option<&'static str> {
+    manifest
+        .get("checkup")?
+        .as_array()?
+        .iter()
+        .find_map(|step| {
+            let [program, flag, module, ..] = step.get("run")?.as_array()?.as_slice() else {
+                return None;
+            };
+            let name = Path::new(program.as_str()?).file_name()?.to_str()?;
+            if !matches!(name, "python" | "python3") || flag != "-m" {
+                return None;
+            }
+            python_form_line(&format!("python -m {} ", module.as_str()?))
+        })
+}
+
 /// Each installed plugin file that needs the Python package, as
 /// `plugin/path`, with the replacement. Those files stop when Python leaves.
 pub fn python_form(plugins: &[Installed]) -> Vec<(String, &'static str)> {
@@ -1892,7 +1910,14 @@ pub fn python_form(plugins: &[Installed]) -> Vec<(String, &'static str)> {
                 let Ok(text) = std::fs::read_to_string(&path) else {
                     continue;
                 };
-                if let Some(replacement) = text.lines().find_map(python_form_line) {
+                let checkup = if path == plugin.root.join(MANIFEST) {
+                    checkup_python_form(&plugin.manifest)
+                } else {
+                    None
+                };
+                if let Some(replacement) =
+                    checkup.or_else(|| text.lines().find_map(python_form_line))
+                {
                     let inside = path.strip_prefix(&plugin.root).unwrap_or(&path);
                     found.push((format!("{}/{}", plugin.name, inside.display()), replacement));
                 }
