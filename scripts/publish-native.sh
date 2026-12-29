@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# rust-tooling: publishes the executables built by build-native.sh.
 # Sourced by build-native.sh. All state belongs to this build process.
 log=""
 stage=""
