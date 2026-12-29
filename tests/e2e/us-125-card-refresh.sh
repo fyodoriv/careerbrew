@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# e2e: exclusive: its cargo build replaces target/debug/careerbrew-native, which us-37 and us-71 restart servers from (#2767).
 # US-125 runs in a temporary vault owned by the Rust test.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
