@@ -329,7 +329,21 @@ fn dispatch_honors_protected_contexts_and_falls_back_when_unavailable() {
         r#"{"required_status_checks":{"contexts":["extra"]}}"#,
     )
     .unwrap();
-    assert_eq!(dispatch().0, "release=false\n");
+    // No run of the gate comes for a required check that nobody reports, so this one ends red.
+    let (status, outputs, _, _) = repo.finish(
+        repo.command(env!("CARGO_BIN_EXE_release-checks")),
+        &[
+            "gate",
+            "--event",
+            "workflow_dispatch",
+            "--wait-seconds",
+            "0",
+        ],
+    );
+    assert_eq!(
+        (status.code(), outputs.as_str()),
+        (Some(1), "release=false\n")
+    );
     fs::remove_file(protection).unwrap();
     assert_eq!(dispatch().0, format!("release=true\nsha={sha}\n"));
 }
