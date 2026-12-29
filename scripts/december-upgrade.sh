@@ -53,7 +53,7 @@ rollback() (
   test ! -e "$restored/target/release/careerbrew-native"
   test "$(careerbrew --version)" = "$expected"
 
-  careerbrew machine set personal
+  careerbrew machine set personal --label rollback-fixture
   grep -qx CBV1 "$CAREERBREW_HOME/machine.yaml"
   if CAREERBREW_RELEASE_URL="file://$scratch/offline" bash "$HOME/rollback.sh" >"$HOME/offline.log" 2>&1; then exit 1; fi
   grep -q 'Reconnect' "$HOME/offline.log"
@@ -63,7 +63,8 @@ rollback() (
   test "$(cat "$restored/target/release/careerbrew-native.release")" = "$local_tag"
   test -z "$(git config --get careerbrew.allowDownload || true)"
   test "$(careerbrew where)" = "$restored"
-  careerbrew machine show | grep '^role: personal'
+  # An empty data folder also reports personal. The launcher must find the original record.
+  env -u CAREERBREW_HOME careerbrew machine show | grep -Fx 'role: personal label: rollback-fixture'
   echo "GREEN: pinned rollback reads encrypted roles and respects download approval"
 )
 
