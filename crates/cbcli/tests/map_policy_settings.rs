@@ -261,15 +261,17 @@ fn a_refused_corporate_switch_changes_nothing_and_an_untouched_profile_loses_job
     let example = home.read("profile.yaml");
     assert!(example.contains("180000"), "{example}");
 
-    home.write("jobs/kept.yaml", "kept: true\n");
     for edited in [
         example.replace("180000", "123456"),
         "name: Sam Example\n\"remote_preference\": remote\n".to_owned(),
     ] {
         home.write("profile.yaml", &edited);
         let switch = ["machine", "set", "corporate"];
-        refused(&home, &[], &switch, "profile.yaml has job-hunt fields");
+        home.write("jobs/kept.yaml", "kept: true\n");
+        refused(&home, &[], &switch, "job-hunt data found in jobs/");
         assert_eq!(home.read("jobs/kept.yaml"), "kept: true\n");
+        std::fs::remove_file(home.data.join("jobs/kept.yaml")).unwrap();
+        refused(&home, &[], &switch, "profile.yaml has job-hunt fields");
         assert_eq!(home.read("profile.yaml"), edited);
     }
 
@@ -1573,6 +1575,25 @@ fn a_cv_keeps_the_machine_personal() {
     refused(&home, &[], &["machine", "set", "corporate"], "career-ops/");
     assert!(!home.data.join("machine.yaml").exists());
     assert_eq!(home.read("career-ops/cv.md"), "Synthetic CV");
+}
+
+#[test]
+fn a_cv_blocks_the_switch_before_linked_or_damaged_yaml_can_hand_over() {
+    for name in ["profile.yaml", "goals.yaml"] {
+        let home = Home::new(&[QUIET, ("career-ops/cv.md", "Synthetic CV")]);
+        let switch = ["machine", "set", "corporate"];
+        let path = home.data.join(name);
+        let target = home.base.join("synthetic.yaml");
+        std::fs::write(&target, "{}\n").unwrap();
+        std::os::unix::fs::symlink(target, &path).unwrap();
+        refused(&home, &[], &switch, "error:");
+        assert!(path.is_symlink());
+        std::fs::remove_file(&path).unwrap();
+        home.write(name, "\u{feff}\u{feff}broken: [");
+        refused(&home, &[], &switch, "error:");
+        assert!(!home.data.join("machine.yaml").exists());
+        assert_eq!(home.read("career-ops/cv.md"), "Synthetic CV");
+    }
 }
 
 // Python does not check career-ops, so a hand-over would bypass the guard.

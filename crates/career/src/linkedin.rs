@@ -88,7 +88,7 @@ fn any() -> String {
     // together. Only headcount suffixes count, leaving "one-click" intact.
     let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
     format!(
-        r"\$?[\w.,%+-]*\d[\w.,%+-]*|{joined}-(?:person|member|strong|engineer|developer)\b|(?<!no ){joined}\b(?!-)"
+        r"\$?[\w.,%+-]*\d[\w.,%+-]*|{joined}-(?:person|people|member|strong|engineer|developer|dev|man|pizza)\b|(?<!no ){joined}\b(?!-)"
     )
 }
 

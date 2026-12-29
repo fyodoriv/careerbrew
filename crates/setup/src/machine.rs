@@ -62,20 +62,36 @@ pub fn role() -> Result<String> {
         .to_owned())
 }
 
-fn data_files(folder: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return;
-    };
-    for path in entries.flatten().map(|entry| entry.path()) {
-        if path.is_dir() {
-            data_files(&path, out);
-        } else if path.is_file() {
+fn checked_folder(folder: &Path) -> Result<bool> {
+    match std::fs::symlink_metadata(folder) {
+        Ok(meta) if meta.is_dir() => Ok(true),
+        Ok(_) => Err(SetupError::role(
+            "move the link or file out of the folder path before switching roles",
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn data_files(folder: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        let path = entry.path();
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            data_files(&path, out)?;
+        } else if kind.is_file() {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             if name != ".DS_Store" && !(name.starts_with('.') && name.ends_with(".lock")) {
                 out.push(path);
             }
+        } else {
+            return Err(SetupError::role(
+                "move links and special files out of personal folders before switching roles",
+            ));
         }
     }
+    Ok(())
 }
 
 fn profile_state() -> Result<(PathBuf, String, bool)> {
@@ -93,32 +109,40 @@ fn profile_state() -> Result<(PathBuf, String, bool)> {
 fn clear_personal_dirs() -> Result<()> {
     let ctx = context()?;
     let examples = std::env::current_dir()?.join("profile/examples");
+    let mut folders = Vec::new();
     for name in PERSONAL_DIRS {
         let folder = ctx.root.join(name);
-        if !folder.exists() {
+        if !checked_folder(&folder)? {
             continue;
         }
         let mut files = Vec::new();
-        data_files(&folder, &mut files);
+        data_files(&folder, &mut files)?;
         for file in files {
             let example = examples.join(file.strip_prefix(&ctx.root).unwrap());
-            let current = ctx.store().read_text(&file, None, true)?;
             if !example.exists()
-                || std::fs::read_to_string(example).ok().as_ref() != current.as_ref()
+                || std::fs::read_to_string(example)?
+                    != ctx.store().read_text_nofollow(&file, true)?
             {
                 return Err(SetupError::role(format!(
                     "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
                 )));
             }
         }
-        std::fs::remove_dir_all(folder)?;
+        folders.push(folder);
     }
     let out = ctx.root.join("out");
-    if out.exists() {
+    let reports = out.join("reports");
+    let has_out = checked_folder(&out)?;
+    let has_reports = has_out && checked_folder(&reports)?;
+    for folder in folders {
+        std::fs::remove_dir_all(folder)?;
+    }
+    if has_out {
         for entry in std::fs::read_dir(&out)? {
-            let path = entry?.path();
+            let entry = entry?;
+            let path = entry.path();
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            if path.is_file()
+            if entry.file_type()?.is_file()
                 && (matches!(name.as_ref(), "strategy.md" | "progress.html")
                     || (name.starts_with("interview-") && name.ends_with(".md")))
             {
@@ -126,12 +150,11 @@ fn clear_personal_dirs() -> Result<()> {
             }
         }
     }
-    let reports = out.join("reports");
-    if reports.exists() {
+    if has_reports {
         for entry in std::fs::read_dir(reports)? {
-            let path = entry?.path();
-            if path.is_file() {
-                std::fs::remove_file(path)?;
+            let entry = entry?;
+            if entry.file_type()?.is_file() {
+                std::fs::remove_file(entry.path())?;
             }
         }
     }

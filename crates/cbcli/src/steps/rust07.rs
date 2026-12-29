@@ -389,13 +389,26 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !matches!(role, "personal" | "corporate") || !env_is_plain() {
         return None;
     }
-    let terms = ctx.say_terms()?;
     let label = args.text("label").unwrap_or("");
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
     let store = vault.store();
+    let transition = if role == "corporate" {
+        match corporate_transition(ctx, &store)? {
+            Ok(plan) => Some(plan),
+            Err(message) => {
+                return Some(
+                    ctx.python_error("machine.set", "roleerror", &message)
+                        .unwrap_or_else(|| super::recovery(MACHINE_RECOVERY)),
+                )
+            }
+        }
+    } else {
+        None
+    };
+    let terms = ctx.say_terms()?;
     let path = ctx.root.join("machine.yaml");
     let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
     if !super::regular_or_missing(&path) {
@@ -410,14 +423,6 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Canon::Map(items) => items,
         value if !super::rust24::truthy(&value) => Vec::new(),
         _ => return None,
-    };
-    let transition = if role == "corporate" {
-        match corporate_transition(ctx, &store)? {
-            Ok(plan) => Some(plan),
-            Err(message) => return ctx.python_error("machine.set", "roleerror", &message),
-        }
-    } else {
-        None
     };
     let new_label = if label.is_empty() {
         super::rust24::get(&pairs, "label")
@@ -487,6 +492,26 @@ pub(super) fn corporate_transition(
 ) -> Option<Result<CorporateTransition, String>> {
     use careerbrew_setup::machine;
 
+    let examples = examples_dir()?;
+    let mut plan = CorporateTransition {
+        profile: None,
+        templates: Vec::new(),
+        disposable: Vec::new(),
+        folders: Vec::new(),
+    };
+    for name in machine::PERSONAL_DIRS {
+        let folder = ctx.root.join(name);
+        if absent(&folder)? {
+            continue;
+        }
+        if !std::fs::symlink_metadata(&folder).ok()?.is_dir()
+            || !corporate_templates(ctx, store, &examples, &folder, &mut plan)?
+        {
+            return Some(Err(format!(
+                "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
+            )));
+        }
+    }
     let profile = ctx.root.join(PROFILE_FILE);
     if !super::regular_or_missing(&profile) {
         return None;
@@ -496,7 +521,7 @@ pub(super) fn corporate_transition(
     if careerbrew_vault::json_yaml::stray_mark(&text) {
         return None;
     }
-    let example = std::fs::read_to_string(examples_dir()?.join(PROFILE_FILE)).ok()?;
+    let example = std::fs::read_to_string(examples.join(PROFILE_FILE)).ok()?;
     let untouched = text.trim() == example.trim();
     if !untouched && machine::has_job_hunt_fields(&text) {
         return Some(Err(format!(
@@ -519,26 +544,7 @@ pub(super) fn corporate_transition(
     if goals > 0 {
         return Some(Err("job-hunt goals found in goals.yaml (interview or job-search, upcoming or past); move the file to your personal machine, then retry".into()));
     }
-    let examples = examples_dir()?;
-    let mut plan = CorporateTransition {
-        profile: untouched.then(|| machine::work_profile(&text)),
-        templates: Vec::new(),
-        disposable: Vec::new(),
-        folders: Vec::new(),
-    };
-    for name in machine::PERSONAL_DIRS {
-        let folder = ctx.root.join(name);
-        if absent(&folder)? {
-            continue;
-        }
-        if !std::fs::symlink_metadata(&folder).ok()?.is_dir()
-            || !corporate_templates(ctx, store, &examples, &folder, &mut plan)?
-        {
-            return Some(Err(format!(
-                "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
-            )));
-        }
-    }
+    plan.profile = untouched.then(|| machine::work_profile(&text));
     let report_recovery = || {
         Some(Err("a job-hunt report path is not a regular file; move it out of the reports folder and retry".into()))
     };

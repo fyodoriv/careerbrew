@@ -4,6 +4,35 @@ use serde_json::{json, Value};
 use std::{fs, process::Command};
 
 #[test]
+fn component_switch_preserves_linked_folders_and_dangling_links() {
+    for name in ["career-ops", "career-ops/cv.md"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("records");
+        let link = data.join(name);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        fs::create_dir(data.join("jobs")).unwrap();
+        fs::write(data.join(".plaintext"), "").unwrap();
+        let target = tmp.path().join("synthetic");
+        if name == "career-ops" {
+            fs::create_dir(&target).unwrap();
+        }
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_setup-component"))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .env_clear()
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", &data)
+            .args(["machine", "set", "corporate"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stderr).trim(), "RoleError");
+        assert!(link.is_symlink() && data.join("jobs").is_dir());
+        assert!(!data.join("machine.yaml").exists());
+    }
+}
+
+#[test]
 fn component_split_checks_source_defaults_before_moving_evidence() {
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("records");
