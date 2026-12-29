@@ -638,10 +638,15 @@ pub fn try_pass_lock(root: &Path) -> Result<Option<File>> {
 /// child gets it, so it is free once the loop is dead (#1498).
 pub const LOOP_LOCK: &str = "day/watch.loop.lock";
 
-/// `LOOP_LOCK`, or the `watch.loop.<pid>.lock` it is made from, which a
+/// A `day loop run` holds this file shared for its life. It is not the `day`
+/// folder: day records are saved under an exclusive lock on that (#3298).
+const RUN_LOCK: &str = "day/watch.run.lock";
+
+/// `LOOP_LOCK`, `RUN_LOCK`, or the `watch.loop.<pid>.lock` it is made from, which a
 /// crash can leave behind. Neither holds user data.
 pub fn is_loop_file(rel: &str) -> bool {
     rel == LOOP_LOCK
+        || rel == RUN_LOCK
         || rel
             .strip_prefix("day/watch.loop.")
             .and_then(|rest| rest.strip_suffix(".lock"))
@@ -674,14 +679,22 @@ pub fn signal_loop(root: &Path, send: impl FnOnce(i32)) {
     }
 }
 
-/// True while a `day loop run` holds its shared lock on the `day` folder.
+/// True while a `day loop run` holds its shared lock. A loop that an earlier
+/// version started holds the `day` folder instead.
 fn run_loop_alive(root: &Path) -> Result<bool> {
     ensure_day_dir(root)?;
-    Ok(match File::open(root.join("day"))?.try_lock() {
-        Ok(()) => false,
-        Err(TryLockError::WouldBlock) => true,
-        Err(TryLockError::Error(e)) => return Err(e.into()),
-    })
+    for rel in [RUN_LOCK, "day"] {
+        let file = match File::open(root.join(rel)) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            file => file?,
+        };
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Ok(true),
+            Err(TryLockError::Error(e)) => return Err(e.into()),
+        }
+    }
+    Ok(false)
 }
 
 /// True when the background day watcher holds its lock (a shared-lock probe, like Python).
@@ -757,7 +770,10 @@ pub fn run_from(
 ) -> Result<usize> {
     // Held for the loop's life, so `day start` leaves its record.
     ensure_day_dir(root)?;
-    let alive = File::open(root.join("day"))?;
+    let alive = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(root.join(RUN_LOCK))?;
     alive.lock_shared()?;
     let mut count = if let Some(count) = resumed {
         count

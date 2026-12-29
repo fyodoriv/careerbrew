@@ -411,6 +411,7 @@ fn native_turn(
     interval: bool,
     hours: &Settings,
     notify: SuggestionNotifier<'_>,
+    unread: &mut Vec<&'static str>,
 ) -> Option<u64> {
     let root = ctx.root.as_path();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -438,6 +439,7 @@ fn native_turn(
         read_as_python(ctx, &store)?;
         ctx.say_terms()?;
         let cycle = refresh::interval_cycle(ctx, &store, &vault)?;
+        unread.extend(&cycle.unread);
         let extra = |rel: &str| {
             watch_extra(root, &examples, rel)
                 || refresh::WORK_RECORDS.contains(&rel)
@@ -454,10 +456,11 @@ fn native_turn(
         });
     }
     if work_home(ctx, &store)? {
-        return work_turn(ctx, &vault, &examples, workday, notify);
+        return work_turn(ctx, &vault, &examples, workday, notify, unread);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    unread.extend(&cycle.unread);
     let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
         Ok(stats) => stats,
         Err(step) => {
@@ -523,6 +526,7 @@ fn work_turn(
     examples: &[(String, String)],
     workday: bool,
     notify: SuggestionNotifier<'_>,
+    unread: &mut Vec<&'static str>,
 ) -> Option<u64> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
@@ -555,6 +559,7 @@ fn work_turn(
         crate::steps::rust28c::next_step(ctx, &extra, CalendarRead::Check, promo_failed, None)?;
     }
     let cycle = refresh::plan_work(ctx, &store, vault, false, &extra, Some(&day))?;
+    unread.extend(&cycle.unread);
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // The checks above are for `day`: a new day hands over.
@@ -819,6 +824,15 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
         return Some(stop);
     }
+    // A refusal names the damaged file that caused it.
+    run_once(ctx, &vault).or_else(|| {
+        crate::steps::rust23::watch_damage::refused(&vault.store(), &ctx.root)
+            .map(crate::steps::rust23::watch_damage::stop)
+    })
+}
+
+/// The turn of `watch_once` after its input checks. None refuses.
+fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let examples = super::examples()?;
     // The work turn also serves the kept records `read_as_python` checked.
@@ -828,7 +842,11 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
             || (work
                 && (refresh::WORK_RECORDS.contains(&rel) || rel == "work/feed/originals.jsonl"))
     };
-    let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    let cycle = prepare_cycle(ctx, vault, &examples, &extra)?;
+    // The loop says this in `turn`; a manual turn does not pass through it.
+    if let Some(line) = day_folder_held(&ctx.root) {
+        eprintln!("{line}");
+    }
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (
             format!(
@@ -841,10 +859,26 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     };
     Some(Outcome {
         stdout: crate::steps::say_text(&line, &terms),
-        stderr: String::new(),
+        stderr: crate::steps::rust23::watch_damage::loops_warning(&vault.store(), &ctx.root)
+            + &crate::steps::rust23::watch_damage::skipped_sources(&cycle.unread),
         code,
         emit_event: true,
     })
+}
+
+/// The line for a turn that finds the `day` folder held for two seconds, as a
+/// `day loop run` from before an update holds it (#3309). Saving today's plan
+/// or log waits for that folder.
+fn day_folder_held(root: &Path) -> Option<&'static str> {
+    let folder = File::open(root.join("day")).ok()?;
+    let start = Instant::now();
+    while matches!(folder.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+        if start.elapsed() >= Duration::from_secs(2) {
+            return Some("watcher: another program holds the day folder, so saving today's plan or log waits. If `day loop run` started before an update, stop it and start it again (breaks US-26)");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
 }
 
 /// `watch._maybe_plan`: once a day, count the saved plan and say it is ready.
@@ -960,6 +994,7 @@ fn turn(
     lock: &File,
     notify: SuggestionNotifier<'_>,
     wake_in: &mut Option<u64>,
+    told: &mut Vec<&'static str>,
 ) -> Option<u64> {
     *wake_in = None;
     let store = &vault.store();
@@ -981,12 +1016,41 @@ fn turn(
         log(stop.stderr.trim_end());
         return Some(0);
     }
-    let rows = cycle(ctx, vault, interval, lock, notify);
+    if let Some(line) = day_folder_held(&ctx.root) {
+        log(line);
+    }
+    let mut unread = Vec::new();
+    let rows = cycle(ctx, vault, interval, lock, notify, &mut unread);
+    warn_once(store, &ctx.root, &unread, told);
     // After every hand-over to Python is decided, so this step has written
     // nothing when Python starts. Outside work hours too: a standup can open
     // the day.
     *wake_in = standup_step::tick(ctx, vault, notify);
     rows
+}
+
+/// Log each damaged file once. `told` lives as long as this watcher process
+/// and drops a file when it reads again, so new damage is logged again.
+fn warn_once(
+    store: &Store<'_>,
+    root: &Path,
+    unread: &[&'static str],
+    told: &mut Vec<&'static str>,
+) {
+    use crate::steps::rust23::watch_damage;
+    // A source that is not due is not read, so absence here is no repair.
+    told.retain(|file| watch_damage::still_damaged(store, root, file));
+    let loops = watch_damage::loops_warning(store, root);
+    if !loops.is_empty() && !told.contains(&"day/loops.json") {
+        log(loops.trim_end());
+        told.push("day/loops.json");
+    }
+    for &file in unread {
+        if !told.contains(&file) {
+            log(watch_damage::skipped_sources(&[file]).trim_end());
+            told.push(file);
+        }
+    }
 }
 
 /// The rest of a turn: the work-hours gate, then the cycle.
@@ -996,6 +1060,7 @@ fn cycle(
     interval: Option<u64>,
     lock: &File,
     notify: SuggestionNotifier<'_>,
+    unread: &mut Vec<&'static str>,
 ) -> Option<u64> {
     let store = &vault.store();
     use chrono::Datelike;
@@ -1043,7 +1108,7 @@ fn cycle(
         log(&error);
         return Some(0);
     }
-    let rows = native_turn(ctx, interval.is_some(), &s, notify)
+    let rows = native_turn(ctx, interval.is_some(), &s, notify, unread)
         .or_else(|| python_turn(store, &ctx.root, interval, lock));
     // The one scheduler also brings the daily lesson (#279); off by default.
     if rows.is_some() {
@@ -1352,6 +1417,7 @@ fn watch(
     let base = interval.unwrap_or_else(|| saved_interval(&store));
     let mut every = base;
     let mut ran = 0;
+    let mut told = Vec::new();
     while !STOP.load(Ordering::SeqCst) || called_back(&store, root) {
         // Cleared before any read: a signal during this pass skips the sleep.
         WAKE.store(false, Ordering::SeqCst);
@@ -1367,7 +1433,15 @@ fn watch(
             log("watcher: paused");
         }
         let mut wake_in = None;
-        if let Some(added) = turn(ctx, &vault, interval, &lock, notify, &mut wake_in) {
+        if let Some(added) = turn(
+            ctx,
+            &vault,
+            interval,
+            &lock,
+            notify,
+            &mut wake_in,
+            &mut told,
+        ) {
             every = next_wait(base, every, added);
             ran += 1;
             if turns == Some(ran) {

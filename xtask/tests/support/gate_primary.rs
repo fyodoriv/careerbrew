@@ -17,6 +17,33 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
+/// The error number of a signal-zero check of a group: 0 when it answers.
+pub fn group_probe(pid: libc::pid_t) -> i32 {
+    // SAFETY: signal zero only checks existence, including after reaping.
+    if unsafe { libc::killpg(pid, 0) } == 0 {
+        return 0;
+    }
+    io::Error::last_os_error().raw_os_error().unwrap_or(0)
+}
+
+/// None when `probe` says the group of a reaped leader is gone, else the
+/// error number of the last check. A member can still be ending: macOS says
+/// EPERM for a group of ended processes that nobody reaped yet (#1111). So
+/// ask again for two seconds. A group that stays is still refused.
+pub fn group_left(mut probe: impl FnMut() -> i32) -> Option<i32> {
+    let start = std::time::Instant::now();
+    loop {
+        let error = probe();
+        if error == libc::ESRCH {
+            return None;
+        }
+        if start.elapsed() >= Duration::from_secs(2) {
+            return Some(error);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 // Frozen argument vectors. Compare argv boundaries again after each invocation.
 type Vector = (&'static str, &'static str, &'static str);
 const VECTORS: &[Vector] = &[
@@ -410,9 +437,8 @@ exit 0"#,
                 child.wait().unwrap()
             }
         };
-        // SAFETY: signal zero only checks existence, including after reaping.
-        let absent = unsafe { libc::killpg(pid, 0) } == -1
-            && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+        let group_error = group_left(|| group_probe(pid));
+        let absent = group_error.is_none();
         if !absent {
             errors.push("group-outlived-reaped-leader");
         }
@@ -423,7 +449,7 @@ exit 0"#,
         }
         let entry = json!({"command":label,"started_ns":started,"ended_ns":now(),"pid":pid,"queried_pgid":pgid,"queried_sid":sid,
             "identity":identity.label(),"requested_new_session":true,"exit":status.code(),"signal":status.signal(),"timeout":timeout,"term":term,"kill":kill,
-            "leader_reaped":true,"group_absent":absent,"errors":errors});
+            "leader_reaped":true,"group_absent":absent,"group_error":group_error,"errors":errors});
         record(&prefix.with_extension("json"), &entry);
         self.commands.push(entry);
         assert!(

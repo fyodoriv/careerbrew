@@ -289,7 +289,7 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         });
         synced = json!({"ok": failed.is_none()});
         match failed {
-            None => lines.push("  sync: ok".to_owned()),
+            None => lines.push(format!("  sync: {}", careerbrew_web::label("ok"))),
             Some(why) => {
                 lines.push(format!("  sync: failed ({why})"));
                 problems.push(format!("sync: {why}"));
@@ -324,7 +324,7 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let failed = sync(command, seconds);
         status = json!({"ok": failed.is_none()});
         match failed {
-            None => lines.push("  status: ok".to_owned()),
+            None => lines.push(format!("  status: {}", careerbrew_web::label("ok"))),
             Some((how, _)) => problems.push(format!(
                 "status: {how}; to see more, run the command of `careerbrew config show`"
             )),

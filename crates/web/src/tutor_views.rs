@@ -184,7 +184,14 @@ fn serve_post(
     }
     match path.split('/').collect::<Vec<_>>().as_slice() {
         ["", "api", "explanations", id, "flag"] => flag(ctx, dist, &unquote(id)?, body),
-        ["", "api", "cards", id, "review"] => card_review(ctx, dist, &unquote(id)?, body),
+        ["", "api", "cards", id, "review"] => match unquote(id) {
+            Some(id) => card_review(ctx, dist, &id, body),
+            // Without the id we cannot check the schedule before forwarding.
+            None if body.get("queue_only") == Some(&Value::Bool(true)) => Some(bad_request(
+                "cannot decode the card ID. Refresh Practice before grading again.",
+            )),
+            None => None,
+        },
         _ => None,
     }
 }
@@ -1265,6 +1272,10 @@ fn flag(
         };
     }
     let path = sub(&ctx.root, "tutor/explanation-flags.json")?;
+    // Held from the read to the save: a publish removes reports there.
+    let Ok(_lock) = careerbrew_tutor::public::writers_lock(&ctx.root) else {
+        return Some(Err((500, "could not save the report; try again".into())));
+    };
     let flags = read_json(ctx, &path)?;
     let mut flags = if truthy(&flags) {
         pairs_of(&flags)?
@@ -1893,6 +1904,21 @@ fn card_review(
     card_id: &str,
     body: &serde_json::Map<String, Value>,
 ) -> Option<Answer> {
+    // The server holds its Practice gate here. Check before any argument,
+    // deck or metadata read can hand this grade to an unguarded handler.
+    let queue_only = body.get("queue_only") == Some(&Value::Bool(true));
+    if queue_only {
+        let Some((due, now)) = due_times(ctx).zip(now_micros(&ctx.root)) else {
+            return Some(Err((500, BAD_STUDY.into())));
+        };
+        if due.get(card_id).is_some_and(|when| *when > now) {
+            return Some(Err((
+                409,
+                "This card is already scheduled for later. Refresh Practice before grading again."
+                    .into(),
+            )));
+        }
+    }
     // Python reads the rating, then `int(seconds)`, then checks the rating.
     let rating = text_field(body, "rating")?;
     let seconds = match body.get("seconds") {
@@ -1923,7 +1949,9 @@ fn card_review(
     }
     let public = public_dir(dist)?;
     careerbrew_tutor::cards::all_cards(&ctx.root, &public).ok()?;
-    careerbrew_tutor::cards::states(&ctx.root).ok()?;
+    if !queue_only {
+        careerbrew_tutor::cards::states(&ctx.root).ok()?;
+    }
     let at = now_local(&ctx.root)?.with_timezone(&Utc).fixed_offset();
     #[cfg(test)]
     planted_panic(Plant::BeforeWrite);

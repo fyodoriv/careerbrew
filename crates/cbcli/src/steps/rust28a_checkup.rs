@@ -735,7 +735,8 @@ fn ready_row(ctx: &Ctx) -> Option<CheckRow> {
 const ENCRYPTION_ROW: usize = 8;
 
 fn encryption_row(status: &careerbrew_vault::bulk::Status) -> CheckRow {
-    let plaintext = status.files - status.sealed;
+    // A copy left by a stopped conversion is plain text too (#3296).
+    let plaintext = status.files - status.sealed + status.copies.len();
     let bad = status.enabled && plaintext > 0;
     row(
         &format!("data encryption ({plaintext} file(s) not sealed by data encryption)"),

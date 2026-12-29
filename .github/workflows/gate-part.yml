@@ -416,6 +416,10 @@ jobs:
         working-directory: web
         run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
 
+      - name: Configure the disposable Linux browser CLI
+        if: inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e'
+        run: cat .github/browser-cargo.toml >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+
       - name: Setup (scripts/setup.sh)
         id: setup
         if: >-

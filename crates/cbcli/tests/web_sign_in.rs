@@ -99,7 +99,7 @@ fn restart(sealed: bool) {
     };
 
     open();
-    assert_eq!(saved_token(), TOKEN);
+    assert!(saved_token() == TOKEN);
     let first = pid();
     #[cfg(target_os = "linux")]
     {
@@ -114,6 +114,20 @@ fn restart(sealed: bool) {
             .any(|window| window == TOKEN.as_bytes()));
     }
     let tab = server(port);
+    // An existing bookmark upgrades the old root cookie without a new link.
+    let upgraded = ask(
+        &tab,
+        "GET",
+        "/api/session",
+        &[cookie(&tab, TOKEN), site("same-origin")],
+        "",
+    );
+    let session = scoped_cookie(&upgraded, "/api/session");
+    let proof = proof_header(&upgraded);
+    assert!(upgraded
+        .headers
+        .iter()
+        .any(|(_, line)| line.contains("Max-Age=0; Path=/;")));
     assert_eq!(overview(&tab, TOKEN).status, 200);
     assert_eq!(
         overview(&tab, "synthetic-pinned-token-0123456789").status,
@@ -131,23 +145,64 @@ fn restart(sealed: bool) {
     open();
     assert_ne!(pid(), first, "a new server");
     assert_eq!(overview(&tab, TOKEN).status, 200, "the old tab's token");
-    assert_eq!(saved_token(), TOKEN);
+    assert!(saved_token() == TOKEN);
+    let restore = || {
+        ask(
+            &tab,
+            "GET",
+            "/api/session",
+            &[session.clone(), proof.clone(), site("same-origin")],
+            "",
+        )
+    };
+    let restored = restore();
+    assert_eq!(restored.status, 200);
+    let headers = [token(restored.json()["token"].as_str().unwrap())];
+    let practice = || ask(&tab, "GET", "/exercises", &headers, "");
+    assert_eq!(practice().status, 200);
     // A server that was given the token keeps it after a rotation.
     let rotated = command(&home, NOW, &["web", "rotate-token", "--yes"])
         .output()
         .unwrap();
     assert!(rotated.status.success(), "{rotated:?}");
     assert_eq!(overview(&tab, TOKEN).status, 401, "the server kept a copy");
+    assert_eq!(restore().status, 401);
+    assert_eq!(practice().status, 401);
     assert_eq!(overview(&tab, &saved_token()).status, 200);
     let opened = lines(&links);
     assert_eq!(opened.len(), 2);
     let want = format!("http://127.0.0.1:{port}/#/today&token={TOKEN}");
-    assert_eq!(opened, [want.clone(), want]);
+    assert!(opened == [want.clone(), want]);
     for name in ["events.jsonl", "web.log"] {
         let log = std::fs::read_to_string(home.data.join("logs").join(name)).unwrap_or_default();
         assert!(!log.contains(TOKEN), "{name} holds the token");
         assert!(!log.contains(&saved_token()), "{name} holds the new token");
     }
+}
+
+fn scoped_cookie(reply: &Reply, path: &str) -> String {
+    let attribute = format!("Path={path}");
+    let line = reply
+        .headers
+        .iter()
+        .find(|(name, line)| {
+            name.eq_ignore_ascii_case("Set-Cookie")
+                && line.split("; ").any(|part| part == attribute)
+        })
+        .unwrap_or_else(|| panic!("missing cookie for {path}"))
+        .1
+        .as_str();
+    assert!(line.ends_with("; HttpOnly; SameSite=Strict"));
+    assert!(!line.contains(TOKEN));
+    format!("Cookie: {}", line.split(';').next().unwrap())
+}
+
+fn proof_header(reply: &Reply) -> String {
+    let proof = reply
+        .header("X-Careerbrew-Proof")
+        .expect("missing origin proof");
+    assert!(!proof.is_empty() && !proof.contains(TOKEN));
+    format!("X-Careerbrew-Proof: {proof}")
 }
 
 #[test]
@@ -160,16 +215,29 @@ fn a_tab_with_the_token_gets_an_httponly_strict_cookie_for_127_0_0_1() {
     assert_eq!(reply.status, 200, "{}", reply.body);
     assert!(!reply.body.contains(TOKEN));
     // 30 days from `CREATED`, one day of them gone.
+    // Intentional difference from Python (#3064). Even a matching path
+    // on a second port receives only one of the two required credentials.
+    let session = scoped_cookie(&reply, "/api/session");
+    let proof = proof_header(&reply);
+    assert!(reply
+        .header("Set-Cookie")
+        .unwrap()
+        .contains("; Max-Age=2505600; "));
+    let restore = |headers: &[String]| ask(&server, "GET", "/api/session", headers, "");
+    for half in [&session, &proof] {
+        assert_eq!(restore(&[half.clone(), site("same-origin")]).status, 401);
+        assert_eq!(
+            ask(&server, "GET", "/exercises", std::slice::from_ref(half), "").status,
+            401
+        );
+    }
+    let value = session.split_once('=').unwrap().1;
+    assert_eq!(overview(&server, value).status, 401);
     assert_eq!(
-        reply.header("Set-Cookie"),
-        Some(
-            format!(
-                "careerbrew-{}={TOKEN}; Max-Age=2505600; Path=/; HttpOnly; SameSite=Strict",
-                server.1
-            )
-            .as_str()
-        )
+        restore(&[session.clone(), format!("X-Careerbrew-Proof: {value}")]).status,
+        401
     );
+    assert_eq!(restore(&[session, proof, site("same-origin")]).status, 200);
 
     let wrong = set(&[token("synthetic-wrong-token-0123456789")]);
     assert_eq!((wrong.status, wrong.header("Set-Cookie")), (401, None));
@@ -188,7 +256,7 @@ fn the_cookie_restores_the_token_for_this_apps_own_pages_only() {
 
     let reply = restore(&[jar.clone(), site("same-origin")]);
     assert_eq!(reply.status, 200);
-    assert_eq!(reply.json(), json!({"token": TOKEN}));
+    assert!(reply.json() == json!({"token": TOKEN}));
     assert_eq!(
         reply.header("Cross-Origin-Resource-Policy"),
         Some("same-origin")
@@ -295,7 +363,7 @@ fn the_token_expires_after_web_token_max_days() {
     assert_eq!(overview(&server, TOKEN).status, 200);
     let set = ask(&server, "POST", "/api/session", &[token(TOKEN)], "");
     let cookie_line = set.header("Set-Cookie").unwrap_or_default();
-    assert!(cookie_line.contains("Max-Age=86400;"), "{cookie_line}");
+    assert!(cookie_line.contains("Max-Age=86400;"));
     assert_eq!(stored(&home), TOKEN);
 
     // The same server, with the token now 7 days old. A start would renew it.
@@ -663,7 +731,7 @@ fn a_token_age_with_a_separator_control_is_the_default_age() {
         let line = set.header("Set-Cookie").unwrap_or_default();
         assert!(
             line.contains(&format!("Max-Age={max_age};")),
-            "{saved}: {line}"
+            "{saved}: incorrect cookie lifetime"
         );
         let out = command(&home, NOW, &["web", "rotate-token", "--yes"])
             .output()

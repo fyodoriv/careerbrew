@@ -50,6 +50,8 @@ three rules:
 - A newer run of the same ref cancels the older one: the concurrency group is
   keyed by `github.ref` with `cancel-in-progress: true`. A release job never
   cancels halfway: `release-on-need.yml` queues (`cancel-in-progress: false`).
+  A workflow that only dispatch starts may queue too: `release-program.yml`
+  lets its running build finish, and only the newest run waits behind it.
 - One run takes at most 2 of the 5 slots: the matrix sets `max-parallel: 2`.
 - A scheduled macOS run starts in the repo's own UTC hour at an odd minute:
   agentbrew 05:xx, careerbrew 07:xx, dotfiles 09:xx.
@@ -117,6 +119,14 @@ The hosted guard and the second pass's stand-in still apply.
 The native build controls in `map_native_build` cover concurrent builders,
 abandoned staging folders, failed renames and a failed startup after publication.
 They also check the scanner with only GNU SHA-256 available (#3233).
+
+Run `shellcheck -ax --severity=warning scripts/build-native.sh` from the repository root (#3286).
+The builder assigns variables that `scripts/publish-native.sh` reads.
+Checking the helper alone loses those assignments.
+The suite checks warnings and errors in both the builder and its sourced files.
+Info notices vary by ShellCheck version. SC2015 describes an intentional failure path in the helper.
+Either failed directory creation must call `unwritable`.
+
 The build lock records its owner PID and treats a dead owner as stale.
 No process listing is required. A waiting builder checks freshness under
 the lock before moving any files. A rollback ignores further interrupts.
@@ -146,7 +156,7 @@ which `cargo fmt` cannot see. Fix a failure with
 `rustfmt --edition 2021 crates/cbcli/src/steps/*.rs`.
 
 **Rule for agents.** Open the pull request with `gh pr create --draft` and keep
-it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is
+it a draft while you work. Mark it [ready](#mark-a-pull-request-ready) once, when it is
 the pull request that will be merged. A pull request that rides in a merge train
 stays a draft. To test your suites on each push, name them in the pull request
 text ([below](#run-suites-in-the-draft-job)); do not also start a run by hand.
@@ -160,6 +170,42 @@ one part, not the whole gate. For `native-cli`, name the suites you changed
 ```sh
 gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="$(scripts/native-suites.sh changed)"
 ```
+
+### Mark a pull request ready
+
+Do not run `gh pr ready` right after a push (#3315).
+The push starts a draft run, and GitHub can start it after the ready run.
+Both are in the group of the pull request, so the late draft run cancels the full gate.
+Use the line in [the worker skill](../skills/careerbrew-work-plan/SKILL.md#a-worker-merges-its-own-careerbrew-pr): it waits until the draft job of the head exists.
+If it happened anyway, rerun the cancelled run with `gh run rerun <run-id>`.
+
+A group for draft runs would stop this, but then `gh pr ready --undo` and a push would leave the old full gate running.
+No group key does both, so the group stays as it is.
+A group key sees only its own event, and it cannot compare two commits.
+A draft push of a new head, after `gh pr ready --undo`, must share the group of the old full gate to cancel it.
+A late draft run of the same head is also a draft run of the same pull request, so it shares that group too.
+`cancel-in-progress: false` for drafts would keep the old gate running, and would hold the draft checks behind it.
+
+| Case | Group of each run | Result |
+|---|---|---|
+| Push, wait, then ready | PR, PR | The ready run cancels the draft run |
+| Push, then ready at once, no wait | PR, PR | A late draft run can cancel the full gate |
+| Ready, then push | PR, PR | The new full gate cancels the old one |
+| Ready, `--undo`, ready, same head | PR, PR | The second full gate cancels the first |
+| Ready, `--undo`, push | PR, PR | The draft run cancels the old full gate |
+| Merge of `main` into the branch | PR | A push: as the rows above |
+| `workflow_dispatch` | Its own run | It never cancels a pull request run |
+| Two runs of one head | PR, PR | The later one to start cancels the other |
+
+The group is `ci-pull_request-<number>` for a pull request run, and `ci-workflow_dispatch-<run id>` for a manual run.
+
+#3315 pre-registered a workflow change, with the wait as its Pivot. No group key does both, so the wait is the fix from the start, and the Hypothesis and Pivot below replace those of the issue.
+
+- **Hypothesis**: If a pull request is marked ready only after its draft job exists, no full gate is cancelled by a draft run.
+- **Measurement**: Count `ready_for_review` runs of CI that end as cancelled with no newer head.
+- **Success**: 0 such runs in 14 days.
+- **Pivot**: If 2 or more occur, make `gh pr ready` without the wait fail in a hook.
+- **Anchor**: [GitHub Actions concurrency](https://docs.github.com/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs).
 
 ### Run suites in the draft job
 
@@ -567,6 +613,35 @@ A re-run keeps the old title, so push a commit after you change the title.
 **Anchor.** Fowler (2004), [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
 ## Parallel parts
+
+### Browser job budget (#3056)
+
+Keep the two story groups on one machine. The two-machine trial used
+32 minutes 51 seconds across both runners (run 52557601258).
+Starting all the heavy browser stories together saved only 40 seconds
+over the 26 minute 31 second baseline (run 52561444074).
+
+Keep two workers. With four, the two story groups took a combined
+1,309 seconds at the median of three runs, up from 1,268 seconds.
+
+The Linux browser runner appends `.github/browser-cargo.toml` to its temporary
+Cargo configuration. The release CLI keeps its release assertions and
+uses unoptimized workspace crates except for the scanner crate
+(`careerbrew-setup`). Explicit package
+names keep Cargo from recompiling cached build dependencies. This setting
+applies only to the disposable Linux browser jobs. The browser job fell from
+26 minutes 31 seconds to 22 minutes 34 seconds at the median of three runs, so
+the 15-minute target below stays open.
+
+- **Hypothesis**: Reducing repeated setup and idle time across the browser
+  stories saves at least one runner minute with all checks intact.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-72-every-control us-72-more-controls"`.
+  Compare the phases, repeat the full browser part with `-f suites=all` three times and compare job
+  durations from `gh run view <run> --json jobs` with run 52533134571.
+- **Success**: At most 15 minutes for the browser job and 85 runner minutes
+  overall. Keep all stories, both control inventories and every test.
+- **Pivot**: Drop a change below 60 runner seconds saved or on 1 lost case.
+- **Anchor**: Forsgren, Humble and Kim (2018), Accelerate.
 
 ### Shared Linux preparation (#3260)
 
@@ -1109,8 +1184,11 @@ Lint, format, type checks and builds stay allowed. Read the result with
 `gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
 
 When the hosted checks are unavailable, export
-`CAREERBREW_ALLOW_LOCAL_TESTS=1` before the agent starts. Setting it inside a
-command does not work: the hook reads its own environment. The hook's own
+`CAREERBREW_ALLOW_LOCAL_TESTS=1` before the agent starts. Only the owner may set it:
+the hook refuses a command that sets it, with a prefix, `export` or `env`
+(#1353). The hook runs only after `agentbrew sync` in the main checkout, and
+the health check (`scripts/doctor.sh`, also part of the checkup) names each
+`Agentfile.yaml` hook that the live Claude Code or Codex settings lack. The hook's own
 test is `bash hooks/block-local-tests.test.sh`
 (`xtask/tests/repo_controls.rs` runs it in the gate).
 
@@ -1165,13 +1243,19 @@ cancel-in-progress) serializes runs so two releases never race.
 The workflow builds `release-checks` with the pinned toolchain before
 running either gate. Each command opens its output file for one invocation.
 The safe gate owns its polling deadline. Both gates must pass before
-tagging. A refusal prints a notice and exits successfully.
+tagging. A refusal prints a notice, puts one sentence in the run summary and
+exits successfully. One case ends red: CI is green, the wait time is over, and
+a check is still missing that no later run of the gate will see. The end of `CI`
+or `public-readiness` starts the gate again, so their unfinished checks keep the
+run green.
 
 1. **Safe gate** (`release-checks gate`): the `CI` push run on the
    head SHA succeeded, that SHA is still `origin/main`, and every required check
    from branch protection (read live, defaulting to `local-gate` and
    `public-readiness`; no macOS check, since no push runs one) plus every other check run on that
-   SHA completed with no failure or cancellation. A still-running check is polled
+   SHA completed with no failure or cancellation. Of GitHub Actions, only runs that a push to `main` started count, so a run of another branch at the same commit
+   changes nothing (#3324). Checks of other services count. The check runs of the two release
+   workflows do not count: they sit on the same SHA, so the gate would wait for itself. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
 2. **Need gate** (`release-checks plan`): since the highest reachable
    `vX.Y.Z` tag, at least one commit is `feat`, `fix`, `perf`, or breaking (`!`
@@ -1184,7 +1268,9 @@ The publish job runs `scripts/public-readiness.sh --released --tree <sha>` on th
 release commit and scans the notes with `careerbrew privacy scan --file` and
 `gitleaks stdin --ignore-gitleaks-allow`. Only then does it create an annotated
 tag `vX.Y.Z` (as `github-actions[bot]`) and a GitHub Release built from commit
-subjects only. It never commits to `main`. If `main` moved or the release already
+subjects only. A release of more than 200 changes, or with notes over 100,000
+bytes, lists only the number per section: GitHub takes at most 125,000
+characters. It never commits to `main`. If `main` moved or the release already
 exists, it exits 0 with a notice.
 
 Permissions: workflow-level `actions: read`, `checks: read`, `contents: read`;
@@ -1214,11 +1300,17 @@ Resource measurements wait for the hosted migration batch.
 ### The ready program
 
 After this run publishes a release, it starts [`release-program.yml`](../.github/workflows/release-program.yml). Its `program` job builds the native program for Linux x86-64 (`ubuntu-24.04`) and macOS Apple silicon (`macos-15`), on the free runners.
-That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The two files go up as a pair from one build, and a complete pair is never replaced. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
+That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The two files go up as a pair from one build, and no file of a release is replaced; a missing checksum is made from the program on the release. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
 `scripts/native-program.sh` downloads it on a machine without the pinned Rust and checks the SHA-256.
-A failed build leaves a release without files; installs then take the newest of the last three releases that has them.
+A failed build leaves a release without files; installs then take the newest of the last ten releases that has them.
 The workflow runs only when it is dispatched, so no pull request job uses macOS.
-A newer release cancels an unfinished older build (macOS slot rule); start it again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.
+An unfinished build runs to its end; only the newest release waits behind it, so a release in between stays without files.
+Each `release-on-need` run also looks at the newest release: when a file of a matrix platform is missing and no run for that tag waits or builds, it starts this workflow once more, at most 5 times in 24 hours (`release-checks programs`, #3319).
+After that, or when a checksum stands without its program, the job summary names the missing file and what a person can do.
+A newer release must not stop a build that runs: releases can come close together, and cancelling could leave each of them without files.
+A rehearsal waits in its own group, so it never replaces a waiting release build.
+Build a release again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.
+Without `-f tag` it builds the branch of `--ref` and adds nothing to a release; the files stay on the run for one day.
 
 ### Move the version by hand
 

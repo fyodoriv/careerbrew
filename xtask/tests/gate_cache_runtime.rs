@@ -619,3 +619,36 @@ exec /usr/bin/git "$@""#
         }
     }
 }
+
+// #1111: fixed answers in place of a real group, so no case depends on time.
+#[test]
+fn cleanup_accepts_a_group_that_ends_after_one_error() {
+    let mut answers = [libc::EPERM, libc::ESRCH].into_iter();
+    assert_eq!(gate_primary::group_left(|| answers.next().unwrap()), None);
+}
+
+#[test]
+fn cleanup_refuses_an_error_that_stays() {
+    assert_eq!(gate_primary::group_left(|| libc::EPERM), Some(libc::EPERM));
+}
+
+#[test]
+fn cleanup_accepts_a_group_that_is_gone() {
+    assert_eq!(gate_primary::group_left(|| libc::ESRCH), None);
+}
+
+// The real probe, on a group this test owns until the end.
+#[test]
+fn cleanup_refuses_a_group_that_is_alive() {
+    use std::os::unix::process::CommandExt;
+    let mut leader = Command::new("sleep")
+        .arg("60")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = leader.id() as libc::pid_t;
+    let left = gate_primary::group_left(|| gate_primary::group_probe(pid));
+    leader.kill().unwrap();
+    leader.wait().unwrap();
+    assert_eq!(left, Some(0));
+}

@@ -51,11 +51,8 @@ fn found(ctx: &Ctx, store: &Store<'_>, git: Vec<Canon>) -> Option<Vec<Canon>> {
         .collect::<Option<Vec<_>>>()?;
     let mut found = git;
     found.extend(crate::steps::rust28b2_collect::feed_evidence(&events)?);
-    // `now_utc().isoformat(timespec="seconds")`.
-    let at = crate::steps::rust18::py_now(ctx)?
-        .to_utc()
-        .format("%Y-%m-%dT%H:%M:%S+00:00")
-        .to_string();
+    // The moment of this read, not the one the turn started at.
+    let at = crate::steps::rust28b2_collect::read_stamp();
     for item in &mut found {
         let Canon::Map(pairs) = item else {
             return None;
@@ -146,8 +143,13 @@ impl Evidence {
         }
         let (rows, errors) = crate::steps::rust28b2_collect::save_git(ctx, store, &self.git);
         // Python writes with no new row too: an id stored twice collapses.
-        let found = found(ctx, store, rows)?;
-        let (new, _) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
+        // The feed is read under the evidence lock, so a title or a personal
+        // mark saved while this turn waits counts (#3309).
+        let (new, _) = store
+            .upsert_jsonl_with(&path, VERSION_FIELDS, |_| {
+                found(ctx, store, rows).ok_or(careerbrew_vault::atomic::StoreError::Codec("feed"))
+            })
+            .ok()?;
         Some((new, errors))
     }
 

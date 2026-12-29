@@ -2761,6 +2761,12 @@ mod learnw {
         store.read_bytes(&path, false).ok()?;
         store.prepare_write_key().ok()?;
         touch_dirs(root, std::slice::from_ref(&folder))?;
+        // By file, not by name: a link or a case-blind disk gives the saved
+        // tour another name. Asked before the write replaces it (#3296).
+        let saved_input = matches!(
+            (std::fs::metadata(&file), std::fs::metadata(&path)),
+            (Ok(a), Ok(b)) if (a.dev(), a.ino()) == (b.dev(), b.ino())
+        );
         if store.write_json(&path, &Canon::Map(record)).is_err() {
             return fail(ctx, "learn.tour", "oserror", "could not save the tour");
         }
@@ -2769,11 +2775,16 @@ mod learnw {
             "learn.tour",
             &[("action", F::S("add")), ("steps", F::I(steps as i64))],
         );
-        if consume && std::fs::remove_file(&file).is_err() {
+        if consume && !saved_input && std::fs::remove_file(&file).is_err() {
             return fail(ctx, "learn.tour", "oserror", "could not remove the source");
         }
+        let kept = if consume && saved_input {
+            "The input is the saved tour. Kept it.\n"
+        } else {
+            ""
+        };
         done(format!(
-            "tour {name}: {steps} step(s), not yet approved; a maintainer runs: careerbrew learn tour approve {project} {name} --by NAME\n"
+            "tour {name}: {steps} step(s), not yet approved; a maintainer runs: careerbrew learn tour approve {project} {name} --by NAME\n{kept}"
         ))
     }
 

@@ -2358,6 +2358,21 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Canon::Map(pairs) => pairs.is_empty(),
         _ => false,
     };
+    // `concepts: []` empties the deck on purpose. A file without the list (a
+    // mistyped key, an empty file) must not (#3296).
+    let unlisted = empty
+        || matches!(&doc, Canon::Map(pairs) if !pairs
+            .iter()
+            .any(|(key, _)| matches!(key, Canon::Str(key) if key == "concepts")));
+    if unlisted && !check {
+        emit_error(ctx, "learn.concepts", "valueerror");
+        return Some(Outcome {
+            stdout: "error: Missing concepts list. Kept the input, deck and retests. Add a `concepts:` list, then import again.\n".to_owned(),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        });
+    }
     let rows: Vec<Canon> = match &doc {
         _ if empty => Vec::new(),
         Canon::Map(_) => {
@@ -2412,8 +2427,12 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .map(careerbrew_setup::value::from_canon)
         .collect();
     touch_dirs(root, std::slice::from_ref(&folder))?;
-    let problems = lp::check_concepts(root, project, &values).ok()?;
+    let mut problems = lp::check_concepts(root, project, &values).ok()?;
     if check {
+        // The import refuses this file, so the check cannot pass it (#3309).
+        if unlisted {
+            problems.insert(0, "the file has no `concepts:` list".to_owned());
+        }
         let mut out = String::new();
         for line in &problems {
             out.push_str(&format!("  {line}\n"));

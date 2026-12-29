@@ -3429,6 +3429,14 @@ const NOTE_EVIDENCE: &str = concat!(
     "\n",
 );
 
+/// Intentional difference (#3309): two projects share one notes file, so the
+/// section heading of each note is saved beside the rows. The record lacks it.
+fn without_headings(state: &mut Value) {
+    for file in state["files"].as_object_mut().into_iter().flatten() {
+        file.1.as_object_mut().unwrap().remove("headings");
+    }
+}
+
 #[test]
 fn project_sync_writes_the_notes_python_writes() {
     strict(NOW);
@@ -3461,7 +3469,8 @@ fn project_sync_writes_the_notes_python_writes() {
             let read = |rel: &str| std::fs::read_to_string(home.data.join(rel)).unwrap();
             let projects = careerbrew_setup::value::yaml_read(&read("work/projects.yaml")).unwrap();
             let state = portable(read("work/memory-sync.json"), &home.aliases);
-            let state: Value = serde_json::from_str(&state).unwrap();
+            let mut state: Value = serde_json::from_str(&state).unwrap();
+            without_headings(&mut state);
             let memory = [read("notes.md"), read("../agent-notes.md")]
                 .map(|note| portable(note, &home.aliases));
             json!([oracle::result(&seen), projects, state, memory])

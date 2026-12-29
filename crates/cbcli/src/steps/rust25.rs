@@ -5255,6 +5255,7 @@ fn fetch_pages(
     targets: &[(String, String)],
     prev: &mut Canon,
     errors: &mut String,
+    warnings: &mut String,
 ) -> Option<Vec<(String, String)>> {
     use careerbrew_sources::transport::Transport;
     let mut out = Vec::new();
@@ -5280,8 +5281,12 @@ fn fetch_pages(
             Err(reason) => {
                 if let Some(hash) = old {
                     assign(&mut out, id.clone(), hash.to_owned());
-                } else if reason != super::rust10::hunt::UNREADABLE_PAGE {
-                    // No baseline and no response: skip as in the original fetch.
+                } else {
+                    // No baseline can be lost. Keep the diagnosis and retry
+                    // on the next fetch without failing the whole check.
+                    if reason == super::rust10::hunt::UNREADABLE_PAGE {
+                        warnings.push_str(&format!("warning: page {id}: {reason}\n"));
+                    }
                     continue;
                 }
                 errors.push_str(&format!("error: page {id}: {reason}\n"));
@@ -5385,8 +5390,13 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         });
     }
     let mut errors = String::new();
-    let pages = fetch_pages(ctx, &targets, &mut prev, &mut errors)?;
+    let mut warnings = String::new();
+    let pages = fetch_pages(ctx, &targets, &mut prev, &mut errors, &mut warnings)?;
     let finish = |mut out: Outcome| {
+        if !warnings.is_empty() {
+            out.stderr
+                .push_str(&super::say_text(warnings.trim_end(), terms));
+        }
         if !errors.is_empty() {
             out.stderr
                 .push_str(&super::say_text(errors.trim_end(), terms));
@@ -5435,6 +5445,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         ),
         0,
     )
+    .and_then(finish)
 }
 
 /// One `changes.check` as the refresh needs it: the stored snapshot text,

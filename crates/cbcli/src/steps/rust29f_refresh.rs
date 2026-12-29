@@ -214,6 +214,8 @@ pub(super) struct Refresh {
     runs: Vec<&'static str>,
     mail: Option<crate::steps::rust10::hunt::MailPlan>,
     source_errors: Vec<(&'static str, &'static str)>,
+    /// The source lists this cycle read and could not use (#2694).
+    pub(super) unread: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
     /// The snapshot and pivots from the read-only changes preview.
     changes: Option<crate::steps::rust25::Checked>,
@@ -302,6 +304,38 @@ fn get_str<'a>(value: &'a Canon, name: &str) -> Option<&'a str> {
         Some(Canon::Str(s)) => Some(s),
         _ => None,
     }
+}
+
+/// Saves one source's checkpoint over the file as it is now: another watcher
+/// can have checked a source that this turn skipped (#3298). The file has its
+/// own lock: a `day loop run` from before an update holds the `day` folder. A
+/// failed mail check keeps the `last_good` of that fresh read.
+fn save_cursor(
+    store: &Store<'_>,
+    root: &Path,
+    mut cursors: Vec<(Canon, Canon)>,
+    name: &str,
+    mut cursor: Vec<(Canon, Canon)>,
+) -> Result<Vec<(Canon, Canon)>, &'static str> {
+    let path = root.join("day/cursors.json");
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let _lock = careerbrew_vault::lock::hold_exact(&lock).map_err(|_| "refresh")?;
+    if let Canon::Map(saved) = store
+        .read_json(&path, Canon::Null, false)
+        .map_err(|_| "refresh")?
+    {
+        cursors = saved;
+    }
+    if name == "mail" && cursor.iter().any(|(k, _)| *k == key("error")) {
+        if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
+            cursor.push((key("last_good"), at.clone()));
+        }
+    }
+    super::set_pair(&mut cursors, name, Canon::Map(cursor));
+    store
+        .write_json(&path, &Canon::Map(cursors.clone()))
+        .map_err(|_| "refresh")?;
+    Ok(cursors)
 }
 
 /// The mail cursor's `last_good` as `run_cycle` reads it: the saved one, else
@@ -1151,6 +1185,7 @@ fn plan_as(
     // Only due sources participate. A bad source still gets its checkpoint,
     // and the rest of this cycle runs normally.
     let mut source_errors = Vec::new();
+    let mut unread = Vec::new();
     let mut mail = None;
     if runs.contains(&"mail") {
         let last = Canon::Map(cursors.clone());
@@ -1162,7 +1197,10 @@ fn plan_as(
             source_errors.push(("mail", class));
         } else {
             match watch_source(store, root, "mail")? {
-                WatchSource::Failed(class) => source_errors.push(("mail", class)),
+                WatchSource::Failed(class) => {
+                    source_errors.push(("mail", class));
+                    unread.push("mail.yaml");
+                }
                 WatchSource::Mail => {
                     mail = Some(crate::steps::rust10::hunt::plan_mail(root, store, true)?)
                 }
@@ -1181,6 +1219,11 @@ fn plan_as(
         return None;
     }
     let calendar_error = source.failure();
+    // Every turn reads this list and leaves the day log out when it is
+    // damaged, so every turn says so, also when the calendar is not due.
+    if calendar_error.is_some() {
+        unread.push("day/calendars.yaml");
+    }
     let pivots = changes.as_ref().and_then(|preview| preview.pivots.as_ref());
     let meetings = if runs.contains(&"calendar") {
         match source {
@@ -1294,6 +1337,7 @@ fn plan_as(
         sent,
         runs,
         source_errors,
+        unread,
         mail,
         cursors,
         changes,
@@ -1695,19 +1739,11 @@ impl Refresh {
                     ],
                 );
                 cursor.push((key("error"), Canon::Str(class)));
-                if *name == "mail" {
-                    if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
-                        cursor.push((key("last_good"), at.clone()));
-                    }
-                }
             } else if let Some(started) = mail_started {
                 let now = Canon::Str(started.format("%Y-%m-%dT%H:%M:%S").to_string());
                 cursor.push((key("last_good"), now));
             }
-            super::set_pair(&mut cursors, name, Canon::Map(cursor));
-            store
-                .write_json(&root.join("day/cursors.json"), &Canon::Map(cursors.clone()))
-                .map_err(|_| "refresh")?;
+            cursors = save_cursor(store, root, cursors, name, cursor)?;
         }
         // `_rebuild`'s notice, against the state as it is now.
         let notice = |p: usize, q: usize| -> Result<(), &'static str> {
