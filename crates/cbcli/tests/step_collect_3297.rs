@@ -283,3 +283,69 @@ fn the_last_copy_of_a_repeated_row_is_the_one_compared() {
     assert!(!rows.contains("Draft"), "{rows}");
     assert!(!out.contains("changed while this collect"), "{out}");
 }
+
+/// Writes the script a fake `gh` runs as the second collect, and arms it.
+fn second_collect(bin: &std::path::Path) {
+    std::fs::write(bin.join("overlap"), "").unwrap();
+    let second = bin.join("second");
+    std::fs::write(&second, format!("#!/bin/sh\nexec '{BIN}' work collect\n")).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&second, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// `work collect` without a fixed time, so each read takes the real clock.
+fn collect_on_the_real_clock(h: &Home) -> String {
+    let mut command = std::process::Command::new(BIN);
+    command.args(["work", "collect"]);
+    base(&mut command, h);
+    let output = command.env_remove("CAREERBREW_NOW").output().unwrap();
+    let out = String::from_utf8(output.stdout).unwrap();
+    assert!(output.status.success(), "{out}");
+    out
+}
+
+/// One read of two pages. Between them, in a later second than the read
+/// began, a second collect reads and saves the old title.
+const PAGES: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  printf '['\n  cat \"$dir/page1.json\"\n  start=$(date +%s)\n  while [ \"$(date +%s)\" = \"$start\" ]; do :; done\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  printf ','\n  cat \"$dir/page2.json\"\n  printf ']'\nelse\n  cat \"$dir/old.json\"\nfi";
+
+#[test]
+fn a_title_from_a_later_page_wins_over_a_save_made_during_the_read() {
+    let h = setup("collect-3297-pages", &[QUIET, PLAIN, SOURCES], PAGES);
+    let bin = h._dir.path().join("fake-bin");
+    for (file, rows) in [
+        ("page1.json", pull(6, "First page")),
+        ("page2.json", pull(7, "Released")),
+        ("old.json", format!("[{}]", pull(7, "Draft"))),
+    ] {
+        std::fs::write(bin.join(file), rows).unwrap();
+    }
+    second_collect(&bin);
+    collect_on_the_real_clock(&h);
+    assert!(stored(&h).contains("Released"), "{}", stored(&h));
+    assert!(!stored(&h).contains("Draft"), "{}", stored(&h));
+}
+
+/// The first source answers. The second source waits for the next second,
+/// then runs a second collect, which reads the new title.
+const AFTER_THE_READ: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ] && [ -f \"$dir/first-read\" ]; then\n  rm \"$dir/overlap\"\n  start=$(date +%s)\n  while [ \"$(date +%s)\" = \"$start\" ]; do :; done\n  cp \"$dir/new.json\" \"$dir/answer.json\"\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  printf '[]'\nelse\n  : > \"$dir/first-read\"\n  cat \"$dir/answer.json\"\nfi";
+
+#[test]
+fn a_row_read_after_our_read_ended_stays() {
+    let h = setup(
+        "collect-3297-after",
+        &[QUIET, PLAIN, TWO_SOURCES],
+        AFTER_THE_READ,
+    );
+    let bin = h._dir.path().join("fake-bin");
+    for (file, title) in [("answer.json", "Draft"), ("new.json", "Released")] {
+        std::fs::write(bin.join(file), format!("[{}]", pull(7, title))).unwrap();
+    }
+    second_collect(&bin);
+    let out = collect_on_the_real_clock(&h);
+    assert!(stored(&h).contains("Released"), "{}", stored(&h));
+    assert!(!stored(&h).contains("Draft"), "{}", stored(&h));
+    assert!(
+        out.contains("note: 1 evidence row(s) changed while this collect read its sources"),
+        "{out}"
+    );
+}

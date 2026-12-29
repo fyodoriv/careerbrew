@@ -1134,6 +1134,13 @@ fn personal_ids(feed: &[(String, Canon)]) -> HashSet<&str> {
         .collect()
 }
 
+/// Keeps the moment the read of this row ended.
+fn note_end(ends: &mut BTreeMap<String, String>, row: &Canon, at: &str) {
+    if let Some(Canon::Str(id)) = get(row, "id") {
+        ends.insert(id.clone(), at.to_owned());
+    }
+}
+
 /// The row with the moment its source was read.
 fn stamped(mut row: Canon, at: &str) -> Canon {
     if let Canon::Map(pairs) = &mut row {
@@ -1840,8 +1847,9 @@ fn collect(
     let path = root.join("work").join("evidence.jsonl");
     let have = jsonl_rows(&store, &path)?;
     let feed_path = root.join("work/feed/events.jsonl");
-    // Each row keeps the moment its source was read: two collects that
-    // overlap keep the newer reading (#3297).
+    // Each row keeps the moment its source read began (#3297). When two
+    // collects overlap, the stored row stays only when its source was read
+    // after this collect's read of that source had ended.
     // `pin_clock` froze the command's clock at its start, so without a time
     // from the caller each read takes the real one.
     let stamp = || {
@@ -1854,6 +1862,7 @@ fn collect(
     };
     let feed_read_at = stamp();
     let feed = jsonl_rows(&store, &feed_path)?;
+    let feed_read_to = stamp();
     if !feed_rows_ok(&feed) {
         return None;
     }
@@ -1997,12 +2006,16 @@ fn collect(
                 }
             }
         };
-        ran.push((n, kind, result, events, read_from));
+        let read_to = stamp();
+        ran.push((n, kind, result, events, read_from, read_to));
     }
     ran.sort_by_key(|(n, ..)| *n);
     // `work collect` counts what each source returned (#101). A turn does not.
     let mut counts = step.is_none().then(SourceCounts::default);
-    for (_, kind, result, mut events, read_from) in ran {
+    // When the read of each row ended. A later copy of an id replaces an
+    // earlier one, as in the store.
+    let mut ends: BTreeMap<String, String> = BTreeMap::new();
+    for (_, kind, result, mut events, read_from, read_to) in ran {
         let complete = !events.iter().any(|event| matches!(event, Ev::Cut(_)));
         if !complete {
             reasons.push(format!(
@@ -2020,6 +2033,7 @@ fn collect(
             Ok(rows) => found.extend(
                 rows.into_iter()
                     .filter(|row| !canon_truthy(get(row, "personal")))
+                    .inspect(|row| note_end(&mut ends, row, &read_to))
                     .map(|row| stamped(row, &read_from)),
             ),
             Err(text) => {
@@ -2035,7 +2049,12 @@ fn collect(
     if let Some(counts) = counts.as_mut() {
         counts.add_feed(&from_feed);
     }
-    found.extend(from_feed.into_iter().map(|row| stamped(row, &feed_read_at)));
+    found.extend(
+        from_feed
+            .into_iter()
+            .inspect(|row| note_end(&mut ends, row, &feed_read_to))
+            .map(|row| stamped(row, &feed_read_at)),
+    );
     if memory_sync && allowed && !command_can_run {
         let rows: Vec<&Canon> = have
             .iter()
@@ -2168,9 +2187,12 @@ fn collect(
             {
                 return false;
             }
+            let ours_end = ends
+                .get(id.as_str())
+                .and_then(|at| careerbrew_vault::clock::aware_at(at));
             let newer = matches!(
-                (read_at(theirs), read_at(row)),
-                (Some(theirs), Some(ours)) if theirs <= ours
+                (read_at(theirs), ours_end),
+                (Some(theirs), Some(end)) if theirs <= end
             );
             left += usize::from(!newer);
             newer
