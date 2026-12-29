@@ -578,8 +578,9 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
             echo build >>"$HOME/builds"
             if [ "$1" = run ]; then echo hosted; exit 0; fi
             [ ! -f "$HOME/break-build" ] || exit 101
-            mkdir -p target/debug
-            cp "$HOME/tools/scanner" target/debug/careerbrew-scan'
+            case "$*" in *" --target fixture-host "*) ;; *) exit 92 ;; esac
+            mkdir -p target/fixture-host/debug
+            cp "$HOME/tools/scanner" target/fixture-host/debug/careerbrew-scan'
         tool scanner 'if [ "$1" = --version ]; then [ ! -f "$HOME/bad-version" ]; exit; fi
             [ "$CAREERBREW_NATIVE_REPO" = "$PWD" ] || exit 9
             echo "$*"
@@ -588,7 +589,7 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
                 while [ ! -f "$HOME/go" ]; do sleep 0.1; done
             fi
             exit "${SCAN_STATUS:-0}"'
-        scan() { bash scripts/native.sh privacy scan --staged; }
+        scan() { CARGO_BUILD_TARGET=another-target bash scripts/native.sh privacy scan --staged; }
         cache="$HOME/.cache/careerbrew/leak-check"
         mkdir -p "$cache"
         touch "$cache/.run-99999999" "$cache/.build-99999999" "$cache/.run-$$"
