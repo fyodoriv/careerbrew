@@ -253,6 +253,10 @@ fn documented_commands_reach_the_expected_tools() {
         read -ra args < <(grep '^careerbrew plugin new ' "$REPO/docs/corporate-machine.md")
         [ "${args[0]}" = careerbrew ]
         "$HOME/tools/careerbrew" "${args[@]:1}"
+        tool gh '[ "$*" = "workflow run ci.yml --ref <branch> -f part=native-cli -f suites=all" ]'
+        read -ra args < <(sed -n '/^### Run the whole part/,/^### Quick runs/p' "$REPO/docs/ci.md" | grep '^gh .* part=native-cli ')
+        [ "${args[0]}" = gh ]
+        "$HOME/tools/gh" "${args[@]:1}"
         "#,
     );
 }
