@@ -671,6 +671,22 @@ fn plain_id(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
 }
 
+/// The name in `dir` that differs from `name` only in case, when `name`
+/// itself is not there.
+fn case_twin(dir: &Path, name: &str) -> Option<String> {
+    let mut twin = None;
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let found = entry.file_name().into_string().unwrap_or_default();
+        if found == name {
+            return None;
+        }
+        if found.eq_ignore_ascii_case(name) {
+            twin = Some(found);
+        }
+    }
+    twin
+}
+
 /// The text of a `Canon` string.
 fn canon_str(value: &Canon) -> Option<&str> {
     match value {
@@ -826,6 +842,16 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let path = dir.join(format!("{id}.yaml"));
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
+    }
+    // A case-blind disk writes `ops.yaml` over `Ops.yaml` (#3296).
+    if let Some(kept) = case_twin(&dir, &format!("{id}.yaml")) {
+        let kept = kept.trim_end_matches(".yaml");
+        return Some(super::rust14::cli_error(
+            ctx,
+            "ladder.import",
+            "laddererror",
+            &format!("Ladder IDs differ only in case. Kept {kept}. Import with that id to replace it, or choose another id."),
+        ));
     }
     if store.encryption_enabled() {
         store.read_bytes(&path, false).ok()?;
