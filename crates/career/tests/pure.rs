@@ -72,6 +72,7 @@ fn the_clean_drops_tickets_prefixes_repos_and_optional_numbers() {
             "Led the largest migrations.",
         ),
         ("Built one-click deploys", "Built one-click deploys."),
+        ("Led a twenty-one-person team", "Led team."),
         (
             "Grew revenue 25% year over year",
             "Grew revenue year over year.",

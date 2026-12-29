@@ -84,7 +84,10 @@ const PREPS: &str = "to|from|by|at|in|into|over|under|across|of|with|within|betw
 
 /// `_ANY`: every digit run and number word.
 fn any() -> String {
-    format!(r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!no )\b(?:{WORDS})\b(?!-)")
+    // Count the whole headcount, including "twenty-one-person", but keep "one-click".
+    format!(
+        r"\$?[\w.,%+-]*\d[\w.,%+-]*|\b(?:{WORDS})(?:-(?:{WORDS}))*-person\b|(?<!no )\b(?:{WORDS})\b(?!-)"
+    )
 }
 
 fn any_num() -> Re {

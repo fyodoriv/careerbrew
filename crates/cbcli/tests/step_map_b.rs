@@ -752,6 +752,22 @@ fn blocked_packs_never_write_a_report() {
     assert!(result.contains("proof pack blocked"), "{result}");
 }
 
+// Intentional difference from Python (#3253): a hyphen cannot hide a headcount.
+#[test]
+fn proof_pack_omits_hyphenated_team_size_when_metrics_are_private() {
+    let case = with_proofs(
+        "pack-private-team",
+        PROOF_ROWS,
+        "policy:\n  public_metrics: false\n",
+        &[],
+        "work linkedin --pack --role 'Lead of a ten-person team'",
+    );
+    let got = play(&case, &Side::Native, map_ids::Ids::default());
+    let page = got["files"]["out/reports/latest.html"].as_str().unwrap();
+    assert!(page.contains("Lead |") && page.contains("Lead. I focus on"));
+    assert!(!page.contains("ten-person"));
+}
+
 #[test]
 fn proof_pack() {
     let (profile, evidence) = seed();
