@@ -255,7 +255,7 @@ exec /bin/mv "$@"'
 #[test]
 fn a_program_that_fails_only_after_rename_restores_the_previous_set() {
     shell(
-        r#"
+        r##"
         build; pull; ln "$P" "$HOME/previous"; key=$(cat "$P.key")
         tool mv 'if [ "$3" = target/release/careerbrew-native ] && [ "${2##*/}" != careerbrew-native ]; then
             printf "#!/bin/sh\nexit 1\n" >"$2"
@@ -264,7 +264,7 @@ fn a_program_that_fails_only_after_rename_restores_the_previous_set() {
         says 1 'no program that runs'
         [ "$P" -ef "$HOME/previous" ]
         [ "$(cat "$P.key")" = "$key" ]
-        no_partial_file"#,
+        no_partial_file"##,
     );
 }
 
