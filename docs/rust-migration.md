@@ -5309,6 +5309,12 @@ It redacts each line with the sensitive terms, as Python's `say` does; the terms
 A start in a home in daily use also no longer stops at its research step when the clock is not pinned.
 The read of the inbox before the writes had pinned the clock in a form that the step refuses.
 
+Linux upgrade check (#3213). A verified old server must give way to the installed native server even without `lsof`.
+When Linux cannot find `lsof`, replacement uses the same process, user and socket checks in `/proc` as the authenticated ping.
+Before each signal the listener and process start time must still match. A failed lookup by an installed `lsof` still stops the replacement.
+The hosted `step_rust28a` suite checks the saved PID, server kind and ping with and without `lsof`.
+Expect both replacement cases to pass and zero signals to unrelated listeners. Revisit the proof if either check fails.
+
 - Hypothesis: a start in a home with run pages off needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
 - Success: 0 differences from Python in the four new text starts.
