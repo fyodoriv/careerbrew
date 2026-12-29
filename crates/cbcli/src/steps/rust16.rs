@@ -38,8 +38,8 @@
 mod suggest;
 #[path = "rust16_watch.rs"]
 mod watch_dispatch;
-use super::DayRead;
 use super::{Ctx, Said};
+use super::{DayRead, DayStage as Stage};
 use crate::args::Parsed;
 use crate::handover::blame;
 use crate::Outcome;
@@ -4703,32 +4703,27 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     };
     let day = match &requested {
         Some(date) => date.clone(),
-        None => super::rust18::py_now(ctx)
-            .day_read("clock")?
-            .date_naive()
-            .to_string(),
+        None => super::rust18::py_now(ctx)?.date_naive().to_string(),
     };
     let command = super::rust28c::DayCommand::Plan;
     if let Some(stop) =
-        super::rust28c::day_input_stop(ctx, &day, command).day_read("planner inputs")?
+        super::rust28c::day_input_stop(ctx, &day, command).at(Stage::PLANNER_INPUTS)?
     {
         return Some(stop);
     }
-    if has_planner_inputs(ctx) || !short_home(ctx, &day).day_read("planner folder")? {
+    if has_planner_inputs(ctx) || !short_home(ctx, &day).at(Stage::PLANNER_FOLDER)? {
         let super::rust28c::TaskPlan {
             day,
             record,
             tasks,
             titles,
             pages,
-        } = super::rust28c::task_plan(ctx, requested.as_deref()).day_read("task plan")?;
+        } = super::rust28c::task_plan(ctx, requested.as_deref()).at(Stage::TASK_PLAN)?;
         let due = due_checks(ctx, &day);
-        let record = careerbrew_projects::checks::in_plan(record, &due).day_read("checks")?;
+        let record = careerbrew_projects::checks::in_plan(record, &due)?;
         let data = careerbrew_setup::value::from_canon(&record);
-        let meetings = data["meetings"].as_array().day_read("meetings")?.len();
-        let errors = data["calendar_errors"]
-            .as_array()
-            .day_read("calendar errors")?;
+        let meetings = data["meetings"].as_array()?.len();
+        let errors = data["calendar_errors"].as_array()?;
         let mut line = format!(
             "plan for {day}: {meetings} meeting(s), {} free min, {} focus min, estimates x{}\n",
             data["free_minutes"], data["focus_minutes"], data["calibration"]
@@ -4736,30 +4731,21 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         if careerbrew_day::page::out_all_day(&data) {
             line.push_str(&format!("  {}\n", careerbrew_day::planner::AWAY));
         }
-        for item in data["schedule"].as_array().day_read("schedule")? {
-            let start = item["start"]
-                .as_str()
-                .day_read("start time")?
-                .get(11..16)
-                .day_read("start time")?;
-            let end = item["end"]
-                .as_str()
-                .day_read("end time")?
-                .get(11..16)
-                .day_read("end time")?;
-            let task = item["task"].as_str().day_read("task")?;
+        for item in data["schedule"].as_array()? {
+            let start = item["start"].as_str()?.get(11..16)?;
+            let end = item["end"].as_str()?.get(11..16)?;
+            let task = item["task"].as_str()?;
             let carry = if item["carry_over"] == true {
                 " [carry-over]"
             } else {
                 ""
             };
-            let reason = item["reason"].as_str().day_read("reason")?;
+            let reason = item["reason"].as_str()?;
             let title = if titles {
                 // One `say` text is redacted as a whole: keep it one line.
                 item["title"]
                     .as_str()
-                    .filter(|t| !t.contains(['\n', '\r']))
-                    .day_read("title")?
+                    .filter(|t| !t.contains(['\n', '\r']))?
             } else {
                 "(title hidden; run in your terminal)"
             };
@@ -4768,20 +4754,15 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             ));
         }
         let unplaced = data["unplaced"]
-            .as_array()
-            .day_read("unplaced tasks")?
+            .as_array()?
             .iter()
             .map(|v| v.as_str())
-            .collect::<Option<Vec<_>>>()
-            .day_read("unplaced tasks")?;
+            .collect::<Option<Vec<_>>>()?;
         if !unplaced.is_empty() {
             line.push_str(&format!("  not today (no room): {}\n", unplaced.join(", ")));
         }
         for error in errors {
-            line.push_str(&format!(
-                "  calendar error {}\n",
-                error.as_str().day_read("calendar error")?
-            ));
+            line.push_str(&format!("  calendar error {}\n", error.as_str()?));
         }
         for row in &due {
             line.push_str(&format!(
@@ -4795,26 +4776,17 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             None
         } else if careerbrew_day::page::writable(root) {
             // The page carries the run's time: pin it as `plan_ctx` does.
-            pin_clock(root).day_read("page clock")?;
-            let mut run = careerbrew_day::page::day_plan(&data).day_read("page")?;
+            pin_clock(root)?;
+            let mut run = careerbrew_day::page::day_plan(&data)?;
             run.next.extend(check_items(&due));
             run.next.truncate(careerbrew_day::page::MAX_NEXT);
-            Some((
-                run,
-                ctx.say_terms().day_read("page terms")?,
-                careerbrew_workday::now(),
-            ))
+            Some((run, ctx.say_terms()?, careerbrew_workday::now()))
         } else {
-            return None.day_read("page folder");
+            return None;
         };
-        let context = careerbrew_vault::transfer::Context::from_env()
-            .ok()
-            .day_read("vault")?;
+        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         let path = ctx.root.join(format!("day/plan-{day}.json"));
-        if replace_plan(&context.store(), &path, &record)
-            .day_read("saved plan")?
-            .is_err()
-        {
+        if replace_plan(&context.store(), &path, &record)?.is_err() {
             return Some(out(
                 "error: could not save the plan (breaks US-24)\n".into(),
                 1,
@@ -4834,38 +4806,29 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         }
         return Some(plan_output(ctx, started, line));
     }
-    let plan = plan_ctx(ctx).day_read("planner settings")?;
+    let plan = plan_ctx(ctx).at(Stage::PLANNER_SETTINGS)?;
     let day = requested.unwrap_or_else(|| plan.today.clone());
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
     let path = root.join(&rel);
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
-        return None.day_read("plan path");
+        return None;
     }
-    let free = plan.free_minutes(&day).day_read("free time")?;
+    let free = plan.free_minutes(&day)?;
     let due = due_checks(ctx, &day);
     let record = careerbrew_projects::checks::in_plan(
-        careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free))
-            .ok()
-            .day_read("empty plan")?,
+        careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?,
         &due,
-    )
-    .day_read("checks")?;
+    )?;
     // The page's terms and time, read and checked before the first write.
     let pages = if plan.run_pages_off {
         None
     } else if careerbrew_day::page::writable(root) {
-        Some((
-            ctx.say_terms().day_read("page terms")?,
-            careerbrew_workday::now(),
-        ))
+        Some((ctx.say_terms()?, careerbrew_workday::now()))
     } else {
-        return None.day_read("page folder");
+        return None;
     };
-    if replace_plan(&plan.context.store(), &path, &record)
-        .day_read("saved plan")?
-        .is_err()
-    {
+    if replace_plan(&plan.context.store(), &path, &record)?.is_err() {
         return Some(fail("could not save the plan", "US-24"));
     }
     plan_event(ctx, DAY_PLAN_EVENT, "");
@@ -4930,16 +4893,13 @@ pub(super) fn replace_plan(
     path: &Path,
     plan: &Canon,
 ) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
-    let _lock = careerbrew_vault::lock::acquire_parent(path)
-        .ok()
-        .day_read("plan lock")?;
+    let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
     // Python rebuilds a plan that it cannot read.
     let saved = match store.read_json(path, Canon::Null, false) {
         Err(careerbrew_vault::atomic::StoreError::Codec(_)) => Canon::Null,
-        read => read.ok().day_read("saved plan")?,
+        read => read.ok().at(Stage::SAVED_PLAN)?,
     };
-    let same = careerbrew_day::planner::same_plan(&saved, plan).day_read("plan comparison")?
-        && same_checks(&saved, plan);
+    let same = careerbrew_day::planner::same_plan(&saved, plan)? && same_checks(&saved, plan);
     Some(if same {
         Ok(())
     } else {

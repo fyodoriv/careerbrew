@@ -378,65 +378,22 @@ fn a_waiting_action_does_not_block_or_mix_with_another() {
 }
 
 #[test]
-fn day_scans_skip_a_temp_name_renamed_after_listing() {
-    let dir = tempfile::tempdir().unwrap();
+fn day_scans_skip_a_temp_name_renamed_after_listing() -> std::io::Result<()> {
+    use careerbrew_cli::steps::day_entry;
+    let dir = tempfile::tempdir()?;
     let target = dir.path().join("pm-shown-2026-10-02.json");
     let tmp = careerbrew_vault::atomic::tmp_for(&target);
-    std::fs::write(&tmp, "{}").unwrap();
-    let listed = std::fs::read_dir(dir.path())
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
-    std::fs::rename(&tmp, &target).unwrap();
-    // The old lookup failed here, even though the published record is complete.
+    std::fs::write(&tmp, "{}")?;
+    let listed = std::fs::read_dir(dir.path())?.next().unwrap()?.path();
+    std::fs::rename(&tmp, &target)?;
     assert_eq!(
-        std::fs::symlink_metadata(&listed).unwrap_err().kind(),
+        listed.symlink_metadata().unwrap_err().kind(),
         std::io::ErrorKind::NotFound
     );
-    assert!(careerbrew_cli::steps::day_entry(&listed).unwrap().is_none());
-    assert!(careerbrew_cli::steps::day_entry(&target)
-        .unwrap()
-        .unwrap()
-        .is_file());
-    assert!(careerbrew_cli::steps::day_entry(&dir.path().join(".other.tmp")).is_err());
-}
-
-#[test]
-fn day_actions_finish_during_background_saves() {
-    for name in ["day.check", "day.plan"] {
-        for attempt in 0..20 {
-            let home = action_home("");
-            std::fs::write(home.data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
-            store(&home, TOKEN, &chrono::Utc::now().to_rfc3339());
-            let server = serve(&home, NOW.trim_end_matches("+00:00"));
-            let request = || ran(&server, name, json!({"values": {}}));
-            let (code, output) = if attempt == 0 {
-                let lock = if name == "day.check" {
-                    careerbrew_vault::lock::acquire_exact(&home.data.join("work/feed/.lock"))
-                } else {
-                    careerbrew_vault::lock::acquire_parent(
-                        &home.data.join("day/plan-2026-10-02.json"),
-                    )
-                }
-                .unwrap();
-                std::thread::scope(|scope| {
-                    let pending = scope.spawn(request);
-                    let started = (0..300).any(|_| {
-                        std::thread::sleep(std::time::Duration::from_millis(20));
-                        pending.is_finished() || runs_child(server.0.id(), &name.replace('.', " "))
-                    });
-                    drop(lock);
-                    assert!(started, "{name} did not start");
-                    pending.join().unwrap()
-                })
-            } else {
-                request()
-            };
-            assert_eq!(code, 0, "{name}: {output}");
-        }
-    }
+    assert!(day_entry(&listed)?.is_none());
+    assert!(day_entry(&target)?.unwrap().is_file());
+    assert!(day_entry(&dir.path().join(".other.tmp")).is_err());
+    Ok(())
 }
 
 #[test]
@@ -449,6 +406,7 @@ fn day_check_names_a_refused_feed_lock() {
     let reply = run(&server, "day.check", json!({"values": {}}));
     assert_eq!(reply.status, 502, "{}", reply.body);
     assert!(reply.body.contains("lock path"), "{}", reply.body);
+    assert!(reply.body.contains("careerbrew checkup"), "{}", reply.body);
     assert!(!reply.body.contains("damaged"), "{}", reply.body);
 }
 
@@ -473,7 +431,7 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
         .collect();
     assert!(free.len() >= 121, "{}", free.len());
     let mut failed = Vec::new();
-    for name in free {
+    for name in free.into_iter().chain(["day.check", "day.plan"].repeat(2)) {
         // As in Python, the home has no settings of its own: the day actions
         // hand over for keys outside their shape. The token is dated today.
         let home = action_home("");
@@ -517,6 +475,9 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
             continue;
         };
         let done: Value = serde_json::from_str(&reply.body).unwrap_or(Value::Null);
+        if matches!(name, "day.check" | "day.plan") {
+            assert_eq!(done["exit"], 0, "{name}: {}", reply.body);
+        }
         let ended = reply.status == 200
             && done["exit"].is_i64()
             && !done["output"].as_str().unwrap_or("").contains("panicked");

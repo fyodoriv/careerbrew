@@ -24,23 +24,23 @@ use crate::registry::{Json, Registry};
 use crate::{Env, Outcome};
 use careerbrew_setup::scan::pathlib_str;
 pub use careerbrew_setup::scan::say_text;
+use careerbrew_web::actions_run::DayStage;
 use std::path::PathBuf;
 
 thread_local! {
     // First failed read on this handler thread. Reset before dispatch and
     // consumed only for a refused web day action. Never store input values.
-    static DAY_FAILURE: std::cell::Cell<Option<(&'static str, u32)>> = const { std::cell::Cell::new(None) };
+    static DAY_FAILURE: std::cell::Cell<Option<DayStage>> = const { std::cell::Cell::new(None) };
 }
 
 trait DayRead {
-    fn day_read(self, stage: &'static str) -> Self;
+    fn at(self, stage: DayStage) -> Self;
 }
 
 impl<T> DayRead for Option<T> {
-    #[track_caller]
-    fn day_read(self, stage: &'static str) -> Self {
+    fn at(self, stage: DayStage) -> Self {
         if self.is_none() && DAY_FAILURE.get().is_none() {
-            DAY_FAILURE.set(Some((stage, std::panic::Location::caller().line())));
+            DAY_FAILURE.set(Some(stage));
         }
         self
     }
@@ -49,13 +49,9 @@ impl<T> DayRead for Option<T> {
 /// Metadata for a listed day input. Shared by both day planners.
 #[doc(hidden)]
 pub fn day_entry(path: &std::path::Path) -> std::io::Result<Option<std::fs::Metadata>> {
-    // A vault writer can publish its temporary sibling between read_dir
-    // and this lookup. Only the destination is a plan input.
-    if path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .is_some_and(careerbrew_vault::atomic::is_tmp_name)
-    {
+    // A vault temp name can disappear between read_dir and this lookup.
+    let name = path.file_name().and_then(|s| s.to_str());
+    if name.is_some_and(careerbrew_vault::atomic::is_tmp_name) {
         return Ok(None);
     }
     std::fs::symlink_metadata(path).map(Some)
@@ -704,10 +700,9 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
             && refusal.code == crate::UNSUPPORTED
             && std::env::var("CAREERBREW_NATIVE_VIA").as_deref() == Ok("ui")
         {
-            if let Some((stage, line)) = DAY_FAILURE.take() {
-                refusal
-                    .stderr
-                    .push_str(&format!("day read: {stage}:{line}\n"));
+            if let Some(stage) = DAY_FAILURE.take() {
+                let label = stage.label();
+                refusal.stderr.push_str(&format!("day read: {label}\n"));
             }
         }
         refusal

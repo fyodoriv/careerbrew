@@ -638,17 +638,11 @@ pub(super) fn run(
                     if std::env::var("CAREERBREW_TEST_WATCH_CLOCK").as_deref() == Ok("step")
                         && ctx.test_owner()
                     {
-                        use std::io::Write;
-                        let mut output = std::io::stdout().lock();
-                        writeln!(output, "watch waiting")?;
-                        output.flush()?;
-                        let mut line = String::new();
-                        std::io::stdin().read_line(&mut line)?;
-                        return if line == "next\n" {
-                            Ok(())
-                        } else {
-                            Err(unavailable())
-                        };
+                        use std::io::{Read, Write};
+                        writeln!(std::io::stdout(), "watch waiting")?;
+                        std::io::stdout().flush()?;
+                        std::io::stdin().read_exact(&mut [0])?;
+                        return Ok(());
                     }
                     std::thread::sleep(Duration::from_secs(seconds));
                     Ok(())
