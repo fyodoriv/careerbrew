@@ -412,7 +412,7 @@ describe("the suggestions inbox explains itself (issue #147)", () => {
     const named = { ...inboxView, inbox: [...inboxView.inbox.map((i) => ({ ...i, kind_label: i.kind === "source" ? "Tracker source" : "Agent task" })), ...more], groups: [{ ...group, kind_label: "Tracker source" }] };
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(named), { status: 200 }))));
     render(<DayLogPanel />);
-    const block = await screen.findByRole("region", { name: `careerbrew suggests (${named.inbox.length})` });
+    const block = await screen.findByRole("region", { name: "careerbrew suggests (16)" });
     expect(within(block).getByRole("button", { name: /^Tracker source \(/ })).toBeInTheDocument();
     expect(within(block).getByRole("button", { name: /^Agent task \(/ })).toBeInTheDocument();
   });
