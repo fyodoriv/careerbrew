@@ -2336,7 +2336,11 @@ fn no_control_signals_a_pid_that_is_not_the_live_loop() {
                 held.lock().unwrap();
             }
             let done = home.run(&["day", "watch", action]);
-            assert!(done.status.success(), "{action}: {done:?}");
+            assert_eq!(
+                done.status.success(),
+                action != "resume",
+                "{action}: {done:?}"
+            );
             let _ = other.0.stdin.take().unwrap().write_all(b"\n");
             let mut said = String::new();
             out.read_to_string(&mut said).unwrap();
