@@ -1365,7 +1365,8 @@ export function PracticeView() {
     }
   };
 
-  useEffect(() => {
+  // A layout effect: a key press right after the card shows must find this card's handler (#3288).
+  useLayoutEffect(() => {
     const on = (e: KeyboardEvent) => {
       const key = cardKey(e);
       if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); if (card && !held) setRevealed(card.id); return; }
