@@ -782,6 +782,7 @@ fn the_block_and_proof_pack_use_the_same_headcount_rule() {
             "Led the person-strong team",
         ),
         ("ten-engineer-team", "engineer-team"),
+        ("10-engineer-team lead", "lead"),
         ("five-hundred-person team", "team"),
         ("Led a five-to-ten-person team", "Led team"),
         ("five-to-one ratio", "five-to-one ratio"),

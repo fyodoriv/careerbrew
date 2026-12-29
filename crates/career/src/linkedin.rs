@@ -183,7 +183,7 @@ fn no_numbers(text: &str) -> String {
     // Keep the descriptive suffix of a longer headcount, even after a preposition.
     let count = headcount();
     let prefix = Re::new(
-        &format!(r"(?<!-)\b(?:{count}|\d+)-(?=(?:{ROLE})s?-(?:strong|team)\b(?!-))"),
+        &format!(r"(?<!-)\b{count}-(?=(?:{ROLE})s?-(?:strong|team)\b(?!-))"),
         true,
     );
     let text = prefix.sub(text, "");
