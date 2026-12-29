@@ -1578,6 +1578,28 @@ fn a_cv_keeps_the_machine_personal() {
 }
 
 #[test]
+fn role_switch_distinguishes_an_unsafe_path_from_a_read_failure() {
+    let home = Home::new(&[QUIET]);
+    let path = home.data.join("machine.yaml");
+    let switch = ["machine", "set", "personal"];
+    std::fs::create_dir(&path).unwrap();
+    refused(&home, &[], &switch, "machine.yaml must be a regular file");
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, [0xff]).unwrap();
+    refused(&home, &[], &switch, "cannot read machine.yaml");
+    assert_eq!(std::fs::read(path).unwrap(), [0xff]);
+}
+
+#[test]
+fn role_switch_explains_a_file_in_place_of_a_personal_folder() {
+    let home = Home::new(&[QUIET, ("jobs", "keep")]);
+    let switch = ["machine", "set", "corporate"];
+    refused(&home, &[], &switch, "cannot read jobs/ as a folder");
+    assert_eq!(home.read("jobs"), "keep");
+    assert!(!home.data.join("machine.yaml").exists());
+}
+
+#[test]
 fn a_refusal_with_unreadable_terms_never_blames_machine_settings() {
     let home = Home::new(&[QUIET, ("jobs/kept.yaml", "keep")]);
     std::fs::create_dir(home.data.join("sensitive-terms.txt")).unwrap();
@@ -1652,13 +1674,8 @@ fn new_user_skips_the_switch_on_an_existing_corporate_machine() {
 #[test]
 fn the_switch_names_a_link_and_leaves_all_reports_alone() {
     // Intentional difference: name a personal folder link before checking its contents.
-    for name in [
-        "jobs",
-        "tutor",
-        "out/strategy.md",
-        "out/reports/run.html",
-        "out/reports",
-    ] {
+    let outputs = ["out/strategy.md", "out/reports/run.html", "out/reports"];
+    for name in ["jobs", "tutor"].into_iter().chain(outputs) {
         let home = Home::new(&[QUIET, ("out/progress.html", "keep")]);
         let link = home.data.join(name);
         std::fs::create_dir_all(link.parent().unwrap()).unwrap();

@@ -411,18 +411,21 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let path = ctx.root.join("machine.yaml");
     let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
-    if !super::regular_or_missing(&path) {
-        return super::said(
-            super::recovery(
+    const UNREADABLE: &str =
+        "cannot read machine.yaml. Check file permissions and the local data key, then retry";
+    let refuse = |reason: &str| super::said(super::recovery(reason), &terms, super::Said::One);
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if !meta.is_file() => {
+            return refuse(
                 "machine.yaml must be a regular file. Check for a link or directory, then retry",
-            ),
-            &terms,
-            super::Said::One,
-        );
+            );
+        }
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return refuse(UNREADABLE),
+        _ => {}
     }
     let text = match store.read_text(&path, Some(""), false) {
         Ok(Some(text)) => text,
-        _ => return super::said(super::recovery("cannot read machine.yaml. Check file permissions and the local data key, then retry"), &terms, super::Said::One),
+        _ => return refuse(UNREADABLE),
     };
     let text = super::saved_yaml(&text)?.replace("\r\n", "\n");
     let mut pairs = match careerbrew_vault::json_yaml::settings_for_edit(&text).ok()? {
