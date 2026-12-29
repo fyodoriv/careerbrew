@@ -678,6 +678,7 @@ each select one package and `workspace-libs` selects every other package. The
 `xtask` and CLI parts run their tests with pinned nextest, so test files run
 side by side, and run doctests with Cargo.
 The daily `broken-inputs` jobs build web assets without running Python setup and compare the native CLI against pinned answers.
+The US-08 workflow checks the installed route table with `every_command_matches_the_installed_route_table`.
 The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
 The census exercises the missing-interpreter path for the exercise catalog. It never runs reference solutions.
 The used home runs replay start with Git and no Python interpreter (#3240).
