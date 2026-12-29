@@ -695,7 +695,8 @@ fn run_checked(
         Canon::Null => Some(Vec::new()),
         _ => None,
     };
-    let mut prof = read_profile()?;
+    // An unreadable profile stops before the first write.
+    read_profile()?;
 
     // Once writes start, a failure must not replay setup in Python.
     *must_finish = true;
@@ -715,8 +716,11 @@ fn run_checked(
         store
             .write_text(&ctx.root.join("machine.yaml"), &text)
             .ok()?;
-        prof = read_profile()?;
     }
+    // `data set profile.yaml` saves under this lock: read again inside it, so a
+    // correction made while setup ran is kept (#3298).
+    let lock = careerbrew_vault::lock::hold_exact(&ctx.root.join(".profile-set.lock")).ok()?;
+    let mut prof = read_profile()?;
     let placeholder = |v: Option<&Canon>, word: &str| match v {
         None | Some(Canon::Null) => true,
         Some(Canon::Str(t)) => t.is_empty() || t == word,
@@ -730,6 +734,7 @@ fn run_checked(
     }
     let prof_text = crate::pyyaml::safe_dump(&Canon::Map(prof))?;
     store.write_text(&prof_path, &prof_text).ok()?;
+    drop(lock);
     std::fs::create_dir_all(ctx.root.join("work")).ok()?;
     store
         .write_text(&ctx.root.join("work").join("sources.yaml"), &sources_text)

@@ -750,6 +750,12 @@ pub fn idea(root: &Path, repo: &Path, now: DateTime<FixedOffset>) -> Result<Opti
 /// Keeps the day's counts (hours and target, no titles) and returns the row. A
 /// second end of the day replaces it. None without a `grow` goal.
 pub fn record_day(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Value>> {
+    if grow_goal(root)?.is_none() {
+        return Ok(None);
+    }
+    // Held from the read to the save: two evening records keep both days (#3298).
+    // The folder itself is the lock, so no new file joins the data.
+    let _lock = careerbrew_vault::lock::acquire_parent(&root.join(DAYS))?;
     let Some((row, rows)) = day_counts(root, now)? else {
         return Ok(None);
     };
