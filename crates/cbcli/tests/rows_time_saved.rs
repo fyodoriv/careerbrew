@@ -402,7 +402,31 @@ fn the_web_timing_post_and_the_dashboard_read() {
         temp.path(),
         &[web("2026-10-26T14:03:00Z", "pm_update", "copy", 180.0)],
     );
+    #[cfg(target_os = "linux")]
+    let bytes = || {
+        std::fs::read_to_string("/proc/thread-self/io")
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse::<usize>()
+            .unwrap()
+    };
+    #[cfg(target_os = "linux")]
+    let (before, size) = {
+        let rows = "{\"event\":\"web.api\"}\n".repeat(65536) + &events();
+        put(temp.path(), "logs/events.jsonl", &rows);
+        (bytes(), rows.len())
+    };
     let (status, data, _) = send("GET", "/api/time-saved", "");
+    #[cfg(target_os = "linux")]
+    {
+        let read = bytes() - before;
+        assert!(
+            (size..size + size / 2).contains(&read),
+            "read {read} bytes for {size}"
+        );
+    }
     assert_eq!(status, 200, "{data}");
     assert_eq!(data["this_week"], "2026-W44");
     let last = data["weeks"].as_array().unwrap().last().unwrap();

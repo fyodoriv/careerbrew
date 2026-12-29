@@ -26,6 +26,8 @@ pub struct SourceError {
     pub message: String,
     /// Received HTTP status, including a redirect blocked by local policy.
     pub status: Option<u16>,
+    /// Numeric Retry-After on a rate-limited POST, scoped to this response.
+    pub retry_after_seconds: Option<u64>,
 }
 
 impl SourceError {
@@ -45,6 +47,7 @@ impl SourceError {
             class,
             message: message.into(),
             status: None,
+            retry_after_seconds: None,
         }
     }
 
@@ -57,6 +60,7 @@ impl SourceError {
             class: "HTTPError",
             message: format!("HTTP status {status}"),
             status: Some(status),
+            retry_after_seconds: None,
         }
     }
 
