@@ -326,6 +326,44 @@ done"#,
 }
 
 #[test]
+fn only_exercise_stories_can_run_the_exact_isolated_grader() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir_all(dir.join("tests/e2e")).unwrap();
+    fs::copy(
+        root().join("tests/e2e/lib.sh"),
+        dir.join("tests/e2e/lib.sh"),
+    )
+    .unwrap();
+    fs::write(dir.join(".e2e-runner"), "").unwrap();
+    fs::create_dir_all(dir.join("crates/exercises/src")).unwrap();
+    fs::write(dir.join("crates/exercises/src/harness.txt"), "fixture\n").unwrap();
+    stub(&dir.join(".venv/bin/python"), "echo graded");
+    for (story, allowed) in [("us-46-exercises", true), ("us-00-other", false)] {
+        let mut cmd = library(
+            dir,
+            r#"env -i PATH="$PATH" python3 -I -c $'fixture\n' || :
+env -i PATH="$PATH" python3 -I -m ruff check --no-cache --select E,F,B,SIM,C4 --ignore E501 --output-format json - || :
+python3 -I -c fixture || :
+python3 -I -m ruff check - || :"#,
+        );
+        let (out, _) = run(
+            cmd.current_dir(dir)
+                .arg(format!("{story}.sh"))
+                .env("E2E_LOGS", dir),
+            10,
+            0,
+        );
+        assert_eq!(out, if allowed { "graded\ngraded\n" } else { "" });
+        let log = fs::read_to_string(dir.join(format!("{story}.handovers"))).unwrap();
+        assert_eq!(
+            log,
+            "python3\tdirect start\n".repeat(if allowed { 2 } else { 4 })
+        );
+    }
+}
+
+#[test]
 fn browser_story_reuses_only_a_current_release() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();

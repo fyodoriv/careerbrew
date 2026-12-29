@@ -494,6 +494,7 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 Root JavaScript checks apply only to repositories with a root `package.json`. The web app runs its own type, lint, unit and build checks.
 
 The `python-retired` step checks Cargo metadata and rejects a checkout with `pyproject.toml` or application Python files under `src/careerbrew`.
+When the Linux guard is absent, the same four exercise stories can run only the exact isolated harness or Ruff command through the story blocker. Other interpreter attempts still fail the story.
 The grader uses a separate environment with a hash-pinned Ruff wheel from `config/exercise-grader.txt` after recorded replay. The recorder installs the archived application in its own checkout.
 
 ## Parallel parts

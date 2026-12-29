@@ -82,11 +82,28 @@ if [ -n "${E2E_HANDOVERS:-}" ]; then
       ln -s /usr/bin/python3 "$SCRATCH/bin/python3"
       continue
     fi
-    cat > "$SCRATCH/bin/$tool" <<'BLOCK'
-#!/bin/sh
-printf '%s\tdirect start\n' "${0##*/}" >> "$E2E_HANDOVERS"
+    # The grader clears its environment. Save the paths in the private wrapper.
+    {
+      printf '#!/bin/bash\nlog=%q\n' "$E2E_HANDOVERS"
+      case "$tool:${0##*/}" in
+        python3:us-45-teacher.sh|python3:us-46-exercises.sh|python3:us-49-mistakes.sh|python3:us-72-every-control.sh)
+          printf 'root=%q\n' "$ROOT"
+          cat <<'GRADER'
+if [[ $# == 3 && $1 == -I && $2 == -c ]] &&
+   printf '%s' "$3" | cmp -s - "$root/crates/exercises/src/harness.txt"; then
+  exec "$root/.venv/bin/python" "$@"
+fi
+if [[ $# == 12 && $* == '-I -m ruff check --no-cache --select E,F,B,SIM,C4 --ignore E501 --output-format json -' ]]; then
+  exec "$root/.venv/bin/python" "$@"
+fi
+GRADER
+          ;;
+      esac
+      cat <<'BLOCK'
+printf '%s\tdirect start\n' "${0##*/}" >> "$log"
 exit 127
 BLOCK
+    } > "$SCRATCH/bin/$tool"
     chmod +x "$SCRATCH/bin/$tool"
   done
 fi
