@@ -1299,6 +1299,47 @@ fn prune(cut: &str, notes: &mut Value, present: Option<&BTreeSet<String>>) {
     }
 }
 
+/// True when more than one open project writes to the notes file `key`.
+/// Only then does a confirmed note keep the heading of its section (#3309):
+/// equal lines of two projects must not be taken for each other.
+fn shared(root: &Path, every: &Value, wanted: &str) -> bool {
+    let users = every
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(name, row)| {
+            let memory = projects::notes_path(every, name);
+            text(field(row, "archived_at")).is_empty()
+                && !memory.is_empty()
+                && key(root, &memory) == wanted
+        });
+    users.take(2).count() > 1
+}
+
+// The confirmed note that owns the line under `heading`: the one written in
+// that section, or one with no usable heading, as before headings were saved.
+fn claim(
+    confirmed: &mut Vec<String>,
+    notes: &Value,
+    heading: Option<&str>,
+    headings: &BTreeSet<String>,
+    named: &BTreeSet<String>,
+) -> Option<String> {
+    let saved = |id: &String| notes[id][4].as_str();
+    let at = confirmed
+        .iter()
+        .rposition(|id| saved(id).is_some() && saved(id) == heading)
+        .or_else(|| {
+            confirmed.iter().rposition(|id| match (saved(id), heading) {
+                (Some(saved), Some(heading)) => {
+                    !headings.contains(saved) && !named.contains(heading)
+                }
+                _ => true,
+            })
+        })?;
+    Some(confirmed.remove(at))
+}
+
 // Known sections distinguish generated bullets from matching owner copies.
 fn generated_sections(rec: &Value, text: &str) -> Vec<std::ops::Range<usize>> {
     let header = Regex::new(r"^## \d{4}-\d{2}-\d{2} work tools: \d+ new item\(s\)").unwrap();
@@ -1484,6 +1525,7 @@ fn sync_out_inner(
                 let mut groups = BTreeMap::<String, Vec<String>>::new();
                 let hashes: BTreeSet<_> = present.iter().map(|line| digest(line)).collect();
                 let mut pending = Map::new();
+                let mut tags = BTreeMap::new();
                 for (id, item) in &work.items {
                     let id_digest = digest(id);
                     let old = notes.get(&id_digest);
@@ -1506,13 +1548,21 @@ fn sync_out_inner(
                         .map(|when| when.date_naive().to_string())
                         .unwrap_or_default();
                     let hash = digest(&format!("- {line}"));
+                    let tag = header_for(&work.for_[id]);
+                    tags.insert(id_digest.clone(), tag.clone());
                     pending.insert(id_digest, json!([hash, day]));
-                    groups
-                        .entry(header_for(&work.for_[id]))
-                        .or_default()
-                        .push(line);
+                    groups.entry(tag).or_default().push(line);
                 }
                 if !groups.is_empty() {
+                    if shared(root, &every, &key) {
+                        for (id, tag) in &tags {
+                            let count = groups[tag].len();
+                            let title = format!("{header}: {count} new item(s){tag}");
+                            let note = &mut pending[id];
+                            let heading = line_id(&format!("## {title}"));
+                            *note = json!([note[0], note[1], null, null, heading]);
+                        }
+                    }
                     let section_text = groups
                         .iter()
                         .map(|(tag, lines)| {
@@ -1780,6 +1830,13 @@ fn forget_with(
                         .into_iter()
                         .partition(|id| removal_keep(&notes[id]).is_some());
                     let mut unmatched = false;
+                    let named = notes
+                        .as_object()
+                        .into_iter()
+                        .flat_map(|rows| rows.values())
+                        .filter(|note| note[0] == hash)
+                        .filter_map(|note| note[4].as_str().map(str::to_owned))
+                        .collect::<BTreeSet<_>>();
                     for index in indexes {
                         let section = sections.iter().find(|s| s.contains(&index));
                         if section.is_none() && !unique {
@@ -1796,7 +1853,11 @@ fn forget_with(
                             .iter()
                             .position(|id| notes[id][5].as_str() == Some(original.as_str()))
                             .map(|at| pending.swap_remove(at))
-                            .or_else(|| confirmed.pop());
+                            .or_else(|| {
+                                let heading = section.map(|s| line_id(lines[s.start]));
+                                let heading = heading.as_deref();
+                                claim(&mut confirmed, &notes, heading, &headings, &named)
+                            });
                         let Some(id) = owner else {
                             unmatched = true;
                             continue;
@@ -1895,9 +1956,17 @@ fn forget_with(
                     let file = note_filename(root, &path);
                     left.push(KeptNote::ReviewCopy(format!("Review {file}. The remaining line may be your own copy or an old generated line.")));
                 }
+                // Undo gives a shared file's note back with its heading.
+                let keeps_heading = !cancelled.is_empty()
+                    && projects::load(root).is_ok_and(|every| shared(root, &every, &key));
                 for id in hit {
                     if cancelled.contains(&id) {
-                        notes[&id] = json!([notes[&id][0], notes[&id][1]]);
+                        let note = &notes[&id];
+                        notes[&id] = if keeps_heading && note[4].is_string() {
+                            json!([note[0], note[1], null, null, note[4]])
+                        } else {
+                            json!([note[0], note[1]])
+                        };
                         continue;
                     }
                     // Keep just the event digest and day for Undo in this file.

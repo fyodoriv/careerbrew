@@ -654,7 +654,7 @@ fn undo_does_not_confirm_either_identical_section() {
 
 #[test]
 fn two_generated_sections_can_own_the_same_line() {
-    for case in ["together", "separate", "stopped"] {
+    for case in ["together", "separate", "reversed", "stopped"] {
         let fx = billing();
         fx.run(&["work", "project", "add", "ledger", "--parent", "billing"]);
         fx.source("billing", "chat", "C0BILL");
@@ -706,11 +706,20 @@ fn two_generated_sections_can_own_the_same_line() {
             assert_eq!(fx.write()["removed"], 0);
             continue;
         }
-        // The other event still owns its line when only one is requested.
-        for (id, left) in [(MENTION, 1), (LEDGER_MENTION, 0)] {
+        // The other event still owns its line when only one is requested,
+        // and that line stays in the section of its own project (#3309).
+        let order = if case == "separate" {
+            [MENTION, LEDGER_MENTION]
+        } else {
+            [LEDGER_MENTION, MENTION]
+        };
+        for (left, id) in [1, 0].into_iter().zip(order) {
             let ids = BTreeSet::from([id.to_owned()]);
             assert_eq!(memory_sync::forget(fx.root(), &ids).unwrap(), 1);
             assert_eq!(fx.text().matches(&lines[0]).count(), left);
+            if left == 1 {
+                assert_eq!(fx.text().contains("ledger"), id == MENTION, "{}", fx.text());
+            }
         }
     }
 }
