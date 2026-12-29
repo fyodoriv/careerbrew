@@ -1,0 +1,2 @@
+crates/cbcli/src/agent_hooks.rs,keep-native,rust-00,The checkup row for a declared agent hook that is not installed (#1353)
+crates/cbcli/tests/checkup_agent_hooks.rs,keep-native,rust-00,Declared agent hooks checkup row on synthetic homes (#1353)

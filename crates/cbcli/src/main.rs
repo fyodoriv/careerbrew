@@ -208,6 +208,18 @@ fn internal(command: &str, rest: &[String], env: &Env) {
             };
             std::process::exit(i32::from(writeln!(std::io::stdout(), "{line}").is_err()));
         }
+        // The agent hooks row of `scripts/doctor.sh` (#1353): a script's call, read only.
+        ("__agent-hooks", [checkout]) => {
+            let var = |key| std::env::var_os(key).unwrap_or_default();
+            let path: Vec<_> = std::env::split_paths(&var("PATH")).collect();
+            let (row, code) = careerbrew_cli::agent_hooks::row(
+                std::path::Path::new(checkout),
+                std::path::Path::new(&var("HOME")),
+                &path,
+            );
+            let written = writeln!(std::io::stdout(), "{row}");
+            std::process::exit(if written.is_err() { 1 } else { code });
+        }
         // The message board as `/work` reads it (#1959): no command of its own.
         ("__board", []) => {
             if !careerbrew_cli::routed::export_entry_home(&env.caps) {

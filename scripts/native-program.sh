@@ -25,7 +25,7 @@ triple() {
   esac
 }
 # The newest releases this checkout holds. A release without files yet leaves the one before it.
-tags() { git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname 2>/dev/null | sed -n 1,3p; }
+tags() { git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname 2>/dev/null | sed -n 1,10p; }
 rust_here() { (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1; }
 downloaded() { [ -f "$marker" ] && "$program" --version >/dev/null 2>&1 </dev/null; }
 at_least() { [ "$1" = "$2" ] || [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }

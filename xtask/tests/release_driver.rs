@@ -4,7 +4,7 @@ use std::{
     fs,
     os::unix::fs::PermissionsExt,
     path::Path,
-    process::{Command, Stdio},
+    process::{Command, ExitStatus, Stdio},
     time::Duration,
 };
 use wait_timeout::ChildExt;
@@ -25,6 +25,7 @@ echo "$*" >> "$HOME/calls"
 case "$*" in
   *ci.yml/runs*) cat "$HOME/ci" ;;
   *protection*) cat "$HOME/protection" ;;
+  *actions/runs*) cat "$HOME/runs" ;;
   *check-runs*) cat "$HOME/checks" ;;
   *) exit 1 ;;
 esac
@@ -100,7 +101,13 @@ esac
         self.git(&["-C", "checkout", "rev-parse", "HEAD"])
     }
 
-    fn invoke(&self, mut cmd: Command, args: &[&str]) -> (String, String, String) {
+    fn invoke(&self, cmd: Command, args: &[&str]) -> (String, String, String) {
+        let (status, outputs, stdout, calls) = self.finish(cmd, args);
+        assert!(status.success(), "{stdout}");
+        (outputs, stdout, calls)
+    }
+
+    fn finish(&self, mut cmd: Command, args: &[&str]) -> (ExitStatus, String, String, String) {
         let root = self.root();
         fs::write(root.join("out"), "prior=kept\n").unwrap();
         fs::write(root.join("calls"), "").unwrap();
@@ -128,9 +135,9 @@ esac
             panic!("release driver timed out");
         }
         let out = child.wait_with_output().unwrap();
-        assert!(out.status.success(), "{out:?}");
         let outputs = fs::read_to_string(root.join("out")).unwrap();
         (
+            out.status,
             outputs.strip_prefix("prior=kept\n").unwrap().into(),
             String::from_utf8(out.stdout).unwrap(),
             fs::read_to_string(root.join("calls")).unwrap(),
@@ -157,12 +164,39 @@ esac
             ));
         }
         fs::write(self.root().join("checks"), checks).unwrap();
+        self.unfinished_runs(&[]);
+    }
+
+    /// The unfinished push runs of the head of main: a workflow file and its check suite.
+    fn unfinished_runs(&self, runs: &[(&str, u64)]) {
+        let runs: Vec<_> = runs
+            .iter()
+            .map(|(file, suite)| json!({"path":format!(".github/workflows/{file}"),"event":"push","status":"in_progress","check_suite_id":suite}))
+            .collect();
+        fs::write(
+            self.root().join("runs"),
+            json!({"workflow_runs":runs}).to_string(),
+        )
+        .unwrap();
     }
 
     fn gate(&self, sha: &str, conclusion: &str) -> (String, String, String) {
+        let (status, outputs, stdout, calls) = self.gate_status(sha, conclusion);
+        assert!(status.success(), "{stdout}");
+        (outputs, stdout, calls)
+    }
+
+    fn summary(&self) -> String {
+        fs::read_to_string(self.root().join("summary")).unwrap_or_default()
+    }
+
+    fn gate_status(&self, sha: &str, conclusion: &str) -> (ExitStatus, String, String, String) {
+        let _ = fs::remove_file(self.root().join("summary"));
         let event = json!({"workflow_run":{"event":"push","head_branch":"main","head_sha":sha,"conclusion":conclusion}});
         fs::write(self.root().join("event"), event.to_string()).unwrap();
-        self.run(&[
+        let mut cmd = self.command(env!("CARGO_BIN_EXE_release-checks"));
+        cmd.env("GITHUB_STEP_SUMMARY", self.root().join("summary"));
+        let args = [
             "gate",
             "--event",
             "workflow_run",
@@ -170,7 +204,8 @@ esac
             "event",
             "--wait-seconds",
             "0",
-        ])
+        ];
+        self.finish(cmd, &args)
     }
 }
 
@@ -223,16 +258,38 @@ fn require_green_ci_and_complete_checks_for_current_tip() {
     repo.green();
     let path = repo.root().join("checks");
     let checks = fs::read_to_string(&path).unwrap();
-    fs::write(
-        &path,
-        format!(
-            "{checks}{}\n",
-            json!({"id":3,"name":"public-readiness","status":"in_progress","conclusion":null})
-        ),
-    )
-    .unwrap();
-    assert_eq!(repo.gate(&sha, "success").0, "release=false\n");
-    fs::write(path, "invalid").unwrap();
+    // public-readiness still runs: its end starts the gate again, so this run stays green.
+    let add = |check: serde_json::Value| fs::write(&path, format!("{checks}{check}\n")).unwrap();
+    add(
+        json!({"id":3,"name":"public-readiness","status":"in_progress","conclusion":null,"check_suite":{"id":7}}),
+    );
+    repo.unfinished_runs(&[("public-readiness.yml", 7)]);
+    let (out, _, _) = repo.gate(&sha, "success");
+    assert_eq!(out, "release=false\n");
+    assert_eq!(
+        repo.summary(),
+        "No release: still waiting: required check 'public-readiness' is in_progress.\n"
+    );
+    // Nobody reports the end of another check, so this run ends red.
+    add(
+        json!({"id":9,"name":"nightly","status":"queued","conclusion":null,"check_suite":{"id":9}}),
+    );
+    for runs in [&[][..], &[("public-readiness.yml", 7)][..]] {
+        repo.unfinished_runs(runs);
+        let (status, out, _, _) = repo.gate_status(&sha, "success");
+        assert_eq!((status.code(), out.as_str()), (Some(1), "release=false\n"));
+        assert_eq!(
+            repo.summary(),
+            "No release: the wait time is over: check 'nightly' is queued.\n"
+        );
+    }
+    // CI is not done yet: its end starts the gate again, so this run stays green.
+    fs::write(repo.root().join("ci"), r#"{"workflow_runs":[]}"#).unwrap();
+    let (out, _, _) = repo.gate(&sha, "success");
+    assert_eq!(out, "release=false\n");
+    assert!(repo.summary().starts_with("No release: still waiting: "));
+    repo.green();
+    fs::write(&path, "invalid").unwrap();
     let (out, notice, _) = repo.gate(&sha, "success");
     assert_eq!(out, "release=false\n");
     assert!(notice.contains("could not verify checks"));
@@ -272,7 +329,21 @@ fn dispatch_honors_protected_contexts_and_falls_back_when_unavailable() {
         r#"{"required_status_checks":{"contexts":["extra"]}}"#,
     )
     .unwrap();
-    assert_eq!(dispatch().0, "release=false\n");
+    // No run of the gate comes for a required check that nobody reports, so this one ends red.
+    let (status, outputs, _, _) = repo.finish(
+        repo.command(env!("CARGO_BIN_EXE_release-checks")),
+        &[
+            "gate",
+            "--event",
+            "workflow_dispatch",
+            "--wait-seconds",
+            "0",
+        ],
+    );
+    assert_eq!(
+        (status.code(), outputs.as_str()),
+        (Some(1), "release=false\n")
+    );
     fs::remove_file(protection).unwrap();
     assert_eq!(dispatch().0, format!("release=true\nsha={sha}\n"));
 }
