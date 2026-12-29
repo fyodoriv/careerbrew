@@ -44,42 +44,54 @@ impl Rules {
     /// else normalized.
     pub fn redact(&self, text_in: &str, terms: &[String]) -> String {
         let chars: Vec<char> = text::normalize(text_in).chars().collect();
-        let mut spans: Vec<(usize, usize)> = terms
-            .iter()
-            .flat_map(|t| self.match_spans(t, &chars))
-            .collect();
+        let spans = self.spans(terms, &chars);
         if spans.is_empty() {
             return text_in.to_owned();
         }
-        self.add_freed_pairs(terms, &chars, &mut spans);
         hide(&chars, spans, REDACTED)
+    }
+
+    /// The spans `redact` hides, as char (start, end) of the normalized text.
+    fn spans(&self, terms: &[String], chars: &[char]) -> Vec<(usize, usize)> {
+        let mut spans: Vec<(usize, usize)> = terms
+            .iter()
+            .flat_map(|t| self.match_spans(t, chars))
+            .collect();
+        if !spans.is_empty() {
+            self.add_freed_pairs(terms, chars, &mut spans);
+        }
+        spans
     }
 
     /// A two-char term must stand alone. Add those that do so only once a
     /// match beside them is hidden, so the shown text holds none. The term is
     /// matched on the unchanged chars; only its borders count hidden chars.
     fn add_freed_pairs(&self, terms: &[String], chars: &[char], spans: &mut Vec<(usize, usize)>) {
-        let spelled: Vec<usize> = terms
-            .iter()
-            .filter(|t| text::len(&text::normalize(t)) == 2)
-            .flat_map(|t| self.pair_starts(t, chars))
-            .collect();
-        let mut hidden = vec![false; chars.len()];
-        loop {
-            for &(start, end) in spans.iter() {
-                hidden[start..end].fill(true);
+        let len = chars.len();
+        let mut spelled = vec![false; len];
+        for t in terms {
+            if text::len(&text::normalize(t)) == 2 {
+                for start in self.pair_starts(t, chars) {
+                    spelled[start] = true;
+                }
             }
+        }
+        let mut hidden = vec![false; len];
+        for &(start, end) in spans.iter() {
+            hidden[start..end].fill(true);
+        }
+        let mut todo: Vec<usize> = (0..len).filter(|&s| spelled[s]).collect();
+        while let Some(s) = todo.pop() {
             let open = |i: usize| hidden[i] || !is_word(chars[i]);
-            let freed: Vec<(usize, usize)> = spelled
-                .iter()
-                .map(|&s| (s, s + 2))
-                .filter(|&(s, e)| (s == 0 || open(s - 1)) && (e == chars.len() || open(e)))
-                .filter(|span| !spans.contains(span))
-                .collect();
-            if freed.is_empty() {
-                return;
+            if !spelled[s] || !((s == 0 || open(s - 1)) && (s + 2 == len || open(s + 2))) {
+                continue;
             }
-            spans.extend(freed);
+            spelled[s] = false;
+            spans.push((s, s + 2));
+            hidden[s..s + 2].fill(true);
+            // Only a pair that borders these two chars can change.
+            let near = s.saturating_sub(2)..len.min(s + 3);
+            todo.extend(near.filter(|&n| spelled[n]));
         }
     }
 }
@@ -103,6 +115,21 @@ pub(crate) fn hide(chars: &[char], mut spans: Vec<(usize, usize)>, mark: &str) -
 /// `privacy.redact` with CPython's rules.
 pub fn redact(text_in: &str, terms: &[String]) -> String {
     Rules::python().redact(text_in, terms)
+}
+
+/// For each char of the normalized `text_in` that is not a line break:
+/// whether `redact` hides it.
+pub fn hidden(text_in: &str, terms: &[String]) -> Vec<bool> {
+    let chars: Vec<char> = text::normalize(text_in).chars().collect();
+    let mut mask = vec![false; chars.len()];
+    for (start, end) in Rules::python().spans(terms, &chars) {
+        mask[start..end].fill(true);
+    }
+    chars
+        .iter()
+        .zip(mask)
+        .filter_map(|(&c, hidden)| (c != '\n').then_some(hidden))
+        .collect()
 }
 
 /// `redact` under its old second name. Remove after #2873.

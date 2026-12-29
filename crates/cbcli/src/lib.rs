@@ -454,17 +454,29 @@ pub(crate) fn say_lines(stdout: &str, terms: &[String]) -> String {
 }
 
 /// `say_lines` for a text whose `say` calls are not known. None when the
-/// text as one piece redacts to other bytes than its lines do and the lines
-/// still hold a term: a `say` text with a line break in it could then print
-/// differently. Lines that hold no term are safe to print.
+/// text as one piece redacts to other bytes than its lines do, and the lines
+/// show a term or part of one that the whole text hides: a `say` text with a
+/// line break in it could then print differently.
 pub(crate) fn say(stdout: String, terms: &[String]) -> Option<String> {
     if terms.is_empty() {
         return Some(stdout);
     }
     let lines = say_lines(&stdout, terms);
     let safe = lines == careerbrew_policy::outputs::redact(&stdout, terms)
-        || careerbrew_policy::find_leaks(&lines, terms).is_empty();
+        || (careerbrew_policy::find_leaks(&lines, terms).is_empty()
+            && lines_hide_all(&stdout, terms));
     safe.then_some(lines)
+}
+
+/// Whether the lines of `stdout`, redacted one by one, hide every char that
+/// the matches on the whole text cover.
+fn lines_hide_all(stdout: &str, terms: &[String]) -> bool {
+    let hidden = |text: &str| careerbrew_policy::outputs::hidden(text, terms);
+    let by_line = stdout.split_inclusive('\n').flat_map(hidden);
+    hidden(stdout)
+        .into_iter()
+        .zip(by_line)
+        .all(|(whole, line)| line || !whole)
 }
 
 fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
