@@ -355,7 +355,8 @@ impl Rollback {
         script(&repo.join("scripts/build-native.sh"), "exit 1");
         script(
             &repo.join("scripts/native-program.sh"),
-            r#"mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native"#,
+            r#"mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native
+if [ -n "${FIXTURE_RELEASE:-}" ]; then echo "$FIXTURE_RELEASE" > target/release/careerbrew-native.release; fi"#,
         );
         script(
             &repo.join("scripts/native-output"),
@@ -371,6 +372,16 @@ printf '%s\n' "$CAREERBREW_HOME" "$CAREERBREW_NATIVE_REPO" "$1""#,
                 .args(args))
         };
         git(&["init", "-b", "main"]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "older release",
+        ]);
         git(&["add", "scripts"]);
         git(&[
             "-c",
@@ -573,6 +584,32 @@ fn rollback_without_the_current_program_builds_or_requires_download_approval() {
         ok(&mut fixture.install());
         assert!(ok(fixture.command("careerbrew").arg("where")).contains("careerbrew-rollback"));
     }
+}
+
+#[test]
+fn rollback_refuses_a_working_download_older_than_the_pin() {
+    let fixture = Rollback::new("test home");
+    script(
+        &fixture.bin.join("careerbrew"),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
+    ok(fixture.command("git").args(["tag", "v2.0.0", "main^"]));
+    let old = fixture
+        .install()
+        .env("FIXTURE_RELEASE", "v1.0.0")
+        .output()
+        .unwrap();
+    assert!(!old.status.success());
+    assert!(
+        text(&old).contains("does not contain the rollback pin"),
+        "{}",
+        text(&old)
+    );
+    assert!(text(&old).contains("Rust toolchain"));
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+    ok(fixture.install().env("FIXTURE_RELEASE", "v2.0.0"));
+    assert!(ok(fixture.command("careerbrew").arg("where")).contains("careerbrew-rollback"));
 }
 
 #[test]

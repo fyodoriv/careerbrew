@@ -378,6 +378,13 @@ The old server needs its own web pages. Build them in the rollback checkout and 
     esac
   fi
   CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh
+  marker_file=target/release/careerbrew-native.release
+  if [ -e "$marker_file" ]; then
+    hint='The download does not contain the rollback pin or its tag cannot be verified. Install the pinned Rust toolchain and repeat the block from the original checkout.'
+    tag=$(cat "$marker_file")
+    git check-ref-format "refs/tags/$tag"
+    git merge-base --is-ancestor "$pin" "refs/tags/$tag^{commit}"
+  fi
   target/release/careerbrew-native --version
   hint='Install Node.js with npm if missing, then retry from the original checkout with a network connection.'
   scripts/build-web.sh
