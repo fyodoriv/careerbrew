@@ -112,7 +112,9 @@ const ROLE: &str = "person|people|member|engineer|developer|designer|manager|ana
 fn headcount() -> String {
     const TENS: &str = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
     const ONES: &str = "one|two|three|four|five|six|seven|eight|nine";
-    format!(r"(?:{COUNT}|(?:{TENS})-(?:{ONES})|(?:{ONES})-hundred)")
+    let word = format!(r"(?:{COUNT}|(?:{TENS})-(?:{ONES})|(?:{ONES})-hundred)");
+    let endpoint = format!(r"(?:{word}|\d+)");
+    format!(r"(?:{word}|{endpoint}(?:-to-|[-–]|\s+to\s+){endpoint})")
 }
 
 /// `_ANY`: every digit run and number word.
@@ -120,7 +122,7 @@ fn any() -> String {
     let count = headcount();
     let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
     format!(
-        r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b{count}(?:-to-{count})?-(?:{ROLE})s?\b(?!-)|(?<!no )(?<!-to-){joined}\b(?!-)"
+        r"(?<!-)\b{count}-(?:{ROLE})s?\b(?!-)|\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!no )(?<!-to-){joined}\b(?!-)"
     )
 }
 

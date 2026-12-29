@@ -785,6 +785,27 @@ fn the_block_and_proof_pack_use_the_same_headcount_rule() {
         ("10-engineer-team lead", "lead"),
         ("five-hundred-person team", "team"),
         ("Led a five-to-ten-person team", "Led team"),
+        (
+            "Led a five-to-ten-person-strong team",
+            "Led a person-strong team",
+        ),
+        (
+            "Led a five-ten-person-strong team",
+            "Led a person-strong team",
+        ),
+        (
+            "Led a five–ten-person-strong team",
+            "Led a person-strong team",
+        ),
+        (
+            "Led a five to ten-person-strong team",
+            "Led a person-strong team",
+        ),
+        // The public scrub already removes an entire digit-bearing compound.
+        ("Led a 5-10-person-strong team", "Led a team"),
+        ("Led a 5-to-10-person-strong team", "Led a team"),
+        ("Led a 5–10-person-strong team", "Led a team"),
+        ("Led the 5 to ten-engineer-team", "Led the engineer-team"),
         ("five-to-one ratio", "five-to-one ratio"),
         ("two-to-three-week plan", "two-to-three-week plan"),
         ("Lead of a five-designer team", "Lead"),
