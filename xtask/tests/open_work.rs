@@ -188,6 +188,21 @@ fn output(cmd: &mut Command) -> String {
 }
 
 #[test]
+fn a_blocked_process_probe_still_reports_and_releases_the_lock() {
+    let dir = repo();
+    let root = dir.path();
+    let shim = root.join("scripts/ps");
+    fs::write(&shim, "#!/bin/sh\nexit 127\n").unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+    let report = output(scan(root).env("DRAFT", "1"));
+    assert!(
+        report.contains("PR #17") && !report.contains("incomplete"),
+        "{report}"
+    );
+    assert!(!root.join(".git/open-work/lock").is_symlink());
+}
+
+#[test]
 fn a_reused_pid_does_not_hold_the_checkout_lock() {
     let dir = repo();
     let root = dir.path();

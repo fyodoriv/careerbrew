@@ -26,8 +26,10 @@ lock_live() {
   started="$(process_start "$pid")" || return 0
   [ -z "$started" ] || [ "$1" = "$pid:$started" ]
 }
-started="$(process_start "$$")" && [ -n "$started" ] || exit 1
-identity="$$:$started"
+identity="$$"
+if started="$(process_start "$$")" && [ -n "$started" ]; then
+  identity="$$:$started"
+fi
 work="$(mktemp -d)" || exit 1
 state="$work/state"
 result="$state/$mode"
