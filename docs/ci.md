@@ -1168,8 +1168,10 @@ The workflow builds `release-checks` with the pinned toolchain before
 running either gate. Each command opens its output file for one invocation.
 The safe gate owns its polling deadline. Both gates must pass before
 tagging. A refusal prints a notice, puts one sentence in the run summary and
-exits successfully. One case ends red: CI is green, and a check is still not
-done when the wait time is over.
+exits successfully. One case ends red: CI is green, the wait time is over, and
+a check is still missing that no later run of the gate will see. The end of `CI`
+or `public-readiness` starts the gate again, so their unfinished checks keep the
+run green.
 
 1. **Safe gate** (`release-checks gate`): the `CI` push run on the
    head SHA succeeded, that SHA is still `origin/main`, and every required check
@@ -1223,10 +1225,11 @@ Resource measurements wait for the hosted migration batch.
 After this run publishes a release, it starts [`release-program.yml`](../.github/workflows/release-program.yml). Its `program` job builds the native program for Linux x86-64 (`ubuntu-24.04`) and macOS Apple silicon (`macos-15`), on the free runners.
 That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The two files go up as a pair from one build, and a complete pair is never replaced. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
 `scripts/native-program.sh` downloads it on a machine without the pinned Rust and checks the SHA-256.
-A failed build leaves a release without files; installs then take the newest of the last three releases that has them.
+A failed build leaves a release without files; installs then take the newest of the last ten releases that has them.
 The workflow runs only when it is dispatched, so no pull request job uses macOS.
 An unfinished build runs to its end; only the newest release waits behind it, so a release in between stays without files.
-Releases can be 20 minutes apart and a macOS build takes longer, so cancelling the older build would often leave no release with files.
+A newer release must not stop a build that runs: releases can come close together, and cancelling could leave each of them without files.
+A rehearsal waits in its own group, so it never replaces a waiting release build.
 Build a release again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.
 Without `-f tag` it builds the branch of `--ref` and adds nothing to a release; the files stay on the run for one day.
 
