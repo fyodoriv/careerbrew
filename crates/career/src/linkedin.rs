@@ -107,13 +107,17 @@ fn plugin_guide_lists_the_public_metrics_number_words() {
     }
 }
 
-/// `_ANY`: every digit run and number word.
-fn any() -> String {
-    // Only the compound itself decides whether a number word is a headcount.
-    const ROLE: &str = "person|people|member|engineer|developer|designer|manager|analyst|scientist|researcher|tester|writer|strong";
+const ROLE: &str = "person|people|member|engineer|developer|designer|manager|analyst|scientist|researcher|tester|writer|strong";
+
+fn headcount() -> String {
     const TENS: &str = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
     const ONES: &str = "one|two|three|four|five|six|seven|eight|nine";
-    let count = format!(r"(?:{COUNT}|(?:{TENS})-(?:{ONES}))");
+    format!(r"(?:{COUNT}|(?:{TENS})-(?:{ONES})|(?:{ONES})-hundred)")
+}
+
+/// `_ANY`: every digit run and number word.
+fn any() -> String {
+    let count = headcount();
     let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
     format!(
         r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b{count}-(?:{ROLE})s?\b(?!-)|(?<!no ){joined}\b(?!-)"
@@ -176,7 +180,14 @@ fn cut_numbers(clause: &str) -> String {
 /// `_no_numbers(text)`: the first clause is cut, a later clause that holds a
 /// number is dropped whole.
 fn no_numbers(text: &str) -> String {
-    let parts = Re::new(r"(\s*[.;:]\s+|,\s+|\s+[-–—]\s+)", false).split(text);
+    // Keep the descriptive suffix of a longer headcount, even after a preposition.
+    let count = headcount();
+    let prefix = Re::new(
+        &format!(r"(?<!-)\b(?:{count}|\d+)-(?=(?:{ROLE})s?-(?:strong|team)\b(?!-))"),
+        true,
+    );
+    let text = prefix.sub(text, "");
+    let parts = Re::new(r"(\s*[.;:]\s+|,\s+|\s+[-–—]\s+)", false).split(&text);
     let any_num = any_num();
     let mut out = String::new();
     for i in (0..parts.len()).step_by(2) {

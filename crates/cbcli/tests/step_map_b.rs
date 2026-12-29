@@ -777,6 +777,12 @@ fn the_block_and_proof_pack_use_the_same_headcount_rule() {
         ("ninety engineers", "engineers"),
         ("ninety-engineer team", "team"),
         ("two-person-review gate", "two-person-review gate"),
+        (
+            "Led the five-person-strong team",
+            "Led the person-strong team",
+        ),
+        ("ten-engineer-team", "engineer-team"),
+        ("five-hundred-person team", "team"),
         ("Lead of a five-designer team", "Lead"),
         ("Lead of a five-designer engineering team", "Lead"),
         ("Lead of the zero-trust team", "Lead of the zero-trust team"),
