@@ -237,6 +237,14 @@ fn rewrite_targets(
 ) -> Result<usize, BulkError> {
     let mut count = 0;
     for path in targets {
+        // Both decrypt passes share the writer's lock from read to rename.
+        // A root record named "encryption" already has the mode lock.
+        let sibling = crate::lock::lock_path(path);
+        let _record = if decrypt && sibling != store.root.join(crate::lock::MODE_LOCK) {
+            Some(crate::lock::acquire_exact(&sibling)?)
+        } else {
+            None
+        };
         let raw = std::fs::read(path)?;
         if raw.starts_with(crate::MAGIC) != decrypt {
             continue;
@@ -319,13 +327,20 @@ pub fn lock_encryption_mode(root: &Path) -> std::io::Result<std::fs::File> {
 }
 
 pub fn decrypt_all(store: &Store) -> Result<usize, BulkError> {
+    decrypt_with(store, |_, _| Ok(()))
+}
+
+pub(crate) fn decrypt_with(
+    store: &Store,
+    mut fault: impl FnMut(&Path, RewritePoint) -> Result<(), BulkError>,
+) -> Result<usize, BulkError> {
     let _mode = lock_encryption_mode(&store.root)?;
     let targets = decrypt_files(store)?;
-    let count = decrypt_all_with_targets(store, &targets, |_, _| Ok(()))?;
+    let count = decrypt_all_with_targets(store, &targets, &mut fault)?;
     // Other writers may have sealed files after the first scan. New saves
     // now see the plaintext marker. Only rewrite remaining sealed files.
     let late = decrypt_files(store)?;
-    Ok(count + rewrite_targets(store, &late, true, |_, _| Ok(()))?)
+    Ok(count + rewrite_targets(store, &late, true, fault)?)
 }
 
 pub(crate) fn decrypt_all_with_targets(

@@ -783,7 +783,15 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
                 // for later commands when native creation adds an empty lock.
                 let lock = home.data.join(".settings.yaml.lock");
                 let new_lock = args.starts_with(&["plugin", "new"]) && !lock.exists();
+                let decrypt_locks = common::new_decrypt_locks(home, args);
                 let output = setup_command(home, args).output().unwrap();
+                for path in decrypt_locks {
+                    if path.try_exists().unwrap() {
+                        assert!(path.symlink_metadata().unwrap().is_file());
+                        assert!(fs::read(&path).unwrap().is_empty());
+                        fs::remove_file(path).unwrap();
+                    }
+                }
                 if new_lock && lock.exists() {
                     assert!(fs::read(&lock).unwrap().is_empty());
                     fs::remove_file(lock).unwrap();
