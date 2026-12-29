@@ -30,13 +30,21 @@ done
 ```
 
 For each affected careerbrew job, replace the old program and its Python arguments in `ProgramArguments` with the absolute launcher path from `command -v careerbrew`. Keep the careerbrew arguments.
-Replace `LABEL` with that job's filename stem. Inspect and reload the job, then repeat the check.
+Replace `FILE` with that job's filename stem. The loaded job uses the plist's `Label`, which can differ from the filename.
+Compare the loaded arguments before and after the reload, then repeat the check.
 
 ```bash
-job="$HOME/Library/LaunchAgents/LABEL.plist"
-plutil -p "$job"
-launchctl bootout "gui/$(id -u)" "$job"
-launchctl bootstrap "gui/$(id -u)" "$job"
+(
+  set -eu
+  job="$HOME/Library/LaunchAgents/FILE.plist"
+  label=$(plutil -extract Label raw -o - "$job")
+  domain="gui/$(id -u)"
+  if launchctl print "$domain/$label"; then
+    launchctl bootout "$domain/$label"
+  fi
+  launchctl bootstrap "$domain" "$job"
+  launchctl print "$domain/$label"
+)
 ```
 
 If the December updater says “agent commands: install agentbrew”, it stopped before refreshing the launcher.

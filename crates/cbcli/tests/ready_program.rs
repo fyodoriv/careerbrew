@@ -806,6 +806,44 @@ fn rollback_keeps_quotes_in_checkout_and_records_paths() {
     );
 }
 
+#[test]
+fn scheduled_job_uses_the_loaded_label_even_when_the_file_name_differs() {
+    let fixture = Rollback::new("client");
+    let reload = include_str!("../../../INSTALL.md")
+        .split_once("## Check scheduled jobs before updating")
+        .unwrap()
+        .1
+        .split("## ")
+        .next()
+        .unwrap()
+        .split("```bash")
+        .nth(2)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    script(
+        &fixture.bin.join("plutil"),
+        r#"[ "$*" = "-extract Label raw -o - $HOME/Library/LaunchAgents/FILE.plist" ] || exit 1
+echo example.loaded"#,
+    );
+    script(&fixture.bin.join("id"), "echo 501");
+    script(&fixture.bin.join("launchctl"), r#"echo "$*""#);
+    let out = ok(fixture.command("bash").args(["-c", reload]));
+    assert_eq!(
+        out.lines().collect::<Vec<_>>(),
+        [
+            "print gui/501/example.loaded",
+            "bootout gui/501/example.loaded",
+            &format!(
+                "bootstrap gui/501 {}/Library/LaunchAgents/FILE.plist",
+                fixture.repo.parent().unwrap().display()
+            ),
+            "print gui/501/example.loaded",
+        ]
+    );
+}
+
 fn rollback_steps() -> &'static str {
     include_str!("../../../INSTALL.md")
         .split_once("### Roll back to the previous release")
