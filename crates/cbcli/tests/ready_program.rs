@@ -759,18 +759,8 @@ fn a_blocked_release_is_not_cached_as_a_success() {
     );
 }
 
-/// A native install skips the checks for Python dependencies even when uv is present.
-#[test]
-fn doctor_skips_python_checks_for_the_installed_program() {
-    if triple().is_none() {
-        return;
-    }
-    let machine = installed_machine_with_web_pages();
-    script(
-        &machine.fake.join("uv"),
-        r#"echo invoked > "$HOME/doctor-uv-call"; exit 1"#,
-    );
-    let doctor = machine
+fn run_installed_doctor(machine: &Machine) -> Output {
+    machine
         .command("bash")
         .env(
             "PATH",
@@ -782,7 +772,44 @@ fn doctor_skips_python_checks_for_the_installed_program() {
         )
         .arg("scripts/doctor.sh")
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+#[test]
+fn doctor_rejects_a_launcher_that_only_answers_where() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = installed_machine_with_web_pages();
+    // The old launcher knows the checkout but its runtime is gone.
+    script(
+        &machine.launcher(),
+        r#"if [ "$1" = where ]; then pwd; exit 0; fi
+echo "synthetic launcher error" >&2
+exit 127"#,
+    );
+    let doctor = run_installed_doctor(&machine);
+    let out = text(&doctor);
+    assert_eq!(doctor.status.code(), Some(1), "{out}");
+    assert!(out.contains("FAIL  the installed careerbrew command cannot start -> fix: scripts/install-launcher.sh --native"), "{out}");
+    assert!(out.contains("doctor: 1 check(s) failed"), "{out}");
+    assert!(!out.contains("ok    careerbrew command on PATH"), "{out}");
+    assert!(!out.contains("doctor: all checks passed"), "{out}");
+    assert!(!out.contains("synthetic launcher error"), "{out}");
+}
+
+/// A native install skips the checks for Python dependencies even when uv is present.
+#[test]
+fn doctor_skips_python_checks_for_the_installed_program() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = installed_machine_with_web_pages();
+    script(
+        &machine.fake.join("uv"),
+        r#"echo invoked > "$HOME/doctor-uv-call"; exit 1"#,
+    );
+    let doctor = run_installed_doctor(&machine);
     let out = text(&doctor);
     assert!(doctor.status.success(), "{out}");
     assert!(out.contains("doctor: all checks passed"), "{out}");
