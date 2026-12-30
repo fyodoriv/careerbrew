@@ -118,7 +118,18 @@ fn ask_path(state: &State, path: &str) -> Option<(u16, String, String)> {
 }
 
 fn assert_miss_then_hit(state: &State, body: &Value, name: &str) {
-    let want = body.as_str().unwrap();
+    // Intentional difference #3343: Python emitted 0.0 even without a sample.
+    let mut want = body.as_str().unwrap().to_owned();
+    let page: Value = serde_json::from_str(&want).unwrap();
+    for (stage, key) in [
+        ("applied", "applied-to-screen"),
+        ("screen", "screen-to-onsite"),
+        ("onsite", "onsite-to-offer"),
+    ] {
+        if page["pipeline"]["funnel"][stage] == 0 {
+            want = want.replace(&format!("\"{key}\": 0.0"), &format!("\"{key}\": null"));
+        }
+    }
     for cache in ["miss", "hit"] {
         assert_eq!(
             ask(state),

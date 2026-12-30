@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
 import { pmEdits, useDayLog } from "./useDayLog";
-import { clearCache } from "./cache";
+import { clearCache, markAllStale } from "./cache";
 
 const view = {
   log: { day: "2026-10-19", tomorrow: "2026-10-20", done: { Shipped: ["Merged the invoice export"] }, planned: ["t002 Backfill old invoices"], blockers: [], questions: ["What was the impact of: invoice export?"], advice: [] },
@@ -67,6 +67,126 @@ function clipboard(writeText: (text: string) => Promise<void>) {
   Object.defineProperty(navigator, "clipboard", { value: { writeText: spy }, configurable: true });
   return spy;
 }
+
+describe("day log completions (#3375)", () => {
+  const draft = "Other: next: Review notes.";
+  const pm = { ...view.pm, via: "slack", to: "#updates", slack_configured: true, edited: true, body: "Ready", draft };
+  const receipt = () => Response.json({ sent: { via: "slack", to: pm.to, ts: "1" } });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    clearCache();
+  });
+
+  it("restores and sends the generated draft after clearing a saved edit with Tab", async () => {
+    clearCache();
+    let edited = true;
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/pm/draft")) {
+        edited = JSON.parse(String(init?.body)).text !== "";
+        return Response.json({ saved: true, edited });
+      }
+      if (url.endsWith("/pm/send")) {
+        sent.push(JSON.parse(String(init?.body)).text);
+        return receipt();
+      }
+      return Response.json({ ...view, pm: edited ? pm : { ...pm, edited, body: draft } });
+    });
+    render(<DayLogPanel />);
+    const box = await screen.findByDisplayValue("Ready");
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.blur(box);
+    await screen.findByText("Back to the generated draft.");
+    await act(async () => { window.dispatchEvent(new Event("careerbrew:changed")); });
+    fireEvent.click(screen.getByText("Send to Slack #updates"));
+    await screen.findByText("Sent to #updates");
+    expect.soft(sent).toEqual([`*${pm.subject}*\n${draft}`]);
+    expect(box).toHaveValue(draft);
+  });
+
+  it("does not apply an eight-second Slack receipt to the next autosaved update", async () => {
+    clearCache();
+    let body = "Ready";
+    const sends: unknown[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/pm/send")) {
+        sends.push(JSON.parse(String(init?.body)));
+        await new Promise((resolve) => setTimeout(resolve, 8000));
+        return receipt();
+      }
+      if (url.endsWith("/pm/draft")) {
+        body = JSON.parse(String(init?.body)).text;
+        return Response.json({ saved: true, edited: true });
+      }
+      return Response.json({ ...view, pm: { ...pm, body } });
+    });
+    render(<DayLogPanel />);
+    const box = await screen.findByDisplayValue("Ready");
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByText("Send to Slack #updates"));
+    fireEvent.change(box, { target: { value: "Blocked" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(body).toBe("Blocked");
+    await act(async () => { window.dispatchEvent(new Event("careerbrew:changed")); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(7200); });
+    expect(sends).toEqual([{ text: `*${pm.subject}*\nReady`, to: "#updates", again: false }]);
+    expect(box).toHaveValue("Blocked");
+    expect(screen.getByText("Changes not sent")).toBeInTheDocument();
+    expect(screen.getByText("Send to Slack #updates")).toBeEnabled();
+  });
+
+  it("keeps the Dashboard heading but waits for the other tab's edit before copying", async () => {
+    clearCache();
+    const writes = clipboard(async () => {});
+    vi.stubGlobal("fetch", async () => Response.json({ ...view, pm: { ...pm, body: "Blocked" } }));
+    const dashboard = render(<DashboardCopyBar />);
+    await screen.findByText("Monday, Oct 19");
+    dashboard.unmount();
+    markAllStale();
+    let refresh!: () => void;
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => {
+      refresh = () => resolve(Response.json({ ...view, pm: { ...pm, body: "Fixed" } }));
+    }));
+    render(<DashboardCopyBar />);
+    expect(screen.getByText("Monday, Oct 19")).toBeInTheDocument();
+    const button = screen.getByText("Copy update");
+    fireEvent.click(button);
+    expect.soft(writes).not.toHaveBeenCalled();
+    expect.soft(button).toBeDisabled();
+    expect(screen.getByText("New data, refreshing…")).toBeInTheDocument();
+    await act(async () => { refresh(); });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(writes).toHaveBeenCalledWith("Fixed");
+  });
+
+  it("keeps words added while an impact answer succeeds", async () => {
+    clearCache();
+    const writes = clipboard(async () => {});
+    const posts: unknown[] = [];
+    let finish!: () => void;
+    let inbox = view.inbox;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/impact-1/answer")) {
+        posts.push(JSON.parse(String(init?.body)));
+        await new Promise<void>((resolve) => { finish = resolve; });
+        inbox = [];
+      }
+      return Response.json({ ...view, inbox });
+    });
+    render(<DayLogPanel />);
+    const field = await screen.findByLabelText(/^Answer: /);
+    fireEvent.change(field, { target: { value: "Cut load time" } });
+    fireEvent.click(screen.getByText("Answer"));
+    fireEvent.change(field, { target: { value: "Cut load time by half" } });
+    await act(async () => { finish(); });
+    expect(posts).toEqual([{ text: "Cut load time" }]);
+    expect(field).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Copy answer"));
+    expect(writes).toHaveBeenCalledWith("Cut load time by half");
+  });
+});
 
 describe("daily log panel", () => {
   it("an empty plan for tomorrow says today's plan holds every open task, not that no task fits", async () => {

@@ -1,0 +1,1 @@
+scripts/worker-merge.sh,keep-native,rust-00,Checks the worker setting and shared review gate before merging with the GitHub CLI

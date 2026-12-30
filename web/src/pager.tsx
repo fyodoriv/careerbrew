@@ -44,8 +44,9 @@ export function Paged<T>({ id, rows, size, noun, facet, facetName, choices, sort
     return { base: base.length, values };
   };
   const shows = (i: number) => tools && facetCounts(rows, filters[i].of).length > 1;
-  const focused = paging.page === null && focus ? ordered.findIndex(focus) : -1;
-  const s = pageSlice(ordered, paging.page ?? (focused >= 0 ? Math.floor(focused / size) + 1 : 1), size);
+  const focused = focus ? ordered.findIndex(focus) : -1;
+  const defaultPage = focused >= 0 ? Math.floor(focused / size) + 1 : 1;
+  const s = pageSlice(ordered, paging.page ?? defaultPage, size);
   const kinds = facet && shows(0) ? counts(0) : null;
   const offset = facet ? 1 : 0;
   return (
@@ -87,8 +88,8 @@ export function Paged<T>({ id, rows, size, noun, facet, facetName, choices, sort
         <div className="pager" role="group" aria-label={`Pages of ${noun}`} data-pager={id}>
           <span className="muted small">Showing {s.from}–{s.to} of {s.total}</span>
           <span className="buttons">
-            <button type="button" className="secondary" disabled={s.page <= 1} onClick={() => paging.setPage(s.page - 1)}>Previous</button>
-            <button type="button" className="secondary" disabled={s.page >= s.pages} onClick={() => paging.setPage(s.page + 1)}>Next</button>
+            <button type="button" className="secondary" disabled={s.page <= 1} onClick={() => paging.setPage(s.page - 1, defaultPage)}>Previous</button>
+            <button type="button" className="secondary" disabled={s.page >= s.pages} onClick={() => paging.setPage(s.page + 1, defaultPage)}>Next</button>
           </span>
         </div>
       )}

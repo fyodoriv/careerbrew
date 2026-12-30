@@ -93,6 +93,11 @@ __pycache__/
 !/crates/workday/src/budget.rs
 !/crates/workday/src/gate.rs
 !/crates/workday/src/morning.rs
+!/crates/feed/
+/crates/feed/*
+!/crates/feed/src/
+/crates/feed/src/*
+!/crates/feed/src/*.rs
 !/crates/career/
 /crates/career/*
 !/crates/career/src/
@@ -544,6 +549,7 @@ __pycache__/
 !/crates/cbcli/tests/ladder_evidence.rs
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
+!/crates/cbcli/tests/feed_source_errors.rs
 !/crates/cbcli/tests/goal_identity.rs
 !/crates/cbcli/tests/day_active.rs
 !/crates/cbcli/tests/day_start_gate.rs
@@ -777,6 +783,7 @@ __pycache__/
 !/xtask/src/replay.rs
 !/xtask/src/replay/
 /xtask/src/replay/*
+!/xtask/src/replay/calendar_goal.rs
 !/xtask/src/replay/oracle.rs
 !/xtask/src/replay/promo_labels.rs
 !/xtask/src/replay/receipts.rs

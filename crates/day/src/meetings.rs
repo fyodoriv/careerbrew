@@ -87,6 +87,11 @@ impl Calendar {
             .all(|error| error == RECONNECT || damage::is_subscription_note(error))
     }
 
+    /// Even one failed source makes the gaps between known events provisional.
+    pub fn incomplete_on(&self, day: i64) -> bool {
+        !self.errors_on(day).is_empty()
+    }
+
     /// Notes from the sources for this day, in configuration order.
     pub fn errors_on(&self, day: i64) -> &[String] {
         self.day_errors.get(&day).unwrap_or(&self.errors)

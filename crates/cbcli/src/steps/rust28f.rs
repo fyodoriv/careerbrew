@@ -30,8 +30,8 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::search::{
     civil, compute, dumps, float_repr, fmt_g, funnel, funnel_counts, funnel_json, inputs, log_rows,
-    pct, py_day, settings, started, sum_round, switch_weeks, today, tracked_applications, Io,
-    Parsed2, Settings, SwitchWeek, CAP_HOURS_WEEK, J,
+    observed_value, pct, py_day, settings, started, sum_round, switch_weeks, today,
+    tracked_applications, Io, Parsed2, Settings, SwitchWeek, CAP_HOURS_WEEK, J,
 };
 pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
@@ -880,9 +880,7 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     let &(_, unit, what) = METRICS.iter().find(|m| m.0 == name)?;
     let data = compute(io, &public_dir()?)?;
     let comparison = data.get("comparisons")?.get(name)?;
-    let missing = matches!(name, "drill-score" | "card-retention")
-        && matches!(comparison.get("samples"), Some(J::Int(0)));
-    let value = data.get("values")?.get(name)?.num();
+    let value = observed_value(&data, name).map(J::num);
     let change = data
         .get("change_pct")?
         .get(name)
@@ -891,7 +889,7 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     if args.flag("json") {
         let out = J::map(vec![
             ("metric", J::str(name)),
-            ("value", if missing { J::Null } else { J::Float(value) }),
+            ("value", value.map_or(J::Null, J::Float)),
             (
                 "unit",
                 comparison
@@ -911,10 +909,9 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
         _ => String::new(),
     };
     let label = super::say_text(&format!("{name}: {what}{suffix}"), terms);
-    let shown = if missing {
-        "no data yet".to_owned()
-    } else {
-        fmt_g(value)?
+    let shown = match value {
+        None => "no data yet".to_owned(),
+        Some(number) => fmt_g(number)?,
     };
     ok(format!("{label}{shown}\n"), 0)
 }
@@ -982,10 +979,9 @@ fn comparison_text(name: &str, data: &J) -> Option<String> {
         J::Null => "unknown".to_owned(),
         value => fmt_g(value.num())?,
     };
-    let mut value = if matches!(row.get("samples"), Some(J::Int(0))) {
-        "no observations".to_owned()
-    } else {
-        fmt_g(at(data, &["values", name])?.num())?
+    let mut value = match observed_value(data, name) {
+        Some(value) => fmt_g(value.num())?,
+        None => "no observations".to_owned(),
     };
     if name == "hours-week" && matches!(at(data, &["change_pct", name])?, J::Null) {
         value.push_str(" so far (weekly comparison starts on day seven)");
@@ -1001,13 +997,10 @@ fn comparison_text(name: &str, data: &J) -> Option<String> {
 fn week_page(data: &J) -> Option<run_page::Run> {
     let value = |name: &str| at(data, &["values", name]);
     let shown = |name: &str| py_str(value(name)?);
-    let percent = |name: &str| {
-        if matches!(name, "drill-score" | "card-retention")
-            && matches!(at(data, &["comparisons", name, "samples"])?, J::Int(0))
-        {
-            return Some("no data yet".to_owned());
-        }
-        Some(format!("{:.0}%", value(name)?.num() * 100.0))
+    let percent = |name: &str| match observed_value(data, name) {
+        Some(rate) => format!("{:.0}%", rate.num() * 100.0),
+        None if matches!(name, "drill-score" | "card-retention") => "no data yet".to_owned(),
+        None => "–".to_owned(),
     };
     let base = |name: &str| fmt_g(at(data, &["baseline", name])?.num());
     let change = |name: &str| match at(data, &["change_pct", name])? {
@@ -1105,16 +1098,16 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         "funnel",
         format!(
             "applied to screen {}, screen to onsite {}, onsite to offer {}",
-            percent("applied-to-screen")?,
-            percent("screen-to-onsite")?,
-            percent("onsite-to-offer")?
+            percent("applied-to-screen"),
+            percent("screen-to-onsite"),
+            percent("onsite-to-offer")
         ),
     ));
     done.push(run_page::Item {
         label: format!(
             "Practice: drill score {} (14 days), card retention {} (30 days)",
-            percent("drill-score")?,
-            percent("card-retention")?
+            percent("drill-score"),
+            percent("card-retention")
         ),
         id: "practice".into(),
         command: "careerbrew drill progress".into(),
