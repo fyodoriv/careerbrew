@@ -796,6 +796,7 @@ fn later_plain_tree_cannot_take_private_notes() {
         assert_eq!(saved[0]["id"], format!("me-{hash}"));
         assert_eq!(saved[0]["match"], json!([hash]));
         assert_eq!(saved[0]["question"], "How do leaves connect?");
+        let notes = format!("{notes}\n");
         assert_eq!(saved[0]["explanation"], notes);
         deck(&order);
         let pending = || public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
@@ -821,7 +822,84 @@ fn later_plain_tree_cannot_take_private_notes() {
         deck(&[plus]);
         assert!(pending().is_empty());
         assert_eq!(shown(plus).unwrap()["explanation"], notes);
+        // A public spelling cannot claim a private link or create another private job.
+        let shared = d.public.join("trees.yaml");
+        std::fs::write(
+            &shared,
+            json!({"cards":[{
+                "id":format!("kb-{hash}"), "question":plain, "topic":"trees",
+                "answer":"Shared", "explanation":"Public notes"
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        assert!(pending().iter().all(|row| row["private"] != true));
+        assert_eq!(shown(plus).unwrap()["explanation"], notes);
+        assert_eq!(shown(plain).unwrap()["explanation"], "Public notes");
         assert_eq!(bytes(), before);
+    }
+}
+
+#[test]
+fn ambiguous_rewrites_and_new_notes_keep_separate_ids() {
+    let _env = lock();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let [plain, plus] = ["B tree", "B+ tree"];
+    let hash = public::qhash(plus);
+    let old = json!({"id":format!("me-{hash}"),"match":[hash],"question":"How do leaves connect?",
+        "topic":"trees","answer":"Links connect adjacent leaves.","explanation":"Original notes"});
+    let notes = public::SECTIONS
+        .iter()
+        .map(|section| format!("{section}\n{}", ["detail"; 40].join(" ")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    for order in [[plain, plus], [plus, plain]] {
+        let d = deck_home();
+        for q in order {
+            cards::add(&d.root, q, "Original", &[], "mine").unwrap();
+        }
+        let file = "tutor/private-explanations.yaml";
+        let restore =
+            || careerbrew_tutor::write_yaml(&d.root, file, &json!({"cards":[old]})).unwrap();
+        restore();
+        careerbrew_tutor::write_json(
+            &d.root,
+            "tutor/public-skipped.json",
+            &json!({(hash.clone()):"personal"}),
+        )
+        .unwrap();
+        let pending = || public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        let publish = |mut row: Value| {
+            row["answer"] = old["answer"].clone();
+            row["explanation"] = json!(notes);
+            public::publish(&d.root, &d.public, &repo, &[row], false).unwrap();
+        };
+        publish(
+            json!({"rewrite":old["id"],"source_id":hash,"private":true,"topic":"trees","question":"How are leaves linked?"}),
+        );
+        let rewritten = public::private_cards(&d.root).unwrap();
+        assert_eq!(rewritten[0]["question"], "How are leaves linked?");
+        assert!(rewritten[0].get("source_key").is_none());
+        assert_eq!(pending().len(), 2);
+
+        restore();
+        for (q, count) in [(plain, 2), (plus, 1)] {
+            let rows = pending();
+            assert_eq!(rows.len(), count);
+            let row = rows.into_iter().find(|r| r["question"] == q).unwrap();
+            publish(row);
+        }
+        assert!(pending().is_empty());
+        let saved = public::private_cards(&d.root).unwrap();
+        assert_eq!(saved.len(), 3);
+        assert!(saved.contains(&old));
+        for q in order {
+            let shown = public::explanation_for(&d.root, &d.public, q)
+                .unwrap()
+                .unwrap();
+            assert_eq!(shown["source_key"], public::comparison_key(q));
+            assert_ne!(shown["id"], old["id"]);
+        }
     }
 }
 

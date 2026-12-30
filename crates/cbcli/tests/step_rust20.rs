@@ -2783,7 +2783,54 @@ fn private_plus_notes_survive_a_later_plain_tree_in_both_orders() {
         assert_eq!(rows[0]["private"], true);
         assert_eq!(rows[0]["hint"], "");
         assert_ne!(rows[0]["source_id"], skip[0]["source_id"]);
+
+        let file = h.data.join("tutor/private-explanations.yaml");
+        let hash = careerbrew_tutor::public::qhash(plus);
+        let old = serde_json::json!({"cards":[{
+            "id":format!("me-{hash}"),"question":other,"topic":"trees",
+            "explanation":"Old notes","match":[hash]
+        }]})
+        .to_string();
+        std::fs::write(&file, &old).unwrap();
+        for q in order {
+            assert!(reveal_explanation(&h, q).contains("Old notes"));
+        }
+        assert_eq!(explanations(&h).len(), 2);
+        assert_eq!(std::fs::read_to_string(file).unwrap(), old);
+        for q in order {
+            let row = explanations(&h)
+                .into_iter()
+                .find(|r| r["question"] == q)
+                .unwrap();
+            publish_explanations(&h, &mut [row], true);
+        }
+        assert!(explanations(&h).is_empty());
     }
+}
+
+#[test]
+fn private_publish_names_a_damaged_deck_without_its_contents() {
+    let h = explanation_home(&["B+ tree"]);
+    let mut row = explanations(&h).remove(0);
+    row["private"] = serde_json::json!(true);
+    row["answer"] = serde_json::json!("Links connect adjacent leaves.");
+    row["explanation"] = serde_json::json!("Synthetic notes");
+    let path = h.home.join("batch.json");
+    std::fs::write(&path, serde_json::to_vec(&[row]).unwrap()).unwrap();
+    std::fs::write(
+        h.data.join("tutor/decks/damaged.yaml"),
+        "cards: [synthetic-canary",
+    )
+    .unwrap();
+    let out = common::observe_current(
+        &h,
+        &["cards", "publish", path.to_str().unwrap()],
+        &common::Side::Native,
+    );
+    assert_eq!(out.code, Some(1), "{out:?}");
+    assert!(out.stdout.contains("damaged.yaml"), "{out:?}");
+    assert!(!out.stdout.contains("synthetic-canary"));
+    assert!(!out.stdout.contains(h.data.to_str().unwrap()));
 }
 
 #[test]
