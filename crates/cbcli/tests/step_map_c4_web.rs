@@ -8,6 +8,7 @@ use port_home::{column, Home, BIN};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::os::unix::fs::PermissionsExt;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -197,7 +198,6 @@ fn a_priority_change_in_another_session_invalidates_put_back() {
     assert_eq!(alpha["match"], json!(["new-*"]));
     assert_eq!(poll(), after);
 
-    use std::os::unix::fs::PermissionsExt;
     let settings = home.data.join("settings.yaml");
     std::fs::set_permissions(settings, std::fs::Permissions::from_mode(0)).unwrap();
     assert_eq!(poll(), after);
