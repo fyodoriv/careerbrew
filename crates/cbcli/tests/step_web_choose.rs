@@ -588,6 +588,11 @@ fn saved_measurement_commands_match_python() {
         &format!("{link}}}"),
         &format!(r#"{link}, "checked": null}}"#),
     );
+    // Intentional difference #3343: only the empty funnel's three rates change.
+    let empty =
+        r#""rates": {"applied-to-screen": 0.0, "screen-to-onsite": 0.0, "onsite-to-offer": 0.0}"#;
+    assert!(want.contains(empty));
+    let want = want.replacen(empty, &empty.replace("0.0", "null"), 1);
     assert_eq!(std::str::from_utf8(&answer.body).unwrap(), want);
     assert_eq!(files(&home), before);
 }

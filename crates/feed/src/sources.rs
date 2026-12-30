@@ -268,9 +268,20 @@ fn slack_replies(
     me: &str,
     roots: &BTreeMap<String, Value>,
     base: &str,
+    notes: &mut Vec<String>,
 ) -> Result<Vec<Value>> {
     let mut out = Vec::new();
     let mut skipped = 0usize;
+    let mut done = 0usize;
+    // The pull keeps what it has and says where the threads stop (#3332).
+    let stopped = |done: usize, code: &str| {
+        let next = if crate::unread::SLACK_SIGN_IN.contains(&code) {
+            "Run `careerbrew connect slack`."
+        } else {
+            "Run `careerbrew work feed pull` again later."
+        };
+        format!("slack: thread replies stopped after {done} threads ({code}). {next}")
+    };
     let mut ordered = roots.iter().collect::<Vec<_>>();
     ordered.sort_by(|(_, left), (_, right)| {
         text(field(right, "ts"))
@@ -289,6 +300,7 @@ fn slack_replies(
         }
         let ts = text(field(message, "ts"));
         let mut cursor = String::new();
+        let mut unreadable = false;
         for _ in 0..source_connectors::REPLY_PAGES {
             let mut url = format!(
                 "https://slack.com/api/conversations.replies?channel={}&ts={}&limit=100",
@@ -313,6 +325,7 @@ fn slack_replies(
             let data = match data {
                 Ok(data) => data,
                 Err(error) => {
+                    notes.push(stopped(done, error.class));
                     emit(
                         &crate::root()?,
                         "work.feed.replies",
@@ -328,16 +341,13 @@ fn slack_replies(
             };
             if !truthy(field(&data, "ok")) {
                 let code = slack_code(&data);
-                if [
-                    "ratelimited",
-                    "invalid_auth",
-                    "not_authed",
-                    "token_revoked",
-                    "account_inactive",
-                ]
-                .contains(&code.as_str())
-                    || (code == "missing_scope" && !truthy(field(channel, "is_private")))
+                // A missing scope stops only for a public channel: a private
+                // one needs a scope of its own.
+                let ended = crate::unread::SLACK_SIGN_IN.contains(&code.as_str());
+                if code == "ratelimited"
+                    || (ended && (code != "missing_scope" || !truthy(field(channel, "is_private"))))
                 {
+                    notes.push(stopped(done, &code));
                     emit(
                         &crate::root()?,
                         "work.feed.replies",
@@ -351,6 +361,7 @@ fn slack_replies(
                     return Ok(out);
                 }
                 skipped += 1;
+                unreadable = true;
                 break;
             }
             for reply in rows(&data, "messages") {
@@ -382,6 +393,7 @@ fn slack_replies(
                 break;
             }
         }
+        done += usize::from(!unreadable);
     }
     if !roots.is_empty() {
         emit(
@@ -428,7 +440,7 @@ fn slack_queries(cfg: &Value) -> Result<Vec<String>> {
     }
 }
 
-pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
+pub fn slack(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
     let auth = [bearer(&transport::secret(&text(field(cfg, "token")))?)];
     let who = get(transport, "https://slack.com/api/auth.test", &auth)?;
     if !truthy(field(&who, "ok")) {
@@ -514,7 +526,7 @@ pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
         }
     }
     let base = text(field(&who, "url")).trim_end_matches('/').to_owned();
-    for item in slack_replies(transport, &auth, &me, &roots, &base)? {
+    for item in slack_replies(transport, &auth, &me, &roots, &base, notes)? {
         let id = text(field(&item, "id"));
         if let Some(selected) = found.iter_mut().find(|old| text(field(old, "id")) == id) {
             if field(selected, "thread") == field(selected, "id")
@@ -961,7 +973,7 @@ fn read_with_pages(
     // Rejects a literal token in the config.
     careerbrew_sources::secret_backend(&text(field(cfg, "token")))?;
     let items = match kind.as_str() {
-        "slack" => slack(transport, cfg),
+        "slack" => slack(transport, cfg, notes),
         "pagerduty" => pagerduty_with_pages(transport, cfg, notes, lists),
         "outlook" => outlook(transport, cfg, notes),
         _ => Err(FeedError::new(
@@ -1217,20 +1229,25 @@ fn pull_reading(
         })
         .collect();
     let mut not_stored: Vec<String> = Vec::new();
+    let mut faults = crate::unread::Pull::new();
     let mut stats =
         json!({"sources": selected.len(), "new": 0, "updated": 0, "errors": 0, "reasons": []});
+    let origin_of = |cfg: &Value| text(field(cfg, "origin")).pipe_empty("user");
+    let mut counts = BTreeMap::<(String, &str), usize>::new();
+    for (kind, cfg) in &selected {
+        *counts.entry((origin_of(cfg), *kind)).or_default() += 1;
+    }
+    let mut places = BTreeMap::<(String, &str), usize>::new();
     for (kind, cfg) in selected {
         let source = active.remove(kind).expect("one source read per kind");
         let (items, notes) = source.finish();
+        let origin = origin_of(cfg);
+        let place = places.entry((origin.clone(), kind)).or_default();
+        *place += 1;
+        let of = counts[&(origin.clone(), kind)];
+        let at = (origin.clone(), kind.to_owned(), *place, of);
         match items.and_then(|items| {
-            crate::feed::ingest(
-                root,
-                &items,
-                &text(field(cfg, "origin")).pipe_empty("user"),
-                kind,
-                &[kind.to_owned()],
-                components,
-            )
+            crate::feed::ingest(root, &items, &origin, kind, &[kind.to_owned()], components)
         }) {
             Ok(result) => {
                 stats["new"] = json!(
@@ -1242,6 +1259,17 @@ fn pull_reading(
                         + result["updated"].as_i64().unwrap_or_default()
                 );
                 for note in notes {
+                    // A note can end with an error text, which can name an
+                    // address. The saved one is cut before any term is hidden.
+                    let saved = match note.split_once(" is not complete: ") {
+                        Some((list, _)) => format!("{list} is not complete"),
+                        None => note.clone(),
+                    };
+                    faults
+                        .entry(at.clone())
+                        .or_default()
+                        .notes
+                        .push(redacted_reason(root, &saved)?);
                     let note = json!(redacted_reason(root, &note)?);
                     match stats["notes"].as_array_mut() {
                         Some(all) => all.push(note),
@@ -1250,6 +1278,10 @@ fn pull_reading(
                 }
             }
             Err(error) => {
+                faults.entry(at).or_default().error = Some((
+                    error.class,
+                    crate::unread::fix(cfg, error.class, &error.message),
+                ));
                 if error.class == "TimeoutError" {
                     if !not_stored.iter().any(|name| name == kind) {
                         not_stored.push(kind.to_owned());
@@ -1283,6 +1315,14 @@ fn pull_reading(
     }
     if !not_stored.is_empty() {
         stats["not_stored"] = json!(not_stored);
+    }
+    // The items are stored by now, so this list stops no pull (#3332).
+    if crate::unread::record(root, faults).is_err() {
+        let note = json!(crate::unread::NOT_SAVED);
+        match stats["notes"].as_array_mut() {
+            Some(all) => all.push(note),
+            None => stats["notes"] = json!([note]),
+        }
     }
     emit(
         root,
