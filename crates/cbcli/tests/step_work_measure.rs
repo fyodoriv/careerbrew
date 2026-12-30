@@ -1,4 +1,4 @@
-//! Native command contract for "work.measure" (US-3159).
+//! Native command contract for "work.measure" (US-3159) and "work.brief" (US-3160).
 mod common;
 
 use careerbrew_cli::steps::{
@@ -528,6 +528,14 @@ fn brief_home() -> common::Home {
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     day_home::day_tools(&mut home);
+    common::fake_tools(
+        &mut home,
+        &[(
+            "gh",
+            r#"test "$*" = "issue list --state open --label work-revamp --limit 1 --json number" || exit 1
+echo '[{"number":42}]'"#,
+        )],
+    );
     home
 }
 
@@ -535,7 +543,8 @@ fn brief(home: &common::Home, words: &str, legacy: bool) -> String {
     let out = common::native_command(home, &["work", "brief"])
         .env("CAREERBREW_WORK_ARGS", words)
         .env("CAREERBREW_WORK_LEGACY", if legacy { "1" } else { "0" })
-        .output().unwrap();
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{out:?}");
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(text.chars().count() <= 4000);
@@ -546,14 +555,31 @@ fn brief(home: &common::Home, words: &str, legacy: bool) -> String {
 fn work_brief_tracks_and_rollback() {
     let home = brief_home();
     let plain = brief(&home, "", false);
-    assert!(plain.contains("work-revamp"));
+    assert!(plain.contains("Continue the open work-revamp plan"));
     assert!(plain.contains("indie: careerbrew indie run --json"));
     let named = brief(&home, "plan second roadmap", false);
     assert!(named.contains("plan:") && named.contains("careerbrew-work-plan"));
     assert!(!named.contains("work-revamp") && !named.contains("indie:"));
     assert!(!brief(&home, "review", false).contains("work-revamp"));
     assert!(brief(&home, "unknown", false).contains("start nothing"));
-    assert_eq!(brief(&home, "", true), "Legacy: read tracks.md and run careerbrew day run --json.\n");
+    assert_eq!(
+        brief(&home, "", true),
+        "Legacy: read tracks.md and run careerbrew day run --json.\n"
+    );
+    let old = common::native_command(&home, &["day", "run", "--json"])
+        .env("CAREERBREW_WORK_LEGACY", "1")
+        .env("CAREERBREW_WORK_ARGS", "")
+        .output()
+        .unwrap();
+    assert!(old.status.success());
+    let plan: Value = serde_json::from_slice(&old.stdout).unwrap();
+    assert_eq!(plan["mode"]["tracks"][0]["id"], "indie");
+    assert_eq!(plan["mode"]["tracks"].as_array().unwrap().len(), 1);
+    let mut home = home;
+    common::fake_tools(&mut home, &[("gh", "echo '[]'")]);
+    assert!(!brief(&home, "", false).contains("plan:"));
+    common::fake_tools(&mut home, &[("gh", "exit 1")]);
+    assert!(brief(&home, "", false).contains("Plan lookup unavailable"));
     seed(&home, "machine.yaml", "role: corporate\n");
     let refused = brief(&home, "plan", false);
     assert!(refused.contains("personal-only"));
@@ -568,8 +594,14 @@ fn work_brief_tracks_and_rollback() {
 fn work_brief_large_home_keeps_rules_whole() {
     let home = brief_home();
     seed(&home, "jobs/search.json", r#"{"started":"2026-10-01"}"#);
-    let steps = (0..500).map(|i| format!("- /synthetic-{i}\n")).collect::<String>();
-    seed(&home, "settings.yaml", &format!("timezone: Etc/UTC\nwork_steps:\n{steps}"));
+    let steps = (0..500)
+        .map(|i| format!("- /synthetic-{i}\n"))
+        .collect::<String>();
+    seed(
+        &home,
+        "settings.yaml",
+        &format!("timezone: Etc/UTC\nwork_steps:\n{steps}"),
+    );
     let text = brief(&home, "", false);
     assert!(text.find("job-switch:").unwrap() < text.find("indie:").unwrap());
     assert!(text.contains("Never apply or message anyone."));

@@ -2838,3 +2838,23 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 |---|---|---|
 | complete, missing and cut chats, surface and start results | `tests/e2e/us-3159-work-measure.sh` | `cli.run` |
 | guard limits, matching chats, partial saves and retries | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+
+## US-3160: Start work with a short brief
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer, **I want** the next step and rule for each track, **so that** I can start without loading every guide.
+- **Acceptance criteria**:
+  - Given open plan work on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
+  - Given a corporate machine, when I request a plan, then I see the refusal and no issue lookup runs.
+  - Given a large day, when details do not fit, then the brief keeps whole rules and points to the full command.
+  - Given `CAREERBREW_WORK_LEGACY=1`, when I start, then I use the old plan and tracks.
+- **Metric**: characters in `careerbrew work brief`. **Target**: at most 4,000 including the final newline.
+- **Skill**: `skills/careerbrew-work-plan`
+- **Web views**: none (the agent supplies arguments in its own process)
+
+| Case | Test | Log event |
+|---|---|---|
+| routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+| plain, explicit, legacy and corporate starts | `tests/e2e/us-3160-work-brief.sh` | `cli.run` |

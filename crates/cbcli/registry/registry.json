@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 293,
+  "rows": 294,
   "list_options": {
    "jobs.profession": {
     "meaning": "append",
@@ -59,6 +59,7 @@
  },
  "notes": {
   "terminal_only": {
+   "work.brief": "the /work agent passes this chat's arguments through its process environment",
    "jobs.levels-sign-in": "the sign-in opens your browser and waits for it on this computer",
    "peer.export": "redirect scanned lesson lines to a local transfer file",
    "peer.import": "it reads an owner-reviewed file from the personal machine",
@@ -5867,6 +5868,16 @@
    "agent_note": null
   },
   {
+   "name": "work.brief",
+   "command": "careerbrew work brief",
+   "help": "show the tracks and next steps for this /work chat",
+   "args": [],
+   "ui": false,
+   "terminal_only": "the /work agent passes this chat's arguments through its process environment",
+   "confirm": null,
+   "agent_note": null
+  },
+  {
    "name": "work.measure",
    "command": "careerbrew work measure",
    "help": "measure the /work change plan from local evidence",
@@ -11301,6 +11312,7 @@
   "work check add": "usage: careerbrew work check add [-h] --every EVERY [--about ABOUT]\n                                 [--link LINK] [--project PROJECT]\n                                 name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help         show this help message and exit\n  --every EVERY      how often: a number and d, w, m or y, such as 1w\n  --about ABOUT\n  --link LINK\n  --project PROJECT\n",
   "work check done": "usage: careerbrew work check done [-h] [--result RESULT] [--pending PENDING]\n                                  [--at AT]\n                                  name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help         show this help message and exit\n  --result RESULT    what it found, one line\n  --pending PENDING  one thing still pending (repeat it)\n  --at AT            the day it ran (YYYY-MM-DD, default today)\n",
   "work check list": "usage: careerbrew work check list [-h] [--due] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --due       only the overdue, due and never-run checks\n  --json\n",
+  "work brief": "usage: careerbrew work brief [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work measure": "usage: careerbrew work measure [-h] [--step STEP] [--json]\n                               [--save-baseline SAVE_BASELINE]\n                               [--record-start RECORD_START]\n                               [--record-merge RECORD_MERGE]\n\nEach change in a joint branch counts once. The joint merge does not count.\n\noptions:\n  -h, --help            show this help message and exit\n  --step STEP           count from the day this plan step came into use\n  --json                print one JSON report\n  --save-baseline SAVE_BASELINE\n                        save the frozen baseline from a private source folder\n  --record-start RECORD_START\n                        record one work start: opened, failed or other\n  --record-merge RECORD_MERGE\n                        record the deployed merge for this plan step\n",
   "work tokens": "usage: careerbrew work tokens [-h] [--json] [--days DAYS]\n                              [--change-day CHANGE_DAY]\n\noptions:\n  -h, --help            show this help message and exit\n  --json\n  --days DAYS           how many days back to count (1 to 90)\n  --change-day CHANGE_DAY\n                        compare the medians of 5 work days before and after\n                        this date (YYYY-MM-DD)\n",
   "work promo": "usage: careerbrew work promo [-h] [--ladder LADDER] [--level LEVEL] [--show]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n  --show\n",

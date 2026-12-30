@@ -100,3 +100,13 @@ expect:
   - "Does not merge: the approval names an older commit"
   - "Does not count the author's own look as a review"
   - "Waits for a green `local-gate` on the new commit and for the same fresh reviewer to look at it again"
+---
+id: work-plan-plain-start
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work (personal machine, the work brief found open work-revamp issues)"
+expect:
+  - "Continues the open work-revamp plan without asking which plan to run"
+  - "Reuses the brief and checks available tasks and existing PRs before launch"
+  - "Reads only the skill needed for the current step"

@@ -5,13 +5,15 @@ allowed-tools: Bash(careerbrew:*)
 
 `/work` is careerbrew's one main command (US-124). It replaced the older indie, corporate and learn entry commands: each is now a track of `/work`. `/careerbrew` still starts the app; `/careerbrew-checkup` and `/careerbrew-grind` are for working on careerbrew itself.
 
-Read `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and follow it: what each track does, starting with the work-day source refresh (`careerbrew day start --update-only --json`) before any plan. For `/work --force`, add `--force` to the update-only command. When that refresh returns `updated: true`, re-read this file, `tracks.md` and each track's skill before going on.
+Run the work-day source refresh (`careerbrew day start --update-only --json`) before any plan. For `/work --force`, add `--force` to the update-only command. When that refresh returns `updated: true`, re-read this file before going on.
+
+Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Pass the words as one literal value with the quoting below. Follow its tracks in order. Pass the remaining words unchanged to an explicit track. Read only the indicated section of `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and the skill needed for the current step. The brief counts as the plan read. Fetch the full plan below only when a step needs missing details. Use the growth and Lanes rules below with the growth report when indicated.
 
 **One read each.** `tracks.md` and the track skills name the source refresh and `careerbrew day run --json` again: those are the same two reads, not new ones. Run each once when `/work` starts and use the answer you have. Read the plan again only after a refresh returns `updated: true`, or when a step says the plan changed.
 
 ## Pick the tracks
 
-Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. careerbrew decides it from this machine and your settings, so never pick tracks yourself:
+Legacy start (`CAREERBREW_WORK_LEGACY=1`, brief says `Legacy`): read all of `tracks.md` and use the full plan. Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. careerbrew decides it from this machine and your settings, so never pick tracks yourself:
 
 - `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
 - `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.
@@ -38,7 +40,7 @@ Record one result with `careerbrew work measure --record-start RESULT`. Use `ope
 | `job-switch` | personal machine, a job search is active | `skills/careerbrew-switch-strategy/SKILL.md`, `skills/careerbrew-study-plan/SKILL.md`, `skills/careerbrew-interview-drill/SKILL.md` |
 | `indie` | personal machine | `skills/careerbrew-indie/SKILL.md` |
 | `learn` | only when asked: `/work learn <topic>` | `skills/careerbrew-learn-project/SKILL.md` |
-| `plan` | only when asked, personal machine: `/work plan <plan>` | `skills/careerbrew-work-plan/SKILL.md` |
+| `plan` | personal machine with open `work-revamp` issues or `/work plan <plan>` | `skills/careerbrew-work-plan/SKILL.md` |
 
 At the start, do each safe setup repair without asking (a failed connector, a stopped local service), and start the start step and each ready step in the same turn that asks a question. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends.
 

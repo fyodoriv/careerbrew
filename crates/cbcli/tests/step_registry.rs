@@ -21,17 +21,24 @@ const BUDGET: &str = "day.budget";
 const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
-const NEW_COMMANDS: [&str; 3] = [BUDGET, SIGN_IN, "work.measure"];
+const NEW_COMMANDS: [&str; 4] = [BUDGET, SIGN_IN, "work.measure", "work.brief"];
 
 fn without_work_measure(mut text: String) -> String {
-    let row = text.find("  {\n   \"name\": \"work.measure\",").unwrap();
-    let row_end = row + text[row..].find("\n  },\n").unwrap() + "\n  },\n".len();
-    text.replace_range(row..row_end, "");
-    // The recorded Python registry has neither the help nor the confirmation note.
-    for key in ["  \"work measure\": ", "   \"work.measure\": "] {
-        let start = text.find(key).unwrap();
-        let end = start + text[start..].find('\n').unwrap() + 1;
-        text.replace_range(start..end, "");
+    for command in ["work.measure", "work.brief"] {
+        let row = text
+            .find(&format!("  {{\n   \"name\": \"{command}\","))
+            .unwrap();
+        let row_end = row + text[row..].find("\n  },\n").unwrap() + "\n  },\n".len();
+        text.replace_range(row..row_end, "");
+        // The recorded Python registry has neither the help nor the policy note.
+        for key in [
+            format!("  \"{}\": ", command.replace('.', " ")),
+            format!("   \"{command}\": "),
+        ] {
+            let start = text.find(&key).unwrap();
+            let end = start + text[start..].find('\n').unwrap() + 1;
+            text.replace_range(start..end, "");
+        }
     }
     text
 }

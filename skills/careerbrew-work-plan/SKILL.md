@@ -18,11 +18,11 @@ One setting gives merging back to the coordinator in careerbrew too: `careerbrew
 
 ## 0. Check the machine
 
-Run `careerbrew day run --json` first. When `mode.refused` is set (a corporate machine refuses `plan`), say that line, launch no worker, and run the tracks in `mode.tracks` instead.
+Use the current `careerbrew work brief` or day plan. Without either, run `CAREERBREW_WORK_ARGS=plan careerbrew day run --json` first. When `mode.refused` is set (a corporate machine refuses `plan`), say that line, launch no worker, and run the tracks in `mode.tracks` instead.
 
 ## 1. Read the plan
 
-1. Take the plan from `$ARGUMENTS`: a plan page, a plan file, or a repo with a task backend. With none, ask the owner once which plan to run.
+1. Take the plan from the words after `plan` in `$ARGUMENTS`. When plain `/work` found open plan work, use `gh issue list --state open --label work-revamp` in the careerbrew checkout and keep that label filter throughout step 2. With neither source, ask the owner once which plan to run.
 2. List the plan's ready tasks: open, unassigned, not labelled `blocked`, and whose stream or milestone the plan says can start. Read each repo's task backend (`AGENTS.md` names it); for GitHub issues: `gh issue list --label tasks.md --state open`.
 3. Order them: careerbrew tasks first while a job search is near (`careerbrew jobs week` shows it), then by priority label.
 4. Run `scripts/open-work.sh` (or the repo's open-work check) in each repo first. A worker's open PR is continued, never started again.

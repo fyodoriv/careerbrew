@@ -2280,7 +2280,12 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
 ];
 
 /// Pages of commands that only the native program has.
-pub const NEWER_PAGES: &[&str] = &["day budget", "jobs levels-sign-in", "work measure"];
+pub const NEWER_PAGES: &[&str] = &[
+    "day budget",
+    "jobs levels-sign-in",
+    "work measure",
+    "work brief",
+];
 
 /// A help page or usage error without the newer options and commands, as
 /// Python recorded it.
