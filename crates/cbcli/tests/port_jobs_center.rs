@@ -1319,6 +1319,15 @@ fn tracker_invalidates_strategy() {
     assert_eq!(plan["used_this_season"], json!(["Example Shop"]));
     assert_eq!(center(&home, NOW)["openings"]["rows"][0]["spent"], true);
     assert_eq!(files(&home), before);
+
+    // Older strategies have no cooldown list. Only a spent suggestion is stale.
+    let mut legacy = json!({"phase": "saved", "suggested": {"dream": [{"company": "Other Shop"}]}});
+    home.write("jobs/strategy.json", &legacy.to_string());
+    assert_eq!(jobs(), legacy);
+    assert_eq!(center(&home, NOW)["phase"], "saved");
+    legacy["suggested"]["dream"][0]["company"] = json!("Example Shop Inc.");
+    home.write("jobs/strategy.json", &legacy.to_string());
+    assert_eq!(jobs()["suggested"]["dream"], json!([]));
 }
 
 fn stale_strategy_and_closed_postings() {
