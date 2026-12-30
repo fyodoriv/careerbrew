@@ -105,6 +105,8 @@ fn python_registry() -> &'static str {
             // #3166: options of an existing command. NEW_COMMANDS counts rows only.
             "with --update-only --json, the command stamp and chat key as STAMP:KEY[:UNIX_SECONDS]",
             "accept this chat's pending restart warning after explicit consent",
+            "restore and hold the previous version on request",
+            "release the hold and update on request",
             "eight-character code from the group preview",
             "save without a PASS record; works for a person at a terminal only",
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",

@@ -2241,6 +2241,8 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n",
         "",
     ),
+    (" [--go-back] [--take-next-version]", ""),
+    ("  --go-back      restore and hold the previous version on request\n  --take-next-version  release the hold and update on request\n",""),
     // #3166 adds options to day start, without a new command.
     (" [--loaded-stamp STAMP:KEY[:UNIX_SECONDS]] [--go-on]", ""),
     ("  --loaded-stamp STAMP:KEY[:UNIX_SECONDS]  check the loaded chat before work\n  --go-on        accept this chat’s pending restart warning after consent\n",""),

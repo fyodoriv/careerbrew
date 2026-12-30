@@ -82,6 +82,14 @@ Load `careerbrew-best-practices` before a skill's first step. Keep its host
 contract before `## Iterate`, which remains the final section. The evaluator
 checks the published skill name and preserves that section-order rule.
 
+## One version back on the work machine
+
+Say `/work go back` or run `careerbrew day start --go-back` in a clean installation.
+The saved program, commands and skills return together. The company plugin and shared tools stay put.
+Start a fresh `/work`. Even `--force` keeps the version it names.
+Say `/work take the next version` or run `careerbrew day start --take-next-version` to resume updates.
+Check `careerbrew work measure --step 8 --json` for `revert_tested` equal to 1 after that trial.
+
 ## Update before work
 
 Use `day start --update-only --json --loaded-stamp STAMP:KEY` with a fresh random key per chat.

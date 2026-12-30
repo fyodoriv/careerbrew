@@ -13,10 +13,17 @@ pub(crate) const RECORD: &str = "work/update-chat.json";
 const PROMPT: &str = "close this chat, open a new one, type /work";
 const PARTS: [&str; 4] = ["commands", "skills", "hooks", "tool_servers"];
 
-pub(super) fn shared(reasons: &[String]) -> bool {
+pub(super) fn includes_tool(reasons: &[String]) -> bool {
     reasons
         .iter()
         .any(|s| matches!(s.as_str(), "agentbrew" | "dotfiles"))
+}
+
+pub(super) fn shared(reasons: &[String]) -> bool {
+    !reasons.is_empty()
+        && reasons
+            .iter()
+            .all(|s| matches!(s.as_str(), "agentbrew" | "dotfiles"))
 }
 
 pub(crate) fn unavailable(seconds: f64, reason: &str) -> Outcome {
@@ -569,7 +576,12 @@ impl Chat {
                         _ => "configured checkout",
                     };
                     let mut detail = json!({"source":label,"reason":row["status"],"next_step":"Resolve the checkout status and retry /work --force."});
-                    if !matches!(label, "dotfiles" | "agentbrew") {
+                    if !row["for"].as_array().is_some_and(|items| {
+                        !items.is_empty()
+                            && items
+                                .iter()
+                                .all(|v| matches!(v.as_str(), Some("agentbrew" | "dotfiles")))
+                    }) {
                         detail["repairs"] = json!("all");
                         skipped.push(detail.clone());
                     }
@@ -640,7 +652,7 @@ fn answer(reply: Value) -> Outcome {
     Outcome {
         stdout: format!("{reply}\n"),
         stderr: String::new(),
-        code: 0,
+        code: i32::from(reply["ok"] == false),
         emit_event: true,
     }
 }
@@ -654,4 +666,12 @@ fn a_panicking_repair_returns_its_own_failure() {
     assert_eq!(rows[0].0, "web pages");
     assert!(!rows[0].1);
     assert_eq!(rows[0].2.status, "repair panicked");
+}
+
+#[cfg(test)]
+#[test]
+fn mixed_checkout_is_guarded_but_its_refusal_blocks_source_repairs() {
+    let reasons = ["agentbrew".into(), "setting".into()];
+    assert!(includes_tool(&reasons));
+    assert!(!shared(&reasons));
 }

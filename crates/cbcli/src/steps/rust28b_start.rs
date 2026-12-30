@@ -8,6 +8,8 @@
 //! Every git call matches `start._git`: the same argv, time limit and
 //! environment, stripped stdout, and `(1, "")` when git cannot start or
 //! runs too long. Each refusal happens before the first git write.
+#[path = "work_hold.rs"]
+pub(crate) mod work_hold;
 #[path = "work_update.rs"]
 pub(crate) mod work_update;
 use crate::args::Parsed;
@@ -164,7 +166,7 @@ fn refresh_source(top: &str, guard: Option<&[String]>) -> Refresh {
     if rc != 0 || branch.is_empty() {
         return done(out, "detached");
     }
-    let shared = guard.is_some_and(work_update::shared);
+    let shared = guard.is_some_and(work_update::includes_tool);
     if shared && branch != default_branch(&where_) {
         return done(out, "not on default branch");
     }
@@ -699,9 +701,17 @@ fn script_current(argv: &[String], repo: &Path) -> bool {
 /// `self_update._clean_heads`: `(top, git status --porcelain=v2 --branch)`
 /// for every checkout, or None when any checkout is dirty, behind, ahead,
 /// detached, or git fails (then no stamp is written or reused).
-fn clean_heads(found: &[(String, Vec<String>)]) -> Option<Vec<(String, String)>> {
+fn clean_heads(found: &[(String, Vec<String>)], kept: &[String]) -> Option<Vec<(String, String)>> {
     let mut heads = Vec::new();
-    for (top, _) in found {
+    for (top, why) in found {
+        if work_update::shared(why) && kept.contains(top) {
+            let oid = commit(Path::new(top));
+            if oid.is_empty() {
+                return None;
+            }
+            heads.push((top.clone(), format!("# branch.oid {oid}\n# kept tool")));
+            continue;
+        }
         let (rc, status) = git(
             Path::new(top),
             &[
@@ -771,7 +781,12 @@ fn recent_success(
     if saved_heads.is_empty() || !careerbrew_setup::preflight::launcher_ready() {
         return None;
     }
-    let current = sorted_map(&clean_heads(found)?);
+    let kept: Vec<_> = saved_heads
+        .iter()
+        .filter(|(_, status)| status.ends_with("# kept tool"))
+        .map(|(top, _)| top.clone())
+        .collect();
+    let current = sorted_map(&clean_heads(found, &kept)?);
     (current == saved_heads).then(|| (now - at) / 60)
 }
 
@@ -784,7 +799,13 @@ fn write_stamp(
     found: &[(String, Vec<String>)],
     refresh: &[(Refresh, Vec<String>)],
 ) -> Result<(), careerbrew_vault::atomic::StoreError> {
-    let Some(heads) = clean_heads(found) else {
+    let kept: Vec<_> = found
+        .iter()
+        .zip(refresh)
+        .filter(|(_, (r, _))| NOT_TOUCHED.contains(&r.status))
+        .map(|((top, _), _)| top.clone())
+        .collect();
+    let Some(heads) = clean_heads(found, &kept) else {
         return Ok(());
     };
     if heads.is_empty()
@@ -822,6 +843,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let start = Instant::now();
     let mut reason = "Cannot read installed plugins.";
     update_inner(args, ctx, start, &mut reason).or_else(|| {
+        if args.flag("go_back") || args.flag("take_next_version") {
+            return Some(work_hold::failure(args.flag("json"), reason));
+        }
         args.text("loaded_stamp")
             .map(|_| work_update::unavailable(start.elapsed().as_secs_f64(), reason))
     })
@@ -834,7 +858,9 @@ fn update_inner(
     reason: &mut &'static str,
 ) -> Option<Outcome> {
     let json = args.flag("json");
-    let force = args.flag("force");
+    let back = args.flag("go_back");
+    let next = args.flag("take_next_version");
+    let force = args.flag("force") || next;
     let consent = args.flag("go_on");
     let loaded = args.text("loaded_stamp").map(str::to_owned);
     let mut terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
@@ -897,6 +923,10 @@ fn update_inner(
     };
     *reason = "Cannot locate the checkout or agent configuration.";
     let repo = crate::steps::unowned::repo_root()?;
+    let _installation = match work_hold::lock(&repo) {
+        Ok(lock) => lock,
+        Err(message) => return Some(work_hold::failure(json, message)),
+    };
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     if !home.is_absolute() {
         return None;
@@ -1018,8 +1048,28 @@ fn update_inner(
         .open(ctx.root.join(careerbrew_vault::lock::UPDATE_LOCK))
         .ok()?;
     update_lock.lock().ok()?;
+    let mut version = match work_hold::Version::open(&repo, back, next, agents) {
+        Ok(value) => value,
+        Err(message) => return Some(work_hold::failure(json, message)),
+    };
     let chat =
         loaded.map(|stamp| work_update::Chat::begin(start, stamp, &repo, &agent_clients, &home));
+    if version.notice.is_some() {
+        let result = chat.map(|chat| {
+            if consent {
+                chat.accept(&ctx.root)
+            } else {
+                chat.finish(
+                    &ctx.root,
+                    r#"{"ok":true,"updated":false,"refresh":[],"repairs":[],"changed_files":[]}"#,
+                    &terms,
+                    false,
+                    false,
+                )
+            }
+        });
+        return Some(version.held(&repo, json, result));
+    }
     if consent {
         return Some(chat.as_ref()?.accept(&ctx.root));
     }
@@ -1059,13 +1109,26 @@ fn update_inner(
         std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
     }
     crate::steps::rust15::make_copies_dir(&ctx.root, &declared)?;
-    let program = std::env::current_exe().ok()?.display().to_string();
+    let program = if next {
+        repo.join("target/release/careerbrew-native")
+    } else {
+        std::env::current_exe().ok()?
+    }
+    .display()
+    .to_string();
     let mut notes = Notes::default();
+    let capture = || {
+        repo.join("target/release/careerbrew-native")
+            .is_file()
+            .then(|| work_hold::Capture::before(&repo).ok())
+            .flatten()
+    };
+    let early = if returning { capture() } else { None };
     // The checkouts that the return moved, each with the head it had.
     let mut switched: Vec<(&str, String)> = Vec::new();
     if returning {
         for (top, why) in &found {
-            if work_update::shared(why) {
+            if work_update::includes_tool(why) {
                 continue;
             }
             let before = commit(Path::new(top));
@@ -1176,6 +1239,7 @@ fn update_inner(
         }
     }
 
+    let prior = if returning { early } else { capture() };
     let mut refresh = Vec::new();
     let mut changed = Vec::new();
     let tops: Vec<&str> = found.iter().map(|(top, _)| top.as_str()).collect();
@@ -1281,7 +1345,18 @@ fn update_inner(
     }
     let mut stamp_failed = false;
     // A failed build is not a recent success: the next start tries again.
-    if ok && discovery_ok && repairs.iter().all(|(_, good, _)| *good) {
+    if !source_refused
+        && repairs
+            .iter()
+            .any(|(name, good, _)| name == "native program" && *good)
+    {
+        if let Some(prior) = prior {
+            if let Err(message) = prior.publish(&repo, version.state) {
+                eprintln!("{message}");
+            }
+        }
+    }
+    if !source_refused && discovery_ok && repairs.iter().all(|(_, good, _)| *good) {
         if let Err(error) = write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh) {
             use careerbrew_vault::atomic::StoreError;
             use std::io::ErrorKind;
