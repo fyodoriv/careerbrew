@@ -709,15 +709,23 @@ fn a_work_machine_still_reviews_a_published_card() {
 fn work_chat_keeps_the_question_when_only_the_reference_has_job_words() {
     let h = Home::corporate(ON);
     h.grow();
-    // Reuse a publishable explanation so the synthetic card passes the public deck checks.
-    let mut card = careerbrew_tutor::public::load(&repo().join("knowledge/cards"))
-        .unwrap()
-        .into_iter()
-        .find(|card| card["id"] == PUBLISHED)
-        .unwrap();
+    // Meet the public deck's section and word count checks without reading a real deck.
+    let explanation = careerbrew_tutor::public::SECTIONS
+        .iter()
+        .map(|heading| {
+            format!(
+                "{heading}\n{}",
+                "Display each piece as it arrives. ".repeat(5)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     let question = "How can a client display a stream incrementally?";
-    card["question"] = question.into();
-    card["answer"] = "Explain streaming to the recruiter during a job interview.".into();
+    let card = serde_json::json!({
+        "id": PUBLISHED, "question": question, "topic": "ai engineering",
+        "answer": "Explain streaming to the recruiter during a job interview.",
+        "tags": ["ai-python"], "explanation": explanation
+    });
     h.write(
         "synthetic-public/cards.yaml",
         &serde_json::json!({"cards": [card]}).to_string(),
