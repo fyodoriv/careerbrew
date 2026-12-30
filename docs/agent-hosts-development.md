@@ -373,3 +373,11 @@ The launcher announced readiness before the child installed its worker check.
 - **Success**: Zero survivors within five seconds on all six runs. Both the early exit and ignored termination controls still pass.
 - **Pivot**: One survivor or missed control stops the push. Keep the five-second limit.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Desktop session panel and interview practice (US-115, US-124)
+
+- **Hypothesis**. A single live view of the existing project records plus host worker locations will let an owner find work across three desktop apps without starting a second session. Routing exercises through the host terminal will preserve answers across repeated starts.
+- **Measurement**. Hosted `cd web && npm test -- desktop` checks mixed hosts, reuse, stale rows, navigation, pairing and practice files. On the Mac, open the panel twice and count tabs. Check the terminal command and the saved answer before and after a second start.
+- **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
+- **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
+- **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
