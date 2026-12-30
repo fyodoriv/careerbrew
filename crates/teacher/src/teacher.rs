@@ -1051,14 +1051,8 @@ fn complete_exercise(
     let exercise = &step["exercise"];
     let id = text(field(exercise, "id"));
     let retry_later = list_of(&s, "retry_later");
-    let saved_since = s.get("retry_since").and_then(|v| v.get(&id)).cloned();
-    if truthy(field(step, "retry")) && retry_later.contains(&id) {
-        if !s.get("retry_since").is_some_and(Value::is_object) {
-            s["retry_since"] = json!({});
-        }
-        s["retry_since"][&id] = json!(stamp(&ctx.root));
-        s["retry_later"] = json!(retry_later.iter().filter(|i| **i != id).collect::<Vec<_>>());
-    }
+    let reset =
+        (truthy(field(step, "retry")) && retry_later.contains(&id)).then(|| stamp(&ctx.root));
     let hints = field(exercise, "hints")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
@@ -1068,28 +1062,35 @@ fn complete_exercise(
     let correct = truthy(field(&g, "correct"));
     let outcome = if correct { "pass" } else { "fail" };
     let attempts = seams::attempts(ctx, Some(&id))?;
-    // An unsolved retry keeps its earlier failures. Only a review after a
-    // pass counts from the new reset, including the attempt at that second.
-    let review = attempts
+    // Only the attempt immediately after a pass begins a new review.
+    let starts_review = attempts
         .iter()
         .rev()
-        .skip(1)
-        .any(|a| truthy(field(a, "correct")));
-    let cutoff = if review {
-        s.get("retry_since").and_then(|v| v.get(&id))
-    } else {
-        saved_since.as_ref()
-    };
-    let since = match cutoff {
+        .nth(1)
+        .is_some_and(|a| truthy(field(a, "correct")));
+    let mut since = match s.get("retry_since").and_then(|v| v.get(&id)) {
         None => String::new(),
         other => crate::py_str(other),
     };
+    if let Some(reset) = reset {
+        if starts_review {
+            // The pass bounds later counts. Saving this second as an exclusive
+            // cutoff would drop the first review failure on the next try.
+            since = reset;
+        } else {
+            if !s.get("retry_since").is_some_and(Value::is_object) {
+                s["retry_since"] = json!({});
+            }
+            s["retry_since"][&id] = json!(reset);
+        }
+        s["retry_later"] = json!(retry_later.iter().filter(|i| **i != id).collect::<Vec<_>>());
+    }
     let fails = attempts
         .iter()
         .rev()
         .take_while(|a| {
             let at = crate::py_str(field(a, "at").or(Some(&json!(""))));
-            !truthy(field(a, "correct")) && (at > since || (review && at == since))
+            !truthy(field(a, "correct")) && (at > since || (starts_review && at == since))
         })
         .count();
     let message = if correct {
