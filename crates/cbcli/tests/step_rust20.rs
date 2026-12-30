@@ -2636,3 +2636,167 @@ fn signs_distinguish_questions_in_the_study_queue() {
         }
     }
 }
+
+// Review regressions for #3350. Use the actual queue as the publish input.
+fn explanation_home(questions: &[&str]) -> common::Home {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "explanation-links",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let dir = h.home.join("published");
+    std::fs::create_dir_all(&dir).unwrap();
+    common::with_env(&mut h, "CAREERBREW_PUBLIC_CARDS", dir.to_str().unwrap());
+    for q in questions {
+        said(&h, &["cards", "add", q, "Original"]);
+    }
+    h
+}
+
+fn explanations(h: &common::Home) -> Vec<serde_json::Value> {
+    serde_json::from_str(&said(h, &["cards", "explain-queue", "--json"])).unwrap()
+}
+
+fn publish_explanations(h: &common::Home, rows: &mut [serde_json::Value], private: bool) {
+    for row in rows.iter_mut() {
+        let q = row["question"].as_str().unwrap().to_owned();
+        let explanation = careerbrew_tutor::public::SECTIONS
+            .iter()
+            .map(|heading| format!("{heading}\n{q} {}", ["detail"; 35].join(" ")))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        row["answer"] = serde_json::json!("A synthetic answer long enough to publish.");
+        row["topic"] = serde_json::json!("trees");
+        row["private"] = serde_json::json!(private);
+        row["explanation"] = serde_json::json!(explanation);
+    }
+    let path = h.home.join("batch.json");
+    std::fs::write(&path, serde_json::to_vec(rows).unwrap()).unwrap();
+    said(h, &["cards", "publish", path.to_str().unwrap()]);
+}
+
+fn reveal_explanation(h: &common::Home, q: &str) -> String {
+    let id = format!("mine-{}", &careerbrew_tutor::digest(q)[..10]);
+    said(h, &["cards", "next", "--answer", &id])
+}
+
+#[test]
+fn a_saved_link_survives_public_rewording() {
+    let pairs = [
+        ("Explain Promise.all", "How does Promise.all work?"),
+        (
+            "How to use multiple cores in node?",
+            "How does Node.js use multiple cores?",
+        ),
+    ];
+    let h = explanation_home(&[pairs[0].0, pairs[1].0]);
+    let mut rows = explanations(&h);
+    for row in &mut rows {
+        let (_, other) = pairs.iter().find(|(q, _)| row["question"] == *q).unwrap();
+        row["question"] = serde_json::json!(other);
+    }
+    publish_explanations(&h, &mut rows, false);
+    let stats = said(&h, &["cards", "stats"]);
+    assert!(stats.starts_with("cards 2  "), "{stats}");
+    for (mine, other) in pairs {
+        assert!(reveal_explanation(&h, mine).contains(other), "{mine}");
+    }
+    assert!(explanations(&h).is_empty());
+}
+
+const TREES: [&str; 2] = ["What is a B tree?", "What is a B+ tree?"];
+
+fn publish_both_trees(private: bool) {
+    let mut previous = None;
+    for order in [TREES, [TREES[1], TREES[0]]] {
+        let h = explanation_home(&order);
+        let mut rows = explanations(&h);
+        assert_eq!(rows.len(), 2);
+        if order != TREES {
+            rows.reverse();
+        }
+        publish_explanations(&h, &mut rows, private);
+        let path = if private {
+            h.data.join("tutor/private-explanations.yaml")
+        } else {
+            h.home.join("published/trees.yaml")
+        };
+        let saved = std::fs::read_to_string(path).unwrap();
+        let prefix = if private { "id: me-" } else { "id: kb-" };
+        let ids = saved
+            .lines()
+            .filter_map(|line| line.split_once(prefix).map(|(_, id)| id))
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(ids.len(), 2, "two different stored IDs required");
+        assert_ne!(rows[0]["source_id"], rows[1]["source_id"]);
+        for q in TREES {
+            assert!(reveal_explanation(&h, q).contains(q), "{q}");
+        }
+        rows.sort_by_key(|row| row["question"].to_string());
+        let keys = (rows[0]["source_id"].clone(), rows[1]["source_id"].clone());
+        if let Some(expected) = previous {
+            assert_eq!(keys, expected);
+        }
+        previous = Some(keys);
+    }
+}
+
+#[test]
+fn public_trees_publish_together() {
+    publish_both_trees(false);
+}
+
+#[test]
+fn private_trees_do_not_overwrite_each_other() {
+    publish_both_trees(true);
+}
+
+#[test]
+fn an_old_plain_hash_skip_applies_to_one_tree_only() {
+    let h = explanation_home(&TREES);
+    let path = h.data.join("tutor/public-skipped.json");
+    std::fs::write(&path, r#"{"50c67ccba5d9":"personal"}"#).unwrap();
+    let rows = explanations(&h);
+    assert_eq!(rows.len(), 2);
+    let personal: Vec<_> = rows.iter().filter(|row| row["private"] == true).collect();
+    assert_eq!(personal.len(), 1, "only one skip was saved: {rows:?}");
+    assert_eq!(personal[0]["source_id"], "50c67ccba5d9");
+    let mut other = rows
+        .iter()
+        .find(|row| row["private"] != true)
+        .unwrap()
+        .clone();
+    other["skip"] = serde_json::json!(true);
+    publish_explanations(&h, &mut [other], false);
+    let skips: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(skips.as_object().unwrap().len(), 2);
+}
+
+#[test]
+fn reimport_keeps_the_answer_corrected_under_the_old_code_spelling() {
+    strict(NOW);
+    let mut files = with(&[(
+        "imports/notion/flashcards.json",
+        r#"[{"id":"f1","question":"What does `__init__` do?","answer":"Original"},{"id":"f2","question":" "}]"#,
+    )]);
+    files.push(PLAIN);
+    files.push(("tutor/card-overrides.json",r#"{"notion-f1":{"question":"What does init do?","previous":"Original","answer":"Corrected"}}"#));
+    let h = prepare_setup(&Setup {
+        id: "code-correction",
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    for _ in 0..2 {
+        said(&h, &["import", "notion"]);
+        assert_eq!(
+            said(&h, &["cards", "next", "--answer", "notion-f1"]),
+            "Corrected\n"
+        );
+        let saved: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(h.data.join("tutor/card-overrides.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved["notion-f1"]["question"], "What does __init__ do?");
+    }
+}
