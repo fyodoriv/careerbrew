@@ -1707,22 +1707,7 @@ fn missing_pytest_is_not_a_broken_pr_and_creates_no_task() {
 fn damaged_deck_is_saved_before_cli_and_web_imports() {
     strict(NOW);
     for via in ["cli", "ui"] {
-        let home = recovery_home();
-        let source = home.home.join("readme.md");
-        std::fs::write(&source, "# Sample").unwrap();
-        let start = native_command(
-            &home,
-            &[
-                "learn",
-                "start",
-                "alpha",
-                "--file",
-                &format!("readme:{}", source.display()),
-            ],
-        )
-        .output()
-        .unwrap();
-        assert!(start.status.success(), "{start:?}");
+        let home = staged_recovery_home();
         let folder = home.data.join("learn/alpha");
         let deck = folder.join("concepts.yaml");
         let backup = "concepts-2026-11-20-090000.yaml";
@@ -1778,5 +1763,68 @@ fn damaged_deck_is_saved_before_cli_and_web_imports() {
         assert_eq!(std::fs::read_to_string(log).unwrap(), answers);
         assert!(std::fs::read_to_string(deck).unwrap().contains("The queue"));
         assert!(!input.exists());
+    }
+}
+
+fn staged_recovery_home() -> Home {
+    let home = recovery_home();
+    let source = home.home.join("readme.md");
+    std::fs::write(&source, "# Sample").unwrap();
+    let start = native_command(
+        &home,
+        &[
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            &format!("readme:{}", source.display()),
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(start.status.success(), "{start:?}");
+    home
+}
+
+#[test]
+fn invalid_utf8_is_preserved_even_when_a_later_deck_write_fails() {
+    strict(NOW);
+    for fail_late in [false, true] {
+        let home = staged_recovery_home();
+        let folder = home.data.join("learn/alpha");
+        let broken = b"concepts: [\xff]\n";
+        let backup = "concepts-2026-11-20-090000.yaml";
+        std::fs::write(folder.join("concepts.yaml"), broken).unwrap();
+        let input = home.home.join("new.yaml");
+        std::fs::write(&input, CONCEPTS).unwrap();
+        if fail_late {
+            std::fs::write(folder.join("srs"), "blocks the card deck").unwrap();
+        }
+        let out = native_command(
+            &home,
+            &[
+                "learn",
+                "concepts",
+                "alpha",
+                input.to_str().unwrap(),
+                "--consume",
+            ],
+        )
+        .output()
+        .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(if fail_late { 2 } else { 0 }),
+            "{out:?}"
+        );
+        let message = if fail_late { out.stderr } else { out.stdout };
+        assert!(String::from_utf8(message).unwrap().contains(backup));
+        assert_eq!(std::fs::read(folder.join(backup)).unwrap(), broken);
+        assert_eq!(input.exists(), fail_late);
+        if !fail_late {
+            assert!(std::fs::read_to_string(folder.join("concepts.yaml"))
+                .unwrap()
+                .contains("The queue"));
+        }
     }
 }
