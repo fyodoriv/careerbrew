@@ -278,15 +278,27 @@ fn teacher_respects_the_off_switch() {
     assert!(h.kept().is_none());
 }
 
-#[test]
-fn work_start_with_a_goal_needs_no_reminder_setting() {
+// The paired nextest times include identical setup and day planning. Only
+// the second case runs the extra command that /work calls after the plan.
+fn open_lane() -> Home {
     let h = Home::corporate("timezone: UTC\n");
     h.grow();
-    let start = std::time::Instant::now();
+    let plan = h.run(DAY, "10:00", &["day", "run", "--json"]);
+    let plan: Value = serde_json::from_str(&plan).unwrap();
+    assert_eq!(plan["growth"]["lane"]["state"], "open");
+    h
+}
+
+#[test]
+fn work_start_before_teacher_only_offers_the_lane() {
+    assert!(open_lane().kept().is_none());
+}
+
+#[test]
+fn work_start_with_a_goal_needs_no_reminder_setting() {
+    let h = open_lane();
     let out = h.run(DAY, "10:00", TEACH);
-    let elapsed = start.elapsed();
     assert!(out.contains("claude --session-id"), "{out}");
-    eprintln!("work teacher start: {elapsed:?}");
 }
 
 #[test]
@@ -343,7 +355,9 @@ fn grading_survives_a_new_leading_goal_or_a_spent_budget() {
                 "{\"at\":\"2026-11-20T10:01:00Z\",\"seconds\":1800,\"outcome\":\"confirmed\"}\n",
             );
         } else {
-            h.write("goals.yaml", "queue: []\n");
+            let goals = fs::read_to_string(h.1.join("goals.yaml")).unwrap();
+            h.write("goals.yaml", &format!("{goals}- {{id: study, kind: learn, title: Study, date: '2026-11-21', topics: [], minutes_per_day: 10}}\n"));
+            assert!(h.run(DAY, "10:03", TEACH).contains("No AI lesson"));
         }
         let out = h.run(
             DAY,
@@ -384,6 +398,21 @@ fn yesterday_is_not_silently_credited_to_today() {
     );
     assert!(out.contains("not saved"), "{out}");
     assert_eq!(h.kept().unwrap()["date"], DAY);
+}
+
+#[test]
+fn damaged_machine_settings_name_the_file_without_its_contents() {
+    let h = Home::new(ON);
+    h.grow();
+    h.write("machine.yaml", "role: [synthetic-marker");
+    let out = h.output(DAY, "10:00", TEACH);
+    assert!(!out.status.success());
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains("machine.yaml"), "{error}");
+    assert_eq!(error.lines().count(), 1);
+    assert!(!error.contains("synthetic-marker"));
+    assert!(out.stdout.is_empty());
+    assert!(h.kept().is_none());
 }
 
 #[test]

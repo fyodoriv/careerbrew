@@ -87,7 +87,8 @@ A lesson asks you to explain the pattern in your own words before **I understand
 
 ### One short lesson a day
 
-`careerbrew config set daily_lesson true` turns it on. It is off by default.
+`careerbrew config set daily_lesson true` turns on Today, the daily command and the reminder. They are off by default.
+An open growth lane in `/work` offers the same lesson by default. Run `careerbrew config set daily_lesson false` to stop it.
 `careerbrew teach next --daily` shows the lesson of your local day, and Today shows the same one.
 It takes the first of: a mistake of the last week, a due review card, the next lesson for your goal, a new card.
 The pick stays for the whole day. A missed day is not kept, so lessons never pile up.

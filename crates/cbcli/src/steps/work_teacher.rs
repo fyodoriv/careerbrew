@@ -24,6 +24,7 @@ const ANSWER: &str =
 const DONE: &str = "Lesson done for today.";
 const EXPIRED: &str = "Answer not saved. Use today's teaching chat. Run careerbrew work teacher.";
 const DAILY: &str = "Check teach/daily.json for damage or permissions, then retry work teacher.";
+const PICK: &str = "Check machine.yaml, teach/daily.json, goals.yaml, settings.yaml and the tutor records, then retry work teacher.";
 const PROJECTS: &str =
     "Answer not saved. Check access to the Claude Code projects folder, then retry the grade.";
 const QUESTION: &str =
@@ -57,8 +58,9 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
     // remaining budget has changed. Never pick a new lesson during grading.
     let left = if grade.is_none() {
         let now = careerbrew_teacher::now_local(&ctx.root);
-        let Some(lane) = careerbrew_projects::growth::work_lane(&ctx.root, now)
-            .map_err(|_| "Check goals.yaml and teach/steps.jsonl, then retry work teacher.")?
+        let Some(lane) = careerbrew_projects::growth::work_lane(&ctx.root, now).map_err(|_| {
+            "Check goals.yaml, machine.yaml and teach/steps.jsonl, then retry work teacher."
+        })?
         else {
             return Ok(SET_GOAL.into());
         };
@@ -87,7 +89,7 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
     let teacher = careerbrew_web::teach_view::daily_context(&vault, repo, cards);
     if grade.is_none()
         && daily::pick(&teacher, &job_talk)
-            .map_err(|_| DAILY)?
+            .map_err(|_| PICK)?
             .is_none()
     {
         return Ok("No lesson due today.".into());
