@@ -30,7 +30,7 @@ pub struct Check {
 }
 
 impl Check {
-    fn new(found: usize, rows: &[Sample], rule: &str) -> Self {
+    fn new(found: usize, rows: &[Sample], rule: &str, floor: Option<f64>) -> Self {
         let right = rows.iter().filter(|r| r.label == "right").count();
         let labelled = right + rows.iter().filter(|r| r.label == "wrong").count();
         let mut check = Self {
@@ -47,7 +47,12 @@ impl Check {
         if labelled < rows.len() || (found > 0 && rows.is_empty()) {
             return check;
         }
-        if rule != "ask-first" && labelled - right >= WRONG_MAX {
+        let limit = if rule == "pay" {
+            profession_rules::pay_wrong_limit(rows.len(), floor)
+        } else {
+            WRONG_MAX
+        };
+        if rule != "ask-first" && labelled - right >= limit {
             check.status = "too many wrong";
         } else {
             check.status = "checked";
@@ -433,7 +438,7 @@ mod map_2088_tests {
         for row in &mut sample[..29] {
             row.label = "right".into();
         }
-        let pending = Check::new(200, &sample, "openings:ai");
+        let pending = Check::new(200, &sample, "openings:ai", None);
         assert_eq!((pending.status, pending.value), ("not checked", None));
         assert!(pending.count_text(0, 0).starts_with("not checked"));
         for (wrong, status, value) in [
@@ -444,7 +449,7 @@ mod map_2088_tests {
             for (i, row) in sample.iter_mut().enumerate() {
                 row.label = if i < wrong { "wrong" } else { "right" }.into();
             }
-            let check = Check::new(200, &sample, "openings:ai");
+            let check = Check::new(200, &sample, "openings:ai", None);
             assert_eq!((check.status, check.value), (status, value));
             if wrong == 3 {
                 assert!(check.low.unwrap() < 180 && check.high.unwrap() > 180);
@@ -461,7 +466,7 @@ mod map_2088_tests {
         for (i, row) in few.iter_mut().enumerate() {
             row.label = if i == 0 { "wrong" } else { "right" }.into();
         }
-        let exact = Check::new(5, &few, "openings:ai");
+        let exact = Check::new(5, &few, "openings:ai", None);
         assert_eq!(
             (exact.value, exact.low, exact.high),
             (Some(4), Some(4), Some(4))
@@ -860,7 +865,7 @@ fn own_level(owner: &Private) -> Option<usize> {
         .position(|level| Some(*level) == owner.education.as_deref())
 }
 
-fn first_step(name: &str, gaps: &[Gap]) -> String {
+fn preparation(name: &str, gaps: &[Gap]) -> Option<String> {
     if let Some(what) = gaps.iter().find_map(|g| match g {
         Gap::Share {
             kind: "education",
@@ -870,7 +875,7 @@ fn first_step(name: &str, gaps: &[Gap]) -> String {
         } if *share >= 0.5 => Some(what),
         _ => None,
     }) {
-        return format!("Ask one person who hires for this job if experience can replace a {what}. Most postings read here ask for one.");
+        return Some(format!("Ask one person who hires for this job if experience can replace a {what}. Most postings read here ask for one."));
     }
     let tools: Vec<_> = gaps
         .iter()
@@ -883,18 +888,18 @@ fn first_step(name: &str, gaps: &[Gap]) -> String {
         .take(2)
         .collect();
     if !tools.is_empty() {
-        return format!("Build one small public project that uses {}. Postings ask for them and your profile does not list them.", tools.join(" and "));
+        return Some(format!("Build one small public project that uses {}. Postings ask for them and your profile does not list them.", tools.join(" and ")));
     }
     for gap in gaps {
         if let Gap::Knowledge { what, points, .. } = gap {
-            return if *points >= 2.0 {
+            return Some(if *points >= 2.0 {
                 format!("Ask the regulator or one school which licence and program this job needs ({name}). It needs much more {what} than your job now.")
             } else {
                 format!("Take one short course in {what}. It is the largest knowledge difference between the two jobs.")
-            };
+            });
         }
     }
-    "Apply to the three newest openings in the sample and log each one.".into()
+    None
 }
 
 #[derive(Serialize)]
@@ -998,7 +1003,10 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
             let count = rows
                 .count(rule)
                 .ok_or_else(|| "invalid profession sample rule".to_owned())?;
-            Ok((rule.clone(), Check::new(count, sample, rule)))
+            Ok((
+                rule.clone(),
+                Check::new(count, sample, rule, owner.pay_floor),
+            ))
         })
         .collect::<Result<_, String>>()?;
     let offer = Rate::new(owner.funnel.offer, owner.funnel.applied, (0.002, 0.02));
@@ -1078,8 +1086,11 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
             report,
             country,
         );
-        if let Some((low, high)) = pay.floor_share {
+        if profession_rules::needs_pay_check(owner.pay_floor, pay.floor_share, checks["pay"].status)
+        {
             needed.push("pay".into());
+        }
+        if let Some((low, high)) = pay.floor_share {
             inputs["pay_floor"] = json!(owner.pay_floor);
             shares.push((checks["pay"].spread(low).0, checks["pay"].spread(high).1));
         }
@@ -1121,16 +1132,17 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
             "levels": level_counts, "checked": read, "onet": report.occupations.get(&meaning.soc).map(|o| o.education.clone()).unwrap_or_else(|| json!({})),
         });
         let openings_text = openings.count_text(again.len(), asks.len());
+        use profession_rules::Outlook;
+        let outlook;
         let mut estimate = None;
         let text = if !any_open {
+            outlook = Outlook::NoOpenings;
             format!("{name}: no opening found here in the sources read, so there is no estimate. It does not mean that there are no jobs.")
         } else if !stopped.is_empty() {
-            format!(
-                "{name}: not shown. {WRONG_MAX} or more sample rows were wrong for {}. {}",
-                stopped.join(", "),
-                careerbrew_career::profession_rules::after_wrong_rows(&stopped)
-            )
+            outlook = Outlook::Withheld;
+            profession_rules::withheld(name, &stopped, checks["pay"].labelled - checks["pay"].right)
         } else if !waiting.is_empty() {
+            outlook = Outlook::Unchecked;
             format!(
                 "{name}: not checked. Label the samples first: {}.",
                 waiting.join(", ")
@@ -1169,8 +1181,10 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
             inputs["jobs_low"] = json!(low);
             inputs["jobs_high"] = json!(high);
             if most == 0 {
+                outlook = Outlook::AllRejected;
                 format!("{name}: every sample row was wrong, so no opening counts here. Change the job titles of this meaning and check again.")
             } else if high > 0 {
+                outlook = Outlook::Estimate;
                 let value = Estimate::new(owner, low, high, &offer);
                 let kind = match q.place.as_str() {
                     "any" => "any workplace",
@@ -1205,6 +1219,7 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
                 estimate = Some(value);
                 text
             } else {
+                outlook = Outlook::NoFit;
                 let limits: Vec<_> = [
                     ("education", "the education you have now"),
                     ("pay_floor", "your pay floor"),
@@ -1231,7 +1246,12 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
         };
         let (gaps, first_step, stop_after) = if stopped.is_empty() {
             let gaps = gaps(meaning, &texted, report, &checks);
-            let step = first_step(name, &gaps);
+            let step = outlook.step(
+                preparation(name, &gaps),
+                owner.pay_floor,
+                &pay.currency,
+                pay.floor_share,
+            );
             (gaps, step, stop)
         } else {
             (Vec::new(), String::new(), None)

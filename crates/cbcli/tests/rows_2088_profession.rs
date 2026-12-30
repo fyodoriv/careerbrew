@@ -1909,3 +1909,18 @@ fn below_floor_changes_the_first_step() {
         );
     }
 }
+
+#[test]
+fn majority_wrong_in_a_short_pay_sample_blocks_only_with_a_floor() {
+    let home = Home::new();
+    home.postings(many(3, |n, company| paid(n, company, 150_000)));
+    home.inputs("pay_floor: 100000\ncurrency: CAD\n");
+    let report = home.label(&home.check(), "pay", &[0, 1]);
+    let seen = verdict(&report);
+    assert_eq!(seen["state"], "not shown");
+    assert!(text_of(&seen["text"]).contains("Most sample rows were wrong for pay."));
+    let home = Home::new();
+    home.postings(many(3, |n, company| paid(n, company, 150_000)));
+    let report = home.label(&home.check(), "pay", &[0, 1]);
+    assert_eq!(verdict(&report)["state"], "estimate");
+}

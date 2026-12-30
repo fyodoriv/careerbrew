@@ -137,6 +137,12 @@ fn events(home: &Home, since: usize) -> Vec<Value> {
         .collect()
 }
 
+// Intentional difference from Python (#3348). In two-reports steps 0, 6,
+// 7 and 8 the Data scientist sample still needs labels. Check both copies
+// on the page and the one saved after each successful label.
+const APPLY: &str = "Apply to the three newest openings in the sample and log each one.";
+const LABEL: &str = "Label the sample rows before choosing openings.";
+
 /// The name and the plain text digest of every saved report.
 fn reports(home: &Home, changes: &[(String, String)]) -> Value {
     let keys = keys(home);
@@ -150,6 +156,12 @@ fn reports(home: &Home, changes: &[(String, String)]) -> Value {
         if path.extension().is_some_and(|e| e == "json") {
             let mut text = store.read_text(&path, None, false).unwrap().unwrap();
             for (old, new) in changes {
+                if new == LABEL {
+                    if !path.ends_with("2026-11-20-50290b82.json") {
+                        continue;
+                    }
+                    assert_eq!(text.matches(LABEL).count(), 1);
+                }
                 assert!(text.contains(new));
                 text = text.replace(new, old);
             }
@@ -212,13 +224,32 @@ fn replay(name: &str, now: &str, case: &Value) {
         };
         assert_eq!(json!(response.status), step["status"], "{at}");
         let mut changes = Vec::new();
-        match step.get("want") {
-            Some(want) => assert_eq!(
+        match (name, i, step.get("want")) {
+            ("two-reports", 0 | 8, Some(want)) => {
+                let expected = str_of(want);
+                assert_eq!(expected.matches(APPLY).count(), 2);
+                assert_eq!(
+                    response.body,
+                    expected.replace(APPLY, LABEL).as_bytes(),
+                    "{at}"
+                );
+            }
+            ("two-reports", 6 | 7, None) => {
+                let body = std::str::from_utf8(&response.body).unwrap();
+                assert_eq!(body.matches(LABEL).count(), 2, "{at}");
+                assert_eq!(
+                    json!(digest(body.replace(LABEL, APPLY).as_bytes())),
+                    step["want_sha256"],
+                    "{at}"
+                );
+                changes.push((APPLY.into(), LABEL.into()));
+            }
+            (_, _, Some(want)) => assert_eq!(
                 std::str::from_utf8(&response.body),
                 Ok(native_verdicts(str_of(want), &mut changes).as_str()),
                 "{at}"
             ),
-            None => assert_eq!(json!(digest(&response.body)), step["want_sha256"], "{at}"),
+            (_, _, None) => assert_eq!(json!(digest(&response.body)), step["want_sha256"], "{at}"),
         }
         assert_eq!(
             json!(response.header("X-Careerbrew-Cache")),

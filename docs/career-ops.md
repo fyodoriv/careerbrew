@@ -406,6 +406,15 @@ careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-
 
 ## Raw postings for the profession-switch report
 
+The report converts stated pay to a year using 2,080 hours, 260 days, 52 weeks or 12 months.
+A period after the range takes priority.
+A period before it must be on the same line and in the same sentence, with no other amount in between.
+The report skips ranges with conflicting or detached periods.
+
+When you set a pay floor, a majority of wrong pay labels or six wrong labels blocks the estimate.
+This includes a sample with no usable pay left.
+If all checked ranges fall below the floor, the first step gives the minimum to search for.
+
 The Job hunt page and `careerbrew jobs profession label` take turns saving sample marks.
 If the report folder stays busy for two seconds, wait a moment and try the save again.
 

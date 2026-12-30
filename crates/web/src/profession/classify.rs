@@ -233,8 +233,23 @@ pattern!(
 pattern!(ONSITE, r#"\bon-?site\b|\bin[- ]office\b"#, true);
 pattern!(URL, r#"https?://\S+"#, false);
 pattern!(NO, r#"\bno\b"#, true);
-pattern!(UNIT, r#"^\W*(?:(?:per|an?|/)\W*)?(hour|hr|month)"#, true);
+pattern!(
+    UNIT,
+    r#"^[ \t(]*(?:(?:per|an?|/)[ \t]*)?(hourly|hour|hr|daily|day|weekly|week|monthly|month|yearly|year|yr|annual(?:ly)?|annum)\b"#,
+    true
+);
+pattern!(
+    LEADING_PERIOD,
+    r#"\b(hourly|daily|weekly|monthly|yearly|annual|biweekly|bi-weekly|bimonthly|quarterly|semiannual|fortnightly)\b"#,
+    true
+);
+pattern!(
+    UNCLEAR_UNIT,
+    r#"^[ \t(]*(?:per\b|/|quarterly|bi-?weekly|fortnightly|bimonthly|semiannual)"#,
+    true
+);
 pattern!(TWO_AMOUNTS, r#"\d\D* and \D*\d"#, false);
+pattern!(BONUS_RANGE, r#"\bbonus(?: range)?\s*[:=]?\s*$"#, true);
 pattern!(BETWEEN, r#"\bbetween\W*$"#, true);
 pattern!(SOFTWARE, r#"\s+software$"#, false);
 pattern!(
@@ -579,6 +594,40 @@ fn parse_amount(group: &str) -> Option<f64> {
     group.replace(',', "").parse().ok()
 }
 
+fn annual_scale(unit: &str) -> Option<f64> {
+    match unit.to_ascii_lowercase().as_str() {
+        "hourly" | "hour" | "hr" => Some(2080.),
+        "daily" | "day" => Some(260.),
+        "weekly" | "week" => Some(52.),
+        "monthly" | "month" => Some(12.),
+        "yearly" | "year" | "yr" | "annual" | "annually" | "annum" => Some(1.),
+        _ => None,
+    }
+}
+
+fn pay_scale(before: &str, after: &str) -> Option<f64> {
+    if let Some(unit) = UNIT.captures(after).ok()? {
+        return annual_scale(group(&unit, 1));
+    }
+    if has(&UNCLEAR_UNIT, after) {
+        return None;
+    }
+    // Keep the established yearly convention for unqualified salary ranges.
+    // A detached period makes that convention unsafe, including in a list.
+    let Some(period) = LEADING_PERIOD.find_iter(before).last().transpose().ok()? else {
+        return Some(1.);
+    };
+    let intervenes = |c: char| c.is_ascii_digit() || ".!?;\r\n|".contains(c);
+    if before[period.end()..].contains(intervenes) {
+        return None;
+    }
+    let earlier = before[..period.start()].rsplit(intervenes).next()?;
+    if has(&LEADING_PERIOD, earlier) {
+        return None;
+    }
+    annual_scale(period.as_str())
+}
+
 fn text_pay(text: &str) -> Vec<Value> {
     let matches: Vec<_> = RANGE.captures_iter(text).filter_map(Result::ok).collect();
     let marks: Vec<_> = matches
@@ -657,19 +706,22 @@ fn text_pay(text: &str) -> Vec<Value> {
         if !group(m, 7).is_empty() {
             high *= 1000.;
         }
-        let unit = UNIT
-            .captures(after)
-            .ok()
-            .flatten()
-            .map_or("", |m| group(&m, 1));
-        let scale = match unit.to_lowercase().as_str() {
-            "hour" | "hr" => 2080.,
-            "month" => 12.,
-            _ => 1.,
+        // RANGE can consume whitespace at both ends, including a newline.
+        let left = hit.end() - hit.as_str().trim_start().len();
+        let right = hit.start() + hit.as_str().trim_end().len();
+        let prefix = &text[back(text, left, 250)..left];
+        let suffix = &text[right..hit.end() + after.len()];
+        let Some(scale) = pay_scale(prefix, suffix) else {
+            continue;
         };
         low *= scale;
         high *= scale;
-        if low < 10_000. || low > high || high > 3_000_000. || not_salary(before) {
+        if low < 10_000.
+            || low > high
+            || high > 3_000_000.
+            || not_salary(before)
+            || has(&BONUS_RANGE, before)
+        {
             continue;
         }
         let mut currency = currency(m, &near);
@@ -1163,6 +1215,11 @@ mod tests {
             ("Daily €400 - €500", 104000, 130000),
             ("Weekly £2000 - £3000", 104000, 156000),
             ("Annual CA$150k - CA$190k", 150000, 190000),
+            (
+                "Monthly bonus CAD 1,000 - 2,000 and yearly salary CAD 150,000 - 190,000",
+                150000,
+                190000,
+            ),
             (
                 "Monthly bonus CAD 500 and yearly salary CAD 150,000 - 190,000",
                 150000,
