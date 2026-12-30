@@ -250,8 +250,11 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
             if *step < start || *step > deadline || *step > at {
                 return false;
             }
+            if name.is_empty() {
+                return true;
+            }
             if !sender.is_empty() {
-                return name.is_empty() || sender == *name;
+                return sender == *name;
             }
             hint.as_deref()
                 .is_none_or(|domain| domain_matches(domain, compact))
