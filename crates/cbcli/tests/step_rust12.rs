@@ -1670,3 +1670,35 @@ echo 'PASSED tests/test_sample.py::test_sample'
         .unwrap()
         .contains("Running tests"));
 }
+
+#[test]
+fn missing_pytest_is_not_a_broken_pr_and_creates_no_task() {
+    for (runner, expected) in [
+        (
+            "echo \"$0: No module named pytest\" >&2; exit 1",
+            "pytest is missing",
+        ),
+        (
+            "echo 'ERROR collecting tests/test_sample.py'; exit 2",
+            "tests fail on the PR itself",
+        ),
+    ] {
+        let (home, mut start) = replay_fixture(runner);
+        let out = start.output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let message = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+        assert!(message.contains(expected), "{message}");
+        if expected == "pytest is missing" {
+            assert!(
+                message.contains("--python") && !message.contains("fail on the PR"),
+                "{message}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_dir(home.data.join("learn/alpha/replay"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+}
