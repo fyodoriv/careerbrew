@@ -38,9 +38,9 @@ impl Caps {
                 .map(|repo| PathBuf::from(repo).join("private")),
         }
         // As `pathlib` spells it: a repeated or trailing `/` and a `.` part
-        // go away. macOS ends `TMPDIR` with `/`, so a folder under it can
-        // hold `//`, which some steps refuse.
-        .map(|home| home.components().collect());
+        // go away, and two leading slashes stay. macOS ends `TMPDIR` with
+        // `/`, so a folder under it can hold `//`, which some steps refuse.
+        .map(|home| PathBuf::from(crate::scan::pathlib_str(&home.to_string_lossy())));
         let agent = ["CLAUDECODE", "CODEX_SANDBOX"]
             .iter()
             .any(|key| get(key).is_some_and(|value| !value.is_empty()));
