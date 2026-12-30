@@ -2895,7 +2895,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given ranking disabled, when I rank tasks, then eligible tasks retain input order.
 - **Metric**: goal tasks in a full ordinary batch with both queues stocked. **Target**: 4 of 5.
 - **Skill**: `skills/careerbrew-work-plan`
-- **Web views**: Actions for corrections. Screening uses terminal input.
+- **Web views**: none (Actions lists `work label` for corrections through the shared US-53 form. Screening uses terminal input.)
 
 | Case | Test | Log event |
 |---|---|---|
