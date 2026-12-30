@@ -86,6 +86,8 @@ Before launch, check that every file the prompt names exists on the base branch 
 
 A launch is live only when `orca agent list --json` shows that agent `working` in that worktree. Quote the line. A created worktree alone is not proof. Then write a `working` row to the worker receipt (step 3a).
 
+For each worker, follow `docs/work-desktop.md` in the Careerbrew checkout. Track the actual Orca session id under its project, update the row on checks and remove it on closure.
+
 ## 3a. Write the worker receipt
 
 Each time you start, check or stop a worker, append one row to the worker receipt `~/.local/state/revamp/workers.tsv`. agentbrew's revamp story S25 reads it: each host's newest row must be at most 2 days old and `working` or `done`.

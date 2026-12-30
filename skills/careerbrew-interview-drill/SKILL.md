@@ -18,6 +18,8 @@ Stop on a corporate-role machine. Answer quick factual questions directly. Route
 
 For the user alone at a terminal: `careerbrew drill session`.
 
+For every coding exercise use Interview Vim in the app running /work. Follow `docs/work-desktop.md` in the Careerbrew checkout. Run `node "$(careerbrew where)/web/src/desktop/work.ts" exercise` for a Teach exercise or use its `practice` option for another drill. Wait for the owner's submission.
+
 ## Voice practice
 
 The user answers out loud; careerbrew transcribes on this machine and grades by the rubric.
