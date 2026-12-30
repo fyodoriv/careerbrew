@@ -27,6 +27,10 @@ original and import it under a new label.
 `--consume`. If it changed, review the retained file and import it again.
 If the source disappeared, restore it before retrying.
 
+If the old concepts YAML cannot be parsed, the CLI and web action save it beside the deck as `concepts-YYYY-MM-DD-HHMMSS.yaml` before importing a valid replacement.
+The message names the backup. JSON includes it in `backup`. Title comparison is unavailable for this import.
+The answer log stays intact. If the backup fails or the name is taken, the import stops and keeps the input. Check the destination and retry.
+
 ```
 careerbrew learn start <project> --repo PATH --doc "Design:$TMPDIR/design.md" --consume
 careerbrew learn note <project> 01-core/queue.md --set FILE --consume
