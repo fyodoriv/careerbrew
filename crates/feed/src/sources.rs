@@ -598,7 +598,6 @@ fn with_store_margin(transport: &Transport) -> Transport {
 struct PageAccount {
     api: String,
     auth: [(&'static str, String); 2],
-    transport: Transport,
 }
 
 #[derive(Default)]
@@ -608,16 +607,21 @@ struct PageLists {
 }
 
 impl PageAccount {
-    fn lookup(&self, id: &str, allowed: Option<&[String]>) -> std::result::Result<Value, String> {
+    fn lookup(
+        &self,
+        transport: &Transport,
+        id: &str,
+        allowed: Option<&[String]>,
+    ) -> std::result::Result<Value, String> {
         let url = format!("{}/incidents/{id}", self.api);
-        let answer = self
-            .transport
-            .get_json_once(&url, &self.auth, allowed)
-            .map_err(|error| match error.status {
-                Some(code) => format!("HTTP {code}"),
-                None if error.class == "TimeoutError" => "timeout".into(),
-                None => "answer not understood".into(),
-            })?;
+        let answer =
+            transport
+                .get_json_once(&url, &self.auth, allowed)
+                .map_err(|error| match error.status {
+                    Some(code) => format!("HTTP {code}"),
+                    None if error.class == "TimeoutError" => "timeout".into(),
+                    None => "answer not understood".into(),
+                })?;
         let page = &answer["incident"];
         if page["id"].as_str() != Some(id)
             || !matches!(
@@ -636,16 +640,22 @@ impl PageAccount {
 }
 
 impl PageLists {
-    fn finish(
-        self,
-        root: &Path,
-        components: &dyn ComponentProvider,
-        mut stats: Value,
-    ) -> Result<Value> {
-        if !self.accounts.is_empty() {
-            self.check_missing(root, components, &mut stats)?;
+    fn finish(self, root: &Path, components: &dyn ComponentProvider, mut stats: Value) -> Value {
+        if self.accounts.is_empty() {
+            return stats;
         }
-        Ok(stats)
+        // All source results are already stored. Preserve them even if the
+        // follow-up read or write fails. Only the static error class is safe.
+        let note = match self.check_missing(root, components, &mut stats) {
+            Ok(None) => return stats,
+            Ok(Some(note)) => note,
+            Err(error) => format!("pagerduty: missing pages could not be checked ({}). They stay open. The next pull tries again.", error.class),
+        };
+        match stats["notes"].as_array_mut() {
+            Some(all) => all.push(json!(note)),
+            None => stats["notes"] = json!([note]),
+        }
+        stats
     }
 
     fn check_missing(
@@ -653,7 +663,10 @@ impl PageLists {
         root: &Path,
         components: &dyn ComponentProvider,
         stats: &mut Value,
-    ) -> Result<()> {
+    ) -> Result<Option<String>> {
+        // Other sources may have used all of the list reader's time.
+        // Every account and incident shares this one new deadline.
+        let transport = Transport::from_env().within(Duration::from_secs(20));
         let mut asks = crate::feed::open_asks(root, None, false)?;
         asks.retain(|row| {
             row["source"] == "pagerduty"
@@ -686,12 +699,16 @@ impl PageLists {
                 .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric()))
             {
                 for account in accounts {
+                    if transport.expired() {
+                        reason = "timeout".into();
+                        break;
+                    }
                     if remaining == 0 {
                         reason = "20-request limit".into();
                         break;
                     }
                     remaining -= 1;
-                    match account.lookup(id, allowed.as_deref()) {
+                    match account.lookup(&transport, id, allowed.as_deref()) {
                         Ok(page) => {
                             updates.entry(origin).or_default().push(page);
                             continue 'pages;
@@ -714,15 +731,13 @@ impl PageLists {
         }
         if unknown > 0 {
             let pages = if unknown == 1 { "page" } else { "pages" };
+            let mut reasons = reasons.into_iter().collect::<Vec<_>>();
+            reasons.sort_by_key(|reason| reason != "timeout");
             let reasons = reasons.into_iter().take(3).collect::<Vec<_>>().join(", ");
             let note = format!("pagerduty: {unknown} {pages} could not be checked ({reasons}). Kept open. If resolved, use careerbrew work feed mark <id> done.");
-            let note = json!(redacted_reason(root, &note)?);
-            match stats["notes"].as_array_mut() {
-                Some(all) => all.push(note),
-                None => stats["notes"] = json!([note]),
-            }
+            return redacted_reason(root, &note).map(Some);
         }
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -780,7 +795,6 @@ fn pagerduty_with_pages(
             accounts.push(PageAccount {
                 api: api.clone(),
                 auth: auth.clone(),
-                transport: with_store_margin(transport),
             });
         }
     }
@@ -1143,7 +1157,7 @@ pub fn pull_configured(
     });
     let stats = pull_reading(root, config, components, &read, PULL_TIMEOUT)?;
     let lists = std::mem::take(&mut *lists.lock().expect("PagerDuty lists"));
-    lists.finish(root, components, stats)
+    Ok(lists.finish(root, components, stats))
 }
 
 /// Check the fields before this connector can look up credentials or send a request.
@@ -1435,7 +1449,7 @@ mod pull_tests {
         );
         std::env::remove_var("SYNTH_PAGE_TOKEN");
         let lists = std::mem::take(&mut *lists.lock().unwrap());
-        let stats = lists.finish(&root, &SyntheticComponents, stats).unwrap();
+        let stats = lists.finish(&root, &SyntheticComponents, stats);
         assert_eq!(stats["errors"], 0, "{stats}");
         assert_eq!(stats["new"], 1, "{stats}");
         assert_eq!(stats["updated"], 1, "{stats}");
@@ -1457,9 +1471,7 @@ mod pull_tests {
         let path = crate::feed::events_path(&root);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "{broken").unwrap();
-        let mut result = lists
-            .finish(&root, &SyntheticComponents, stats.clone())
-            .unwrap();
+        let mut result = lists.finish(&root, &SyntheticComponents, stats.clone());
         let note = result["notes"].as_array_mut().unwrap().pop().unwrap();
         assert_eq!(result, stats);
         assert_eq!(note,"pagerduty: missing pages could not be checked (StoreError). They stay open. The next pull tries again.");

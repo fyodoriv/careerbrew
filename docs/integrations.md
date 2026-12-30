@@ -149,9 +149,9 @@ Outlook mail and calendar and PagerDuty incidents and log entries read page by p
 PagerDuty drops resolved incidents from the assigned list, even inside the time window.
 After reading all assigned lists, the pull checks missing open pages by ID, newest first.
 It tries accounts from the same origin in order until one confirms the state.
-The pull makes at most 20 detail requests in total, including retries with another account.
+Once all sources finish, the missing-page checks share a fresh 20-second limit and at most 20 detail requests, including retries with another account.
 When PagerDuty confirms resolution, the page leaves Today and its notice says “Resolved”.
-One note counts pages left open because the check failed or reached the limit.
+If a check fails or reaches a limit, the pull keeps its results and adds one note about pages that stay open.
 If you know a page is resolved, use `careerbrew work feed mark <id> done`.
 Notifications and `careerbrew notify list` subtract confirmed resolutions from open and unread counts immediately.
 Manual marks affect those counts at the next notification check.
