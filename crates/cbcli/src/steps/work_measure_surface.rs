@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const GROUPS: &[(&str, &[&str])] = &[
+pub const GROUPS: &[(&str, &[&str])] = &[
     (
         "standup",
         &["work.standup", "standup", "careerbrew-work-companion"],
@@ -230,6 +230,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "workday",
             "careerbrew-work-day",
             "careerbrew-work-plan",
+            "scripts/worker-merge.sh",
             "/work",
         ],
     ),
@@ -572,49 +573,4 @@ pub(super) fn read(repo: &Path, registry: &Registry) -> Option<Value> {
         json!({"groups": groups, "views": view_count, "skills": skill_count,
                "commands": agent_commands, "actions": actions}),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn runtime_group_table_matches_the_feature_inventory() {
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let text = std::fs::read_to_string(repo.join("docs/feature-inventory.md")).unwrap();
-        let inventory = text.split_once("## By workflow").unwrap().1;
-        let groups: Vec<_> = inventory
-            .split("<a name=\"")
-            .skip(1)
-            .map(|section| {
-                let (id, section) = section.split_once('"').unwrap();
-                let members = section
-                    .lines()
-                    .filter(|line| {
-                        ["Actions", "Web views", "Skills", "Agent commands"]
-                            .iter()
-                            .any(|kind| line.starts_with(&format!("- **{kind}**")))
-                    })
-                    // A later sentence can cite a script that is not a group member.
-                    .map(|line| line.split_once(". ").map_or(line, |(list, _)| list))
-                    .flat_map(|list| list.split('`').skip(1).step_by(2))
-                    .filter(|name| {
-                        name.bytes().all(|byte| {
-                            byte.is_ascii_lowercase()
-                                || byte.is_ascii_digit()
-                                || b"./_-".contains(&byte)
-                        })
-                    })
-                    .collect::<Vec<_>>();
-                (id, members)
-            })
-            .collect();
-        assert_eq!(groups.len(), GROUPS.len());
-        for ((documented, members), (runtime, mapped)) in groups.iter().zip(GROUPS) {
-            assert_eq!((documented, members.as_slice()), (runtime, *mapped));
-        }
-        let surface = read(&repo, &Registry::load().expect("action registry")).expect("surface");
-        assert_eq!(surface["groups"].as_u64(), Some(groups.len() as u64));
-        assert!(surface["actions"].as_u64().unwrap() > surface["commands"].as_u64().unwrap());
-    }
 }

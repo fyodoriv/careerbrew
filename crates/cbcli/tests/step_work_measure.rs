@@ -9,6 +9,46 @@ use common::{observe, prepare_setup, strict, Setup, Side};
 use serde_json::{json, Value};
 
 #[test]
+fn runtime_group_table_matches_the_feature_inventory() {
+    use careerbrew_cli::steps::work_measure_surface::GROUPS;
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = std::fs::read_to_string(repo.join("docs/feature-inventory.md")).unwrap();
+    let inventory = text.split_once("## By workflow").unwrap().1;
+    let groups: Vec<_> = inventory
+        .split("<a name=\"")
+        .skip(1)
+        .map(|section| {
+            let (id, section) = section.split_once('"').unwrap();
+            let members = section
+                .lines()
+                .filter(|line| {
+                    ["Actions", "Web views", "Skills", "Agent commands"]
+                        .iter()
+                        .any(|kind| line.starts_with(&format!("- **{kind}**")))
+                })
+                .flat_map(|line| line.split('`').skip(1).step_by(2))
+                .filter(|name| {
+                    name.bytes().all(|byte| {
+                        byte.is_ascii_lowercase()
+                            || byte.is_ascii_digit()
+                            || b"./_-".contains(&byte)
+                    })
+                })
+                .collect::<Vec<_>>();
+            (id, members)
+        })
+        .collect();
+    assert_eq!(groups.len(), GROUPS.len());
+    for ((documented, members), (runtime, mapped)) in groups.iter().zip(GROUPS) {
+        assert_eq!((documented, members.as_slice()), (runtime, *mapped));
+    }
+    let report = measure(&fixture());
+    let surface = &report["surface"];
+    assert_eq!(surface["groups"].as_u64(), Some(groups.len() as u64));
+    assert!(surface["actions"].as_u64().unwrap() > surface["commands"].as_u64().unwrap());
+}
+
+#[test]
 fn runner_guard_is_red_above_twenty_five_percent() {
     for (minutes, red) in [(125, 0), (126, 1)] {
         let mut report = json!({"runner_minutes_per_merge":minutes});
