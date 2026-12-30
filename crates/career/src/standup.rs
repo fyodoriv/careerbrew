@@ -363,7 +363,69 @@ struct Action {
 struct Copy {
     action: Action,
     same: Vec<String>,
+    pull: Option<Pull>,
     pr: String,
+}
+
+/// What one record says about its pull request. Only `short` is always set.
+struct Pull {
+    /// `server/owner/name#7`, from the link of the pull request.
+    link: String,
+    /// `owner/name#7`
+    path: String,
+    /// `name#7`
+    short: String,
+}
+
+/// Name the pull request of each record. The link decides. A record with no
+/// link joins a fuller one only when exactly one fits; when two or more fit,
+/// only a record with the same title can join it.
+fn identify(copies: &mut [Copy], suffix: &Regex) {
+    let pulls = || copies.iter().filter_map(|c| c.pull.as_ref());
+    let links: BTreeSet<(String, String, String)> = pulls()
+        .filter(|p| !p.link.is_empty())
+        .map(|p| (p.link.clone(), p.path.clone(), p.short.clone()))
+        .collect();
+    let mut by_path = BTreeMap::<String, BTreeSet<String>>::new();
+    let mut by_short = BTreeMap::<String, BTreeSet<String>>::new();
+    for (link, path, short) in &links {
+        by_path
+            .entry(path.clone())
+            .or_default()
+            .insert(link.clone());
+        by_short
+            .entry(short.clone())
+            .or_default()
+            .insert(link.clone());
+    }
+    for p in pulls().filter(|p| p.link.is_empty() && !p.path.is_empty()) {
+        if !by_path.contains_key(&p.path) {
+            by_short
+                .entry(p.short.clone())
+                .or_default()
+                .insert(p.path.clone());
+        }
+    }
+    for c in copies {
+        let Some(p) = &c.pull else { continue };
+        let (own, fits) = if !p.link.is_empty() {
+            (&p.link, None)
+        } else if !p.path.is_empty() {
+            (&p.path, by_path.get(&p.path))
+        } else {
+            (&p.short, by_short.get(&p.short))
+        };
+        let id = match fits {
+            Some(fits) if fits.len() > 1 => {
+                let title = suffix.replace(&c.action.title, "").to_lowercase();
+                format!("{own}:{title}")
+            }
+            Some(fits) => fits.first().unwrap_or(own).clone(),
+            None => own.clone(),
+        };
+        c.pr = format!("pr:{id}");
+        c.same.push(c.pr.clone());
+    }
 }
 
 fn lead(kind: &str) -> u8 {
@@ -489,6 +551,11 @@ fn collect(
     }
     let pr_id = Regex::new(r"(?:^|:)pr:[^#\s]+#(\d+)$").ok()?;
     let pr_url = Regex::new(r"/(?:pull|pulls|merge_requests)/(\d+)").ok()?;
+    let pr_link = Regex::new(
+        r"(?i)^https?://([^/?#]+)/([^?#]*?)/(?:-/)?(?:pull|pulls|merge_requests)/(\d+)(?:[/?#]|$)",
+    )
+    .ok()?;
+    let issue_url = Regex::new(r"/issues/\d+").ok()?;
     let pr_title = Regex::new(r"(?i)\(#(\d+)\)\s*$|\b(?:PR|pull request|MR)\s*#(\d+)\b").ok()?;
     let suffix = Regex::new(r"\s*\(#\d+\)\s*$").ok()?;
     let mut copies = vec![];
@@ -553,18 +620,38 @@ fn collect(
                     project = hit["name"].as_str()?.to_owned();
                 }
             }
+            let linked = pr_link.captures(url);
+            let number = linked.as_ref().map(|m| m[3].to_owned()).or_else(|| {
+                pr_id
+                    .captures(id)
+                    .or_else(|| pr_url.captures(url))
+                    .or_else(|| {
+                        pr_title
+                            .captures(&title)
+                            .filter(|_| !issue_url.is_match(url))
+                    })
+                    .and_then(|m| m.get(1).or_else(|| m.get(2)).map(|n| n.as_str().to_owned()))
+            });
+            let path = linked
+                .as_ref()
+                .map_or_else(|| repo.clone(), |m| m[2].to_owned())
+                .to_lowercase();
             let short = repo.rsplit('/').next()?.to_lowercase();
-            let number = pr_id
-                .captures(id)
-                .or_else(|| pr_url.captures(url))
-                .or_else(|| pr_title.captures(&title))
-                .and_then(|m| m.get(1).or_else(|| m.get(2)).map(|n| n.as_str().to_owned()));
+            let pull = number.and_then(|n| {
+                let name = path.rsplit('/').next().filter(|name| !name.is_empty())?;
+                Some(Pull {
+                    link: linked.as_ref().map_or_else(String::new, |m| {
+                        format!("{}/{path}#{n}", m[1].to_lowercase())
+                    }),
+                    short: format!("{name}#{n}"),
+                    path: if path.contains('/') {
+                        format!("{path}#{n}")
+                    } else {
+                        String::new()
+                    },
+                })
+            });
             let mut same = vec![];
-            let mut pr = String::new();
-            if let Some(n) = number.filter(|_| !short.is_empty()) {
-                pr = format!("pr:{short}#{n}");
-                same.push(pr.clone());
-            }
             if !id.is_empty() {
                 same.push(format!("id:{id}"));
             }
@@ -587,9 +674,15 @@ fn collect(
                 via: String::new(),
                 ids: vec![id.into()],
             };
-            copies.push(Copy { action, same, pr });
+            copies.push(Copy {
+                action,
+                same,
+                pull,
+                pr: String::new(),
+            });
         }
     }
+    identify(&mut copies, &suffix);
     Some(dedupe(copies))
 }
 
