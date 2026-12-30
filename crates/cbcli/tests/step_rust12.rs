@@ -1577,6 +1577,258 @@ fn learn_missing_file_names_print_as_python_prints_them() {
     }
 }
 
+// Native-only differences from the recorded answers (#3411).
+fn recovery_home() -> Home {
+    prepare_step(
+        &Setup {
+            id: "learn-recovery",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    )
+}
+
+fn replay_fixture(body: &str) -> (Home, std::process::Command) {
+    let mut home = recovery_home();
+    let repo = home.home.join("sample");
+    std::fs::create_dir_all(repo.join("tests")).unwrap();
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("git")
+            .current_dir(&repo)
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success())
+    };
+    git(&["init", "-q"]);
+    for (file, subject) in [("README.md", "initial"), ("answer.txt", "exercise (#7)")] {
+        std::fs::write(repo.join(file), "sample").unwrap();
+        if file == "answer.txt" {
+            std::fs::write(repo.join("tests/test_sample.py"), "").unwrap();
+        }
+        git(&["add", "."]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            subject,
+        ]);
+    }
+    fake_tools(&mut home, &[("runner", body)]);
+    let runner = home._dir.path().join("fake-bin/runner");
+    let command = native_command(
+        &home,
+        &[
+            "learn",
+            "replay",
+            "start",
+            "alpha",
+            "7",
+            "--repo",
+            repo.to_str().unwrap(),
+            "--python",
+            runner.to_str().unwrap(),
+        ],
+    );
+    (home, command)
+}
+
+#[test]
+fn replay_reports_each_stage_before_the_slow_runner_starts() {
+    let (home, mut start) = replay_fixture(
+        r#"
+stage=before
+if [ -f answer.txt ]; then stage=with; fi
+/usr/bin/grep -Fx "Running tests $stage the change." "$HOME/progress" || exit 1
+/bin/sleep 0.1
+if [ "$stage" = before ]; then
+    echo 'ERROR collecting tests/test_sample.py'
+    : > "$HOME/collected"
+    exit 2
+fi
+echo 'PASSED tests/test_sample.py::test_sample'
+"#,
+    );
+    let progress = home.home.join("progress");
+    let out = start
+        .stderr(std::fs::File::create(&progress).unwrap())
+        .output()
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(progress).unwrap(),
+        "Running tests before the change.\nRunning tests with the change.\n"
+    );
+    assert!(home.home.join("collected").exists());
+    assert!(out.status.success(), "{out:?}");
+    assert!(!String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("Running tests"));
+}
+
+#[test]
+fn missing_pytest_is_not_a_broken_pr_and_creates_no_task() {
+    for (runner, expected) in [
+        (
+            "echo \"$0: No module named pytest\" >&2; exit 1",
+            "pytest is missing",
+        ),
+        (
+            "echo 'ERROR collecting tests/test_sample.py'; exit 2",
+            "tests fail on the PR itself",
+        ),
+    ] {
+        let (home, mut start) = replay_fixture(runner);
+        let out = start.output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let message = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+        assert!(message.contains(expected), "{message}");
+        if expected == "pytest is missing" {
+            assert!(
+                message.contains("--python") && !message.contains("fail on the PR"),
+                "{message}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_dir(home.data.join("learn/alpha/replay"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+}
+
+#[test]
+fn damaged_deck_is_saved_before_cli_and_web_imports() {
+    strict(NOW);
+    for via in ["cli", "ui"] {
+        let home = staged_recovery_home();
+        let folder = home.data.join("learn/alpha");
+        let deck = folder.join("concepts.yaml");
+        let backup = "concepts-2026-11-20-090000.yaml";
+        let saved = folder.join(backup);
+        let log = folder.join("log.jsonl");
+        let answers="{\"concept\":\"queue\",\"result\":\"correct\"}\n{\"concept\":\"worker\",\"result\":\"wrong\"}\n";
+        let broken = "concepts: [unfinished\n";
+        std::fs::write(&deck, broken).unwrap();
+        std::fs::write(&log, answers).unwrap();
+        let input = home.home.join("new.yaml");
+        std::fs::write(&input, CONCEPTS).unwrap();
+        let mut cmd = native_command(
+            &home,
+            &[
+                "learn",
+                "concepts",
+                "alpha",
+                input.to_str().unwrap(),
+                "--consume",
+            ],
+        );
+        if via == "ui" {
+            cmd.env("CAREERBREW_NATIVE_VIA", "ui");
+        } else {
+            cmd.arg("--json");
+        }
+        std::fs::write(&saved, "earlier backup").unwrap();
+        let refused = cmd.output().unwrap();
+        assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+        assert!(String::from_utf8(refused.stderr).unwrap().contains(backup));
+        for (path, content) in [
+            (&deck, broken),
+            (&log, answers),
+            (&input, CONCEPTS),
+            (&saved, "earlier backup"),
+        ] {
+            assert_eq!(std::fs::read_to_string(path).unwrap(), content);
+        }
+        assert!(!folder.join("srs/decks/concepts.yaml").exists());
+        std::fs::remove_file(&saved).unwrap();
+        let imported = cmd.output().unwrap();
+        assert!(imported.status.success(), "{imported:?}");
+        let text = String::from_utf8(imported.stdout).unwrap();
+        if via == "ui" {
+            assert!(text.contains(backup), "{text}");
+        } else {
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&text).unwrap()["backup"],
+                backup
+            );
+        }
+        assert_eq!(std::fs::read_to_string(saved).unwrap(), broken);
+        assert_eq!(std::fs::read_to_string(log).unwrap(), answers);
+        assert!(std::fs::read_to_string(deck).unwrap().contains("The queue"));
+        assert!(!input.exists());
+    }
+}
+
+fn staged_recovery_home() -> Home {
+    let home = recovery_home();
+    let source = home.home.join("readme.md");
+    std::fs::write(&source, "# Sample").unwrap();
+    let start = native_command(
+        &home,
+        &[
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            &format!("readme:{}", source.display()),
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(start.status.success(), "{start:?}");
+    home
+}
+
+#[test]
+fn invalid_utf8_is_preserved_even_when_a_later_deck_write_fails() {
+    strict(NOW);
+    for fail_late in [false, true] {
+        let home = staged_recovery_home();
+        let folder = home.data.join("learn/alpha");
+        let broken = b"concepts: [\xff]\n";
+        let backup = "concepts-2026-11-20-090000.yaml";
+        std::fs::write(folder.join("concepts.yaml"), broken).unwrap();
+        let input = home.home.join("new.yaml");
+        std::fs::write(&input, CONCEPTS).unwrap();
+        if fail_late {
+            std::fs::write(folder.join("srs"), "blocks the card deck").unwrap();
+        }
+        let out = native_command(
+            &home,
+            &[
+                "learn",
+                "concepts",
+                "alpha",
+                input.to_str().unwrap(),
+                "--consume",
+            ],
+        )
+        .output()
+        .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(if fail_late { 2 } else { 0 }),
+            "{out:?}"
+        );
+        let message = if fail_late { out.stderr } else { out.stdout };
+        assert!(String::from_utf8(message).unwrap().contains(backup));
+        assert_eq!(std::fs::read(folder.join(backup)).unwrap(), broken);
+        assert_eq!(input.exists(), fail_late);
+        if !fail_late {
+            assert!(std::fs::read_to_string(folder.join("concepts.yaml"))
+                .unwrap()
+                .contains("The queue"));
+        }
+    }
+}
+
 fn toy_git(home: &Home, args: &[&str]) {
     let status = std::process::Command::new("git")
         .current_dir(home.home.join("toyrepo"))

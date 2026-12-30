@@ -2755,6 +2755,63 @@ fn private_trees_do_not_overwrite_each_other() {
 }
 
 #[test]
+fn private_rewording_wins_and_leaves_the_other_tree_private() {
+    for order in [TREES, [TREES[1], TREES[0]]] {
+        let h = explanation_home(&order);
+        let hash = careerbrew_tutor::public::qhash(TREES[0]);
+        let rows = order.map(|q| {
+            serde_json::json!({
+                "id":format!("public-{q}"), "question":q, "topic":"trees", "answer":"Shared answer",
+                "explanation":"Shared notes", "match":[hash]
+            })
+        });
+        std::fs::write(
+            h.home.join("published/trees.yaml"),
+            serde_json::json!({"cards":rows}).to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            h.data.join("tutor/public-skipped.json"),
+            serde_json::json!({(hash.clone()):"personal"}).to_string(),
+        )
+        .unwrap();
+        let pending = || {
+            let rows = explanations(&h);
+            assert!(rows.iter().all(|r| r["hint"] == ""));
+            rows.into_iter()
+                .filter(|r| r.get("rewrite").is_none())
+                .collect::<Vec<_>>()
+        };
+        let before = pending();
+        assert_eq!(before.len(), 2);
+        assert!(before
+            .iter()
+            .all(|r| r["private"] == true && r["hint"] == ""));
+        std::fs::write(
+            h.data.join("tutor/private-explanations.yaml"),
+            serde_json::json!({"cards":[{
+                "id":"me-tree", "question":"How does branching work?", "topic":"trees",
+                "explanation":"My notes", "match":[hash]
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        let answer = reveal_explanation(&h, TREES[0]);
+        assert!(
+            answer.contains("My notes") && !answer.contains("Shared notes"),
+            "{answer}"
+        );
+        assert!(reveal_explanation(&h, TREES[1]).contains("Shared notes"));
+        // Intentional difference from Python: one plain link completes one question.
+        let after = pending();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0]["question"], TREES[1]);
+        assert_eq!(after[0]["private"], true);
+        assert_eq!(after[0]["hint"], "");
+    }
+}
+
+#[test]
 fn an_old_plain_hash_skip_keeps_both_trees_private() {
     let h = explanation_home(&TREES);
     let path = h.data.join("tutor/public-skipped.json");
