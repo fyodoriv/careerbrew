@@ -235,7 +235,7 @@ pattern!(URL, r#"https?://\S+"#, false);
 pattern!(NO, r#"\bno\b"#, true);
 pattern!(
     UNIT,
-    r#"^[ \t(]*(?:(?:per|an?|/)[ \t]*)?(hourly|hour|hr|daily|day|weekly|week|monthly|month|yearly|year|yr|annual(?:ly)?|annum)\b"#,
+    r#"^[^\w.!?;\r\n|]*(?:(?:per|an?)\b[^\w.!?;\r\n|]*)?(?:calendar[ \t]+)?(hourly|hour|hr|daily|day|weekly|week|monthly|month|yearly|year|yr|annual(?:ly)?|annum)\b(?![ \t]+(?:meetings?|standups?|bonus(?:es)?)\b)"#,
     true
 );
 pattern!(
@@ -245,11 +245,30 @@ pattern!(
 );
 pattern!(
     UNCLEAR_UNIT,
-    r#"^[ \t(]*(?:per\b|/|quarterly|bi-?weekly|fortnightly|bimonthly|semiannual)"#,
+    r#"^[^\w.!?;\r\n|]*(?:per\b|/|quarterly|bi-?weekly|fortnightly|bimonthly|semiannual)"#,
+    true
+);
+pattern!(
+    PAY_LABEL,
+    r#"^(?:[ \t:=(),–—-]|\b(?:base|salary|pay|wages?|rate|compensation|range|band|of|is|from|between|in|for this (?:role|position)|CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\b)*$"#,
+    true
+);
+pattern!(
+    PERIOD_CHOICE,
+    r#"\b(?:hourly|daily|weekly|monthly|yearly|annual)[ \t]*(?:or|/)[ \t]*$"#,
+    true
+);
+pattern!(
+    PAY_LIST,
+    r#"^(?:[ \t:$€£,–—-]|\b(?:base|salary|pay|bonus|range|CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\b)*\d[\d,.$€£ \t–—-]*k?[ \t]*(?:,|and\b)[ \t]*(?:salary[ \t]*:?[ \t]*)?$"#,
     true
 );
 pattern!(TWO_AMOUNTS, r#"\d\D* and \D*\d"#, false);
-pattern!(BONUS_RANGE, r#"\bbonus(?: range)?\s*[:=]?\s*$"#, true);
+pattern!(
+    BONUS_RANGE,
+    r#"\b(?:hourly|daily|weekly|monthly|yearly|annual) bonus(?: range)?\s*[:=]?\s*$"#,
+    true
+);
 pattern!(BETWEEN, r#"\bbetween\W*$"#, true);
 pattern!(SOFTWARE, r#"\s+software$"#, false);
 pattern!(
@@ -612,20 +631,28 @@ fn pay_scale(before: &str, after: &str) -> Option<f64> {
     if has(&UNCLEAR_UNIT, after) {
         return None;
     }
-    // Keep the established yearly convention for unqualified salary ranges.
-    // A detached period makes that convention unsafe, including in a list.
+    // Only a pay label can override the normal yearly reading. A meeting
+    // schedule or a period in an earlier sentence says nothing about pay.
     let Some(period) = LEADING_PERIOD.find_iter(before).last().transpose().ok()? else {
         return Some(1.);
     };
-    let intervenes = |c: char| c.is_ascii_digit() || ".!?;\r\n|".contains(c);
-    if before[period.end()..].contains(intervenes) {
+    let label = &before[period.end()..];
+    if has(&PAY_LABEL, label) {
+        if has(&PERIOD_CHOICE, &before[..period.start()]) {
+            return None;
+        }
+        return annual_scale(period.as_str());
+    }
+    if annual_scale(period.as_str()) == Some(1.) {
+        return Some(1.);
+    }
+    // A detached pay heading or a shared label on a list leaves the
+    // period unclear. Never carry the multiplier over to another amount.
+    let heading = label.trim_end_matches(['.', '\r', '\n', ' ', '\t']);
+    if has(&PAY_LABEL, heading) || has(&PAY_LIST, label) {
         return None;
     }
-    let earlier = before[..period.start()].rsplit(intervenes).next()?;
-    if has(&LEADING_PERIOD, earlier) {
-        return None;
-    }
-    annual_scale(period.as_str())
+    Some(1.)
 }
 
 fn text_pay(text: &str) -> Vec<Value> {
@@ -1248,6 +1275,26 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn unrelated_schedules_and_sentence_boundaries_do_not_rescale_pay() {
+        for text in [
+            "Daily standups and weekly meetings, base salary CAD 150,000 - 190,000",
+            "Monthly bonus. Salary CAD 150,000 - 190,000",
+            "Monthly bonus CAD 500. Base salary CAD 150,000 - 190,000",
+            "Salary CAD 150,000 - 190,000. Monthly meetings.",
+            "Salary CAD 150,000 - 190,000\nMonthly",
+            "Salary CAD 150,000 - 190,000, weekly standups",
+        ] {
+            let pay = text_pay(text);
+            assert_eq!(pay.len(), 1, "{text}");
+            assert_eq!(pay[0]["low"], 150000, "{text}");
+            assert_eq!(pay[0]["high"], 190000, "{text}");
+        }
+        let pay = text_pay("CAD 12,000 - 15,000 — monthly");
+        assert_eq!(pay[0]["low"], 144000);
+        assert_eq!(pay[0]["high"], 180000);
     }
 
     #[test]

@@ -409,7 +409,8 @@ careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-
 The report converts stated pay to a year using 2,080 hours, 260 days, 52 weeks or 12 months.
 A period after the range takes priority.
 A period before it must be on the same line and in the same sentence, with no other amount in between.
-The report skips ranges with conflicting or detached periods.
+Plain salary ranges keep their yearly meaning. A meeting schedule or a separate bonus does not set the salary period.
+The report skips ranges with conflicting periods, a detached short-period heading or an unclear shared period in a list.
 
 When you set a pay floor, a majority of wrong pay labels or six wrong labels blocks the estimate.
 This includes a sample with no usable pay left.
