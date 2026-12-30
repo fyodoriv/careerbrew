@@ -693,6 +693,16 @@ fn missing_measurements_are_reported_as_no_data() {
     );
     assert_eq!(got.code, Some(0), "{got:?}");
     let report: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    for (field, value) in report.as_object().unwrap() {
+        if value == "no data" {
+            assert!(
+                report[format!("{field}_reason")]
+                    .as_str()
+                    .is_some_and(|reason| !reason.is_empty()),
+                "missing reason for {field}"
+            );
+        }
+    }
     for field in [
         "inside_percent",
         "long_chat_percent",
