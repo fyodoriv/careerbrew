@@ -502,6 +502,11 @@ fn review_uses_time_alone_for_an_unknown_sender() {
 }
 
 #[test]
+fn review_counts_an_unnamed_step_for_a_known_sender() {
+    scanned_followup("hp.com", "", "KEEP", "1.0");
+}
+
+#[test]
 fn review_accepts_either_matching_employer_but_no_other_step() {
     scanned_followup("mail.acme.co.uk", "Acme Tools", "KEEP", "1.0");
     scanned_followup("mail.acme.co.uk", "Acme Labs", "KEEP", "1.0");
