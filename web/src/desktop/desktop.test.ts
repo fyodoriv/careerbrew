@@ -29,6 +29,19 @@ describe("one panel for the three desktops", () => {
     expect(rows([], new Map(), [chat])).toEqual([]);
     expect(() => track(links, { ...link, parent:c })).toThrow();
   });
+  it("keeps a worker question visible over a working project", () => {
+    const links = new Map([[a, { ...link, attention:"now" as const }]]);
+    expect(rows([{ ...project, attention:"working" }], links, [])[0].attention).toBe("now");
+  });
+  it("keeps idle Orca tabs and merges a worker registration into its project", () => {
+    const links = new Map<string, Link>([[a, link]]);
+    track(links, { ...link, id:"child", host:"orca", target:c, label:"Subtask", parent:a });
+    const idle = { ...chat, state:"done" };
+    const child = rows([], links, [idle]).find(r => r.id === "child");
+    expect(child?.attention).toBe("done");
+    const both = rows([{ ...project, id:c, attention:"working" }], links, [chat]);
+    expect(both.map(r => [r.id, r.parent])).toEqual([[a, undefined], [c, a]]);
+  });
   it("drops closed and stale sessions but keeps an overnight run", () => {
     const links = new Map([[a, link]]);
     expect(rows([{ ...project, state:"ended" }], links, [])).toEqual([]);
