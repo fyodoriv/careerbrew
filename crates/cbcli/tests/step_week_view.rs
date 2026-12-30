@@ -669,8 +669,36 @@ fn check(case: &Case, paths: &[&str]) {
         answered = true;
         assert_eq!(mark, "miss", "{name} {path}");
         let want = want.next().and_then(Value::as_str);
+        // Intentional difference #3342: this recording has a readable
+        // local calendar and a refused Outlook refresh. Check the new
+        // fields, then compare every other byte with the recording.
+        let mut recorded = body.clone();
+        if name == "outlook-expired" && *path == "/api/week" {
+            let week: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(week["calendar_errors"], json!([REPAIR]));
+            let days = week["days"].as_array().unwrap();
+            assert!(days
+                .iter()
+                .all(|d| d["free_minutes_at_most"] == true && d["free_minutes"].is_number()));
+            assert!(days
+                .iter()
+                .any(|d| !d["meetings"].as_array().unwrap().is_empty()));
+            recorded = recorded
+                .replace(", \"free_minutes_at_most\": true", "")
+                .replace(&format!(", \"calendar_errors\": [\"{REPAIR}\"]"), "");
+        }
+        if name == "outlook-expired" && matches!(*path, "/api/focus/week" | "/api/focus") {
+            let focus: Value = serde_json::from_str(&body).unwrap();
+            let horizon = if *path == "/api/focus" {
+                &focus["horizons"][2]
+            } else {
+                &focus["horizon"]
+            };
+            assert_eq!(horizon["calendar_errors"], json!([REPAIR]));
+            recorded = recorded.replace(&format!(", \"calendar_errors\": [\"{REPAIR}\"]"), "");
+        }
         assert_eq!(
-            Some(recorded_body_hash(&body).as_str()),
+            Some(recorded_body_hash(&recorded).as_str()),
             want,
             "{name} {path}: {body}"
         );
@@ -930,6 +958,9 @@ fn an_open_ask_stays_native() {
     check(&asked_case, &["/api/focus", "/api/focus/now"]);
 }
 
+const REPAIR: &str =
+    "Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal.";
+
 fn outlook_expired_sign_in_matches_python() {
     let mut case = outlook_device_case()
         .file("work/outlook-auth.json", OUTLOOK_EXPIRED)
@@ -939,6 +970,32 @@ fn outlook_expired_sign_in_matches_python() {
         );
     case.name = "outlook-expired";
     check(&case, ROUTES);
+
+    // No successful source, including on days with a saved plan.
+    let only = case.file("day/calendars.yaml", "calendars: []\n");
+    let week = |case: &Case| {
+        let dir = tempfile::tempdir().unwrap();
+        make(case, dir.path());
+        let (_, body) = get(&front(&vars(case, dir.path())), "/api/week").unwrap();
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    let failed = week(&only);
+    assert_eq!(failed["calendar_errors"], json!([REPAIR]));
+    for day in failed["days"].as_array().unwrap() {
+        assert_eq!(day["calendar_connected"], true);
+        assert_eq!(day.get("free_minutes"), Some(&Value::Null));
+        assert!(day.get("free_minutes_at_most").is_none());
+        if day["workday"] == true {
+            assert_eq!(day["work_hours"], "09:00–17:00");
+        }
+    }
+    let absent = week(&self::case("no-calendar", Want::Same).bare());
+    assert!(absent.get("calendar_errors").is_none());
+    for day in absent["days"].as_array().unwrap() {
+        assert_eq!(day["calendar_connected"], false);
+        assert!(day["free_minutes"].is_number());
+        assert!(day.get("free_minutes_at_most").is_none());
+    }
 }
 
 fn outlook_proxy_hands_over_before_refresh() {
