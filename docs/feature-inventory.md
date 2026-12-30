@@ -152,6 +152,12 @@ Native promise scan recognizes owner plans, team commitments and short replies. 
 <a name="pm"></a>
 ### PM update, ladder grade and promise outcomes
 
+Clear a saved PM update and leave the box to restore the generated draft after saving.
+If you change the message or destination while Slack replies, Today shows “Changes not sent”.
+Dashboard keeps the day visible while it refreshes and enables Copy update when fresh text arrives.
+Today can still copy unsaved edits.
+If you keep typing after you click Answer, only the submitted words are saved. Use Copy answer to keep the longer version.
+
 If saved PM records are unreadable, restore them before recording what you sent with `day pm-sent`. The native command checks the saved draft, receipt, and edit history before it replaces sent text or updates linked promises.
 
 **Work · Rank 5.** Today, `careerbrew day send`, `careerbrew day pm-grade`, `careerbrew work promise outcomes`. [Workflow guide](integrations.md).
@@ -323,7 +329,7 @@ A dated day log keeps a saved log or builds the requested day if its log is miss
 - **Web views** — `workday`
 - **Questions** — `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`, `US-139`
-- **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
+- **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`. Personal plan workers use `scripts/worker-merge.sh` to check the merge setting and reviewed commit before merging.
 - **Agent commands** — `/work`
 
 <a name="prep"></a>

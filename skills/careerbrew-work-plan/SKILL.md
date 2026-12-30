@@ -80,7 +80,7 @@ Use a separate single-part run for all CLI suites. A batch never replaces the re
 
 Use this only in the careerbrew repository, and only while `work_plan_merge` is `worker`. In any other case stop at a green PR and comment `ready for coordinator`.
 
-`G` is the shared review gate, `$HOME/apps/tooling/agentbrew/revamp/pr-review.mjs`. Build no second one. `R` is the repository: `R=$(gh repo view --json nameWithOwner --jq .nameWithOwner)` in your careerbrew checkout. When it is empty or names another repository, do not merge: comment `ready for coordinator`. Set `G` and `R` in the same shell as the commands below. The gate checks the review; it does not prove a full test run, so line 2 is yours to check.
+`G` is the shared review gate, `$HOME/apps/tooling/agentbrew/revamp/pr-review.mjs`. Build no second one. `R` is the repository: `R=$(gh repo view --json nameWithOwner --jq .nameWithOwner)` in your careerbrew checkout. When it is empty or names another repository, do not merge: comment `ready for coordinator`. Set `G` and `R` in the same shell as the commands below. The branch rule on main must keep `local-gate` as a required check.
 
 1. **Name yourself.** Put `Author session: <id>` on its own line in the PR body. `node "$G" session` prints the id. Without this line the gate cannot see that you reviewed your own work. When `session` prints no id (Kimi has none, and an old agentbrew checkout has no such command), do not merge: comment `ready for coordinator`.
 2. **Run the full gate.** Mark a draft PR ready with this line, never with a bare `gh pr ready`. A draft run that starts late cancels the full gate ([why](../../docs/ci.md#mark-a-pull-request-ready)). The line waits up to 10 minutes for the draft job of your pushed head. When it fails, the PR stays a draft: find out why the head has no draft run. A PR that is already ready needs no line: its push starts the gate.
@@ -90,22 +90,21 @@ Use this only in the careerbrew repository, and only while `work_plan_merge` is 
    `node "$G" record "$R" <PR> --head <sha> --verdict approve|changes --reviewer <model id> --findings <file> --review-id <id>`
    Never run `record` for a reviewer. In an agent sandbox `gh` and `record` can fail on a certificate error: tell the reviewer to run those two outside the sandbox. A risky path needs two reviewers, each in its own session with its own review id. The gate counts only the ids, so starting two sessions is your part.
 4. **Answer a "no".** `changes` is a question, not a stop. Answer each finding with a fix or with evidence. The same reviewer looks again under the same review id. A fix is a new commit, so go back to line 2.
-5. **Check that nobody holds the merge.** Do not merge while one of these is true:
-   - `careerbrew config show` shows `work_plan_merge` as `coordinator`. The owner can set it while you work: stop and comment `ready for coordinator`.
-   - The change is in an open joint branch (`train/`), or the owner of an open one asks for it. It joins that branch; do not merge it alone.
-   - #2869 or #2873 is open and out of draft. The message board shows the start and the end.
-   - The change adds a command, an option or a web route, and main moved since your last full gate. Bring in main, then go back to line 2. Look at main again right before line 6: these merge one at a time.
-6. **Merge the reviewed commit.** `ready` prints its SHA, or the missing part. When it prints no SHA, do not merge. The line first checks that `R` is careerbrew. Then it checks your own `Author session:` line, because `ready` alone counts your own review when that line is missing. When it stops there, comment `ready for coordinator`.
-   `[ "${R##*/}" = careerbrew ] && me=$(node "$G" session) && gh pr view <PR> --repo "$R" --json body --jq .body | tr -d '\r' | grep -qx "Author session: $me" && sha=$(node "$G" ready "$R" <PR>) && gh pr merge <PR> --repo "$R" --merge --match-head-commit "$sha"`
-7. **Check the start.** After the merge, update the installed checkout (`careerbrew day start --update-only --force --json`). Then `careerbrew day run`, `day check`, `day history` and `day render` must each exit 0, and a new chat must start on the new version: `claude -p "Run careerbrew day run --json and print its exit code"` prints 0. A sandbox that cannot write to the data folder makes them fail on a good merge too: exit 64 or 2 (`LESSONS.md`, 2026-12-28). After such a failure, run that one call again outside the sandbox, with the approval your host asks for. When you cannot leave the sandbox, do not revert: post the PR number on the message board and in a PR comment. The coordinator then runs the checks, and no worker merges before that. If one fails outside the sandbox, open the revert PR at once and say so on the message board. The revert goes through lines 1 to 6 like any change, and no worker merges anything else before it.
+5. **Check open joint branches.** If an open joint branch (`train/`) includes this change or its owner requests it, join that branch and stop here.
+6. **Merge the reviewed commit.** For a new web route, bring in main, go back to line 2 and check main again right before merging because the script cannot see routes outside the CLI registry.
+   Run `scripts/worker-merge.sh <PR>`. It reads the setting again and checks the author, review, full gate, #2869, #2873 and registry changes. If it refuses, fix the cause or comment `ready for coordinator`.
+   Two workers can see the same main. For changes without a new command, option or web route, we accept this because the full run on main after each merge catches conflicts. For registry changes the script checks the latest main just before merging. We accept the remaining gap of a few seconds.
+7. **Check the start.** After the merge, update the installed checkout (`careerbrew day start --update-only --force --json`). Then `careerbrew day run`, `day check`, `day history` and `day render` must each exit 0, and a new chat must start on the new version: `echo 'Run exactly: careerbrew day run --json >/dev/null; echo "exit $?"  Reply with only the line it prints.' | claude -p` prints `exit 0`. A sandbox that cannot write to the data folder makes them fail on a good merge too: exit 64 or 2 (`LESSONS.md`, 2026-12-28). After such a failure, run that one call again outside the sandbox, with the approval your host asks for. When you cannot leave the sandbox, do not revert: post the PR number on the message board and in a PR comment. The coordinator then runs the checks, and no worker merges before that. If one fails outside the sandbox, open the revert PR at once and say so on the message board. The revert goes through lines 1 to 6 like any change, and no worker merges anything else before it.
 8. **Say so.** Comment the merge commit on the issue. The coordinator writes the `done` row (step 3a) at its next pass.
 
 ### The coordinator merges
 
 In every other repo, and in careerbrew while `work_plan_merge` is `coordinator`:
 
-- Get the fresh review of line 3, and check lines 2, 5 and 6. Merge when they hold; otherwise comment what to change.
-- In a repo with a merge train, the PR joins the train.
+- Get the fresh review of line 3. Check joint branches as in line 5. In a repo with a merge train, the PR joins the train.
+- In careerbrew, verify that `local-gate` is green on the exact head and that #2869 and #2873 are each closed or still a draft. For a new command, option or web route, check main again just before merging as in line 6. If main moved, bring it in and go back to line 2.
+- For a direct merge, use the shared gate with `G` and `R` from above. Set `head` to the full commit ID you verified. Stop if the gate fails or returns a different commit. Leave the worker script to workers.
+  `sha=$(node "$G" ready "$R" <PR>) && [ -n "$sha" ] && [ "$sha" = "$head" ] && gh pr merge <PR> --repo "$R" --merge --match-head-commit "$sha"`
 
 After any merge, write a `done` row for that host (step 3a), then give it its next ready task (step 2).
 

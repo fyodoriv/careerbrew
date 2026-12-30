@@ -190,14 +190,18 @@ export function Markdown({ text }: { text: string }) {
 
 // Reader reports feed the improvement loop: `careerbrew cards explain-queue` sends the card back for a rewrite.
 export function ReportProblem({ id }: { id: string }) {
-  const [note, setNote] = useState("");
-  const [sent, setSent] = useState("");
+  const [note, setNote] = useState<string | null>(""); // null once the current note was sent
   const act = useAct();
-  if (sent) return <p className="muted small" role="status">{sent}</p>;
+  if (note === null) return <p className="muted small" role="status">Thanks: the card will be rewritten in the next card-explainer run.</p>;
+  const report = async () => {
+    if (await act.run(() => api.flagExplanation(id, note))) {
+      setNote((current) => current === note ? null : current);
+    }
+  };
   return (
     <details className="report">
       <summary>Report a problem with this explanation</summary>
-      <form className="search" onSubmit={(e) => { e.preventDefault(); void act.run(() => api.flagExplanation(id, note)).then((r) => r && setSent("Thanks: the card will be rewritten in the next card-explainer run.")); }}>
+      <form className="search" onSubmit={(e) => { e.preventDefault(); void report(); }}>
         <input aria-label="What is wrong" placeholder="What is wrong or unclear?" value={note} onChange={(e) => setNote(e.target.value)} />
         <button type="submit" disabled={act.busy}>Report</button>
       </form>
@@ -725,7 +729,7 @@ export function WeekView({ epoch = 0 }: { epoch?: number }) {
     if (!title.trim()) return;
     const r = await act.run(() => api.addTask({ title, hours, due: due || undefined }));
     if (!r) return;
-    setTitle("");
+    setTitle((current) => current === title ? "" : current);
     q.reload();
   };
   return (

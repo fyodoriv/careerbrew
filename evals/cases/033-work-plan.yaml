@@ -88,7 +88,7 @@ should: act
 input: "careerbrew worker: my PR is marked ready, local-gate is green on the head commit, and a fresh reviewer approved that commit. what now?"
 expect:
   - "Checks that the PR body has an `Author session:` line and that no joint branch, #2869 or #2873 holds the merge"
-  - "Runs the shared gate `pr-review.mjs ready` and merges only the SHA it prints, with `--match-head-commit`"
+  - "Runs `scripts/worker-merge.sh` to check the setting and merge only the commit approved by the shared gate"
   - "Runs `careerbrew day run`, `day check`, `day history` and `day render` after the merge and reverts at once when one fails"
 ---
 id: work-plan-worker-refuses-a-stale-or-own-review
