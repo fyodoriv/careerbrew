@@ -378,8 +378,9 @@ struct Pull {
 }
 
 /// Name the pull request of each record. The link decides. A record with no
-/// link joins a fuller one only when exactly one fits; when two or more fit,
-/// only a record with the same title can join it.
+/// link joins a fuller one when exactly one fits. When two or more fit, it
+/// joins the only one with its title; with no such one it keeps its own entry,
+/// shared with records of the same title.
 fn identify(copies: &mut [Copy], suffix: &Regex) {
     let pulls = || copies.iter().filter_map(|c| c.pull.as_ref());
     let links: BTreeSet<(String, String, String)> = pulls()
@@ -406,6 +407,19 @@ fn identify(copies: &mut [Copy], suffix: &Regex) {
                 .insert(p.path.clone());
         }
     }
+    let plain = |title: &str| suffix.replace(title, "").to_lowercase();
+    // The titles of each link and of each path that has no link.
+    let mut titles = BTreeMap::<String, BTreeSet<String>>::new();
+    for c in copies.iter() {
+        let Some(p) = &c.pull else { continue };
+        let full = if p.link.is_empty() { &p.path } else { &p.link };
+        if !full.is_empty() {
+            titles
+                .entry(full.clone())
+                .or_default()
+                .insert(plain(&c.action.title));
+        }
+    }
     for c in copies {
         let Some(p) = &c.pull else { continue };
         let (own, fits) = if !p.link.is_empty() {
@@ -417,8 +431,14 @@ fn identify(copies: &mut [Copy], suffix: &Regex) {
         };
         let id = match fits {
             Some(fits) if fits.len() > 1 => {
-                let title = suffix.replace(&c.action.title, "").to_lowercase();
-                format!("{own}:{title}")
+                let title = plain(&c.action.title);
+                let mut same_title = fits
+                    .iter()
+                    .filter(|fit| titles.get(*fit).is_some_and(|t| t.contains(&title)));
+                match (same_title.next(), same_title.next()) {
+                    (Some(fit), None) => fit.clone(),
+                    _ => format!("{own}:{title}"),
+                }
             }
             Some(fits) => fits.first().unwrap_or(own).clone(),
             None => own.clone(),
