@@ -436,7 +436,7 @@ fn identify(copies: &mut [Copy], suffix: &Regex) {
                     .iter()
                     .filter(|fit| titles.get(*fit).is_some_and(|t| t.contains(&title)));
                 match (same_title.next(), same_title.next()) {
-                    (Some(_), None) => fits.first().unwrap().clone(),
+                    (Some(fit), None) => fit.clone(),
                     _ => format!("{own}:{title}"),
                 }
             }
