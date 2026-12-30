@@ -33,14 +33,17 @@ on a corporate machine the growth goal still drives your lessons.
 ## 3. Run `/work`
 
 Run `/work` in your agent, as on any day.
-Turn on daily lessons with `careerbrew config set daily_lesson true`.
+An open growth lane starts a lesson unless you explicitly set `daily_lesson` to false.
+Run `careerbrew config set daily_lesson true` to turn it back on and opt into the reminder and Today page.
 When growth leads, `careerbrew work teacher` asks Orca for one AI lessons terminal each local day.
 Outside Orca, run the printed Claude Code command. Each new day starts a fresh chat.
 The lesson takes up to 15 minutes by default, limited by the remaining goal budget.
 Try "teach me Rust ownership" or "10 minutes". Choose an AI course area, Rust ownership, borrowing or lifetimes, SQL indexes or HTTP caching.
 Type `Answer:` and your explanation in that chat. Add `(3 minutes)` at the end to log three minutes of work.
 Without a duration the answer counts for the day and adds zero minutes. Waiting never earns minutes.
-Without a readable user turn the question stays open. Set `daily_lesson` to false to stop daily chats.
+The terminal must mark the turn as human and typed or queued. Headless messages and older records without these markers leave the question open.
+The record cannot distinguish a person from a program that types into a terminal.
+Finish before local midnight. After that, the old answer cannot be saved.
 The plan checks the nearest goal due today or later, then falls back to the first undated goal.
 Learning, interview and job-search goals can take priority over AI lessons, as can promotion and custom goals on personal machines.
 You still get the growth report, work suggestions and task ranking.

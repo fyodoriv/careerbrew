@@ -5783,8 +5783,11 @@
             {
               "name": "grade",
               "flag": "--grade",
-              "kind": "text",
-              "choices": null,
+              "kind": "choice",
+              "choices": [
+                "confirmed",
+                "not-yet"
+              ],
               "required": false,
               "many": false,
               "help": "confirmed or not-yet after the person answers",
@@ -10926,7 +10929,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "201407",
+      "content-length": "201429",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -16789,8 +16792,11 @@
             {
               "name": "grade",
               "flag": "--grade",
-              "kind": "text",
-              "choices": null,
+              "kind": "choice",
+              "choices": [
+                "confirmed",
+                "not-yet"
+              ],
               "required": false,
               "many": false,
               "help": "confirmed or not-yet after the person answers",
@@ -21932,7 +21938,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "201407",
+      "content-length": "201429",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

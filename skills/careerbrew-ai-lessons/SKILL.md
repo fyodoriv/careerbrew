@@ -23,7 +23,8 @@ Run careerbrew from anywhere as `careerbrew …`.
 Follow **Lanes** in `commands/work.md`. The daily chat teaches one example and asks the printed question.
 Stop after asking. Never poll. The person can say "teach me Rust ownership" or "10 minutes".
 Only a typed `Answer:` in that chat can earn credit. Never use the manual loop to finish a daily question.
-When the transcript is unavailable, leave the question open and explain how to answer.
+Use `careerbrew work teacher --session <id> --grade confirmed` or `--grade not-yet` after the reply.
+Only human turns typed or queued in the terminal count. If the transcript is unavailable, leave the question open and relay the recovery line.
 
 ## The loop for manual practice outside the daily chat
 

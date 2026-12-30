@@ -5780,8 +5780,11 @@
    {
     "name": "grade",
     "flag": "--grade",
-    "kind": "text",
-    "choices": null,
+    "kind": "choice",
+    "choices": [
+     "confirmed",
+     "not-yet"
+    ],
     "required": false,
     "many": false,
     "help": "confirmed or not-yet after the person answers",

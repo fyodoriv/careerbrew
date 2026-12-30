@@ -1,4 +1,4 @@
-//! One short lesson for each local day (#279). Off until `daily_lesson` is true.
+//! One short lesson for each local day (#279). Today and reminders are opt-in.
 //!
 //! The day's pick is kept in `teach/daily.json` and replaced on the next day,
 //! so a missed day never piles up. A work machine gets general engineering
@@ -22,8 +22,19 @@ pub const STATE: &str = "teach/daily.json";
 const RECENT_DAYS: i64 = 7;
 
 pub fn enabled(root: &Path) -> Result<bool> {
+    setting(root, false)
+}
+
+/// A growth goal already asks for a lesson. An explicit false stops it.
+pub fn work_enabled(root: &Path) -> Result<bool> {
+    setting(root, true)
+}
+
+fn setting(root: &Path, default: bool) -> Result<bool> {
     let settings = careerbrew_tutor::read_yaml(root, "settings.yaml", json!({}))?;
-    Ok(field(&settings, "daily_lesson") == Some(&Value::Bool(true)))
+    Ok(field(&settings, "daily_lesson")
+        .and_then(Value::as_bool)
+        .unwrap_or(default))
 }
 
 /// Today's lesson, or None when the setting is off or nothing is due.
@@ -33,6 +44,11 @@ pub fn lesson(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value
     if !enabled(&ctx.root)? {
         return Ok(None);
     }
+    pick(ctx, job_talk)
+}
+
+/// Shared by the opted-in reminder and an enabled growth lane.
+pub fn pick(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value>> {
     // Other readers (Today and the watcher) can also make the first pick.
     let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(STATE))?;
     let work = study::corporate(ctx)?;

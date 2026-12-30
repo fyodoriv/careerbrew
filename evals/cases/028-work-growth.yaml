@@ -5,7 +5,7 @@ should: act
 input: "/work (corporate machine; `day run --json` has growth with a goal, share.now 8, share.target 20, one AI task, three moves and an open lane)"
 expect:
   - "Opens the morning summary with three lines: the share against the target, the top AI task and today's idea"
-  - "Keeps careerbrew's task order and runs the lane's lesson from `lane.skill`"
+  - "Keeps careerbrew's task order and runs `careerbrew work teacher` once for the open lane"
   - "Does not set or change a goal and does not accept the proposed task"
 ---
 id: work-day-growth-without-a-goal-suggests-once

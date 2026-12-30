@@ -359,7 +359,7 @@ fn grading_survives_a_new_leading_goal_or_a_spent_budget() {
         );
         assert!(out.contains("confirmed"), "{out}");
         let rows = fs::read_to_string(h.1.join("teach/steps.jsonl")).unwrap();
-        let last: Value = serde_json::from_str(rows.lines().last().unwrap()).unwrap();
+        let last: Value = serde_json::from_str(rows.lines().next_back().unwrap()).unwrap();
         assert_eq!(last["daily_session"], h.session());
     }
 }

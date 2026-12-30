@@ -1,5 +1,5 @@
 //! One terminal for the existing growth lane. No background reader or chat history copy.
-use super::{rust21, rust30, rust31, Ctx};
+use super::{rust21, rust31, Ctx};
 use crate::{args::Parsed, Outcome};
 use careerbrew_teacher::{daily, seams, teacher, Ctx as Teacher};
 use careerbrew_tutor as data;
@@ -20,87 +20,118 @@ pub const STEP: super::Step = super::Step {
 
 const SET_GOAL: &str = "To start lessons, run careerbrew goals set \"Grow\" --kind grow --topics \"ai engineering\" --minutes 15.";
 const ANSWER: &str =
-    "Lesson still open. Type Answer: followed by your answer in today's teaching chat.";
+    "Lesson still open. Type Answer: followed by your answer in today's terminal teaching chat.";
 const DONE: &str = "Lesson done for today.";
+const EXPIRED: &str = "Answer not saved. Use today's teaching chat. Run careerbrew work teacher.";
+const DAILY: &str = "Check teach/daily.json for damage or permissions, then retry work teacher.";
+const PROJECTS: &str =
+    "Answer not saved. Check access to the Claude Code projects folder, then retry the grade.";
+const QUESTION: &str =
+    "Check teach/daily.json and knowledge/cards for a permitted question, then retry.";
+type Reply = Result<String, &'static str>;
 
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "work.teacher" {
         return None;
     }
-    let message = session(ctx, args).unwrap_or_else(|| {
-        "Could not read or save today's lesson. Continue work and check your learning records."
-            .into()
-    });
+    let (stdout, stderr, code) = match session(ctx, args) {
+        Ok(message) => (format!("{message}\n"), String::new(), 0),
+        Err(reason) => (String::new(), format!("{reason}\n"), 1),
+    };
     Some(Outcome {
-        stdout: format!("{message}\n"),
-        stderr: String::new(),
-        code: 0,
+        stdout,
+        stderr,
+        code,
         emit_event: true,
     })
 }
 
-fn session(ctx: &Ctx, args: &Parsed) -> Option<String> {
+fn session(ctx: &Ctx, args: &Parsed) -> Reply {
     let session_id = args.text("session");
     let grade = args.text("grade");
     let request = args.text("change");
     if grade.is_some() && request.is_some() {
-        return Some("Change the lesson or grade an answer in separate calls.".into());
+        return Err("Change the lesson or grade an answer in separate calls.");
     }
-    let repo = rust21::repo()?;
-    let growth = careerbrew_setup::value::from_canon(&rust30::report(ctx, &repo, false)?);
-    if growth["goal"].is_null() {
-        return Some(SET_GOAL.into());
-    }
-    let Some(left) = growth["lane"]["minutes_left"].as_i64() else {
-        return Some("No AI lesson for the current study goal.".into());
+    // An answer belongs to the saved question, even when the goal or today's
+    // remaining budget has changed. Never pick a new lesson during grading.
+    let left = if grade.is_none() {
+        let now = careerbrew_teacher::now_local(&ctx.root);
+        let Some(lane) = careerbrew_projects::growth::work_lane(&ctx.root, now)
+            .map_err(|_| "Check goals.yaml and teach/steps.jsonl, then retry work teacher.")?
+        else {
+            return Ok(SET_GOAL.into());
+        };
+        let lane = careerbrew_setup::value::from_canon(&lane);
+        let Some(left) = lane["minutes_left"].as_i64() else {
+            return Ok("No AI lesson for the current study goal.".into());
+        };
+        if left == 0 {
+            return Ok(DONE.into());
+        }
+        left
+    } else {
+        0
     };
-    if left == 0 {
-        return Some(DONE.into());
+    if !daily::work_enabled(&ctx.root)
+        .map_err(|_| "Check daily_lesson in settings.yaml, then retry.")?
+    {
+        return Ok("Lessons are off. No answer saved. To enable them run careerbrew config set daily_lesson true.".into());
     }
-    if !daily::enabled(&ctx.root).ok()? {
-        return Some(
-            "Lessons are off. To enable them run careerbrew config set daily_lesson true.".into(),
-        );
-    }
-    let cards = rust21::public_cards(&repo)?;
-    let vault = data::context().ok()?;
+    let repo =
+        rust21::repo().ok_or("Check CAREERBREW_NATIVE_REPO and retry with an absolute path.")?;
+    let cards = rust21::public_cards(&repo)
+        .ok_or("Set CAREERBREW_PUBLIC_CARDS to knowledge/cards and retry.")?;
+    let vault =
+        data::context().map_err(|_| "Check access to the data folder and retry work teacher.")?;
     let teacher = careerbrew_web::teach_view::daily_context(&vault, repo, cards);
-    let Some(pick) = daily::lesson(&teacher, &job_talk).ok()? else {
-        return Some("No lesson due today.".into());
-    };
-    // Serialize the claim and completion across concurrent /work calls. Never
-    // hold the lock while launching Orca or waiting for input.
-    let lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(daily::STATE)).ok()?;
-    let mut lesson = data::read_json(&ctx.root, daily::STATE, Value::Null).ok()?;
-    if lesson["date"] != pick["date"] || lesson["work"] != pick["work"] {
-        return None;
+    if grade.is_none()
+        && daily::pick(&teacher, &job_talk)
+            .map_err(|_| DAILY)?
+            .is_none()
+    {
+        return Ok("No lesson due today.".into());
     }
-    if lesson["done"] == true {
-        return Some(DONE.into());
+    // Serialize the claim and completion across concurrent /work calls.
+    let lock =
+        careerbrew_vault::lock::acquire_parent(&ctx.root.join(daily::STATE)).map_err(|_| DAILY)?;
+    let mut lesson =
+        careerbrew_teacher::read_json(&ctx.root, daily::STATE, Value::Null).map_err(|_| DAILY)?;
+    let work = careerbrew_teacher::study::corporate(&teacher)
+        .map_err(|_| "Check the role in machine.yaml and retry.")?;
+    if lesson["date"] != careerbrew_teacher::today(&ctx.root).to_string() || lesson["work"] != work
+    {
+        return Ok(EXPIRED.into());
     }
     let current = lesson["session"].as_str();
-    if let Some(id) = session_id {
-        if current != Some(id) {
-            return Some("Use today's teaching chat.".into());
+    if session_id.is_some() && session_id != current {
+        return Ok(EXPIRED.into());
+    }
+    if lesson["done"] == true {
+        return Ok(DONE.into());
+    }
+    if let Some(grade) = grade {
+        if session_id.is_none() {
+            return Ok(ANSWER.into());
         }
-        if let Some(grade) = grade {
-            return finish(&teacher, &mut lesson, grade, left);
-        }
+        return finish(&teacher, &mut lesson, grade);
+    }
+    if session_id.is_some() {
         if let Some(words) = request {
             if !change(&mut lesson, words, left) {
-                return Some("Choose a general engineering topic like Rust ownership or a duration like 10 minutes.".into());
+                return Ok("Choose a general engineering topic like Rust ownership or a duration like 10 minutes.".into());
             }
             lesson["opened"] = json!(careerbrew_teacher::stamp(&ctx.root));
-            daily::save(&ctx.root, &lesson).ok()?;
+            daily::save(&ctx.root, &lesson).map_err(|_| DAILY)?;
         }
-        return question(&teacher, &lesson);
+        return question(&teacher, &lesson).ok_or(QUESTION);
     }
-    if grade.is_some() || request.is_some() {
-        return Some(ANSWER.into());
+    if request.is_some() {
+        return Ok(ANSWER.into());
     }
     if let Some(id) = current {
-        let id = id.parse::<Uuid>().ok()?;
-        return Some(format!(
+        let id = id.parse::<Uuid>().map_err(|_| DAILY)?;
+        return Ok(format!(
             "Lesson already open. Return with claude --resume {id}. If it never started, run {}",
             chat_command(id)
         ));
@@ -109,10 +140,10 @@ fn session(ctx: &Ctx, args: &Parsed) -> Option<String> {
     lesson["session"] = json!(id.to_string());
     lesson["opened"] = json!(careerbrew_teacher::stamp(&ctx.root));
     lesson["minutes"] = json!(left.min(15));
-    let prompt = question(&teacher, &lesson)?;
-    daily::save(&ctx.root, &lesson).ok()?;
+    let prompt = question(&teacher, &lesson).ok_or(QUESTION)?;
+    daily::save(&ctx.root, &lesson).map_err(|_| DAILY)?;
     drop(lock);
-    Some(format!("{prompt}\n{}", launch(id)))
+    Ok(format!("{prompt}\n{}", launch(id)))
 }
 
 fn job_talk(words: &str) -> bool {
@@ -191,50 +222,59 @@ fn question(ctx: &Teacher, lesson: &Value) -> Option<String> {
     )
 }
 
-// Only inspect this session's transcript on a grade request. A tool result is
-// also a user row in Claude Code, but its content is an array, never typed text.
-fn answer_seconds(lesson: &Value) -> Option<i64> {
+// Read only this session, once, when the teaching chat requests a grade.
+fn answer_seconds(lesson: &Value) -> Result<Option<i64>, &'static str> {
     let id = lesson["session"]
-        .as_str()?
+        .as_str()
+        .ok_or(DAILY)?
         .parse::<Uuid>()
-        .ok()?
+        .map_err(|_| DAILY)?
         .to_string();
-    let since = careerbrew_vault::clock::aware_at(lesson["opened"].as_str()?)?;
+    let since = lesson["opened"]
+        .as_str()
+        .and_then(careerbrew_vault::clock::aware_at)
+        .ok_or(DAILY)?;
     let projects = rust31::host("CLAUDE_CONFIG_DIR", ".claude", "projects");
-    for entry in fs::read_dir(projects).ok()? {
-        let entry = entry.ok()?;
-        if !entry.file_type().ok()?.is_dir() {
+    let entries = match fs::read_dir(projects) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(PROJECTS),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|_| PROJECTS)?;
+        if !entry.file_type().map_err(|_| PROJECTS)?.is_dir() {
             continue;
         }
         let path = entry.path().join(format!("{id}.jsonl"));
-        if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
-            continue;
+        match path.symlink_metadata() {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Ok(meta) if meta.is_file() => (),
+            _ => return Err(PROJECTS),
         }
         let mut found = None;
-        for line in BufReader::new(File::open(path).ok()?).lines() {
-            let row: Value = serde_json::from_str(&line.ok()?).ok()?;
-            if row["sessionId"] != id
-                || row["type"] != "user"
-                || row["message"]["role"] != "user"
-                || row["isMeta"] == true
-                || row["isSidechain"] == true
-                || row["isCompactSummary"] == true
-                || !row["toolUseResult"].is_null()
-                || !row["sourceToolAssistantUUID"].is_null()
-            {
+        let file = File::open(path).map_err(|_| PROJECTS)?;
+        for line in BufReader::new(file).split(b'\n') {
+            let Ok(row) = serde_json::from_slice::<Value>(&line.map_err(|_| PROJECTS)?) else {
+                continue;
+            };
+            if row["sessionId"] != id || !human(&row) {
                 continue;
             }
             let Some(text) = row["message"]["content"].as_str() else {
                 continue;
             };
-            let at = careerbrew_vault::clock::aware_at(row["timestamp"].as_str()?)?;
+            let Some(at) = row["timestamp"]
+                .as_str()
+                .and_then(careerbrew_vault::clock::aware_at)
+            else {
+                continue;
+            };
             found = text
                 .trim()
                 .strip_prefix("Answer:")
                 .filter(|answer| at >= since && !answer.trim().is_empty())
                 .map(|answer| {
-                    // The time between turns includes idle time. Only credit
-                    // minutes reported by the learner, capped at the budget.
+                    // Never count time spent waiting between turns.
                     answer
                         .trim()
                         .strip_suffix(" minutes)")
@@ -243,36 +283,43 @@ fn answer_seconds(lesson: &Value) -> Option<i64> {
                         .map_or(0, |minutes| i64::from(minutes) * 60)
                 });
         }
-        return found;
+        return Ok(found);
     }
-    None
+    Ok(None)
 }
 
-fn finish(ctx: &Teacher, lesson: &mut Value, grade: &str, left: i64) -> Option<String> {
-    let Some(seconds) = answer_seconds(lesson).filter(|_| matches!(grade, "confirmed" | "not-yet"))
-    else {
-        return Some(ANSWER.into());
+fn human(row: &Value) -> bool {
+    row["type"] == "user"
+        && row["message"]["role"] == "user"
+        && row["entrypoint"] == "cli"
+        && row["origin"]["kind"] == "human"
+        && matches!(row["promptSource"].as_str(), Some("typed" | "queued"))
+        && row["isMeta"] != true
+        && row["isSidechain"] != true
+        && row["isCompactSummary"] != true
+        && row["toolUseResult"].is_null()
+        && row["sourceToolAssistantUUID"].is_null()
+}
+
+fn finish(ctx: &Teacher, lesson: &mut Value, grade: &str) -> Reply {
+    let Some(seconds) = answer_seconds(lesson)? else {
+        return Ok(ANSWER.into());
     };
-    question(ctx, lesson)?;
-    let minutes = lesson["minutes"].as_i64()?.min(left);
+    question(ctx, lesson).ok_or(QUESTION)?;
+    let minutes = lesson["minutes"].as_i64().ok_or(DAILY)?;
     let confirmed = grade == "confirmed";
     // The append is the source of truth even if saving the daily marker failed.
     if !teacher::today_rows(ctx)
-        .ok()?
+        .map_err(|_| "Check teach/steps.jsonl and retry the grade.")?
         .iter()
         .any(|r| r["daily_session"] == lesson["session"])
     {
-        daily::complete(
-            ctx,
-            lesson,
-            confirmed,
-            seconds.min(minutes.saturating_mul(60)),
-        )
-        .ok()?;
+        daily::complete(ctx, lesson, confirmed, seconds.min(minutes.saturating_mul(60)))
+            .map_err(|_| "Check teach/steps.jsonl, teach/state.json and the tutor records before retrying the grade.")?;
     }
     lesson["done"] = json!(true);
-    daily::save(&ctx.root, lesson).ok()?;
-    Some(format!("Lesson done for today: {grade}."))
+    daily::save(&ctx.root, lesson).map_err(|_| DAILY)?;
+    Ok(format!("Lesson done for today: {grade}."))
 }
 
 fn chat_command(id: Uuid) -> String {
