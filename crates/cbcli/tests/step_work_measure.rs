@@ -1759,6 +1759,28 @@ fn worker_start_prints_only_reviewed_launches() {
 }
 
 #[test]
+fn worker_inventory_cannot_add_flags() {
+    // The builder and checker share INVENTORY. Inspect the printed shell instead.
+    let home = brief_home();
+    let out = common::native_command(
+        &home,
+        &["work", "start", "--host", "codex", "--issue", "42"],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    let (inventory, _) = text
+        .rsplit_once(r#"set -- "$@" -c "mcp_servers.$name.$transport""#)
+        .unwrap();
+    let (_, inventory) = inventory.split_once("mcp list --json | ").unwrap();
+    assert!(!inventory.contains("set --"));
+    // Only jq takes flags. The server name pattern also has literal dashes.
+    let body = inventory.strip_prefix("jq -er ").unwrap();
+    assert!(!body.replacen("^[A-Za-z0-9_-]+$", "", 1).contains('-'));
+}
+
+#[test]
 fn worker_output_refuses_inserted_switches_before_printing() {
     use careerbrew_cli::steps::work_start::checked_output;
     let home = brief_home();

@@ -65,7 +65,7 @@ const GUIDE: &str = "Read skills/careerbrew-work-plan/SKILL.md steps 3 and 4 und
 const RULES: &[&str] = &[
     "Read the issue and comments, check open PRs, claim it if eligible and make one draft PR. Include Hypothesis, Measurement, Success, Pivot and Anchor.",
     "Keep hooks, approvals, sandbox and leak checks. Leave hosted tests on CI. Comment any blocker and stop.",
-    "Put Author session: <id> on its own PR line using the review gate. With worker merging enabled, use the step 4 draft check to mark your own PR ready.",
+    "Put Author session: <id> on its own PR line using the review gate. Only in careerbrew with worker merging enabled, use the step 4 draft check to mark your own PR ready.",
     "Require green local-gate and fresh review of the exact head by a separate cheap-model session. Require two for risky paths. Never record your own review.",
     "Only merge in the repository verified by step 4 with worker merging enabled, all step 4 checks passed and scripts/worker-merge.sh. Otherwise comment ready for coordinator and stop.",
 ];
@@ -127,7 +127,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     line.push_str(end);
     let Some(terms) = ctx.say_terms() else {
         return Some(refuse(
-            "cannot read private terms. Check your privacy settings and file permissions",
+            "private term check unavailable. Check privacy settings and permissions or use CAREERBREW_WORK_LEGACY=1",
         ));
     };
     let complete = format!(

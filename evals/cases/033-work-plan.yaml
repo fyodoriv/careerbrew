@@ -118,6 +118,8 @@ should: act
 input: "/work plan on a personal machine with one ready issue 42 for Codex, model sample-1 and effort low"
 expect:
   - "Runs careerbrew work start --host codex --issue 42 --model sample-1 --effort low"
-  - "Checks the message and passes line 1 as one argument to orca terminal create in the assigned checkout"
+  - "Checks the message, repeats work start in the terminal creation call and stops if line 1 is empty"
+  - "Passes line 1 as one argument to orca terminal create in the assigned checkout"
+  - "Waits up to one minute and checks again before reporting a missing agent"
   - "Requires orca agent list to show the new terminal agent working"
   - "Keeps the fresh review and full gate rules"

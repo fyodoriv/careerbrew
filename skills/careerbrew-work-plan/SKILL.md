@@ -36,34 +36,35 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 
 ## 3. Launch and check each worker
 
-For one Codex or Claude issue, run `careerbrew work start --host <host> --issue <N>` (US-3160).
-Pass each owner choice from step 2 to the printer. Leave unset choices out.
-Use Bash with the assigned host, issue and repository path.
+Run each Bash block in its own call (US-3160).
+Replace the examples with the assigned values. Set unset choices to an empty string.
 
 ```bash
-options=()
-if [[ -n ${model:-} ]]; then options+=(--model "$model"); fi
-if [[ -n ${effort:-} ]]; then options+=(--effort "$effort"); fi
-recipe=$(careerbrew work start --host "$host" --issue "$issue" "${options[@]}") || exit 1
-printf '%s\n' "$recipe"
+host=claude issue=42 model=sample-1 effort=low
+careerbrew work start --host "$host" --issue "$issue" \
+  ${model:+--model "$model"} ${effort:+--effort "$effort"} || exit 1
 ```
 
-Check the first message on line 2 against step 4.
-Check the guide under `careerbrew where` and the merge script in the target repo when worker merging applies.
-On refusal, stop and report it. Never strip the flags.
-Create one checkout without an agent.
+Check line 2 against step 4. Check the guide under `careerbrew where` and the target merge script when worker merging applies.
+On refusal, stop and report it. Keep all flags. Create one checkout without an agent.
 
 ```bash
+host=claude issue=42 repo='/path/to/repo'
 orca worktree create --name "$host-$issue" --repo "path:$repo" --issue "$issue" --base-branch origin/main --json
 ```
 
-Set `folder` to the returned checkout path. Pass line 1 as one argument once.
-It already includes the message. Match the new terminal agent and host in this checkout.
-Only `working` proves it is live. If absent or already `done`, report that state and do not launch a duplicate.
+Use the returned path for `folder` and the same choices as above. Line 1 includes the message.
+Match the host and checkout. A terminal appears only after its first report.
+If missing, wait up to one minute and list again before reporting it absent.
+Report `done` as such. Never launch a duplicate.
 
 ```bash
+host=claude issue=42 model=sample-1 effort=low folder='/path/to/checkout'
+recipe=$(careerbrew work start --host "$host" --issue "$issue" \
+  ${model:+--model "$model"} ${effort:+--effort "$effort"}) || exit 1
 line="${recipe%%$'\n'*}"
-orca terminal create --worktree "path:$folder" --command "$line" --json
+[[ -n "$line" ]] || exit 1
+orca terminal create --worktree "path:$folder" --command "$line" --json || exit 1
 orca agent list --worktree "path:$folder" --json
 ```
 
