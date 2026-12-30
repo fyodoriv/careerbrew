@@ -1,0 +1,518 @@
+//! Native command contract for "work.measure" (US-3159).
+mod common;
+
+use careerbrew_cli::steps::{
+    work_measure::guards,
+    work_measure_chats::{current, freeze},
+};
+use common::{observe, prepare_setup, strict, Setup, Side};
+use serde_json::{json, Value};
+
+#[test]
+fn runtime_group_table_matches_the_feature_inventory() {
+    use careerbrew_cli::steps::work_measure_surface::GROUPS;
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = std::fs::read_to_string(repo.join("docs/feature-inventory.md")).unwrap();
+    let inventory = text.split_once("## By workflow").unwrap().1;
+    let groups: Vec<_> = inventory
+        .split("<a name=\"")
+        .skip(1)
+        .map(|section| {
+            let (id, section) = section.split_once('"').unwrap();
+            let members = section
+                .lines()
+                .filter(|line| {
+                    ["Actions", "Web views", "Skills", "Agent commands"]
+                        .iter()
+                        .any(|kind| line.starts_with(&format!("- **{kind}**")))
+                })
+                .flat_map(|line| line.split('`').skip(1).step_by(2))
+                .filter(|name| {
+                    name.bytes().all(|byte| {
+                        byte.is_ascii_lowercase()
+                            || byte.is_ascii_digit()
+                            || b"./_-".contains(&byte)
+                    })
+                })
+                .collect::<Vec<_>>();
+            (id, members)
+        })
+        .collect();
+    assert_eq!(groups.len(), GROUPS.len());
+    for ((documented, members), (runtime, mapped)) in groups.iter().zip(GROUPS) {
+        assert_eq!((documented, members.as_slice()), (runtime, *mapped));
+    }
+    let report = measure(&fixture());
+    let surface = &report["surface"];
+    assert_eq!(surface["groups"].as_u64(), Some(groups.len() as u64));
+    assert!(surface["actions"].as_u64().unwrap() > surface["commands"].as_u64().unwrap());
+}
+
+#[test]
+fn runner_guard_is_red_above_twenty_five_percent() {
+    for (minutes, red) in [(125, 0), (126, 1)] {
+        let mut report = json!({"runner_minutes_per_merge":minutes});
+        guards(&mut report, &json!({"runner_minutes_per_merge":100}));
+        assert_eq!(
+            report["runner_minutes_over_start_percent"].as_f64(),
+            Some(f64::from(minutes - 100))
+        );
+        assert_eq!(report["runner_guard_red"], red);
+    }
+}
+
+#[test]
+fn lower_cost_fails_when_change_size_drops_twenty_one_percent() {
+    let saved = json!({"cost_per_merge":10,"lines_per_merge":100});
+    for (lines, red) in [(79, 1), (80, 0)] {
+        let mut report = json!({"cost_per_merge":9,"lines_per_merge":lines});
+        guards(&mut report, &saved);
+        assert_eq!(report["cost_guard_red"], red);
+    }
+}
+
+const FIRST: &str = "2026-01-05";
+const LAST: &str = "2026-01-06";
+
+fn quote(cost: u64, context: u64, ordinal: u64, timestamp: &str) -> Value {
+    json!({"cost":{"microdollars":cost},"has_cost":true,
+            "cache_creation_input_tokens":0,"cache_read_input_tokens":1000,
+            "input_tokens":context - 1000,"message_ordinal":ordinal,"timestamp":timestamp})
+}
+
+fn batch() -> Value {
+    json!({"results":[{"requested_id":"fixture","exit_code":0,"usage":{
+        "has_cost":true, "cost_source":"computed", "breakdown_count":3,
+        "breakdown":[
+            quote(30, 150_000, 1, "2026-01-05T01:00:00Z"),
+            quote(10, 150_001, 2, "2026-01-06T01:00:00Z"),
+            quote(400, 200_000, 3, "2026-01-07T01:00:00Z")
+        ]
+    }}]})
+}
+
+#[test]
+fn chats_present_in_only_one_window_do_not_change_the_share() {
+    let first = FIRST.parse().unwrap();
+    let last: chrono::NaiveDate = LAST.parse().unwrap();
+    let read = |args: &[&str]| {
+        Some(if args[1] == "list" {
+            assert!(args
+                .windows(2)
+                .any(|pair| pair == ["--min-messages", "150"]));
+            assert!(!args.contains(&"--include-children"));
+            let extra = if args[5] == FIRST {
+                "only-start"
+            } else {
+                "only-current"
+            };
+            json!({"sessions":[{"id":"fixture", "message_count":150},
+                    {"id":extra,"message_count":151}]})
+        } else {
+            assert!(args.ends_with(&["--", "fixture"]));
+            batch()
+        })
+    };
+    let next = last.succ_opt().unwrap();
+    let (start, cohort) = freeze((first, last), (next, next), read).unwrap();
+    assert_eq!(start, 25.0);
+    assert_eq!(current((next, next), &cohort, read), Some(100.0));
+    assert_eq!(
+        current((next, next), &cohort, |_| Some(json!({"sessions":[]}))),
+        None
+    );
+}
+
+#[test]
+fn missing_measurements_are_reported_as_no_data() {
+    strict("2026-01-10T12:00:00");
+    let home = prepare_setup(&Setup {
+        id: "work-measure-empty",
+        cli: &[],
+        files: &[],
+    });
+    let got = observe(
+        &home,
+        &["work", "measure", "--step", "0", "--json"],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let report: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    for field in [
+        "inside_percent",
+        "long_chat_percent",
+        "lines_per_merge",
+        "runner_minutes_over_start_percent",
+    ] {
+        assert_eq!(report[field], "no data", "{field}");
+    }
+    assert_eq!(report["baseline_saved"], 0);
+}
+
+#[test]
+fn partial_baseline_fills_a_gap_once_without_the_plan_export() {
+    strict("2026-12-30T12:00:00");
+    let home = prepare_setup(&Setup {
+        id: "work-measure-retry",
+        cli: &[],
+        files: &[],
+    });
+    let source = tempfile::tempdir().unwrap();
+    let save = |attempt: usize| {
+        let output = common::native_command(
+            &home,
+            &[
+                "work",
+                "measure",
+                "--save-baseline",
+                source.path().to_str().unwrap(),
+                "--json",
+            ],
+        )
+        .output()
+        .unwrap();
+        assert!(
+            output.status.success(),
+            "baseline save {attempt} returned {}",
+            output.status
+        );
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    std::fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
+    let initial = save(1);
+    assert_eq!(initial["baseline_saved"], 1);
+    assert_eq!(initial["baseline"]["metrics"]["study_days"], "no data");
+    assert_eq!(initial["baseline"]["metrics"]["lines_per_merge"], "no data");
+    let path = source.path().join("metrics-last-sent.jsonl");
+    for (attempt, minutes) in [(2, 100), (3, 300)] {
+        let event = serde_json::json!({"timestamp":"2026-12-27T08:00:00Z","properties":{
+            "name":"ci_runner_min_per_merge_7d","value":minutes,"readable":true}});
+        std::fs::write(&path, event.to_string()).unwrap();
+        let next = save(attempt);
+        assert_eq!(
+            next["baseline"]["metrics"]["runner_minutes_per_merge"].as_f64(),
+            Some(100.0)
+        );
+        assert_eq!(
+            next["baseline_open"].as_u64().unwrap() + 1,
+            initial["baseline_open"].as_u64().unwrap()
+        );
+    }
+}
+
+#[test]
+fn chat_text_stays_private_and_partial_input_is_not_zero() {
+    strict("2026-12-30T12:00:00");
+    let home = prepare_setup(&Setup {
+        id: "work-measure-chat",
+        cli: &[],
+        files: &[],
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("projects/zebrafinch");
+    std::fs::create_dir_all(&project).unwrap();
+    let chat = project.join("main.jsonl");
+    let complete = concat!(
+        r#"{"type":"user","timestamp":"2026-12-29T14:00:00Z","message":{"role":"user","content":"<command-name>/work</command-name>"}}"#,
+        "\n",
+        r#"{"type":"assistant","timestamp":"2026-12-29T14:00:00Z","message":{"id":"a1","content":[{"type":"text","text":"zebrafinch"}],"usage":{"input_tokens":12,"cache_read_input_tokens":7,"output_tokens":1}}}"#,
+        "\n"
+    );
+    let read = || {
+        let output = common::native_command(&home, &["work", "measure", "--json"])
+            .env("CLAUDE_CONFIG_DIR", dir.path())
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        for bytes in [&output.stdout, &output.stderr] {
+            assert!(!String::from_utf8_lossy(bytes).contains("zebrafinch"));
+        }
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["start_tokens"].clone()
+    };
+    assert_eq!(read(), "no data");
+    std::fs::write(&chat, complete).unwrap();
+    assert_eq!(read(), 19);
+    std::fs::write(&chat, format!("{complete}{{\"type\":\"assistant\",")).unwrap();
+    assert_eq!(read(), 19);
+    let (start, call) = complete.split_once('\n').unwrap();
+    std::fs::write(&chat, format!("{start}\n{{\"type\":\"assistant\",\n{call}")).unwrap();
+    assert_eq!(read(), "no data");
+}
+
+fn fixture() -> common::Home {
+    strict("2026-12-30T12:00:00");
+    prepare_setup(&Setup {
+        id: "work-measure-review",
+        cli: &[],
+        files: &[],
+    })
+}
+
+#[test]
+fn damaged_measurements_are_named_and_left_alone() {
+    for file in ["work/measure/baseline.json", "work/measure/daily.json"] {
+        let home = fixture();
+        seed(&home, file, "{cut");
+        let output = common::native_command(&home, &["work", "measure", "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{file}");
+        let note = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            note.contains(file)
+                && note.contains("damaged")
+                && note.contains("Nothing was changed")
+                && note.contains("careerbrew data edit"),
+            "{note}"
+        );
+        assert!(output.stdout.is_empty());
+        let recording = if file.ends_with("baseline.json") {
+            ["--save-baseline", home.home.to_str().unwrap()]
+        } else {
+            ["--record-start", "opened"]
+        };
+        let refused = common::native_command(&home, &["work", "measure"])
+            .args(recording)
+            .output()
+            .unwrap();
+        assert_eq!(refused.status.code(), Some(2));
+        assert_eq!(refused.stderr, note.as_bytes());
+        assert!(!home.data.join("work/measure/starts.jsonl").exists());
+        assert_eq!(
+            std::fs::read_to_string(home.data.join(file)).unwrap(),
+            "{cut"
+        );
+    }
+}
+
+#[test]
+fn older_and_newer_baselines_keep_saved_numbers() {
+    let home = fixture();
+    let file = "work/measure/baseline.json";
+    seed(
+        &home,
+        file,
+        &json!({"from":"2026-11-30","through":"2026-12-27",
+        "metrics":{"study_days":4,"future_number":7}})
+        .to_string(),
+    );
+    let report = measure(&home);
+    assert_eq!(report["baseline_saved"], 1);
+    assert_eq!(report["baseline"]["metrics"]["study_days"], 4);
+    assert_eq!(report["baseline"]["metrics"]["start_tokens"], "no data");
+    assert!(!report.to_string().contains("future_number"));
+    let source = tempfile::tempdir().unwrap();
+    std::fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
+    let saved = common::native_command(
+        &home,
+        &[
+            "work",
+            "measure",
+            "--save-baseline",
+            source.path().to_str().unwrap(),
+            "--json",
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(saved.status.success());
+    let saved: Value = serde_json::from_slice(&saved.stdout).unwrap();
+    assert_eq!(saved["baseline"]["metrics"]["study_days"], 4);
+    assert!(!saved.to_string().contains("future_number"));
+    assert_eq!(measure(&home)["baseline"]["metrics"]["study_days"], 4);
+}
+
+#[test]
+fn measurement_writes_require_web_confirmation() {
+    let registry: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
+    let row = registry["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "work.measure")
+        .unwrap();
+    assert!(row["confirm"].as_str().is_some_and(|s| !s.is_empty()));
+}
+
+fn seed(home: &common::Home, file: &str, text: &str) {
+    let path = home.data.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn measure(home: &common::Home) -> Value {
+    let output = common::native_command(home, &["work", "measure", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn cut_tail_preserves_token_rows_and_medians() {
+    let home = fixture();
+    let project = home.home.join(".claude/projects/example");
+    std::fs::create_dir_all(&project).unwrap();
+    let chat = project.join("work.jsonl");
+    let mut rows = String::new();
+    for day in ["2026-12-27", "2026-12-29"] {
+        let timestamp = format!("{day}T12:00:00Z");
+        rows += &format!(
+            "{}\n{}\n",
+            json!({"type":"user","timestamp":timestamp,"message":{"content":"<command-name>/work</command-name>"}}),
+            json!({"type":"assistant","timestamp":timestamp,"message":{"id":day,"usage":{"input_tokens":12,"output_tokens":1}}})
+        );
+    }
+    rows.push_str("{\"type\":\"assistant\",");
+    std::fs::write(chat, rows).unwrap();
+    std::fs::write(project.join("unrelated.jsonl"), "{\"type\":\"assistant\",").unwrap();
+    let run = |json: bool| {
+        let mut cmd =
+            common::native_command(&home, &["work", "tokens", "--change-day", "2026-12-28"]);
+        if json {
+            cmd.arg("--json");
+        }
+        let output = cmd.output().unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let text = run(false);
+    assert!(text.contains("2026-12-27: 13 new tokens"), "{text}");
+    assert!(text.contains("median new tokens a /work day: 13"));
+    assert!(text.contains("median 13 before (1 day(s)), 13 after"));
+    assert!(text.contains("1 chat or folder could not be read completely"));
+    let report: Value = serde_json::from_str(&run(true)).unwrap();
+    assert_eq!(report["incomplete_chats"], 1);
+    assert_eq!(report["median_new_tokens"], 13);
+}
+
+#[test]
+fn a_cut_between_work_days_can_hide_the_next_first_call() {
+    let home = fixture();
+    let project = home.home.join(".claude/projects/example");
+    std::fs::create_dir_all(&project).unwrap();
+    let path = project.join("work.jsonl");
+    let day = |date: &str| {
+        let at = format!("{date}T12:00:00Z");
+        format!(
+            "{}\n{}\n",
+            json!({"type":"user","timestamp":at,"message":{"content":"<command-name>/work</command-name>"}}),
+            json!({"type":"assistant","timestamp":at,"message":{"id":date,"usage":{"input_tokens":9}}})
+        )
+    };
+    std::fs::write(
+        path,
+        format!(
+            "{}{{\"type\":\"assistant\",\n{}",
+            day("2026-12-28"),
+            day("2026-12-29")
+        ),
+    )
+    .unwrap();
+    assert_eq!(measure(&home)["start_tokens"], "no data");
+}
+
+#[test]
+fn delivered_changes_follow_settings_and_require_matching_origins() {
+    let home = fixture();
+    let app = tempfile::tempdir().unwrap();
+    let tool = tempfile::tempdir().unwrap();
+    let git = |root: &std::path::Path, args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .env("GIT_AUTHOR_NAME", "Fixture")
+            .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
+            .env("GIT_COMMITTER_NAME", "Fixture")
+            .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    for (root, name) in [(app.path(), "example/app"), (tool.path(), "example/tool")] {
+        git(root, &["init", "-q", "-b", "main"]);
+        git(
+            root,
+            &[
+                "remote",
+                "add",
+                "origin",
+                &format!("git@github.com:{name}.git"),
+            ],
+        );
+    }
+    git(tool.path(), &["commit", "-qm", "base", "--allow-empty"]);
+    std::fs::write(tool.path().join("example.rs"), "one\ntwo\nthree\n").unwrap();
+    git(tool.path(), &["add", "example.rs"]);
+    git(tool.path(), &["commit", "-qm", "change"]);
+    let receipt = app.path().join("receipt.json");
+    let row = json!({"repo":"example/tool","pr":9,"parent":git(tool.path(),&["rev-parse","HEAD^"]),
+        "commit":git(tool.path(),&["rev-parse","HEAD"])});
+    std::fs::write(
+        &receipt,
+        json!({"counter":"s29","from":"2026-12-23","through":"2026-12-29",
+        "repos":["example/tool"],"complete":true,"merged":1,"changes":[row]})
+        .to_string(),
+    )
+    .unwrap();
+    let read = || {
+        let output = common::native_command(&home, &["work", "measure", "--json"])
+            .env("CAREERBREW_NATIVE_REPO", app.path())
+            .env("REVAMP_DELIVERED_CHANGES", &receipt)
+            .env(
+                "CAREERBREW_MEASURE_CHECKOUTS",
+                json!({"example/tool":tool.path()}).to_string(),
+            )
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert!(!value.to_string().contains("example/"));
+        value
+    };
+    assert_eq!(read()["lines_per_merge"].as_f64(), Some(3.0));
+    git(tool.path(), &["remote", "remove", "origin"]);
+    let missing = read();
+    assert_eq!(missing["lines_per_merge"], "no data");
+    assert!(missing["lines_per_merge_reason"]
+        .as_str()
+        .unwrap()
+        .contains("origin"));
+    git(app.path(), &["remote", "remove", "origin"]);
+    let missing = read();
+    for key in ["waiting_changes", "main_red"] {
+        assert_eq!(missing[key], "no data");
+        assert!(missing[format!("{key}_reason")]
+            .as_str()
+            .unwrap()
+            .contains("origin"));
+    }
+}
+
+#[test]
+fn unreadable_chat_folder_is_counted() {
+    let home = fixture();
+    std::fs::create_dir_all(home.home.join(".claude")).unwrap();
+    std::fs::write(home.home.join(".claude/projects"), "not a directory").unwrap();
+    let output = common::native_command(&home, &["work", "tokens", "--json"])
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["incomplete_chats"], 1);
+}
+
+#[test]
+fn only_missing_sessions_inside_the_window_withhold_a_start() {
+    let home = fixture();
+    let project = home.home.join(".claude/projects/example");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("work.jsonl"),concat!(
+        r#"{"type":"user","timestamp":"2026-12-29T14:00:00Z","message":{"content":"<command-name>/work</command-name>"}}"#,"\n",
+        r#"{"type":"assistant","timestamp":"2026-12-29T14:01:00Z","message":{"id":"a","usage":{"input_tokens":12}}}"#,"\n"
+    )).unwrap();
+    for (day, expected) in [("2026-12-01", json!(12)), ("2026-12-29", json!("no data"))] {
+        seed(&home,"work/sessions.json",&json!({"sessions":[{"id":"absent","project":"sample","day":day,"started":format!("{day}T12:00:00Z"),"ended":""}]}).to_string());
+        assert_eq!(measure(&home)["start_tokens"], expected);
+    }
+}

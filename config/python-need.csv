@@ -290,6 +290,7 @@ work.team.add,init,native,handled
 work.team.feed,init,native,handled
 work.team.list,init,native,handled
 work.team.remove,init,native,handled
+work.measure,init,native,handled
 work.tokens,init,native,handled
 GET /api/changes,init,native,native-route
 GET /api/tab-key,init,native,native-route
@@ -654,6 +655,7 @@ work.team.add,plugin,native,handled
 work.team.feed,plugin,native,handled
 work.team.list,plugin,native,handled
 work.team.remove,plugin,native,handled
+work.measure,plugin,native,handled
 work.tokens,plugin,native,handled
 GET /api/changes,plugin,native,native-route
 GET /api/tab-key,plugin,native,native-route
@@ -1018,6 +1020,7 @@ work.team.add,tty,native,handled
 work.team.feed,tty,native,handled
 work.team.list,tty,native,handled
 work.team.remove,tty,native,handled
+work.measure,tty,native,handled
 work.tokens,tty,native,handled
 GET /api/changes,tty,native,native-route
 GET /api/tab-key,tty,native,native-route
@@ -1382,6 +1385,7 @@ work.team.add,used,native,handled
 work.team.feed,used,native,handled
 work.team.list,used,native,handled
 work.team.remove,used,native,handled
+work.measure,used,native,handled
 work.tokens,used,native,handled
 GET /api/changes,used,native,native-route
 GET /api/tab-key,used,native,native-route
@@ -1746,6 +1750,7 @@ work.team.add,seeded,native,handled
 work.team.feed,seeded,native,handled
 work.team.list,seeded,native,handled
 work.team.remove,seeded,native,handled
+work.measure,seeded,native,handled
 work.tokens,seeded,native,handled
 GET /api/changes,seeded,native,native-route
 GET /api/tab-key,seeded,native,native-route

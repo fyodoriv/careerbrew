@@ -288,4 +288,5 @@ work.team.add
 work.team.feed
 work.team.list
 work.team.remove
+work.measure
 work.tokens

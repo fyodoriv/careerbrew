@@ -2683,6 +2683,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given local Claude Code and Codex chats, when I run `careerbrew work tokens`, then each `/work` day shows new input, cached input, output and calls for the main session, each step and each project session, and the steps done (test: `counts_the_main_session_each_step_and_each_project_session_once`, `tests/e2e/us-137-work-tokens.sh`).
   - Given chats that hold any text, when the command answers, then the answer holds numbers, dates, step names and fixed labels only, and nothing is sent anywhere (test: `no_chat_text_reaches_an_answer`).
   - Given no `/work` chat, when I run it, then it says there is no data and gives no median (test: `no_chats_is_no_data`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given a cut chat, when I run it, then it keeps the readable rows and medians and reports the incomplete count (test: `cut_tail_preserves_token_rows_and_medians`).
   - Given a change date, when I pass `--change-day`, then it compares the medians of up to 5 work days before and after it (test: `medians_leave_the_change_day_out_and_take_five_days_a_side`).
   - Given a development chat that only mentions or runs `careerbrew day` commands, when I run the command, then it is not a `/work` day: only the `/work` command or the work skill starts one (test: `counts_the_main_session_each_step_and_each_project_session_once`, `the_work_skill_starts_a_work_day`).
   - Given a clock change between a chat and today, when the command answers, then each call falls on its own local date (test: `each_time_takes_the_offset_of_its_own_date`).
@@ -2813,3 +2814,28 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 | Case | Test | Log event |
 |---|---|---|
 | Check the default deck and name a lost part | `tests/e2e/us-3013-meeting-deck.sh` | none |
+
+## US-3159: Measure the changes to /work
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer changing my work routine, **I want** a count from each available source, **so that** I can keep changes that help and undo changes that hurt.
+- **Acceptance criteria**:
+  - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or a missing session in the window gives `no data`.
+  - Given a damaged baseline or daily file, when I run the report, then it names the file, leaves it alone and explains how to repair it.
+  - Given the web form, when I select a recording option, then I must confirm before it runs.
+  - Given only a plan dispatch, when I read the report, then it gives `no data` for the full-start count.
+  - Given a full attempt, when I run `work measure --json`, then it counts the recorded result.
+  - Given a saved start value and a runner reading 26% higher, when I read the change, then the 25% guard fails.
+  - Given matching delivery receipts, when I compare changed lines, then both windows use the same exclusions and a median below 80% of the start value fails the size guard.
+  - Given a chat in only one window, when I compare long calls, then that chat contributes to neither share.
+  - Given a cut S29 receipt, when I save the start values, then the size stays open. A retry can fill a gap without replacing a saved number.
+- **Metric**: fields readable in `careerbrew work measure --json` as defined in issue #3159. **Target**: at least 9 measures and 7 guards.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: none (the Actions view runs it)
+
+| Case | Test | Log event |
+|---|---|---|
+| complete, missing and cut chats, surface and start results | `tests/e2e/us-3159-work-measure.sh` | `cli.run` |
+| guard limits, matching chats, partial saves and retries | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
