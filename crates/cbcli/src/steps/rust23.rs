@@ -163,11 +163,17 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ))
         }
     };
+    let stopped = mode == "paused" && running == "False";
+    let mode = if stopped { "stopped" } else { mode };
     // One `say` per line.
     let mut out = say(&format!(
         "state: {mode}  running: {running}  pid: {pid}  code reloads: {reloads}"
     ));
-    if let Some(error) = reload_error {
+    if stopped {
+        out.push_str(&say(
+            "No process holds the watcher lock. Run careerbrew day watch on to restart.",
+        ));
+    } else if let Some(error) = reload_error {
         out.push_str(&say(&format!("last update: {error}")));
     }
     out.push_str(&say(&format!(

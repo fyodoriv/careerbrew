@@ -103,7 +103,23 @@ fn saved_cycle_and_counts_keep_result_order() {
             ),
         ],
     );
-    assert_same(&h, &["day", "watch", "status"], true, "stored cycle");
+    stopped_status(&h, "stored cycle");
+}
+
+/// Intentional difference (#3429). A saved pause with no lock owner now
+/// reports a stop. Compare every other byte with the recorded answer.
+fn stopped_status(h: &Home, label: &str) -> String {
+    let args = ["day", "watch", "status"];
+    let case = oracle::replay_case(h, &args, label);
+    let mut direct = observe(h, &args, &Side::Native);
+    let stdout = direct.stdout.clone();
+    let reason = "No process holds the watcher lock. Run careerbrew day watch on to restart.\n";
+    assert!(stdout.contains(reason), "{stdout}");
+    direct.stdout = stdout
+        .replacen(": stopped  ", ": paused  ", 1)
+        .replacen(reason, "", 1);
+    oracle::compare(&case, &direct, true, label);
+    stdout
 }
 
 const CYCLE: (&str, &str) = (
@@ -115,8 +131,7 @@ const RESULTS: (&str, &str) = (
     "{\"kind\":\"pr\"}\n{\"kind\":\"mail\"}\n{\"kind\":\"pr\"}\n",
 );
 
-/// The three lines print through `say`, one text each: with terms to
-/// redact, the native lines are Python's lines.
+/// Each status line goes through `say`, including the restart advice.
 #[test]
 fn lines_are_redacted_as_say_does() {
     strict(NOW);
@@ -134,11 +149,11 @@ fn lines_are_redacted_as_say_does() {
             ),
         ],
     );
-    assert!(assert_same(&h, &status, true, "say-watch"));
     assert_eq!(
-        observe(&h, &status, &Side::Native).stdout,
+        stopped_status(&h, "say-watch"),
         concat!(
-            "[REDACTED]: paused  [REDACTED]: False  pid: 123  code [REDACTED]: 2\n",
+            "[REDACTED]: stopped  [REDACTED]: False  pid: 123  code [REDACTED]: 2\n",
+            "No process holds the watcher lock. Run careerbrew day watch on to restart.\n",
             "last [REDACTED]: 2026-11-20T08:57:00  added 3  cpu 13 ms  [REDACTED] 11.5 MB\n",
             "[REDACTED]: pr=2, mail=1\n",
         )
@@ -155,11 +170,11 @@ fn lines_are_redacted_as_say_does() {
             ("sensitive-terms.txt", "mb today\nreloads 2 last\n"),
         ],
     );
-    assert!(assert_same(&h, &status, true, "say-watch across"));
     assert_eq!(
-        observe(&h, &status, &Side::Native).stdout,
+        stopped_status(&h, "say-watch across"),
         concat!(
-            "state: paused  running: False  pid: 123  code reloads: 2\n",
+            "state: stopped  running: False  pid: 123  code reloads: 2\n",
+            "No process holds the watcher lock. Run careerbrew day watch on to restart.\n",
             "last cycle: 2026-11-20T08:57:00  added 3  cpu 13 ms  memory 11.5 MB\n",
             "today: pr=2, mail=1\n",
         )

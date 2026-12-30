@@ -13,7 +13,7 @@
 use super::refresh::pop_up;
 use super::{
     get_pair, key, read_state, refresh, served_extra, start_loop, state_stops_python,
-    stopped_watcher, unedited, update_state, watch_ready, watch_running,
+    stopped_watcher, unedited, update_state, update_state_with, watch_ready, watch_running,
 };
 use crate::args::Parsed;
 use crate::registry::Registry;
@@ -1416,6 +1416,9 @@ fn watch(
             nice(10);
         }
     }
+    if reloaded && !control_mask(libc::SIG_UNBLOCK) {
+        return Err("cannot restore watcher signals after reload (breaks US-30)");
+    }
     // After the handlers: a signal to an announced loop must not end it.
     let _announced = announce(root).ok_or(STATE)?;
     let vault = careerbrew_vault::transfer::Context::from_env().map_err(|_| STATE)?;
@@ -1426,10 +1429,27 @@ fn watch(
         ("pid", Canon::Int(i64::from(std::process::id()).into())),
         ("code_stamp", key(&stamp)),
     ];
-    if !reloaded {
+    if reloaded {
+        // Status readers can request another reload as soon as this count
+        // changes. Publish it only after the replacement can take signals.
+        update_state_with(&store, root, |state| {
+            let reloads = match get_pair(state, "reloads") {
+                Some(Canon::Int(n)) => n.to_string().parse::<i64>().unwrap_or(0),
+                _ => 0,
+            };
+            fields.extend([
+                ("reloads", Canon::Int(reloads.saturating_add(1).into())),
+                ("reloaded_at", key(&now_stamp())),
+                ("reload_error", Canon::Null),
+            ]);
+            Some(fields)
+        })
+        .ok_or(STATE)?;
+        emit_status(root, "day.watch.reload", "ok");
+    } else {
         fields.push(("started_at", key(&now_stamp())));
+        update_state(&store, root, fields).ok_or(STATE)?;
     }
-    update_state(&store, root, fields).ok_or(STATE)?;
     emit_status(
         root,
         "day.watch.start",
@@ -1503,6 +1523,21 @@ fn called_back(store: &Store<'_>, root: &Path) -> bool {
     back
 }
 
+/// A sender can validate the old loop lock and signal the same PID after
+/// exec. The calling thread's signal mask survives exec, but handlers do
+/// not. Keep wake and reload pending until the new loop installs them.
+fn control_mask(how: libc::c_int) -> bool {
+    // SAFETY: sigemptyset initializes the local set before use. Both
+    // signals are valid and the optional previous mask is not requested.
+    unsafe {
+        let mut set = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+        libc::sigemptyset(set.as_mut_ptr()) == 0
+            && libc::sigaddset(set.as_mut_ptr(), SIGUSR1) == 0
+            && libc::sigaddset(set.as_mut_ptr(), SIGUSR2) == 0
+            && libc::pthread_sigmask(how, set.as_ptr(), std::ptr::null_mut()) == 0
+    }
+}
+
 /// Replace this process with the updated code when it passes the check:
 /// same pid, same state file, same results.
 fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) {
@@ -1511,29 +1546,18 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
     } else if !knows_watcher(binary) {
         "the updated binary cannot run the watcher; still running the previous version"
     } else {
-        let reloads = match read_state(store, root)
-            .as_deref()
-            .and_then(|s| get_pair(s, "reloads"))
-        {
-            Some(Canon::Int(n)) => n.to_string().parse::<i64>().unwrap_or(0),
-            _ => 0,
-        };
-        update_state(
-            store,
-            root,
-            vec![
-                ("reloads", Canon::Int((reloads + 1).into())),
-                ("reloaded_at", key(&now_stamp())),
-                ("reload_error", Canon::Null),
-            ],
-        );
-        emit_status(root, "day.watch.reload", "ok");
         let mut cmd = Command::new(binary);
         cmd.arg("__day-watch").env("CAREERBREW_RELOADED", "1");
         if let Some(every) = interval {
             cmd.arg(format!("--interval={every}"));
         }
-        let _ = cmd.exec();
+        if control_mask(libc::SIG_BLOCK) {
+            let _ = cmd.exec();
+            // Only a failed exec returns to the old loop.
+            if !control_mask(libc::SIG_UNBLOCK) {
+                log("watcher: cannot restore signals after failed reload (breaks US-30)");
+            }
+        }
         "the updated binary did not start; still running the previous version"
     };
     update_state(store, root, vec![("reload_error", key(failed))]);
