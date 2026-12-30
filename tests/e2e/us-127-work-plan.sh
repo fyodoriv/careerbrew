@@ -37,14 +37,26 @@ expect "$skill" "Use this only in the careerbrew repository" "the merge steps st
 expect "$skill" "a new chat must start on the new version" "a merge is proved by a new chat"
 expect "$skill" "When you cannot leave the sandbox" "a sandbox error never reverts a good merge"
 expect "$skill" "scripts/worker-merge.sh" "workers use the guarded merge command"
+expect "$skill" "For a new web route, bring in main, go back to line 2 and check main again right before merging" "workers check main manually for web routes"
+expect "${skill#*### The coordinator merges}" 'gh pr merge <PR> --repo "$R" --merge --match-head-commit "$sha"' "the coordinator merges only the commit from ready"
 expect "$skill" "is a quick run and does not count" "only a full gate on the exact commit counts"
 
 # The worker merge command runs in a subshell with synthetic tools only.
 (
   export CALLS="$SCRATCH/merges" SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   export CAREERBREW_MERGE_TEST=1 G=synthetic-gate
+  REAL_JQ=$(command -v jq)
+  export REAL_JQ
   mkdir "$SCRATCH/merge-bin"
   export PATH="$SCRATCH/merge-bin:$PATH"
+  cat > "$SCRATCH/merge-bin/jq" <<'JQ'
+#!/bin/bash
+if [[ $CASE == registry-error && $* == *registry.json* ]]; then
+  echo false
+  exit 2
+fi
+exec "$REAL_JQ" "$@"
+JQ
   cat > "$SCRATCH/merge-bin/careerbrew" <<'CONFIG'
 #!/bin/bash
 [[ "$*" == "config show" ]] || exit 2
@@ -86,6 +98,7 @@ case "$*" in
     case $CASE in
       changed-head) SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
       missing) body=Text ;;
+      duplicate) body='Author session: aaaaaaaaaaaa\nAuthor session: aaaaaaaaaaaa' ;;
       other) body='Author session: bbbbbbbbbbbb' ;;
       stale|current) file=crates/cbcli/registry/registry.json ;;
     esac
@@ -108,7 +121,7 @@ esac
 GH
   chmod +x "$SCRATCH/merge-bin/"*
   export CASE
-  for CASE in coordinator unreadable empty-config unknown wrong-repo no-repo no-session missing other empty short failed changed-head wrong-head red quick hold-2869 hold-2873 stale; do
+  for CASE in coordinator unreadable empty-config unknown wrong-repo no-repo no-session missing duplicate other empty short failed changed-head wrong-head red quick hold-2869 hold-2873 stale registry-error; do
     if "$ROOT/scripts/worker-merge.sh" 1 2>"$SCRATCH/reason"; then fail "$CASE allowed"; fi
     [[ ! -e $CALLS && -s $SCRATCH/reason ]] || fail "$CASE must explain and stop before merge"
   done
