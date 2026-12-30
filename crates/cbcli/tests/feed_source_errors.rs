@@ -443,3 +443,141 @@ fn an_expired_token_stops_the_thread_replies() {
         Run `careerbrew connect slack`.\n";
     assert!(out.contains(note), "{out}");
 }
+
+/// A complete entry of the saved list, as a pull writes it.
+fn saved_entry(kind: &str) -> Value {
+    json!({"origin": "user", "kind": kind, "place": 1, "of": 1,
+        "since": "2026-10-20T09:00:00+00:00", "error": "ConnectorError",
+        "fix": format!("careerbrew connect {kind}")})
+}
+
+/// The row names of the health list, in order of the alphabet.
+fn row_names(home: &Home) -> Vec<String> {
+    let health = today(home, NINE);
+    let rows = health["sources"].as_array().unwrap();
+    let mut names: Vec<String> = rows
+        .iter()
+        .map(|row| row["name"].as_str().unwrap().to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_bad_entry_is_the_unknown_row_and_a_good_one_stays() {
+    let home = slack_home();
+    let mut no_kind = saved_entry("outlook");
+    no_kind.as_object_mut().unwrap().remove("kind");
+    let mut no_fix = saved_entry("pagerduty");
+    no_fix.as_object_mut().unwrap().remove("fix");
+    let list = json!({"user/slack": saved_entry("slack"), "user/outlook": no_kind,
+        "user/pagerduty": no_fix});
+    home.write(STATE, &list.to_string());
+    assert_eq!(row_names(&home), ["connector sources", "slack connector"]);
+}
+
+#[test]
+fn a_since_that_is_no_time_is_not_kept() {
+    let (home, slack) = (slack_home(), Slack::new());
+    let mut entry = saved_entry("slack");
+    entry["since"] = json!("yesterday");
+    home.write(STATE, &json!({ "user/slack": entry }).to_string());
+    assert_eq!(row_names(&home), ["connector sources"]);
+    slack.signed_out();
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+    assert_named(&home, NINE, "slack", "Slack", "ConnectorError");
+}
+
+#[test]
+fn a_list_that_is_not_text_is_written_again() {
+    let (home, slack) = (slack_home(), Slack::new());
+    std::fs::create_dir_all(home.data.join(STATE).parent().unwrap()).unwrap();
+    std::fs::write(home.data.join(STATE), [0xff]).unwrap();
+    assert_eq!(row_names(&home), ["connector sources"]);
+    let out = slack.run(&home, NINE, &["work", "feed", "pull"]);
+    assert!(!out.contains("note:"), "{out}");
+    assert_eq!(today(&home, NINE)["sources"], json!([]));
+}
+
+#[test]
+fn a_removed_workspace_leaves_no_fault_on_the_next_one() {
+    const FIRST: &str = "- {kind: slack, token: 'env:CB_SECOND_TOKEN'}\n";
+    const OTHER: &str = "- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n";
+    let (home, slack) = (slack_home(), Slack::new());
+    home.write(
+        "work/connectors.yaml",
+        &format!("connectors:\n{FIRST}{OTHER}"),
+    );
+    // The token of the first one is missing.
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+    assert_eq!(row_names(&home), ["slack connector"]);
+
+    home.write("work/connectors.yaml", &format!("connectors:\n{OTHER}"));
+    let row = setup(&home, NINE);
+    assert_eq!((&row["ready"], &row["steps"]), (&json!(true), &json!([])));
+
+    slack.signed_out();
+    slack.run(&home, TEN, &["work", "feed", "pull"]);
+    let row = setup(&home, TEN);
+    assert!(
+        row["steps"]
+            .to_string()
+            .contains("could not be read since 2026-10-20 10:00 UTC"),
+        "{row}"
+    );
+}
+
+/// A PagerDuty whose second page of incidents fails, with an address in the
+/// reason.
+fn pagerduty_cut() -> String {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for link in server.incoming() {
+            let mut link = link.unwrap();
+            let mut lines = BufReader::new(link.try_clone().unwrap()).lines();
+            let first = lines.next().unwrap().unwrap();
+            while !lines.next().unwrap().unwrap().is_empty() {}
+            let incidents = first.contains("/incidents?");
+            let (status, body) = if incidents && first.contains("offset=") {
+                ("503 see https://example.com/private-page", "{}".to_owned())
+            } else {
+                let body = json!({"user": {"id": "U1"}, "incidents": [],
+                    "log_entries": [], "more": incidents});
+                ("200 OK", body.to_string())
+            };
+            let _ = write!(
+                link,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    address
+}
+
+#[test]
+fn a_private_term_never_lets_an_error_text_into_a_note() {
+    let api = pagerduty_cut();
+    let home = home(&format!(
+        "{{kind: pagerduty, api: '{api}', token: 'env:CB_TEST_TOKEN'}}"
+    ));
+    home.write("sensitive-terms.txt", "complete\n");
+    let envs = [("CB_TEST_TOKEN", TOKEN)];
+    let (code, out, err) = home.run_with(NINE, &envs, &["work", "feed", "pull"]);
+    assert_eq!(code, 0, "{out}{err}");
+    // The printed line is as before: the fault did happen.
+    assert!(out.contains("private-page"), "{out}");
+
+    let health = today(&home, NINE);
+    let kept = [
+        home.read(STATE),
+        health.to_string(),
+        setup(&home, NINE).to_string(),
+    ];
+    for text in kept {
+        assert!(text.contains("the list of incidents"), "{text}");
+        assert!(!text.contains("private-page"), "{text}");
+        assert!(!text.contains("example.com"), "{text}");
+    }
+}
