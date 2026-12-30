@@ -458,6 +458,37 @@ fn past_goal_dates_leave_the_queue_alone() {
     }
 }
 
+fn short_interview_fits_the_saved_day() {
+    // Intentional difference from Python (#3337): four ten-minute blocks
+    // cannot fit in half an hour. The page and the saved day must agree.
+    let short = home("web-short-interview", &[], &[PLAIN, PERSONAL]);
+    let view = front(&short, "UTC");
+    std::env::set_var("CAREERBREW_NOW", "2026-11-20T08:00:00");
+    let body = json!({"queue":[{"kind":"interview","title":"Interview","minutes_per_day":30}]});
+    let (status, reply) = ask(&view, GOALS, &body.to_string()).unwrap();
+    assert_eq!(status, 200, "{reply}");
+    let page: Value = serde_json::from_str(&reply).unwrap();
+    let saved: Value = serde_json::from_slice(
+        &std::fs::read(short.data.join("day/plan-2026-11-20.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(page["plan"]["schedule"], saved["schedule"]);
+    let blocks: Vec<_> = saved["schedule"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["goal"] == true)
+        .collect();
+    assert_eq!(blocks.len(), 3);
+    for block in blocks {
+        let time = |key: &str| {
+            chrono::NaiveTime::parse_from_str(&block[key].as_str().unwrap()[11..16], "%H:%M")
+                .unwrap()
+        };
+        assert_eq!((time("end") - time("start")).num_minutes(), 10);
+    }
+}
+
 fn plan_keeps_the_offset_from_before_the_clock_change() {
     const FALL_BACK: &[(&str, &str)] = &[
         PLAIN,
@@ -510,6 +541,7 @@ fn goal_saves_match_the_python_handler() {
     let sealed = home("web-goals-sealed", &[], FILLED);
     same(&sealed, "UTC", true, ALL);
     plan_write_fails(&filled);
+    short_interview_fits_the_saved_day();
     plan_keeps_the_offset_from_before_the_clock_change();
     a_queue_save_keeps_the_day_a_goal_was_set();
     past_goal_dates_leave_the_queue_alone();

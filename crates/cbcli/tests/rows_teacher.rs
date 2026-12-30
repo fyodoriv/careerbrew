@@ -16,6 +16,71 @@ const CRASH: &str = "def contains_duplicate(nums):\n    return nums[0] in nums[1
 const GOOD: &str = "def contains_duplicate(nums):\n    seen = set()\n    for x in nums:\n        if x in seen:\n            return True\n        seen.add(x)\n    return False\n";
 const PRACTICE: &str = "queue:\n- {id: g, kind: custom, title: Practice, minutes_per_day: 600}\n";
 
+#[test]
+fn a_solve_after_three_failures_starts_the_review_clock() {
+    for source in ["submit", "sync", "teach"] {
+        let (home, dir) = (home(PRACTICE), catalog());
+        confirm_lesson(&home, &dir);
+        for _ in 0..3 {
+            solve(&home, &dir, MONDAY, &work(&home, &dir, MONDAY), CRASH);
+        }
+        let id = "contains-duplicate";
+        let file = home.base.join("solution.py");
+        let fixtures = repo().join("tests/fixtures/http");
+        let run = |now: &str, args: &[&str]| {
+            let (code, out, err) = home.run_with(
+                now,
+                &[
+                    ("CAREERBREW_EXERCISES", &dir),
+                    ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+                ],
+                args,
+            );
+            assert_eq!(code, 0, "{out}{err}");
+        };
+        let submit = ["exercises", "submit", id, file.to_str().unwrap()];
+        std::fs::write(&file, GOOD).unwrap();
+        match source {
+            "submit" => run(LATER, &submit),
+            "sync" => run(LATER, &["exercises", "sync", "--leetcode", "someone"]),
+            _ => {
+                solve(&home, &dir, LATER, &work(&home, &dir, LATER), GOOD);
+            }
+        }
+        let before = home.read("teach/state.json");
+        assert_ne!(
+            work(&home, &dir, "2027-02-03T10:00+00:00")["kind"],
+            "exercise",
+            "{source}"
+        );
+        let review = work(&home, &dir, "2027-02-04T10:00+00:00");
+        assert_eq!(review["exercise"]["id"], id, "{source}: {review}");
+        assert_eq!(review["attempts"], 0);
+        assert_eq!(review["retry"], true);
+        if source != "teach" {
+            assert_eq!(home.read("teach/state.json"), before);
+            std::fs::write(&file, CRASH).unwrap();
+            home.run_with(
+                "2027-02-04T11:00+00:00",
+                &[("CAREERBREW_EXERCISES", &dir)],
+                &submit,
+            );
+            assert_eq!(
+                rows(&home, "tutor/exercise-attempts.jsonl").last().unwrap()["correct"],
+                false
+            );
+            assert_ne!(
+                work(&home, &dir, "2027-02-05T10:00+00:00")["kind"],
+                "exercise"
+            );
+            assert_eq!(
+                work(&home, &dir, "2027-02-08T10:00+00:00")["exercise"]["id"],
+                id
+            );
+        }
+    }
+}
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
