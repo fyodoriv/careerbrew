@@ -34,30 +34,90 @@ expect "$skill" "only the coordinator merges" "workers never merge in another re
 expect "$skill" "Author session:" "the change names its author, so the gate can refuse a review of your own work"
 expect "$skill" "prints no id" "a worker with no session id leaves the merge to the coordinator"
 expect "$skill" "Use this only in the careerbrew repository" "the merge steps stop in another repo"
-expect "$skill" "The owner can set it while you work" "a running worker reads the setting again before it merges"
 expect "$skill" "a new chat must start on the new version" "a merge is proved by a new chat"
 expect "$skill" "When you cannot leave the sandbox" "a sandbox error never reverts a good merge"
-expect "$skill" "--match-head-commit" "a commit pushed after the review is never merged"
+expect "$skill" "scripts/worker-merge.sh" "workers use the guarded merge command"
 expect "$skill" "is a quick run and does not count" "only a full gate on the exact commit counts"
 
-# The merge line itself, run with stand-ins for the gate and for gh: it merges only a change
-# whose body names the chat that merges it. `ready` cannot see a missing line.
-merge_line="$(grep -oE '`\[ .*me=.*"\$sha"`' <<<"$skill" | tr -d '`')"
-expect "$merge_line" "gh pr merge" "the skill holds one merge line"
-try_merge() { # <PR body> [repository]; prints "merged" when the line gets as far as the merge
-  body="$1" R="${2-owner/careerbrew}" line="${merge_line//<PR>/1}" bash -c '
-    careerbrew() { echo "work_plan_merge ${merger:-worker}"; }
-    node() { case "$2" in session) echo aaaaaaaaaaaa ;; ready) echo 1234567 ;; esac; }
-    gh() { case "$2" in view) printf "%s\n" "$body" ;; merge) echo merged ;; esac; }
-    G=gate; eval "$line"' || true
-}
-expect "$(try_merge $'Text\nAuthor session: aaaaaaaaaaaa')" "merged" "a change that names its author's chat can merge"
-refute "$(try_merge 'Text')" "merged" "a change with no author line never merges"
-refute "$(try_merge 'Author session: bbbbbbbbbbbb')" "merged" "a change that names another chat never merges"
-refute "$(try_merge 'Author session: aaaaaaaaaaaa' owner/agentbrew)" "merged" "a worker never merges in another repository"
-refute "$(try_merge 'Author session: aaaaaaaaaaaa' '')" "merged" "a worker never merges when the repository is unknown"
-
-refute "$(merger=coordinator try_merge 'Author session: aaaaaaaaaaaa')" "merged" "coordinator stops a worker before gh pr merge"
+# The worker merge command runs in a subshell with synthetic tools only.
+(
+  export CALLS="$SCRATCH/merges" SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  export CAREERBREW_MERGE_TEST=1 G=synthetic-gate
+  mkdir "$SCRATCH/merge-bin"
+  export PATH="$SCRATCH/merge-bin:$PATH"
+  cat > "$SCRATCH/merge-bin/careerbrew" <<'CONFIG'
+#!/bin/bash
+[[ "$*" == "config show" ]] || exit 2
+case $CASE in
+  coordinator) echo 'work_plan_merge coordinator user' ;;
+  unreadable) echo 'work_plan_merge worker'; exit 1 ;;
+  empty-config) exit 0 ;;
+  unknown) echo 'work_plan_merge unknown' ;;
+  default) echo 'other_setting enabled' ;;
+  *) echo 'work_plan_merge worker user' ;;
+esac
+CONFIG
+  cat > "$SCRATCH/merge-bin/node" <<'NODE'
+#!/bin/bash
+case "$*" in
+  "synthetic-gate session") [[ $CASE == no-session ]] || echo aaaaaaaaaaaa ;;
+  "synthetic-gate ready owner/careerbrew 1")
+    case $CASE in
+      empty) exit 0 ;;
+      short) echo aaaaaaa ;;
+      failed) echo "$SHA"; exit 1 ;;
+      *) echo "$SHA" ;;
+    esac ;;
+  *) exit 2 ;;
+esac
+NODE
+  cat > "$SCRATCH/merge-bin/gh" <<'GH'
+#!/bin/bash
+case "$*" in
+  "repo view "*)
+    case $CASE in
+      wrong-repo) echo owner/another ;;
+      no-repo) exit 1 ;;
+      *) echo owner/careerbrew ;;
+    esac ;;
+  "pr view 1 "*)
+    body='Author session: aaaaaaaaaaaa'
+    file=README.md
+    case $CASE in
+      changed-head) SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
+      missing) body=Text ;;
+      other) body='Author session: bbbbbbbbbbbb' ;;
+      stale|current) file=crates/cbcli/registry/registry.json ;;
+    esac
+    printf '{"body":"%s","files":[{"path":"%s"}],"changedFiles":1,"headRefOid":"%s"}\n' "$body" "$file" "$SHA" ;;
+  "pr view 2869 "*|"pr view 2873 "*)
+    draft=true
+    if [[ $CASE == "hold-$3" ]]; then draft=false; fi
+    printf '{"state":"OPEN","isDraft":%s}\n' "$draft" ;;
+  "api repos/owner/careerbrew/commits/$SHA/check-runs?"*)
+    name=local-gate result=success
+    [[ $CASE != wrong-head ]] || SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    [[ $CASE != red ]] || result=failure
+    [[ $CASE != quick ]] || name=local-gate-quick
+    printf '[{"check_runs":[{"name":"%s","conclusion":"%s","head_sha":"%s"}]}]\n' "$name" "$result" "$SHA" ;;
+  "api repos/owner/careerbrew/compare/main...$SHA")
+    if [[ $CASE == current ]]; then echo '{"behind_by":0}'; else echo '{"behind_by":1}'; fi ;;
+  "pr merge "*) echo "$*" >> "$CALLS" ;;
+  *) exit 2 ;;
+esac
+GH
+  chmod +x "$SCRATCH/merge-bin/"*
+  export CASE
+  for CASE in coordinator unreadable empty-config unknown wrong-repo no-repo no-session missing other empty short failed changed-head wrong-head red quick hold-2869 hold-2873 stale; do
+    if "$ROOT/scripts/worker-merge.sh" 1 2>"$SCRATCH/reason"; then fail "$CASE allowed"; fi
+    [[ ! -e $CALLS && -s $SCRATCH/reason ]] || fail "$CASE must explain and stop before merge"
+  done
+  for CASE in worker default current; do
+    : > "$CALLS"
+    "$ROOT/scripts/worker-merge.sh" 1
+    [[ $(wc -l < "$CALLS") -eq 1 && $(cat "$CALLS") == "pr merge 1 --repo owner/careerbrew --merge --match-head-commit $SHA" ]] || fail "$CASE must merge the reviewed head once"
+  done
+)
 
 # 5. One setting gives merging back to the coordinator, and the day still opens with it.
 refute "$(cb config show)" "work_plan_merge" "without the setting the worker merges"

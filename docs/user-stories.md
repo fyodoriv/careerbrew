@@ -2492,7 +2492,9 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | personal runs the plan track alone, corporate refuses it | `tests/e2e/us-127-work-plan.sh` | none |
-| one setting gives merging back to the coordinator | `tests/e2e/us-127-work-plan.sh` | none |
+| the worker merge script refuses a coordinator setting, missing evidence, active holds and stale registry changes | `tests/e2e/us-127-work-plan.sh` | none |
+
+Agentbrew #3122 tests two planted cases in the shared review gate: a commit after the review and the author's own review. US-127 runs `scripts/worker-merge.sh` with stand-ins and checks which commit reaches the merge command.
 
 ## US-128: Read LinkedIn for my job search, with no way to write
 
