@@ -937,6 +937,11 @@ pub fn result(observed: &Observed) -> Value {
         } else {
             observed.stdout.clone()
         };
+        // Intentional difference (#3161): only the growth lane's two commands changed.
+        let stdout = stdout.replace(
+            r#""start": "careerbrew work teacher", "finish": "careerbrew work teacher --session <id> --grade <confirmed|not-yet>""#,
+            r#""start": "careerbrew teach next --json", "finish": "careerbrew teach complete <step-id>""#,
+        );
         let stdout = common::before_command_labels(&stdout);
         json!(common::before_session_contract(&before_1952(&stdout)))
     };

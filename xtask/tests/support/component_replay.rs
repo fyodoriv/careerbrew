@@ -429,6 +429,7 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             let text = without(&text, r#""work.brief","#, r#""command_names""#);
             let text = without(&text, r#""work.measure","#, r#""command_names""#);
             let text = without(&text, r#""work.rank","#, r#""command_names""#);
+            let text = without(&text, r#""work.teacher","#, r#""command_names""#);
             let text = without(&text, r#","workday""#, r#""view_routes":["#);
             // Native only (#2002): a clicked Open that did not open the web app.
             super::digest(&without(&text, r#""weblaunch","#, r#""command_names""#))

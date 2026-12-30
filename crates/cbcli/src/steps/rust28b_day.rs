@@ -2131,7 +2131,15 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     }
     let mut refresh = Vec::new();
     for (i, (top, why, _)) in found.iter().enumerate() {
-        refresh.push((refresh_one(top), why.clone(), duplicate_of[i].clone()));
+        let row = if self_top.as_ref() == Some(top) {
+            match super::start::work_hold::refresh_installation(top) {
+                Ok(row) => row,
+                Err(message) => return Some(super::start::work_hold::failure(json, message)),
+            }
+        } else {
+            refresh_one(top)
+        };
+        refresh.push((row, why.clone(), duplicate_of[i].clone()));
     }
     // Python's preflight builds the plan again: a refresh may bring a step's
     // file. A checkout has moved, so nothing refuses from here on.

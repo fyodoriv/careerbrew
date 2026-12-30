@@ -460,10 +460,15 @@ pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Curren
     Some(Current { step, id, json })
 }
 
+/// Daily lessons never execute submitted code.
+pub fn daily_context(vault: &Context, repo: PathBuf, public: PathBuf) -> careerbrew_teacher::Ctx {
+    teacher_ctx(vault, repo, public, Box::new(ReadOnly))
+}
+
 /// Today's lesson for the CLI, the watcher and the Today page (#279). None
 /// inside when the setting is off or nothing is due.
 pub fn daily_lesson(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Option<Value>> {
-    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    let ctx = daily_context(vault, repo, public);
     careerbrew_teacher::daily::lesson(&ctx, &|text| {
         !careerbrew_reports::plan_checks::work_words(text).is_empty()
     })

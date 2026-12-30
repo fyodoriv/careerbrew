@@ -1018,6 +1018,10 @@ pub fn complete_with_credit(
     save_state(ctx, &s)?;
     let seconds = if outcome == "skipped" { 0 } else { seconds };
     record(ctx, &kind, &outcome, seconds, step)?;
+    // The daily chat stops after one question. Do not plan another step.
+    if step["daily_session"].is_string() {
+        return Ok(json!({"message": message}));
+    }
     study::for_machine(ctx, json!({"message": message, "next": next_step(ctx)?}))
 }
 
@@ -1393,9 +1397,18 @@ pub fn result_for(step: &Value, given: &Given, skip: bool) -> Result<Value> {
     })
 }
 
-fn record(ctx: &Ctx, kind: &str, outcome: &str, seconds: i64, step: &Value) -> Result<()> {
+pub(crate) fn record(
+    ctx: &Ctx,
+    kind: &str,
+    outcome: &str,
+    seconds: i64,
+    step: &Value,
+) -> Result<()> {
     let reference = step_ref(step);
     let mut row = json!({"at": stamp(&ctx.root), "kind": kind, "outcome": outcome, "seconds": seconds, "ref": reference, "rules": rules_version(ctx)?});
+    if let Some(id) = step["daily_session"].as_str() {
+        row["daily_session"] = json!(id);
+    }
     if step["card"]["mode"] == "new" {
         row["new"] = json!(true);
     }

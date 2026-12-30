@@ -1,4 +1,4 @@
-//! One short lesson for each local day (#279). Off until `daily_lesson` is true.
+//! One short lesson for each local day (#279). Today and reminders are opt-in.
 //!
 //! The day's pick is kept in `teach/daily.json` and replaced on the next day,
 //! so a missed day never piles up. A work machine gets general engineering
@@ -8,13 +8,33 @@ use crate::{field, seams, study, text, Ctx, Result};
 use serde_json::{json, Value};
 use std::path::Path;
 
-const STATE: &str = "teach/daily.json";
+/// Additional general engineering subjects available on both machine roles.
+pub const TOPICS: &[&str] = &[
+    "Rust ownership",
+    "Rust borrowing",
+    "Rust lifetimes",
+    "SQL indexes",
+    "HTTP caching",
+];
+
+pub const STATE: &str = "teach/daily.json";
 /// Older mistakes are left to the card and exercise review.
 const RECENT_DAYS: i64 = 7;
 
 pub fn enabled(root: &Path) -> Result<bool> {
+    setting(root, false)
+}
+
+/// A growth goal already asks for a lesson. An explicit false stops it.
+pub fn work_enabled(root: &Path) -> Result<bool> {
+    setting(root, true)
+}
+
+fn setting(root: &Path, default: bool) -> Result<bool> {
     let settings = careerbrew_tutor::read_yaml(root, "settings.yaml", json!({}))?;
-    Ok(field(&settings, "daily_lesson") == Some(&Value::Bool(true)))
+    Ok(field(&settings, "daily_lesson")
+        .and_then(Value::as_bool)
+        .unwrap_or(default))
 }
 
 /// Today's lesson, or None when the setting is off or nothing is due.
@@ -24,6 +44,13 @@ pub fn lesson(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value
     if !enabled(&ctx.root)? {
         return Ok(None);
     }
+    pick(ctx, job_talk)
+}
+
+/// Shared by the opted-in reminder and an enabled growth lane.
+pub fn pick(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value>> {
+    // Other readers (Today and the watcher) can also make the first pick.
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(STATE))?;
     let work = study::corporate(ctx)?;
     let today = crate::today(&ctx.root).to_string();
     let kept = crate::read_json(&ctx.root, STATE, json!({}))?;
@@ -56,14 +83,57 @@ pub fn lesson(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value
 
 /// Keep that today's reminder was shown, so it is shown once.
 pub fn reminded(root: &Path, lesson: &Value) -> Result<()> {
-    let mut kept = lesson.clone();
+    // A terminal may have claimed or finished the lesson since the notification.
+    let _lock = careerbrew_vault::lock::acquire_parent(&root.join(STATE))?;
+    let mut kept = crate::read_json(root, STATE, json!({}))?;
+    if kept["date"] != lesson["date"] || kept["work"] != lesson["work"] {
+        return Ok(());
+    }
     kept["reminded"] = json!(true);
     save(root, &kept)
 }
 
-fn save(root: &Path, value: &Value) -> Result<()> {
+pub fn save(root: &Path, value: &Value) -> Result<()> {
     crate::sub(root, STATE)?;
     careerbrew_tutor::write_json(root, STATE, value)
+}
+
+/// Use the normal lesson log for a verified turn. A daily card gets its
+/// existing review schedule instead of confirming a whole course area.
+pub fn complete(ctx: &Ctx, lesson: &Value, confirmed: bool, seconds: i64) -> Result<()> {
+    let key = text(field(lesson, "ref"));
+    let card = lesson["kind"] == "card";
+    let pattern = if card {
+        &key
+    } else {
+        key.split('/').next().unwrap_or_default()
+    };
+    let step = json!({"kind":"lesson", "pattern": pattern, "daily_session": lesson["session"]});
+    if card {
+        careerbrew_tutor::cards::review(
+            &ctx.root,
+            &ctx.public,
+            &key,
+            if confirmed { "good" } else { "again" },
+            careerbrew_tutor::now(),
+            Some(0),
+        )?;
+        crate::teacher::record(
+            ctx,
+            "lesson",
+            if confirmed { "confirmed" } else { "not-yet" },
+            seconds,
+            &step,
+        )?;
+    } else {
+        crate::teacher::complete_with_credit(
+            ctx,
+            &step,
+            &json!({"confirmed":confirmed}),
+            Some(seconds),
+        )?;
+    }
+    Ok(())
 }
 
 fn row(kind: &str, id: String, title: String, why: &str) -> Value {
@@ -73,7 +143,8 @@ fn row(kind: &str, id: String, title: String, why: &str) -> Value {
 /// Every lesson that could be shown today, best first: a recent mistake, a
 /// due review card, the next idea for the goal, a new card for the goal.
 fn candidates(ctx: &Ctx, work: bool) -> Result<Vec<Value>> {
-    let general = |pattern: &str| !work || seams::AI_PATTERNS.contains(&pattern);
+    let general =
+        |pattern: &str| !work || seams::AI_PATTERNS.contains(&pattern) || TOPICS.contains(&pattern);
     let mut out = Vec::new();
 
     let since = (crate::today(&ctx.root) - chrono::Duration::days(RECENT_DAYS)).to_string();
@@ -85,7 +156,12 @@ fn candidates(ctx: &Ctx, work: bool) -> Result<Vec<Value>> {
     // A repeated mistake first; the sort keeps the newest first otherwise.
     mistakes.sort_by_key(|m| !crate::truthy(field(m, "repeat")));
     if let Some(mistake) = mistakes.first() {
-        let kind = text(field(mistake, "kind"));
+        // A private mistake label can contain company text even for a public area.
+        let kind = if work {
+            "concept".to_owned()
+        } else {
+            text(field(mistake, "kind"))
+        };
         let pattern = text(field(mistake, "pattern"));
         out.push(row(
             "mistake",

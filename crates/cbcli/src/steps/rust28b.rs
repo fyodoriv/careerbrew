@@ -45,6 +45,34 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// does `--fix` when it changes nothing (`rust28b_fix.rs`) and the plain
 /// day start in a plan home (`rust28b_day.rs`).
 fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let back = args.flag("go_back");
+    let next = args.flag("take_next_version");
+    if back || next {
+        args.accept(&[
+            "yes",
+            "force",
+            "go_on",
+            "gate",
+            "fix",
+            "update_only",
+            "json",
+            "loaded_stamp",
+        ]);
+        if back == next
+            || args.flag("fix")
+            || args.flag("gate")
+            || args.flag("force")
+            || args.flag("go_on")
+            || args.flag("update_only")
+            || args.text("loaded_stamp").is_some()
+        {
+            return Some(start::work_hold::failure(
+                args.flag("json"),
+                "Use --go-back or --take-next-version alone.",
+            ));
+        }
+        return start::update_only(args, ctx);
+    }
     let stamped = args.text("loaded_stamp").is_some_and(|s| !s.is_empty());
     if (args.text("loaded_stamp").is_some() || args.flag("go_on"))
         && (!stamped

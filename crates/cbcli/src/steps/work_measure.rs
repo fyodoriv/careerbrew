@@ -856,6 +856,9 @@ fn report(
 ) -> Value {
     let mut report = measure_slots();
     attach_baseline(&mut report, baseline.as_ref());
+    if repo.is_some_and(super::rust28b::start::work_hold::tested) {
+        report["revert_tested"] = json!(1);
+    }
     if let Some(row) = super::rust28b::start::work_update::record(&ctx.root) {
         if day(&row["day"]).is_some_and(|at| at <= today && since.is_none_or(|s| at >= s)) {
             set(&mut report, "update_seconds", row["seconds"].as_f64());

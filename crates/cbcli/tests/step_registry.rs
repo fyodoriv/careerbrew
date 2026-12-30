@@ -22,10 +22,17 @@ const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
 /// Intentional difference #3160: omit the brief row, help and policy note.
-const NEW_COMMANDS: [&str; 5] = [BUDGET, SIGN_IN, "work.measure", "work.brief", "work.rank"];
+const NEW_COMMANDS: [&str; 6] = [
+    BUDGET,
+    SIGN_IN,
+    "work.measure",
+    "work.brief",
+    "work.rank",
+    "work.teacher",
+];
 
 fn without_work_measure(mut text: String) -> String {
-    for command in ["work.measure", "work.brief"] {
+    for command in ["work.measure", "work.brief", "work.teacher"] {
         let row = text
             .find(&format!("  {{\n   \"name\": \"{command}\","))
             .unwrap();
@@ -125,6 +132,8 @@ fn python_registry() -> &'static str {
             // #3166: options of an existing command. NEW_COMMANDS counts rows only.
             "with --update-only --json, the command stamp and chat key as STAMP:KEY[:UNIX_SECONDS]",
             "accept this chat's pending restart warning after explicit consent",
+            "restore and hold the previous version on request",
+            "release the hold and update on request",
             "eight-character code from the group preview",
             "save without a PASS record; works for a person at a terminal only",
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",

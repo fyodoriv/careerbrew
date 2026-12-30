@@ -2,7 +2,7 @@
 use super::*;
 use serde_json::Value;
 
-const STAMP: &str = "6cc4d801507cfccb";
+const STAMP: &str = "1b46541826eb7685";
 
 #[test]
 fn work_command_stamp_tracks_every_byte() {
@@ -21,8 +21,9 @@ fn update(h: &Home, stamp: &str, consent: bool) -> Value {
         cmd.arg("--go-on");
     }
     let out = cmd.output().unwrap();
-    assert!(out.status.success(), "{out:?}");
-    serde_json::from_slice(&out.stdout).unwrap()
+    let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(out.status.success(), reply["ok"] != false, "{out:?}");
+    reply
 }
 
 #[test]
@@ -518,6 +519,11 @@ esac
     if mode == "tracked" {
         assert_eq!(reply["kept"], serde_json::json!(["dotfiles"]));
         assert_eq!(reply["kept_details"][0]["reason"], "local changes");
+        let cached = update(&h, STAMP, false);
+        assert!(cached["skipped_minutes_ago"].is_number());
+        assert_eq!(cached["kept"], reply["kept"]);
+        assert_eq!(cached["kept_details"], reply["kept_details"]);
+        assert_eq!(cached["ok"], false);
         assert!(reply["kept_details"][0]["next_step"].is_string());
     }
 }
