@@ -987,6 +987,9 @@ pub fn publish(
             && truthy(field(row, "private"))
             && !truthy(field(row, "skip"))
             && sources.reserved(&source)
+            && saved_questions
+                .get(&format!("me-{source}"))
+                .is_none_or(|saved| comparison_key(saved) != comparison_key(&question))
         {
             let key = comparison_key(&question);
             if !sources
