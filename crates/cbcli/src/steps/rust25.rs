@@ -2049,11 +2049,9 @@ fn indie_end(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let day = now.date_naive();
     let today = day.to_string();
     let bets: Vec<String> = files.bets()?.into_iter().map(|(id, _)| id).collect();
-    let asked: Vec<String> = careerbrew_workday::questions::records(&files.root, day)
-        .ok()?
-        .iter()
-        .filter_map(|q| q.get("step")?.as_str().map(str::to_owned))
-        .collect();
+    let questions = careerbrew_workday::questions::records(&files.root, day).ok()?;
+    let parse = careerbrew_vault::clock::aware_at;
+    let mut windows = Vec::new();
     let listed = careerbrew_workday::work_session::listing(&files.root, true).ok()?;
     // (bet, hours, asks, the id of the newest session)
     let mut seen: Vec<(String, f64, usize, String)> = Vec::new();
@@ -2063,12 +2061,12 @@ fn indie_end(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         if !bets.iter().any(|id| id == project) || field("day") != today {
             continue;
         }
-        let parse = careerbrew_vault::clock::aware_at;
+        let start = parse(field("started"))?;
         let stop = match field("ended") {
             "" => now,
             ended => parse(ended)?,
         };
-        let took = (stop - parse(field("started"))?).num_microseconds()? as f64 / 1e6 / 3600.0;
+        let took = (stop - start).num_microseconds()? as f64 / 1e6 / 3600.0;
         let at = match seen.iter().position(|row| row.0 == project) {
             Some(at) => at,
             None => {
@@ -2078,7 +2076,27 @@ fn indie_end(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         };
         let step = careerbrew_workday::work_session::step_of(field("id"));
         seen[at].1 += took.clamp(0.0, MAX_SESSION_HOURS);
-        seen[at].2 += asked.iter().filter(|a| **a == step).count();
+        windows.push((step, start, stop, at));
+    }
+    // A session ID can be reused. At a shared boundary the later start wins.
+    for question in questions {
+        let Some(step) = question.get("step").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Some(created) = question
+            .get("createdAt")
+            .and_then(|v| v.as_str())
+            .and_then(parse)
+        else {
+            continue;
+        };
+        if let Some((_, _, _, at)) = windows
+            .iter()
+            .filter(|(id, start, stop, _)| id == step && *start <= created && created <= *stop)
+            .max_by_key(|(_, start, _, _)| *start)
+        {
+            seen[*at].2 += 1;
+        }
     }
     let mut planned: Vec<(String, f64, usize, String)> = Vec::new();
     for (ident, took, asks, session) in &seen {
