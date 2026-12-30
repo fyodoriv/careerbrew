@@ -274,7 +274,10 @@ fn collection_error_is_allowed_only_when_the_pr_passes() {
         &[(
             "collect",
             r#"
-if /usr/bin/grep -q cleanup src/queue.py; then echo 'PASSED tests/test_queue.py::test_queue'; exit 0; fi
+if /usr/bin/grep -q cleanup src/queue.py; then
+    echo "PASSED tests/test_queue.py::test_queue[$PWD/tests/test_queue.py]"
+    exit 0
+fi
 echo 'ERROR collecting tests/test_queue.py'; exit 2"#,
         )],
     );

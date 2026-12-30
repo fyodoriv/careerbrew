@@ -440,8 +440,7 @@ fn share_repr(x: f64) -> Option<String> {
 
 /// `learn replay measure` uses the same exercise check as start.
 /// The first git log error is printed with plugin terms
-/// redacted. A `~user` repo, later git failure or invalid
-/// UTF-8 in test output is refused before any event.
+/// redacted. A `~user` repo or later git failure is refused before any event.
 fn replay_measure(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let repo = args.text("repo")?;
     // `Path(repo).expanduser()`; another user's folder stays refused.

@@ -278,20 +278,38 @@ fn last_line(text: &str) -> String {
     }
 }
 
-/// Python's `text=True` decoding: UTF-8 with universal newlines.
-fn decode(bytes: Vec<u8>) -> Option<String> {
-    let text = String::from_utf8(bytes).ok()?;
-    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
+/// Keep grading even when a test writes non-UTF-8 diagnostics.
+fn decode(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
 }
 
 // Compare complete pytest node ids, including parameter names. Store only
 // their digests in the task, never the test output.
-fn passed_tests(output: &str) -> Vec<String> {
+fn passed_tests(folder: &Path, output: &str) -> Vec<String> {
+    // Parameters can name files by absolute path. Replace the longer spelling
+    // first when the canonical path contains the supplied path.
+    let canonical = folder.canonicalize().ok();
+    let mut roots = [Some(folder), canonical.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter_map(Path::to_str)
+        .filter(|root| !root.is_empty())
+        .collect::<Vec<_>>();
+    roots.sort_unstable_by_key(|root| std::cmp::Reverse(root.len()));
+    roots.dedup();
     output
         .lines()
         .filter_map(|line| {
             let node = line.strip_prefix("PASSED ")?;
-            node.contains("::").then(|| crate::digest(node))
+            if !node.contains("::") {
+                return None;
+            }
+            let stable = roots
+                .iter()
+                .fold(node.to_owned(), |id, root| id.replace(*root, "<checkout>"));
+            Some(crate::digest(&stable))
         })
         .collect()
 }
@@ -337,10 +355,7 @@ fn run_with_limit(
         });
     };
     let (status, stdout, stderr) = (done.status, done.stdout, done.stderr);
-    let combined = decode(stdout)
-        .zip(decode(stderr))
-        .map(|(out, err)| out + &err)
-        .ok_or_else(|| error("ValueError", "The test output is not UTF-8."))?;
+    let combined = decode(&stdout) + &decode(&stderr);
     let terms = careerbrew_setup::redaction::terms_from_env()
         .map_err(|message| error("ValueError", message))?;
     let hidden = careerbrew_policy::outputs::redact(&combined, &terms);
@@ -349,7 +364,7 @@ fn run_with_limit(
         code: status.code(),
         last,
         timed_out: false,
-        passed: passed_tests(&combined),
+        passed: passed_tests(folder, &combined),
     })
 }
 
@@ -631,6 +646,23 @@ mod tests {
         let result = run_with_limit(dir.path(), &cmd, None, Duration::from_secs(3)).unwrap();
         assert_eq!(result.code, Some(7));
         assert_eq!(result.last, "last");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn checkout_aliases_match_but_parameter_files_stay_distinct() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        let alias = real.join("alias");
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        let ids = |root: &Path, file: &str| {
+            passed_tests(
+                &alias,
+                &format!("PASSED test.py::test_path[{}/{file}]", root.display()),
+            )
+        };
+        assert_eq!(ids(&alias, "a.txt"), ids(&real, "a.txt"));
+        assert_ne!(ids(&alias, "a.txt"), ids(&real, "b.txt"));
     }
 
     #[test]
