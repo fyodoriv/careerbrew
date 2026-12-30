@@ -1,5 +1,5 @@
 ---
-description: Run the right tracks for this machine and your goals (careerbrew-work-day, careerbrew-indie, careerbrew-corporate-setup, careerbrew-study-plan, careerbrew-learn-project skills)
+description: careerbrew's one main command - it reads this machine and your settings and runs the right tracks - corporate setup and the plugin work day, a job-switch study session while you look for a job, your indie projects, or learning a project (careerbrew-work-day, careerbrew-indie, careerbrew-corporate-setup, careerbrew-study-plan, careerbrew-learn-project skills)
 allowed-tools: Bash(careerbrew:*)
 ---
 
@@ -7,7 +7,7 @@ allowed-tools: Bash(careerbrew:*)
 
 Only on the person’s request, run `careerbrew day start --go-back` for “go back” or `careerbrew day start --take-next-version` for “take the next version”. Show the result, reread this file and track skills, then stop.
 
-Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp f64dea1444066ff1:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp 96085983c3986da2:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
 If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry the stamped call, then if still unknown say so, skip the brief and use the `Legacy` start below.
 Otherwise start nothing without `start_tasks: true`. If `start_tasks` is false, stop. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `hold`, `kept` parts on their last version, `warning`, `fault` and `next_step`. On `updated: true` reread this file and track skills first.
 
@@ -44,7 +44,7 @@ Record one result with `careerbrew work measure --record-start RESULT`. Use `ope
 | `learn` | only when asked: `/work learn <topic>` | `skills/careerbrew-learn-project/SKILL.md` |
 | `plan` | personal machine with open issues in the configured plan or `/work plan <plan>` | `skills/careerbrew-work-plan/SKILL.md` |
 
-At the start, do each safe setup repair without asking. On work machines check readiness even with a plugin and fix only missing parts following the corporate skill. Skip completed repairs and start the start step and each ready step in the same turn that asks a question. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends.
+At the start, do each safe setup repair without asking. On work machines follow the corporate skill even with a plugin. Fix only missing parts. Start the start step and all ready steps in the turn that asks. After each subtask give one line of goal status and start or name the next goal step. End with ranked next steps to approve or pick. If none need approval, say so and name your next step. Before returning, watch each external wait via monitor, scheduled wakeup or existing work-day loop with a recheck. Record new loops with `careerbrew day loop add`. Never duplicate timers. Report unwatched waits and why. Stop on completion, owner block or day end.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
