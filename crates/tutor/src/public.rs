@@ -757,8 +757,9 @@ pub fn verified(root: &Path, public_dir: &Path, repo_root: &Path) -> Result<Vec<
 }
 
 pub(crate) fn occupied_message(root: &Path, other: &str) -> Result<String> {
-    let safe = careerbrew_policy::outputs::redact(other, &personal_terms(root)?);
-    let shown: String = safe.chars().take(220).collect();
+    let terms = personal_terms(root)?;
+    let safe = careerbrew_policy::outputs::redact(other, &terms);
+    let shown = careerbrew_policy::outputs::cut(&safe, 220, &terms);
     Ok(format!("another question already uses this ID ({shown}). Run cards explain-queue --json and use the new source_id, or specify rewrite with the intended card ID."))
 }
 
