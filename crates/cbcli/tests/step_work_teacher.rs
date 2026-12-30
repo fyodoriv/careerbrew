@@ -577,21 +577,13 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
             &["work", "measure", "--record-start", "opened"],
         );
     }
-    let attempt = |date, who, rating| {
-        serde_json::json!({
-            "at":format!("{date}T09:00:00Z"), "item":"example", "topic":"ai debugging",
-            "seconds":300, "graded_by":who, "rating":rating
-        })
-    };
-    let agent = attempt(DAY, "agent", "good");
-    h.write("tutor/attempts.jsonl", &format!("{agent}\n"));
+    h.write("tutor/attempts.jsonl", "{\"at\":\"2026-11-20T08:00:00Z\",\"item\":\"example\",\"topic\":\"ai debugging\",\"seconds\":300,\"graded_by\":\"self\",\"rating\":\"good\"}\n");
+    h.run(DAY, "09:00", DRILL);
+    terminal_grade(&h, DAY, true);
+    assert_eq!(measure()["study_days"], 0);
     assert!(h.run(DAY, "10:00", TEACH).contains("claude --session-id"));
-    let first = attempt("2026-11-19", "self", "again");
-    let second = attempt(DAY, "self", "good");
-    h.write(
-        "tutor/attempts.jsonl",
-        &format!("{first}\n{agent}\n{second}\n"),
-    );
+    terminal_grade(&h, "2026-11-19", false);
+    terminal_grade(&h, DAY, false);
     assert!(h.run(DAY, "10:03", TEACH).contains("done for today"));
     let drills = measure();
     assert_eq!(drills["study_days"], 2);
@@ -604,70 +596,135 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
     assert_eq!(report["days"], 2);
     assert_eq!(report["study_days"], 2);
     assert_eq!(report["repeat_right_percent"], 50.0);
+    h.write("tutor/attempts.jsonl", "{broken\n");
+    h.write("work/measure/starts.jsonl", "{broken\n");
+    let partial = measure();
+    assert_eq!(partial["study_days"], 2);
+    assert_eq!(partial["repeat_right_percent"], 0.0);
+    assert_eq!(partial["days"], "no data");
+    assert!(partial["days_reason"].as_str().unwrap().contains("read"));
+    fs::remove_file(h.1.join("teach/steps.jsonl")).unwrap();
+    let broken = measure();
+    for key in ["study_days", "repeat_right_percent"] {
+        assert_eq!(broken[key], "no data");
+        assert!(broken[format!("{key}_reason")]
+            .as_str()
+            .unwrap()
+            .contains("read"));
+    }
+}
+
+const DRILL: &[&str] = &["drill", "answer", "ai-debug-rag-1", "--seconds", "300"];
+
+// Linux script gives the real command a terminal even in hosted CI.
+fn terminal_grade(h: &Home, day: &str, agent: bool) {
+    let base = h.command(day, "10:01", DRILL);
+    let mut cmd = std::process::Command::new("script");
+    cmd.env_clear()
+        .envs(base.get_envs().filter_map(|(k, v)| Some((k, v?))))
+        .current_dir(base.get_current_dir().unwrap())
+        .env("PROGRAM", base.get_program());
+    if agent {
+        cmd.env("CLAUDECODE", "1");
+    }
+    let out=cmd.args(["-qec",r#""$PROGRAM" drill answer ai-debug-rag-1 --seconds 300 --met scope,scoring,data,flow,numbers,failure"#,"/dev/null"]).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
 }
 
 #[test]
-fn only_public_ai_changes_become_short_lessons_even_with_a_broken_local_choice() {
-    for (message, response, expected) in [
-        ("Adjust spacing", r#"{"topic":"safety"}"#, None),
+fn drill_credit_never_discards_an_open_chat() {
+    let h = Home::new(ON);
+    h.grow();
+    h.run(DAY, "10:00", TEACH);
+    let id = h.session();
+    terminal_grade(&h, DAY, false);
+    let request = h.run(
+        DAY,
+        "10:01",
+        &[
+            "work",
+            "teacher",
+            "--session",
+            &id,
+            "--change",
+            "Can we study SQL indexes?",
+        ],
+    );
+    assert!(request.contains("SQL indexes"), "{request}");
+    h.chat("user", false);
+    let result = h.run(
+        DAY,
+        "10:03",
+        &["work", "teacher", "--session", &id, "--grade", "confirmed"],
+    );
+    assert!(result.contains("confirmed"), "{result}");
+    assert!(fs::read_to_string(h.1.join("teach/steps.jsonl"))
+        .unwrap()
+        .contains("confirmed"));
+}
+
+fn checkout(h: &Home, name: &str, date: &str, message: &str) -> std::path::PathBuf {
+    let repo = h.0.path().join(name);
+    fs::create_dir_all(&repo).unwrap();
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for folder in ["knowledge", "config"] {
+        std::os::unix::fs::symlink(source.join(folder), repo.join(folder)).unwrap();
+    }
+    if date.is_empty() {
+        return repo;
+    }
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .current_dir(&repo)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "Fixture")
+            .env("GIT_COMMITTER_NAME", "Fixture")
+            .env("GIT_AUTHOR_EMAIL", "test@example.com")
+            .env("GIT_COMMITTER_EMAIL", "test@example.com")
+            .env("GIT_AUTHOR_DATE", format!("{date}T09:00:00Z"))
+            .env("GIT_COMMITTER_DATE", format!("{date}T09:00:00Z"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    git(&["init", "-q"]);
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        &format!("https://github.com/example/{name}.git"),
+    ]);
+    git(&["commit", "--allow-empty", "-qm", message]);
+    git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    repo
+}
+
+#[test]
+fn first_start_uses_only_recent_public_ai_changes() {
+    for (date, title, eligible) in [
         (
-            "Test prompt injection with a synthetic-canary",
-            "{broken",
-            Some("safety"),
+            "2026-11-19",
+            "Test prompt injection with synthetic-canary",
+            true,
         ),
+        ("2026-11-12", "Test prompt injection", false),
+        ("2026-11-19", "Fix the shell prompt colors", false),
         (
-            "Count token usage for prompt injection tests",
-            r#"{"topic":"cost speed and logs"}"#,
-            Some("cost speed and logs"),
+            "2026-11-19",
+            "Fix type inference in the config parser",
+            false,
         ),
+        ("2026-11-19", "Fix system prompt", true),
+        ("2026-11-19", "Improve model inference", true),
+        ("", "No checkout", false),
     ] {
-        let eligible = expected.is_some();
         let h = Home::new(ON);
         h.grow();
-        let repo = h.0.path().join("checkout");
-        fs::create_dir(&repo).unwrap();
-        let git = |args: &[&str]| {
-            let output = std::process::Command::new("git")
-                .current_dir(&repo)
-                .args(args)
-                .env("GIT_AUTHOR_NAME", "Fixture")
-                .env("GIT_AUTHOR_EMAIL", "test@example.com")
-                .env("GIT_COMMITTER_NAME", "Fixture")
-                .env("GIT_COMMITTER_EMAIL", "test@example.com")
-                .output()
-                .unwrap();
-            assert!(output.status.success());
-            String::from_utf8(output.stdout).unwrap().trim().to_owned()
-        };
-        git(&["init", "-q"]);
-        git(&[
-            "remote",
-            "add",
-            "origin",
-            "https://github.com/example/tool.git",
-        ]);
-        git(&["commit", "--allow-empty", "-qm", "Base"]);
-        let parent = git(&["rev-parse", "HEAD"]);
-        git(&["commit", "--allow-empty", "-qm", message]);
-        let commit = git(&["rev-parse", "HEAD"]);
-        let receipt = h.0.path().join("receipt.json");
-        let run = |date| {
-            let row = serde_json::json!({"repo":"example/tool","pr":1,"commit":commit,
-                "parent":parent,"ollama_response":response});
-            fs::write(
-                &receipt,
-                serde_json::json!({"counter":"s29","complete":true,
-                "from":date,"through":date,"merged":1,"repos":["example/tool"],"changes":[row]})
-                .to_string(),
-            )
-            .unwrap();
+        let repo = checkout(&h, "careerbrew", date, title);
+        let run = |day| {
             let out = h
-                .command(date, "10:00", TEACH)
-                .env("REVAMP_DELIVERED_CHANGES", &receipt)
-                .env(
-                    "CAREERBREW_MEASURE_CHECKOUTS",
-                    serde_json::json!({"example/tool":repo}).to_string(),
-                )
+                .command(day, "10:00", TEACH)
+                .env("CAREERBREW_NATIVE_REPO", &repo)
                 .output()
                 .unwrap();
             assert!(out.status.success(), "{out:?}");
@@ -680,16 +737,11 @@ fn only_public_ai_changes_become_short_lessons_even_with_a_broken_local_choice()
             } else {
                 "(15 minutes)"
             }),
-            "{open}"
+            "{title}: {open}"
         );
         assert!(!open.contains("synthetic-canary"));
-        let saved = h.kept().unwrap();
-        assert!(!saved.to_string().contains("synthetic-canary"));
-        if let Some(expected) = expected {
-            if expected == "safety" {
-                assert!(open.contains("granting permission"));
-            }
-            assert_eq!(saved["ref"], expected);
+        assert!(!h.kept().unwrap().to_string().contains("synthetic-canary"));
+        if eligible {
             let question = h.run(
                 DAY,
                 "10:01",
@@ -699,5 +751,39 @@ fn only_public_ai_changes_become_short_lessons_even_with_a_broken_local_choice()
             assert!(run(DAY).contains("already open"));
             assert!(run("2026-11-21").contains("(15 minutes)"));
         }
+    }
+}
+
+#[test]
+fn work_machine_never_looks_up_changes() {
+    for work in [true, false] {
+        let h = if work {
+            Home::corporate(ON)
+        } else {
+            Home::new(ON)
+        };
+        h.grow();
+        let repo = checkout(&h, "careerbrew", DAY, "Adjust spacing");
+        let other = checkout(&h, "agentbrew", DAY, "Fix prompt template");
+        let tool = h.0.path().join("bin/git");
+        fs::create_dir_all(tool.parent().unwrap()).unwrap();
+        fs::write(
+            &tool,
+            "#!/bin/sh\ntouch \"$HOME/git-called\"\nexec /usr/bin/git \"$@\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        let out = h
+            .command(DAY, "10:00", TEACH)
+            .env("CAREERBREW_NATIVE_REPO", repo)
+            .env("CAREERBREW_AGENTBREW_CHECKOUT", other)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(h.1.join("git-called").exists(), !work, "{text}");
+        assert!(
+            text.contains(if work { "(15 minutes)" } else { "(5 minutes)" }),
+            "{text}"
+        );
     }
 }
