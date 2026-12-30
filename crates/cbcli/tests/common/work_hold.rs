@@ -79,7 +79,16 @@ fn versions(level: u8) -> (Home, PathBuf) {
     fake_tools(
         &mut h,
         &[
-            ("git", "exec /usr/bin/git \"$@\""),
+            (
+                "git",
+                r#"
+if [ "$3" = checkout ]; then
+  /usr/bin/git "$@" || exit 1
+  /bin/cp "$2/target/work-version/state.json" "$HOME/at-checkout"
+  exit 0
+fi
+exec /usr/bin/git "$@""#,
+            ),
             (
                 "bash",
                 r#"
@@ -88,7 +97,8 @@ scripts/native-program.sh|scripts/build-native.sh)
   [ "$2" != --check ] || exit 1
   [ ! -f "$HOME/no-build" ] || exit 1
   /bin/mkdir -p target/release
-  exec /usr/bin/install -m 755 binary target/release/careerbrew-native ;;
+  /usr/bin/install -m 755 binary target/release/careerbrew-native || exit 1
+  if [ "$1" = scripts/build-native.sh ]; then echo '# rebuilt' >> target/release/careerbrew-native; fi ;;
 esac
 exit 0"#,
             ),
@@ -224,6 +234,10 @@ fn rebuild_uses_the_saved_commit_or_leaves_the_new_program() {
     assert!(run(&h, "--go-back", false).contains("could not be built"));
     installed(&h, &top, "new");
     fs::remove_file(h.home.join("no-build")).unwrap();
+    fs::write(h.home.join("fail"), "").unwrap();
+    run(&h, "--go-back", false);
+    installed(&h, &top, "new");
+    fs::remove_file(h.home.join("fail")).unwrap();
     run(&h, "--go-back", true);
     installed(&h, &top, "old");
     run(&h, "--take-next-version", true);
@@ -232,13 +246,85 @@ fn rebuild_uses_the_saved_commit_or_leaves_the_new_program() {
 }
 
 #[test]
-fn replaced_program_does_not_count_as_a_held_start() {
+fn held_start_repairs_a_replaced_program_and_release_does_not_need_it() {
     let (h, top) = fixture();
     run(&h, "--update-only", true);
     let newer = fs::read(top.join(PROGRAM)).unwrap();
     run(&h, "--go-back", true);
+    fs::write(top.join(PROGRAM), &newer).unwrap();
+    run(&h, "--update-only", true);
+    installed(&h, &top, "old");
     fs::write(top.join(PROGRAM), newer).unwrap();
-    let reply = run(&h, "--update-only", false);
-    assert!(reply.contains("Cannot verify"));
-    assert_eq!(trial(&h), "no data");
+    run(&h, "--take-next-version", true);
+    installed(&h, &top, "new");
+}
+
+#[test]
+fn failed_build_after_pull_keeps_the_pre_pull_installation() {
+    let (h, top) = fixture();
+    fs::write(h.home.join("no-build"), "").unwrap();
+    assert!(run(&h, "--update-only", true).contains("native program"));
+    assert_eq!(
+        fs::read_to_string(top.join("skills/example/SKILL.md")).unwrap(),
+        "new"
+    );
+    fs::write(top.join(PROGRAM), "#!/bin/sh\nexit 1\n").unwrap();
+    run(&h, "--update-only", true);
+    run(&h, "--go-back", true);
+    installed(&h, &top, "old");
+}
+
+#[test]
+fn interrupted_switch_resumes_in_both_directions() {
+    let (h, top) = fixture();
+    run(&h, "--update-only", true);
+    for (arg, version) in [("--go-back", "old"), ("--take-next-version", "new")] {
+        let before = fs::read(top.join(PROGRAM)).unwrap();
+        run(&h, arg, true);
+        // Replay exactly the state at checkout without killing a process.
+        fs::copy(
+            h.home.join("at-checkout"),
+            top.join("target/work-version/state.json"),
+        )
+        .unwrap();
+        fs::write(top.join(PROGRAM), before).unwrap();
+        fs::write(h.home.join("deployed"), "interrupted").unwrap();
+        run(&h, "--update-only", true);
+        installed(&h, &top, version);
+    }
+}
+
+#[test]
+fn release_with_a_plugin_without_a_tree_digest_does_not_hand_over() {
+    let (h, top) = fixture();
+    run(&h, "--update-only", true);
+    run(&h, "--go-back", true);
+    let plugin = h.data.join("plugins/sample");
+    fs::create_dir_all(&plugin).unwrap();
+    fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '1'\n",
+    )
+    .unwrap();
+    fs::write(h.data.join("plugins.lock.json"),serde_json::json!({"plugins":{"sample":{
+        "name":"sample","version":"1","origin":"plugin:sample","commands":[],"exec_allowed":false
+    }}}).to_string()).unwrap();
+    fs::remove_file(top.join(PROGRAM)).unwrap();
+    run(&h, "--take-next-version", true);
+    installed(&h, &top, "new");
+}
+
+#[test]
+fn damaged_state_is_preserved_and_named_during_update() {
+    let (h, top) = fixture();
+    let cache = top.join("target/work-version");
+    fs::create_dir_all(&cache).unwrap();
+    fs::write(cache.join("state.json"), "broken").unwrap();
+    let reply = run(&h, "--update-only", true);
+    assert!(reply.contains("target/work-version/state.json"), "{reply}");
+    assert!(fs::read_dir(cache)
+        .unwrap()
+        .flatten()
+        .any(|f| fs::read(f.path()).is_ok_and(|b| b == b"broken")));
+    installed(&h, &top, "new");
 }

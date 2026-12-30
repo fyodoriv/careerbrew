@@ -5,11 +5,11 @@ allowed-tools: Bash(careerbrew:*)
 
 `/work` (US-124) includes the former indie, corporate and learn commands as tracks. `/careerbrew` starts the app. `/careerbrew-checkup` and `/careerbrew-grind` maintain it.
 
-Only on the person’s request, run `careerbrew day start --go-back` for “go back” or `careerbrew day start --take-next-version` for “take the next version”. Show the result and stop. Otherwise show any `hold` line.
+Only on the person’s request, run `careerbrew day start --go-back` for “go back” or `careerbrew day start --take-next-version` for “take the next version”. Show the result, reread this file and track skills, then stop.
 
-Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp 4a45d952ab671370:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp 1db010cc0705f110:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
 If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry, then if still unknown say so and continue with `careerbrew day run`.
-Otherwise start nothing without `start_tasks: true`. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `kept` parts on their last version, `warning`, `fault` and `next_step`. Follow `$(careerbrew where)/skills/careerbrew-work-day/tracks.md`. On `updated: true` reread this file and track skills first.
+Otherwise start nothing without `start_tasks: true`. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `hold`, `kept` parts on their last version, `warning`, `fault` and `next_step`. Follow `$(careerbrew where)/skills/careerbrew-work-day/tracks.md`. On `updated: true` reread this file and track skills first.
 
 **One read each.** Run each once when `/work` starts. Reuse the refresh and `careerbrew day run --json` in tracks and skills. Reread the plan only on `updated: true` or a reported plan change.
 

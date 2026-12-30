@@ -1,4 +1,4 @@
-//! One prior install per checkout. All writes run under the day update lock.
+//! One prior install per checkout. The release directory lock serializes switches.
 //! Only the program, its build markers and content-free receipts live here.
 //! No data migration, service control, plugin refresh or shared tool pull.
 use super::{git, repair_output, Outcome};
@@ -13,10 +13,16 @@ const CACHE: &str = "target/work-version";
 const BIN: &str = "target/release/careerbrew-native";
 const FILES: [&str; 5] = ["release", "key", "commit", "scan", ""];
 const SAVE: &str = "Cannot save the work version. Check disk space and permissions.";
-const BAD: &str = "Cannot verify the saved version. Keep the current installation.";
-const NONE: &str = "No previous version saved. Nothing changed.";
-const EDITS: &str = "Local edits or untracked files prevent switching versions.";
-const SWITCH: &str = "Version switch failed. The current version was restored.";
+const BAD: &str = "Cannot verify the work version. Check the installation and retry.";
+const NONE: &str = "No previous version saved. Run /work --force to update first.";
+const EDITS: &str = "Local edits or untracked files prevent switching versions. Save them outside the checkout and retry.";
+const SWITCH: &str = "Version switch failed. Check agent sync and retry.";
+const DAMAGED: &str =
+    "Moved damaged target/work-version/state.json aside. Continuing without a hold.";
+const MISMATCH: &str =
+    "Held checkout differs. Save local changes, then say go back or take the next version.";
+const PROGRAM: &str =
+    "Held program differs. Check the saved copy, then say go back or take the next version.";
 type Check<T> = Result<T, &'static str>;
 
 // Separate data homes can share an installation. Lock its release directory
@@ -64,10 +70,15 @@ fn read(repo: &Path) -> Check<Value> {
     match fs::read(repo.join(CACHE).join("state.json")) {
         Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
             .ok()
-            .filter(|s| s["version"] == 1 && s["held"].is_boolean())
-            .ok_or(BAD),
+            .filter(|s| {
+                s["version"] == 1
+                    && s["held"].is_boolean()
+                    && (s["goal"].is_null() || s["goal"].is_boolean())
+                    && (s["held"] != true || s["previous"]["commit"].is_string())
+            })
+            .ok_or(DAMAGED),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({"version":1,"held":false})),
-        Err(_) => Err(BAD),
+        Err(_) => Err("Cannot read target/work-version/state.json. Check its permissions."),
     }
 }
 
@@ -116,24 +127,30 @@ fn compatible(old: &Value, new: &Value) -> Check<()> {
     for (kind, level) in new.as_object().ok_or(BAD)? {
         if old[kind].as_u64() < Some(level.as_u64().ok_or(BAD)?) {
             return Err(match kind.as_str() {
-                "work update" => "Cannot read the newer work update record.",
-                "settings" => "Cannot read the newer settings file.",
-                "day" => "Cannot read the newer day record.",
-                _ => "Cannot read the newer private store format.",
+                "work update" => {
+                    "Cannot read the newer work update record. Update the work update reader first."
+                }
+                "settings" => {
+                    "Cannot read the newer settings file. Update the settings reader first."
+                }
+                "day" => "Cannot read the newer day record. Update the day reader first.",
+                _ => "Cannot read the newer private store format. Update the store reader first.",
             });
         }
     }
     Ok(())
 }
 
-pub(super) struct Capture {
+struct Capture {
     dir: TempDir,
     row: Value,
 }
 
 impl Capture {
-    pub(super) fn before(repo: &Path) -> Check<Self> {
-        clean(repo)?;
+    fn before(repo: &Path) -> Check<Self> {
+        if !command(repo, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
+            return Err(EDITS);
+        }
         let head = current(repo)?;
         if command(repo, &["symbolic-ref", "--short", "HEAD"])? != "main" {
             return Err(BAD);
@@ -146,6 +163,7 @@ impl Capture {
             .map_err(|_| SAVE)?;
         let program = dir.path().join("program");
         copy_set(&repo.join(BIN), &program)?;
+        probe(&program)?;
         let build = if program.with_extension("release").exists() {
             let tag = fs::read_to_string(program.with_extension("release")).map_err(|_| BAD)?;
             let tag = tag.trim();
@@ -185,23 +203,41 @@ impl Capture {
         Ok(Self { dir, row })
     }
 
-    pub(super) fn publish(self, repo: &Path, mut state: Value) -> Check<()> {
-        let head = current(repo)?;
-        let hash = digest(&repo.join(BIN))?;
-        if self.row["commit"] == head && self.row["digest"] == hash {
-            return Ok(());
-        }
-        let stale = slot(repo, &state["previous"]).ok();
-        state["previous"] = self.row;
-        state["current"] = json!({"commit":head,"digest":hash});
-        state["started"] = json!(false);
-        save(repo, &state)?;
+    fn publish(self, repo: &Path, state: &mut Value) -> Check<()> {
+        state["candidate"] = self.row;
+        save(repo, state)?;
         let _ = self.dir.keep();
-        if let Some(path) = stale {
-            discard(&path);
-        }
         Ok(())
     }
+}
+
+// The candidate is durable before Git moves. Keep the previous slot on
+// a no-op refresh, including a process exit before the first Git write.
+fn settle(repo: &Path, state: &mut Value, built: bool) -> Check<()> {
+    let mut stale = None;
+    if !state["candidate"].is_null() {
+        let row = state["candidate"].take();
+        let changed = row["commit"] != current(repo)?
+            || digest(&repo.join(BIN)).ok().as_deref() != row["digest"].as_str();
+        stale = if changed {
+            let old = slot(repo, &state["previous"]).ok();
+            state["previous"] = row;
+            state["unbuilt"] = json!(true);
+            old
+        } else {
+            slot(repo, &row).ok()
+        };
+    } else if !built || state["unbuilt"] != true {
+        return Ok(());
+    }
+    if built && probe(&repo.join(BIN)).is_ok() {
+        state["unbuilt"] = json!(false);
+    }
+    save(repo, state)?;
+    if let Some(dir) = stale {
+        discard(&dir);
+    }
+    Ok(())
 }
 
 fn slot(repo: &Path, row: &Value) -> Check<PathBuf> {
@@ -247,14 +283,14 @@ fn probe(program: &Path) -> Check<()> {
     if !String::from_utf8_lossy(&run(&["day", "start", "--help"])?.stdout)
         .contains("--take-next-version")
     {
-        return Err("The saved program cannot hold a work version.");
+        return Err("The saved program cannot hold a work version. Update it first.");
     }
     Ok(())
 }
 
 fn rebuild(repo: &Path, head: &str, dest: &Path) -> Check<()> {
     const FAIL: &str =
-        "Saved program missing and the exact commit could not be built. Nothing changed.";
+        "Saved program missing and the exact commit could not be built. Check build tools and retry.";
     let dir = tempfile::tempdir().map_err(|_| FAIL)?;
     let path = dir.path().to_str().ok_or(FAIL)?;
     command(
@@ -286,102 +322,83 @@ fn deploy(repo: &Path, source: &Path, row: &Value, agents: bool) -> Check<()> {
     verify(repo, row)
 }
 
-fn switch(repo: &Path, row: &Value, back: bool) -> Check<()> {
-    let head = row["commit"].as_str().ok_or(BAD)?;
-    if back {
-        command(
-            repo,
-            &["checkout", "--no-overwrite-ignore", "--detach", head],
-        )?;
-    } else {
-        command(repo, &["checkout", "--no-overwrite-ignore", "main"])?;
-    }
-    if current(repo)? != head {
+fn checkout_main(repo: &Path) -> Check<()> {
+    command(repo, &["checkout", "--no-overwrite-ignore", "main"])?;
+    if command(repo, &["symbolic-ref", "--short", "HEAD"])? != "main" {
         return Err(BAD);
     }
     Ok(())
 }
 
-fn change(repo: &Path, state: &mut Value, back: bool, agents: bool) -> Check<()> {
-    if state["held"] == back {
-        return Err(if back {
-            "Already held. Say take the next version to resume."
-        } else {
-            "No version is held."
-        });
-    }
+fn restore(repo: &Path, state: &mut Value, agents: bool) -> Check<()> {
+    clean(repo)?;
     let prev = &state["previous"];
     let old = slot(repo, prev)?.join("program");
-    clean(repo)?;
-    let head = prev["commit"].as_str().ok_or(BAD)?;
-    if head.len() != 40 || !head.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(BAD);
+    let head = prev["commit"].as_str().ok_or(BAD)?.to_owned();
+    let build = prev["build"].as_str().ok_or(BAD)?;
+    for oid in [head.as_str(), build] {
+        if oid.len() != 40 || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(BAD);
+        }
     }
     let main = command(repo, &["rev-parse", "refs/heads/main"])?;
-    if state["current"]["commit"] != main {
+    let original = current(repo)?;
+    if original != main && original != head {
+        return Err(MISMATCH);
+    }
+    command(repo, &["merge-base", "--is-ancestor", &head, &main])?;
+    compatible(&prev["formats"], &formats(repo, &main)?)?;
+    if prev["formats"] != formats(repo, build)? {
         return Err(BAD);
     }
-    command(repo, &["merge-base", "--is-ancestor", head, &main])?;
-    let (from, to) = if back {
-        ("current", "previous")
-    } else {
-        ("previous", "current")
-    };
-    verify(repo, &state[from])?;
-    let mut backup = None;
-    let (source, undo) = if back {
-        compatible(&prev["formats"], &formats(repo, &main)?)?;
-        let build = prev["build"].as_str().ok_or(BAD)?;
-        if build.len() != 40 || !build.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(BAD);
-        }
-        if prev["formats"] != formats(repo, build)? {
-            return Err(BAD);
-        }
-        if !old.try_exists().map_err(|_| BAD)? {
-            command(repo, &["merge-base", "--is-ancestor", build, head])?;
-            rebuild(repo, build, &old)?;
-            state["previous"]["digest"] = json!(digest(&old)?);
-        }
-        let current = Capture::before(repo)?;
-        let restore = current.dir.path().join("program");
-        state["current"] = current.row;
-        backup = Some(current.dir);
-        (old, restore)
-    } else {
-        (slot(repo, &state["current"])?.join("program"), old)
-    };
-    if digest(&source)? != state[to]["digest"] || digest(&undo)? != state[from]["digest"] {
+    if !old.try_exists().map_err(|_| BAD)? {
+        command(repo, &["merge-base", "--is-ancestor", build, &head])?;
+        fs::create_dir_all(old.parent().ok_or(SAVE)?).map_err(|_| SAVE)?;
+        rebuild(repo, build, &old)?;
+        state["previous"]["digest"] = json!(digest(&old)?);
+        save(repo, state)?;
+    }
+    if digest(&old)? != state["previous"]["digest"] {
         return Err(BAD);
     }
-    probe(&source)?;
-    let result = switch(repo, &state[to], back)
-        .and_then(|()| deploy(repo, &source, &state[to], agents))
-        .and_then(|()| {
-            state["held"] = json!(back);
-            if !back && state["started"] == true {
-                state["tested"] = json!(true);
-            }
-            state["started"] = json!(false);
-            save(repo, state)
-        });
-    if result.is_err() {
-        if switch(repo, &state[from], !back)
-            .and_then(|()| deploy(repo, &undo, &state[from], agents))
-            .is_err()
-        {
-            return Err(
-                "Switch failed. Check the current checkout, program and agent sync before work.",
-            );
+    probe(&old)?;
+    let undo = tempfile::tempdir_in(repo.join(CACHE)).map_err(|_| SAVE)?;
+    let backup = undo.path().join("program");
+    let fresh = state["goal"].is_null() && state["held"] != true;
+    if fresh {
+        if command(repo, &["symbolic-ref", "--short", "HEAD"])? != "main" {
+            return Err(BAD);
         }
-        return Err(SWITCH);
+        if repo.join(BIN).exists() {
+            copy_set(&repo.join(BIN), &backup)?;
+        }
     }
-    if let Some(dir) = backup {
-        let _ = dir.keep();
-    } else if let Some(dir) = source.parent() {
-        discard(dir);
+    state["goal"] = json!(true);
+    save(repo, state)?;
+    let result = command(
+        repo,
+        &["checkout", "--no-overwrite-ignore", "--detach", &head],
+    )
+    .and_then(|_| deploy(repo, &old, &state["previous"], agents))
+    .and_then(|()| {
+        state["held"] = json!(true);
+        state["goal"] = Value::Null;
+        save(repo, state)
+    });
+    if result.is_err() && fresh {
+        clean(repo)?;
+        checkout_main(repo)?;
+        if backup.exists() {
+            copy_set(&backup, &repo.join(BIN))?;
+        }
+        if agents && !repair_output(&["agentbrew".into(), "sync".into()], repo).0 {
+            return Err(MISMATCH);
+        }
+        state["held"] = json!(false);
+        state["goal"] = Value::Null;
+        save(repo, state)?;
     }
-    Ok(())
+    result
 }
 
 fn output(json: bool, ok: bool, message: &str) -> Outcome {
@@ -401,27 +418,108 @@ fn output(json: bool, ok: bool, message: &str) -> Outcome {
 }
 
 pub(in super::super) fn failure(json: bool, message: &str) -> Outcome {
-    output(json, false, message)
+    output(json, false, &format!("Version not switched. {message}"))
 }
 
 pub(super) struct Version {
-    pub state: Value,
+    state: Value,
     pub notice: Option<String>,
+    pub releasing: bool,
+    pub warning: Option<&'static str>,
 }
 
 impl Version {
     pub(super) fn open(repo: &Path, back: bool, next: bool, agents: bool) -> Check<Self> {
-        let mut state = read(repo)?;
-        if back || next {
-            change(repo, &mut state, back, agents)?;
+        let mut warning = None;
+        let mut state = match read(repo) {
+            Err(DAMAGED) => {
+                let dir = repo.join(CACHE);
+                let temp = tempfile::Builder::new()
+                    .prefix("state.json.bad-")
+                    .tempfile_in(&dir)
+                    .map_err(|_| SAVE)?;
+                fs::rename(dir.join("state.json"), temp.path()).map_err(|_| SAVE)?;
+                temp.keep().map_err(|_| SAVE)?;
+                warning = Some(DAMAGED);
+                read(repo)?
+            }
+            other => other?,
+        };
+        let releasing = next
+            || state["goal"] == false
+            || (warning.is_some() && git(repo, &["symbolic-ref", "--quiet", "HEAD"], 10).0 == 1);
+        if releasing {
+            if state["held"] != true && state["goal"].is_null() && warning.is_none() {
+                return Err("No version is held. Run /work to update.");
+            }
+            clean(repo)?;
+            // Never abandon a detached commit that only this checkout names.
+            let here = current(repo)?;
+            if state["previous"]["commit"] != here {
+                command(
+                    repo,
+                    &["merge-base", "--is-ancestor", &here, "refs/heads/main"],
+                )?;
+            }
+            state["goal"] = json!(false);
+            save(repo, &state)?;
+            checkout_main(repo)?;
+            state["held"] = json!(false);
+        } else {
+            settle(repo, &mut state, false)?;
+            if state["goal"] == true || state["held"] == true {
+                let checkout = state["previous"]["commit"] != current(repo)?
+                    || git(repo, &["symbolic-ref", "--quiet", "HEAD"], 10).0 == 0;
+                if state["goal"] == true || checkout || verify(repo, &state["previous"]).is_err() {
+                    restore(repo, &mut state, agents).map_err(|_| {
+                        if checkout {
+                            MISMATCH
+                        } else {
+                            PROGRAM
+                        }
+                    })?;
+                } else if back {
+                    return Err("Already held. Say take the next version to resume.");
+                }
+            } else if back {
+                restore(repo, &mut state, agents)?;
+            }
         }
         let notice = if state["held"] == true {
-            verify(repo, &state["previous"])?;
             Some(format!("Holding careerbrew {}. Say “take the next version” to resume. Company plugin and shared tools unchanged.",state["previous"]["commit"].as_str().ok_or(BAD)?.get(..12).ok_or(BAD)?))
         } else {
             None
         };
-        Ok(Self { state, notice })
+        Ok(Self {
+            state,
+            notice,
+            releasing,
+            warning,
+        })
+    }
+
+    pub(super) fn capture(&mut self, repo: &Path) -> Check<()> {
+        if self.releasing || self.state["unbuilt"] == true || !repo.join(BIN).is_file() {
+            return Ok(());
+        }
+        if let Ok(candidate) = Capture::before(repo) {
+            candidate.publish(repo, &mut self.state)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish(&mut self, repo: &Path, built: bool) -> Check<()> {
+        if self.releasing {
+            let ready = built && probe(&repo.join(BIN)).is_ok();
+            if ready && self.state["started"] == true {
+                self.state["tested"] = json!(true);
+            }
+            self.state["started"] = json!(false);
+            self.state["goal"] = Value::Null;
+            self.state["unbuilt"] = json!(!ready);
+            return save(repo, &self.state);
+        }
+        settle(repo, &mut self.state, built)
     }
 
     pub(super) fn held(&mut self, repo: &Path, json: bool, chat: Option<Outcome>) -> Outcome {
@@ -442,4 +540,30 @@ impl Version {
         reply.stdout = format!("{row}\n");
         reply
     }
+}
+
+// Plain day start also fast-forwards the source but runs no build.
+pub(in super::super) fn refresh_installation(top: &str) -> Check<super::Refresh> {
+    let repo = Path::new(top);
+    let _lock = lock(repo)?;
+    let mut state = read(repo).map_err(|_| "Check target/work-version/state.json with /work.")?;
+    if !state["goal"].is_null()
+        || (state["held"] == true
+            && (verify(repo, &state["previous"]).is_err()
+                || git(repo, &["symbolic-ref", "--quiet", "HEAD"], 10).0 != 1))
+    {
+        return Err("Run /work to check the held version or finish the switch.");
+    }
+    if state["held"] == true {
+        return Ok(super::refresh_one(top));
+    }
+    settle(repo, &mut state, false)?;
+    if state["unbuilt"] != true && repo.join(BIN).is_file() {
+        if let Ok(capture) = Capture::before(repo) {
+            capture.publish(repo, &mut state)?;
+        }
+    }
+    let row = super::refresh_one(top);
+    settle(repo, &mut state, false)?;
+    Ok(row)
 }

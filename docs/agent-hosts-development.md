@@ -106,8 +106,13 @@ Each chat compares the installed parts with its first snapshot, taken before its
 Two existing chats can each need a prompt for the same change.
 The [private record](privacy.md#where-data-lives) supplies `update_seconds` to `careerbrew work measure --step 8 --json`.
 
-Each installation keeps its previous commit and program in `target/work-version`.
-The hold check runs before the update cache and refresh. A missing program can be rebuilt from the saved commit.
+Before a pull, each installation saves its working program, digest and commit in `target/work-version`.
+A failed build leaves that version available. A refresh that changes nothing keeps the earlier copy.
+Plain day start also saves the program before advancing the source. Untracked files block switching but allow capture.
+The hold check runs before the update cache and refresh. Cached starts still list kept tools and their reasons.
+The saved switch direction lets the next start finish an interrupted checkout, program install or command sync.
+A missing program can be rebuilt from its saved commit. Release checks out `main` and runs the usual update without reading a saved program.
+An unreadable JSON document moves to `state.json.bad-*`. The start names the file and resumes updates when safe.
 
 #### One version back on the work machine
 
