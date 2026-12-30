@@ -32,6 +32,7 @@ use careerbrew_career::career_ops::{report_files_listed, report_files_utf8};
 use careerbrew_career::search::J as Center;
 use careerbrew_career::strategy::{self, Choice, TIERS};
 use careerbrew_policy::text::{is_alnum, is_space};
+use careerbrew_teacher::interview::{complete_for_median, default_loop, uncovered, Patterns};
 use careerbrew_tutor::casefold;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -580,24 +581,6 @@ struct Know<'a> {
     knowledge: PathBuf,
 }
 
-struct Patterns {
-    companies: usize,
-    share: Vec<(String, f64)>,
-    typical: Vec<String>,
-    transitions: Vec<(String, String, i64)>,
-    ai: Vec<(String, i64)>,
-    shared: Canon,
-}
-
-const DEFAULT_LOOP: &[&str] = &[
-    "recruiter-screen",
-    "technical-phone-screen",
-    "coding-onsite",
-    "system-design",
-    "behavioral",
-    "offer-negotiation",
-];
-
 fn bump<K: PartialEq>(counts: &mut Vec<(K, i64)>, key: K) {
     match counts.iter_mut().find(|(k, _)| *k == key) {
         Some(slot) => slot.1 += 1,
@@ -787,11 +770,15 @@ impl Know<'_> {
     fn patterns(&self, cs: &[(String, Pairs)]) -> Option<Patterns> {
         let n = cs.len().max(1);
         let mut freq: Vec<(String, i64)> = Vec::new();
+        let mut lengths = Vec::new();
         let mut positions: Vec<(String, Vec<f64>)> = Vec::new();
         let mut pairs_seen: Vec<((String, String), i64)> = Vec::new();
         let mut ai: Vec<(String, i64)> = Vec::new();
         for (_, c) in cs {
             let steps: Vec<String> = loop_steps(c)?.into_iter().map(|(id, _)| id).collect();
+            if complete_for_median(c, &steps) {
+                lengths.push(steps.len());
+            }
             let denom = steps.len().saturating_sub(1).max(1) as f64;
             let mut unique: Vec<&String> = Vec::new();
             for step in &steps {
@@ -855,6 +842,7 @@ impl Know<'_> {
             .unwrap_or(Canon::List(Vec::new()));
         Some(Patterns {
             companies: cs.len(),
+            median_length: careerbrew_teacher::interview::median_length(&mut lengths),
             share,
             typical: typical.into_iter().map(|(step, _)| step).collect(),
             transitions,
@@ -1203,62 +1191,6 @@ fn patterns_j(pt: &Patterns) -> Option<J> {
         ),
         ("ai_shared_patterns", cj(&pt.shared)?),
     ]))
-}
-
-/// `interview.ROUNDS`: the kinds of round study prepares for, and their steps.
-const ROUNDS: &[(&str, &[&str])] = &[
-    (
-        "coding",
-        &[
-            "technical-phone-screen",
-            "coding-onsite",
-            "online-assessment",
-            "pair-programming",
-            "take-home",
-        ],
-    ),
-    ("system design", &["system-design"]),
-    (
-        "behavioral",
-        &["behavioral", "hiring-manager", "bar-raiser"],
-    ),
-];
-
-/// `interview.uncovered(steps, seniority)`: default-loop steps for a kind of
-/// round the sourced loop does not name (issue #780).
-fn uncovered(pt: &Patterns, steps: &[String], seniority: i64) -> Vec<String> {
-    let have: Vec<&str> = ROUNDS
-        .iter()
-        .filter(|(_, ids)| ids.iter().any(|id| steps.iter().any(|s| s == id)))
-        .map(|(kind, _)| *kind)
-        .collect();
-    default_loop(pt, seniority)
-        .into_iter()
-        .filter(|s| {
-            ROUNDS
-                .iter()
-                .any(|(kind, ids)| ids.contains(&s.as_str()) && !have.contains(kind))
-        })
-        .collect()
-}
-
-/// `interview.default_loop(seniority)` from computed patterns.
-fn default_loop(pt: &Patterns, seniority: i64) -> Vec<String> {
-    let order: Vec<String> = if pt.typical.is_empty() {
-        DEFAULT_LOOP.iter().map(|t| (*t).to_owned()).collect()
-    } else {
-        pt.typical.clone()
-    };
-    let mut out: Vec<String> = order
-        .into_iter()
-        .filter(|t| t != "offer-negotiation" && (seniority >= 3 || t != "system-design"))
-        .collect();
-    if seniority >= 3 && !out.iter().any(|t| t == "system-design") {
-        let at = out.len().saturating_sub(1);
-        out.insert(at, "system-design".to_owned());
-    }
-    out.push("offer-negotiation".to_owned());
-    out
 }
 
 enum CompanyMatch<'a> {
