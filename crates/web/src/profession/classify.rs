@@ -1156,6 +1156,44 @@ mod tests {
     }
 
     #[test]
+    fn salary_period_belongs_to_one_range() {
+        for (text, low, high) in [
+            ("Monthly base salary: CAD 12,000 - 15,000", 144000, 180000),
+            ("Hourly US$50 - US$75", 104000, 156000),
+            ("Daily €400 - €500", 104000, 130000),
+            ("Weekly £2000 - £3000", 104000, 156000),
+            ("Annual CA$150k - CA$190k", 150000, 190000),
+            (
+                "Monthly bonus CAD 500 and yearly salary CAD 150,000 - 190,000",
+                150000,
+                190000,
+            ),
+            ("Yearly pay CAD 12,000 - 15,000 per month", 144000, 180000),
+            ("Monthly CAD 144,000 - 180,000 per year", 144000, 180000),
+        ] {
+            let pay = text_pay(text);
+            assert_eq!(pay.len(), 1, "{text}");
+            assert_eq!(
+                (&pay[0]["low"], &pay[0]["high"]),
+                (&json!(low), &json!(high)),
+                "{text}"
+            );
+        }
+        let list = text_pay("Monthly CAD 12,000 - 15,000, CAD 16,000 - 18,000");
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["low"], 144000);
+        for text in [
+            "Monthly salary. CAD 12,000 - 15,000",
+            "Monthly salary:\nCAD 12,000 - 15,000",
+            "Monthly bonus CAD 500, salary CAD 12,000 - 15,000",
+            "Monthly or yearly CAD 12,000 - 15,000",
+            "CAD 12,000 - 15,000 per quarter",
+        ] {
+            assert!(text_pay(text).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
     fn counts_equity_and_budgets_are_not_salary() {
         for text in [
             "We serve 50,000 - 90,000 users in 2024-2026 and raised $20 - $30 million.",

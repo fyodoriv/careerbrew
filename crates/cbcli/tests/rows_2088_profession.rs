@@ -1839,3 +1839,73 @@ fn wrong_pay_rows_do_not_advise_other_job_titles() {
         assert!(!text.contains("Change the job titles"), "{text}");
     }
 }
+
+// Intentional differences from Python (#3348): annualize a leading period,
+// keep rejected pay in the check, and never recommend applying below the floor.
+#[test]
+fn monthly_salary_contributes_yearly_bounds() {
+    let home = Home::new();
+    let mut rows = many(3, |n, company| {
+        with(job(n, company), "salary", pay(144_000, 180_000, "CAD"))
+    });
+    rows.push(said(
+        4,
+        "Sample Four",
+        "Monthly base salary: CAD 12,000 - 15,000",
+    ));
+    home.postings(rows);
+    let report = home.label_all(&home.check());
+    let base = &verdict(&report)["pay"]["base"];
+    assert_eq!(base["postings"], 4);
+    assert_eq!(base["low"], 144_000);
+    assert_eq!(base["high"], 180_000);
+}
+
+#[test]
+fn all_pay_readings_wrong_still_blocks_the_estimate() {
+    let home = Home::new();
+    home.inputs("pay_floor: 100000\ncurrency: CAD\n");
+    home.postings(many(6, |n, company| paid(n, company, 150_000)));
+    let report = home.label(&home.check(), "pay", &[0, 1, 2, 3, 4, 5]);
+    let page = home.view();
+    let (code, output) = home.cli(&["jobs", "profession", "show", "--json"]);
+    assert_eq!(code, 0, "{output}");
+    let cli: Value = serde_json::from_str(&output).unwrap();
+    for seen in [
+        verdict(&report),
+        verdict(&cli),
+        &page["report"]["verdicts"][0],
+    ] {
+        assert_eq!(seen["state"], "not shown");
+        assert!(seen["estimate"].is_null());
+        assert!(
+            text_of(&seen["text"]).contains("not shown. 6 or more sample rows were wrong for pay.")
+        );
+        assert_eq!(seen["first_step"], "");
+    }
+}
+
+#[test]
+fn below_floor_changes_the_first_step() {
+    let home = Home::new();
+    home.inputs("pay_floor: 100000\ncurrency: CAD\n");
+    home.postings(many(3, |n, company| {
+        with(job(n, company), "salary", pay(70_000, 80_000, "CAD"))
+    }));
+    let report = home.label_all(&home.check());
+    let page = home.view();
+    let (code, output) = home.cli(&["jobs", "profession", "show", "--json"]);
+    assert_eq!(code, 0, "{output}");
+    let cli: Value = serde_json::from_str(&output).unwrap();
+    for seen in [
+        verdict(&report),
+        verdict(&cli),
+        &page["report"]["verdicts"][0],
+    ] {
+        assert!(text_of(&seen["text"]).contains("none fits your pay floor"));
+        assert_eq!(
+            seen["first_step"],
+            "No opening meets your pay floor. Look for roles that pay at least CAD 100,000."
+        );
+    }
+}
