@@ -3327,27 +3327,14 @@ fn the_day_commands_serve_hand_written_shapes() {
             let mut native = observe(&home, &args, &Side::Native);
             let path = "day/plan-2026-11-20.json";
             let plan = std::fs::read_to_string(home.data.join(path)).unwrap();
-            let original = |mut output: String| {
-                for (now, was) in [
-                    ("09:40", "09:45"),
-                    ("09:30", "09:35"),
-                    ("09:25", "09:30"),
-                    ("09:15", "09:20"),
-                    ("09:10", "09:15"),
-                ] {
-                    assert!(output.contains(now), "{text}: {output}");
-                    output = output.replace(now, was);
-                }
-                output
-            };
             if command == "plan" {
-                native.stdout = original(native.stdout);
+                native.stdout = before_short_study(native.stdout);
             }
             *native
                 .files
                 .iter_mut()
                 .find(|line| line.starts_with(path))
-                .unwrap() = file_line(path, original(plan).as_bytes());
+                .unwrap() = file_line(path, before_short_study(plan).as_bytes());
             oracle::compare(&case, &native, true, &text);
         } else {
             assert_same(&home, &args, true, &text);

@@ -793,11 +793,11 @@ fn allocations(mut acts: Vec<String>, minutes: i64, day: NaiveDate) -> Vec<(Stri
     if slots < acts.len() {
         let start = day.num_days_from_ce().rem_euclid(acts.len() as i32) as usize;
         acts.rotate_left(start);
-        acts.truncate(slots);
     }
     // Reserve ten minutes for every later block before rounding this one.
-    let mut reserve = 10 * acts.len() as i64;
+    let mut reserve = 10 * acts.len().min(slots) as i64;
     acts.into_iter()
+        .take(slots)
         .map(|act| {
             reserve -= 10;
             let weighted = round_even(minutes as f64 * share(&act) as f64 / total as f64 / 5.0) * 5;
