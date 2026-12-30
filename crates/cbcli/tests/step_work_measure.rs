@@ -1960,6 +1960,25 @@ fn no_ranking_file_names_the_first_edit() {
 }
 
 #[test]
+fn bare_worker_start_reports_both_required_options() {
+    let home = brief_home();
+    let output = common::native_command(&home, &["work", "start"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let error = stderr
+        .lines()
+        .find(|line| line.contains(": error:"))
+        .unwrap();
+    assert!(
+        error.contains("--host") && error.contains("--issue"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn worker_start_prints_only_reviewed_launches() {
     use careerbrew_cli::steps::work_start::checked;
     let home = brief_home();
