@@ -532,6 +532,13 @@ fn learning_schedule(base: &Path) -> Result<Value> {
 }
 
 fn replay_repo(base: &Path) -> Result<PathBuf> {
+    replay_fixture(
+        base,
+        "from toy import double\n\n\ndef test_double():\n    assert double(4) == 8\n",
+    )
+}
+
+fn replay_fixture(base: &Path, test: &str) -> Result<PathBuf> {
     let repo = base.join("toyrepo");
     std::fs::create_dir_all(&repo)?;
     let status = Command::new("git")
@@ -559,10 +566,7 @@ fn replay_repo(base: &Path) -> Result<PathBuf> {
                 "src/toy/__init__.py",
                 "def add(a, b):\n    return a + b\n\n\ndef double(n):\n    return add(n, n)\n",
             ),
-            (
-                "tests/test_double.py",
-                "from toy import double\n\n\ndef test_double():\n    assert double(4) == 8\n",
-            ),
+            ("tests/test_double.py", test),
         ],
     )?;
     commit(
@@ -588,12 +592,13 @@ fn replay_case(base: &Path) -> Result<Value> {
         false,
     )?;
     let rows = replay::candidates(&repo, 50)?;
+
     let before = git(&repo, &["status", "--porcelain", "--ignored"])?;
     let refs = std::fs::read_dir(repo.join(".git"))?
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect::<BTreeSet<_>>();
     let python = std::env::var("CAREERBREW_RUST12_PYTHON").unwrap_or_else(|_| "python3".into());
-    let task = replay::start(&ws.root, "Toy", 7, None, Some(&python))?;
+    let task = replay::start(&ws.root, "Toy", 7, repo.to_str(), Some(&python))?;
     let work = PathBuf::from(text(field(&task, "dir")));
     let parent_has_no_double =
         !std::fs::read_to_string(work.join("src/toy/__init__.py"))?.contains("double");
@@ -608,6 +613,35 @@ fn replay_case(base: &Path) -> Result<Value> {
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect::<BTreeSet<_>>();
     let cli_check = cli::caught(cli::replay_check(&ws.root, "Toy", 7));
+    // #3349: the original test fails during collection. Also exercise an
+    // import failure inside a collected test, with a separate task.
+    let inside = replay_fixture(
+        &ws.base.join("grading"),
+        "def test_double():\n    from toy import double\n    assert double(4) == 8\n",
+    )?;
+    let second = replay::start(&ws.root, "Inside", 7, inside.to_str(), Some(&python))?;
+    assert_eq!(second["failed_test"], task["failed_test"]);
+
+    // A parameter can contain the absolute path of this clone's test file.
+    let paths = replay_fixture(
+        &ws.base.join("paths"),
+        r#"from pathlib import Path
+import pytest
+
+@pytest.mark.parametrize("p", [str(Path(__file__).resolve())])
+def test_double(p):
+    from toy import double
+    assert Path(p).is_file()
+    assert double(4) == 8
+"#,
+    )?;
+    let parameterized = replay::start(&ws.root, "Paths", 7, paths.to_str(), Some(&python))?;
+    let checkout = PathBuf::from(text(field(&parameterized, "dir")));
+    std::fs::copy(
+        work.join("src/toy/__init__.py"),
+        checkout.join("src/toy/__init__.py"),
+    )?;
+    assert_eq!(replay::check(&ws.root, "Paths", 7)?["passed"], true);
     Ok(json!({
         "candidates": rows,
         "task": {"pr": task["pr"], "title": task["title"], "tests": task["tests"], "inside_data": work.starts_with(&ws.root), "parent_has_no_double": parent_has_no_double},
