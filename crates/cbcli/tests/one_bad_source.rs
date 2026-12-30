@@ -979,6 +979,39 @@ fn watcher_reports_unchecked_pages_once() {
     assert!(!out.contains("pagerduty:P"));
 }
 
+fn assert_page_health(home: &Home, reason: &str) {
+    for path in ["/api/today", "/api/setup"] {
+        let (status, body) = home.get(NOW, path).unwrap();
+        assert_eq!(status, 200);
+        let rows = if path == "/api/today" {
+            &body["feed_health"]["sources"]
+        } else {
+            &body["connectors"]
+        };
+        assert!(rows.to_string().contains(reason), "{path}");
+        assert!(!rows.to_string().contains("synthetic-canary"));
+    }
+}
+
+#[test]
+fn watcher_keeps_a_whole_check_failure_visible_until_recovery() {
+    let (home, _) = missing_pages(3);
+    // The list succeeds, but the follow-up cannot save its result.
+    let path = home.data.join("work/feed/unchecked.json");
+    std::fs::create_dir(&path).unwrap();
+    let out = watch_pages(&home);
+    assert!(out.contains("missing pages could not be checked"));
+    assert!(out.contains("The next pull tries again"));
+    assert_page_health(&home, "missing pages could not be checked");
+    std::fs::remove_dir(path).unwrap();
+    let out = watch_pages(&home);
+    assert!(out.contains("3 pages could not be checked"));
+    assert_page_health(&home, "3 pages could not be checked");
+    assert!(!home
+        .read("work/feed/source-errors.json")
+        .contains("missing pages could not be checked"));
+}
+
 #[test]
 fn twenty_persistent_not_found_answers_do_not_starve_the_oldest_page() {
     let (home, asked) = missing_pages(21);
