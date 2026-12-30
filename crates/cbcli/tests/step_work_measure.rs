@@ -1,4 +1,4 @@
-//! Native command contract for "work.measure" (US-3159) and "work.brief" (US-3160).
+//! Native command contract for "work.measure" (US-3159) and "work.brief", "work.start" (US-3160).
 mod common;
 
 use careerbrew_cli::steps::{
