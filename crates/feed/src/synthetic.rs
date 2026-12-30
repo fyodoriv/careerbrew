@@ -619,6 +619,7 @@ fn team_feed(base: &Path) -> Result<Value> {
     let without_scope = sources::slack(
         &Transport::Recorded(fixture("http/team-feed-noscope")),
         &json!({"kind": "slack", "token": TOKEN}),
+        &mut Vec::new(),
     )?
     .iter()
     .map(|item| text(field(item, "id")))
@@ -822,11 +823,13 @@ fn partial_transport(base: &Path) -> Result<Value> {
     let team_search = slack_ids(sources::slack(
         &Transport::Recorded(fixture("http/team-feed")),
         &json!({"kind": "slack", "token": TOKEN}),
+        &mut Vec::new(),
     ));
     std::env::set_var("CAREERBREW_RUST13_TRANSPORT_ERROR", "replies");
     let replies = slack_ids(sources::slack(
         &Transport::Recorded(fixture("http/team-feed")),
         &json!({"kind": "slack", "token": TOKEN}),
+        &mut Vec::new(),
     ));
     std::env::remove_var("CAREERBREW_RUST13_TRANSPORT_ERROR");
     let logged = read_jsonl(root, "logs/events.jsonl")?;
