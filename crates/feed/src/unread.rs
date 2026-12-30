@@ -7,7 +7,7 @@
 //! pull replaces it; a pull with no fault empties it. It is not created
 //! before the first fault.
 
-use crate::{now_utc_iso, read_json, write_json_if_changed, Result};
+use crate::{now_utc_iso, read_json, write_json, write_json_if_changed, Result};
 use chrono::Utc;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -38,9 +38,9 @@ pub(crate) struct Fault {
     pub notes: Vec<String>,
 }
 
-/// By origin, kind, and place among the connectors of that origin and kind,
-/// from 1 in configuration order.
-pub(crate) type Pull = BTreeMap<(String, String, usize), Fault>;
+/// By origin, kind, place among the connectors of that origin and kind (from 1
+/// in configuration order), and how many of them there are.
+pub(crate) type Pull = BTreeMap<(String, String, usize, usize), Fault>;
 
 /// The one command that repairs this error.
 pub(crate) fn fix(cfg: &Value, class: &str, message: &str) -> String {
@@ -82,37 +82,42 @@ pub(crate) fn record(root: &Path, pull: Pull) -> Result<()> {
         return Ok(());
     }
     // A damaged file holds nothing this pull cannot write again.
-    let old = read_json(root, FILE, json!({})).unwrap_or_default();
-    let old = if old.is_object() { old } else { json!({}) };
+    let old = read_json(root, FILE, json!({}))
+        .ok()
+        .filter(Value::is_object);
     let mut next = Map::new();
-    for ((origin, kind, place), fault) in pull {
+    for ((origin, kind, place, of), fault) in pull {
         let key = match place {
             1 => format!("{origin}/{kind}"),
             _ => format!("{origin}/{kind}#{place}"),
         };
-        let since = old[&key]["since"]
-            .as_str()
+        // The first time holds only for the same set of connectors.
+        let since = old
+            .as_ref()
+            .map(|old| &old[&key])
+            .filter(|entry| entry["of"].as_u64() == u64::try_from(of).ok())
+            .and_then(|entry| entry["since"].as_str())
+            .filter(|since| careerbrew_vault::clock::aware_at(since).is_some())
             .map_or_else(now_utc_iso, str::to_owned);
-        let mut entry = json!({"origin": origin, "kind": kind, "place": place, "since": since});
+        let mut entry = json!({"origin": origin, "kind": kind, "place": place, "of": of,
+            "since": since});
         if let Some((class, fix)) = fault.error {
             entry["error"] = json!(class);
             entry["fix"] = json!(fix);
         }
-        // A note can end with an error text, which can name an address.
-        let notes: Vec<String> = fault
-            .notes
-            .iter()
-            .map(|note| match note.split_once(" is not complete: ") {
-                Some((list, _)) => format!("{list} is not complete"),
-                None => note.clone(),
-            })
-            .collect();
-        if !notes.is_empty() {
-            entry["notes"] = json!(notes);
+        if !fault.notes.is_empty() {
+            entry["notes"] = json!(fault.notes);
         }
         next.insert(key, entry);
     }
-    write_json_if_changed(root, FILE, &Value::Object(next))?;
+    let next = Value::Object(next);
+    // The comparison reads the old file first, which fails on one that is not
+    // text: a damaged file is written without it.
+    if old.is_some() {
+        write_json_if_changed(root, FILE, &next)?;
+    } else {
+        write_json(root, FILE, &next)?;
+    }
     Ok(())
 }
 
@@ -128,6 +133,8 @@ pub struct Unread {
     pub kind: String,
     /// The place among the connectors of this origin and kind, from 1.
     pub place: usize,
+    /// How many connectors of this origin and kind the pull had.
+    pub of: usize,
     /// The saved list itself could not be read; no source is known.
     damaged: bool,
     since: String,
@@ -210,39 +217,55 @@ impl Unread {
     }
 }
 
+/// One entry; `None` for one that is not complete and valid.
+fn entry(row: &Value) -> Option<Unread> {
+    let text = |value: &Value| value.as_str().map(str::to_owned);
+    let number = |value: &Value| usize::try_from(value.as_u64()?).ok();
+    let error = match (row.get("error"), row.get("fix")) {
+        (None, None) => None,
+        (Some(error), Some(fix)) => Some((text(error)?, text(fix)?)),
+        _ => return None,
+    };
+    let notes = match row.get("notes") {
+        None => Vec::new(),
+        Some(notes) => notes.as_array()?.iter().map(text).collect::<Option<_>>()?,
+    };
+    let (place, of) = (number(&row["place"])?, number(&row["of"])?);
+    let since = text(&row["since"])?;
+    careerbrew_vault::clock::aware_at(&since)?;
+    if place == 0 || place > of || (error.is_none() && notes.is_empty()) {
+        return None;
+    }
+    Some(Unread {
+        origin: text(&row["origin"])?,
+        kind: text(&row["kind"])?,
+        place,
+        of,
+        damaged: false,
+        since,
+        error,
+        notes,
+    })
+}
+
 /// The entries of a saved file's content; `None` stands for a file that could
-/// not be read. A damaged list is one entry: it never hides another answer.
+/// not be read. A damaged list, or a damaged entry in it, is one unknown
+/// entry beside the good ones: it never hides another answer.
 pub fn entries(saved: Option<&Value>) -> Vec<Unread> {
-    let damaged = || {
-        vec![Unread {
-            damaged: true,
-            ..Unread::default()
-        }]
+    let damaged = || Unread {
+        damaged: true,
+        ..Unread::default()
     };
     let rows = match saved {
         Some(Value::Object(rows)) => rows,
         Some(Value::Null) => return Vec::new(),
-        _ => return damaged(),
+        _ => return vec![damaged()],
     };
-    let text = |value: &Value| value.as_str().map(str::to_owned);
-    rows.values()
-        .filter_map(|row| {
-            Some(Unread {
-                origin: text(&row["origin"])?,
-                kind: text(&row["kind"])?,
-                place: usize::try_from(row["place"].as_u64()?).ok()?,
-                damaged: false,
-                since: text(&row["since"])?,
-                error: text(&row["error"]).zip(text(&row["fix"])),
-                notes: row["notes"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(text)
-                    .collect(),
-            })
-        })
-        .collect()
+    let mut out: Vec<Unread> = rows.values().filter_map(entry).collect();
+    if out.len() < rows.len() {
+        out.insert(0, damaged());
+    }
+    out
 }
 
 #[cfg(test)]

@@ -1043,14 +1043,20 @@ fn pull_reading(
     let mut faults = crate::unread::Pull::new();
     let mut stats =
         json!({"sources": selected.len(), "new": 0, "updated": 0, "errors": 0, "reasons": []});
+    let origin_of = |cfg: &Value| text(field(cfg, "origin")).pipe_empty("user");
+    let mut counts = BTreeMap::<(String, &str), usize>::new();
+    for (kind, cfg) in &selected {
+        *counts.entry((origin_of(cfg), *kind)).or_default() += 1;
+    }
     let mut places = BTreeMap::<(String, &str), usize>::new();
     for (kind, cfg) in selected {
         let source = active.remove(kind).expect("one source read per kind");
         let (items, notes) = source.finish();
-        let origin = text(field(cfg, "origin")).pipe_empty("user");
+        let origin = origin_of(cfg);
         let place = places.entry((origin.clone(), kind)).or_default();
         *place += 1;
-        let at = (origin.clone(), kind.to_owned(), *place);
+        let of = counts[&(origin.clone(), kind)];
+        let at = (origin.clone(), kind.to_owned(), *place, of);
         match items.and_then(|items| {
             crate::feed::ingest(root, &items, &origin, kind, &[kind.to_owned()], components)
         }) {
@@ -1064,13 +1070,18 @@ fn pull_reading(
                         + result["updated"].as_i64().unwrap_or_default()
                 );
                 for note in notes {
-                    let note = redacted_reason(root, &note)?;
+                    // A note can end with an error text, which can name an
+                    // address. The saved one is cut before any term is hidden.
+                    let saved = match note.split_once(" is not complete: ") {
+                        Some((list, _)) => format!("{list} is not complete"),
+                        None => note.clone(),
+                    };
                     faults
                         .entry(at.clone())
                         .or_default()
                         .notes
-                        .push(note.clone());
-                    let note = json!(note);
+                        .push(redacted_reason(root, &saved)?);
+                    let note = json!(redacted_reason(root, &note)?);
                     match stats["notes"].as_array_mut() {
                         Some(all) => all.push(note),
                         None => stats["notes"] = json!([note]),
