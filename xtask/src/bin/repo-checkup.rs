@@ -93,6 +93,7 @@ fn broken() -> Vec<u8> {
 
 fn execute(id: &str, cmd: &str, pages: bool) -> io::Result<(i32, Vec<u8>)> {
     match id {
+        "health" => capture(Command::new("scripts/doctor.sh").arg("--contributor")),
         "last-run" => {
             let mut text = match history().args(["last", "careerbrew", "."]).output() {
                 Ok(out) if out.status.success() => out.stdout,
@@ -214,7 +215,7 @@ fn run() -> io::Result<bool> {
             "wrap-up skill: scripts/open-work.sh",
             true,
         ),
-        ("health", "Health", "scripts/doctor.sh", true),
+        ("health", "Health", "scripts/doctor.sh --contributor", true),
         (
             "gate",
             "Gate (the hosted checks on main)",

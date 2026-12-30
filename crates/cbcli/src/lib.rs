@@ -454,15 +454,31 @@ pub(crate) fn say_lines(stdout: &str, terms: &[String]) -> String {
 }
 
 /// `say_lines` for a text whose `say` calls are not known. None when the
-/// text as one piece redacts to other bytes than its lines do. A `say` text
-/// with a line break in it could then print differently, so Python runs
-/// the command.
+/// text as one piece redacts to other bytes than its lines do, because a
+/// `say` text with a line break in it could then print differently. The
+/// lines still print when only the marks differ: normalizing changes nothing
+/// and they hide all that the whole text hides.
 pub(crate) fn say(stdout: String, terms: &[String]) -> Option<String> {
     if terms.is_empty() {
         return Some(stdout);
     }
     let lines = say_lines(&stdout, terms);
-    (lines == careerbrew_policy::outputs::redact(&stdout, terms)).then_some(lines)
+    let safe = lines == careerbrew_policy::outputs::redact(&stdout, terms)
+        || (careerbrew_policy::text::normalize(&stdout) == stdout
+            && careerbrew_policy::find_leaks(&lines, terms).is_empty()
+            && lines_hide_all(&stdout, terms));
+    safe.then_some(lines)
+}
+
+/// Whether the lines of `stdout`, redacted one by one, hide every char that
+/// the matches on the whole text cover.
+fn lines_hide_all(stdout: &str, terms: &[String]) -> bool {
+    let hidden = |text: &str| careerbrew_policy::outputs::hidden(text, terms);
+    let by_line = stdout.split_inclusive('\n').flat_map(hidden);
+    hidden(stdout)
+        .into_iter()
+        .zip(by_line)
+        .all(|(whole, line)| line || !whole)
 }
 
 fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {

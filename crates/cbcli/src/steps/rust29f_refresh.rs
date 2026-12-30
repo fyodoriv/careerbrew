@@ -1399,12 +1399,8 @@ fn usage() -> (f64, f64) {
 
 /// The text of a pop-up as `watch.notify` sends it: redacted, then cut to
 /// 180 characters.
-fn popup_text(message: &str, terms: &[String], ties: bool) -> String {
-    let said = if ties {
-        careerbrew_policy::outputs::redact_union(message, terms)
-    } else {
-        careerbrew_policy::outputs::redact(message, terms)
-    };
+fn popup_text(message: &str, terms: &[String]) -> String {
+    let said = careerbrew_policy::outputs::redact(message, terms);
     said.chars().take(180).collect()
 }
 
@@ -1423,8 +1419,8 @@ pub(super) fn pop_up_through(
     message: &str,
     send: &dyn Fn(&[String]) -> Option<()>,
 ) -> Option<()> {
-    let (terms, ties) = crate::all_terms(root)?;
-    send(&pop_up_args(&popup_text(message, &terms, ties)))
+    let (terms, _) = crate::all_terms(root)?;
+    send(&pop_up_args(&popup_text(message, &terms)))
 }
 
 /// The message stays one argument: it is never part of the script.
@@ -1979,10 +1975,10 @@ mod tests {
     #[test]
     fn a_pop_up_is_redacted_then_cut() {
         let terms = vec!["proposal".to_owned()];
-        let said = super::popup_text("careerbrew has 1 proposal(s)", &terms, false);
+        let said = super::popup_text("careerbrew has 1 proposal(s)", &terms);
         assert_eq!(said, "careerbrew has 1 [REDACTED](s)");
         let long = format!("{} proposal", "x".repeat(170));
-        let said = super::popup_text(&long, &terms, false);
+        let said = super::popup_text(&long, &terms);
         assert_eq!(said, format!("{} [REDACTED", "x".repeat(170)));
         assert_eq!(said.chars().count(), 180);
     }

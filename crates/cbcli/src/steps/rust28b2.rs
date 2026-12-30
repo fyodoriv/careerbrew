@@ -499,7 +499,7 @@ fn run_tests_with_limit(
             let text = decode(stdout)? + &decode(stderr)?;
             Some((
                 status.success(),
-                last_line(&careerbrew_policy::outputs::redact_union(&text, terms)),
+                last_line(&careerbrew_policy::outputs::redact(&text, terms)),
             ))
         }
         result => {

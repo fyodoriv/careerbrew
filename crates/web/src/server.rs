@@ -1293,7 +1293,7 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
             let Ok(terms) = careerbrew_setup::redaction::terms_for_print(self.root()) else {
                 return send_json(500, &json::error("Cannot check exercise text."), &[]);
             };
-            let text = careerbrew_policy::outputs::redact_union(
+            let text = careerbrew_policy::outputs::redact(
                 prompt
                     .as_deref()
                     .unwrap_or("Unknown exercise number. Try another number."),

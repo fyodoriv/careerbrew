@@ -915,7 +915,7 @@ Without `RUST_TEST_GROUP`, the local gate runs Cargo tests for the rest of the w
   means 10). The heaviest story goes first, each to the share with the least
   weight so far. The two US-72 stories have the largest weights, so each
   hosted e2e job gets one share of the functional browser suite.
-  Run 52442002627 measured 522 seconds for every-control and 271 for more-controls (#3235).
+  Run 52632020620 measured 525 seconds for every-control and 268 for more-controls (#3056).
 - For a US-72 sign-in timeout, inspect the e2e job log for the failed
   attempt. The final Today visit starts in a new tab and refuses session
   restore before the first navigation. Its 15 s assertion reports the last
@@ -1254,7 +1254,7 @@ run green.
    from branch protection (read live, defaulting to `local-gate` and
    `public-readiness`; no macOS check, since no push runs one) plus every other check run on that
    SHA completed with no failure or cancellation. Of GitHub Actions, only runs that a push to `main` started count, so a run of another branch at the same commit
-   changes nothing (#3324). Checks of other services count. The check runs of the two release
+   changes nothing (#3324). The gate matches a check to its run by the check suite id, so it needs one check suite id for each workflow run. Checks of other services count. The check runs of the two release
    workflows do not count: they sit on the same SHA, so the gate would wait for itself. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
 2. **Need gate** (`release-checks plan`): since the highest reachable
@@ -1305,8 +1305,12 @@ That job has read access only. The `upload` job then adds `careerbrew-<target>.t
 A failed build leaves a release without files; installs then take the newest of the last ten releases that has them.
 The workflow runs only when it is dispatched, so no pull request job uses macOS.
 An unfinished build runs to its end; only the newest release waits behind it, so a release in between stays without files.
-Each `release-on-need` run also looks at the newest release: when a file of a matrix platform is missing and no run for that tag waits or builds, it starts this workflow once more, at most 5 times in 24 hours (`release-checks programs`, #3319).
-After that, or when a checksum stands without its program, the job summary names the missing file and what a person can do.
+Each `release-on-need` run also looks at the newest release: when a file of a matrix platform is missing and no run for that tag waits or builds, it starts this workflow once more (`release-checks programs`, #3319).
+The step also runs when the CI of `main` is red: it builds the published tag, never the head of `main`.
+It has two limits for each tag: 5 runs in 24 hours, and 10 runs in total (#3328).
+Both count every run of the tag, also a run started by hand and a cancelled run without a runner. A newer tag starts its own count.
+At a limit the step starts nothing and stays green. A person can still start the workflow by hand.
+At a limit, or when a checksum stands without its program, the job summary names the missing file and what a person can do.
 A newer release must not stop a build that runs: releases can come close together, and cancelling could leave each of them without files.
 A rehearsal waits in its own group, so it never replaces a waiting release build.
 Build a release again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.

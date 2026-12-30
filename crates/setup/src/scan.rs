@@ -137,18 +137,12 @@ fn answer(
     hint: bool,
     code: i32,
     terms: &[String],
-    ties: bool,
 ) -> Result<Answer, Stop> {
     use std::io::{IsTerminal as _, Write as _};
     let mut out = String::new();
     // On a terminal the two streams share the screen, so print in order.
     let live = std::io::stdout().is_terminal();
     for (line, secret) in rows {
-        let line = if ties {
-            careerbrew_policy::outputs::redact_union(&line, terms)
-        } else {
-            line
-        };
         out.push_str(&say_text(&line, terms));
         let Some(secret) = secret else {
             continue;
@@ -181,9 +175,9 @@ fn answer(
     Ok(Answer { stdout: out, code })
 }
 
-/// Scans the named drafts, or else the repo. `terms` and `ties` are those of
+/// Scans the named drafts, or else the repo. `terms` are those of
 /// `all_terms(root)`.
-pub fn run(request: &Request, root: &Path, terms: &[String], ties: bool) -> Result<Answer, Stop> {
+pub fn run(request: &Request, root: &Path, terms: &[String]) -> Result<Answer, Stop> {
     let Request {
         files,
         repo,
@@ -199,7 +193,7 @@ pub fn run(request: &Request, root: &Path, terms: &[String], ties: bool) -> Resu
         let report = crate::leak_check::scan_repo(&repo, staged, terms);
         let code = i32::from(!report.findings.is_empty());
         let hint = !show && !report.spans.is_empty();
-        return answer(report.shown(show), hint, code, terms, ties);
+        return answer(report.shown(show), hint, code, terms);
     }
     if staged || repo.is_some() {
         return Err(error(
@@ -304,5 +298,5 @@ pub fn run(request: &Request, root: &Path, terms: &[String], ties: bool) -> Resu
     );
     rows.push((total, None));
     let code = i32::from(!findings.is_empty());
-    answer(rows, !show && !spans.is_empty(), code, terms, ties)
+    answer(rows, !show && !spans.is_empty(), code, terms)
 }
