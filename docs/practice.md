@@ -11,6 +11,8 @@ Both use spaced repetition. Cards come from your own decks (`careerbrew cards ad
 
 ## Revisit a coding exercise
 
+On desktop, [open the exercise in Interview Vim](work-desktop.md#interview-vim) in the app running /work.
+
 Run `careerbrew exercises list --number 016`, or open `/exercises` on your signed-in local web server and enter 016.
 Both show the prompt and starter without a saved answer or solution.
 Use the exercise ID with `careerbrew exercises submit` to check your attempt.

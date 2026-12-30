@@ -2208,6 +2208,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 - **Mode**: platform
 - **As** an owner who runs many agent sessions at once, **I want** the main `/work` session to keep one page of the day, **so that** I see in one place what needs me, what each session is doing, and what merged today.
 - **Acceptance criteria**:
+  - Given repeated desktop starts, when a project and a nested worker appear, then the local panel lists each once and requests the existing window on click.
   - Given the host's session list as JSON on stdin, when the main session runs `careerbrew day sessions-page`, then one run page shows totals, Needed from you (every open ask), Sessions sorted 🔴 🟡 🟢 ⚪ with a totals row, and Done today (merged `feat`, `fix`, `perf` PRs and decisions).
   - Given a session careerbrew also records, when the page is built, then careerbrew's attention wins, and a host `running: true` lifts it to working unless an ask is open; a host-only session is working when running, else soon.
   - Given an unknown key, a wrong type, or an over-long string, when the command reads its input, then it exits non-zero with the field's name and never its value.
@@ -2409,6 +2410,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 - **Mode**: job helper
 - **As** an owner who uses careerbrew on a corporate machine, on a personal machine, and while I look for a job, **I want** one `/work` command that reads the machine and my settings and runs the right tracks, **so that** I never pick between `/work indie` and `/work learn`, and every improvement lands in the one main feature.
 - **Acceptance criteria**:
+  - Given a coding exercise, when I practice in a desktop app, then Interview Vim uses that app's terminal and keeps my edits on repeat starts.
   - Given a missing token, when I run `/work`, then I get one terminal command and no request to paste a secret in chat. Given a completed connection, when I start again, then it asks nothing (test: `ask_once_for_the_first_missing_key_and_skip_completed_inputs`).
   - Given a work machine, when I start for the first time today, then the brief opens without waiting. A stalled check leaves the other results on screen. A failed display retries on the next start (tests: `stalled_check_leaves_the_brief_and_other_results_available`, `failed_display_retries_with_one_local_hint`).
   - Given a personal machine or a second start today, when I run `/work`, then no second set of checks starts, even while the first display is open (test: `concurrent_starts_display_once_and_keep_results_off_both_streams`).

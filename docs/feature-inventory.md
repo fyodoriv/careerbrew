@@ -606,7 +606,7 @@ With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one less
 **Drafts waiting for you** lists saved replies in the main session footer and on the work-day page.
 Set `operator_sends_drafts` to `true` to skip send-only questions.
 
-**Work and Indie · Rank 36.** `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
+**Work and Indie · Rank 36.** [Desktop sessions and Interview Vim](work-desktop.md). `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
 
 **Setup (3/5)** — Agent host controls or sequential fallback and tracked projects.
 

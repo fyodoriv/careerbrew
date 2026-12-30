@@ -1,0 +1,79 @@
+import { execFile } from "node:child_process";
+import { globSync, lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { destination, type Place, type Row } from "./sessions.ts";
+
+const run = promisify(execFile);
+export async function command(name: string, args: string[]) {
+  // Panel refreshes are background reads, never owner actions or telemetry.
+  const env = name === "careerbrew" && args[0] === "work"
+    ? { ...process.env, CAREERBREW_EVENTS: "off", DO_NOT_TRACK: "1" } : process.env;
+  const reply = await run(name, args, { env, timeout: 5000, maxBuffer: 8 * 1024 * 1024 });
+  return JSON.parse(reply.stdout);
+}
+
+export async function orca(...args: string[]) {
+  const result = await command("orca", [...args, "--environment", "local", "--json"]);
+  if (!result.ok) throw new Error("Orca is unavailable.");
+  return result.result;
+}
+
+// Match the two identifiers in the desktop records as sessions::app::calling
+// does. Read only at startup. Ambiguous matches require explicit registration.
+export function claudeTarget(home: string, id: string) {
+  if (id.startsWith("local_")) return id;
+  const cwd = join(home, "Library/Application Support/Claude/claude-code-sessions");
+  const matches = new Set<string>();
+  for (const file of globSync("*/*/local_*.json", { cwd })) {
+    try {
+      const path = join(cwd, file);
+      const stat = lstatSync(path);
+      if (!stat.isFile() || stat.size > 4 * 1024 * 1024) continue;
+      const record = JSON.parse(readFileSync(path, "utf8"));
+      if (!record.isArchived && record.cliSessionId === id && typeof record.sessionId === "string"
+          && file.endsWith("/" + record.sessionId + ".json")) matches.add(record.sessionId);
+    } catch { /* A partial record cannot prove ownership. */ }
+  }
+  return matches.size === 1 ? [...matches][0] : undefined;
+}
+
+export async function workspace() {
+  const session = process.env.ORCA_AGENT_SESSION_ID;
+  if (!session) return "current";
+  const { places } = await orca("agent", "show", session);
+  if (places.length !== 1) throw new Error("No unique workspace.");
+  return "id:" + places[0].worktreeId;
+}
+
+// Only return location and state. Never cache transcripts or terminal output.
+export async function locations(): Promise<Pick<Place, "orcaSessionId" | "state">[]> {
+  const { agents } = await orca("agent", "list");
+  return agents.map(({ orcaSessionId, state }: Place) => ({ orcaSessionId, state }));
+}
+
+// The browser supplies only a row key. Recheck the current destination on click.
+export async function navigate(row: Row) {
+  if (!row.host || !row.target) return "This session has no verified desktop link.";
+  const uri = destination(row.host, row.target);
+  if (uri) {
+    await run("/usr/bin/open", [uri], { timeout: 4000 });
+    return "Requested the existing session.";
+  }
+  const id = "orca_session_id:" + row.target;
+  const { places } = await orca("agent", "show", id) as { places: Place[] };
+  if (places.length !== 1) return "No unique open tab. Check the session in Orca.";
+  const place = places[0];
+  if (place.terminalHandle) {
+    const reply = await orca("terminal", "switch", "--terminal", place.terminalHandle);
+    if (reply.focus?.navigated) return "Switched to the existing terminal.";
+  } else {
+    // Older Orca releases expose only workspace activation for structured chats.
+    try {
+      const reply = await orca("agent", "focus", id);
+      if (reply.focus?.navigated) return "Switched to the existing chat.";
+    } catch { /* Use its workspace below. */ }
+    await orca("worktree", "activate", "--worktree", "id:" + place.worktreeId).catch(() => null);
+  }
+  return "In Orca, select “" + place.title + "” in " + place.workspace + ".";
+}
