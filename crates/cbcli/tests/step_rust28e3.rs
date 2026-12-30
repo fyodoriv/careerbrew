@@ -455,6 +455,24 @@ fn review_matches_the_sender_domains_saved_by_mail_scan() {
             "0.667",
         );
     }
+    // A short fragment cannot identify an employer. An explicit name wins.
+    let short = spelling.replace("example-shop.com", "ac.com");
+    check_review(
+        &[(MAIL, &short), step],
+        "interview_followup",
+        "PIVOT",
+        "0.333",
+    );
+    let explicit = spelling.replace(
+        r#""sender_domain":"acme-labs.com""#,
+        r#""sender_domain":"acme-labs.com","company":"Example Tools""#,
+    );
+    check_review(
+        &[(MAIL, &explicit), step],
+        "interview_followup",
+        "PIVOT",
+        "0.0",
+    );
 }
 
 #[test]

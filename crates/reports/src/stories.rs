@@ -136,6 +136,40 @@ fn setup_minutes(plugins: &[serde_json::Value], evidence: &[Pairs]) -> Option<Op
     Some(best.map(|minutes| Num::Float(round(minutes, 1))))
 }
 
+fn compact_name(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// Mail scan saves a domain, not an employer. Shared senders give no hint.
+fn sender_hint(domain: &str) -> Option<String> {
+    let domain = domain.trim().trim_end_matches('.').to_lowercase();
+    let mut labels = domain.rsplit('.');
+    let suffix = labels.next()?;
+    let mut name = labels.next()?;
+    // Common two-part endings such as co.uk and com.au.
+    if suffix.len() == 2 && matches!(name, "co" | "com" | "org" | "net" | "ac" | "gov") {
+        name = labels.next()?;
+    }
+    let name = compact_name(name);
+    match name.as_str() {
+        "" | "greenhouse" | "greenhousemail" | "lever" | "levermail" | "ashby" | "ashbyhq"
+        | "workday" | "myworkday" | "myworkdayjobs" | "workable" | "smartrecruiters" | "icims"
+        | "jobvite" | "bamboohr" | "linkedin" | "indeed" | "taleo" | "gmail" | "googlemail"
+        | "outlook" | "hotmail" | "live" | "yahoo" | "icloud" | "proton" | "protonmail" | "aol"
+        | "fastmail" | "gmx" | "mail" => None,
+        _ => Some(name),
+    }
+}
+
+fn domain_matches(hint: &str, company: &str) -> bool {
+    let (short, long) = if hint.len() <= company.len() {
+        (hint, company)
+    } else {
+        (company, hint)
+    };
+    short.chars().filter(|c| c.is_alphabetic()).nth(2).is_some() && long.contains(short)
+}
+
 /// `review.story_metrics(at)`. `vault` is the data root of `r`; `repo` is
 /// the checkout Python reads.
 pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Metrics> {
@@ -194,7 +228,8 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
     let mut apps = Vec::new();
     for row in r.rows(&r.path("jobs/applications.jsonl"))? {
         if let Some(d) = story_iso(str_of(&row, "at")?).ok()? {
-            apps.push((d, company(&row)));
+            let name = company(&row);
+            apps.push((d, compact_name(&name), name));
         }
     }
     let mut followed = 0_i64;
@@ -210,11 +245,19 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
         };
         let deadline = start.checked_add_signed(Duration::days(2))?;
         let sender = company(message);
-        let answered = apps.iter().any(|(step, name)| {
-            start <= *step
-                && *step <= deadline
-                && *step <= at
-                && (sender.is_empty() || name.is_empty() || sender == *name)
+        let hint = str_of(message, "sender_domain").and_then(sender_hint);
+        let answered = apps.iter().any(|(step, compact, name)| {
+            if *step < start || *step > deadline || *step > at {
+                return false;
+            }
+            if name.is_empty() {
+                return true;
+            }
+            if !sender.is_empty() {
+                return sender == *name;
+            }
+            hint.as_deref()
+                .is_none_or(|domain| domain_matches(domain, compact))
         });
         followed += i64::from(answered);
         eligible += i64::from(answered || deadline <= at);
