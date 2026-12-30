@@ -451,24 +451,31 @@ fn tracked_edit_survives_a_safe_careerbrew_fast_forward() {
     assert_eq!(std::fs::read_to_string(edit).unwrap(), "draft");
 }
 
-#[test]
-fn refused_dotfiles_skips_only_agent_sync() {
+fn shared_tool_case(mode: &'static str) {
     strict(NOW);
-    let mut h = update_home(
-        "work-update-tool-refusal",
-        &[ZONE, PLAIN],
-        "current",
-        "0",
-        true,
-    );
+    let mut h = update_home(mode, &[ZONE, PLAIN], "current", "0", true);
     with_claude_folder(&mut h);
+    with_env(&mut h, "TOOL_CASE", mode);
     let git = format!(
         r#"case "$2" in
 */tooling/dotfiles)
   FAKE_TOP="$2"
   case "$3" in
-    status) echo '?? draft'; exit 0 ;;
-    fetch|merge) : > "$HOME/fetched"; exit 1 ;;
+    symbolic-ref)
+      if [ "$TOOL_CASE" = custom ]; then
+        if [ "$6" = HEAD ]; then echo release/tools; else echo origin/release/tools; fi
+        exit 0
+      fi ;;
+    rev-parse)
+      if [ "$4" = --abbrev-ref ] && [ "$TOOL_CASE" = custom ]; then echo origin/release/tools; exit 0; fi ;;
+    status)
+      if [ "$TOOL_CASE" = tracked ]; then echo ' M edited'; fi
+      if [ "$TOOL_CASE" = untracked ] && [ "$5" != --untracked-files=no ]; then echo '?? draft'; fi
+      exit 0 ;;
+    fetch) : > "$HOME/fetched"; exit 0 ;;
+    rev-list) printf '0\t2\n'; exit 0 ;;
+    merge) [ "$4" = --ff-only ] || exit 1; : > "$HOME/advanced"; exit 0 ;;
+    switch|checkout) : > "$HOME/switched"; exit 1 ;;
   esac ;;
 esac
 {START_GIT}"#
@@ -482,34 +489,50 @@ esac
         ],
     );
     restore(&h);
-    std::fs::create_dir_all(h.home.join("apps/tooling/dotfiles/.git")).unwrap();
+    let top = h.home.join("apps/tooling/dotfiles");
+    std::fs::create_dir_all(top.join(".git")).unwrap();
+    if mode == "untracked" {
+        std::fs::write(top.join("draft"), "keep").unwrap();
+    }
     let reply = update(&h, STAMP, false);
-    assert!(
-        !h.home.join("fetched").exists() && !h.home.join("synced").exists(),
+    assert!(h.home.join("synced").exists(), "{reply}");
+    assert!(!h.home.join("switched").exists());
+    assert_eq!(
+        h.home.join("advanced").exists(),
+        mode != "tracked",
         "{reply}"
     );
+    assert_eq!(h.home.join("fetched").exists(), mode != "tracked");
     assert_eq!(
         std::fs::read_to_string(h.home.join("repairs")).unwrap(),
         "sync\nrun\n"
     );
     let rows = reply["repairs"].as_array().unwrap();
-    for name in ["native program", "launcher", "plugins"] {
+    for name in ["native program", "launcher", "plugins", "agent commands"] {
         assert!(
-            rows.iter()
-                .any(|row| row["check"] == name && row["ok"] == true),
+            rows.iter().any(|r| r["check"] == name && r["ok"] == true),
             "{reply}"
         );
     }
-    let sync = rows
-        .iter()
-        .find(|r| r["check"] == "agent commands")
-        .unwrap();
-    assert_eq!(sync["ok"], false);
-    assert!(sync["detail"]
-        .as_str()
-        .unwrap()
-        .contains("dotfiles: local changes"));
-    assert_eq!(reply["skipped_repairs"][0]["repairs"], "agent commands");
+    assert_eq!(reply["skipped_repairs"], serde_json::json!([]));
+    if mode == "tracked" {
+        assert_eq!(reply["kept"], serde_json::json!(["dotfiles"]));
+        assert_eq!(reply["kept_details"][0]["reason"], "local changes");
+        assert!(reply["kept_details"][0]["next_step"].is_string());
+    }
+}
+
+#[test]
+fn shared_non_main_default_advances_and_syncs() {
+    shared_tool_case("custom");
+}
+#[test]
+fn shared_untracked_files_allow_fast_forward_and_sync() {
+    shared_tool_case("untracked");
+}
+#[test]
+fn shared_tracked_edit_keeps_checkout_and_syncs() {
+    shared_tool_case("tracked");
 }
 
 #[test]
@@ -554,4 +577,97 @@ fn bad_work_checkouts_returns_a_native_reason() {
         .unwrap()
         .contains("work_checkouts"));
     assert!(reply["update_seconds"].is_number());
+}
+
+#[test]
+fn two_old_chats_each_get_one_prompt_after_another_chat_updates() {
+    strict(NOW);
+    let mut h = update_home("work-chats", &[ZONE, PLAIN], "current", "0", true);
+    with_claude_folder(&mut h);
+    fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            r#"if [ -f "$HOME/change" ]; then echo new > "$HOME/.claude/skills/demo"; fi"#,
+        )],
+    );
+    restore(&h);
+    let dir = h.home.join(".claude/skills");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("demo"), "old").unwrap();
+    let keys = [format!("{STAMP}:first"), format!("{STAMP}:second")];
+    for key in &keys {
+        assert_eq!(update(&h, key, false)["start_tasks"], true);
+    }
+    std::fs::write(h.home.join("change"), "").unwrap();
+    let out = native_command(
+        &h,
+        &[
+            "day",
+            "start",
+            "--update-only",
+            "--force",
+            "--json",
+            "--loaded-stamp",
+            &format!("{STAMP}:updater"),
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(std::fs::read_to_string(dir.join("demo")).unwrap(), "new\n");
+    for key in &keys {
+        let prompt = update(&h, key, false);
+        assert_eq!(prompt["chat"]["skills"], "old", "{prompt}");
+        assert_eq!(prompt["start_tasks"], false);
+        assert_eq!(prompt["fault"], false);
+        assert_eq!(update(&h, key, true)["start_tasks"], true);
+        let next = update(&h, key, false);
+        assert_eq!(next["start_tasks"], true);
+        assert_eq!(next["fault"], false);
+    }
+}
+
+#[test]
+fn consent_survives_midnight_and_only_covers_the_prompted_versions() {
+    strict("2026-11-20T23:59:00");
+    let h = update_home("work-midnight", &[ZONE, PLAIN], "current", "0", false);
+    restore(&h);
+    let key = "previous:night";
+    assert_eq!(update(&h, key, false)["start_tasks"], false);
+    strict("2026-11-21T00:01:00");
+    assert_eq!(update(&h, key, false)["start_tasks"], false);
+    assert_eq!(update(&h, key, true)["start_tasks"], true);
+    let next = update(&h, key, false);
+    assert_eq!(next["start_tasks"], true);
+    assert_eq!(next["fault"], false);
+    std::fs::write(h._dir.path().join("checkout/commands/extra.md"), "new").unwrap();
+    assert_eq!(update(&h, key, false)["start_tasks"], false);
+    strict("2026-12-07T00:01:00");
+    assert_eq!(update(&h, key, true)["start_tasks"], false);
+    assert_eq!(update(&h, key, false)["start_tasks"], false);
+}
+
+#[test]
+fn unreadable_update_record_stays_in_place() {
+    strict(NOW);
+    let h = update_home(
+        "work-protected-record",
+        &[ZONE, PLAIN],
+        "current",
+        "0",
+        false,
+    );
+    restore(&h);
+    let record = h.data.join("work/update-chat.json");
+    std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+    let sealed = careerbrew_vault::MAGIC;
+    std::fs::write(&record, sealed).unwrap();
+    let reply = update(&h, STAMP, false);
+    assert!(reply["warning"]
+        .as_str()
+        .unwrap()
+        .contains("work/update-chat.json"));
+    assert!(reply.get("backup").is_none());
+    assert_eq!(std::fs::read(record).unwrap(), sealed);
 }
