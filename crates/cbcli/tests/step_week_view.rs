@@ -690,7 +690,13 @@ fn check(case: &Case, paths: &[&str]) {
             } else {
                 "ics"
             };
-            assert_eq!(row["calendar_errors"], json!([format!("Calendar {source} could not be read. Run `careerbrew data edit day/calendars.yaml` in your terminal.")]));
+            let repair = format!("Calendar {source} could not be read. Run `careerbrew data edit day/calendars.yaml` in your terminal.");
+            let expected = if *path == "/api/week" {
+                json!([repair, CAPACITY])
+            } else {
+                json!([repair])
+            };
+            assert_eq!(row["calendar_errors"], expected);
             answered = true;
             continue;
         }
@@ -716,7 +722,8 @@ fn check(case: &Case, paths: &[&str]) {
         let mut recorded = legacy_study(case, body.clone());
         if name == "outlook-expired" && *path == "/api/week" {
             let week: Value = serde_json::from_str(&body).unwrap();
-            assert_eq!(week["calendar_errors"], json!([REPAIR]));
+            // Intentional difference #3406: explain the missing task limits once.
+            assert_eq!(week["calendar_errors"], json!([REPAIR, CAPACITY]));
             let days = week["days"].as_array().unwrap();
             assert!(days
                 .iter()
@@ -726,7 +733,10 @@ fn check(case: &Case, paths: &[&str]) {
                 .any(|d| !d["meetings"].as_array().unwrap().is_empty()));
             recorded = recorded
                 .replace(", \"free_minutes_at_most\": true", "")
-                .replace(&format!(", \"calendar_errors\": [\"{REPAIR}\"]"), "");
+                .replace(
+                    &format!(", \"calendar_errors\": [\"{REPAIR}\", \"{CAPACITY}\"]"),
+                    "",
+                );
             let last = days.last().unwrap();
             assert!(last.get("day_focus_minutes").is_none());
             assert!(last.get("too_big").is_none());
@@ -1008,6 +1018,7 @@ fn an_open_ask_stays_native() {
     check(&asked_case, &["/api/focus", "/api/focus/now"]);
 }
 
+const CAPACITY: &str = "careerbrew could not read a calendar, so it cannot say which tasks fit.";
 const REPAIR: &str =
     "Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal.";
 
@@ -1039,6 +1050,12 @@ fn outlook_expired_sign_in_matches_python() {
     let empty = week(&self::case("empty-calendar", Want::Same).file("cal.ics", ics(&[])));
     assert!(empty.get("calendar_errors").is_none());
     assert!(limits(&empty)["day_focus_minutes"].is_number());
+    assert!(limits(&empty)["too_big"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|task| task["task"] == "t002"));
+    assert!(limits(&empty)["unplaced"].is_array());
     assert!(empty["days"]
         .as_array()
         .unwrap()
@@ -1046,7 +1063,7 @@ fn outlook_expired_sign_in_matches_python() {
         .all(|day| day["calendar_connected"] == true
             && day["meetings"] == json!([])
             && day["free_minutes"].is_number()));
-    assert_eq!(failed["calendar_errors"], json!([REPAIR]));
+    assert_eq!(failed["calendar_errors"], json!([REPAIR, CAPACITY]));
     for day in failed["days"].as_array().unwrap() {
         assert_eq!(day["calendar_connected"], true);
         assert_eq!(day.get("free_minutes"), Some(&Value::Null));
@@ -1058,6 +1075,8 @@ fn outlook_expired_sign_in_matches_python() {
     let absent = week(&self::case("no-calendar", Want::Same).bare());
     assert!(absent.get("calendar_errors").is_none());
     assert!(limits(&absent)["day_focus_minutes"].is_number());
+    assert_eq!(limits(&absent)["too_big"], json!([]));
+    assert_eq!(limits(&absent)["unplaced"], json!([]));
     for day in absent["days"].as_array().unwrap() {
         assert_eq!(day["calendar_connected"], false);
         assert!(day["free_minutes"].is_number());

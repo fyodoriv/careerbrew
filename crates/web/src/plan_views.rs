@@ -164,17 +164,21 @@ fn planned_horizon(
         ("empty", json::s(empty)),
     ];
     if id == "week" {
-        add_repairs(&mut row, loaded, 7);
+        add_repairs(&mut row, loaded, 7, false);
     }
     Some(json::obj(row))
 }
 
-fn add_repairs(row: &mut Vec<(&str, J)>, loaded: &Loaded, days: i64) {
-    let notes = careerbrew_day::page::week_repairs(
+fn add_repairs(row: &mut Vec<(&str, J)>, loaded: &Loaded, days: i64, explain_limits: bool) {
+    let mut notes = careerbrew_day::page::week_repairs(
         &loaded.planner.inputs.calendar,
         loaded.day_plan.day.0,
         days,
     );
+    if explain_limits {
+        notes
+            .push("careerbrew could not read a calendar, so it cannot say which tasks fit.".into());
+    }
     if !notes.is_empty() {
         row.push((
             "calendar_errors",
@@ -824,7 +828,7 @@ pub(crate) fn week(ctx: &Context, request: Request<'_, '_>, days: i64) -> Option
     // Python's carry-over lookup makes `day/`.
     work_views::make_dirs(ctx, &["work", "day"])?;
     let mut answer = vec![("days", J::List(out))];
-    add_repairs(&mut answer, &loaded, days);
+    add_repairs(&mut answer, &loaded, days, plan.day_focus.is_none());
     Some(json::obj(answer))
 }
 
