@@ -223,3 +223,94 @@ fn day_end_of_an_ended_day_reads_no_calendar() {
         got.stdout
     );
 }
+
+#[path = "common/day_checkout.rs"]
+mod day_checkout;
+
+/// Repeat the served sign-in case above on main while its upstream advances.
+/// The unmarked control must turn the hosted checkout check red (#3428).
+#[test]
+fn a_test_start_cannot_move_the_checkout_running_it() {
+    use std::path::Path;
+    use std::process::Command;
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .current_dir(dir)
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.com",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    }
+
+    strict(NOW);
+    let settings = used::files()["settings.yaml"].replace(
+        "- /sample-step",
+        "- step: /sample-a\n  uses: [browser:shared]",
+    );
+    for marked in [false, true] {
+        let mut h = damaged(
+            "settings.yaml",
+            &format!("{settings}work_signin_probe: 'false'\n"),
+        );
+        let base = h._dir.path();
+        let origin = base.join("origin");
+        let clone = base.join("day-checkout");
+        git(base, &["init", "-q", "-b", "main", "origin"]);
+        let commit = |text: &str| {
+            std::fs::write(origin.join("revision"), text).unwrap();
+            git(&origin, &["add", "revision"]);
+            git(&origin, &["commit", "-qm", text]);
+            git(&origin, &["rev-parse", "HEAD"])
+        };
+        let event = commit("event");
+        git(base, &["clone", "-q", "origin", "day-checkout"]);
+        let newer = commit("newer");
+        day_checkout::isolate(&mut h, &repo());
+        assert_eq!(git(&clone, &["rev-parse", "HEAD"]), event);
+        let mut start = native_command(&h, &["day", "start"]);
+        start.current_dir(&clone);
+        if !marked {
+            std::fs::remove_file(h.data.with_file_name(".records.careerbrew-test-owner")).unwrap();
+        }
+        let out = start.output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let check = |clean| {
+            // Replay puts Git on PATH but leaves Bash off it.
+            let result = Command::new("/bin/bash")
+                .arg(repo().join("scripts/check-test-checkout.sh"))
+                .current_dir(&clone)
+                .env("GITHUB_SHA", &event)
+                .output()
+                .unwrap();
+            let message = String::from_utf8(result.stderr).unwrap();
+            assert_eq!(result.status.success(), clean, "{message}");
+            message
+        };
+        let message = check(marked);
+        if marked {
+            assert_eq!(git(&clone, &["rev-parse", "HEAD"]), event);
+            assert_eq!(git(&clone, &["rev-parse", "origin/main"]), event);
+            std::fs::write(clone.join("revision"), "dirty").unwrap();
+            assert!(check(false).contains("revision"));
+            git(&clone, &["add", "revision"]);
+            assert!(check(false).contains("revision"));
+        } else {
+            assert_eq!(git(&clone, &["rev-parse", "HEAD"]), newer);
+            assert!(
+                message.contains(&newer) && message.contains(&event),
+                "{message}"
+            );
+        }
+    }
+}
