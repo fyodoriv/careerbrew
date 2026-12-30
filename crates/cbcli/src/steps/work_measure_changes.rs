@@ -184,8 +184,7 @@ fn checkouts_config() -> Value {
         .unwrap_or(Value::Null)
 }
 
-const TOPICS: &str =
-    include_str!("../../../../knowledge/curricula/ai-engineering/change-topics.txt");
+const TOPICS: &str = include_str!("change-topics.txt");
 
 pub(super) fn check(topic: &str) -> Option<&'static str> {
     TOPICS.lines().find_map(|line| {
