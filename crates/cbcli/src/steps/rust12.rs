@@ -2521,29 +2521,76 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let manifest = manifest_ok(root, &slug)?;
     let plan = import_plan(root, &slug, &rows, &manifest)?;
-    let changed = lp::changed_titles(root, project, &values).ok()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    store
-        .write_text(&folder.join("concepts.yaml"), &plan.concepts)
-        .ok()?;
-    for (name, value) in [
-        ("manifest.json", &plan.manifest),
-        ("model.json", &plan.model),
-    ] {
-        if let Some(value) = value {
-            store.write_json(&folder.join(name), value).ok()?;
+    let path = folder.join("concepts.yaml");
+    let mut backup = None;
+    let changed = match lp::changed_titles(root, project, &values) {
+        Ok(changed) => changed,
+        Err(_) => {
+            // A log or key error must never authorize replacing a valid deck.
+            let name = format!(
+                "concepts-{}.yaml",
+                careerbrew_learn::now().format("%Y-%m-%d-%H%M%S")
+            );
+            let copy = folder.join(&name);
+            let saved = match store.read_text_nofollow(&path, false) {
+                Ok(old) if careerbrew_vault::json_yaml::yaml_read(&old).is_err() => matches!(
+                    store.write_text_checked(&copy, &old, |_| {
+                        std::fs::symlink_metadata(&copy)
+                            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                    }),
+                    Ok(true)
+                ),
+                // Keep the exact bytes, including any vault envelope. The store
+                // replaces the original by rename, leaving the backup intact.
+                Err(careerbrew_vault::atomic::StoreError::Utf8) => {
+                    std::fs::hard_link(&path, &copy).is_ok()
+                }
+                _ => return None,
+            };
+            if !saved {
+                return Some(consume_error(ctx, "learn.concepts", &format!(
+                    "Could not back up the damaged deck to {name}. Kept the original and the input. Check the destination and retry."
+                )));
+            }
+            backup = Some(name);
+            Vec::new()
         }
-    }
+    };
     let decks = folder.join("srs").join("decks");
-    std::fs::create_dir_all(&decks).ok()?;
-    store
-        .write_text(&decks.join("concepts.yaml"), &plan.deck)
-        .ok()?;
+    let save = || {
+        store.write_text(&path, &plan.concepts).ok()?;
+        for (name, value) in [
+            ("manifest.json", &plan.manifest),
+            ("model.json", &plan.model),
+        ] {
+            if let Some(value) = value {
+                store.write_json(&folder.join(name), value).ok()?;
+            }
+        }
+        std::fs::create_dir_all(&decks).ok()?;
+        store
+            .write_text(&decks.join("concepts.yaml"), &plan.deck)
+            .ok()
+    };
+    if save().is_none() {
+        let name = backup.as_deref()?;
+        return Some(consume_error(ctx, "learn.concepts", &format!(
+            "Import stopped while saving. The old deck is in {name} beside concepts.yaml. Kept the input. Check the project files before retrying."
+        )));
+    }
     emit_concepts(ctx, rows.len());
     if consume {
         let saved: [&Path; 2] = [&folder.join("concepts.yaml"), &decks.join("concepts.yaml")];
         if let Err(error) = consume_input(file, &input, &saved) {
+            if let Some(name) = &backup {
+                return Some(consume_error(
+                    ctx,
+                    "learn.concepts",
+                    &format!("{error} The old deck is in {name} beside concepts.yaml."),
+                ));
+            }
             return Some(consume_error(ctx, "learn.concepts", error));
         }
     }
@@ -2556,16 +2603,17 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     if json {
-        return done(format!(
-            "{}\n",
-            serde_json::json!({"concepts":rows.len(),"sections":sections.len(),"changed_titles":changed})
-        ));
+        let mut result = serde_json::json!({"concepts":rows.len(),"sections":sections.len(),"changed_titles":changed});
+        if let Some(name) = backup {
+            result["backup"] = Value::String(name);
+        }
+        return done(format!("{result}\n"));
     }
-    done(careerbrew_learn::cli::import_summary(
-        rows.len(),
-        sections.len(),
-        &changed,
-    ))
+    let mut summary = careerbrew_learn::cli::import_summary(rows.len(), sections.len(), &changed);
+    if let Some(name) = backup {
+        summary.push_str(&format!("Saved the damaged deck beside concepts.yaml as {name}. Kept all answers. Could not compare titles.\n"));
+    }
+    done(summary)
 }
 
 pub(super) const CHANGED_INPUT: &str =

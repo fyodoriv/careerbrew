@@ -517,12 +517,7 @@ fn read_tracker_stages(
         {
             continue;
         }
-        let id = link_id(row.report)?;
-        let company = match reports.iter().rev().find(|r| r.id == id) {
-            Some(r) => r.company.clone(),
-            None if matches!(row.company, "" | "?") => format!("? #{num}"),
-            None => row.company.to_owned(),
-        };
+        let (id, company) = tracker_company(row.report, row.company, &num, reports)?;
         let mut push = |stage: &str, at: &str| {
             apps.push(TrackerStage {
                 company: company.clone(),
@@ -560,6 +555,50 @@ fn stage(status: &str) -> Option<&'static str> {
         "rejected" | "rechazado" | "rechazada" => Some("rejected"),
         "discarded" | "descartado" | "descartada" | "lapsed" => Some("withdrawn"),
         _ => None,
+    }
+}
+
+fn tracker_company(
+    link: &str,
+    company: &str,
+    num: &str,
+    reports: &[ReportFile],
+) -> Option<(String, String)> {
+    let target = link
+        .split_once("](")
+        .map(|(_, path)| path.trim_end_matches(')'))
+        .or_else(|| link.contains("reports/").then_some(link));
+    if let Some(path) = target {
+        let name = path.rsplit('/').next()?.split(['?', '#']).next()?;
+        if let Some(file) = reports.iter().find(|file| file.name == name) {
+            return Some((file.id.clone(), file.company.clone()));
+        }
+    }
+    let id = link_id(link)?;
+    let unnamed = matches!(company, "" | "?");
+    let fallback = || {
+        if unnamed {
+            format!("? #{num}")
+        } else {
+            company.to_owned()
+        }
+    };
+    // The row number labels an unknown company. Only the report cell can identify a file.
+    if id.is_empty() {
+        return Some((id, fallback()));
+    }
+    let candidates: Vec<_> = reports.iter().filter(|r| r.id == id).collect();
+    match candidates.as_slice() {
+        [file] => Some((id, file.company.clone())),
+        [_, _, ..] if unnamed => {
+            let names = candidates
+                .iter()
+                .map(|file| file.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            Some((String::new(), format!("ambiguous reports {names}")))
+        }
+        _ => Some((id, fallback())),
     }
 }
 

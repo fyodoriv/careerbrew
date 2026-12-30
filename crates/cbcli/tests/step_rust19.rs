@@ -2,6 +2,8 @@
 //! for "jobs.strategy", "jobs.log", "jobs.choose", "jobs.unchoose", "prep.story",
 //! "interview", "interview-patterns", "research.stale",
 //! "jobs.interview-gaps" and "prep.check".
+#[path = "common/before_3344.rs"]
+mod before_3344;
 #[path = "common/before_784.rs"]
 mod before_784;
 mod common;
@@ -43,6 +45,16 @@ fn same(home: &Home, args: &[&str], label: &str) {
         shorter(home, args, label, &|got| {
             if got.code == Some(0) {
                 before_784::sourced(home, got);
+            }
+        });
+    } else if args.starts_with(&["jobs", "strategy"]) {
+        oracle::job_case_undone(home, args, true, label, &[], &|got| {
+            got.stdout = before_3344::recorded(&got.stdout, label);
+            before_3344::files(home, &mut got.files, label);
+            if label == "target" {
+                for event in &mut got.events {
+                    *event = event.replace("tier\": \"practice\"", "tier\": \"target\"");
+                }
             }
         });
     } else {
@@ -1346,6 +1358,19 @@ fn jobs_strategy_phase_gates() {
         std::fs::write(data.join("jobs/applications.jsonl"), &log).unwrap();
         let args = ["jobs", "strategy"];
         same(&home, &args, phase);
+        // Intentional difference #3344. The third screen is still pending.
+        if phase == "target" {
+            // A real third result opens target with two passes in three.
+            let completed = format!(
+                "{log}{{\"company\":\"C\",\"tier\":\"practice\",\"stage\":\"rejected\"}}\n"
+            );
+            std::fs::write(data.join("jobs/applications.jsonl"), completed).unwrap();
+            assert!(observe(&home, &args, &Side::Native)
+                .stdout
+                .starts_with("phase: target  readiness: 80%"));
+            std::fs::write(data.join("jobs/applications.jsonl"), &log).unwrap();
+        }
+        let phase = if phase == "target" { "practice" } else { phase };
         assert!(observe(&home, &args, &Side::Native)
             .stdout
             .starts_with(&format!("phase: {phase}  readiness: 80%")));
