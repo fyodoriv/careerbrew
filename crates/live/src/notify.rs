@@ -2418,10 +2418,46 @@ fn act_inner(
 }
 
 pub fn status(root: &Path) -> Result<Value> {
+    status_for(root, &load(root)?, &[])
+}
+
+/// Count saved notice states. Only confirmed PagerDuty resolutions change
+/// these counts between checks. A manual mark affects the next check.
+pub fn notice_counts<'a>(
+    notices: impl Iterator<Item = (&'a str, Option<&'a str>)>,
+    feed: &[Value],
+) -> (i64, i64) {
+    let resolved = feed
+        .iter()
+        .filter(|row| {
+            row["source"] == "pagerduty" && row["kind"] == "page" && row["status"] == "resolved"
+        })
+        .filter_map(|row| row["id"].as_str())
+        .collect::<BTreeSet<_>>();
+    let mut open = 0;
+    let mut unread = 0;
+    for (status, last) in notices {
+        if last.is_some_and(|id| resolved.contains(id)) {
+            continue;
+        }
+        open += i64::from(OPEN.contains(&status));
+        unread += i64::from(status == "new");
+    }
+    (open, unread)
+}
+
+fn status_for(root: &Path, state: &Value, feed: &[Value]) -> Result<Value> {
     let settings = settings(root)?;
     let (kind, _, note) = backend(root)?;
     let now_ = now();
-    let state = load(root)?;
+    let notices = state["items"].as_array().into_iter().flatten().map(|row| {
+        let last = row["refs"]
+            .as_array()
+            .and_then(|refs| refs.last())
+            .and_then(Value::as_str);
+        (row["status"].as_str().unwrap_or_default(), last)
+    });
+    let (open, unread) = notice_counts(notices, feed);
     Ok(json!({
         "enabled": settings["enabled"].clone(),
         "min_priority": settings["min_priority"].clone(),
@@ -2434,10 +2470,16 @@ pub fn status(root: &Path) -> Result<Value> {
         "backend_note": note,
         "quiet_now": in_quiet(now_, &text(field(&settings, "quiet_hours"))),
         "sent_today": state["popups"].as_array().into_iter().flatten().filter(|popup| dt(&text(field(popup, "at"))).with_timezone(&now_.timezone()).date_naive() == now_.date_naive()).count(),
-        "open": state["items"].as_array().into_iter().flatten().filter(|row| OPEN.contains(&text(field(row, "status")).as_str())).count(),
-        "unread": state["items"].as_array().into_iter().flatten().filter(|row| text(field(row, "status")) == "new").count(),
+        "open": open,
+        "unread": unread,
     }))
 }
+
+pub const RESOLVED_PAGE: [(&str, &str); 3] = [
+    ("headline", "PagerDuty: Resolved"),
+    ("why", "PagerDuty confirmed the incident is resolved"),
+    ("next", "No action needed"),
+];
 
 pub fn view(root: &Path) -> Result<Value> {
     view_with_suggestion_title(root, |item| Ok(text(field(item, "text"))))
@@ -2462,6 +2504,7 @@ pub fn view_with_suggestion_title(
         .map(|item| (text(field(&item, "id")), item))
         .collect::<BTreeMap<_, _>>();
     let notification_state = load(root)?;
+    let summary = status_for(root, &notification_state, &every)?;
     let unconfirmed = notification_state["popups"]
         .as_array()
         .into_iter()
@@ -2545,6 +2588,15 @@ pub fn view_with_suggestion_title(
                 if truthy(field(feed_row, "personal")) {
                     continue;
                 }
+                if feed_row["source"] == "pagerduty"
+                    && feed_row["kind"] == "page"
+                    && feed_row["status"] == "resolved"
+                    && row["status"] == "done"
+                {
+                    for (key, value) in RESOLVED_PAGE {
+                        row[key] = json!(value);
+                    }
+                }
                 let actions = if is_open {
                     vec!["snooze", "dismiss"]
                 } else {
@@ -2603,7 +2655,7 @@ pub fn view_with_suggestion_title(
             std::cmp::Reverse(row["priority"].as_i64().unwrap_or_default()),
         )
     });
-    Ok(json!({"items": rows, "status": status(root)?}))
+    Ok(json!({"items": rows, "status": summary}))
 }
 
 pub fn inbox_load(root: &Path) -> Result<Vec<Value>> {
