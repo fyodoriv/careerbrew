@@ -67,6 +67,12 @@ cb career gain add --stage reply --tool synth-tool --how "$HOW" --evidence "$PR"
 answer caused "$PR"
 expect "$(CAREERBREW_LLM=on CAREERBREW_HTTP_FIXTURES="$FX" cb career gain judge g005)" "g005: confirmed" "a new enabler bet is judged"
 expect "$(tail -n1 <<<"$(cb career gains --tool synth-tool --confirmed)")" "1" "and measured"
+rm "$synth/VISION.md"
+cb career gain add --stage screen --tool synth-tool --how "$HOW" --evidence "$PR" --spend-usd 80 --day 2026-12-07 >/dev/null
+cb career gain add --stage screen --tool agentbrew --how "$HOW" --evidence "$PR" --spend-usd 80 --day 2026-12-07 >/dev/null
+batch="$(CAREERBREW_LLM=on CAREERBREW_HTTP_FIXTURES="$FX" cb career gain judge || true)"
+expect "$batch" "not judged" "error case: a tool with no description is named"
+expect "$batch" "g007: confirmed" "and the other gains are still judged"
 expect "$(cb career gains --tool nobody 2>&1 || true)" "invalid choice" "error case: an unknown tool"
 
 # 8. Privacy: the how text never prints and never reaches the event log.

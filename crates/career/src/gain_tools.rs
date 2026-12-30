@@ -1,11 +1,11 @@
 //! The tools a career gain can name (US-120), for the CLI and the web app: the
-//! four built-ins and every `enabler` bet in `indie/bets.yaml`. A bet's judges
-//! read its description from the project's own `VISION.md`.
+//! four built-ins and every `enabler` bet in `indie/bets.yaml`. The judges of any
+//! other bet read its description from the project's own `VISION.md`.
 use careerbrew_vault::canon::Canon;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// The descriptions used while a tool has no enabler bet.
+/// The descriptions of the built-in tools, with or without a bet.
 pub const BUILT_IN: [(&str, &str); 4] = [
     ("careerbrew", "a local career assistant: job-search plan and measure, interview drills, flashcards, work evidence and promotion docs"),
     ("agentbrew", "a manager for AI coding agents' skills, rules, commands and hooks across hosts"),
@@ -92,21 +92,20 @@ pub fn names(root: &Path) -> Result<Vec<String>, &'static str> {
     Ok(names)
 }
 
-/// The description of one tool: an enabler bet's `VISION.md`, else the
-/// built-in text. The error is one sentence for the owner.
+/// The description of one tool: the built-in text, else the enabler bet's
+/// `VISION.md`. The error is one sentence for the owner.
 pub fn role(root: &Path, name: &str, terms: &[String]) -> Result<Role, String> {
+    if let Some((_, text)) = BUILT_IN.iter().find(|(id, _)| *id == name) {
+        return Ok(Role {
+            text: (*text).to_owned(),
+            from_project: false,
+        });
+    }
     let bets = enablers(root)?;
     let Some((_, repo)) = bets.iter().find(|(id, _)| id == name) else {
-        return BUILT_IN
-            .iter()
-            .find(|(id, _)| *id == name)
-            .map(|(_, text)| Role {
-                text: (*text).to_owned(),
-                from_project: false,
-            })
-            .ok_or_else(|| {
-                format!("{name} is not an enabler bet (careerbrew indie bet {name} --kind enabler)")
-            });
+        return Err(format!(
+            "{name} is not an enabler bet (careerbrew indie bet {name} --kind enabler)"
+        ));
     };
     Ok(Role {
         text: describe(repo, name, terms)?,
@@ -119,13 +118,15 @@ fn describe(repo: &str, name: &str, terms: &[String]) -> Result<String, String> 
     let unreadable = || {
         format!("{name}'s VISION.md cannot be read, so make it a readable UTF-8 text file and judge the gain again")
     };
+    // A relative path would read from wherever the command runs.
+    if !repo.is_absolute() {
+        return Err(format!(
+            "{name}'s `path` in indie/bets.yaml is not a full folder path, so set it to the absolute path of its repo and judge the gain again"
+        ));
+    }
     let mut found = None;
     for file in ["VISION.md", "docs/VISION.md"] {
         let path = repo.join(file);
-        // A relative path would read from wherever the command runs.
-        if !repo.is_absolute() {
-            break;
-        }
         match std::fs::metadata(&path) {
             Ok(meta) if meta.is_file() => {
                 found = Some(path);
@@ -141,6 +142,13 @@ fn describe(repo: &str, name: &str, terms: &[String]) -> Result<String, String> 
             "{name} has no VISION.md, so its judges have no description of the tool: add VISION.md (or docs/VISION.md) to its repo and judge the gain again"
         ));
     };
+    let real = |path: &Path| std::fs::canonicalize(path).map_err(|_| unreadable());
+    let path = real(&path)?;
+    if !path.starts_with(real(&repo)?) {
+        return Err(format!(
+            "{name}'s VISION.md is a link that leads out of its repo, so put the file in the repo and judge the gain again"
+        ));
+    }
     let mut bytes = Vec::new();
     std::fs::File::open(path)
         .and_then(|file| file.take(MAX_FILE).read_to_end(&mut bytes))
@@ -164,12 +172,12 @@ fn describe(repo: &str, name: &str, terms: &[String]) -> Result<String, String> 
 }
 
 /// The first run of prose lines, on one line: no heading, table, comment,
-/// code block or front matter.
+/// code block, front matter, badge, HTML or template paragraph.
 fn first_paragraph(text: &str) -> String {
-    let mut lines = text.trim_start_matches('\u{feff}').lines().map(str::trim);
+    let lines = text.trim_start_matches('\u{feff}').lines().map(str::trim);
     let mut words: Vec<&str> = Vec::new();
-    let (mut fence, mut comment, mut front) = (false, false, false);
-    for (at, line) in lines.by_ref().enumerate() {
+    let (mut fence, mut comment, mut front, mut tag) = (false, false, false, false);
+    for (at, line) in lines.enumerate() {
         if line == "---" && (at == 0 || front) {
             front = !front;
             continue;
@@ -178,10 +186,18 @@ fn first_paragraph(text: &str) -> String {
             fence = !fence;
         } else if comment || line.starts_with("<!--") {
             comment = !line.contains("-->");
+        } else if tag || html(line) {
+            tag = !line.contains('>');
+        } else if !(front || fence) && underline(line) {
+            // The lines above it were a title.
+            words.clear();
+            continue;
         } else if !(front
             || fence
             || line.is_empty()
             || line.starts_with(['#', '|'])
+            || line.starts_with("![")
+            || line.starts_with("[![")
             || line.chars().all(|c| "-*_= ".contains(c)))
         {
             words.extend(
@@ -191,9 +207,33 @@ fn first_paragraph(text: &str) -> String {
             );
             continue;
         }
-        if !words.is_empty() {
+        if template(&words) {
+            words.clear();
+        } else if !words.is_empty() {
             break;
         }
     }
+    if template(&words) {
+        words.clear();
+    }
     words.join(" ")
+}
+
+/// A line that opens or closes an HTML tag.
+fn html(line: &str) -> bool {
+    line.strip_prefix('<')
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '/'))
+}
+
+/// The `===` or `---` under a title.
+fn underline(line: &str) -> bool {
+    !line.is_empty() && (line.chars().all(|c| c == '=') || line.chars().all(|c| c == '-'))
+}
+
+/// The opening paragraph of the `VISION.md` template, which describes no tool.
+fn template(words: &[&str]) -> bool {
+    words
+        .join(" ")
+        .trim_start_matches(['_', '*'])
+        .starts_with("Keep this to one screen")
 }

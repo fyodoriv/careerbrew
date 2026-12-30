@@ -586,6 +586,25 @@ struct Round {
     rounds: usize,
     votes: Option<(BTreeMap<&'static str, usize>, usize)>,
     budget: Option<Budget>,
+    /// The text the judges got from the project's own file.
+    description: Option<String>,
+    /// Why a gain of a batch was not judged.
+    error: Option<String>,
+}
+
+impl Round {
+    fn failed(gain: &str, why: String) -> Self {
+        Self {
+            gain: gain.to_owned(),
+            result: "error".to_owned(),
+            done: false,
+            rounds: 0,
+            votes: None,
+            budget: None,
+            description: None,
+            error: Some(why),
+        }
+    }
 }
 
 fn find(rows: &[Canon], ident: &str) -> Option<(usize, Pairs)> {
@@ -620,6 +639,8 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
         rounds,
         votes: None,
         budget,
+        description: None,
+        error: None,
     };
     if state != "pending" {
         return Ok(base(&state, true, before, None));
@@ -644,6 +665,7 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     .collect();
     let mut judges = Vec::new();
     let mut counted = None;
+    let mut description = None;
     let next;
     if !(check.hours_ok && check.spend_ok) {
         next = "rejected";
@@ -656,6 +678,7 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
         let mut opinions = Vec::new();
         let tool = word(&gain, "tool").ok_or_else(damaged)?;
         let role = gain_tools::role(&ctx.root, tool, terms).map_err(Stop::Gain)?;
+        description = role.from_project.then(|| role.text.clone());
         let record = judge_record(ctx, &gain, &role.text).ok_or(Stop::Damaged(BAD_EVENTS))?;
         for (name, lens) in LENSES {
             let asked = prompt(&record, lens, role.from_project);
@@ -669,7 +692,9 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
                     "career.judge",
                     &[("answered", "0".to_owned()), ("rounds", before.to_string())],
                 );
-                return Ok(base("no-model", false, before, Some(check)));
+                let mut waiting = base("no-model", false, before, Some(check));
+                waiting.description = description;
+                return Ok(waiting);
             }
             let opinion = parse(reply, terms).ok_or(Stop::Damaged(BAD_ROUTES))?;
             judges.push(Canon::Map(
@@ -758,6 +783,7 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     );
     let mut done = base(next, state != "pending", before + 1, Some(check));
     done.votes = counted;
+    done.description = description;
     Ok(done)
 }
 
@@ -768,12 +794,22 @@ fn float(value: f64) -> String {
 /// `json.dumps(result, sort_keys=True)`. A round with no vote count still
 /// says `votes` and `cited` when it ran.
 fn round_json(r: &Round) -> String {
+    if let Some(why) = &r.error {
+        return format!(
+            "{{\"error\": {}, \"final\": false, \"gain\": {}, \"result\": \"error\"}}",
+            quote(why),
+            quote(&r.gain)
+        );
+    }
     let mut fields = BTreeMap::from([
         ("final", r.done.to_string()),
         ("gain", quote(&r.gain)),
         ("result", quote(&r.result)),
         ("rounds", r.rounds.to_string()),
     ]);
+    if let Some(text) = &r.description {
+        fields.insert("description", quote(text));
+    }
     if let Some(b) = r.budget {
         fields.insert("hours_week", float(b.week));
         fields.insert("hours_limit", float(b.limit));
@@ -802,6 +838,9 @@ fn round_json(r: &Round) -> String {
 }
 
 fn round_line(r: &Round) -> String {
+    if let Some(why) = &r.error {
+        return format!("gain {}: not judged: {why}", r.gain);
+    }
     let budget = r.budget.map_or_else(String::new, |b| {
         format!(
             "; hours {} ({} of {} h a week), spend {}",
@@ -863,33 +902,52 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
             return stopped(why);
         }
     }
+    // One gain the owner named stops with its error. In a batch it is
+    // reported, and the others are judged.
+    let named = args.text("id").is_some_and(|id| !id.is_empty());
     let mut results = Vec::new();
     for id in &ids {
         match judge_one(ctx, id, terms) {
             Ok(result) => results.push(result),
-            Err(Stop::Gain(why)) => return said(gain_error(&why)),
-            Err(Stop::Damaged(why)) => return stopped(why),
+            Err(Stop::Gain(why)) if named => return said(gain_error(&why)),
+            Err(Stop::Gain(why)) => results.push(Round::failed(id, why)),
+            Err(Stop::Damaged(why)) if results.is_empty() => return stopped(why),
+            // A damaged file stops the batch; what finished is still shown.
+            Err(Stop::Damaged(why)) => {
+                results.push(Round::failed(id, why.to_owned()));
+                break;
+            }
         }
     }
+    let failed = results.iter().filter(|r| r.error.is_some()).count();
+    let code = if failed == 0 { 0 } else { 2 };
     if args.flag("json") {
         let items = results.iter().map(round_json).collect::<Vec<_>>();
         return out(
             format!("{{\"results\": [{}]}}\n", items.join(", ")),
             String::new(),
-            0,
+            code,
         );
     }
     let mut lines = String::new();
     for result in &results {
         lines.push_str(&super::say_text(&round_line(result), terms));
+        if let Some(text) = &result.description {
+            let line = format!("  description from VISION.md: {text}");
+            lines.push_str(&super::say_text(&line, terms));
+        }
     }
     let confirmed = results.iter().filter(|r| r.result == "confirmed").count();
-    let mut last = format!("judged: {} gain(s), {confirmed} confirmed", results.len());
+    let judged = results.len() - failed;
+    let mut last = format!("judged: {judged} gain(s), {confirmed} confirmed");
+    if failed > 0 {
+        last.push_str(&format!("; {failed} not judged (breaks US-120)"));
+    }
     if results.iter().any(|r| r.result == "no-model") {
         last.push_str(
             "; no model answered: start the local model (config/models.yaml) and run it again",
         );
     }
     lines.push_str(&super::say_text(&last, terms));
-    out(lines, String::new(), 0)
+    out(lines, String::new(), code)
 }

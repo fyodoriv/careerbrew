@@ -95,7 +95,7 @@ impl View {
             Self::Work if ctx.root.join("drafts/waiting").exists() => {
                 now.format("%Y-%m-%dT%H:%M%:z").to_string()
             }
-            // The bets name the career gain tools, outside the data version.
+            // The bets name the career gain tools, so an edit refreshes the list.
             Self::Actions => format!(
                 "{} {:?}",
                 now.date_naive(),
