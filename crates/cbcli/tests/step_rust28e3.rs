@@ -237,10 +237,17 @@ fn same(home: &Home, args: &[&str], label: &str) {
         assert_same(home, args, true, label);
         return;
     }
-    let case = oracle::replay_case(home, args, label);
+    let mut case = oracle::replay_case(home, args, label);
     let mut native = observe(home, args, &Side::Native);
     // Intentional difference #3344. The sole pending screen used to pivot.
     if label == "weekly-non-ascii" {
+        // No measured metrics remain, so the export omits the KEEP share.
+        let stdout = &mut case["python"]["stdout"];
+        *stdout = stdout
+            .as_str()
+            .unwrap()
+            .replace("  \"keep_share\": 0.0,\n", "")
+            .into();
         let row = plain_text(home, "review.jsonl")
             .replace(
                 "\"practice_pass_rate\": null",

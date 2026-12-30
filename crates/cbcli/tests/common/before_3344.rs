@@ -25,12 +25,18 @@ pub fn recorded(text: &str, case: &str) -> String {
         );
     }
     if case == "target" {
+        // The saved JSON escapes the arrow. Markdown and stdout use UTF-8.
+        let now = if old.contains(r"NOW \u2192 Practice:") {
+            r"NOW \u2192 "
+        } else {
+            "NOW → "
+        };
         old = old
             .replace("phase: practice", "phase: target")
             .replace("Phase now: **practice**", "Phase now: **target**")
             .replace("\"phase\": \"practice\"", "\"phase\": \"target\"")
-            .replace("NOW → Practice:", "Practice:")
-            .replace("Target: after", "NOW → Target: after");
+            .replace(&format!("{now}Practice:"), "Practice:")
+            .replace("Target: after", &format!("{now}Target: after"));
     }
     old.replace("\"pass_rate\": null", "\"pass_rate\": 0.0")
 }
