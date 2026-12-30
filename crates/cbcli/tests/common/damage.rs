@@ -631,7 +631,7 @@ fn events(got: &Observed) -> Vec<String> {
 }
 
 fn digest(home: &Home, text: &str) -> String {
-    let text = masked(text)
+    let text = masked(&common::before_saved_checks_line(text))
         .replace(live(home).to_str().unwrap(), "<live>")
         .replace(common::repo().to_str().unwrap(), "<repo>");
     careerbrew_day::sha256_hex(&text)

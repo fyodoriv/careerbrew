@@ -1,0 +1,27 @@
+# The Linux story runners discard their CLI at job end. Only skip optimization
+# for workspace packages. Keep registry dependencies at their cached levels.
+# Keep the scanner crate (careerbrew-setup) optimized. A new crate needs no line
+# here: the browser job then builds it optimized.
+[profile.release.package]
+careerbrew-career.opt-level = 0
+careerbrew-cli.opt-level = 0
+careerbrew-day.opt-level = 0
+careerbrew-depvec.opt-level = 0
+careerbrew-exercises.opt-level = 0
+careerbrew-feed.opt-level = 0
+careerbrew-learn.opt-level = 0
+careerbrew-live.opt-level = 0
+careerbrew-memory.opt-level = 0
+careerbrew-policy.opt-level = 0
+careerbrew-projects.opt-level = 0
+careerbrew-purevec.opt-level = 0
+careerbrew-reports.opt-level = 0
+careerbrew-sessions.opt-level = 0
+careerbrew-sources.opt-level = 0
+careerbrew-teacher.opt-level = 0
+careerbrew-tutor.opt-level = 0
+careerbrew-vault.opt-level = 0
+careerbrew-voice.opt-level = 0
+careerbrew-web.opt-level = 0
+careerbrew-workday.opt-level = 0
+careerbrew-workexec.opt-level = 0

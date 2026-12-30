@@ -1606,11 +1606,19 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
             let Ok((removed, left)) = memory_sync::forget_reporting(root, &ids) else {
                 return error("oserror", "could not remove project memory notes");
             };
-            for path in &left {
-                line.push_str(&format!(
-                    "; {} is not UTF-8 text, so it was left as it is: save it as UTF-8 and mark the event again",
-                    path.display()
-                ));
+            for note in left {
+                line.push_str(&match note {
+                    memory_sync::KeptNote::ReviewCopy(message) => format!(". {message}"),
+                    memory_sync::KeptNote::NotUtf8(file) => format!(
+                        "; {file} is not UTF-8 text, so it was left as it is: save it as UTF-8 and mark the event again"
+                    ),
+                    memory_sync::KeptNote::MultipleMatches(file) => format!(
+                        "; {file} has multiple matching lines. Review the copies and mark the event again"
+                    ),
+                    memory_sync::KeptNote::Unchanged(file) => format!(
+                        ". Could not remove the note from {file}. Check the file and mark the event again"
+                    ),
+                });
             }
             if removed > 0 {
                 emit(
@@ -1682,7 +1690,7 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let _ = prepare()?;
     let failed = "could not update feed research; check the saved feed before retrying";
-    match careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+    match careerbrew_vault::lock::with_lock(&path, || {
         let Some(result) = prepare() else {
             return cli_error(ctx, "work.feed", "feederror", failed);
         };
@@ -2817,11 +2825,12 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         };
         if changed {
             // A plugin namespaces the ID before taking the original.
-            if implicit_original && !plugin.is_empty() {
-                let id = cleaned["id"].as_str()?;
-                if !id.starts_with(&format!("{plugin}:")) {
-                    row["original"]["id"] = Value::String(format!("{plugin}:{id}"));
-                }
+            if implicit_original
+                && !plugin.is_empty()
+                && !cleaned["id"].as_str()?.starts_with(&format!("{plugin}:"))
+            {
+                let id = careerbrew_feed::feed::whole_id(&row["id"]);
+                row["original"]["id"] = Value::String(format!("{plugin}:{id}"));
             }
             prepared.push(std::borrow::Cow::Owned(serde_json::to_string(&row).ok()?));
         } else {
@@ -2909,7 +2918,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         stopped.stdout = stdout;
         let repair =
             format!("error: {message}. Events were saved. Project memory was not updated.\n");
-        stopped.stderr = careerbrew_policy::outputs::redact_union(&repair, &terms);
+        stopped.stderr = careerbrew_policy::outputs::redact(&repair, &terms);
         stopped.code = 1;
         return Some(stopped);
     }
@@ -3379,6 +3388,9 @@ fn complete_proposals(
     Some((expired, maybe))
 }
 
+const TICKET_LOOKUP_FAILED: &str =
+    "Ticket lookup failed. Kept saved ticket suggestions. Retry careerbrew day inbox.";
+
 /// The Jira search of one source, checked and ready to send.
 struct TicketSearch {
     transport: careerbrew_sources::transport::Transport,
@@ -3451,7 +3463,7 @@ impl TicketSearch {
                         emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
                     }
                 }
-                return Ok(Vec::new());
+                return Err("Unavailable");
             }
         };
         let headers = [("Authorization", connectors::jira_auth(&self.email, &token))];
@@ -3460,19 +3472,17 @@ impl TicketSearch {
         let (answer, body) =
             match transport.get_json_text(&self.url, &headers, self.allowed.as_deref()) {
                 Ok(answer) => answer,
-                Err(_) => return Ok(Vec::new()),
+                Err(_) => return Err("Unavailable"),
             };
         let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
         if !answer.is_object() {
             return Err("AttributeError");
         }
-        let issues = match answer.get("issues") {
-            None => &[],
-            // Python walks an empty mapping or text as no ticket.
-            Some(Value::Object(map)) if map.is_empty() => &[],
-            Some(Value::String(text)) if text.is_empty() => &[],
-            Some(issues) => issues.as_array().ok_or("TypeError")?.as_slice(),
-        };
+        // Only an actual list can withdraw saved suggestions (#3278).
+        let issues = answer
+            .get("issues")
+            .and_then(Value::as_array)
+            .ok_or("InvalidTicketList")?;
         let mut candidates = Vec::new();
         for (at, issue) in issues.iter().enumerate() {
             let fields = issue.as_object().ok_or("TypeError")?;
@@ -3752,19 +3762,23 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if owner_rules.is_some() {
         fresh.extend(suggested);
     }
-    let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
-    let installed = if plugin_rows.is_empty() {
-        Vec::new()
-    } else {
-        careerbrew_setup::redaction::installed()?
-    };
-    for row in plugin_rows {
-        let plugin = cstr(&row, "plugin")?;
-        if !installed.iter().any(|item| item.name == plugin) {
-            continue;
+    let plugin_items = || {
+        let rows = super::rust16::suggestion_rows(&store, root)?;
+        let mut items = Vec::new();
+        if !rows.is_empty() {
+            let installed = careerbrew_setup::redaction::installed()?;
+            for row in rows {
+                let plugin = cstr(&row, "plugin")?;
+                if installed.iter().any(|item| item.name == plugin) {
+                    items.push(inbox::stored_plugin_item(&row).ok()?);
+                }
+            }
         }
-        fresh.push(inbox::stored_plugin_item(&row).ok()?);
-    }
+        Some(items)
+    };
+    let start = fresh.len();
+    fresh.extend(plugin_items()?);
+    let plugin_range = start..fresh.len();
     let noted = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
         .ok()?;
@@ -3850,7 +3864,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     fresh.extend(memory_questions(&store, root)?);
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
-    // decisions while we wait, so merge those same candidates into its version.
+    // decisions while we wait, so merge into its version under the lock.
     // A plugin source file that cannot be read is named before any write.
     if let Err(inbox::Stop::Refuse(reason)) = inbox::open_view(&store, root, &stored, at.to_utc()) {
         if let Some(sentence) = super::rust16::saved_refusal(reason) {
@@ -3885,6 +3899,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         dry.extend(stored.iter().filter_map(saved_ticket));
     }
     let mut checked = merge(stored.clone(), &dry)?;
+    let mut ticket_error = None;
     if let Some(config) = &jira {
         let search = TicketSearch::check(config)?;
         // From the token on, nothing goes to Python.
@@ -3892,14 +3907,17 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(search) => search.send(ctx, &tracked.join(" ")),
             None => Ok(Vec::new()),
         };
-        let Ok(assigned) = assigned else {
-            return failed();
-        };
-        fresh.splice(tickets_at..tickets_at, assigned);
-        let Some(merged) = merge(stored, &fresh) else {
-            return failed();
-        };
-        checked = merged;
+        match assigned {
+            Ok(assigned) => {
+                fresh.splice(tickets_at..tickets_at, assigned);
+                let Some(merged) = merge(stored, &fresh) else {
+                    return failed();
+                };
+                checked = merged;
+            }
+            Err(error @ ("Unavailable" | "InvalidTicketList")) => ticket_error = Some(error),
+            Err(_) => return failed(),
+        }
     }
     let Ok(_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
         return failed();
@@ -3907,18 +3925,31 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let Some((current, latest)) = inbox_items(&store, &path) else {
         return failed();
     };
+    // A plugin can be purged and reinstalled under the same name during
+    // the request. Rebuild just its candidates under the Inbox lock.
+    let Some(current_plugins) = plugin_items() else {
+        return failed();
+    };
+    let plugins_changed = fresh[plugin_range.clone()] != current_plugins[..];
+    if plugins_changed {
+        fresh.splice(plugin_range, current_plugins);
+    }
     let Refresh {
         body,
         stdout,
         open_count,
         expired_now,
         maybe,
-    } = if current == before {
+    } = if current == before && !plugins_changed {
         checked
-    } else if let Some(refreshed) = merge(latest, &fresh) {
-        refreshed
     } else {
-        return failed();
+        if ticket_error.is_some() {
+            fresh.extend(latest.iter().filter_map(saved_ticket));
+        }
+        let Some(refreshed) = merge(latest, &fresh) else {
+            return failed();
+        };
+        refreshed
     };
     if make_dirs(root, &["work", "feed"]).is_none()
         || store.prepare_write_key().is_err()
@@ -3946,7 +3977,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ],
         );
     }
-    done(stdout)
+    let mut outcome = done(stdout)?;
+    if ticket_error == Some("InvalidTicketList") {
+        outcome.stderr = format!("error: {TICKET_LOOKUP_FAILED}\n");
+        outcome.code = 2;
+    } else if ticket_error.is_some() {
+        outcome.stderr = "note: Jira unavailable. Kept saved ticket suggestions.\n".into();
+    }
+    Some(outcome)
 }
 
 /// `inbox::open_view` over the merged items: the open items and their groups.
@@ -4179,7 +4217,7 @@ pub(super) fn inbox_lines(
                     cstr(row, "kind")?
                 };
                 out.push_str(&say_text(
-                    &format!("group    {id:<20} {label}  ({count} alike: day accept-all or dismiss-all {id} --yes --count {count})"),
+                    &format!("group    {id:<20} {label}  ({count} alike: careerbrew day accept-all {id} or careerbrew day dismiss-all {id})"),
                     terms,
                 ));
                 if show {
@@ -4361,7 +4399,7 @@ fn task_link(value: &str, terms: &[String]) -> (String, String, bool) {
             _ => ("", value.as_str()),
         }
     };
-    let url = careerbrew_policy::outputs::cut(url, 300, terms);
+    let url = careerbrew_policy::outputs::uncut(url, 300, terms);
     let web = is_web(&url);
     (careerbrew_policy::outputs::cut(label, 80, terms), url, web)
 }
@@ -4455,7 +4493,7 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut links = Vec::new();
     let mut stdout = String::new();
     for value in given {
-        let (label, url, web) = task_link(value, &ctx.say_terms().unwrap_or_default());
+        let (label, url, web) = task_link(value, terms);
         if !web {
             stdout.push_str(&format!(
                 "warning: --link {} is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n",
@@ -4870,7 +4908,7 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         cstr(&row, "id")?;
     }
     make_dirs(&ctx.root, &["work", "feed"])?;
-    let result = careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+    let result = careerbrew_vault::lock::with_lock(&path, || {
         let mut rows = store.read_jsonl(&path, false).ok()?;
         for row in &mut rows {
             if cstr(row, "id")? != id {

@@ -65,6 +65,35 @@ pub fn log_path(root: &Path) -> PathBuf {
     root.join("logs/events.jsonl")
 }
 
+/// Visit the plaintext event log with one reusable buffer. Keep CR and other
+/// separators for readers that validate them. Return the next byte offset.
+pub fn visit_lines(
+    path: &Path,
+    mut offset: u64,
+    mut visit: impl FnMut(&str) -> Option<()>,
+) -> Option<u64> {
+    use std::io::{BufRead, BufReader, Seek, SeekFrom};
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(0),
+        Err(_) => return None,
+    };
+    if offset != 0 {
+        file.seek(SeekFrom::Start(offset)).ok()?;
+    }
+    let mut reader = BufReader::new(file);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let n = reader.read_line(&mut line).ok()?;
+        if n == 0 {
+            return Some(offset);
+        }
+        offset += n as u64;
+        visit(line.strip_suffix('\n').unwrap_or(&line))?;
+    }
+}
+
 fn identifier(value: &str) -> bool {
     // Python's `$` also matches immediately before one terminal newline.
     // Keep the original value when that boundary matches.

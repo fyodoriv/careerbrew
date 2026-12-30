@@ -5692,67 +5692,6 @@
   "agent_note": null
  },
  {
-  "name": "work.measure",
-  "command": "careerbrew work measure",
-  "help": "measure the /work change plan from local evidence",
-  "args": [
-   {
-    "name": "step",
-    "flag": "--step",
-    "kind": "int",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "count from the day this plan step came into use",
-    "default": null
-   },
-   {
-    "name": "json",
-    "flag": "--json",
-    "kind": "flag",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "print one JSON report",
-    "default": null
-   },
-   {
-    "name": "save_baseline",
-    "flag": "--save-baseline",
-    "kind": "text",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "save the frozen baseline from a private source folder",
-    "default": null
-   },
-   {
-    "name": "record_start",
-    "flag": "--record-start",
-    "kind": "text",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "record one work start: opened, failed or other",
-    "default": null
-   },
-   {
-    "name": "record_merge",
-    "flag": "--record-merge",
-    "kind": "int",
-    "choices": null,
-    "required": false,
-    "many": false,
-    "help": "record the deployed merge for this plan step",
-    "default": null
-   }
-  ],
-  "ui": true,
-  "terminal_only": null,
-  "confirm": null,
-  "agent_note": null
- },
- {
   "name": "work.tokens",
   "command": "careerbrew work tokens",
   "help": "tokens each /work day used, counted from local agent chats: numbers and step names only",
@@ -8070,12 +8009,22 @@
     "many": false,
     "help": "the number of suggestions you were shown; nothing changes if the group now holds another number",
     "default": null
+   },
+   {
+    "name": "review",
+    "flag": "--review",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "eight-character code from the group preview",
+    "default": null
    }
   ],
   "ui": true,
   "terminal_only": null,
   "confirm": "accepts every suggestion of the group at once (tasks planned, sources added)",
-  "agent_note": "agents: show the group's label, its count, and what Accept all does first; add --yes --count <the count you showed> only after the user says yes"
+  "agent_note": "agents: show the group's label, its count, and what Accept all does first; add --yes --count <the count you showed> --review <preview code> only after the user says yes"
  },
  {
   "name": "day.dismiss-all",
@@ -8111,12 +8060,22 @@
     "many": false,
     "help": "the number of suggestions you were shown; nothing changes if the group now holds another number",
     "default": null
+   },
+   {
+    "name": "review",
+    "flag": "--review",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "eight-character code from the group preview",
+    "default": null
    }
   ],
   "ui": true,
   "terminal_only": null,
   "confirm": "dismisses every suggestion of the group at once; they do not come back",
-  "agent_note": "agents: show the group's label and its count first; add --yes --count <the count you showed> only after the user says yes (dismissed suggestions never come back)"
+  "agent_note": "agents: show the group's label and its count first; add --yes --count <the count you showed> --review <preview code> only after the user says yes (dismissed suggestions never come back)"
  },
  {
   "name": "day.reopen",

@@ -114,6 +114,9 @@ fn the_reader_answers_as_python_does_or_stops() {
         .collect();
     assert_eq!(json!(shown), want["shown"]);
     terms.sort();
+    // Intentional difference (#3253): the two-character word `ab` counts too.
+    assert!(terms.iter().any(|term| term == "ab"), "{terms:?}");
+    terms.retain(|term| term != "ab");
     assert_eq!(json!(terms), want["terms"]);
 
     // A terms file that is gone: no list, and both repair commands.
@@ -200,7 +203,7 @@ const INPUTS: [&str; 5] = [
 /// How often each file outside the reader may name each input, and why.
 const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     (
-        "crates/cbcli/src/lib.rs",
+        "crates/setup/src/scan.rs",
         [1, 0, 0, 1, 1],
         "asks whether any input exists",
     ),
@@ -428,6 +431,16 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "crates/web/src/pm_send.rs",
         [0, 0, 0, 1, 0],
         "refuses a home with plugins",
+    ),
+    (
+        "crates/cbcli/src/steps/data_edit.rs",
+        [0, 0, 0, 0, 1],
+        "takes the profile's write lock when that file is edited; reads no term",
+    ),
+    (
+        "crates/cbcli/src/steps/watch_damage.rs",
+        [1, 0, 0, 0, 1],
+        "lists the files a refused watch turn checks for damage",
     ),
     (
         "crates/cbcli/src/steps/watch_loop.rs",

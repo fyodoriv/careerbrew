@@ -20,7 +20,8 @@ name: release-on-need
 # finishes last can release.
 #
 # After this run published a release, it starts `release-program.yml`, which adds the ready program
-# to the release (#2251).
+# to the release (#2251). Each run also looks at the newest release and starts that build again when
+# a file is missing (#3319).
 
 on:
   workflow_run:
@@ -49,9 +50,9 @@ jobs:
   release:
     name: release-on-need
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
-      # write: the last step starts release-program.yml.
+      # write: the last two steps start release-program.yml.
       actions: write
       checks: read
       contents: write
@@ -64,6 +65,7 @@ jobs:
           persist-credentials: true
 
       - name: Build the release gate with the pinned toolchain
+        id: build
         run: |
           pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
           [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
@@ -164,3 +166,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.plan.outputs.tag }}
         run: gh workflow run release-program.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$TAG"
+
+      # Not right after a publish: the run that the step above started may not be listed yet.
+      - name: Finish the ready programs of the newest release
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.publish.outputs.published != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: target/debug/release-checks programs --repo "$REPO"

@@ -6,9 +6,19 @@ use base64::{engine::general_purpose, Engine as _};
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Only these personal folders allow agent reads. Offers have a further restriction.
+pub(crate) const AGENT_READABLE_DIRS: &[&str] = &["jobs", "tutor", "prep", "linkedin"];
+
+/// Corporate setup and both restore formats also refuse CVs and applications.
+pub fn personal_dirs() -> impl Iterator<Item = &'static str> {
+    AGENT_READABLE_DIRS.iter().copied().chain(["career-ops"])
+}
+
+pub const REPORTS_DIR: &str = "reports";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -27,6 +37,8 @@ pub enum BackupError {
     ReadArchive,
     InvalidNames,
     DestinationLink,
+    /// The destination disk reads two names of the archive as one.
+    NameCollision,
     Role,
     Interrupted,
     /// A rename failed after the first one could have happened.
@@ -37,7 +49,9 @@ pub enum BackupError {
 impl BackupError {
     pub fn python_kind(&self) -> &'static str {
         match self {
-            Self::Io | Self::RestoreDestination | Self::PartlyReplaced => "OSError",
+            Self::Io | Self::RestoreDestination | Self::NameCollision | Self::PartlyReplaced => {
+                "OSError"
+            }
             Self::Value => "ValueError",
             Self::Verification | Self::HashMismatch | Self::NameMismatch => "RuntimeError",
             Self::ReadArchive => "ReadError",
@@ -57,6 +71,7 @@ impl BackupError {
     pub fn message(&self, archive: &Path) -> String {
         let name = archive.file_name().unwrap_or_default().to_string_lossy();
         match self {
+            Self::NameCollision => "Two archive names collide on this disk. Nothing restored. Restore on a disk that tells upper and lower case apart.".into(),
             Self::Verification => format!("backup {name} failed verification: wrong key or corrupted file"),
             Self::HashMismatch => format!("backup {name} hash mismatch"),
             Self::NameMismatch => format!("backup {name} content does not match its name"),
@@ -274,13 +289,14 @@ fn plain_name(member: &Member) -> bool {
         && member.name == normalized(&member.name)
 }
 
-fn personal_output(name: &str) -> bool {
-    name.strip_prefix("out/").is_some_and(|rest| {
-        (rest.starts_with("interview-") && rest.ends_with(".md"))
-            || rest == "strategy.md"
-            || rest == "progress.html"
-            || rest.starts_with("reports/")
-    })
+/// Paths relative to the output folder.
+pub fn personal_output(rest: &str) -> bool {
+    (rest.starts_with("interview-") && rest.ends_with(".md"))
+        || rest == "strategy.md"
+        || rest == "progress.html"
+        || rest
+            .split_once('/')
+            .is_some_and(|(dir, _)| dir == REPORTS_DIR)
 }
 
 fn profile_has_job_hunt(text: &str) -> bool {
@@ -372,8 +388,8 @@ pub(crate) fn job_hunt_path(name: &str, read: impl FnOnce() -> Option<String>) -
     if name
         .split('/')
         .next()
-        .is_some_and(|first| matches!(first, "jobs" | "tutor" | "prep" | "linkedin"))
-        || personal_output(&name)
+        .is_some_and(|first| personal_dirs().any(|dir| dir == first))
+        || name.strip_prefix("out/").is_some_and(personal_output)
     {
         return true;
     }
@@ -433,6 +449,7 @@ pub(crate) fn prepare_legacy(
 /// New files written beside their targets and not yet in place. Dropping it
 /// removes them and the folders made for them.
 pub(crate) struct Prepared {
+    mode_root: Option<PathBuf>,
     files: Vec<(Staged, PathBuf)>,
     folders: Vec<PathBuf>,
     /// Temp files of a restore that was killed, relative to the destination.
@@ -442,6 +459,11 @@ pub(crate) struct Prepared {
 impl Prepared {
     /// Rename every new file over its target.
     pub(crate) fn publish(mut self) -> Result<usize, BackupError> {
+        let _mode = self
+            .mode_root
+            .as_deref()
+            .map(|root| crate::lock::mode(root, true))
+            .transpose()?;
         let count = self.files.len();
         self.folders.clear();
         for (staged, path) in self.files.drain(..) {
@@ -497,7 +519,10 @@ fn prepare(
     }
     let selected = all
         .iter()
-        .filter(|member| member.name.to_lowercase() != "machine.yaml")
+        .filter(|member| {
+            member.name.to_lowercase() != "machine.yaml"
+                && !member.name.eq_ignore_ascii_case(crate::lock::MODE_LOCK)
+        })
         .collect::<Vec<_>>();
     let key = load_key(root, key_path, false)?;
     if role == Role::Corporate && selected.iter().any(|member| job_hunt_member(member, &key)) {
@@ -532,11 +557,15 @@ fn prepare(
     }
     let denied = |_| BackupError::RestoreDestination;
     std::fs::create_dir_all(&destination).map_err(denied)?;
+    let root = keyfile::resolve(root);
     let mut prepared = Prepared {
+        mode_root: destination.starts_with(&root).then_some(root),
         files: Vec::new(),
         folders: Vec::new(),
         leftovers: stopped_restores(&destination, &selected),
     };
+    let mut reservations = Reservations::default();
+    let mut reserved = std::collections::HashSet::new();
     for member in selected {
         crate::snapshot_stage::check().map_err(|_| BackupError::Interrupted)?;
         let path = destination.join(&member.name);
@@ -549,6 +578,10 @@ fn prepare(
             missing.reverse();
             prepared.folders.extend(missing);
             std::fs::create_dir_all(parent).map_err(denied)?;
+        }
+        // The archive may hold one name twice. The later member then wins.
+        if reserved.insert(member.name.as_str()) {
+            reservations.take(&path)?;
         }
         // A temp name of its own length: the target's name may be 255 bytes.
         let short = path.with_file_name(RESTORE_TEMP);
@@ -565,7 +598,54 @@ fn prepare(
         .map_err(denied)?;
         prepared.files.push((staged, path));
     }
+    // A later name made a folder where the disk reads an earlier file's name.
+    if prepared.files.iter().any(|(_, path)| path.is_dir()) {
+        return Err(BackupError::NameCollision);
+    }
     Ok(prepared)
+}
+
+/// One new folder in each target folder, with an empty file for each name that
+/// is restored there. The rules of that folder's disk then say which two names
+/// are one, before any target changes. Dropping this removes them.
+#[derive(Default)]
+struct Reservations(std::collections::HashMap<(u64, u64), PathBuf>);
+
+impl Reservations {
+    fn take(&mut self, target: &Path) -> Result<(), BackupError> {
+        let denied = |_| BackupError::RestoreDestination;
+        let (Some(folder), Some(name)) = (target.parent(), target.file_name()) else {
+            return Err(BackupError::RestoreDestination);
+        };
+        // Two spellings of one folder share one entry.
+        let id = std::fs::metadata(folder).map_err(denied)?;
+        let place = match self.0.entry((id.dev(), id.ino())) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let place = crate::atomic::tmp_for(&folder.join(RESTORE_TEMP));
+                std::fs::DirBuilder::new()
+                    .mode(0o700)
+                    .create(&place)
+                    .map_err(denied)?;
+                entry.insert(place)
+            }
+        };
+        match std::fs::File::create_new(place.join(name)) {
+            Ok(_) => Ok(()),
+            Err(failure) if failure.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(BackupError::NameCollision)
+            }
+            Err(failure) => Err(denied(failure)),
+        }
+    }
+}
+
+impl Drop for Reservations {
+    fn drop(&mut self) {
+        for (_, place) in self.0.drain() {
+            let _ = std::fs::remove_dir_all(place);
+        }
+    }
 }
 
 const RESTORE_TEMP: &str = "restore";
@@ -619,6 +699,34 @@ mod tests {
         );
     }
 
+    // A restore could publish a record in the middle of a conversion.
+    #[test]
+    fn restore_into_the_vault_waits_at_publication() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("data");
+        let target = root.join("record");
+        let prepared = prepare_raw(dir.path(), &root, &one_file("record")).unwrap();
+        let held = crate::lock::mode(&root, false).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let job = std::thread::spawn(move || {
+            tx.send(()).unwrap();
+            prepared.publish().unwrap();
+            tx.send(()).unwrap();
+        });
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            rx.recv_timeout(Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        assert!(!target.exists());
+        drop(held);
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        job.join().unwrap();
+        assert_eq!(std::fs::read(target).unwrap(), b"x\n");
+    }
+
     #[test]
     fn a_failed_rename_says_files_can_be_replaced() {
         let folder = std::env::temp_dir().join(format!("cbk-rename-{}", std::process::id()));
@@ -626,6 +734,7 @@ mod tests {
         std::fs::create_dir_all(target.join("inside")).unwrap();
         let staged = stage_bytes(&folder.join("restore"), b"made up", 0o600, |_| Ok(())).unwrap();
         let prepared = Prepared {
+            mode_root: None,
             files: vec![(staged, target)],
             folders: Vec::new(),
             leftovers: Vec::new(),
@@ -711,6 +820,10 @@ mod tests {
 
     /// Seals `raw` as an archive and restores it into `dir/dest` on a personal machine.
     fn restore_raw(dir: &Path, raw: &[u8]) -> Result<usize, BackupError> {
+        prepare_raw(dir, &dir.join("dest"), raw)?.publish()
+    }
+
+    fn prepare_raw(dir: &Path, dest: &Path, raw: &[u8]) -> Result<Prepared, BackupError> {
         let key = general_purpose::URL_SAFE.encode((0_u8..32).collect::<Vec<_>>());
         let key_path = dir.join("backup.key");
         std::fs::write(&key_path, &key).unwrap();
@@ -720,15 +833,9 @@ mod tests {
         ));
         std::fs::write(&archive, cipher(&key).unwrap().encrypt(raw)).unwrap();
         let root = dir.join("data");
-        let role = Role::Personal;
-        restore_archive(
-            &archive,
-            &dir.join("dest"),
-            &key_path,
-            &root,
-            role,
-            |mode| mode,
-        )
+        prepare(&archive, dest, &key_path, &root, Role::Personal, |mode| {
+            mode
+        })
     }
 
     /// One file with exactly this name: `set_path` would clean `./` away.

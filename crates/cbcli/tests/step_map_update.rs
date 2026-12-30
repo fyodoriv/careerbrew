@@ -3,6 +3,8 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+#[cfg(target_os = "linux")]
+mod port_home;
 #[path = "common/update_checkout.rs"]
 mod update_checkout;
 use common::*;
@@ -94,6 +96,29 @@ fn update_repairs_run_in_order_and_refusals_run_none() {
     assert_same(&foreign, UPDATE, true, "foreign launcher");
 }
 
+// Intentional difference from Python. Optional build failures must be visible
+// to machines even when the working program still returns success.
+#[test]
+fn failed_native_repair_marks_a_working_update_stale() {
+    strict(NOW);
+    let mut h = home("map-update-stale-native", "current", MARK);
+    fake_tools(
+        &mut h,
+        &[(
+            "bash",
+            r#"case "$1" in scripts/native-program.sh|scripts/build-native.sh) exit 1 ;; esac"#,
+        )],
+    );
+    let result = observe(&h, UPDATE, &Side::Native);
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let update: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(update["ok"], true);
+    assert_eq!(update["native_up_to_date"], false);
+    let text = observe(&h, &UPDATE[..3], &Side::Native);
+    assert_eq!(text.code, Some(0));
+    assert!(text.stdout.contains("native program: not up to date"));
+}
+
 /// The repair child takes the data folder lock, so the update must not hold
 /// it (#1949). The child is the real program, stopped after 20 seconds.
 #[test]
@@ -178,16 +203,13 @@ fn a_stale_step_declaration_does_not_stop_the_refresh() {
     assert_same(&h, UPDATE, true, "stale step declaration");
 }
 
-/// The plan after an update reads the refreshed plugin's steps, not the old
-/// ones.
-#[test]
-fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
+fn local_plugin_home(old_step: &str) -> Home {
     strict(NOW);
     let h = home("map-update-plan", "behind", MARK);
     let snap = h.home.parent().unwrap().with_file_name("snap").join("data");
     let source = h._dir.path().join("source");
     let installed = snap.join("plugins/sample");
-    for (folder, version, step) in [(&source, 2, "/new-step"), (&installed, 1, "/old-step")] {
+    for (folder, version, step) in [(&source, 2, "/new-step"), (&installed, 1, old_step)] {
         std::fs::create_dir_all(folder).unwrap();
         std::fs::write(
             folder.join("careerbrew-plugin.yaml"),
@@ -205,6 +227,63 @@ fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
     let lock = serde_json::json!({"plugins": {"sample": entry}});
     std::fs::write(snap.join("plugins.lock.json"), lock.to_string()).unwrap();
     restore(&h);
+    h
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn evidence_watch_counts_a_read_that_leaves_the_file_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("evidence.jsonl");
+    std::fs::write(&file, b"{}\n").unwrap();
+    let watch = port_home::watch_reads(&file);
+    // As in the update test, wait for the reader to exit before counting closes.
+    let read = std::process::Command::new("cat")
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(read.status.success());
+    assert_eq!(read.stdout, b"{}\n");
+    assert_eq!(port_home::read_count(watch), 1);
+}
+
+#[test]
+fn update_discovers_plugin_steps_without_reading_saved_evidence() {
+    let h = local_plugin_home("/standup");
+    let evidence = h.data.join("work/evidence.jsonl");
+    std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+    let saved = "{\"id\":\"synthetic\"}\n";
+    std::fs::write(&evidence, saved).unwrap();
+    // Observe the child only. The parity harness reads saved files itself.
+    #[cfg(target_os = "linux")]
+    let watch = port_home::watch_reads(&evidence);
+    let result = native_command(&h, &["update", "--force", "--json"])
+        .output()
+        .unwrap();
+    #[cfg(target_os = "linux")]
+    {
+        let reads = port_home::read_count(watch);
+        assert_eq!(
+            reads, 0,
+            "Expected 0 evidence-log reads during source discovery, received {reads}."
+        );
+    }
+    let out = observation(&h, result);
+    assert_eq!(out.code, Some(0), "{out:?}");
+    let update: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(update["ok"], true);
+    assert_eq!(
+        update["changed_files"],
+        serde_json::json!(["plugin:sample"])
+    );
+    assert_eq!(std::fs::read_to_string(evidence).unwrap(), saved);
+}
+
+/// The plan after an update reads the refreshed plugin's steps, not the old
+/// ones.
+#[test]
+fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
+    let h = local_plugin_home("/old-step");
     let out = observe_current(&h, UPDATE, &Side::Native);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     let update: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();

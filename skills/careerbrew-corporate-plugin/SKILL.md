@@ -1,11 +1,13 @@
 ---
 name: careerbrew-corporate-plugin
-description: Builds and fills the company plugin on a corporate machine, then proves the machine ready. Creates `careerbrew-<org>` with `plugin new`, fills the real ladder, sensitive terms, policy, evidence sources, and house rules, reinstalls it with `plugin refresh`, and runs `careerbrew machine ready` until it prints N/N. Use when the user says "build our company plugin", "make the plugin for my new job", "fill the ladder for my company", or "is my work laptop ready". Don't use for machine role, tokens, or pairing (use careerbrew-corporate-setup), for a personal machine, or to store company content in this repo.
+description: Build and verify the company plugin. Use when asked "build our company plugin", "make the plugin for my new job", "fill the ladder for my company" or "is my work laptop ready". Don't use for machine pairing.
 ---
 
 # Corporate plugin
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Work only on a corporate machine. Never store company content in this repo. Route role, token and pairing questions to `careerbrew-corporate-setup`.
 The runbook is `docs/corporate-machine.md`, step 3. The proof is `careerbrew machine ready`.
 If the role is not corporate yet, run `careerbrew-corporate-setup` first (steps 0–2).
 
@@ -35,4 +37,6 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append one dated line to `skills/careerbrew-corporate-plugin/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill and add a case in `evals/cases/`.
+Once the machine role is corporate, save what worked, what failed and why privately with
+`careerbrew day handoff add lessons "<line>" --skill corporate-plugin`.
+Keep company lessons out of tracked files.

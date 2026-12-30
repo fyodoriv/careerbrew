@@ -239,6 +239,9 @@ fn saved(home: &Home, flow: &Flow, seen: &mut map_ids::Ids) -> BTreeMap<String, 
         // version and when it was written.
         let text = if name.starts_with("day/work-2") {
             common::before_schema(&text)
+        } else if name == "out/standup.html" {
+            // Intentional difference from Python (#3273), checked in step_rust18.
+            common::before_proof_count(&text)
         } else {
             text
         };
@@ -750,6 +753,101 @@ fn blocked_packs_never_write_a_report() {
         .deny(phrase),
     );
     assert!(result.contains("proof pack blocked"), "{result}");
+}
+
+// Intentional difference from Python (#3253): a hyphen cannot hide a headcount.
+#[test]
+fn proof_pack_omits_hyphenated_team_size_when_metrics_are_private() {
+    let case = with_proofs(
+        "pack-private-team",
+        PROOF_ROWS,
+        "policy:\n  public_metrics: false\n",
+        &[],
+        "work linkedin --pack --role 'Lead of a ten-person team'",
+    );
+    let got = play(&case, &Side::Native, map_ids::Ids::default());
+    let page = got["files"]["out/reports/latest.html"].as_str().unwrap();
+    assert!(page.contains("Lead |") && page.contains("Lead. I focus on"));
+    assert!(!page.contains("ten-person"));
+}
+
+// Intentional difference from Python (#3253): remove only listed headcounts.
+#[test]
+fn the_block_and_proof_pack_use_the_same_headcount_rule() {
+    for (role, expected) in [
+        // Intentional difference from Python: remove complete headcounts only.
+        ("twenty-one-person team", "team"),
+        ("ninety engineers", "engineers"),
+        ("ninety-engineer team", "team"),
+        ("two-person-review gate", "two-person-review gate"),
+        (
+            "Led the five-person-strong team",
+            "Led the person-strong team",
+        ),
+        ("ten-engineer-team", "engineer-team"),
+        ("10-engineer-team lead", "lead"),
+        ("five-hundred-person team", "team"),
+        ("Led a five-to-ten-person team", "Led team"),
+        (
+            "Led a five-to-ten-person-strong team",
+            "Led a person-strong team",
+        ),
+        (
+            "Led a five-ten-person-strong team",
+            "Led a person-strong team",
+        ),
+        (
+            "Led a five–ten-person-strong team",
+            "Led a person-strong team",
+        ),
+        (
+            "Led a five to ten-person-strong team",
+            "Led a person-strong team",
+        ),
+        // The public scrub already removes an entire digit-bearing compound.
+        ("Led a 5-10-person-strong team", "Led a team"),
+        ("Led a 5-to-10-person-strong team", "Led a team"),
+        ("Led a 5–10-person-strong team", "Led a team"),
+        ("Led the 5 to ten-engineer-team", "Led the engineer-team"),
+        ("five-to-one ratio", "five-to-one ratio"),
+        ("two-to-three-week plan", "two-to-three-week plan"),
+        ("Lead of a five-designer team", "Lead"),
+        ("Lead of a five-designer engineering team", "Lead"),
+        ("Lead of the zero-trust team", "Lead of the zero-trust team"),
+        (
+            "Built two-way group messaging",
+            "Built two-way group messaging",
+        ),
+        ("Built one-click deploys", "Built one-click deploys"),
+        ("Led a two-week team offsite", "Led a two-week team offsite"),
+        (
+            "Led a three-step group review",
+            "Led a three-step group review",
+        ),
+        ("Built first-class tools", "Built first-class tools"),
+    ] {
+        let script = format!("work linkedin --role '{role}'\nwork linkedin --pack --role '{role}'");
+        let case = with_proofs(
+            "headcount-rule",
+            PROOF_ROWS,
+            "policy:\n  public_metrics: false\n",
+            &[],
+            &script,
+        )
+        .env("CAREERBREW_LLM", "off");
+        let got = play(&case, &Side::Native, map_ids::Ids::default());
+        let block = got["files"]["out/linkedin.md"].as_str().unwrap();
+        let page = got["files"]["out/reports/latest.html"].as_str().unwrap();
+        assert!(
+            block.contains(&format!("{expected}. Focused on")),
+            "{role}: {block}"
+        );
+        assert!(page.contains(&format!("{expected} |")), "{role}");
+        assert!(page.contains(&format!("{expected}. I focus on")), "{role}");
+        if role != expected {
+            assert!(!block.contains(role) && !page.contains(role), "{role}");
+        }
+    }
 }
 
 #[test]
@@ -1708,6 +1806,8 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     }
     std::env::set_var("CAREERBREW_NOW", STANDUP);
     std::env::set_var("CAREERBREW_EVENTS", "off");
+    // The page's runs ask no model, as the runs above.
+    std::env::set_var("CAREERBREW_LLM", "off");
     std::env::set_var("TZ", "Etc/GMT+4");
     std::env::set_var(DECK, &deck);
     let state = server::State::new(

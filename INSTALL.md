@@ -141,10 +141,13 @@ crates in the program in `LICENCES.txt`.
 
 The install and the daily refresh also build the web app's pages, when Node.js
 is installed (`scripts/build-web.sh`). A failed build keeps the old pages, and
-the install and the work day go on.
+the install and the work day go on. Both the download and the web build
+use `shasum` or `sha256sum`. Linux users with GNU coreutils need no extra package.
 
 Then check it: `scripts/doctor.sh` prints one line per check and ends with
-the failed count.
+the failed count. The installer creates `.metrics/` and `private/`.
+If only `.metrics/` is missing, run `mkdir -p .metrics` in the checkout.
+This repair works without Rust.
 
 If you use `local-models`, it reads `.agents/local-models` from this checkout
 under its scan roots and keeps the Ollama model during cleanup. Run
@@ -203,6 +206,9 @@ image, browser or reader qualification; use the registered source-only gates
 only after source review and execution release.
 
 ## 5. Check and fix
+
+For a user installation, put the installed launcher on PATH and run the standard check below.
+Contributor setup and the repository checkup run `scripts/doctor.sh --contributor` to also check for gitleaks and the `.metrics/` folder that holds check results.
 
 Run `scripts/doctor.sh`. Fix every failing line with the person: each line
 names its fix. Run the doctor again until it ends with 0 failed, or until
@@ -295,7 +301,10 @@ For reports, install telemetry, the LinkedIn MCP server and the doctor, install 
 A launcher that nobody chose a mode for moves to it at the next daily update.
 To choose a mode yourself:
 
-1. Build it: `scripts/build-native.sh`.
+1. Build it: `scripts/build-native.sh`. The build stages all executables before
+   replacing a working release. If a helper copy fails, free disk space and retry.
+   Concurrent builds wait for the same checkout lock. The next builder checks
+   freshness again and removes staging folders left by interrupted builds.
 2. Switch: `scripts/install-launcher.sh --native`.
 
 Daily refresh keeps explicitly chosen modes (`chosen=yes`). Other launchers follow the default.

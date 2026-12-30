@@ -448,6 +448,23 @@ fn checklist_matches_python() {
     refused(&legacy, &["checklist"], "checklist task with a legacy link");
 }
 
+// Intentional difference: a privacy term cannot replace JSON syntax.
+#[test]
+fn project_json_redacts_values_only() {
+    strict(NOW);
+    let home = projects_home("list-projects");
+    plant(&home, "profile.yaml", "sensitive: ['Null', Name, Alpha]\n");
+    let result = observe(&home, &["work", "project", "list", "--json"], &Side::Native);
+    assert_eq!(result.code, Some(0));
+    let value: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert!(value["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["name"] == "[REDACTED]" && row.get("latest_update") == Some(&Value::Null)));
+    assert!(!result.stdout.contains("alpha"));
+}
+
 #[test]
 fn work_project_list_matches_python() {
     strict(NOW);
@@ -3412,6 +3429,14 @@ const NOTE_EVIDENCE: &str = concat!(
     "\n",
 );
 
+/// Intentional difference (#3309): two projects share one notes file, so the
+/// section heading of each note is saved beside the rows. The record lacks it.
+fn without_headings(state: &mut Value) {
+    for file in state["files"].as_object_mut().into_iter().flatten() {
+        file.1.as_object_mut().unwrap().remove("headings");
+    }
+}
+
 #[test]
 fn project_sync_writes_the_notes_python_writes() {
     strict(NOW);
@@ -3444,7 +3469,8 @@ fn project_sync_writes_the_notes_python_writes() {
             let read = |rel: &str| std::fs::read_to_string(home.data.join(rel)).unwrap();
             let projects = careerbrew_setup::value::yaml_read(&read("work/projects.yaml")).unwrap();
             let state = portable(read("work/memory-sync.json"), &home.aliases);
-            let state: Value = serde_json::from_str(&state).unwrap();
+            let mut state: Value = serde_json::from_str(&state).unwrap();
+            without_headings(&mut state);
             let memory = [read("notes.md"), read("../agent-notes.md")]
                 .map(|note| portable(note, &home.aliases));
             json!([oracle::result(&seen), projects, state, memory])
@@ -3706,6 +3732,31 @@ fn signals_home(id: &'static str, inbox: bool, pm: bool) -> Home {
         plant(&home, "day/pm-edits.jsonl", PM_EDITS);
     }
     home
+}
+
+// Intentional difference: a successful JSON reset returns no explanatory text.
+#[test]
+fn reset_json_counts_one_dismissal() {
+    strict(NOW);
+    let home = signals_home("signals-empty", false, false);
+    let item = signal_item(
+        "q1",
+        "impact",
+        "dismissed",
+        "2026-11-20T08:00:00Z",
+        r#", "type":"question", "data":{"source":"github"}"#,
+    );
+    plant(&home, "day/inbox.json", &format!(r#"{{"items":[{item}]}}"#));
+    plant(&home, "sensitive-terms.txt", "status\ncount\n");
+    let result = observe(
+        &home,
+        &["signals", "reset", "impact", "github", "--json"],
+        &Side::Native,
+    );
+    assert_eq!(result.code, Some(0));
+    let value: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(value, json!({"status":"ok", "count":1}));
+    assert!(home.data.join("day/signal-resets.json").is_file());
 }
 
 #[test]
@@ -5699,6 +5750,71 @@ fn work_project_reads_on_a_latin_terminal_stay_with_python() {
 }
 
 #[test]
+fn both_terminal_descriptors_close_on_exec() {
+    use std::os::fd::AsRawFd;
+
+    let (reader, writer) = terminal_pair();
+    for file in [reader, writer] {
+        // SAFETY: file owns the descriptor throughout the call.
+        let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFD) };
+        assert!(flags >= 0);
+        assert_ne!(flags & libc::FD_CLOEXEC, 0);
+    }
+}
+
+#[test]
+#[should_panic(expected = "terminal read failed")]
+fn terminal_reader_rejects_other_errors() {
+    // Reading a directory fails with EISDIR, not terminal hangup.
+    read_terminal(&mut std::fs::File::open(".").unwrap());
+}
+
+#[test]
+fn nonblocking_terminal_keeps_output_across_would_block() {
+    use std::fs::File;
+    use std::io::{self, Read, Write};
+    use std::os::fd::{AsRawFd, RawFd};
+
+    // Write only after a real empty read, regardless of scheduling. Start no
+    // program: the sealed replay did not find printf.
+    struct DelayedWriter {
+        reader: File,
+        writer: Option<File>,
+    }
+    impl AsRawFd for DelayedWriter {
+        fn as_raw_fd(&self) -> RawFd {
+            self.reader.as_raw_fd()
+        }
+    }
+    impl Read for DelayedWriter {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let result = self.reader.read(buf);
+            if matches!(&result, Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
+                if let Some(mut writer) = self.writer.take() {
+                    writer.write_all("café".as_bytes())?;
+                }
+            }
+            result
+        }
+    }
+
+    let (reader, mut writer) = terminal_pair();
+    let fd = reader.as_raw_fd();
+    // SAFETY: the reader owns this descriptor for both calls.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        assert!(flags >= 0);
+        assert_eq!(libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK), 0);
+    }
+    writer.write_all(b"before: ").unwrap();
+    let mut terminal = DelayedWriter {
+        reader,
+        writer: Some(writer),
+    };
+    assert_eq!(read_terminal(&mut terminal), "before: café");
+}
+
+#[test]
 fn work_project_show_prints_any_language_on_a_terminal() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -7027,4 +7143,43 @@ fn an_invalid_project_name_outside_ascii_matches_python() {
     ] {
         same(&home, args, "name outside ASCII");
     }
+}
+
+// Intentional difference from Python: privacy terms match JSON strings only.
+#[test]
+fn signals_redact_values_without_rewriting_booleans_or_keys() {
+    strict(NOW);
+    let home = signals_home("signals-empty", false, false);
+    let item = signal_item(
+        "q1",
+        "impact",
+        "dismissed",
+        "2026-11-20T08:00:00Z",
+        r#", "type":"question", "data":{"source":"github"}"#,
+    );
+    plant(&home, "day/inbox.json", &format!(r#"{{"items":[{item}]}}"#));
+    plant(
+        &home,
+        "profile.yaml",
+        "sensitive: ['false', muted, impact]\n",
+    );
+    let result = observe(&home, &["signals", "--json"], &Side::Native);
+    assert_eq!(result.code, Some(0));
+    let report: Value = serde_json::from_str(&result.stdout).unwrap();
+    let row = &report["signals"][0];
+    assert_eq!(row["muted"], false);
+    assert_eq!(row["kind"], "[REDACTED]");
+    assert_eq!(row["dismissed"], 1);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn status_skips_the_consumed_prefix() {
+    activity_child(&["telemetry", "status"]);
+    strict(NOW);
+    let log = old_polls();
+    let saved = state(&format!("{YES_TIME}, \"offset\": {}", log.len()));
+    let h = telemetry_home("tel-cursor", YES, saved);
+    let output = activity_reads(&h, &log, 0);
+    assert!(output.contains("pending: 0"), "{output}");
 }

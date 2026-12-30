@@ -22,7 +22,40 @@ use crate::args::Parsed;
 use crate::handover::refuse;
 use crate::registry::{Json, Registry};
 use crate::{Env, Outcome};
+use careerbrew_setup::scan::pathlib_str;
+pub use careerbrew_setup::scan::say_text;
+use careerbrew_web::actions_run::DayStage;
 use std::path::PathBuf;
+
+thread_local! {
+    // First failed read on this handler thread. Reset before dispatch and
+    // consumed only for a refused web day action. Never store input values.
+    static DAY_FAILURE: std::cell::Cell<Option<DayStage>> = const { std::cell::Cell::new(None) };
+}
+
+trait DayRead {
+    fn at(self, stage: DayStage) -> Self;
+}
+
+impl<T> DayRead for Option<T> {
+    fn at(self, stage: DayStage) -> Self {
+        if self.is_none() && DAY_FAILURE.get().is_none() {
+            DAY_FAILURE.set(Some(stage));
+        }
+        self
+    }
+}
+
+/// Metadata for a listed day input. Shared by both day planners.
+#[doc(hidden)]
+pub fn day_entry(path: &std::path::Path) -> std::io::Result<Option<std::fs::Metadata>> {
+    // A vault temp name can disappear between read_dir and this lookup.
+    let name = path.file_name().and_then(|s| s.to_str());
+    if name.is_some_and(careerbrew_vault::atomic::is_tmp_name) {
+        return Ok(None);
+    }
+    std::fs::symlink_metadata(path).map(Some)
+}
 
 /// Test seam (#1835): the watcher's evidence source on the home of this
 /// process, with `between` run after its plan and before its writes.
@@ -121,26 +154,6 @@ pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 fn saved_yaml(text: &str) -> Option<&str> {
     (!careerbrew_vault::json_yaml::stray_mark(text))
         .then(|| text.strip_prefix('\u{feff}').unwrap_or(text))
-}
-
-/// `str(Path(name))`: empty and `.` parts and a trailing slash are dropped.
-fn pathlib_str(name: &str) -> String {
-    let lead = if name.starts_with("//") && !name.starts_with("///") {
-        "//"
-    } else if name.starts_with('/') {
-        "/"
-    } else {
-        ""
-    };
-    let parts: Vec<&str> = name
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect();
-    if lead.is_empty() && parts.is_empty() {
-        ".".to_owned()
-    } else {
-        format!("{lead}{}", parts.join("/"))
-    }
 }
 
 /// Reject links, directories and special files before reading or locking a record.
@@ -260,7 +273,7 @@ impl Ctx<'_> {
     }
 
     /// The terms of the privacy scan, which runs even when `say_terms` refuses
-    /// for overlapping terms: no term is skipped. True asks for `redact_union`.
+    /// for overlapping terms: no term is skipped. True asks for `redact`.
     pub fn scan_terms(&self) -> Option<(Vec<String>, bool)> {
         let terms = crate::all_terms(&self.root);
         self.guard(terms.is_none(), "redaction");
@@ -302,7 +315,9 @@ impl Ctx<'_> {
             .map(|field| format!("field `{field}`; "))
             .unwrap_or_default();
         let mut outcome = rust14::cli_error(self, command, "pluginerror", "");
-        outcome.stdout = format!("error: an installed company plugin has an invalid manifest, so nothing ran ({field}fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove <its name>`) (breaks US-94)\n");
+        outcome.stdout = format!(
+            "error: an installed company plugin has an invalid manifest, so nothing ran ({field}fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove <its name>`) (breaks US-94)\n"
+        );
         Some(outcome)
     }
 
@@ -456,22 +471,9 @@ pub fn said(mut out: Outcome, terms: &[String], how: Said) -> Option<Outcome> {
     Some(out)
 }
 
-/// One `say` text as Python prints it: redacted, then a line break. For a
-/// handler that prints more than one text after a write, where a refusal
-/// would write twice.
-pub fn say_text(text: &str, terms: &[String]) -> String {
-    if terms.is_empty() {
-        return format!("{text}\n");
-    }
-    format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
-}
-
 /// Terminal output when installed terms can overlap.
 fn say_union(text: &str, terms: &[String]) -> String {
-    format!(
-        "{}\n",
-        careerbrew_policy::outputs::redact_union(text, terms)
-    )
+    format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
 }
 
 /// One step's handlers.
@@ -591,7 +593,11 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
     let Some(root) = env.caps.data_root() else {
         return Some(refuse(name, "home"));
     };
-    if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
+    if std::env::var_os("CAREERBREW_HOME")
+        .map(PathBuf::from)
+        .as_deref()
+        != Some(root.as_path())
+    {
         return Some(refuse(name, "home"));
     }
     use crate::args::{Read, DATA_SET, UNRECOGNIZED};
@@ -650,6 +656,7 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
     };
     crate::handover::clear_blame();
     crate::handover::clear_started();
+    DAY_FAILURE.set(None);
     let view = match saved_settings::prepare(&ctx, name, &parsed) {
         Ok(view) => view,
         Err(stop) => return Some(stop),
@@ -686,7 +693,23 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         (step.run)(name, &parsed, &ctx)
     });
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
-    let mut out = outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler")));
+    let mut out = outcome.unwrap_or_else(|| {
+        // The refusal keeps its exit code 64. Only its sentence gets exact.
+        if name.starts_with("day.") && !crate::handover::blamed() && closed_home(&ctx.root) {
+            crate::handover::blame::<()>("cannot write to its data folder");
+        }
+        let mut refusal = refuse(name, ctx.reason.get().unwrap_or("handler"));
+        if matches!(name, "day.check" | "day.plan")
+            && refusal.code == crate::UNSUPPORTED
+            && std::env::var("CAREERBREW_NATIVE_VIA").as_deref() == Ok("ui")
+        {
+            if let Some(stage) = DAY_FAILURE.take() {
+                let label = stage.label();
+                refusal.stderr.push_str(&format!("day read: {label}\n"));
+            }
+        }
+        refusal
+    });
     // Name CLI lists after redaction. Keep the row bytes and HTTP views intact.
     // cards next --answer already returns an object.
     let key = match name {
@@ -702,6 +725,22 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         out.stdout = format!("{{\"{key}\": {}}}\n", out.stdout.trim_end());
     }
     Some(out)
+}
+
+/// True when the data folder refuses a write, as in an agent sandbox (#3158).
+/// Call it only after a command failed: it makes empty files and removes them,
+/// and it touches no record. The mode bits do not show a sandbox, so only a
+/// real write can tell.
+pub(crate) fn closed_home(root: &std::path::Path) -> bool {
+    use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
+    // careerbrew opens the top folder again at each start, so `day` can be the
+    // only closed one.
+    [root.to_path_buf(), root.join("day")].iter().any(|folder| {
+        tempfile::Builder::new()
+            .prefix(".write-check-")
+            .tempfile_in(folder)
+            .is_err_and(|error| matches!(error.kind(), PermissionDenied | ReadOnlyFilesystem))
+    })
 }
 
 /// Stops a debug build when a handler left a typed argument unread (#1846).
@@ -753,10 +792,14 @@ pub(super) fn remote_routes(
             .as_deref()
             .is_some_and(|hosts| careerbrew_sources::http::host_allowed(&url.host, Some(hosts)));
         if url.scheme != "https" || !named || !granted {
-            return Some(Err("A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route."));
+            return Some(Err(
+                "A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route.",
+            ));
         }
         if transport.proxied(&url.host) {
-            return Some(Err("A remote business model is behind a proxy, so unset the proxy for that host or choose a local route."));
+            return Some(Err(
+                "A remote business model is behind a proxy, so unset the proxy for that host or choose a local route.",
+            ));
         }
     }
     Some(Ok(()))
@@ -805,6 +848,27 @@ mod said_tests {
         // No term: the outcome is returned as it is.
         let same = said(printed(text), &[], Said::Unknown).unwrap();
         assert_eq!(same, printed(text));
+    }
+
+    /// A term that overlaps itself matches across two lines that each hold
+    /// it. The lines hide every part, so they print. Synthetic term.
+    #[test]
+    fn a_self_overlap_over_two_lines_still_prints() {
+        let printed = crate::say("holtholt\nholtholt\n".to_owned(), &["holtholt".to_owned()]);
+        assert_eq!(printed.as_deref(), Some("[REDACTED]\n[REDACTED]\n"));
+    }
+
+    /// A mark on the second line can break the term that reaches into it
+    /// from the first. The first part must not print. Synthetic terms.
+    #[test]
+    fn lines_that_show_part_of_a_term_are_refused() {
+        for (text, terms) in [
+            ("zorbin\nquellmarsh\n", &["zorbinquell", "quellmarsh"][..]),
+            ("holt\nholtholt\n", &["holtholt"][..]),
+        ] {
+            let terms: Vec<String> = terms.iter().map(|t| (*t).to_owned()).collect();
+            assert_eq!(crate::say(text.to_owned(), &terms), None, "{text:?}");
+        }
     }
 }
 
@@ -889,7 +953,10 @@ mod tests {
             let result = super::page_proxy_refusal(ProxyProblem::SystemRead, command, &[]).unwrap();
             assert_eq!(result.code, 2);
             assert!(result.stdout.is_empty());
-            assert_eq!(result.stderr, "error: Could not read the macOS proxy settings after two attempts, so no request was sent.\n");
+            assert_eq!(
+                result.stderr,
+                "error: Could not read the macOS proxy settings after two attempts, so no request was sent.\n"
+            );
         }
         assert!(super::page_proxy_refusal(ProxyProblem::Unknown, "changes --fetch", &[]).is_none());
     }
@@ -917,7 +984,9 @@ pub(crate) fn no_json_at_start(text: &str) -> bool {
 /// The one answer for a proxy setting that a `urllib`-like read cannot use,
 /// without its value (#2274).
 pub(crate) fn unusable_proxy(setting: &str, command: &str) -> String {
-    format!("careerbrew cannot use the proxy in {setting}, so set it to an address such as http://proxy.example.com:8080 or unset it, then run `careerbrew {command}` again")
+    format!(
+        "careerbrew cannot use the proxy in {setting}, so set it to an address such as http://proxy.example.com:8080 or unset it, then run `careerbrew {command}` again"
+    )
 }
 
 // A failed scutil is a machine fault. Once the helper has started, retry

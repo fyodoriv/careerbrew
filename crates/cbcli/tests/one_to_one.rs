@@ -80,6 +80,26 @@ fn list(home: &Path) -> (Option<i32>, String) {
     run(home, &["work", "proofs", "list", "--one-to-one"])
 }
 
+#[test]
+fn piped_json_contains_only_counts() {
+    let home = home(true);
+    let check = |predictions: u64| {
+        let result = output(
+            home.path(),
+            &["work", "proofs", "list", "--one-to-one", "--json"],
+        );
+        assert!(result.status.success(), "{result:?}");
+        let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({"misses":0, "predictions": predictions})
+        );
+    };
+    check(0);
+    ok(save(home.path(), &prediction("2026-11-23", "")));
+    check(1);
+}
+
 fn prediction(meeting: &str, extra: &str) -> String {
     let points: Vec<String> = (1..=3)
         .map(|n| {

@@ -197,6 +197,19 @@ fn unhex(text: &str) -> Vec<u8> {
         .collect()
 }
 
+/// The sign-in cookie and its proof are digests of the token and the port
+/// (#3064), and the port of a test server is random. Keep the text around a
+/// digest of 64 hex characters. `web_sign_in.rs` proves the values.
+fn without_port_digest(value: &str, before: &str) -> String {
+    let digest = value.strip_prefix(before).and_then(|rest| rest.get(..64));
+    match digest {
+        Some(hex) if hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) => {
+            value.replacen(hex, "<digest>", 1)
+        }
+        _ => value.to_owned(),
+    }
+}
+
 /// One normalized line for a raw HTTP answer: status, reason, every header but
 /// Server and Date in order, and the body (parsed JSON, or text). An answer
 /// with no status line (HTTP/0.9, or none at all) is all body text.
@@ -229,10 +242,19 @@ pub fn normalize(id: &str, raw: &[u8], port: u16) -> Value {
         let name = name.trim().to_ascii_lowercase();
         let value = value
             .trim()
-            .replace(&format!("careerbrew-{port}="), "careerbrew-<port>=");
+            .replace(&format!("careerbrew-{port}="), "careerbrew-<port>=")
+            .replace(
+                &format!("careerbrew-{port}-scoped="),
+                "careerbrew-<port>-scoped=",
+            );
         if name == "server" || name == "date" {
             continue;
         }
+        let value = match name.as_str() {
+            "set-cookie" => without_port_digest(&value, "careerbrew-<port>-scoped="),
+            "x-careerbrew-proof" => without_port_digest(&value, ""),
+            _ => value,
+        };
         if name == "content-type" {
             ctype.clone_from(&value);
         }

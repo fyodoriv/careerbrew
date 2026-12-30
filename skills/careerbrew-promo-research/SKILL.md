@@ -1,11 +1,13 @@
 ---
 name: careerbrew-promo-research
-description: Researches a company's promotion criteria and turns them into a careerbrew ladder YAML. Uses public sources (progression.fyi, the company engineering blog, levels.fyi level names) or an internal ladder the user pastes, then validates it with `careerbrew ladder import`. Use when the user says "research promotion criteria", "what does it take to get to staff here", or "import our ladder". Don't use to write the promotion doc itself (use careerbrew-work-companion) or to store an internal ladder in this repo.
+description: Build a promotion ladder. Use when asked to "research promotion criteria", "import our ladder" or "what does it take to get to staff here". Don't use to write the promotion document.
 ---
 
 # Promotion research
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Use public sources, including levels.fyi for level names, or an internal ladder the user supplies. Never store an internal ladder in this repo. Route promotion drafts to `careerbrew-work-companion`.
 
 **Gate for work data:** anything you read with your own tools (work chat, tickets, mail, links, internal docs) goes to your provider. Run this flow on work data only when the user's employer approved that provider for that data. If the user has not said so, ask first. The plugin policy field `agent_may_read_business` limits what careerbrew itself shows or writes for an agent (command output, watcher research, project memory notes).
 

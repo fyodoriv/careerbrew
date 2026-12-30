@@ -1,11 +1,13 @@
 ---
 name: careerbrew-corporate-setup
-description: Sets careerbrew up on a corporate computer safely. Sets the machine role, installs the company plugin, connects Slack, Google Docs, Jira, GitHub, and Zoom with tokens in the Keychain or 1Password, and pairs with the user's personal machine. Use when the user says "set up on my work laptop", "connect jira/slack/github/zoom/google docs", "install our company plugin", or "sync my machines". Don't use on a personal machine for job hunting, or to bypass a company policy.
+description: Pair work devices and connect Slack or other tools. Use when asked to "set up on my work laptop", "connect Jira, Slack, GitHub, Zoom or Google Docs", "install our company plugin" or "sync my machines". Don't use to build a new plugin.
 ---
 
 # Corporate setup
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Never bypass company policy. Keep tokens in the Keychain or 1Password. This setup does not cover personal job hunting.
 
 A second person at the same company (the plugin already exists): clone, block pushes, `scripts/install.sh --role corporate`, `scripts/install-launcher.sh` (it installs the `careerbrew` command in `~/.local/bin`, which must be on PATH), then `careerbrew machine new-user --plugin <plugin>`. It ends with a run page: relay the token steps from `careerbrew report latest` (each `Type your <tool> token` item and its command); the user types each token. Done when its summary line says `corporate readiness: N/N`. Report careerbrew bugs with `gh issue create -R fyodoriv/careerbrew` (the clone is pull-only), only if company policy allows it, and only after `careerbrew privacy scan --file <draft>` passes on the draft text; else file it from your personal machine.
 
@@ -35,4 +37,6 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append one dated line to `skills/careerbrew-corporate-setup/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill and add a case in `evals/cases/`.
+Once the machine role is corporate, save what worked, what failed and why privately with
+`careerbrew day handoff add lessons "<line>" --skill corporate-setup`.
+Keep company lessons out of tracked files.

@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AgentActivity } from "./agents";
+import { NotificationsView } from "./notifications";
 import { CHANGED_EVENT } from "./live";
 import { clearCache } from "./cache";
 import { keepDates } from "./text";
 import { PmCopyBar, PmUpdate } from "./daylog";
 import { useDayLog } from "./useDayLog";
-import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
+import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReviewView, SetupView, State, TodayView, WeekView, WorkView } from "./views";
 
 // The day log Today and Dashboard's Copy update bar (#145) load beside the view's own data.
 const EMPTY_LOG = { log: { day: "2026-10-19", tomorrow: "2026-10-20", done: {}, planned: [], blockers: [], questions: [], advice: [] }, markdown: "", pm: { subject: "Daily update", body: "", to: "" }, inbox: [], history: [] };
@@ -26,6 +28,26 @@ const TODAY = {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("views", () => {
+  it("Week accepts six minutes and enforces the server's hours range", async () => {
+    mockApi({ days: [] });
+    render(<WeekView />);
+    const hours = screen.getByLabelText("Hours");
+    for (const value of ["0.04", "200.01"]) {
+      fireEvent.change(hours, { target: { value } });
+      expect(hours).toBeInvalid();
+    }
+    for (const value of ["0.05", "200", "0.123", "0.1"]) {
+      fireEvent.change(hours, { target: { value } });
+      expect(hours).toBeValid();
+    }
+    const title = "Send status update";
+    fireEvent.change(screen.getByLabelText("New task"), { target: { value: title } });
+    fireEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/tasks", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ title, hours: 0.1 }),
+    })));
+  });
+
   it.each(["copy-update", "pm-update"])("keeps a cold Today free of a cache note when %s mounts first", async (first) => {
     mockApi(TODAY);
     function Visit({ both }: { both: boolean }) {
@@ -52,6 +74,36 @@ describe("views", () => {
     expect(container.querySelector("[data-block=pm-update] [data-note-space]")).toBeNull();
   });
 
+  const repair = "Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal.";
+  const monday = { ...TODAY.plan, weekday: "Mon", workday: true, calendar_connected: true };
+
+  it("Week keeps work hours and the plan when Outlook refuses sign-in", async () => {
+    const schedule = [{ start: "2026-10-19T11:00", end: "2026-10-19T12:00", title: "Prepare demo", task: "t1" }];
+    mockApi({ days: [{ ...monday, schedule, work_hours: "09:00–17:30", free_minutes: null }], calendar_errors: [repair] });
+    render(<WeekView />);
+    expect(await screen.findByText(repair)).toBeVisible();
+    expect(screen.getByText("Prepare demo")).toBeVisible();
+    expect(screen.getByText(/09:00–17:30/)).toBeVisible();
+    expect(screen.queryByText(/\d+ meetings?|\bfree\b|Calendar not connected/i)).toBeNull();
+  });
+
+  it("Week keeps the readable calendar and bounds free time", async () => {
+    const meetings = [{ start: "2026-10-19T10:00", end: "2026-10-19T10:30", title: "Team sync" }];
+    mockApi({ days: [{ ...monday, meetings, free_minutes_at_most: true }], calendar_errors: [repair] });
+    render(<WeekView />);
+    expect(await screen.findByText(repair)).toBeVisible();
+    expect(screen.getByText("Team sync")).toBeVisible();
+    expect(screen.getByText("1 meeting")).toBeVisible();
+    expect(screen.getByText("at most 7h free")).toBeVisible();
+  });
+
+  it("Week keeps the existing setup prompt for an unconnected calendar", async () => {
+    mockApi({ days: [{ ...monday, calendar_connected: false }] });
+    render(<WeekView />);
+    expect(await screen.findByText("Calendar not connected")).toBeVisible();
+    expect(screen.queryByText(/could not be read|at most|0 meetings/)).toBeNull();
+  });
+
   it("Today and Week show one subscription repair beside the remaining meetings", async () => {
     const note = "item 2, line 2: invalid calendar component at key END. Subscribe again or remove item 2 from day/calendars.yaml.";
     const meetings = [{ start: "2026-10-19T09:30", end: "2026-10-19T09:45", title: "Team standup" }];
@@ -64,6 +116,18 @@ describe("views", () => {
     render(<WeekView />);
     expect(await screen.findByText(`Calendar: ${note}`)).toBeVisible();
     expect(screen.getByText("Team standup")).toBeVisible();
+  });
+
+  it("keeps a failed lesson visible with a retry beside the rest of Today", async () => {
+    mockApi({ ...TODAY, lesson_error: "Check your study settings and retry." });
+    render(<TodayView />);
+    const lesson = within(await screen.findByRole("region", { name: "Today's lesson" }));
+    expect(lesson.getByRole("alert")).toHaveTextContent("Check your study settings and retry.");
+    expect(screen.getByText("Add a task.")).toBeVisible();
+    mockApi({ ...TODAY, lesson: { kind: "card", title: "Recovered lesson", why: "Due today" } });
+    fireEvent.click(lesson.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Recovered lesson")).toBeVisible();
+    expect(lesson.queryByRole("alert")).toBeNull();
   });
 
   it("Today shows the daily lesson only when the server sends one", async () => {
@@ -366,6 +430,22 @@ describe("views", () => {
     cleanup();  // the next test counts every alert on the page
   });
 
+  it("Practice takes a key press from the moment the card is on the page (issue #3288)", async () => {
+    clearCache();
+    oneCard();
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    // The observer runs right after the card is on the page, before React runs its later effects.
+    const watch = new MutationObserver(() => {
+      if (!page.queryByText("Synthetic question?")) return;
+      watch.disconnect();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    });
+    watch.observe(container, { childList: true, subtree: true });
+    expect(await page.findByText("Synthetic answer")).toBeInTheDocument();
+    cleanup();
+  });
+
   it("Practice grades and opens nothing until the new queue is there (issue #3101)", async () => {
     clearCache();
     const card = (id: string) => ({ id, topic: "arrays", mode: "review", question: `Question ${id}?`, answer: `Answer ${id}` });
@@ -468,10 +548,14 @@ describe("views", () => {
       : new Response(JSON.stringify(String(url).includes("/api/study") ? study : cards), { status: 200 }))));
     const { container } = render(<PracticeView />);
     const page = within(container);
-    expect(await page.findByRole("alert")).toHaveTextContent("Could not load your cards: synthetic read failure");
+    await waitFor(() => expect(page.getAllByRole("alert")).toHaveLength(2));
+    const [cardsError, studyError] = page.getAllByRole("alert");
+    expect(cardsError).toHaveTextContent("Could not load your cards: synthetic read failure");
+    expect(studyError).toHaveTextContent("Could not load your study numbers");
+    expect(within(studyError).getByRole("button", { name: "Retry" })).toBeEnabled();
 
     fail = false;
-    fireEvent.click(page.getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(cardsError).getByRole("button", { name: "Retry" }));
     expect(await page.findByText("No reviews yet. Answer the card to start your numbers.")).toBeInTheDocument();
     expect(page.queryByRole("alert")).toBeNull();
     cleanup();  // the next test counts every alert on the page
@@ -668,6 +752,23 @@ describe("views", () => {
     cleanup();  // the next test counts every alert on the page
   });
 
+  it.each([
+    { view: <AgentActivity />, message: "Cannot read agent activity. Check file access and retry." },
+    { view: <NotificationsView />, message: "Cannot read notifications. Check file access and retry." },
+    { view: <SetupView />, message: "The setup view cannot be built. Inspect work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show. Check access or repair the file, then retry." },
+  ])("keeps the specific repair without a diagnostic path: $message", async ({ view, message }) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).includes("/api/overview")
+      ? Response.json({ watcher: { state: "off", running: false, reloads: 0 } })
+      : Response.json({ error: message }, { status: 500 })));
+    render(view);
+    // Setup reads two answers, so each of its two boxes keeps the repair.
+    for (const alert of await screen.findAllByRole("alert")) {
+      expect(alert).toHaveTextContent(message);
+      expect(alert).not.toHaveTextContent("scripts/doctor.sh");
+      expect(within(alert).getByRole("button", { name: "Retry" })).toBeVisible();
+    }
+  });
+
   it("Setup lists the steps for a connector that is not ready", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.includes("/api/setup")
       ? { role: "corporate", plugins: [], policy: {}, connectors: [{ kind: "jira", origin: "plugin:acme", secret: "keychain", secret_ok: false, missing: ["email"], ready: false, steps: ["Create a token at https://id.atlassian.com/x", "Run in your terminal: careerbrew connect jira --base-url <base_url> --email <email>"] }] }
@@ -684,17 +785,24 @@ describe("views", () => {
     expect(screen.getByText(/keep ≤ 1.3 · pivot > 2/)).toBeInTheDocument();
   });
 
-  const mockHandovers = (server: string) => {
+  const mockHandovers = (server: string, incomplete = false) => {
     const paths: string[] = [];
     vi.stubGlobal("fetch", vi.fn((url: string) => {
       paths.push(String(url));
       const body = String(url).includes("/api/handovers")
-        ? { calls: 40, handed: 3, share: 92.5, commands: [{ command: "day plan", count: 2 }, { command: "work collect", count: 1 }] }
+        ? incomplete ? { ...NO_HANDOVERS, incomplete } : { calls: 40, handed: 3, share: 92.5, commands: [{ command: "day plan", count: 2 }, { command: "work collect", count: 1 }] }
         : String(url).includes("/api/ping") ? { ok: true } : { metrics: [] };
       return Promise.resolve(new Response(JSON.stringify(body), { headers: { Server: server } }));
     }));
     return paths;
   };
+
+  it("Review warns when unreadable days make a zero count incomplete", async () => {
+    mockHandovers("native", true);
+    render(<ReviewView />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check access to the daily logs");
+    expect(screen.queryByText(/No hand-over/)).toBeNull();
+  });
 
   it("Review lists the commands that still needed Python (issue #1682)", async () => {
     mockHandovers("native");
@@ -830,6 +938,38 @@ describe("views", () => {
     expect(await screen.findByText(/careerbrew work project import/)).toBeInTheDocument();
   });
 
+  it.each(["unknown ladder demo; have ['engineering']", "level demo not in ['staff']", ""])("Work preserves valid promotion choices and avoids false gaps: %s", async (error) => {
+    mockApi({ promo: { competencies: [], error }, gaps: [], tasks: [], evidence: [], projects: [] });
+    render(<WorkView />);
+    if (error) {
+      const repair = await screen.findByText(/Check your promotion ladder and target level/);
+      expect(repair).toHaveTextContent(error);
+      expect(screen.queryByText(/No gaps/)).toBeNull();
+      expect(screen.getByText(/Gaps are unavailable/)).toBeVisible();
+    } else {
+      expect(await screen.findByText("No gaps.")).toBeVisible();
+    }
+  });
+
+  it("Job hunt reloads saved choices when the strategy page write fails", async () => {
+    const row = { company: "Example", title: "Engineer", posting_id: "1", want: 80, ev: 1 };
+    const warning = "Choice saved. The strategy page could not be written. Check write access and run `careerbrew jobs strategy`.";
+    let saved = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).endsWith("/api/jobs/choose")) {
+        saved = true;
+        return Response.json({ chosen: { "1": "dream" }, warning });
+      }
+      const tiers = { dream: saved ? [row] : [], target: [], practice: [] };
+      return Response.json({ strategy: { tiers, suggested: { dream: saved ? [] : [row] } }, board: [] });
+    }));
+    render(<JobsView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose Example as dream" }));
+    expect(await screen.findByRole("button", { name: "Remove" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Choice saved");
+    expect(screen.getByRole("alert")).toHaveTextContent("careerbrew jobs strategy");
+  });
+
   it("Job hunt shows each career-ops suggestion's 1-5 score, not the strategy's Want (score x 20)", async () => {
     const row = (company: string, title: string, want: number, id: string) => ({ company, title, want, p_offer: 0.1, ev: 1, url: "", posting_id: id });
     mockApi({ strategy: { phase: "learn", steps: [], tiers: { dream: [], target: [], practice: [] }, suggested: { dream: [row("Northwind", "Staff Software Engineer, Platform", 96, "1")], target: [], practice: [row("Contoso", "Senior Backend Engineer", 82, "3")] } }, board: [] });
@@ -838,6 +978,24 @@ describe("views", () => {
     expect(within(suggestions).getByText("Northwind").closest("tr")!).toHaveTextContent("4.8/5");
     expect(within(suggestions).getByText("Contoso").closest("tr")!).toHaveTextContent("4.1/5");
     expect(screen.queryByRole("region", { name: /Postings that pass your criteria/ })).toBeNull();
+  });
+
+  it.each([true, false])("Library distinguishes a missing file (%s) from an empty page", async (missing) => {
+    const page = { id: "p1", title: "Notes", section: "Notes", markdown: "" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).endsWith("/api/library")) return Response.json({ pages: [page] });
+      return missing ? Response.json({ error: "The saved page is missing. Run `careerbrew import notion` and retry." }, { status: 404 }) : Response.json(page);
+    }));
+    render(<LibraryView pageId="p1" />);
+    if (missing) {
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("careerbrew import notion");
+      expect(alert).not.toHaveTextContent("it no longer exists");
+      expect(alert).not.toHaveTextContent("(empty page)");
+      expect(screen.queryByText("(empty page)")).toBeNull();
+    } else {
+      expect(await screen.findByText("(empty page)")).toBeVisible();
+    }
   });
 
   it("Library writes a study topic that is an acronym in capitals (US-75 visual review)", async () => {
@@ -897,4 +1055,195 @@ it("a partly sourced interview loop says it is partial (issue #780)", async () =
   mockApi({ company: "Examplecorp", known: true, loop: [], uncovered: ["coding-onsite"], values: [], company_tips: [], source_list: {} });
   render(<InterviewsView company="Examplecorp" />);
   expect(await screen.findByText(/^Partial loop: the sources do not cover every round/)).toBeVisible();
+});
+
+function failPanel(path: string, answers: Record<string, unknown>) {
+  clearCache();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    url === path ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(answers[url] ?? {}))));
+}
+
+it("keeps ranking controls and agent activity when Work fails (#3276)", async () => {
+  failPanel("/api/work", { "/api/priority": { projects: [{ name: "Sample", rank: 1, today: 0, open_tasks: 1 }] }, "/api/agents": { groups: [] } });
+  render(<WorkView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("your work");
+  expect(await screen.findByRole("button", { name: "Remove from ranking: Sample" })).toBeEnabled();
+  expect(await screen.findByText(/No agent has reported yet/)).toBeVisible();
+});
+
+it("keeps Work refresh notices outside the card grid (#3276)", async () => {
+  mockApi({ promo: { competencies: [] }, gaps: [], tasks: [], evidence: [] });
+  const first = render(<WorkView />);
+  await screen.findByText("Tasks by priority");
+  first.unmount();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    url === "/api/work" ? new Response("{}", { status: 500 }) : new Response("{}")));
+  render(<WorkView />);
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("your work");
+  expect(error.closest(".grid")).toBeNull();
+  expect(screen.getByText(/Updated .*not refreshed/).closest(".grid")).toBeNull();
+  expect(screen.getByText("Tasks by priority").closest(".grid")).toBeInTheDocument();
+});
+
+it("shows study progress without inventing card counts when cards fail (#3276)", async () => {
+  failPanel("/api/cards", { "/api/study": { reviews_total: 4, reviews_week: 3, due_now: 2, weeks: [] } });
+  render(<PracticeView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("your cards");
+  expect(await screen.findByText("Reviews this week")).toBeVisible();
+  expect(screen.queryByText(/No cards yet/)).toBeNull();
+});
+
+it("keeps settings when connectors fail (#3276)", async () => {
+  failPanel("/api/setup", { "/api/overview": { watcher: { state: "off" } }, "/api/config": { settings: [] } });
+  render(<SetupView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("machine's setup");
+  expect(await screen.findByText(/defaults unless you change them/)).toBeVisible();
+});
+
+it("keeps voice practice when companies fail (#3276)", async () => {
+  failPanel("/api/interviews", { "/api/drill": { item: { id: "sample", prompt: "Why?" }, criteria: [], stt: false } });
+  render(<InterviewsView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("companies");
+  expect(await screen.findByLabelText("Typed answer")).toBeEnabled();
+});
+
+it.each([0, 409, 500, 502])("checks the queue before grading again after an uncertain reply %i (#3288)", async (status) => {
+  const card = { id: "lost", question: "Original?", answer: "Yes", topic: "arrays" };
+  const cards = { queue: [card], stats: { total: 1, suspended: [], by_topic: {}, retention_30d: null } };
+  let reads = 0;
+  let posts = 0;
+  let queueOnly = false;
+  let finish!: () => void;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      posts++;
+      queueOnly = JSON.parse(String(init.body)).queue_only;
+      if (status) return Response.json({ error: "synthetic detail" }, { status });
+      throw new TypeError("lost reply");
+    }
+    if (url !== "/api/cards") return Response.json({ reviews_total: 0, weeks: [] });
+    if (++reads === 1) return Response.json(cards);
+    return new Promise<Response>((resolve) => { finish = () => resolve(Response.json({ ...cards, queue: [] })); });
+  }));
+  render(<PracticeView />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/could not confirm.*Original\?/i);
+  expect(screen.getByRole("button", { name: /Good/ })).toBeDisabled();
+  expect(queueOnly).toBe(true);
+  fireEvent.keyDown(document.body, { key: " " });
+  fireEvent.keyDown(document.body, { key: "3" });
+  expect(posts).toBe(1);
+  await act(async () => finish());
+  expect(await screen.findByText("All done for now")).toBeVisible();
+  const message = status === 409
+    ? /Your grade for “Original\?” was not saved\./
+    : "The card “Original?” is no longer in the queue, so your grade may not be saved.";
+  expect(screen.getByText(message)).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText("Original?")).toBeNull();
+  expect(posts).toBe(1);
+});
+
+it.each([false, true])("keeps both the reordered failure and the next grade result, leech %s (#3288)", async (leech) => {
+  const card = { id: "saved", question: "First card?", answer: "Yes", topic: "arrays" };
+  const next = { ...card, id: "other", question: "Other card?" };
+  let queue = [card, next];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      if (url.includes("/saved/")) return Response.json({ error: "synthetic failure" }, { status: 500 });
+      queue = [card];
+      return Response.json({ review: { leech, due: "2026-10-20T09:00:00" } });
+    }
+    if (url !== "/api/cards") return Response.json({ reviews_total: 0, weeks: [] });
+    return Response.json({ queue, stats: { total: 2, suspended: [], by_topic: {}, retention_30d: null } });
+  }));
+  const first = render(<PracticeView />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  await screen.findByText(/synthetic failure/);
+  first.unmount();
+  queue = [next, card];
+  render(<PracticeView />);
+  await screen.findByText("Other card?");
+  expect(screen.getByRole("alert")).toHaveTextContent(/First card\?.*synthetic failure/);
+  fireEvent.click(screen.getByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  expect(await screen.findByText(leech ? /That card is a leech/ : /Next review/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(/First card\?.*synthetic failure/);
+});
+
+it("starts the next card's timer after resolving an uncertain grade (#3288)", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(10_000);
+  const seconds: number[] = [];
+  try {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        seconds.push(JSON.parse(String(init.body)).seconds);
+        if (seconds.length === 1) return Response.json({ error: "already scheduled" }, { status: 409 });
+        return Response.json({ review: { leech: false, due: "2026-10-20T09:00:00" } });
+      }
+      if (url !== "/api/cards") return Response.json({ reviews_total: 0, weeks: [] });
+      const id = seconds.length ? "Second" : "First";
+      return Response.json({ queue: [{ id, question: id, answer: "Yes", topic: "arrays" }], stats: { total: 2, suspended: [], by_topic: {}, retention_30d: null } });
+    }));
+    render(<PracticeView />);
+    fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+    clock.mockReturnValue(40_000);
+    fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+    await screen.findByText("Second");
+    expect(screen.getByText(/Your grade for .*First.* was not saved/)).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    clock.mockReturnValue(42_000);
+    fireEvent.click(screen.getByRole("button", { name: /Show answer/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+    await screen.findByText(/Next review/);
+    expect(seconds).toEqual([30, 2]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it.each([true, false])("restores a failed grade when reopened before rejection is %s (#3276)", async (early) => {
+  let rejectGrade!: () => void;
+  let reads = 0;
+  const card = { id: "demo", topic: "arrays", question: "Try again?", answer: "Yes" };
+  const cards = { queue: [card], stats: { total: 1, suspended: [], by_topic: {}, retention_30d: null } };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return new Promise<Response>((resolve) => {
+      rejectGrade = () => resolve(new Response(JSON.stringify({ error: "synthetic save detail" }), { status: 500 }));
+    });
+    if (url !== "/api/cards") return new Response(JSON.stringify({ reviews_total: 0, weeks: [] }));
+    return ++reads === 1 ? new Response(JSON.stringify(cards)) : new Response("{}", { status: 500 });
+  }));
+  const first = render(<PracticeView />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  await waitFor(() => expect(rejectGrade).toBeDefined());
+  if (early) {
+    first.unmount();
+    render(<PracticeView />);
+    expect(screen.queryByText("Try again?")).toBeNull();
+  }
+  await act(async () => rejectGrade());
+  if (!early) {
+    expect(screen.getByText(/Could not confirm your grade/)).toHaveTextContent(/grade.*try again/i);
+    expect(screen.getByText(/Could not confirm your grade/)).toHaveTextContent(/synthetic save detail.*Fix:/);
+    first.unmount();
+    render(<PracticeView />);
+  }
+  expect(await screen.findByText("Try again?")).toBeVisible();
+  expect(await screen.findByText(/Could not confirm your grade/)).toHaveTextContent(/synthetic save detail.*Fix:/);
+  expect(await screen.findByRole("button", { name: /Show answer/ })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: /Show answer/ }));
+  expect(screen.getByRole("button", { name: /Good/ })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+});
+
+it("shows the loading counter while a retry has no data (#3309)", () => {
+  const q = { data: null, error: "synthetic failure", loading: true, cached: null, reload: () => undefined };
+  render(<State q={q} label="your cards">{() => null}</State>);
+  expect(screen.getByText(/synthetic failure/)).toBeVisible();
+  expect(screen.getByText("Loading your cards…")).toBeVisible();
 });

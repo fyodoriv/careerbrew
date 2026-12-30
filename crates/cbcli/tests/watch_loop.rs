@@ -406,6 +406,86 @@ const ASSIGNED_JIRA: &str =
     r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
 
 #[test]
+fn invalid_assignments_record_a_failed_inbox_step() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    home.write("work/connectors.yaml", "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n");
+    let fixtures = home.dir.path().join("replies");
+    let jira = fixtures.join("jira.example.invalid");
+    fs::create_dir_all(&jira).unwrap();
+    fs::write(jira.join("rest_api_3_myself.json"), "{}").unwrap();
+    fs::write(jira.join("rest_api_3_search_jql.json"), "{}").unwrap();
+    let out = home
+        .command(&["day", "watch", "once"])
+        .env("CAREERBREW_HTTP_FIXTURES", &fixtures)
+        .env("CB_SYNTH_ITEM", "synthetic")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("Ticket lookup failed"),
+        "{out:?}"
+    );
+    assert!(home
+        .events()
+        .iter()
+        .any(|row| row["event"] == "day.source.error"
+            && row["source_kind"] == "inbox"
+            && row["error"] == "invalidticketlist"));
+    assert!(home
+        .events()
+        .iter()
+        .any(|row| row["event"] == "day.inbox" && row["status"] == "partial"));
+}
+
+#[test]
+fn missing_ticket_list_keeps_assignments_and_adds_an_impact_question() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    home.write("work/connectors.yaml", "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n");
+    let fixtures = home.dir.path().join("replies");
+    let jira = fixtures.join("jira.example.invalid");
+    fs::create_dir_all(&jira).unwrap();
+    fs::write(jira.join("rest_api_3_myself.json"), "{}").unwrap();
+    let reply = jira.join("rest_api_3_search_jql.json");
+    let turn = || {
+        home.command(&["day", "watch", "once"])
+            .env("CAREERBREW_HTTP_FIXTURES", &fixtures)
+            .env("CB_SYNTH_ITEM", "synthetic")
+            .output()
+            .unwrap()
+    };
+    fs::write(&reply, ASSIGNED_JIRA).unwrap();
+    let first = turn();
+    let inbox = home.data().join("day/inbox.json");
+    assert!(
+        first.status.success() && fs::read_to_string(&inbox).unwrap().contains("SYN-2"),
+        "{first:?}"
+    );
+    fs::write(reply, r#"{"errorMessages":["Unavailable"]}"#).unwrap();
+    home.write(
+        "day/2026-12-03.jsonl",
+        record()["work_turns"]["shipped"]["inputs"][1]["text"]
+            .as_str()
+            .unwrap(),
+    );
+    fs::remove_file(home.data().join("day/log-2026-12-03.md")).unwrap();
+    let out = turn();
+    assert!(
+        out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("Ticket lookup failed"),
+        "{out:?}"
+    );
+    let saved = fs::read_to_string(inbox).unwrap();
+    assert!(
+        saved.contains("SYN-2") && saved.contains("\"impact\""),
+        "{saved}"
+    );
+}
+
+#[test]
 fn fractional_cursors_keep_the_fresh_source_and_poll_the_due_one() {
     for (fresh, due) in [("mail", "feed"), ("feed", "mail")] {
         let home = Home::new();
@@ -1770,17 +1850,76 @@ fn held() -> Home {
 }
 
 #[test]
+fn only_a_scheduled_weekend_needs_the_weekend_switch() {
+    for args in [
+        &["day", "watch", "once"][..],
+        &["start", "--no-watch", "--no-web"],
+    ] {
+        let home = Home::new();
+        home.write("settings.yaml", "watch_weekends: 1\nrun_pages: false\n");
+        let out = home
+            .command(args)
+            .env("CAREERBREW_NOW", "2026-11-30T10:00:00")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert_eq!(home.cycles(), 1, "{args:?}: {out:?}");
+        assert!(home.python_starts().is_empty());
+    }
+    let home = Home::new();
+    home.write("settings.yaml", "watch_weekends: 1\n");
+    let out = home
+        .command(&["__day-watch", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-11-29T10:00:00")
+        .output()
+        .unwrap();
+    let message = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        message.contains("careerbrew data edit settings.yaml"),
+        "{message}"
+    );
+    assert!(message.contains("watch_weekends: true"), "{message}");
+    assert!(message.contains("weekend collection skipped"), "{message}");
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 0);
+
+    // A configured Sunday needs no override, even when its value is malformed.
+    let scheduled = Home::new();
+    scheduled.write("settings.yaml", "work_days: [6]\nwatch_weekends: 1\n");
+    let turn = scheduled
+        .command(&["__day-watch", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-11-29T10:00:00")
+        .output()
+        .unwrap();
+    assert!(turn.status.success(), "{turn:?}");
+    assert_eq!(scheduled.cycles(), 1, "{turn:?}");
+    assert!(scheduled.python_starts().is_empty());
+
+    home.write("settings.yaml", "watch_weekends: true\n");
+    let corrected = home
+        .command(&["__day-watch", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-11-29T10:00:00")
+        .output()
+        .unwrap();
+    assert!(corrected.status.success(), "{corrected:?}");
+    assert_eq!(home.cycles(), 1);
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
 fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
     home.write("settings.yaml", "watch_interval_s: 1\nwatch_weekends: 1\n");
-    fs::write(home.dir.path().join("added"), "1").unwrap();
     let mut cmd = home.command(&["__day-watch", "--turns=2"]);
+    cmd.env("CAREERBREW_NOW", "2026-11-30T10:00:00");
     let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
     // With the default of 300 s the second turn would not come.
     until("the second turn", || {
         watcher.0.try_wait().unwrap().is_some()
     });
-    assert_eq!(home.python_starts().len(), 2);
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 2);
+    assert!(home.state()["last_cycle"].is_object());
 }
 
 #[test]
@@ -2420,7 +2559,11 @@ fn no_control_signals_a_pid_that_is_not_the_live_loop() {
                 held.lock().unwrap();
             }
             let done = home.run(&["day", "watch", action]);
-            assert!(done.status.success(), "{action}: {done:?}");
+            assert_eq!(
+                done.status.success(),
+                action != "resume",
+                "{action}: {done:?}"
+            );
             let _ = other.0.stdin.take().unwrap().write_all(b"\n");
             let mut said = String::new();
             out.read_to_string(&mut said).unwrap();
@@ -2573,6 +2716,23 @@ fn day_watch_on_reads_a_long_version_text_like_python() {
         assert_eq!(after["version"] == 2, filled, "{saved}: {after}");
         assert!(home.python_starts().is_empty(), "{saved}");
     }
+}
+
+#[test]
+fn a_refused_watch_once_creates_no_day_folder_or_results_lock() {
+    let home = Home::new();
+    let day = home.data().join("day");
+    fs::remove_file(day.join("watch.json")).unwrap();
+    fs::remove_file(day.join("calendars.yaml")).unwrap();
+    fs::remove_dir(&day).unwrap();
+    // Pass the watcher's text-id check, then fail the day log's signal check.
+    home.write(
+        "work/feed/events.jsonl",
+        "{\"id\":\"e1\",\"actor\":\"me\",\"signal\":\"check-in\",\"thread\":[]}\n",
+    );
+    let out = home.run(&["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(!day.exists(), "a refused watch must leave no day folder");
 }
 
 /// A home with no work that keeps one row takes the work turn (#1835).
@@ -4002,4 +4162,135 @@ fn a_bad_score_is_reported_once_and_the_next_turn_retries() {
     until("a successful retry", || home.cycles() == 1);
     assert!(home.python_starts().is_empty());
     assert_eq!(said(&log, error), 1);
+}
+
+/// #3298: a manual turn that skips a source keeps the check another watcher
+/// saved for it while the turn ran. The test holds the cursor lock, as that
+/// watcher does, and sees that the turn saved nothing before the lock. Linux
+/// can see the wait.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_manual_turn_keeps_a_source_check_saved_meanwhile() {
+    let home = Home::new();
+    let (fresh, newer) = ("2099-12-03T08:00:00", "2099-12-03T08:00:02");
+    let earlier = "2020-12-03T08:00:00";
+    let saved = serde_json::json!({"feed": {"at": fresh, "ok": true},
+        "mail": {"at": earlier, "ok": true}});
+    home.write("day/cursors.json", &saved.to_string());
+    let path = home.data().join("day/cursors.json");
+    let read = || -> Value { serde_json::from_slice(&fs::read(&path).unwrap()).unwrap() };
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let child = home
+        .command(&["day", "watch", "once"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &lock);
+    let early = read();
+    home.write(
+        "day/cursors.json",
+        &serde_json::json!({"feed": {"at": newer, "ok": true},
+            "mail": {"at": earlier, "ok": true}})
+        .to_string(),
+    );
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting && out.status.success(), "{out:?}");
+    assert_eq!(
+        early["mail"]["at"], earlier,
+        "saved before the lock: {early}"
+    );
+    let after = read();
+    assert_eq!(after["feed"]["at"], newer, "{after}");
+    assert_ne!(after["mail"]["at"], earlier, "{after}");
+}
+
+/// #3298: a `day loop run` from before an update holds the `day` folder shared
+/// for its whole life. A manual turn that finds no new result must still end
+/// when today's log is saved. (Writing the log or the plan takes the folder's
+/// own lock.) The limit only stops a hang: the turn ends long before it.
+#[test]
+fn a_manual_turn_ends_while_an_older_loop_holds_the_day_folder() {
+    let home = Home::new();
+    let earlier = "2020-12-03T08:00:00";
+    let saved = serde_json::json!({"mail": {"at": earlier, "ok": true}});
+    home.write("day/cursors.json", &saved.to_string());
+    home.write("day/log-2026-12-03.md", "# Day\n");
+    let day = home.data().join("day");
+    let old_loop = fs::File::open(&day).unwrap();
+    old_loop.lock_shared().unwrap();
+    let child = home
+        .command(&["day", "watch", "once"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (send, ended) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn(move || send.send(child.wait_with_output().unwrap()));
+    let out = ended.recv_timeout(std::time::Duration::from_secs(60));
+    drop(old_loop);
+    waiter.join().unwrap().ok();
+    let out = out.expect("the turn waited for the day folder");
+    assert!(out.status.success(), "{out:?}");
+    // #3309: it names what holds the folder and what to do.
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        said.matches("`day loop run` started before an update")
+            .count(),
+        1,
+        "{out:?}"
+    );
+    let after = fs::read(day.join("cursors.json")).unwrap();
+    let after: Value = serde_json::from_slice(&after).unwrap();
+    assert_ne!(after["mail"]["at"], earlier, "{after}");
+}
+
+/// #3309: one turn of the loop says it once. Saving then waits for the folder,
+/// so the test lets go of it, and only after a second check would have spoken.
+#[test]
+fn a_loop_turn_names_the_held_day_folder_once() {
+    let line = "another program holds the day folder";
+    let home = Home::new();
+    let old_loop = fs::File::open(home.data().join("day")).unwrap();
+    old_loop.lock_shared().unwrap();
+    let mut turn = Watcher(
+        home.command(&["__day-watch", "--interval=1", "--turns=1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let out = BufReader::new(turn.0.stdout.take().unwrap());
+    let (send, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        out.lines()
+            .map_while(Result::ok)
+            .try_for_each(|text| send.send(text))
+    });
+    let limit = Duration::from_secs(60);
+    let mut said = String::new();
+    while !said.contains(line) {
+        let next = lines
+            .recv_timeout(limit)
+            .expect("the turn named the folder");
+        said.push_str(&next);
+        said.push('\n');
+    }
+    std::thread::sleep(Duration::from_secs(4));
+    drop(old_loop);
+    loop {
+        match lines.recv_timeout(limit) {
+            Ok(next) => said.push_str(&next),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(stuck) => panic!("the turn did not end: {stuck}"),
+        }
+        said.push('\n');
+    }
+    let status = turn.0.wait().unwrap();
+    let errors = turn.0.stderr.take().unwrap();
+    said.push_str(&std::io::read_to_string(errors).unwrap());
+    assert!(status.success(), "{said}");
+    assert_eq!(said.matches(line).count(), 1, "{said}");
 }

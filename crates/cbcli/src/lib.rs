@@ -4,9 +4,12 @@
 //! rust-26 adds the parity-tested read-only commands of merged domain crates
 //! (`routed`), and each later step adds its handlers in `steps`. Anything else exits 64 (`UNSUPPORTED`), and the console
 //! script runs it in Python and logs `cli.native_unsupported`.
+pub mod agent_hooks;
 pub mod args;
 pub mod checkup_runs;
-pub mod events;
+pub use careerbrew_setup::entry as events;
+pub(crate) use careerbrew_setup::entry::checkout;
+pub(crate) use careerbrew_setup::scan::all_terms;
 mod handover;
 pub use careerbrew_reports::handovers;
 pub mod help;
@@ -103,8 +106,11 @@ impl Invocation {
         line.reply = line.read(raw, env);
         if !line.hidden && line.reply.is_none() {
             let name = line.path.join(".");
-            let domain = routed::command_of(&line.path)
-                .filter(|_| line.rest.is_empty() || line.group() == Some("backup"));
+            let domain = routed::command_of(&line.path).filter(|_| {
+                line.rest.is_empty()
+                    || line.group() == Some("backup")
+                    || (name == "plugin.list" && line.rest == ["--json"])
+            });
             line.domain = domain.is_some();
             line.route = domain.or_else(|| steps::commands().find(|key| *key == name));
             // A routed command takes no words: Python prints its usage error.
@@ -311,10 +317,17 @@ impl Invocation {
                     } else {
                         self.route
                             .and_then(|name| {
-                                if self.domain {
-                                    routed::run(name, &self.rest, env, reg)
+                                let run = || {
+                                    if self.domain {
+                                        routed::run(name, &self.rest, env, reg)
+                                    } else {
+                                        steps::run(name, &self.rest, env, reg)
+                                    }
+                                };
+                                if matches!(name, "plugin.list" | "checkup") {
+                                    careerbrew_setup::plugins::with_inventory_read(run)
                                 } else {
-                                    steps::run(name, &self.rest, env, reg)
+                                    run()
                                 }
                             })
                             .unwrap_or_else(|| unsupported(&self.path, reg))
@@ -418,35 +431,13 @@ fn token(arg: &str) -> Token<'_> {
     }
 }
 
-/// Inputs that can supply terms for Python's `privacy.redact`.
-const REDACT_INPUTS: &[&str] = &["sensitive-terms.txt", "profile.yaml", "plugins.lock.json"];
-
 /// `privacy.sensitive_terms()` for the data root `root`: the terms Python's
-/// `say` redacts. Without a `REDACT_INPUTS` file the list is empty and
+/// `say` redacts. Without a terms source file the list is empty and
 /// nothing is read. None when a source could read differently from Python,
 /// or when `CAREERBREW_HOME` is not `root` (the readers use that variable).
 pub(crate) fn say_terms(root: &std::path::Path) -> Option<Vec<String>> {
     let (terms, ties) = all_terms(root)?;
     (!ties).then_some(terms)
-}
-
-/// Every term of `say_terms`, and true when a plugin makes two terms of one
-/// length overlap. Python's order between them is not fixed, so a caller
-/// that keeps such terms redacts with `redact_union`.
-pub(crate) fn all_terms(root: &std::path::Path) -> Option<(Vec<String>, bool)> {
-    if REDACT_INPUTS
-        .iter()
-        .all(|file| matches!(root.join(file).try_exists(), Ok(false)))
-    {
-        return Some((Vec::new(), false));
-    }
-    if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
-        return None;
-    }
-    let plugins = careerbrew_setup::redaction::installed()?;
-    let terms = careerbrew_setup::redaction::sensitive_terms(root, &plugins)?;
-    let ties = !plugins.is_empty() && careerbrew_policy::canary::overlapping_ties(&terms);
-    Some((terms, ties))
 }
 
 /// Python's `say` for each line of `stdout`: `print(privacy.redact(line))`.
@@ -463,15 +454,31 @@ pub(crate) fn say_lines(stdout: &str, terms: &[String]) -> String {
 }
 
 /// `say_lines` for a text whose `say` calls are not known. None when the
-/// text as one piece redacts to other bytes than its lines do. A `say` text
-/// with a line break in it could then print differently, so Python runs
-/// the command.
+/// text as one piece redacts to other bytes than its lines do, because a
+/// `say` text with a line break in it could then print differently. The
+/// lines still print when only the marks differ: normalizing changes nothing
+/// and they hide all that the whole text hides.
 pub(crate) fn say(stdout: String, terms: &[String]) -> Option<String> {
     if terms.is_empty() {
         return Some(stdout);
     }
     let lines = say_lines(&stdout, terms);
-    (lines == careerbrew_policy::outputs::redact(&stdout, terms)).then_some(lines)
+    let safe = lines == careerbrew_policy::outputs::redact(&stdout, terms)
+        || (careerbrew_policy::text::normalize(&stdout) == stdout
+            && careerbrew_policy::find_leaks(&lines, terms).is_empty()
+            && lines_hide_all(&stdout, terms));
+    safe.then_some(lines)
+}
+
+/// Whether the lines of `stdout`, redacted one by one, hide every char that
+/// the matches on the whole text cover.
+fn lines_hide_all(stdout: &str, terms: &[String]) -> bool {
+    let hidden = |text: &str| careerbrew_policy::outputs::hidden(text, terms);
+    let by_line = stdout.split_inclusive('\n').flat_map(hidden);
+    hidden(stdout)
+        .into_iter()
+        .zip(by_line)
+        .all(|(whole, line)| line || !whole)
 }
 
 fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
@@ -550,25 +557,6 @@ fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
         code: 0,
         emit_event: true,
     }
-}
-
-/// Resolve the launcher checkout, or a binary still in its Cargo target tree.
-/// A copied binary must never report the build machine's checkout or the cwd.
-pub(crate) fn checkout() -> Option<String> {
-    let root = match std::env::var_os("CAREERBREW_NATIVE_REPO") {
-        Some(value) => {
-            let path = std::path::PathBuf::from(value);
-            if !path.is_absolute() {
-                return None;
-            }
-            path.canonicalize().ok()?
-        }
-        None => careerbrew_vault::checkout::around_program()?,
-    };
-    if !careerbrew_vault::checkout::is_checkout(&root) {
-        return None;
-    }
-    root.into_os_string().into_string().ok()
 }
 
 /// One run: `args` are the arguments after the program name.

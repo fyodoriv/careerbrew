@@ -58,11 +58,41 @@ fn collect(
             headers.push(("x-csrftoken", csrf.into()))
         }
         headers.push(("Cookie", cookie));
-        for skip in (0..5000).step_by(500) {
+        let incomplete = || {
+            SourceError::value("Incomplete solved list. Nothing changed. Retry the LeetCode sync.")
+        };
+        // Recent submissions may overlap this list but cannot fill a gap in it.
+        let mut solved = BTreeSet::new();
+        let mut expected = None;
+        let mut skip = 0usize;
+        loop {
             let value = fetch(&headers, json!({"query":SOLVED,"variables":{"skip":skip}}))?;
+            if let Some(errors) = value["errors"].as_array().filter(|rows| !rows.is_empty()) {
+                if errors.iter().any(|error| {
+                    error["message"] == "Unauthenticated"
+                        || error["extensions"]["code"] == "UNAUTHENTICATED"
+                }) {
+                    return Err(SourceError::value("LeetCode authentication expired before sync finished. Sign in again. Nothing changed."));
+                }
+                return Err(incomplete());
+            }
             let page = &value["data"]["questionList"];
-            ids.extend(slugs(&page["data"]));
-            if skip + 500 >= page["totalNum"].as_u64().unwrap_or_default() {
+            let total = page["totalNum"].as_u64().ok_or_else(incomplete)?;
+            let rows = page["data"].as_array().ok_or_else(incomplete)?;
+            if total > 5000 || *expected.get_or_insert(total) != total {
+                return Err(incomplete());
+            }
+            let batch: Vec<_> = slugs(&page["data"]).collect();
+            if batch.len() != rows.len() || (rows.is_empty() && skip < total as usize) {
+                return Err(incomplete());
+            }
+            skip += rows.len();
+            solved.extend(batch);
+            if solved.len() != skip || skip > total as usize {
+                return Err(incomplete());
+            }
+            if skip == total as usize {
+                ids.extend(solved);
                 break;
             }
         }
@@ -115,6 +145,59 @@ pub fn read(username: &str) -> Result<Profile> {
 mod tests {
     use super::*;
     #[test]
+    fn capped_pages_advance_by_received_rows_and_stop_on_an_early_empty_page() {
+        for early_empty in [false, true] {
+            let mut offsets = Vec::new();
+            let result = collect("sample", "synthetic", "", |_, body| {
+                if body["query"] == RECENT {
+                    return Ok(json!({"data":{"recentAcSubmissionList":[]}}));
+                }
+                let skip = body["variables"]["skip"].as_u64().unwrap();
+                offsets.push(skip);
+                assert!(offsets.len() <= 3);
+                let end = if early_empty && skip == 100 {
+                    skip
+                } else {
+                    (skip + 100).min(250)
+                };
+                let rows: Vec<_> = (skip..end)
+                    .map(|n| json!({"titleSlug":format!("sample-{n}")}))
+                    .collect();
+                Ok(json!({"data":{"questionList":{"totalNum":250,"data":rows}}}))
+            });
+            if early_empty {
+                assert_eq!(offsets, [0, 100]);
+                assert!(result.is_err());
+            } else {
+                assert_eq!(offsets, [0, 100, 200]);
+                assert_eq!(result.unwrap().slugs.len(), 250);
+            }
+        }
+    }
+
+    #[test]
+    fn expired_second_page_never_returns_partial_history() {
+        let rows: Vec<_> = (0..500)
+            .map(|n| json!({"titleSlug":format!("sample-{n}")}))
+            .collect();
+        let result = collect("sample", "synthetic", "", |_, body| {
+            if body["query"] == RECENT {
+                return Ok(json!({"data":{"recentAcSubmissionList":[]}}));
+            }
+            if body["variables"]["skip"] == 0 {
+                return Ok(json!({"data":{"questionList":{"totalNum":501,"data":rows}}}));
+            }
+            assert_eq!(body["variables"]["skip"], 500);
+            Ok(json!({"errors":[{"message":"Unauthenticated"}],"data":{"questionList":null}}))
+        });
+        let error = result
+            .err()
+            .expect("partial history must not reach mark_solved");
+        assert_eq!(error.class, "ValueError");
+        assert!(error.message.contains("authentication expired"));
+    }
+
+    #[test]
     fn public_and_authenticated_pages_stay_separate() {
         for session in ["", "synthetic"] {
             let mut calls = 0;
@@ -131,7 +214,14 @@ mod tests {
                 calls += 1;
                 if private {
                     assert_eq!(body["variables"]["skip"], (calls - 2) * 500);
-                    let page = json!({"totalNum":501, "data":[{"titleSlug":"second"}]});
+                    let rows: Vec<_> = if calls == 2 {
+                        (0..500)
+                            .map(|n| json!({"titleSlug":format!("sample-{n}")}))
+                            .collect()
+                    } else {
+                        vec![json!({"titleSlug":"first"})]
+                    };
+                    let page = json!({"totalNum":501, "data":rows});
                     Ok(json!({"data":{"questionList":page}}))
                 } else {
                     let first = json!({"titleSlug":"first"});
@@ -144,7 +234,9 @@ mod tests {
                 assert_eq!(profile.slugs, ["first"])
             } else {
                 assert_eq!(calls, 3);
-                assert_eq!(profile.slugs, ["first", "second"])
+                let mut expected: BTreeSet<_> = (0..500).map(|n| format!("sample-{n}")).collect();
+                expected.insert("first".to_owned());
+                assert_eq!(profile.slugs, expected.into_iter().collect::<Vec<_>>())
             }
         }
     }

@@ -26,18 +26,18 @@
 //! - `work/connectors.yaml` or `profile.yaml` is not a map, a stored
 //!   connector is not a map, or a value would not dump as PyYAML dumps it;
 //! - a prepared plugin's `settings_defaults` sets more than the ladder and
-//!   the level, `out/reports` holds a folder or a link when the role
-//!   changes, a run page reads differently (`unowned::summaries`), or the
+//!   the level, a run page reads differently (`unowned::summaries`), or the
 //!   clock or zone could differ from Python's.
 //!
 //! Once Git starts or writes begin, a later failure stops locally.
 use super::super::machine_facts;
 use super::super::plugin_install;
+use super::super::rust07::CorporateTransition;
 use super::super::rust28c_policy::guide;
 use super::super::rust28c_ready::pages_on;
 use super::super::unowned::{
     canon_int, emit_fields, html_esc, json_int, ok, printable, reports_folder, review_clock_ok,
-    shown_root, summaries, PAGE_CSS,
+    shown_root, PAGE_CSS,
 };
 use super::super::Ctx;
 use crate::args::Parsed;
@@ -52,7 +52,6 @@ const RUN: &str = "machine-new-user";
 const TITLE: &str = "Set up on this corporate machine";
 const AGAIN: &str = "careerbrew machine ready";
 const COMMANDS: [&str; 2] = ["careerbrew machine new-user", "careerbrew machine ready"];
-const KEEP_PER_RUN: usize = 20;
 /// `runs.BUG_REPORT`.
 const BUG_LABEL: &str = "If careerbrew misbehaves, report it from here only if company policy allows, after `careerbrew privacy scan --file <draft>` passes (this clone is pull-only); else report it or open a PR from your personal machine";
 
@@ -488,9 +487,9 @@ fn no_email(ctx: &Ctx, company: &Company) -> Option<Outcome> {
 }
 
 /// Runs `machine new-user` natively; None hands it over to Python.
-pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+pub(super) fn run(args: &Parsed, ctx: &Ctx, plan: Option<CorporateTransition>) -> Option<Outcome> {
     let mut must_finish = false;
-    run_checked(args, ctx, &mut must_finish).or_else(|| {
+    run_checked(args, ctx, plan, &mut must_finish).or_else(|| {
         must_finish.then(|| {
             super::super::rust14::cli_error(
                 ctx,
@@ -502,7 +501,12 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outcome> {
+fn run_checked(
+    args: &Parsed,
+    ctx: &Ctx,
+    plan: Option<CorporateTransition>,
+    must_finish: &mut bool,
+) -> Option<Outcome> {
     if !review_clock_ok() {
         return None;
     }
@@ -629,38 +633,43 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
         todo.push(format!("careerbrew secret set {prefix}.{tool}"));
     }
     let conn_path = ctx.root.join("work").join("connectors.yaml");
-    let mut conn_data = match store
-        .read_yaml(&conn_path, Canon::Map(Vec::new()), false)
-        .ok()?
-    {
-        Canon::Map(pairs) if !pairs.is_empty() => pairs,
-        Canon::Map(_) | Canon::Null => vec![(s("connectors"), Canon::List(Vec::new()))],
-        _ => return None,
-    };
-    let old: Vec<Canon> = match get(&conn_data, "connectors") {
-        None => Vec::new(),
-        Some(Canon::List(items)) => items.clone(),
-        Some(_) => return None,
-    };
-    let mut kept_conns = Vec::new();
-    for c in old {
-        let Canon::Map(pairs) = &c else {
-            return None;
+    // The saved connectors plus the new ones, from the file as it is now.
+    let merged_connectors = || -> Option<String> {
+        let mut conn_data = match store
+            .read_yaml(&conn_path, Canon::Map(Vec::new()), false)
+            .ok()?
+        {
+            Canon::Map(pairs) if !pairs.is_empty() => pairs,
+            Canon::Map(_) | Canon::Null => vec![(s("connectors"), Canon::List(Vec::new()))],
+            _ => return None,
         };
-        match get(pairs, "kind") {
-            None | Some(Canon::Null) => kept_conns.push(c.clone()),
-            Some(Canon::Str(kind)) => {
-                if !tools.iter().any(|t| t == kind) {
-                    kept_conns.push(c.clone());
+        let old: Vec<Canon> = match get(&conn_data, "connectors") {
+            None => Vec::new(),
+            Some(Canon::List(items)) => items.clone(),
+            Some(_) => return None,
+        };
+        let mut kept_conns = Vec::new();
+        for c in old {
+            let Canon::Map(pairs) = &c else {
+                return None;
+            };
+            match get(pairs, "kind") {
+                None | Some(Canon::Null) => kept_conns.push(c.clone()),
+                Some(Canon::Str(kind)) => {
+                    if !tools.iter().any(|t| t == kind) {
+                        kept_conns.push(c.clone());
+                    }
                 }
+                Some(Canon::List(_) | Canon::Map(_)) => return None,
+                Some(_) => kept_conns.push(c.clone()),
             }
-            Some(Canon::List(_) | Canon::Map(_)) => return None,
-            Some(_) => kept_conns.push(c.clone()),
         }
-    }
-    kept_conns.extend(conns);
-    put(&mut conn_data, "connectors", Canon::List(kept_conns));
-    let conn_text = crate::pyyaml::safe_dump(&Canon::Map(conn_data))?;
+        kept_conns.extend(conns.iter().cloned());
+        put(&mut conn_data, "connectors", Canon::List(kept_conns));
+        crate::pyyaml::safe_dump(&Canon::Map(conn_data))
+    };
+    // An unreadable file stops before the first write.
+    merged_connectors()?;
     let sources = Canon::Map(vec![(
         s("sources"),
         Canon::List(
@@ -677,14 +686,9 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
         ),
     )]);
     let sources_text = crate::pyyaml::safe_dump(&sources)?;
-    let corporate = careerbrew_setup::machine::role().ok()? == "corporate";
-    let transition = if corporate {
-        None
-    } else {
-        match super::super::rust07::corporate_transition(ctx, &store)? {
-            Ok(plan) => Some((plan, machine_yaml(&store, ctx)?)),
-            Err(message) => return ctx.python_error("machine.new-user", "roleerror", &message),
-        }
+    let transition = match plan {
+        Some(plan) => Some((plan, machine_yaml(&store, ctx)?)),
+        None => None,
     };
 
     let prof_path = ctx.root.join("profile.yaml");
@@ -696,7 +700,8 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
         Canon::Null => Some(Vec::new()),
         _ => None,
     };
-    let mut prof = read_profile()?;
+    // An unreadable profile stops before the first write.
+    read_profile()?;
 
     // Once writes start, a failure must not replay setup in Python.
     *must_finish = true;
@@ -716,8 +721,11 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
         store
             .write_text(&ctx.root.join("machine.yaml"), &text)
             .ok()?;
-        prof = read_profile()?;
     }
+    // `data set profile.yaml` saves under this lock: read again inside it, so a
+    // correction made while setup ran is kept (#3298).
+    let lock = careerbrew_vault::lock::hold_exact(&ctx.root.join(".profile-set.lock")).ok()?;
+    let mut prof = read_profile()?;
     let placeholder = |v: Option<&Canon>, word: &str| match v {
         None | Some(Canon::Null) => true,
         Some(Canon::Str(t)) => t.is_empty() || t == word,
@@ -731,11 +739,16 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
     }
     let prof_text = crate::pyyaml::safe_dump(&Canon::Map(prof))?;
     store.write_text(&prof_path, &prof_text).ok()?;
+    drop(lock);
     std::fs::create_dir_all(ctx.root.join("work")).ok()?;
     store
         .write_text(&ctx.root.join("work").join("sources.yaml"), &sources_text)
         .ok()?;
-    store.write_text(&conn_path, &conn_text).ok()?;
+    // The lock of every connector writer. Read again inside it, so a connector
+    // saved while setup ran is kept (#3309).
+    let connector_lock = careerbrew_vault::lock::acquire_parent(&conn_path).ok()?;
+    store.write_text(&conn_path, &merged_connectors()?).ok()?;
+    drop(connector_lock);
 
     // `machine.readiness()` and the redaction terms, read after the writes.
     let facts = machine_facts::readiness(ctx)?;
@@ -850,27 +863,11 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
 
     // `report.finish`: the earlier pages are read after the role change
     // cleared them.
-    let kept = summaries(&reports_folder(ctx))?;
     let now = careerbrew_feed::now();
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
-    let digits: String = at[..19].chars().filter(char::is_ascii_digit).collect();
-    if digits.len() != 14 {
-        return None;
-    }
     let reports = reports_folder(ctx);
-    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
-    let prefix_id = format!("{base}-");
-    let same = kept.iter().any(|s| {
-        s.get("id")
-            .and_then(Json::as_str)
-            .is_some_and(|id| id == base || id.starts_with(&prefix_id))
-    });
-    let id = if same || reports.join(format!("{base}.html")).exists() {
-        format!("{base}-{seq}")
-    } else {
-        base
-    };
+    let writer = crate::steps::run_page::LockedPage::open(&reports, RUN, &at).ok()?;
+    let (id, seq) = (writer.id.clone(), writer.seq);
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let run = Run {
         at,
@@ -896,21 +893,7 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
     );
     let html = page(&run, &when);
     let data = summary(&run, &page_path, seq, &terms);
-    std::fs::create_dir_all(&reports).ok()?;
-    std::fs::write(reports.join(format!("{}.html", run.id)), &html).ok()?;
-    std::fs::write(reports.join(format!("{}.json", run.id)), &data).ok()?;
-    std::fs::write(reports.join("latest.html"), &html).ok()?;
-    std::fs::write(reports.join("latest.json"), &data).ok()?;
-    for old in kept
-        .iter()
-        .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
-        .skip(KEEP_PER_RUN - 1)
-    {
-        if let Some(old_id) = old.get("id").and_then(Json::as_str) {
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.json")));
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
-        }
-    }
+    writer.save(&html, &data).ok()?;
     let status = run.status();
     emit_fields(
         &ctx.root,

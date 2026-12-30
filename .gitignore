@@ -329,6 +329,8 @@ __pycache__/
 !/crates/cbcli/src/checkup_runs.rs
 !/crates/cbcli/src/interrupt.rs
 !/crates/cbcli/src/linkedin_mcp.rs
+!/crates/cbcli/src/agent_hooks.rs
+!/crates/cbcli/src/linkedin-tools-4.31.0.json
 !/crates/cbcli/src/main.rs
 !/crates/cbcli/src/bin/
 /crates/cbcli/src/bin/*
@@ -340,9 +342,7 @@ __pycache__/
 !/crates/cbcli/src/render.rs
 !/crates/cbcli/src/help.rs
 !/crates/cbcli/src/handover.rs
-!/crates/cbcli/src/events.rs
 !/crates/cbcli/src/routed.rs
-!/crates/cbcli/src/scan_cache.rs
 !/crates/cbcli/src/args.rs
 !/crates/cbcli/src/args/
 !/crates/cbcli/src/args/measurement.rs
@@ -359,6 +359,7 @@ __pycache__/
 /crates/cbcli/tests/groups/*
 !/crates/cbcli/tests/groups/*.rs
 !/crates/cbcli/tests/odd_character.rs
+!/crates/cbcli/tests/checkup_agent_hooks.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/claim_check.rs
 !/crates/cbcli/tests/one_bad_source.rs
@@ -446,6 +447,7 @@ __pycache__/
 !/crates/cbcli/tests/focus_saved_shapes.rs
 !/crates/cbcli/tests/step_web_config_inputs.rs
 !/crates/cbcli/tests/owner_proof.rs
+!/crates/cbcli/tests/owner_records_kept.rs
 !/crates/cbcli/tests/step_web_view_inputs.rs
 !/crates/cbcli/tests/step_work_measure.rs
 !/crates/cbcli/tests/peer_inputs.rs
@@ -526,6 +528,7 @@ __pycache__/
 !/crates/cbcli/tests/pyyaml_emitter.rs
 !/crates/cbcli/tests/storage_contracts.rs
 !/crates/cbcli/tests/settings_writers.rs
+!/crates/cbcli/tests/two_writers.rs
 !/crates/cbcli/tests/weekly_drills.rs
 !/crates/cbcli/tests/plugin_users.rs
 !/crates/cbcli/tests/interview_focus.rs
@@ -575,6 +578,7 @@ __pycache__/
 !/xtask/src/native_program.rs
 !/xtask/src/bin/release-checks/
 !/xtask/src/bin/release-checks/driver.rs
+!/xtask/src/bin/release-checks/programs.rs
 !/xtask/src/bin/stage-launcher.rs
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
@@ -621,6 +625,7 @@ __pycache__/
 !/xtask/src/ci_minutes.rs
 !/xtask/src/inventory.rs
 !/xtask/src/story_batches.rs
+!/xtask/src/story_exec.rs
 !/xtask/src/leak_check.rs
 !/xtask/src/input_key.rs
 !/xtask/src/check_docs.rs
@@ -653,6 +658,7 @@ __pycache__/
 !/xtask/tests/gen_registry.rs
 !/xtask/tests/release_checks.rs
 !/xtask/tests/release_driver.rs
+!/xtask/tests/release_programs.rs
 !/xtask/tests/ci_planning.rs
 !/xtask/tests/browser_queue.rs
 !/xtask/tests/clock_reads.rs
@@ -861,6 +867,7 @@ __pycache__/
 !/xtask/tests/mutate_exercises.rs
 !/xtask/src/import_research.rs
 !/xtask/tests/import_research.rs
+!/xtask/tests/pr_ready.rs
 !/xtask/src/check_unit_test_map.rs
 # Wrong-answer tests, batch 6 (#1812)
 !/crates/exercises/
@@ -925,3 +932,7 @@ __pycache__/
 !/crates/cbcli/tests/feed_questions_clock.rs
 !/crates/cbcli/tests/question_trust.rs
 !/crates/cbcli/tests/waiting_reviews.rs
+!/crates/cbcli/tests/named_commands.rs
+!/crates/cbcli/tests/nothing_dropped.rs
+!/crates/cbcli/tests/scan_program.rs
+!/crates/cbcli/tests/unpinned_clock.rs

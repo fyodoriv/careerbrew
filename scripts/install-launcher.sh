@@ -61,11 +61,13 @@ record() {
 }
 
 mkdir -p "$bin_dir"
+# The path goes into the launcher as shell text: each quote in it is closed, escaped and opened again.
+quoted="$(printf '%s' "$root" | sed "s/'/'\\\\''/g")"
 tmp="$(mktemp "$bin_dir/.careerbrew.XXXXXX")"
 cat >"$tmp" <<EOF
 #!/bin/sh
 $marker
-root='$root'
+root='$quoted'
 mode=$mode
 chosen=$chosen
 EOF

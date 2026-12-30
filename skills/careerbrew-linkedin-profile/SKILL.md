@@ -1,11 +1,13 @@
 ---
 name: careerbrew-linkedin-profile
-description: Produces the public-safe LinkedIn Experience block from the user's work results and helps polish its tone without adding confidential detail. Use when the user says "update my LinkedIn", "write my LinkedIn experience", "summarize my results for LinkedIn", or at quarter end. Don't use to apply for jobs, to post anything (careerbrew never posts), or for the internal promotion doc (use careerbrew-work-companion).
+description: Draft public LinkedIn Experience bullets. Use when asked to "write my LinkedIn experience", "update my LinkedIn" or "summarize my results for LinkedIn". Don't use for job searches.
 ---
 
 # LinkedIn profile
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Offer this at quarter end too. Never apply or post for the user. For internal promotion documents use `careerbrew-work-companion`.
 
 Make this block from work results only if the employer's confidentiality policy allows it; if the user has not said so, ask first. Agent-provider gate: before you read work data with your own tools, follow rule 1 of `careerbrew-best-practices`.
 

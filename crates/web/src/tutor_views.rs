@@ -33,6 +33,7 @@
 use crate::acts::{bad_request, plain_repr, py_int, refusal, text_field};
 use crate::json::{self, J};
 use crate::views::Answer;
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
@@ -40,7 +41,7 @@ use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 type Pairs = Vec<(Canon, Canon)>;
 /// A response object's fields, in order.
@@ -183,7 +184,14 @@ fn serve_post(
     }
     match path.split('/').collect::<Vec<_>>().as_slice() {
         ["", "api", "explanations", id, "flag"] => flag(ctx, dist, &unquote(id)?, body),
-        ["", "api", "cards", id, "review"] => card_review(ctx, dist, &unquote(id)?, body),
+        ["", "api", "cards", id, "review"] => match unquote(id) {
+            Some(id) => card_review(ctx, dist, &id, body),
+            // Without the id we cannot check the schedule before forwarding.
+            None if body.get("queue_only") == Some(&Value::Bool(true)) => Some(bad_request(
+                "cannot decode the card ID. Refresh Practice before grading again.",
+            )),
+            None => None,
+        },
         _ => None,
     }
 }
@@ -890,7 +898,7 @@ fn with_ai_track(focused: J) -> J {
 }
 
 fn goals_view(ctx: &Context, dist: &Path) -> Option<J> {
-    let today = now_local(&ctx.root)?.date_naive();
+    let today = careerbrew_teacher::today(&ctx.root);
     let data = read_yaml(ctx, &sub(&ctx.root, "goals.yaml")?)?;
     let data = if truthy(&data) {
         data
@@ -933,6 +941,7 @@ fn goals_view(ctx: &Context, dist: &Path) -> Option<J> {
         ("focus", page_focus(ctx, repo(dist)?, upcoming.as_ref())?),
         ("days_left", days_left(upcoming.as_ref(), today)?),
         ("kinds", pats_j(KINDS)),
+        ("today", json::s(today.to_string())),
     ]))
 }
 
@@ -1207,11 +1216,23 @@ fn library_page(ctx: &Context, dist: &Path, page_id: &str) -> Option<Answer> {
         if file.is_empty() || !simple {
             return None;
         }
-        let markdown = ctx
-            .store()
-            .read_text(&dir.join(file), Some(""), false)
-            .ok()?
-            .unwrap_or_default();
+        let markdown = match ctx.store().read_text(&dir.join(file), None, false) {
+            Ok(Some(text)) => text,
+            Ok(None) => {
+                return Some(Err((
+                    404,
+                    "The saved page is missing. Run `careerbrew import notion` and retry.".into(),
+                )))
+            }
+            Err(error) => {
+                let message = match error {
+                    StoreError::Io(_) => "Cannot read the saved page. Check file access and retry.",
+                    StoreError::Utf8 => "The saved page is not valid UTF-8. Run `careerbrew import notion` and retry.",
+                    _ => "Cannot decode the saved page. Check the data key or import the page again and retry.",
+                };
+                return Some(Err((500, message.into())));
+            }
+        };
         let Some(J::Obj(mut out)) = cj(row) else {
             return None;
         };
@@ -1251,6 +1272,10 @@ fn flag(
         };
     }
     let path = sub(&ctx.root, "tutor/explanation-flags.json")?;
+    // Held from the read to the save: a publish removes reports there.
+    let Ok(_lock) = careerbrew_tutor::public::writers_lock(&ctx.root) else {
+        return Some(Err((500, "could not save the report; try again".into())));
+    };
     let flags = read_json(ctx, &path)?;
     let mut flags = if truthy(&flags) {
         pairs_of(&flags)?
@@ -1425,9 +1450,13 @@ fn suspended(ctx: &Context) -> Option<BTreeSet<String>> {
 
 /// `cards.reviews()`: rows with a text `card`, an aware ISO `at`, and a
 /// boolean (or absent) `first` and `lapse`.
-fn reviews(ctx: &Context) -> Option<Vec<Canon>> {
-    let rows = read_rows(ctx, &sub(&ctx.root, "tutor/card-reviews.jsonl")?)?;
-    for row in &rows {
+fn reviews(ctx: &Context) -> Option<Arc<Vec<Canon>>> {
+    let path = sub(&ctx.root, "tutor/card-reviews.jsonl")?;
+    let rows = careerbrew_tutor::cards::review_rows(&ctx.store(), &path).ok()?;
+    for row in rows.iter() {
+        if !plain(row) {
+            return None;
+        }
         text(row, "card")?;
         if !iso_stamp(text(row, "at")?) {
             return None;
@@ -1466,7 +1495,7 @@ struct Deck {
     cards: Cards,
     due: HashMap<String, i64>,
     suspended: BTreeSet<String>,
-    reviews: Vec<Canon>,
+    reviews: Arc<Vec<Canon>>,
     new_per_day: i64,
     at: i64,
 }
@@ -1571,7 +1600,7 @@ fn picked(d: &Deck, topics: &[String]) -> Option<Vec<(String, &'static str)>> {
     let due_ids = interleave(due.into_iter().map(|(_, id)| id).collect(), &d.cards);
     let today = local_day(&utc_iso(d.at)?)?;
     let mut introduced = HashSet::new();
-    for row in &d.reviews {
+    for row in d.reviews.iter() {
         if is_true(field(row, "first")) && local_day(text(row, "at")?)? == today {
             introduced.insert(text(row, "card")?.to_owned());
         }
@@ -1646,7 +1675,7 @@ fn stats(d: &Deck) -> Option<J> {
     let since = utc_iso(at - 30 * 86_400 * 1_000_000)?;
     let week_since = utc_iso(at - 7 * 86_400 * 1_000_000)?;
     let mut recent = Vec::new();
-    for row in &d.reviews {
+    for row in d.reviews.iter() {
         if text(row, "at")? >= since.as_str() && d.cards.by_id.contains_key(text(row, "card")?) {
             field(row, "rating")?;
             field(row, "topic")?;
@@ -1704,7 +1733,7 @@ fn stats(d: &Deck) -> Option<J> {
     }
     let mut days = BTreeSet::new();
     let mut reviewed_today = 0;
-    for row in &d.reviews {
+    for row in d.reviews.iter() {
         let day = local_day(text(row, "at")?)?;
         reviewed_today += usize::from(day == today);
         days.insert(day);
@@ -1797,7 +1826,7 @@ fn study_view(ctx: &Context, dist: &Path) -> Option<J> {
     let mut weeks = [0usize; 4];
     let mut days = BTreeSet::new();
     let mut seconds = 0.0;
-    for row in &d.reviews {
+    for row in d.reviews.iter() {
         let stamp = text(row, "at")?;
         let age = d.at - micros_of(stamp)?;
         if !(0..4 * WEEK).contains(&age) {
@@ -1875,6 +1904,21 @@ fn card_review(
     card_id: &str,
     body: &serde_json::Map<String, Value>,
 ) -> Option<Answer> {
+    // The server holds its Practice gate here. Check before any argument,
+    // deck or metadata read can hand this grade to an unguarded handler.
+    let queue_only = body.get("queue_only") == Some(&Value::Bool(true));
+    if queue_only {
+        let Some((due, now)) = due_times(ctx).zip(now_micros(&ctx.root)) else {
+            return Some(Err((500, BAD_STUDY.into())));
+        };
+        if due.get(card_id).is_some_and(|when| *when > now) {
+            return Some(Err((
+                409,
+                "This card is already scheduled for later. Refresh Practice before grading again."
+                    .into(),
+            )));
+        }
+    }
     // Python reads the rating, then `int(seconds)`, then checks the rating.
     let rating = text_field(body, "rating")?;
     let seconds = match body.get("seconds") {
@@ -1905,8 +1949,9 @@ fn card_review(
     }
     let public = public_dir(dist)?;
     careerbrew_tutor::cards::all_cards(&ctx.root, &public).ok()?;
-    careerbrew_tutor::cards::states(&ctx.root).ok()?;
-    careerbrew_tutor::cards::reviews(&ctx.root).ok()?;
+    if !queue_only {
+        careerbrew_tutor::cards::states(&ctx.root).ok()?;
+    }
     let at = now_local(&ctx.root)?.with_timezone(&Utc).fixed_offset();
     #[cfg(test)]
     planted_panic(Plant::BeforeWrite);

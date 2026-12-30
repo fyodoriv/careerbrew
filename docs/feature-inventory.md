@@ -6,13 +6,15 @@ Snapshot coverage is 43 workflows, 286 registered actions, 18 web views, 129 use
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
+[Read errors](web.md#read-errors-3274) lists the views that distinguish unavailable records from empty results.
+
 ## Source maps
 
 - CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Read `.actions` from `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.
 - The native [version and checkout queries](agent-commands.md) run before action dispatch. They have no web form or event.
-- Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md).
+- Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md). [Request recovery](web.md#recovering-from-a-failed-request-3275) covers deadlines, retries and stale views.
 - Acceptance and metric IDs come from the [user stories](user-stories.md). Read the story for its test, outcome metric and linked skills and views.
-- Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)).
+- Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)). The [skill description checks](agent-hosts-development.md#skill-descriptions) cover length and request matching.
 
 ## By workflow
 
@@ -54,7 +56,7 @@ The native privacy scanner can check an explicit checkout or just its staged cha
 <a name="today"></a>
 ### Today, Dashboard and day planning
 
-**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. [Workflow guide](web.md).
+**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. Week shows a repair for failed calendars. Free time is an upper bound after a partial read and unknown if all calendars fail. [Workflow guide](web.md).
 
 `day next` can suggest a higher-ranked task due today or overdue if it fits the free slot. It keeps the saved plan.
 
@@ -83,6 +85,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
 - **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
+- `plugin list --json` reports Python use and scan coverage. Checkup also flags user LaunchAgents that need the launcher.
 - Plugin checkups read and record local history with `careerbrew checkup-runs`.
 - **Skills** — `careerbrew-corporate-plugin`, `careerbrew-corporate-setup`
 
@@ -218,6 +221,8 @@ fetched notes in the project's memory or the nearest parent's memory.
 `day history` sums manual asks by local day from the event log. The target is zero. A new reply request must name a thread and use the `manual` source or the `operator-pointed` tag. Each live cycle counts a thread once and separately counts matches in the watcher’s prior follow-ups. Only the counts enter the log. A day without work steps appears only for a positive count. It is labeled “asks only” and excluded from the workday total.
 
 **Work · Rank 5.** `careerbrew work collect`, `careerbrew day watch`, `careerbrew day results`. [Workflow guide](integrations.md).
+
+After a restart, choose **Resume** in Setup to start a paused watcher again. If no watcher is running, `careerbrew day watch resume` exits 1 and keeps the checkpoint. Run `careerbrew day watch on` to start it. A quiet cycle catches up a daily log that is older than its saved results.
 On a permitted terminal, `day results --show` lists titles in chronological order with local times. Undated rows come first.
 
 **Setup (3/5)** — Repositories or approved work sources and watcher setup.
@@ -235,6 +240,7 @@ A dated count of plaintext results works even when linked settings need a key.
 Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
+- At priority 5, the watcher can still show direct messages and review requests that get the extra point for the top-ranked project.
 - Bare start and the Setup control can launch the native watcher. The manual cycle also runs natively in quiet homes with terms-only plugins. A watcher turn also runs natively with planned tasks, goals or results of today.
 
 <a name="job-plan"></a>
@@ -524,6 +530,7 @@ Records when each check last ran, what it found and what is pending. Waiting che
 Native impact updates accept accented text and preserve the saved evidence links.
 Focus, PM grading and the daily update preserve the full impact integer in plan reasons. Ranking uses the numeric score even when the task stores it as text.
 Week and Today show legacy YAML due values in plan reasons. Only a date that the planner can read changes urgency. Viewing the plan leaves the task file unchanged.
+Week keeps the full task title and accepts estimates from 0.05 to 200 hours, including six minutes (0.1 hours).
 
 **Setup (2/5)** — Tasks, project context and impact estimates.
 

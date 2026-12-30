@@ -7,12 +7,21 @@ use super::*;
 pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let plugin = args.text("plugin")?;
     let command = "day.suggest";
-    let installed = careerbrew_setup::redaction::installed()?;
-    if !installed.iter().any(|p| p.name == plugin) {
+    let is_installed = || {
+        Some(
+            careerbrew_setup::redaction::installed()?
+                .iter()
+                .any(|p| p.name == plugin),
+        )
+    };
+    let missing_plugin = || {
         pin_local_clock(&ctx.root)?;
         let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
         let outcome = super::super::rust14::cli_error(ctx, command, "inboxerror", &message);
-        return super::super::said(outcome, terms, Said::One);
+        super::super::said(outcome, terms, Said::One)
+    };
+    if !is_installed()? {
+        return missing_plugin();
     }
     let root = ctx.root.as_path();
     let (now, _) = inbox_now(root)?;
@@ -35,6 +44,12 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     let store = context.store();
     std::fs::create_dir_all(root.join("day")).ok()?;
     let _lock = careerbrew_vault::lock::acquire_exact(&root.join("day/inbox.lock")).ok()?;
+    // Purge can finish while the suggestion waits for the Inbox.
+    match is_installed() {
+        Some(true) => {}
+        Some(false) => return missing_plugin(),
+        None => return inbox_not_saved(ctx, command, ErrorKind::Other, terms),
+    }
     let path = root.join("day/suggestions.jsonl");
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;

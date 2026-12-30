@@ -53,10 +53,16 @@ pub const POST_MAX_BYTES: i64 = 64_000;
 pub const NO_PYTHON: &str = "this view needs Python, which is not installed for this checkout (fix: run `uv sync` in the careerbrew folder, then restart the web app)";
 
 /// The 502 of a write that this server did not run and cannot hand over.
-pub const WRITE_REFUSED: &str = "this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew doctor` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)";
+pub const WRITE_REFUSED: &str = "this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew data show <file> --keys` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)";
 
 /// A session answer (body and extra headers) or an API error, or a bad-request text.
 type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>>;
+
+#[derive(Clone, Copy)]
+enum Credential<'a> {
+    Token(&'a str),
+    Scoped(&'a str, &'a str),
+}
 
 /// Who answers a route: this server, or the Python handler until the named
 /// step ports the route's domain.
@@ -620,12 +626,29 @@ impl State {
         eprintln!("careerbrew serve: {kind} {route} failed: {name}");
     }
 
-    fn check_token(&self, given: &str) -> Result<Option<DateTime<FixedOffset>>, ApiError> {
+    fn check_token(
+        &self,
+        credential: Credential<'_>,
+    ) -> Result<(String, Option<DateTime<FixedOffset>>), ApiError> {
         if let Some(name) = self.tokens.fault(&self.ctx) {
             return Err(token_fault(name));
         }
         let (tok, expires) = self.tokens.current(&self.ctx);
-        if tok.is_empty() || !ct_eq(given.as_bytes(), tok.as_bytes()) {
+        let valid = match credential {
+            Credential::Token(given) => ct_eq(given.as_bytes(), tok.as_bytes()),
+            Credential::Scoped(cookie, proof) => {
+                let cookie_ok = ct_eq(
+                    cookie.as_bytes(),
+                    self.cookie_value(&tok, "cookie").as_bytes(),
+                );
+                let proof_ok = ct_eq(
+                    proof.as_bytes(),
+                    self.cookie_value(&tok, "origin").as_bytes(),
+                );
+                cookie_ok & proof_ok
+            }
+        };
+        if tok.is_empty() || !valid {
             return Err(api_error(
                 401,
                 format!("missing or wrong token ({SIGN_IN})"),
@@ -639,7 +662,8 @@ impl State {
                 ));
             }
         }
-        Ok(expires)
+        // Use the same snapshot for the reply, even during a rotation.
+        Ok((tok, expires))
     }
 
     /// `machine.role()` of the saved `machine.yaml`, read as PyYAML reads it.
@@ -707,17 +731,10 @@ impl State {
         if !self.host_ok(req) {
             return Err(answer(api_error(403, "bad host")));
         }
-        // A normal HTML form uses the signed-in browser's same-site cookie.
-        let cookie;
-        let token = match req.header("X-Careerbrew-Token") {
-            Some(token) => token,
-            None if path == "/exercises" && req.method == "GET" => {
-                cookie = self.cookie_token(req);
-                &cookie
-            }
-            None => "",
-        };
-        self.check_token(token).map_err(answer)?;
+        self.check_token(Credential::Token(
+            req.header("X-Careerbrew-Token").unwrap_or(""),
+        ))
+        .map_err(answer)?;
         let corporate = match self.machine_role() {
             Role::Corporate => true,
             Role::Other => false,
@@ -769,21 +786,40 @@ impl State {
         format!("careerbrew-{}", self.port)
     }
 
-    fn cookie_token(&self, req: &Request) -> String {
+    // Browser-profile scope. The HttpOnly cookie and origin proof are
+    // independent. Both survive a restart and expire with the same token.
+    fn cookie_value(&self, token: &str, purpose: &str) -> String {
+        use hmac::{Hmac, Mac};
+        let mut mac =
+            Hmac::<sha2::Sha256>::new_from_slice(token.as_bytes()).expect("any key length");
+        mac.update(format!("careerbrew-cookie-v1:{}:{purpose}", self.port).as_bytes());
+        format!("{:x}", mac.finalize().into_bytes())
+    }
+
+    fn cookie_token<'a>(&self, req: &'a Request) -> Option<Credential<'a>> {
         let name = self.cookie_name();
+        let scoped = format!("{name}-scoped");
+        let mut legacy = None;
         for part in req.header("Cookie").unwrap_or("").split(';') {
             let part = part.trim();
             let (k, v) = part.split_once('=').unwrap_or((part, ""));
-            if k == name {
-                return v.trim().to_owned();
+            if k == scoped {
+                return Some(Credential::Scoped(
+                    v.trim(),
+                    req.header("X-Careerbrew-Proof").unwrap_or(""),
+                ));
+            }
+            if k == name && !v.trim().is_empty() {
+                legacy = Some(Credential::Token(v.trim()));
             }
         }
-        String::new()
+        legacy
     }
 
     fn set_cookie(
         &self,
         req: &Request,
+        token: &str,
         expires: Option<DateTime<FixedOffset>>,
     ) -> (J, Vec<(String, String)>) {
         let left = match expires {
@@ -801,13 +837,16 @@ impl State {
         if req.header("Host") != Some(format!("127.0.0.1:{}", self.port).as_str()) {
             return (body(false), Vec::new());
         }
-        let cookie = format!(
-            "{}={}; Max-Age={}; Path=/; HttpOnly; SameSite=Strict",
-            self.cookie_name(),
-            self.tokens.current(&self.ctx).0,
-            left.max(0)
-        );
-        (body(true), vec![("Set-Cookie".to_owned(), cookie)])
+        let name = self.cookie_name();
+        let age = left.max(0);
+        let value = self.cookie_value(token, "cookie");
+        let headers = vec![
+            ("Set-Cookie".to_owned(), format!("{name}-scoped={value}; Max-Age={age}; Path=/api/session; HttpOnly; SameSite=Strict")),
+            // Delete any pre-upgrade root credential in this browser.
+            ("Set-Cookie".to_owned(), format!("{name}=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict")),
+            ("X-Careerbrew-Proof".to_owned(), self.cookie_value(token, "origin")),
+        ];
+        (body(true), headers)
     }
 
     /// A pinned token is not stored, so the native program could not prove
@@ -920,7 +959,8 @@ impl State {
             ("POST", "/api/session/open") => "open",
             _ => return send_json(404, &json::error("no such endpoint"), &[]),
         };
-        let had_cookie = !self.cookie_token(req).is_empty();
+        let cookie = self.cookie_token(req);
+        let had_cookie = cookie.is_some();
         let started = Instant::now();
         let result: SessionResult = (|| {
             if !self.host_ok(req) {
@@ -934,17 +974,23 @@ impl State {
             }
             match action {
                 "set" => {
-                    let expires = self
-                        .check_token(req.header("X-Careerbrew-Token").unwrap_or(""))
+                    let (token, expires) = self
+                        .check_token(Credential::Token(
+                            req.header("X-Careerbrew-Token").unwrap_or(""),
+                        ))
                         .map_err(Ok)?;
-                    Ok(self.set_cookie(req, expires))
+                    Ok(self.set_cookie(req, &token, expires))
                 }
                 "restore" => {
-                    self.check_token(&self.cookie_token(req)).map_err(Ok)?;
-                    Ok((
-                        json::obj(vec![("token", json::s(self.tokens.current(&self.ctx).0))]),
-                        Vec::new(),
-                    ))
+                    let (token, expires) = self
+                        .check_token(cookie.unwrap_or(Credential::Token("")))
+                        .map_err(Ok)?;
+                    let headers = if matches!(cookie, Some(Credential::Token(_))) {
+                        self.set_cookie(req, &token, expires).1
+                    } else {
+                        Vec::new()
+                    };
+                    Ok((json::obj(vec![("token", json::s(token))]), headers))
                 }
                 _ => {
                     self.open_tab(req, body)?;
@@ -1032,9 +1078,7 @@ impl State {
             "/api/handovers" => Some(handovers_get()),
             "/api/checks" => checks_get(self.root()),
             "/api/config" => crate::views::config_get(&self.ctx),
-            "/api/agents" => crate::views::agents_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
-            "/api/notifications" => crate::views::notifications_get(&self.ctx),
             "/api/changes" => Some(json::obj(vec![(
                 "version",
                 json::s(version::files_version(self.root(), version::CHANGE_DIRS)),
@@ -1082,6 +1126,7 @@ impl State {
             return crate::day_views::daylog_day_get(&self.ctx, day);
         }
         match path {
+            "/api/notifications" => crate::views::notifications_get(&self.ctx),
             "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
             "/api/setup" => crate::setup_views::setup(&self.ctx)
                 .or_else(|| stopped(crate::setup_views::BAD_SETUP)),
@@ -1248,7 +1293,7 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
             let Ok(terms) = careerbrew_setup::redaction::terms_for_print(self.root()) else {
                 return send_json(500, &json::error("Cannot check exercise text."), &[]);
             };
-            let text = careerbrew_policy::outputs::redact_union(
+            let text = careerbrew_policy::outputs::redact(
                 prompt
                     .as_deref()
                     .unwrap_or("Unknown exercise number. Try another number."),
@@ -1267,6 +1312,16 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                 Outcome::Answer(self.session("GET", &path, req, body))
             }
             "GET" if path == "/exercises" => {
+                // A navigation cannot add the token header. The app restores
+                // the session before fetching the actual form with that header.
+                let navigation = req.header("Sec-Fetch-Mode") == Some("navigate")
+                    || (req.header("Sec-Fetch-Mode").is_none()
+                        && req
+                            .header("Accept")
+                            .is_some_and(|accept| accept.contains("text/html")));
+                if navigation && self.host_ok(req) && req.header("X-Careerbrew-Token").is_none() {
+                    return Outcome::Answer(self.static_file("/"));
+                }
                 if let Err(outcome) = self.guard(req, &path) {
                     return outcome;
                 }
@@ -1974,12 +2029,16 @@ fn handovers_get() -> J {
             ("count", number(*count)),
         ])
     });
-    json::obj(vec![
+    let mut fields = vec![
         ("calls", number(found.calls)),
         ("handed", number(found.handed)),
         ("share", found.share().map_or(J::Null, number)),
         ("commands", J::List(commands.collect())),
-    ])
+    ];
+    if found.incomplete {
+        fields.push(("incomplete", J::Bool(true)));
+    }
+    json::obj(fields)
 }
 
 #[cfg(test)]
@@ -2096,10 +2155,14 @@ mod tests {
     /// One review request over a real socket, served on this thread (so the
     /// planted panic reaches it). Returns the raw answer.
     fn ask(state: &State, body: &str) -> String {
+        ask_card(state, "c1", body)
+    }
+
+    fn ask_card(state: &State, id: &str, body: &str) -> String {
         let listener = bind(0).unwrap();
         let address = listener.local_addr().unwrap();
         let request = format!(
-            "POST /api/cards/c1/review HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nX-Careerbrew-Token: synthetic\r\nContent-Length: {}\r\n\r\n{body}",
+            "POST /api/cards/{id}/review HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nX-Careerbrew-Token: synthetic\r\nContent-Length: {}\r\n\r\n{body}",
             state.port,
             body.len()
         );
@@ -2188,14 +2251,26 @@ mod tests {
             (0, false, false)
         );
 
-        // Python handles a list in card-meta.json.
-        state.ctx.store().write_text(&meta, "[1]").unwrap();
-        ask(&state, good);
+        let practice = r#"{"rating":"good","queue_only":true}"#;
+        let answer = ask_card(&state, "%FF", practice);
+        assert!(answer.starts_with("HTTP/1.0 400"), "{answer}");
+        assert_eq!(sent(), 0);
+
+        // Python accepts a fractional daily limit. Forward a due card after
+        // the schedule check, even when Practice requested queue_only.
+        let settings = root.join("settings.yaml");
+        state
+            .ctx
+            .store()
+            .write_text(&settings, "cards_new_per_day: 2.5\n")
+            .unwrap();
+        let answer = ask(&state, practice);
+        assert!(answer.starts_with("HTTP/1.0 200"), "{answer}");
         assert_eq!(
             (sent(), reviews.exists(), state_file.exists()),
             (1, false, false)
         );
-        std::fs::remove_file(&meta).unwrap();
+        std::fs::remove_file(&settings).unwrap();
 
         // A panic before the first write forwards.
         PLANT.with(|plant| plant.set(Some(Plant::BeforeWrite)));
@@ -2211,11 +2286,41 @@ mod tests {
         assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
         assert_eq!((sent(), rows()), (2, 1));
 
-        // The same request again is a second review, not a first one.
         PLANT.with(|plant| plant.set(None));
+        // Practice lost the answer after the write. Even a different
+        // rating must leave the new schedule and review count alone.
+        let scheduled = std::fs::read(&state_file).unwrap();
+        let answer = ask(&state, r#"{"rating":"hard","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 409"), "{answer}");
+        assert_eq!((sent(), rows()), (2, 1));
+        assert_eq!(std::fs::read(&state_file).unwrap(), scheduled);
+
+        state
+            .ctx
+            .store()
+            .write_text(&settings, "cards_new_per_day: 2.5\n")
+            .unwrap();
+        let answer = ask(&state, practice);
+        assert!(answer.starts_with("HTTP/1.0 409"), "{answer}");
+        assert_eq!((sent(), rows()), (2, 1));
+        std::fs::remove_file(&settings).unwrap();
+
+        // This metadata normally hands the review to the other handler.
+        // That handler ignores queue_only. Refuse the stale grade first.
+        state.ctx.store().write_text(&meta, "[1]").unwrap();
+        let answer = ask(&state, r#"{"rating":"hard","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 409"), "{answer}");
+        assert_eq!((sent(), rows()), (2, 1));
+        assert_eq!(std::fs::read(&state_file).unwrap(), scheduled);
+        // An explicit review still hands this metadata to Python.
+        ask(&state, good);
+        assert_eq!((sent(), rows()), (3, 1));
+        std::fs::remove_file(&meta).unwrap();
+
+        // Explicit reviews outside Practice can still repeat a card.
         let answer = ask(&state, good);
         assert!(answer.contains(r#""first": false"#), "{answer}");
-        assert_eq!((sent(), rows()), (2, 2));
+        assert_eq!((sent(), rows()), (3, 2));
 
         // A sealed store without its key writes nothing.
         let before = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
@@ -2223,9 +2328,12 @@ mod tests {
             .iter()
             .all(|bytes| bytes.starts_with(careerbrew_vault::MAGIC)));
         std::fs::remove_file(std::env::var_os("CAREERBREW_KEY_FILE").unwrap()).unwrap();
+        let answer = ask(&state, r#"{"rating":"good","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
+        assert_eq!(sent(), 3);
         ask(&state, good);
         let after = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
-        assert_eq!((sent(), before == after), (3, true));
+        assert_eq!((sent(), before == after), (4, true));
     }
 
     #[test]
@@ -2439,6 +2547,19 @@ mod tests {
         assert_eq!(status(None), 401);
         assert_eq!(status(Some("wrong")), 401);
         assert_eq!(status(Some("synthetic")), 200);
+        assert!(!json::dumps(&handovers_get()).contains("incomplete"));
+        let logs = PathBuf::from(std::env::var_os("HOME").unwrap()).join("careerbrew/handovers");
+        let today = chrono::Local::now().date_naive();
+        std::fs::create_dir_all(logs.join(today.to_string())).unwrap();
+        std::fs::write(
+            logs.join(today.pred_opt().unwrap().to_string()),
+            "actions\tpipe\tpython\n",
+        )
+        .unwrap();
+        let body: serde_json::Value = serde_json::from_str(&json::dumps(&handovers_get())).unwrap();
+        assert_eq!(body["incomplete"], true);
+        assert_eq!(body["handed"], 1);
+        assert!(careerbrew_reports::handovers::report(true).contains("incomplete"));
     }
 
     #[test]
@@ -2451,6 +2572,7 @@ mod tests {
                 "server::tests::handovers_token_child",
                 "--ignored",
             ])
+            .env("XDG_STATE_HOME", tmp.path())
             .env("HOME", tmp.path())
             .env("CAREERBREW_HOME", tmp.path().join("data"))
             .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))

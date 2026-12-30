@@ -248,6 +248,8 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
     let summary = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
     let pivot = item(&summary, "blockers", "estimate_ratio");
     assert_eq!(pivot["label"], "estimate_ratio is PIVOT");
+    // The next step is never the command that just ran (#3188).
+    assert_eq!(pivot["command"], "careerbrew open --view week");
     assert!(
         pivot["why"].as_str().unwrap().contains("Split tasks"),
         "{pivot}"
@@ -273,6 +275,36 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
             .starts_with("Act on estimate_ratio")),
         "{summary}"
     );
+}
+
+#[test]
+fn one_practice_answer_is_no_retention_data_and_no_dead_end() {
+    let home = initialised();
+    home.ok(NOW, &["drill", "next"]);
+    home.ok(
+        NOW,
+        &[
+            "drill",
+            "answer",
+            "arrays-two-pointers-1",
+            "--met",
+            "clarify",
+        ],
+    );
+    let (_, out, err) = home.run(NOW, &["review"]);
+    let summary = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
+    // No question was asked a second time, so nothing shows what stayed.
+    let blockers = summary["blockers"].as_array().unwrap();
+    assert!(
+        blockers.iter().all(|b| b["id"] != "retention"),
+        "{summary} {out}{err}"
+    );
+    assert!(
+        blockers.iter().all(|b| b["command"] != "careerbrew review"),
+        "{summary}"
+    );
+    let readiness = item(&summary, "blockers", "readiness");
+    assert_eq!(readiness["command"], "careerbrew drill next");
 }
 
 #[test]
@@ -323,6 +355,124 @@ fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
 }
 
 #[test]
+fn command_labels_leave_only_typed_ids_and_paths() {
+    let home = initialised();
+    let id = "work-collect-20261019-080000";
+    let file = format!("out/reports/{id}.json");
+    let command = "careerbrew report latest --run work-collect";
+    let page = serde_json::json!({
+        "run":"work-collect", "status":"ok", "at":NOW, "seq":1,
+        "done":[], "blockers":[], "next":[{"label":"Read again","command":command}]
+    })
+    .to_string();
+    home.write(&file, &page);
+    home.write(
+        "out/reports/start-20261019-070000.json",
+        r#"{"run":"start","status":"blocked","seq":0,"done":[],"blockers":[],"next":[]}"#,
+    );
+    let latest = home.ok(NOW, &["report", "latest"]);
+    let list = home.ok(NOW, &["report", "list"]);
+    let setting = home.ok(NOW, &["config", "set", "standup_window", "since-last"]);
+    let settings = home.ok(NOW, &["config", "show"]);
+    let row = settings
+        .lines()
+        .find(|s| s.contains("standup_window"))
+        .unwrap();
+    let text = format!("{latest}{list}{setting}{row}");
+    let visible = text
+        .replace(command, "")
+        .replace(&format!("{id}.html"), "")
+        .replace(&format!("[{id}]"), "")
+        .replace("[standup_window]", "")
+        .replace("[since-last]", "")
+        .replace("[previous-day]", "");
+    let count: usize = [
+        "work-collect",
+        " ok ",
+        ": ok",
+        "standup_window",
+        "since-last",
+        "previous-day",
+    ]
+    .iter()
+    .map(|id| visible.matches(*id).count())
+    .sum();
+    assert_eq!(count, 0, "{text}");
+    assert!(latest.contains("Work collect: OK at ") && latest.contains(command));
+    assert!(list.contains(&format!("Work collect [{id}]")) && list.contains("OK"));
+    let first = list.lines().next().unwrap();
+    let second = list.lines().nth(1).unwrap();
+    assert_eq!(
+        first.find("OK").unwrap(),
+        second.find("Blocked").unwrap(),
+        "{list}"
+    );
+    for line in [row, &setting] {
+        assert!(
+            line.contains("Standup window [standup_window]") && line.contains("Since last"),
+            "{line}"
+        );
+    }
+    assert_eq!(home.read(&file), page);
+    let raw = home.json(NOW, &["report", "list", "--json"]);
+    assert_eq!(raw["reports"][0]["id"], id);
+    assert_eq!(raw["reports"][0]["status"], "ok");
+    assert!(home.read("settings.yaml").contains("since-last"));
+    let reset = home.ok(NOW, &["config", "unset", "standup_window"]);
+    assert!(reset.contains("Standup window [standup_window]"), "{reset}");
+    let popups = home.ok(
+        NOW,
+        &["config", "set", "notify_backend", "terminal-notifier"],
+    );
+    assert!(
+        popups.contains("Notify backend [notify_backend] = Terminal notifier"),
+        "{popups}"
+    );
+    assert_eq!(popups.matches("terminal-notifier").count(), 0);
+    let shown = home.ok(NOW, &["config", "show"]);
+    assert!(shown.contains("Terminal notifier [terminal-notifier]"));
+    assert!(shown.contains("Previous day [previous-day]"));
+    let column = |name: &str, value: &str| {
+        shown
+            .lines()
+            .find(|line| line.starts_with(name))
+            .unwrap()
+            .find(value)
+            .unwrap()
+    };
+    let start = column("Standup window [standup_window]", "Previous day");
+    assert_eq!(
+        start,
+        column("Notify backend [notify_backend]", "Terminal notifier")
+    );
+    assert_eq!(start, column("web_server ", "native"));
+    assert!(home.read("settings.yaml").contains("terminal-notifier"));
+}
+
+#[test]
+fn labels_hide_raw_ids_and_newly_joined_words() {
+    let home = Home::new(&[
+        (
+            "sensitive-terms.txt",
+            "sample-report\nprivate phrase\nsince-last\n",
+        ),
+        ("settings.yaml", "standup_window: since-last\n"),
+        (
+            "out/reports/sample-report-20261019-080000.json",
+            r#"{
+            "run":"sample-report","status":"private_phrase","at":"2026-10-19","seq":1,
+            "done":[],
+            "next":[],"blockers":[]}"#,
+        ),
+    ]);
+    let out = home.ok(NOW, &["report", "latest"]);
+    assert!(out.contains("[REDACTED]: [REDACTED] at "), "{out}");
+    let out = home.ok(NOW, &["config", "show"]);
+    assert!(!out.contains("Since last") && !out.contains("since-last"));
+    assert!(out.contains("[REDACTED]"));
+}
+
+#[test]
 fn review_text_prints_evidence_fixes_and_commands_without_page_details() {
     let home = initialised();
     let summary = serde_json::json!({
@@ -352,6 +502,29 @@ fn review_text_prints_evidence_fixes_and_commands_without_page_details() {
 }
 
 #[test]
+fn empty_reports_offer_the_setting_only_when_pages_are_off() {
+    let home = initialised();
+    for saved in [None, Some("false"), Some("true")] {
+        if let Some(value) = saved {
+            home.ok(NOW, &["config", "set", "run_pages", value]);
+        }
+        for (command, expected) in [("list", 0), ("latest", 1)] {
+            let (code, out, _) = home.run(NOW, &["report", command]);
+            assert_eq!(code, expected, "{out}");
+            assert!(
+                out.starts_with("no run pages yet: run `careerbrew review`"),
+                "{out}"
+            );
+            assert_eq!(
+                out.contains("careerbrew config set run_pages true"),
+                saved == Some("false"),
+                "{out}"
+            );
+        }
+    }
+}
+
+#[test]
 fn run_pages_off_writes_no_page_and_prints_the_step_text() {
     let home = initialised();
     home.ok(NOW, &["config", "set", "run_pages", "false"]);
@@ -363,7 +536,13 @@ fn run_pages_off_writes_no_page_and_prints_the_step_text() {
     assert_eq!(pages(&home), Vec::<String>::new());
     let (code, out, _) = home.run(NOW, &["report", "latest"]);
     assert_eq!(code, 1, "{out}");
-    assert!(out.contains("run_pages setting must be on"), "{out}");
+    assert!(
+        out.contains("careerbrew config set run_pages true"),
+        "{out}"
+    );
+    assert!(!out
+        .replace("careerbrew config set run_pages true", "")
+        .contains("run_pages"));
 }
 
 #[test]
@@ -572,6 +751,12 @@ fn the_report_routes_need_the_token_and_serve_no_other_file() {
 fn the_agent_commands_end_by_showing_the_page_and_asking() {
     let text = |name: &str| std::fs::read_to_string(repo().join("commands").join(name)).unwrap();
     let start = text("careerbrew.md");
+    let skill = include_str!("../../../skills/careerbrew-start-session/SKILL.md");
+    for guide in [start.as_str(), skill] {
+        let (before, _) = guide.split_once("careerbrew report latest").unwrap();
+        assert!(before.contains("run_pages") && before.contains("current output"));
+        assert!(before.contains("page:") && before.contains("skip the report"));
+    }
     let check = text("careerbrew-checkup.md");
     for command in [&start, &check] {
         assert!(command.contains("careerbrew report latest") && command.contains("--json"));
@@ -1332,6 +1517,14 @@ fn a_start_page_keeps_a_task_title_out_of_summary_text_and_events() {
     let count = |kind: &str| summary[kind].as_array().unwrap().len();
     assert_eq!(writes[0]["blockers"], count("blockers"), "{rows}");
     assert_eq!(writes[0]["next"], count("next"), "{rows}");
+
+    // #3214: the last saved report can still name a resolved blocker.
+    home.ok(NOW, &["work", "done", "t001", "1"]);
+    home.ok(NOW, &["config", "set", "run_pages", "false"]);
+    let current = home.ok(NOW, &start);
+    assert!(!current.contains("page: ") && current.contains("0 blocker(s)"));
+    let old = home.json(NOW, &["report", "latest", "--run", "start", "--json"]);
+    assert_eq!(old["blockers"][0]["label"], "Task t001 is overdue");
 }
 
 #[test]
@@ -1541,4 +1734,169 @@ fn a_command_page_waits_for_the_folder_lock_and_two_runs_keep_two_pages() {
     let mut names = pages(&home);
     names.retain(|name| name.starts_with("job-search-week-"));
     assert_eq!(names.len(), 2, "{names:?}");
+}
+
+// Intentional difference from Python (#3178). Even the first named page
+// waits for the folder lock. The recorded single-run answers stay unchanged.
+fn locked_publication(home: &Home, args: &[&str], input: &str, copies: usize) {
+    use std::io::Write;
+    use std::process::Stdio;
+    let folder = home.data.join("out/reports");
+    let held = careerbrew_vault::lock::acquire_parent(&folder.join("latest.json")).unwrap();
+    let files = || -> BTreeSet<_> {
+        std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect()
+    };
+    let before = files();
+    let children: Vec<_> = (0..copies)
+        .map(|_| {
+            let mut child = home
+                .command(NOW, &[], args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(input.as_bytes())
+                .unwrap();
+            child
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let early = files();
+    drop(held);
+    let outputs: Vec<_> = children
+        .into_iter()
+        .map(|child| child.wait_with_output().unwrap())
+        .collect();
+    assert!(early.is_subset(&before), "{args:?}: {early:?}");
+    let after = files();
+    let names: Vec<_> = after
+        .difference(&before)
+        .filter(|name| {
+            let path = Path::new(name);
+            path.extension().is_some_and(|ext| ext == "html") && path != Path::new("latest.html")
+        })
+        .collect();
+    assert_eq!(names.len(), copies, "{args:?}: {outputs:?}");
+    let latest: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let id = latest["id"].as_str().unwrap();
+    for ext in ["html", "json"] {
+        assert_eq!(
+            home.read(&format!("out/reports/latest.{ext}")),
+            home.read(&format!("out/reports/{id}.{ext}"))
+        );
+    }
+}
+
+#[test]
+fn two_checkup_reports_wait_and_keep_separate_pages() {
+    checkup_reports(&initialised(), 2);
+}
+
+#[test]
+fn checkup_still_writes_a_page_when_an_older_summary_is_damaged() {
+    let home = initialised();
+    // Malformed JSON is skipped. A nonnumeric sequence fails the summary read.
+    home.write(
+        "out/reports/repo-checkup-20261018-080000.json",
+        r#"{"seq":"damaged"}"#,
+    );
+    checkup_reports(&home, 1);
+}
+
+fn checkup_reports(home: &Home, copies: usize) {
+    for (ext, text) in [
+        ("title", "Health"),
+        ("cmd", "health"),
+        ("log", "ok"),
+        ("rc", "0"),
+    ] {
+        home.write(&format!("logs/01-health.{ext}"), text);
+    }
+    let logs = home.data.join("logs");
+    let out = home.base.join("page.html");
+    locked_publication(
+        home,
+        &[
+            "__report-html",
+            "html",
+            "checkup",
+            logs.to_str().unwrap(),
+            out.to_str().unwrap(),
+            "0",
+        ],
+        "",
+        copies,
+    );
+}
+
+#[test]
+fn setup_pages_wait_for_the_reports_folder() {
+    let home = Home::with_scan_repo(&[]);
+    let dir = home.base.join("plugin");
+    locked_publication(
+        &home,
+        &[
+            "plugin",
+            "new",
+            "Zqfixture Lab",
+            "--dir",
+            dir.to_str().unwrap(),
+            "--connect",
+            "jira",
+            "--jira-url",
+            "https://jira.example.com",
+            "--no-prompt",
+        ],
+        "",
+        1,
+    );
+    let repos = home.base.join("apps");
+    std::fs::create_dir_all(repos.join("svc/.git")).unwrap();
+    locked_publication(
+        &home,
+        &[
+            "machine",
+            "new-user",
+            "--repos",
+            repos.to_str().unwrap(),
+            "--email",
+            "peer@example.com",
+            "--name",
+            "Pat Example",
+        ],
+        "",
+        1,
+    );
+}
+
+#[test]
+fn daily_pages_wait_for_the_reports_folder() {
+    std::thread::scope(|scope| {
+        for args in [
+            &["machine", "ready"][..],
+            &["start", "--no-watch", "--no-web", "--no-refresh"],
+            &["indie", "run"],
+            &["day", "sessions-page"],
+            &["work", "linkedin", "--pack"],
+        ] {
+            scope.spawn(move || {
+                let home = Home::with_scan_repo(&[]);
+                home.ok(NOW, &["init"]);
+                let input = if args[0] == "day" {
+                    r#"{"sessions":[]}"#
+                } else {
+                    ""
+                };
+                locked_publication(&home, args, input, 1);
+            });
+        }
+    });
 }

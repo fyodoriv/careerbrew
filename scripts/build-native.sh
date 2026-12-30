@@ -14,6 +14,7 @@
 # rust-tooling: builds Rust on purpose; what it ships is on scripts/rust-shipped-crates.txt (xtask/tests/rust_layout.rs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/checksum.sh
 
 program=target/release/careerbrew-native
 # What the program is made of: the crates, plus each file outside them that a crate embeds
@@ -23,34 +24,41 @@ sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml config/native-routes.t
   config/job-sample.yaml config/models.yaml config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
   tests/fixtures/web tests/fixtures/pm-promise-outcomes tests/fixtures/job-switch/sample-plan.json)
 
-# Use the release inputs outside crates, all manifests, and the complete
-# scanner and dispatch sources. Hash the bytes even for unchanged mtimes.
+# The key of careerbrew-scan (#3179): the workspace's Cargo files and the crates
+# it compiles, not the command crate. Hash the bytes even for unchanged mtimes.
 scan_key() {
-  local inputs=("${sources[@]:1}" crates/*/Cargo.toml crates/cbcli/{build.rs,registry}
-    crates/{cbcli,setup,vault,policy,purevec,sources}/src)
+  local inputs=(Cargo.toml Cargo.lock rust-toolchain.toml
+    crates/{setup,vault,policy,purevec}/{Cargo.toml,src})
   local path
   for path in rust-toolchain .cargo/config .cargo/config.toml; do
     if [ -e "$path" ]; then inputs+=("$path"); fi
   done
+  for path in "${inputs[@]}"; do
+    [ -e "$path" ] || { echo "scan key: $path is missing; run: git status" >&2; return 1; }
+  done
   export LC_ALL=C
   { uname -sm && find -L "${inputs[@]}" -type f -print0 |
-    xargs -0 shasum -a 256 | sort; } | shasum -a 256 | cut -d' ' -f1
+    xargs -0 "${sha256_cmd[@]}" | sort; } | "${sha256_cmd[@]}" | cut -d' ' -f1
 }
 if [ "${1:-}" = --scan-key ]; then scan_key; exit; fi
 
-# Prepare the std-only launcher with the release, so a new worktree need
+# Prepare the scanner launcher with the release, so a new worktree need
 # not invoke either compiler. A cold checkout can also prepare it directly.
 scan_selector() (
   set -e
   umask 077
   cache="${XDG_CACHE_HOME:-$HOME/.cache}/careerbrew/leak-check"
   mkdir -p "$cache"
-  src=crates/cbcli/src/scan_cache.rs
-  hash="$(shasum -a 256 <"$src")"
+  src=crates/setup/src/bin/scan_cache.rs
+  hash="$("${sha256_cmd[@]}" "$src" crates/setup/Cargo.toml Cargo.lock | "${sha256_cmd[@]}")"
   helper="$cache/selector-${hash%% *}"
-  if [ ! -x "$helper" ] || [ "$(shasum -a 256 <"$helper")" != "$(cat "$helper.sha" 2>/dev/null)" ]; then
-    rustc --edition 2021 "$src" -o "$helper.$$"
-    shasum -a 256 <"$helper.$$" >"$helper.sha.$$"
+  if [ ! -x "$helper" ] || [ "$("${sha256_cmd[@]}" <"$helper")" != "$(cat "$helper.sha" 2>/dev/null)" ]; then
+    host="$(rustc -vV | sed -n 's/^host: //p')"
+    [ -n "$host" ] || exit 1
+    touch "$src"
+    cargo build --quiet --locked --target-dir target --target "$host" -p careerbrew-setup --bin scan_cache
+    cp "target/$host/debug/scan_cache" "$helper.$$"
+    "${sha256_cmd[@]}" <"$helper.$$" >"$helper.sha.$$"
     mv -f "$helper.$$" "$helper"
     mv -f "$helper.sha.$$" "$helper.sha"
   fi
@@ -63,7 +71,7 @@ key() { # The content of each input. A missing input or a failed scan is an erro
   for path in "${sources[@]}"; do [ -e "$path" ] || return 1; done
   tracked="$(bash scripts/input-key.sh "${sources[@]}" rust-toolchain ':(glob).cargo/config*')" || return 1
   # .gitignore hides a local Cargo config from git, so its text joins the key.
-  printf '%s %s\n' "$tracked" "$(cat .cargo/config .cargo/config.toml 2>/dev/null | shasum 2>/dev/null)"
+  printf '%s %s\n' "$tracked" "$(cat .cargo/config .cargo/config.toml 2>/dev/null | "${cache_cmd[@]}" 2>/dev/null)"
 }
 
 current() { # current <program>: it runs, and its saved key is the key of the source now
@@ -85,7 +93,7 @@ if [ "${1:-}" = --check ]; then
   # A current source key alone cannot detect a replaced local scanner.
   if [ "${2:-}" = --scan ] && [ -f "$checked.key" ] && [ -f "$checked.scan" ]; then
     source_key="$(scan_key)"
-    digest="$(shasum -a 256 <"$checked")"
+    digest="$("${sha256_cmd[@]}" <"$checked")"
     [ "$(cat "$checked.scan")" = "$source_key $digest" ] || exit 1
   fi
   current "$checked" && exit 0
@@ -99,7 +107,7 @@ if [ "${SETUP_SKIP_RELEASE:-0}" = 1 ]; then echo "release CLI build skipped (SET
 # A failed download never fails this script: the next run tries again, and the doctor names the command.
 libraries() {
   local lock saved=target/libraries.key
-  lock="$(shasum <Cargo.lock)" || return 0
+  lock="$("${cache_cmd[@]}" <Cargo.lock)" || return 0
   [ "$lock" != "$(cat "$saved" 2>/dev/null)" ] || return 0
   if [ -z "${RUST_READY_BIN:-}" ]; then
     source scripts/rust-readiness.sh
@@ -113,35 +121,25 @@ libraries() {
 }
 # The commit a build here came from: no older release replaces it (scripts/native-program.sh).
 stamp() { git rev-parse --verify -q HEAD >"$program.commit" 2>/dev/null || rm -f "$program.commit"; }
+source scripts/publish-native.sh
+lock_build
 if current "$program"; then stamp; libraries; exit 0; fi
-
-staged=""
-log=""
-trap 'rm -f "$staged" "$log"' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-unwritable() {
-  echo "native program: cannot write target/release (the error above). Free disk space or make the folder writable (chmod u+w target/release), then run scripts/build-native.sh"
-  exit 1
-}
 
 # A program that is not current goes aside before the build. A build that fails, or is stopped
 # halfway, then leaves Python answering instead of an old program. Without uv there is no Python
 # to answer, and a downloaded program may be all this machine can get: then it stays until the
 # new one is ready.
-aside="" keep=""
+aside="" moved=""
 if [ -e "$program" ]; then
   if downloaded "$program" || ! command -v uv >/dev/null 2>&1; then
-    keep=1
     aside="; the program you have stays"
   else
     mv -f "$program" "$program.old" || unwritable
+    moved=1
     aside="; the older program is now $program.old, so Python answers until a build succeeds"
   fi
 fi
 
-mkdir -p target
 log="target/native-readiness.$$"
 source scripts/rust-readiness.sh
 if ! rust_readiness >"$log"; then
@@ -176,30 +174,9 @@ done < scripts/rust-shipped-crates.txt
   echo "native program not published: the source changed during the build; run scripts/build-native.sh again"
   exit 1
 }
-# Nothing replaces a kept program unless the new one runs.
-[ -z "$keep" ] || "$out/$host/release/careerbrew-native" --version >/dev/null 2>&1 </dev/null || {
-  echo "native program build left no program that runs$aside"
-  exit 1
-}
-mkdir -p target/release && rm -f "$program.key" || unwritable
-for built in "$out/$host"/release/*; do
-  [ -f "$built" ] && [ -x "$built" ] || continue
-  name="${built##*/}"
-  # A new file, then one rename: a running command keeps the old file, and nobody reads half a program.
-  staged="target/release/.$name.$$"
-  cp "$built" "$staged" && mv -f "$staged" "target/release/$name" || unwritable
-done
-"$program" --version >/dev/null 2>&1 </dev/null || {
-  rm -f "$program"
-  echo "native program build left no program that runs at $program; run scripts/build-native.sh$aside"
-  exit 1
-}
-staged="$program.key.$$"
-printf '%s\n' "$before" >"$staged" && mv -f "$staged" "$program.key" || unwritable
-if [ -n "$scan_before" ] && [ "$scan_before" = "$(scan_key)" ]; then
-  digest="$(shasum -a 256 <"$program")"
-  printf '%s %s\n' "$scan_before" "$digest" >"$staged" && mv -f "$staged" "$program.scan" || unwritable
-  if [ -z "${CI:-}${GITHUB_ACTIONS:-}" ] && [ -f crates/cbcli/src/scan_cache.rs ]; then
+publish_native
+if [ -n "$scan_before" ] && [ -f "$program.scan" ]; then
+  if [ -z "${CI:-}${GITHUB_ACTIONS:-}" ] && [ -f crates/setup/src/bin/scan_cache.rs ]; then
     PATH="$RUST_READY_BIN:$PATH" bash scripts/build-native.sh --scan-selector >/dev/null ||
       echo "native program built without the optional scanner cache" >&2
   fi

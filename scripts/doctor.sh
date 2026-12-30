@@ -53,7 +53,10 @@ if [ "${CAREERBREW_CHECK_ARTIFACT_PREFLIGHT:-0}" = 1 ]; then
   fi
 fi
 # End optional artifact source-preflight tooling.
-need gitleaks "brew install gitleaks"
+if [ "${1:-}" = --contributor ]; then
+  need gitleaks "brew install gitleaks"
+  [ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "mkdir -p .metrics"
+fi
 if command -v jq >/dev/null 2>&1; then ok "jq installed"; else echo "note  jq missing: scripts/batch-gate.sh needs it (fix: brew install jq)"; fi
 if command -v lsof >/dev/null 2>&1; then ok "lsof installed (careerbrew open finds a careerbrew server on its port that nothing tracks)"; else ok "lsof missing: careerbrew open cannot stop an untracked careerbrew server on its port (optional: install lsof)"; fi
 [ -f package.json ] && need node "mise use node@lts"
@@ -98,11 +101,18 @@ if [ -f .env.example ]; then
   done
 fi
 # Commands and skills call `careerbrew` and read `$(careerbrew where)` (issue #304). A note in a linked worktree.
-if command -v careerbrew >/dev/null 2>&1 && [ -d "$(careerbrew where 2>/dev/null)/skills" ]; then ok "careerbrew command on PATH ($(careerbrew where))"
+if command -v careerbrew >/dev/null 2>&1 && root="$(careerbrew where 2>/dev/null)" && [ -d "$root/skills" ]; then
+  # The launcher answers "where" itself. Only --version starts the program.
+  if [ ! -x "$native" ] && { [ "${SETUP_SKIP_RELEASE:-0}" = 1 ] || [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; }; then
+    echo "note  careerbrew command on PATH ($root); setup skipped the build"
+  elif careerbrew --version </dev/null >/dev/null 2>&1; then
+    ok "careerbrew command on PATH ($root)"
+  else
+    fail "the installed careerbrew command cannot start" "scripts/install-launcher.sh --native"
+  fi
 elif [ -f .git ]; then echo "note  careerbrew command missing (fine in a linked worktree; the main checkout installs it)"
 else fail "careerbrew command missing (commands and skills need it)" "scripts/install-launcher.sh, and add ~/.local/bin to PATH"; fi
-[ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "scripts/setup.sh"
-[ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/setup.sh"
+[ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/install.sh"
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
 if [ -f .venv/bin/careerbrew ]; then
   shebang="$(head -1 .venv/bin/careerbrew | sed 's/^#!//')"
@@ -195,6 +205,16 @@ fi
 # End deployed commands check.
 # Real hand-overs to Python on this machine (#1682): counts only, kept outside the data folder.
 if [ -x "$native" ]; then echo "note  $(cb __handovers line 2>/dev/null)"; fi
+# Declared agent hooks (#1353): a hook `agentbrew sync` never installed is silent otherwise.
+if [ -x "$native" ]; then
+  hooks_row="$(cb __agent-hooks "$PWD" 2>/dev/null)"
+  case "$hooks_row" in
+    "ok    agent hooks:"*|"note  agent hooks:"*) echo "$hooks_row" ;;
+    "FAIL  agent hooks:"*) echo "$hooks_row"; fails=$((fails + 1)) ;;
+    *) echo "note  agent hooks: not checked: this careerbrew program has no answer -> fix: scripts/native-program.sh" ;;
+  esac
+fi
+# End declared agent hooks.
 if git rev-parse --git-dir >/dev/null 2>&1; then
   [ -z "$(git ls-files private)" ] && ok "no private/ file tracked by git" || fail "private/ files are tracked" "git rm -r --cached private"
 fi

@@ -13,7 +13,7 @@ The `corporate-setup` skill runs these steps. The `corporate-plugin` skill runs 
 - Job hunting never happens on this machine. careerbrew blocks job-hunt commands there.
 - Company content lives only in the plugin repo `careerbrew-<org>`. That repo is private and sits on the company's git host or in a local folder.
 - Never put company content in the careerbrew repo. This machine only pulls careerbrew; it never pushes.
-- Never append run lessons to the tracked `skills/*/LESSONS.md` here. An uncommitted line blocks `careerbrew privacy scan` and `careerbrew machine ready`. Save them with `careerbrew day handoff add lessons "<line>" --skill <name>`, which keeps them in your private store here, or carry approved process rules with `careerbrew peer export`.
+- Never append run lessons to the tracked `skills/*/LESSONS.md` here. A lesson without a sensitive term can pass both the privacy scan and the readiness check. Once the role is corporate, save lessons privately with `careerbrew day handoff add lessons "<line>" --skill <name>`. Use `corporate-setup` or `corporate-plugin` for the corresponding skill.
 - Tokens go only into the hidden prompt in your own terminal. Never paste them into chat or files.
 - Anything an agent reads with its own tools (work chat, tickets, mail, links, internal docs) goes to that agent's provider. Use those agent flows (the live feed, the work companion, promotion research on an internal ladder) only when your employer approved that provider for that data. careerbrew itself sends no work data to a provider. The plugin policy field `agent_may_read_business` (default `false`) limits what careerbrew itself shows or writes for an agent (command output, watcher research, project memory notes); it does not limit the agent's own tools.
 - Read internal docs (ladders, wikis) only for the plugin. Keep them out of chat logs that leave the machine. Your company's AI policy sets `agent_may_read_business`.
@@ -96,8 +96,10 @@ Set `name` and `employer` with `careerbrew data set profile.yaml --name "<your n
 ## 3. Build the company plugin
 
 ```bash
-careerbrew plugin new <org> --connect jira,github,slack,gdocs,zoom --jira-url https://jira.<org>.example.com --github-user <login>
+careerbrew plugin new <org> --connect jira,github,slack,gdocs,zoom --jira-url https://jira.<org>.example.com --github-user <login> --github-api https://github.example.com/api/v3
 ```
+
+Replace the example GitHub URL with the GitHub Enterprise API endpoint your company approves. Without `--github-api`, the connector defaults to `api.github.com`, which the corporate policy blocks.
 
 This creates `~/careerbrew-plugins/careerbrew-<org>/` with git, safe policy defaults, and Keychain token references.
 It also sets `ladder: <org>-eng` in `settings.yaml`.
@@ -110,7 +112,7 @@ Then fill it in. These files are the real work:
 | `ladders/<org>-eng.yaml` | the company's real levels, competencies, and expectations | `promo-research` skill on the internal ladder doc; keep the `generic-swe` shape and keep `id: <org>-eng` (settings point to it) |
 | `sensitive-terms.txt` | the company name, codenames, customers, internal hosts, people | one per line; at least two |
 | `careerbrew-plugin.yaml` `policy` | allowed model routes, backup targets, `agent_may_read_business`, `public_metrics` | match the company's AI and data policy; stricter is safer |
-| `evidence.yaml` | git folders and connectors to collect from | add internal git hosts (`--api https://<ghe>/api/v3` for GitHub Enterprise) |
+| `evidence.yaml` | git folders and connectors to collect from | use the approved GitHub API host from step 3 |
 | `rules.md` | house rules the agent must follow | short bullets |
 
 Set `target_level` with `careerbrew data edit settings.yaml` to one of the company ladder's level names, for example `L5`.

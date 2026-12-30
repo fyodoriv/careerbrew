@@ -425,7 +425,7 @@ pub fn submit(
         None | Some(Value::Null) => Value::Null,
         Some(complexity) => complexity.get("ok").cloned().unwrap_or(Value::Null),
     };
-    let row = json!({
+    let mut row = json!({
         "exercise": id,
         "at": crate::stamp(&ctx.root),
         "seconds": seconds,
@@ -438,6 +438,9 @@ pub fn submit(
         "complexity_ok": complexity_ok,
         "code": code,
     });
+    if grade["style_checked"] == false {
+        row["style_checked"] = json!(false);
+    }
     careerbrew_tutor::append_jsonl(&ctx.root, ATTEMPTS, std::slice::from_ref(&row))?;
     let found = careerbrew_tutor::mistakes::from_exercise(
         &ctx.root,

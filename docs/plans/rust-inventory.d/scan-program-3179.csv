@@ -1,0 +1,4 @@
+crates/setup/src/entry.rs,keep-native,rust-00,event rows and argv entry shared by both programs (issue 3179)
+crates/setup/src/scan.rs,keep-native,rust-00,the one implementation of privacy scan (issue 3179)
+crates/setup/src/bin/careerbrew-scan.rs,keep-native,rust-00,small leak check program that hands every unfinished scan to the full program (issue 3179)
+crates/cbcli/tests/scan_program.rs,keep-native,rust-00,synthetic home with a term from each source read by both programs (issue 3179)

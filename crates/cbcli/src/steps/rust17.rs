@@ -1943,6 +1943,19 @@ mod learnw {
             return None;
         }
         let folder = root.join("learn").join(&slug);
+        // A pretest writes the model: hold the project lock from the first
+        // read to the last write (#3142). A graded answer takes it itself, in
+        // `answer_with`. The first read makes no folder for a refused project.
+        let _project = if mode == "pretest" {
+            concept_rows(&folder)?;
+            let Ok(lock) = careerbrew_vault::lock::acquire_parent(&folder.join("model.json"))
+            else {
+                return fail(ctx, "learn.answer", "oserror", "could not save the answer");
+            };
+            Some(lock)
+        } else {
+            None
+        };
         let concepts = concept_rows(&folder)?;
         // `{c["id"]: c for c in ...}`: the last row with that id wins.
         let row = concepts
@@ -2174,9 +2187,6 @@ mod learnw {
                 "careerbrew does not look up a home folder by account name; give the full path, or a path that starts with ~/",
             );
         }
-        if !args.list("repo").is_empty() {
-            return start_with_repo(args, ctx, terms);
-        }
         if !plain_text(project) {
             return None;
         }
@@ -2187,6 +2197,13 @@ mod learnw {
             return None;
         }
         let folder = root.join("learn").join(&slug);
+        // Serialize both import paths with concept imports from the first
+        // manifest read until the saved copies have been verified.
+        let _project =
+            careerbrew_vault::lock::acquire_parent(&folder.join("manifest.json")).ok()?;
+        if !args.list("repo").is_empty() {
+            return start_with_repo(args, ctx, terms);
+        }
         let manifest = read_map(&folder.join("manifest.json"))?;
         let mut specs: Vec<Spec> = Vec::new();
         // Python stages the sources one by one, so a missing file stops it
@@ -2239,6 +2256,11 @@ mod learnw {
                     hash: careerbrew_day::sha256_hex(&text),
                     text,
                 });
+            }
+        }
+        if consume {
+            if let Err(error) = lp::check_import_keys(specs.iter().map(|spec| spec.key.as_str())) {
+                return learn_fail(ctx, "learn.start", error);
             }
         }
         if specs.is_empty() && missing.is_none() && manifest.is_empty() {
@@ -2294,6 +2316,14 @@ mod learnw {
             writes.push((spec, same));
             let entry = if same {
                 let mut kept = pairs(&stored?.1)?.to_vec();
+                if consume && str_of(&kept, "file")? != spec.file {
+                    return fail(
+                        ctx,
+                        "learn.start",
+                        "valueerror",
+                        "saved filename differs, kept the source",
+                    );
+                }
                 match kept
                     .iter_mut()
                     .find(|(k, _)| matches!(k, Canon::Str(n) if n == "staged_at"))
@@ -2381,8 +2411,13 @@ mod learnw {
         }
         if consume {
             for (spec, _) in writes {
-                if std::fs::remove_file(&spec.src).is_err() {
-                    return fail(ctx, "learn.start", "oserror", "could not remove the source");
+                if let Err(error) = lp::consume_verified(
+                    &store,
+                    Path::new(&spec.src),
+                    &folder.join(&spec.file),
+                    spec.text.as_bytes(),
+                ) {
+                    return learn_fail(ctx, "learn.start", error);
                 }
             }
         }
@@ -2726,6 +2761,12 @@ mod learnw {
         store.read_bytes(&path, false).ok()?;
         store.prepare_write_key().ok()?;
         touch_dirs(root, std::slice::from_ref(&folder))?;
+        // By file, not by name: a link or a case-blind disk gives the saved
+        // tour another name. Asked before the write replaces it (#3296).
+        let saved_input = matches!(
+            (std::fs::metadata(&file), std::fs::metadata(&path)),
+            (Ok(a), Ok(b)) if (a.dev(), a.ino()) == (b.dev(), b.ino())
+        );
         if store.write_json(&path, &Canon::Map(record)).is_err() {
             return fail(ctx, "learn.tour", "oserror", "could not save the tour");
         }
@@ -2734,11 +2775,16 @@ mod learnw {
             "learn.tour",
             &[("action", F::S("add")), ("steps", F::I(steps as i64))],
         );
-        if consume && std::fs::remove_file(&file).is_err() {
+        if consume && !saved_input && std::fs::remove_file(&file).is_err() {
             return fail(ctx, "learn.tour", "oserror", "could not remove the source");
         }
+        let kept = if consume && saved_input {
+            "The input is the saved tour. Kept it.\n"
+        } else {
+            ""
+        };
         done(format!(
-            "tour {name}: {steps} step(s), not yet approved; a maintainer runs: careerbrew learn tour approve {project} {name} --by NAME\n"
+            "tour {name}: {steps} step(s), not yet approved; a maintainer runs: careerbrew learn tour approve {project} {name} --by NAME\n{kept}"
         ))
     }
 
@@ -3019,6 +3065,9 @@ mod learnw {
                 &[("action", F::S("start")), ("files", F::I(files))],
             );
             let tests = careerbrew_learn::strings(task.get("tests")).join(", ");
+            if task["resumed"] == true {
+                return ran(say(vec![format!("Kept your work in {}. To restart, move that folder aside and run start again.", task["dir"].as_str()?)]), 0);
+            }
             return ran(
                 say(vec![
                     format!("PR #{pr}: {}", task["title"].as_str().unwrap_or_default()),

@@ -2485,6 +2485,9 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 }
             }
         }
+        if let Some(line) = crate::steps::rust15::waiting_line(root, day) {
+            say(&line);
+        }
         for line in &budget {
             say(&format!("  {line}"));
         }

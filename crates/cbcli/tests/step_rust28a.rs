@@ -1020,7 +1020,8 @@ fn native_session_cookies_do_not_authorize_other_api_routes() {
     let value = cookie.split(';').next().unwrap();
 
     for (path, site, status, sees_token) in [
-        ("/api/session", "same-origin", "200", true),
+        // #3064: the cookie alone lacks the origin proof.
+        ("/api/session", "same-origin", "401", false),
         ("/api/session", "cross-site", "403", false),
         ("/api/week", "same-origin", "401", false),
     ] {
@@ -1538,6 +1539,21 @@ fn open_replaces_a_tracked_server_that_stops_answering() {
     assert_eq!(out.links.len(), 1);
 }
 
+#[test]
+fn serve_rejects_an_out_of_range_port_before_starting() {
+    let h = rust_home("rust28a-invalid-port", vec![PLAIN]);
+    let mut cmd = Command::new(BIN);
+    cmd.args(["serve", "--port", "65536"]);
+    base(&mut cmd, &h);
+    let out = cmd.output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "error: use a port from 0 through 65535\n"
+    );
+    assert!(!h.data.join("day/web-token.json").exists());
+}
+
 /// A foreground `serve` on a taken port names the port. No token is written.
 #[test]
 fn serve_on_a_busy_port_says_so() {
@@ -1734,14 +1750,24 @@ fn older_python_server(h: &Home, port: u16) -> Child {
 /// The upgrade: the older Python server is named, stopped and replaced.
 #[test]
 fn open_replaces_a_tracked_python_server_with_the_rust_one() {
+    // A scheduled Mac command has no /usr/sbin on PATH.
+    replace_tracked_python_server("/usr/bin:/bin");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn open_replaces_the_tracked_python_server_without_lsof() {
+    replace_tracked_python_server("/nonexistent");
+}
+
+fn replace_tracked_python_server(path: &str) {
     let port = free_port();
     let setting = Box::leak(format!("serve_port: {port}\nweb_server: python\n").into_boxed_str());
     let mut h = rust_home(
         "rust28a-replace",
         vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
     );
-    // `lsof` names the server that holds the port.
-    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    with_env(&mut h, "PATH", path);
     let browser = fake_browser(&h.home);
     let mut old = older_python_server(&h, port);
     let _rust = RustServer(h.data.clone(), port);
@@ -2874,12 +2900,7 @@ fn upgrade_home(id: &'static str, port: u16) -> Home {
 /// Waits for a server on `port` and saves it in `day/web.json`, with the
 /// fields `more`.
 fn save_server(h: &Home, pid: u32, port: u16, more: &str) -> String {
-    for _ in 0..100 {
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
+    until_listening(port);
     let state = format!("{{{more}\"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}");
     std::fs::create_dir_all(h.data.join("day")).unwrap();
     std::fs::write(h.data.join("day/web.json"), &state).unwrap();
@@ -2948,10 +2969,68 @@ fn open_keeps_an_older_server_when_the_new_one_does_not_start() {
         "{}",
         out.stdout
     );
+    assert!(
+        out.stdout.contains("; cause: it ended (exit status: 1)"),
+        "{}",
+        out.stdout
+    );
     assert!(out.links.is_empty());
     assert!(old.0.try_wait().unwrap().is_none(), "the old server ended");
     let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
     assert_eq!(saved, state);
+}
+
+/// A new server that is still starting when the wait ends, or that lost its
+/// port, is named as such, with the last new line in the log. Two private terms
+/// that overlap leave no part of either (#3318).
+#[test]
+fn open_names_why_the_new_server_did_not_start() {
+    let slow = "echo 'synthetic cinderholtquarry still loading' >&2\nexec sleep 60";
+    let taken = "exec /usr/bin/perl -MIO::Socket::INET -e '\
+        my $held = IO::Socket::INET->new(LocalAddr => \"127.0.0.1\", \
+        LocalPort => $ARGV[0], Listen => 1) or die; exit 1 if fork; sleep 60' \"$3\"";
+    for (id, script, cause) in [
+        (
+            "rust28a-new-slow",
+            slow,
+            "; cause: it did not answer in 20 s: synthetic [REDACTED] still loading",
+        ),
+        (
+            "rust28a-new-taken",
+            taken,
+            "; cause: another program took port ",
+        ),
+    ] {
+        let port = free_port();
+        let mut h = upgrade_home(id, port);
+        std::fs::write(
+            h.data.join("sensitive-terms.txt"),
+            "cinderholt\nholtquarry\n",
+        )
+        .unwrap();
+        let browser = fake_browser(&h.home);
+        let mut old = running_server(&h, port);
+        save_server(&h, old.0.id(), port, "");
+        server::named_front_here(&mut h);
+        let front = h.home.join("front");
+        executable(&front, &format!("#!/bin/sh\n{script}\n"));
+        with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/usr/bin/false");
+        let out = run(&h, &browser, &["open"], true);
+        assert_ne!(out.code, Some(0), "{id}: {}", out.stdout);
+        assert!(out.stdout.contains(cause), "{id}: {}", out.stdout);
+        assert!(!out.stdout.contains("cinderholt"), "{id}: {}", out.stdout);
+        assert!(!out.stdout.contains("quarry"), "{id}: {}", out.stdout);
+        assert!(old.0.try_wait().unwrap().is_none(), "{id}: the old ended");
+    }
+}
+
+/// The last lines of `logs/web.log`, for a failed check: a CI job keeps no
+/// other copy of them.
+fn web_log_end(h: &Home) -> String {
+    let all = lines(&h.data.join("logs/web.log"));
+    let last = &all[all.len().saturating_sub(20)..];
+    format!("\nweb.log ends:\n{}", last.join("\n"))
 }
 
 /// Count by selector after the second owner check enters stop_answering.
@@ -3026,8 +3105,9 @@ exec lsof "$@"
     let stdout = String::from_utf8(result.stdout).unwrap();
     assert!(
         h.home.join("interrupted").exists(),
-        "{stage} was not reached: {:?}, {stdout}{stderr}",
-        lines(&h.home.join("probes"))
+        "{stage} was not reached: {:?}, {stdout}{stderr}{}",
+        lines(&h.home.join("probes")),
+        web_log_end(&h)
     );
     if refuses {
         assert_ne!(result.status.code(), Some(0), "{stage}");
@@ -3041,14 +3121,18 @@ exec lsof "$@"
         assert_eq!(
             result.status.code(),
             Some(0),
-            "{stage}: {:?}, {stdout}{stderr}",
-            lines(&h.home.join("probes"))
+            "{stage}: {:?}, {stdout}{stderr}{}",
+            lines(&h.home.join("probes")),
+            web_log_end(&h)
         );
         assert!(old.0.try_wait().unwrap().is_some(), "{stage}");
         assert_ne!(tracked_pid(&h.data), old.0.id().to_string());
         assert!(
             stderr.contains("stopped the web server"),
-            "{stage}: {stderr}"
+            "{stage} on port {port}: {stderr}{stdout}{:?}\nevents:\n{}{}",
+            lines(&h.home.join("probes")),
+            lines(&h.data.join("logs/events.jsonl")).join("\n"),
+            web_log_end(&h)
         );
         assert!(
             !lines(&h.data.join("logs/events.jsonl"))

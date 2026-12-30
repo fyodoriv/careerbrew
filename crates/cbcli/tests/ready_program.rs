@@ -140,6 +140,17 @@ fn checkout_machine(python_project: bool) -> Machine {
     machine
 }
 
+fn write_checksum(out: &Path, file: &str) {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    std::io::copy(&mut std::fs::File::open(out.join(file)).unwrap(), &mut hash).unwrap();
+    std::fs::write(
+        out.join(format!("{file}.sha256")),
+        format!("{:x}  {file}\n", hash.finalize()),
+    )
+    .unwrap();
+}
+
 impl Machine {
     fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
         let mut command = Command::new(program);
@@ -177,10 +188,7 @@ impl Machine {
             tar.arg("-czf");
         }
         ok(tar.arg(out.join(&file)).arg("-C").arg(&files).arg("."));
-        let sum = ok(Command::new("shasum")
-            .args(["-a", "256", &file])
-            .current_dir(&out));
-        std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
+        write_checksum(&out, &file);
     }
 
     fn install(&self) {
@@ -414,6 +422,28 @@ fn the_installer_asks_for_the_role_before_it_downloads() {
         .checkout
         .join("target/release/careerbrew-native")
         .exists());
+}
+
+/// Several releases can come before one build ends, so the newest ones can be without files.
+#[test]
+fn releases_without_files_do_not_hide_an_older_one() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    for newer in ["v9.9.1", "v9.9.2", "v9.9.3", "v9.9.4"] {
+        ok(machine.command("git").args(["tag", newer]));
+    }
+    let done = machine
+        .command("bash")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{}", text(&done));
+    let marker = machine
+        .checkout
+        .join("target/release/careerbrew-native.release");
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), format!("{TAG}\n"));
 }
 
 /// A program built from a commit of main that no release holds yet is the newer one.
@@ -663,24 +693,158 @@ fn a_bad_or_missing_download_keeps_the_program_there_is() {
     machine.works_without_python();
 }
 
+fn installed_machine_with_web_pages() -> Machine {
+    let machine = checkout_machine(false);
+    script(&machine.fake.join("node"), "echo v22.13.0");
+    script(
+        &machine.fake.join("npm"),
+        r#"set -eu
+if [ "$1" = ci ]; then
+  for dep in remark-parse unified; do
+    mkdir -p "node_modules/$dep"
+    echo '{}' > "node_modules/$dep/package.json"
+  done
+else
+  while [ "$1" != --outDir ]; do shift; done
+  mkdir -p "$2"
+  echo synthetic > "$2/index.html"
+fi"#,
+    );
+    machine.install();
+    machine
+}
+
+// Intentional difference from Python: the optional repair reports stale
+// even though the installed program can still finish the day.
+#[test]
+fn a_blocked_release_is_not_cached_as_a_success() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = installed_machine_with_web_pages();
+    // Offline with no newer tag is a normal day, even without download permission.
+    let offline = machine
+        .command("bash")
+        .env("CAREERBREW_MACHINE_ROLE", "corporate")
+        .env("GIT_ALLOW_PROTOCOL", "none")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    assert!(offline.status.success(), "{}", text(&offline));
+    assert!(offline.stderr.is_empty(), "{}", text(&offline));
+    assert!(offline.stdout.is_empty(), "{}", text(&offline));
+    let newer = "v9.9.10";
+    ok(machine.command("git").args(["tag", newer]));
+    let marker = machine
+        .checkout
+        .join("target/release/careerbrew-native.release");
+    let update = || {
+        let out = machine.careerbrew(&["update", "--json"]);
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()
+    };
+    let blocked = update();
+    assert_eq!(blocked["ok"], true, "{blocked}");
+    assert_eq!(blocked["native_up_to_date"], false, "{blocked}");
+    let repairs = blocked["repairs"].as_array().unwrap();
+    let native = repairs
+        .iter()
+        .find(|r| r["check"] == "native program")
+        .unwrap();
+    assert_eq!(native["ok"], false, "{blocked}");
+    assert!(
+        native["detail"].as_str().unwrap().contains(newer),
+        "{blocked}"
+    );
+    assert!(
+        repairs
+            .iter()
+            .filter(|r| r["check"] != "native program")
+            .all(|r| r["ok"] == true),
+        "{blocked}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&marker).unwrap(),
+        format!("{TAG}\n")
+    );
+    assert!(!machine
+        .checkout
+        .join("private/work/update-success.json")
+        .exists());
+
+    // No force flag or clock change. A cached update would skip this download.
+    std::fs::rename(machine.releases.join(TAG), machine.releases.join(newer)).unwrap();
+    let retried = update();
+    assert_eq!(retried["ok"], true, "{retried}");
+    assert_eq!(
+        std::fs::read_to_string(marker).unwrap(),
+        format!("{newer}\n")
+    );
+}
+
+fn run_installed_doctor(machine: &Machine) -> Output {
+    machine
+        .command("bash")
+        .env(
+            "PATH",
+            format!(
+                "{}:{}:{SYSTEM}",
+                machine.launcher().parent().unwrap().display(),
+                machine.fake.display()
+            ),
+        )
+        .arg("scripts/doctor.sh")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn doctor_rejects_a_launcher_that_only_answers_where() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = installed_machine_with_web_pages();
+    // The old launcher knows the checkout but its runtime is gone.
+    script(
+        &machine.launcher(),
+        r#"if [ "$1" = where ]; then pwd; exit 0; fi
+echo "synthetic launcher error" >&2
+exit 127"#,
+    );
+    let doctor = run_installed_doctor(&machine);
+    let out = text(&doctor);
+    assert_eq!(doctor.status.code(), Some(1), "{out}");
+    assert!(out.contains("FAIL  the installed careerbrew command cannot start -> fix: scripts/install-launcher.sh --native"), "{out}");
+    assert!(out.contains("doctor: 1 check(s) failed"), "{out}");
+    assert!(!out.contains("ok    careerbrew command on PATH"), "{out}");
+    assert!(!out.contains("doctor: all checks passed"), "{out}");
+    assert!(!out.contains("synthetic launcher error"), "{out}");
+}
+
 /// A native install skips the checks for Python dependencies even when uv is present.
 #[test]
 fn doctor_skips_python_checks_for_the_installed_program() {
     if triple().is_none() {
         return;
     }
-    let machine = checkout_machine(false);
-    machine.install();
+    let machine = installed_machine_with_web_pages();
     script(
         &machine.fake.join("uv"),
         r#"echo invoked > "$HOME/doctor-uv-call"; exit 1"#,
     );
-    let doctor = machine
-        .command("bash")
-        .arg("scripts/doctor.sh")
-        .output()
-        .unwrap();
+    let doctor = run_installed_doctor(&machine);
     let out = text(&doctor);
+    assert!(doctor.status.success(), "{out}");
+    assert!(out.contains("doctor: all checks passed"), "{out}");
+    use std::os::unix::fs::PermissionsExt;
+    let mode = machine
+        .checkout
+        .join("private")
+        .metadata()
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700);
+    std::fs::remove_dir_all(machine.checkout.join(".metrics")).unwrap();
     assert!(out.contains("ok    git installed"), "{out}");
     assert!(!out.contains("python deps"), "{out}");
     assert!(!machine.home.join("doctor-uv-call").exists(), "{out}");
@@ -695,11 +859,16 @@ fn doctor_skips_python_checks_for_the_installed_program() {
     let missing = machine
         .command("/bin/bash")
         .env("PATH", tools)
-        .arg("scripts/doctor.sh")
+        .args(["scripts/doctor.sh", "--contributor"])
         .output()
         .unwrap();
     let out = text(&missing);
     assert_eq!(missing.status.code(), Some(1), "{out}");
+    assert!(
+        out.contains("FAIL  .metrics/ missing -> fix: mkdir -p .metrics"),
+        "{out}"
+    );
+    assert!(out.contains("FAIL  gitleaks missing"), "{out}");
     assert!(out.lines().any(|line| line == "FAIL  Node missing or unsupported -> fix: install Node 22.13+ on 22.x, or 23.4+ (brew install node)"),"{out}");
     assert!(!out.contains("python deps"), "{out}");
 }
@@ -779,15 +948,43 @@ fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
         .arg("-C")
         .arg(&files)
         .arg("."));
-    let sum = ok(Command::new("shasum")
-        .args(["-a", "256", &file])
-        .current_dir(&out));
-    std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
+    write_checksum(&out, &file);
     refresh(&machine);
     assert_eq!(
         std::fs::read_to_string(log).unwrap(),
         "run careerbrew plugin refresh\n"
     );
+}
+
+#[test]
+fn an_interrupted_download_never_falls_back_to_an_older_archive() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    ok(machine.command("git").args(["tag", "v9.9.10"]));
+    // The rename succeeded, but only the previous release is reachable.
+    let program = machine.checkout.join("target/release/careerbrew-native");
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    script(&program, "echo 'careerbrew 9.9.10'");
+    let marker = program.with_extension("release");
+    std::fs::write(&marker, "unfinished\n").unwrap();
+    let before = std::fs::read(&program).unwrap();
+    ok(machine
+        .command("git")
+        .args(["config", "careerbrew.allowDownload", "true"]));
+    let done = machine
+        .command("bash")
+        .env("CAREERBREW_MACHINE_ROLE", "corporate")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    let out = text(&done);
+    assert_eq!(done.status.code(), Some(1), "{out}");
+    assert!(out.contains("Download interrupted. Keeping the working program until the newer release is available."), "{out}");
+    assert!(!out.contains("downloaded v"), "{out}");
+    assert_eq!(std::fs::read(&program).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "unfinished\n");
 }
 
 /// A run that stops after the program is in place and before its release is

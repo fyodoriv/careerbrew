@@ -725,13 +725,24 @@ fn split_moves_several_local_evidence_files_in_one_install() {
     };
     as_python(&h, &["machine", "split-plugin-evidence"], run);
 
-    // Python moves the source's records and reinstalls over the edited copy.
+    // Intentional difference (#3216): Python overwrites an unsaved personal row.
     let saved = h._dir.path().join("snap").join("data");
     let installed = saved.join("plugins/samplekit/tools.yaml");
     let edited = b"connectors: [{kind: jira, user: another-synthetic-user}]\n";
     fs::write(&installed, edited).unwrap();
-    assert!(split(&h, true, true));
-    assert!(split(&h, false, true));
+    for dry in [true, false] {
+        let mut args = vec!["machine", "split-plugin-evidence"];
+        if dry {
+            args.push("--dry-run");
+        }
+        let got = oracle::native_stop(&h, &args, "machine.split-plugin-evidence");
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(got.stdout.contains("unsaved"));
+        assert_eq!(
+            fs::read(h.data.join("plugins/samplekit/tools.yaml")).unwrap(),
+            edited
+        );
+    }
 }
 
 #[test]

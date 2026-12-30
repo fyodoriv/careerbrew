@@ -64,6 +64,32 @@ fn a_known_exercise_runs_and_records_through_the_native_command() {
     let catalog = common::repo().join("tests/fixtures/exercises");
     with_env(&mut home, "CAREERBREW_EXERCISES", catalog.to_str().unwrap());
 
+    // Run the real solution harness, but supply a known clean Ruff result.
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let repo = home._dir.path().join("practice");
+    let interpreter = repo.join(".venv/bin/python");
+    std::fs::create_dir_all(interpreter.parent().unwrap()).unwrap();
+    symlink(common::repo().join("knowledge"), repo.join("knowledge")).unwrap();
+    std::fs::write(
+        &interpreter,
+        r#"#!/bin/sh
+if [ "$2" = "-m" ] && [ "$3" = "ruff" ]; then
+    cat >/dev/null
+    echo checked >> "$0.log"
+    echo '[]'
+    exit 0
+fi
+# The words of a syntax error follow the Python version. A Mac's own `python3` is older
+# than the recorded one, so take Homebrew's when the Mac has it.
+python=/opt/homebrew/bin/python3
+[ -x "$python" ] || python=python3
+exec "$python" "$@"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o700)).unwrap();
+    with_env(&mut home, "CAREERBREW_NATIVE_REPO", repo.to_str().unwrap());
+
     let broken = home.data.join("broken.yaml");
     let checked = observe(
         &home,
@@ -125,6 +151,12 @@ fn a_known_exercise_runs_and_records_through_the_native_command() {
             "correct": correct, "score": score, "passed": passed, "total": 5,
             "first": first, "complexity_ok": correct.then_some(true), "code": code,
         }));
+        if correct {
+            assert_eq!(
+                std::fs::read_to_string(interpreter.with_extension("log")).unwrap(),
+                "checked\n"
+            );
+        }
         assert_eq!(rows(&home, ATTEMPTS), attempts);
         if !correct {
             mistakes.push(json!({

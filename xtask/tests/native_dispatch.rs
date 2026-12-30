@@ -44,7 +44,7 @@ fn git(dir: &Path, args: &[&str]) {
 fn checkout() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let r = dir.path();
-    for name in ["input-key.sh", "check-docs.sh"] {
+    for name in ["checksum.sh", "input-key.sh", "check-docs.sh"] {
         std::fs::create_dir_all(r.join("scripts")).unwrap();
         std::fs::copy(
             root().join("scripts").join(name),
@@ -66,7 +66,7 @@ fn checkout() -> tempfile::TempDir {
     write(r, "tests/e2e/us-01-start.sh", "# US-01\n");
     write(r, "TASKS.md", "# Tasks\n");
     // The scripts are inputs of the staleness check: date them before any binary.
-    for name in ["input-key.sh", "check-docs.sh"] {
+    for name in ["checksum.sh", "input-key.sh", "check-docs.sh"] {
         age(
             &r.join("scripts").join(name),
             Duration::from_secs(400 * 24 * 3600),

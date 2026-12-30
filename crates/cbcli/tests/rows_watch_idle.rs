@@ -96,6 +96,62 @@ fn turn(home: &Home, expected_added: usize) -> usize {
     home.read("day/2026-10-19.jsonl").lines().count()
 }
 
+fn age_log(home: &Home, log: &str) {
+    fs::File::open(home.data.join(log))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
+}
+
+#[test]
+fn a_quiet_retry_finishes_the_log_after_the_result_was_saved() {
+    // Intentional difference from Python (#3212). Recreate the disk state
+    // after the result commit but before the daily log replacement.
+    let home = Home::new(&[]);
+    native(&home, &["start", "--no-watch", "--no-web"]);
+    home.write("work/tasks.yaml", TASKS);
+    let log = "day/log-2026-10-19.md";
+    home.write(log, "# Earlier log\n");
+    age_log(&home, log);
+    let title = "Shipped synthetic search";
+    home.write("work/evidence.jsonl", &note("note:a", title));
+    let row = serde_json::json!({
+        "id": "note:a", "kind": "note", "title": title, "origin": "user",
+        "at": "2026-10-19T08:20:00Z", "source": "evidence"
+    });
+    home.write("day/2026-10-19.jsonl", &format!("{row}\n"));
+    assert_eq!(turn(&home, 0), 1);
+    assert_eq!(home.read(log).matches(title).count(), 1);
+    let before = versions(&home);
+    assert_eq!(turn(&home, 0), 1);
+    assert_eq!(versions(&home), before);
+}
+
+#[test]
+fn a_pivot_that_leaves_the_log_unchanged_rebuilds_only_once() {
+    let home = Home::new(&[]);
+    native(&home, &["start", "--no-watch", "--no-web"]);
+    home.write("work/tasks.yaml", TASKS);
+    let log = "day/log-2026-10-19.md";
+    home.write("day/2026-10-19.jsonl", "");
+    home.write(log, "# Earlier log\n");
+    age_log(&home, log);
+    assert_eq!(turn(&home, 0), 0);
+    let saved = home.read(log);
+    age_log(&home, log);
+    home.write(
+        "day/2026-10-19.jsonl",
+        "{\"id\":\"pivot:a\",\"kind\":\"pivot\",\"title\":\"Synthetic pivot\"}\n",
+    );
+    let rebuilds = || home.read("logs/events.jsonl").matches("day.log").count();
+    let before = rebuilds();
+    assert_eq!(turn(&home, 0), 1);
+    assert_eq!(home.read(log), saved);
+    assert_eq!(rebuilds(), before + 1);
+    assert_eq!(turn(&home, 0), 1);
+    assert_eq!(rebuilds(), before + 1);
+}
+
 #[test]
 fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
     // A home after a start, with work, the watcher on and one note of today.

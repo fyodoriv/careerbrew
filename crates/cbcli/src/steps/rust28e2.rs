@@ -76,7 +76,6 @@ const SESSION: [(&str, usize); 10] = [
     ("deadline", 40),
 ];
 const MERGED: [(&str, usize); 4] = [("repo", 100), ("number", 0), ("url", 300), ("kind", 10)];
-const KEEP_PER_RUN: usize = 20;
 const RUN: &str = "day-sessions";
 
 fn out(stdout: String, code: i32) -> Option<Outcome> {
@@ -177,37 +176,20 @@ fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
     let model = build(&host, &rows, &open_q)?;
     // `report.folder()` makes the folder before it lists the summaries.
     let folder = root.join("out").join("reports");
-    std::fs::create_dir_all(&folder).ok()?;
-    let kept = summaries(&folder)?;
-    let before = before_merged(&kept, &day)?;
-    let page = day_sessions(&model, &day, before);
     if !pages {
-        return out(say(&summary_line(&page)), 0);
+        std::fs::create_dir_all(&folder).ok()?;
+        let before = before_merged(&summaries(&folder)?, &day)?;
+        return out(say(&summary_line(&day_sessions(&model, &day, before))), 0);
     }
     let at = careerbrew_workday::stamp();
     let at = at.get(..25).filter(|_| at.len() == 25)?.to_owned();
-    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let id = new_id(RUN, &kept, &folder, &at, seq)?;
+    let writer = super::run_page::LockedPage::open(&folder, RUN, &at).ok()?;
+    let page = day_sessions(&model, &day, before_merged(&writer.kept, &day)?);
+    let (id, seq) = (&writer.id, writer.seq);
     let path = folder.join(format!("{id}.html"));
-    let html = render(&page, &id);
-    let data = summary_json(&page, &at, &id, &path.display().to_string(), seq, terms);
-    std::fs::write(&path, &html).ok()?;
-    std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
-    std::fs::write(folder.join("latest.html"), &html).ok()?;
-    std::fs::write(folder.join("latest.json"), &data).ok()?;
-    // `_prune`: the new page is the newest; older pages of this run past
-    // the newest twenty go.
-    let mine: Vec<&Summary> = kept
-        .iter()
-        .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
-        .collect();
-    for old in mine.iter().skip(KEEP_PER_RUN - 1) {
-        let Some(old_id) = old.get("id").and_then(Json::as_str) else {
-            continue;
-        };
-        let _ = std::fs::remove_file(folder.join(format!("{old_id}.json")));
-        let _ = std::fs::remove_file(folder.join(format!("{old_id}.html")));
-    }
+    let html = render(&page, id);
+    let data = summary_json(&page, &at, id, &path.display().to_string(), seq, terms);
+    writer.save(&html, &data).ok()?;
     emit_write(ctx);
     out(
         say(&format!("page: {}", path.display()))

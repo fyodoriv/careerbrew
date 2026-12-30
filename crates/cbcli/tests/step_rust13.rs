@@ -1041,6 +1041,45 @@ const OTHER_TICKET: (&str, &str) = (
     r#"{"issues": [{"key": "XYZ-1", "fields": {"summary": "Other ticket"}}]}"#,
 );
 
+/// Intentional difference from Python (#3206): only a successful read can withdraw a ticket.
+#[test]
+fn jira_outage_keeps_an_open_suggestion() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "jira-refresh-outage",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/connectors.yaml", JIRA_CONNECTOR),
+            CONNECTOR_TICKET,
+        ],
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    let fixtures = home.data.join("fixtures");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let run = || {
+        let out = common::native_command(&home, &["day", "inbox"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stderr).unwrap()
+    };
+    let saved = || std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    run();
+    assert!(saved().contains("ABC-7"));
+    let file = home.data.join(CONNECTOR_TICKET.0);
+    std::fs::write(&file, r#"{"__status":503}"#).unwrap();
+    assert!(run().contains("Jira unavailable"));
+    assert!(saved().contains("ABC-7"));
+    std::fs::write(file, r#"{"issues":[]}"#).unwrap();
+    run();
+    assert!(!saved().contains("ABC-7"));
+}
+
 /// A Jira or GitHub connector is read as the Jira source is (#2517).
 #[test]
 fn day_inbox_reads_jira_and_github_connectors() {
@@ -2074,8 +2113,8 @@ fn work_task_reads_every_link_as_python_does() {
         let args = ["work", "task", "A link", "--why", "x", "--link", link];
         assert_same(&home, &args, true, "work.task link");
     }
-    // The warning is redacted, a long link is cut, and the saved YAML keeps
-    // an emoji and U+FEFF as Python writes them.
+    // Rust keeps all 301 characters (#3182). The warning and Unicode
+    // formatting still match Python.
     let long = "\u{e9}".repeat(301);
     let more = [
         "caf\u{e9} synthetic",
@@ -2090,7 +2129,12 @@ fn work_task_reads_every_link_as_python_does() {
             files: &[PLAIN, ("sensitive-terms.txt", "synthetic\n")],
         });
         let args = ["work", "task", "A link", "--why", "x", "--link", link];
-        assert_same(&home, &args, true, "work.task link, long or redacted");
+        let label = "work.task link, long or redacted";
+        if *link == long {
+            oracle::assert_whole_task_link(&home, &args, link, label);
+        } else {
+            assert_same(&home, &args, true, label);
+        }
     }
 }
 
@@ -3299,13 +3343,31 @@ fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (
     let retry = ["day", "accept-all", &group, "--yes", "--count", counts[1]];
     let run = |side| {
         observe(home, &["day", "inbox", "--help"], &Side::Native);
+        // Intentional difference (#3202). Review before locking the folder
+        // and again before retrying the remaining members.
+        let review = || {
+            if matches!(side, Side::Native) {
+                let preview = native_command(home, &first[..3])
+                    .env("CAREERBREW_EVENTS", "off")
+                    .output()
+                    .unwrap();
+                return vec![format!("--review={}", review_code(&preview.stdout))];
+            }
+            vec![]
+        };
+        let codes = review();
         let original = path.metadata().unwrap().permissions();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(LOCKED_MODE)).unwrap();
-        let failed = observe_current(home, &first, &side);
+        let run = |args: &[&str], codes: &[String]| {
+            observe_configured(home, args, &side, |cmd| {
+                cmd.args(codes);
+            })
+        };
+        let failed = run(&first, &codes);
         std::fs::set_permissions(&path, original).unwrap();
         let inbox = read("day/inbox.json");
         // Retry the partially written home without restoring it first.
-        let second = observe_current(home, &retry, &side);
+        let second = run(&retry, &review());
         let tasks = read("work/tasks.yaml");
         let result = serde_json::json!({
             "failed": {"code": failed.code, "files": failed.files, "events": failed.events},

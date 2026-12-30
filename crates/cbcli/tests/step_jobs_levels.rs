@@ -704,6 +704,27 @@ fn a_band_file_that_cannot_be_read_is_named() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
+#[test]
+fn a_clock_correction_invalidates_a_future_reply() {
+    // Intentional difference from Python (#3212). Keep a usable reply but
+    // move its timestamp two days ahead after the clock correction.
+    let (url, seen) = server(200, bands());
+    let home = home("levels-future", &url, &[PLAIN]);
+    let args = ["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]];
+    let first = levels(&home, &args);
+    assert_eq!(first.0, 0);
+    for entry in std::fs::read_dir(home.data.join("cache")).unwrap() {
+        let path = entry.unwrap().path();
+        let mut reply: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        reply["at"] = json!(reply["at"].as_f64().unwrap() + 2.0 * 86400.0);
+        std::fs::write(path, reply.to_string()).unwrap();
+    }
+    assert_eq!(levels(&home, &args), first);
+    assert_eq!(seen.lock().unwrap().len(), 2);
+    assert_eq!(levels(&home, &args), first);
+    assert_eq!(seen.lock().unwrap().len(), 2);
+}
+
 /// `bool` is an `int` to `time.time() - entry["at"]`: True is long ago.
 #[test]
 fn a_cache_entry_with_a_boolean_time_is_fetched_again() {

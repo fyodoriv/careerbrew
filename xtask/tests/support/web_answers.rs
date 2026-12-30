@@ -307,10 +307,27 @@ fn action_rows(
         if mode == "naive" && !NAIVE_CASES.contains(&id) {
             continue;
         }
-        assert!(
-            rows.insert(id.to_owned(), line.to_owned()).is_none(),
-            "duplicate {id}"
-        );
+        let line = if reference.is_none() && id.starts_with("goals-") {
+            // Intentional difference #3203: check the local day, then compare
+            // every other field and the original wire length with Python.
+            let mut answer = row.clone();
+            let body = answer["body"].as_object_mut().unwrap();
+            assert_eq!(body.remove("today"), Some(json!("2026-11-20")), "{id}");
+            let length = answer["headers"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|header| header[0] == "content-length")
+                .unwrap();
+            let bytes: usize = length[1].as_str().unwrap().parse().unwrap();
+            length[1] = (bytes - r#", "today": "2026-11-20""#.len())
+                .to_string()
+                .into();
+            answer.to_string()
+        } else {
+            line.to_owned()
+        };
+        assert!(rows.insert(id.to_owned(), line).is_none(), "duplicate {id}");
     }
     rows
 }
@@ -494,14 +511,16 @@ fn check_replay(expected: &Value, record: &Value) {
     let cases = record["cases"].as_object().unwrap();
     assert_eq!(expected["cases"].as_object().unwrap().len(), cases.len());
     // Name every changed case at once, so one run shows them all.
-    let changed: Vec<_> = cases
+    // The new values let a reviewed change be recorded from a hosted run.
+    let changed: serde_json::Map<_, _> = cases
         .iter()
         .filter(|(id, row)| &expected["cases"][*id] != *row)
-        .map(|(id, _)| id)
+        .map(|(id, row)| (id.clone(), row.clone()))
         .collect();
     assert!(
         changed.is_empty(),
-        "web cases changed, record again: {changed:?}"
+        "web cases changed, record again: {}",
+        Value::from(changed)
     );
 }
 

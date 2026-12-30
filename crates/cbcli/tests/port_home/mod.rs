@@ -84,11 +84,17 @@ impl Home {
     }
     pub(super) fn command(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Command {
         // An empty `now` leaves the clock unset.
+        // A checkup on a Mac asks `sysctl` for the hardware, which is in `/usr/sbin`.
+        let path = if cfg!(target_os = "macos") && matches!(args, ["checkup", ..]) {
+            "/usr/bin:/bin:/usr/sbin"
+        } else {
+            "/usr/bin:/bin"
+        };
         let mut command = Command::new(BIN);
         command
             .args(args)
             .env_clear()
-            .env("PATH", "/usr/bin:/bin")
+            .env("PATH", path)
             .env("HOME", &self.base)
             .env("TZ", "UTC")
             .env(
@@ -135,6 +141,16 @@ impl Home {
         args: &[&str],
         typed: &str,
     ) -> (i32, String) {
+        self.tty_bytes(now, envs, args, typed.as_bytes())
+    }
+    /// `tty_typed` with input that need not be text.
+    pub fn tty_bytes(
+        &self,
+        now: &str,
+        envs: &[(&str, &str)],
+        args: &[&str],
+        typed: &[u8],
+    ) -> (i32, String) {
         use std::io::{Read, Write};
         use std::os::fd::FromRawFd;
         let (mut master, mut slave) = (-1, -1);
@@ -150,7 +166,7 @@ impl Home {
                 std::fs::File::from_raw_fd(slave),
             )
         };
-        reader.write_all(typed.as_bytes()).unwrap();
+        reader.write_all(typed).unwrap();
         let mut command = self.command(now, envs, args);
         command
             .stdin(end.try_clone().unwrap())
@@ -168,6 +184,14 @@ impl Home {
     }
     pub fn run(&self, now: &str, args: &[&str]) -> Ran {
         self.run_with(now, &[], args)
+    }
+    pub fn review(&self, now: &str, action: &str, id: &str) -> String {
+        let (code, out, err) = self.run(now, &["day", action, id]);
+        assert_eq!(code, 2, "{out}{err}");
+        let (_, rest) = out.split_once("--review ").unwrap();
+        let review = rest.split_whitespace().next().unwrap();
+        assert!(review.len() == 8 && review.bytes().all(|b| b.is_ascii_hexdigit()));
+        format!("--review={review}")
     }
     pub fn ok(&self, now: &str, args: &[&str]) -> String {
         let (code, out, err) = self.run(now, args);
@@ -284,14 +308,22 @@ pub fn watch_reads(path: &std::path::Path) -> std::fs::File {
 }
 
 #[cfg(target_os = "linux")]
-pub fn assert_reads(mut watch: std::fs::File, expected: usize) {
+pub fn assert_reads(watch: std::fs::File, expected: usize) {
+    assert_eq!(read_count(watch), expected);
+}
+
+#[cfg(target_os = "linux")]
+pub fn read_count(mut watch: std::fs::File) -> usize {
     use std::io::{ErrorKind, Read};
     // A watch on a single file emits events without trailing file names.
     let event = std::mem::size_of::<libc::inotify_event>();
     let mut bytes = [0; 1024];
     match watch.read(&mut bytes) {
-        Ok(n) => assert_eq!(n, expected * 2 * event),
-        Err(error) if error.kind() == ErrorKind::WouldBlock => assert_eq!(expected, 0),
+        Ok(n) => {
+            assert_eq!(n % (2 * event), 0);
+            n / (2 * event)
+        }
+        Err(error) if error.kind() == ErrorKind::WouldBlock => 0,
         Err(error) => panic!("{error}"),
     }
 }

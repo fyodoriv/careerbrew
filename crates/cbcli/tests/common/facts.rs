@@ -131,7 +131,8 @@ pub fn check_run(
     let facts: Value = serde_json::from_str(include_str!("facts.json")).unwrap();
     let mut native = shown(home, &got, mask);
     if let Some(stdout) = native["stdout"].as_str() {
-        native["stdout"] = common::before_session_contract(stdout).into();
+        let stdout = common::before_saved_checks_line(stdout);
+        native["stdout"] = common::before_session_contract(&stdout).into();
     }
     let fact = cut(facts[&key].clone(), mask);
     assert_eq!(fact, native, "{key} ({label}): not the saved fact");

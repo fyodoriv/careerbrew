@@ -4,12 +4,14 @@
 //! invocation's synthetic data root; credential values never enter reports.
 
 pub mod cli;
+pub mod entry;
 pub mod leak_check;
 pub mod machine;
 pub mod oauth;
 pub mod plugins;
 pub mod preflight;
 pub mod redaction;
+pub mod scan;
 pub mod synthetic;
 pub mod team_settings;
 pub mod value;
@@ -97,6 +99,36 @@ pub fn expand_user(path: &Path, home: &Path) -> PathBuf {
     } else {
         path.to_path_buf()
     }
+}
+
+/// The folder of an agent that this machine uses, else `None`. agentbrew's
+/// state decides first: `detected: false` wins over a leftover folder, and its
+/// `skillsDir` or `commandsDir` names a folder of the owner's choice.
+pub fn agent_root(
+    state: &serde_json::Value,
+    home: &Path,
+    name: &str,
+    folder: &str,
+) -> Option<PathBuf> {
+    let agent = state["agents"]
+        .as_array()
+        .and_then(|rows| rows.iter().rev().find(|row| row["name"] == name))
+        .unwrap_or(&serde_json::Value::Null);
+    if agent["detected"] == false {
+        return None;
+    }
+    let root = ["skillsDir", "commandsDir"]
+        .iter()
+        .filter_map(|key| agent[key].as_str())
+        .find(|s| !s.is_empty())
+        .map(|s| {
+            let dir = s
+                .strip_prefix("~/")
+                .map_or_else(|| PathBuf::from(s), |rel| home.join(rel));
+            dir.parent().unwrap_or(Path::new(".")).to_owned()
+        })
+        .unwrap_or_else(|| home.join(folder));
+    (root.is_dir() || agent["detected"] == true).then_some(root)
 }
 
 pub fn resolved(path: &Path) -> PathBuf {

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { SignInPage } from "./signin";
 
 beforeEach(() => sessionStorage.setItem("careerbrew-token", "synthetic-token"));  // a tab opened with a careerbrew link
 afterEach(() => {
@@ -114,6 +115,29 @@ describe("sidebar navigation (issue #311)", () => {
 });
 
 describe("sign-in across restarts (issue #141)", () => {
+  it("keeps the refused task across cookie recovery without submitting twice", async () => {
+    window.location.hash = "#/week";
+    const server = { token: "synthetic-token", cookie: "synthetic-token" };
+    const calls = stubSession(server);
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("New task"), { target: { value: "Prepare release notes" } });
+    server.cookie = server.token = "rotated";
+    fireEvent.click(screen.getByText("Add task"));
+    await waitFor(() => expect(sessionStorage.getItem("careerbrew-token")).toBe("rotated"));
+    await screen.findByText(/submit the task again/i);
+    expect(screen.getByLabelText("New task")).toHaveValue("Prepare release notes");
+    expect(calls.filter((c) => c === "POST /api/tasks")).toHaveLength(1);
+  });
+
+  it("shows the sign-in store repair and Retry instead of asking for another tab", async () => {
+    sessionStorage.clear();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Check the data folder" }), { status: 500 })));
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check the data folder");
+    expect(screen.getByText("Retry")).toBeVisible();
+    expect(screen.queryByText("Open a signed-in tab")).toBeNull();
+  });
+
   // A synthetic server: /api/session answers from `cookie` (the browser sends it), /api/overview needs `token` in the header.
   function stubSession(opts: { cookie: string | null; token: string; open?: () => void }) {
     const calls: string[] = [];
@@ -168,6 +192,22 @@ describe("sign-in across restarts (issue #141)", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Goals" })).toBeInTheDocument();
   });
 
+  it("blocked storage directs the owner to the opened tab without retrying", async () => {
+    vi.stubGlobal("localStorage", undefined);
+    stubSession({ cookie: null, token: "synthetic-token" });
+    const retry = vi.fn();
+    vi.useFakeTimers();
+    try {
+      render(<SignInPage state="signed-out" view="today" onRetry={retry} busy={false} />);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Open a signed-in tab" })); });
+      expect(screen.getByRole("status")).toHaveTextContent("Continue in the signed-in tab that just opened.");
+      await act(async () => { await vi.advanceTimersByTimeAsync(16000); });
+      expect(retry).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a rotated token shows the sign-in page with the one command and a button that opens a signed-in tab", async () => {
     let cookie: string | null = "old-token";
     const opened = vi.fn(() => (cookie = "new-token"));
@@ -210,7 +250,8 @@ describe("live refresh that stops answering (issue #842)", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(await screen.findByText("Live refresh stopped: careerbrew is not answering. No update since this page opened.")).toBeInTheDocument();
     down = false;
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    fireEvent.click(screen.getByText("Retry", { selector: ".live-stale button" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.queryByText(/Live refresh stopped/)).toBeNull();
     vi.useRealTimers();
   });

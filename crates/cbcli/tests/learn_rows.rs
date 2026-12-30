@@ -268,6 +268,16 @@ fn the_concept_check_names_each_fault_and_blocks_the_import() {
 }
 
 #[test]
+fn the_concept_check_fails_a_list_under_a_wrong_key() {
+    let toy = Toy::staged("learn-wrong-key");
+    let file = toy.file("wrong.yaml", &format!("concept:\n{QUEUE}"));
+    let (code, said) = toy.run(T0, &["learn", "concepts", "Toy", &file, "--check"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("no `concepts:` list"), "{said}");
+    assert!(!said.contains("concepts check: pass"), "{said}");
+}
+
+#[test]
 fn a_cite_that_leaves_the_repository_is_refused() {
     let toy = Toy::staged("learn-outside");
     toy.file("outside.md", "x");

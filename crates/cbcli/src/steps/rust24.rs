@@ -163,7 +163,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let out = if name == "cards.publish" {
         cards_publish(args, ctx)?
     } else {
-        serve(name, args, ctx)?
+        serve(name, args, ctx, &terms)?
     };
     let json = args.flag("json");
     let how = match name {
@@ -171,8 +171,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ if out.code == 2 => Said::One,
         // A saved link can span lines. project_since redacts whole rows.
         "work.project.check" if args.flag("since") => return Some(out),
-        // A plain `print`: nothing is redacted.
-        "metrics.time-saved" if json => return Some(out),
+        "signals" if json => return Some(out),
+        // Project values are already redacted. Metrics use a plain `print`.
+        "metrics.time-saved" | "work.project.list" if json => return Some(out),
         // The JSON is a plain `print`; the text form redacts its own lines.
         "indie.review" => return Some(out),
         // One `say` per line after a write. Each text is one line: counts,
@@ -202,7 +203,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::said(out, &terms, how)
 }
 
-fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn serve(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Serialize the initial read with imports and other updates. When no
     // lock exists, keep the preflight that refuses without creating one.
     let lock = ctx.root.join("work/.projects.yaml.lock");
@@ -225,7 +226,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         | "work.project.unarchive" => project_status(name, args, ctx),
         "time.baseline" => time_baseline(args, ctx),
         "checklist" => checklist(ctx),
-        "work.project.list" => project_list(args, ctx),
+        "work.project.list" => project_list(args, ctx, terms),
         "work.project.rules" => project_rules(args, ctx),
         "work.project.rules-set" => project_rules_set(args, ctx),
         "work.project.remove" => project_remove(args, ctx),
@@ -243,7 +244,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.project.show" => project_show(args, ctx),
         "work.project.sync" => project_sync(ctx),
         "drill.progress" => drill_progress(ctx),
-        "signals" => signals(args, ctx),
+        "signals" => signals(args, ctx, terms),
         "telemetry.status" => telemetry_status(ctx),
         "telemetry.on" => telemetry_on(ctx),
         // The domain crates panic on a pinned clock they cannot parse.
@@ -732,12 +733,26 @@ fn public_watch_row(row: &Canon) -> Option<Canon> {
     Some(Canon::Map(out))
 }
 
+fn redact_strings(value: &mut Canon, terms: &[String]) {
+    match value {
+        Canon::Str(text) => *text = careerbrew_policy::outputs::redact(text, terms),
+        Canon::List(items) => items
+            .iter_mut()
+            .for_each(|item| redact_strings(item, terms)),
+        Canon::Map(fields) => fields
+            .iter_mut()
+            .for_each(|(_, item)| redact_strings(item, terms)),
+        _ => {}
+    }
+}
+
 fn populated_project_list(
     ctx: &Ctx,
     records: &Pairs,
     args: &Parsed,
     allowed_hosts: Option<Vec<String>>,
     business: bool,
+    terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_projects::views::{Projects, Reading};
     if business && !super::unowned::utf8_stdout() {
@@ -776,12 +791,16 @@ fn populated_project_list(
             });
         }
     }
-    let mut json = super::rust20::indented_json_with_finite_floats(&Canon::List(displayed))?;
+    let mut rows = Canon::List(displayed);
+    if !terms.is_empty() {
+        redact_strings(&mut rows, terms);
+    }
+    let mut json = super::rust20::indented_json_with_finite_floats(&rows)?;
     json.push('\n');
     said(json, 0)
 }
 
-fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn project_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Use the same policy for field visibility and source classification.
     // The full business view includes titles, updates and source status.
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -816,7 +835,14 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .collect::<Option<Vec<_>>>()?,
             )
         };
-        return populated_project_list(ctx, plain_map(records)?, args, allowed_hosts, business);
+        return populated_project_list(
+            ctx,
+            plain_map(records)?,
+            args,
+            allowed_hosts,
+            business,
+            terms,
+        );
     }
     make_dirs(&ctx.root, &["work"])?;
     args.accept(&["active", "all"]); // There is no project to filter.
@@ -1360,11 +1386,7 @@ impl PageTarget {
                 self.allowed.as_deref(),
             )
             .map_err(|error| read_error("url", &error))?;
-        static TAG: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-        let tag = TAG.get_or_init(|| regex::Regex::new("<[^>]+>").expect("fixed tag pattern"));
-        Ok(tag
-            .replace_all(&String::from_utf8_lossy(&bytes), "\n")
-            .into_owned())
+        Ok(careerbrew_sources::http::page_text(&String::from_utf8_lossy(&bytes))?.into_owned())
     }
 }
 
@@ -3631,6 +3653,8 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
     if !sources.is_empty() && ctx.plugins_present() {
         return None;
     }
+    // One reading for all sources, so equal dates give equal ages.
+    let now = now_utc_secs(settings);
     let mut rows = Vec::new();
     for source in sources {
         let (_, locator) = super::rust28absorb::kind_ref(source)?;
@@ -3647,7 +3671,7 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
             None | Some(Canon::Null) => None,
             Some(Canon::Str(at)) if at.is_empty() => None,
             Some(Canon::Str(at)) => {
-                let elapsed = pinned_utc(settings)?.checked_sub(stamp_secs(at)?)?;
+                let elapsed = now?.checked_sub(stamp_secs(at)?)?;
                 Some(careerbrew_projects::python_round(
                     elapsed as f64 / 86400.0,
                     1,
@@ -5092,6 +5116,16 @@ fn pinned_utc(settings: &Pairs) -> Option<i64> {
     local_secs(&pinned)
 }
 
+/// `_now()` in UTC seconds: `pinned_utc` when a clock is pinned, else the
+/// real clock. A person never pins it (#3187).
+fn now_utc_secs(settings: &Pairs) -> Option<i64> {
+    match careerbrew_vault::clock::read() {
+        Ok(pin) if !pin.is_empty() => pinned_utc(settings),
+        Ok(_) | Err(std::env::VarError::NotPresent) => Some(chrono::Utc::now().timestamp()),
+        Err(_) => None,
+    }
+}
+
 /// Days since 1970-01-01 of a valid proleptic Gregorian day.
 fn civil_days(year: i64, month: u32, day: u32) -> Option<i64> {
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
@@ -5755,7 +5789,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
                 "could not complete project memory sync",
             );
         }
-        let result = careerbrew_memory::memory_sync::run(&ctx.root, show);
+        let result = careerbrew_memory::memory_sync::run_with_reporting(&ctx.root, show, true);
         return match result {
             Ok(result) => sync_result(ctx, &result),
             Err(error) => cli_error(
@@ -5852,8 +5886,9 @@ fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
             &[("status", quoted("ok")), ("dropped", removed.to_string())],
         );
     }
+    let review = output["review"].as_str().unwrap_or_default();
     if result["enabled"] != true {
-        return said(format!("{SYNC_OFF}\n"), 0);
+        return said(format!("{review}{SYNC_OFF}\n"), 0);
     }
     if notes != 0 || errors != 0 {
         emit_json(
@@ -5867,7 +5902,7 @@ fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
             ],
         );
     }
-    let mut shown = format!("memory in: {files} changed file(s): {sources} new source(s), {proposed} proposed, {links} link(s), {status} status line(s)");
+    let mut shown = format!("{review}memory in: {files} changed file(s): {sources} new source(s), {proposed} proposed, {links} link(s), {status} status line(s)");
     if unreadable != 0 {
         shown.push_str(&format!(", {unreadable} unreadable"));
     }
@@ -6660,7 +6695,7 @@ fn signal_effect(row: &InboxRow) -> String {
     }
 }
 
-fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn signals(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let action = args.text("action");
     if !matches!(action, None | Some("reset")) {
         return None;
@@ -6687,7 +6722,7 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 2,
             );
         };
-        return signals_reset(ctx, &store, kind, source);
+        return signals_reset(ctx, &store, kind, source, args.flag("json"));
     }
     pin_zoneless_clock(&ctx.root)?;
     let now = signal_now(&store);
@@ -6776,6 +6811,14 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.push_str("[\n");
         out.push_str(&blocks.join(",\n"));
         out.push_str("\n]\n");
+        // A term such as "false" can also be JSON syntax. Apply the same
+        // value-only redaction as project lists, on decoded strings.
+        if !terms.is_empty() {
+            let mut rows = careerbrew_vault::json_yaml::json_read(&out).ok()?;
+            redact_strings(&mut rows, terms);
+            out = super::rust20::indented_json_with_finite_floats(&rows)?;
+            out.push('\n');
+        }
         return said(out, 0);
     }
     if total == 0 {
@@ -6823,7 +6866,13 @@ fn pm_label_days(rows: &[Pairs], key: &str) -> usize {
 }
 
 /// `signals.reset(kind, source)` and its line in either home.
-fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<Outcome> {
+fn signals_reset(
+    ctx: &Ctx,
+    store: &Store,
+    kind: &str,
+    source: &str,
+    json: bool,
+) -> Option<Outcome> {
     let pm = SIGNAL_PM_KINDS.contains(&kind);
     let pm_label =
         pm && super::unowned::utf8_stdout() && !source.chars().any(|ch| odd_char(ch) || ch == '\n');
@@ -6856,7 +6905,7 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
         {
             return said("error: could not save the PM signal reset\n".to_owned(), 2);
         }
-        return signals_reset_done(ctx, kind, source, had, true);
+        return signals_reset_done(ctx, kind, source, had, true, json);
     }
     let path = ctx.root.join("day/signal-resets.json");
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
@@ -6891,15 +6940,26 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
             2,
         );
     }
-    signals_reset_done(ctx, kind, source, n, false)
+    signals_reset_done(ctx, kind, source, n, false, json)
 }
 
-fn signals_reset_done(ctx: &Ctx, kind: &str, source: &str, n: i64, pm: bool) -> Option<Outcome> {
+fn signals_reset_done(
+    ctx: &Ctx,
+    kind: &str,
+    source: &str,
+    n: i64,
+    pm: bool,
+    json: bool,
+) -> Option<Outcome> {
     emit_json(
         ctx,
         "signals.reset",
         &[("count", n.to_string()), ("status", quoted("ok"))],
     );
+    if json {
+        let reply = serde_json::json!({"status": "ok", "count": n});
+        return said(format!("{reply}\n"), 0);
+    }
     let tail = if pm {
         "the PM update writes that line as generated again"
     } else {
@@ -7203,20 +7263,31 @@ fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
     let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time").filter(|v| truthy(v)) else {
         return none;
     };
-    let data = match std::fs::read(log) {
-        Ok(data) => data,
+    use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+    let mut file = match std::fs::File::open(log) {
+        Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return none,
         Err(_) => return None,
     };
+    let len = usize::try_from(file.metadata().ok()?.len()).ok()?;
+    let mut end = if offset > len { 0 } else { offset };
+    if end == len {
+        return Some((Vec::new(), end));
+    }
+    file.seek(SeekFrom::Start(end as u64)).ok()?;
+    let mut reader = BufReader::new(file.take((len - end) as u64));
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
     let cap = crate::events::stamp(now.saturating_sub(30 * 24 * 60 * 60));
     let since = yes.as_str().max(cap.as_str());
-    let mut end = if offset > data.len() { 0 } else { offset };
-    let mut out = Vec::new();
-    for line in data[end..].split_inclusive(|byte| *byte == b'\n') {
+    let mut out = std::collections::VecDeque::new();
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        reader.read_until(b'\n', &mut bytes).ok()?;
+        let line = bytes.as_slice();
         if !line.ends_with(b"\n") {
             break;
         }
@@ -7231,13 +7302,14 @@ fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
         if let Some(row) = row {
             let event = careerbrew_reports::telemetry::to_event(&row, install, since);
             if !event.is_null() {
-                out.push((event, end));
+                if out.len() == 2000 {
+                    out.pop_front();
+                }
+                out.push_back((event, end));
             }
         }
     }
-    let skip = out.len().saturating_sub(2000);
-    out.drain(..skip);
-    Some((out, end))
+    Some((out.into(), end))
 }
 
 /// `json.dumps(value, indent=1, sort_keys=True)` input.
@@ -7300,12 +7372,12 @@ pub(super) fn telemetry_send(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Ou
     telemetry_or_refuse(ctx, |ctx| send_of(ctx, dry, json_only, None))
 }
 
-/// `total` is the daily send's time limit; the rest waits for the next send.
+/// The daily send brings its resolved key and original deadline.
 fn send_of(
     ctx: &Ctx,
     dry: bool,
     json_only: bool,
-    total: Option<std::time::Duration>,
+    daily: Option<(String, std::time::Instant)>,
 ) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let done = |stdout: String, code: i32| {
@@ -7373,7 +7445,7 @@ fn send_of(
     if dry {
         let (items, _) = pending_events(&state, &log, &install)?;
         let (key, missing) = if blocked.is_empty() {
-            send_key()?
+            send_key(None)?
         } else {
             (None, false)
         };
@@ -7409,10 +7481,15 @@ fn send_of(
     if !blocked.is_empty() {
         return done(format!("nothing sent: {blocked}\n"), 0);
     }
-    let (key, missing) = send_key()?;
-    let Some(key) = key else {
-        miss(missing);
-        return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
+    let (key, deadline) = if let Some((key, end)) = daily {
+        (key, Some(end))
+    } else {
+        let (key, missing) = send_key(None)?;
+        let Some(key) = key else {
+            miss(missing);
+            return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
+        };
+        (key, None)
     };
     let lock = std::fs::OpenOptions::new()
         .append(true)
@@ -7469,20 +7546,19 @@ fn send_of(
         )
     };
     let mut sent = 0;
-    let deadline = total.map(|total| std::time::Instant::now() + total);
     for (index, chunk) in items.chunks(500).enumerate() {
-        let wait = deadline.map_or(std::time::Duration::from_secs(10), |end| {
-            end.saturating_duration_since(std::time::Instant::now())
-        });
-        if wait.is_zero() {
-            break;
-        }
         let batch: Vec<_> = chunk.iter().map(|(e, _)| e.clone()).collect();
         let body = spaced_json(&serde_json::json!({"api_key": key, "batch": batch}));
         match gate() {
             Some(why) if why.is_empty() => {}
             Some(why) => return stop(why),
             None => return fail("OSError"),
+        }
+        let wait = deadline.map_or(std::time::Duration::from_secs(10), |end| {
+            end.saturating_duration_since(std::time::Instant::now())
+        });
+        if wait.is_zero() {
+            break;
         }
         let posted =
             transport
@@ -7525,12 +7601,16 @@ fn send_of(
 
 /// `telemetry.resolve_key()`: a valid key, and whether the Keychain entry is
 /// missing.
-fn send_key() -> Option<(Option<String>, bool)> {
+fn send_key(deadline: Option<std::time::Instant>) -> Option<(Option<String>, bool)> {
     let value = match std::env::var("CAREERBREW_POSTHOG_KEY") {
         Ok(value) => Ok(value),
-        Err(std::env::VarError::NotPresent) => {
-            careerbrew_sources::transport::secret("keychain:posthog_key")
-        }
+        Err(std::env::VarError::NotPresent) => match deadline {
+            Some(end) => careerbrew_sources::transport::secret_within(
+                "keychain:posthog_key",
+                end.checked_duration_since(std::time::Instant::now())?,
+            ),
+            None => careerbrew_sources::transport::secret("keychain:posthog_key"),
+        },
         Err(std::env::VarError::NotUnicode(_)) => return None,
     };
     let (value, missing) = match value {
@@ -7579,6 +7659,7 @@ fn heed_no(ctx: &Ctx) -> Option<()> {
 }
 
 fn daily(ctx: &Ctx) -> Option<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     if !telemetry_env_off()?.is_empty() {
         return None;
     }
@@ -7625,11 +7706,14 @@ fn daily(ctx: &Ctx) -> Option<()> {
         Some(())
     };
     patch("last_attempt_day", today)?;
-    let (key, missing) = send_key()?;
+    let (key, missing) = send_key(Some(deadline))?;
     if missing {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
-    key?;
+    let key = key?;
+    if std::time::Instant::now() >= deadline {
+        return None;
+    }
     // `_record_upgrade`: the first version seen is only the baseline.
     let version = events::version();
     let release = |text: &str| {
@@ -7654,7 +7738,7 @@ fn daily(ctx: &Ctx) -> Option<()> {
         patch("last_version", version.to_owned())?;
     }
     record_week(ctx, &vault, &state, &patch);
-    send_of(ctx, false, false, Some(std::time::Duration::from_secs(3)))?;
+    send_of(ctx, false, false, Some((key, deadline)))?;
     Some(())
 }
 
@@ -7710,19 +7794,24 @@ fn record_week(
             .is_some_and(|day| start <= day && day < end)
     };
     let rows = |rel: &str| reader.rows(&reader.path(rel));
-    let days = rows("logs/events.jsonl").map(|rows| {
-        rows.iter()
-            .filter(|row| {
-                text(row, "event").as_deref() == Some("cli.run")
-                    && text(row, "command").is_some_and(|command| {
-                        careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
-                    })
-                    && in_week(row, "ts")
-            })
-            .filter_map(|row| clock.local_day(&text(row, "ts")?).ok().flatten())
-            .collect::<std::collections::BTreeSet<_>>()
-            .len()
-    });
+    let mut active = std::collections::BTreeSet::new();
+    let days = reader
+        .visit_events(0, |row| {
+            if text(row, "event").as_deref() == Some("cli.run")
+                && text(row, "command").is_some_and(|command| {
+                    careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
+                })
+            {
+                if let Some(day) = text(row, "ts")
+                    .and_then(|ts| clock.local_day(&ts).ok().flatten())
+                    .filter(|day| start <= *day && *day < end)
+                {
+                    active.insert(day);
+                }
+            }
+            Some(())
+        })
+        .map(|_| active.len());
     let cards = rows("tutor/card-reviews.jsonl")
         .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
     let exercises = rows("tutor/exercise-attempts.jsonl").map(|rows| {
@@ -9236,7 +9325,7 @@ mod competing_writer {
         let args: Vec<_> = tail.iter().map(|s| (*s).to_owned()).collect();
         let parsed = crate::args::parse(ctx.reg, command, &args).unwrap();
         REPLACE.set(Some(changed));
-        let said = serve(command, &parsed, &ctx).expect("an answer");
+        let said = serve(command, &parsed, &ctx, &[]).expect("an answer");
         assert!(REPLACE.take().is_none(), "did not reach the lock");
         Some((said, fs::read_to_string(path).unwrap()))
     }

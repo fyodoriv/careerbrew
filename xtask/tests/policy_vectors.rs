@@ -127,7 +127,26 @@ fn policy_vectors_match_every_recorded_answer() {
         cases += rows.as_array().unwrap().len();
         assert_eq!(results(expected).len(), rows.as_array().unwrap().len());
         let actual = run(scratch.path(), &[set.as_ref(), file.as_os_str()]);
-        assert_eq!(differing(expected, &actual), Vec::<String>::new(), "{set}");
+        // Intentional (#3146): Python cut a request's texts and a long note.
+        // Native keeps the whole request and refuses the note with its limit.
+        let changed: &[&str] = if set == "approvals" {
+            let new = results(&actual);
+            let asked = rows.as_array().unwrap();
+            let asked = asked
+                .iter()
+                .find(|row| row["id"] == "request-long")
+                .unwrap();
+            let kept = &new["request-long"]["ok"]["value"];
+            for key in ["title", "detail", "by"] {
+                assert_eq!(kept[key], asked[key], "{key}");
+            }
+            let refused = new["decide-reject"].to_string();
+            assert!(refused.contains("the limit is 1000"), "{refused}");
+            &["decide-reject", "request-long"]
+        } else {
+            &[]
+        };
+        assert_eq!(differing(expected, &actual), changed, "{set}");
     }
     assert_eq!(cases, 276);
 }

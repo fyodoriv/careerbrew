@@ -80,7 +80,20 @@ fn run(h: &Home, commands: &[(&str, Vec<String>)], side: &Side) -> Value {
         answers.push(json!([seen.code, stdout]));
         (files, events) = (seen.files, seen.events);
     }
-    let names: Vec<&str> = files.iter().filter_map(|f| f.split(' ').next()).collect();
+    let mut names: Vec<&str> = files.iter().filter_map(|f| f.split(' ').next()).collect();
+    // Intentional difference (#3142): `import notion` saves under the locks of
+    // the other writers, so it leaves their lock files. The record lacks them.
+    if commands
+        .iter()
+        .any(|(_, args)| args == &["import", "notion"])
+    {
+        let added = [
+            ".profile-set.lock",
+            "jobs/.applications.jsonl.lock",
+            "work/.evidence.jsonl.lock",
+        ];
+        names.retain(|name| !added.contains(name));
+    }
     json!([answers, names, events, records(h)])
 }
 

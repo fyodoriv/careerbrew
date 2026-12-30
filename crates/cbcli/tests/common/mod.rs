@@ -387,6 +387,33 @@ pub fn before_816(rel: &str, text: &str) -> String {
     original
 }
 
+/// Intentional difference (#3273). step_rust18 checks both new counts.
+/// Compare every other byte with the recorded Python Standup pages.
+pub fn before_proof_count(text: &str) -> String {
+    text.replacen(
+        "<p class=\"note\">1 row failed the proof check. Check the evidence before sharing.</p>\n",
+        "",
+        1,
+    )
+    .replacen(
+        "<p class=\"note\">4 rows failed the proof check. Check the evidence before sharing.</p>\n",
+        "",
+        1,
+    )
+}
+
+pub const PUBLICATION_LOCKS: [&str; 6] = [
+    careerbrew_vault::lock::MODE_LOCK,
+    "work/feed/.events.jsonl.lock",
+    "work/agents/.events.jsonl.lock",
+    // #3298: `cards publish` and a report on an explanation take turns.
+    "tutor/.explanations.lock",
+    // #3297: a collect reads and saves the source totals under it.
+    "work/.collect-counts.json.lock",
+    // #3298: a watcher turn saves a source check under it.
+    "day/.cursors.json.lock",
+];
+
 /// One data-root file as compared: its path and size, plus a content digest
 /// after `strict`, when the bytes are not a Fernet token
 /// (whose IV makes every encryption differ).
@@ -396,6 +423,10 @@ pub fn file_line(rel: &str, bytes: &[u8]) -> String {
     // promotion document ends with its claim label. Python wrote none.
     let unlabelled;
     let bytes = match std::str::from_utf8(bytes) {
+        Ok(text) if rel == "out/standup.html" => {
+            unlabelled = before_proof_count(text);
+            unlabelled.as_bytes()
+        }
         Ok(text) if text.starts_with("# Promotion case:") => {
             unlabelled = text.replace(" [self-reported]\n", "\n");
             unlabelled.as_bytes()
@@ -1034,7 +1065,25 @@ pub fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
     walk_with(root, dir, out, &[]);
 }
 
+pub fn review_code(stdout: &[u8]) -> &str {
+    let preview = std::str::from_utf8(stdout).unwrap();
+    let (_, tail) = preview.split_once("--review ").unwrap_or_default();
+    tail.split_whitespace().next().unwrap_or_default()
+}
+
+// Intentional difference (#3202). Restore the old preview and inbox hints
+// for recorded output only. map_issue_147 exercises the actual codes.
 pub fn portable(mut text: String, aliases: &[(String, &'static str)]) -> String {
+    if text.contains("add --yes --count") || text.contains("alike: careerbrew") {
+        let code = regex::Regex::new(r" --review [a-f0-9]{8} to ").unwrap();
+        text = code.replace_all(&text, " to ").into_owned();
+        let hint = regex::Regex::new(
+            r"(\d+) alike: careerbrew day accept-all (\S+) or careerbrew day dismiss-all \S+\)",
+        )
+        .unwrap();
+        let old = "$1 alike: day accept-all or dismiss-all $2 --yes --count $1)";
+        text = hint.replace_all(&text, old).into_owned();
+    }
     for (value, label) in aliases {
         text = text.replace(value, label);
     }
@@ -1085,6 +1134,45 @@ pub fn without_source_counts(text: &str) -> String {
     out
 }
 
+/// A Mac has `osascript` in `/usr/bin` and a Linux recording machine has no notifier. On a
+/// Mac, the tool path of this test then holds each system tool but that one. Call it before
+/// the first home is prepared: one test runs in one process.
+pub fn tools_without_popups() {
+    if !cfg!(target_os = "macos") || std::env::var_os("CAREERBREW_TEST_TOOL_PATH").is_some() {
+        return;
+    }
+    let tools = std::env::temp_dir().join("careerbrew-tools-without-popups");
+    std::fs::create_dir_all(&tools).unwrap();
+    for folder in ["/usr/bin", "/bin"] {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() == "osascript" {
+                continue;
+            }
+            let linked = std::os::unix::fs::symlink(entry.path(), tools.join(entry.file_name()));
+            if let Err(error) = linked {
+                assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+            }
+        }
+    }
+    std::env::set_var("CAREERBREW_TEST_TOOL_PATH", tools);
+}
+
+/// `git init` on a Mac adds two settings for its file system. Recorded answers come from
+/// Linux, where Git writes neither.
+pub fn as_linux_git_config(name: &str, bytes: Vec<u8>) -> Vec<u8> {
+    if !cfg!(target_os = "macos") || !name.ends_with(".git/config") {
+        return bytes;
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => text
+            .replace("\tignorecase = true\n", "")
+            .replace("\tprecomposeunicode = true\n", "")
+            .into_bytes(),
+        Err(binary) => binary.into_bytes(),
+    }
+}
+
 pub fn walk_with(
     root: &Path,
     dir: &Path,
@@ -1099,13 +1187,15 @@ pub fn walk_with(
         if path.is_dir() {
             walk_with(root, &path, out, aliases);
         } else {
-            let bytes = std::fs::read(&path).unwrap_or_default();
             let rel = path.strip_prefix(root).unwrap().display().to_string();
+            let bytes = as_linux_git_config(&rel, std::fs::read(&path).unwrap_or_default());
             // Intentional difference #3: only Rust keeps the private links of
             // the public cards.
             // Intentional difference (#3138). Only the empty local end lock is new.
             if rel != "logs/events.jsonl"
                 && !(rel == "logs/.day-end.lock" && bytes.is_empty())
+                // Intentional difference (#3234). Rust adds these empty lock files.
+                && !(PUBLICATION_LOCKS.contains(&rel.as_str()) && bytes.is_empty())
                 && rel != SOURCE_COUNTS_FILE
                 && rel != "tutor/public-links.json"
             {
@@ -1178,6 +1268,19 @@ pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
 /// Multi-command recordings store stdout without argv. Check the #57 key
 /// while the flow still knows the command, then compare the exact row bytes.
 pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    if args == ["config", "show"]
+        || (args.starts_with(&["report", "latest"]) && !args.contains(&"--json"))
+    {
+        *stdout = before_command_labels(stdout);
+    }
+    // Intentional Rust difference (#3258). python_removal_ready checks the new line.
+    if args == ["plugin", "list"] {
+        *stdout = stdout
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with("python inventory v2: "))
+            .collect();
+        return;
+    }
     if !args.contains(&"--json") {
         return;
     }
@@ -1191,6 +1294,89 @@ pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
         .and_then(|s| s.strip_suffix("}\n"))
         .unwrap_or_else(|| panic!("missing list object for {args:?}"));
     *stdout = format!("{rows}\n");
+}
+
+/// Intentional difference (#2959). Compare the rest of each recorded line
+/// byte for byte. map_2531_run_pages checks the new labels on actual stdout.
+pub fn before_command_labels(text: &str) -> String {
+    if matches!(
+        text,
+        "no run pages yet: run `careerbrew review` to make a page.\n"
+            | "no run pages yet: run `careerbrew review` to make a page. Pages are off, so first run `careerbrew config set run_pages true`.\n"
+    ) {
+        return "no run pages yet: run scripts/checkup.sh, `careerbrew`, or `careerbrew review` (the run_pages setting must be on)\n".to_owned();
+    }
+    if text.starts_with("live feed: ") {
+        return text.replacen("\n  Not stored: chat\n", "\n  not_stored: chat\n", 1);
+    }
+    if text.starts_with("page: ") {
+        return text
+            .replacen("\nCheckup: Blocked at ", "\ncheckup: blocked at ", 1)
+            .replacen("\nReview: OK at ", "\nreview: ok at ", 1)
+            .replacen("\n[REDACTED]: OK at ", "\n[REDACTED]: ok at ", 1)
+            .replacen(
+                "\nWork collect: Blocked at ",
+                "\nwork-collect: blocked at ",
+                1,
+            )
+            .replacen("\nPlugin new: Blocked at ", "\nplugin-new: blocked at ", 1);
+    }
+    if text.contains("run page(s) in ") {
+        let mut out = text.to_owned();
+        let width = text
+            .lines()
+            .filter_map(|line| line.find(']'))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        for (name, id, status) in [
+            ("Review", "review-20261119-080000", "OK"),
+            ("Checkup", "checkup-20261120-090000", "Blocked"),
+        ] {
+            let name = format!("{name} [{id}]");
+            out = out.replace(
+                &format!("{name:<width$} {status:<8} "),
+                &format!("{id:<36} {:<8} ", status.to_ascii_lowercase()),
+            );
+        }
+        return out;
+    }
+    if text.starts_with("jobs_weakest_first ") {
+        // The first setting has a nonempty list representation. Its value
+        // starts one space beyond the widest displayed key.
+        let first = text.lines().next().unwrap();
+        let width = first.len() - first["jobs_weakest_first".len()..].trim_start().len() - 1;
+        return text
+            .split_inclusive('\n')
+            .map(|line| {
+                if let Some(rest) = line.strip_prefix("Standup window [standup_window] ") {
+                    return format!("standup_window     {}", rest.trim_start())
+                        .replace("Previous day [previous-day]", "previous-day")
+                        .replace("Since last [since-last]", "since-last")
+                        .replace("Previous day ", "previous-day ");
+                }
+                if let Some(rest) = line.strip_prefix("Notify backend [notify_backend] ") {
+                    return format!("notify_backend     {}", rest.trim_start())
+                        .replace("Terminal notifier [terminal-notifier]", "terminal-notifier");
+                }
+                let Some((key, tail)) = line.split_once(' ') else {
+                    return line.to_owned();
+                };
+                // Redaction runs after padding. These fixture keys have
+                // nonempty values, so count the spaces that survived.
+                let remove = if key.contains("[REDACTED]") {
+                    (tail.len() - tail.trim_start().len()).min(width.saturating_sub(18))
+                } else {
+                    width.saturating_sub(key.len().max(18))
+                };
+                match tail.strip_prefix(&" ".repeat(remove)) {
+                    Some(rest) => format!("{key} {rest}"),
+                    None => line.to_owned(),
+                }
+            })
+            .collect();
+    }
+    text.to_owned()
 }
 
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
@@ -1304,7 +1490,47 @@ pub fn observed_files(home: &Home) -> Vec<String> {
             );
         }
     }
+    for line in &mut files {
+        if line.starts_with("work/live/state.json ") {
+            without_history_record(home, line);
+        }
+    }
     files
+}
+
+/// Intentional difference (#3242): the native live state also records the
+/// history files it last read; Python wrote no such key. `step_rust14` checks
+/// that record, and the file comparisons leave it out.
+fn without_history_record(home: &Home, line: &mut String) {
+    use careerbrew_vault::{canon::Canon, json_yaml};
+    const STATE: &str = "work/live/state.json";
+    let Ok(raw) = std::fs::read(home.data.join(STATE)) else {
+        return;
+    };
+    let key = raw.starts_with(careerbrew_vault::MAGIC).then(|| {
+        careerbrew_vault::synthetic::key_for_data(&home.data, Path::new(&home.key), false).unwrap()
+    });
+    let plain = match &key {
+        Some(key) => careerbrew_vault::open(Some(key), &raw).unwrap(),
+        None => raw,
+    };
+    let Ok(Ok(Canon::Map(mut state))) = std::str::from_utf8(&plain).map(json_yaml::json_read)
+    else {
+        return;
+    };
+    let before = state.len();
+    state.retain(|(name, _)| *name != Canon::Str("history".into()));
+    if state.len() == before {
+        return;
+    }
+    let text = json_yaml::json_write(&Canon::Map(state)).unwrap();
+    *line = match &key {
+        Some(key) => file_line(
+            STATE,
+            &careerbrew_vault::seal(key, text.as_bytes()).unwrap(),
+        ),
+        None => file_line(STATE, text.as_bytes()),
+    };
 }
 
 pub fn observation(home: &Home, output: std::process::Output) -> Observed {
@@ -1472,7 +1698,11 @@ pub fn argv(name: &str) -> Vec<&str> {
 pub const PTY: &str = "import os, pty, signal, sys\ntyped = os.environ.pop('PTY_REPLIES', None)\nreplies = [] if typed is None else typed.split(',')\nsent = 0\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nsignal.alarm(120)\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    if typed is not None and sent == 0 and out.endswith(b'(hidden): '):\n        os.write(fd, replies[0].encode() + b'\\n')\n        sent = 1\n    while typed is not None and out.endswith(b') ') and out.count(b'Enter=') > sent:\n        os.write(fd, (replies[sent] if sent < len(replies) else '').encode() + b'\\n')\n        sent += 1\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
 pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
-    use std::{fs::File, os::fd::FromRawFd, ptr};
+    use std::{
+        fs::File,
+        os::fd::{AsRawFd, FromRawFd},
+        ptr,
+    };
     let (mut master, mut slave) = (-1, -1);
     // SAFETY: both descriptors are writable. Request default terminal settings.
     let opened = unsafe {
@@ -1486,7 +1716,13 @@ pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
     };
     assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
     // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
-    unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) }
+    let pair = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    for file in [&pair.0, &pair.1] {
+        // SAFETY: file owns this descriptor throughout the call.
+        let rc = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
+        assert_eq!(rc, 0, "{}", std::io::Error::last_os_error());
+    }
+    pair
 }
 
 /// Capture the native binary through a real terminal in Python-free suites.
@@ -1506,11 +1742,57 @@ pub fn terminal_current(home: &Home, args: &[&str]) -> Observed {
     terminal_current_typed(home, args, "")
 }
 
+const TERMINAL_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+pub fn read_terminal_into(
+    reader: &mut (impl std::io::Read + std::os::fd::AsRawFd),
+    output: &mut Vec<u8>,
+) {
+    use std::time::Instant;
+
+    // Share one deadline across retries, even if readiness changes before read.
+    let deadline = Instant::now() + TERMINAL_READ_TIMEOUT;
+    let mut chunk = [0; 4096];
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) => return,
+            Ok(n) => {
+                output.extend_from_slice(&chunk[..n]);
+                continue;
+            }
+            // Linux reports EIO after the last slave handle closes.
+            Err(err) if err.raw_os_error() == Some(libc::EIO) => return,
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(err) => panic!("terminal read failed: {err}"),
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let timeout = i32::try_from(remaining.as_millis()).unwrap();
+        assert!(timeout > 0, "terminal read timed out");
+        let mut fd = libc::pollfd {
+            fd: reader.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: poll receives one initialized entry for the open reader.
+        let ready = unsafe { libc::poll(&mut fd, 1, timeout) };
+        assert!(
+            ready >= 0,
+            "terminal poll failed: {}",
+            std::io::Error::last_os_error()
+        );
+        assert!(ready > 0, "terminal read timed out");
+    }
+}
+
+pub fn read_terminal(reader: &mut (impl std::io::Read + std::os::fd::AsRawFd)) -> String {
+    // A non-blocking read can stop in the middle of a UTF-8 character.
+    let mut output = Vec::new();
+    read_terminal_into(reader, &mut output);
+    String::from_utf8(output).unwrap()
+}
+
 fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
-    use std::{
-        io::{Read, Write},
-        process::Command,
-    };
+    use std::io::Write;
     let (mut reader, terminal) = terminal_pair();
     reader.write_all(typed.as_bytes()).unwrap();
     let mut cmd = Command::new(BIN);
@@ -1523,11 +1805,7 @@ fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
         .spawn()
         .unwrap();
     drop(cmd);
-    let mut output = String::new();
-    if let Err(err) = reader.read_to_string(&mut output) {
-        // Linux reports EIO after the last slave handle closes.
-        assert_eq!(err.raw_os_error(), Some(libc::EIO));
-    }
+    let output = read_terminal(&mut reader);
     let code = child.wait().unwrap().code();
     let mut files = observed_files(home);
     compare_python_files(args, code, &mut files);
@@ -1853,6 +2131,9 @@ pub fn still(body: &str) -> String {
 /// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
 /// recorded text.
 const NEWER_OPTIONS: &[(&str, &str)] = &[
+    (" [--review REVIEW]", ""),
+    ("  --review REVIEW  eight-character code from the group preview\n", ""),
+    (" --review <preview code>", ""),
     // #3053: the block of native options below four recorded help pages.
     (
         "\nnative options:\n  --gate  run alone: update clean checkouts and recall the last work day\n",
@@ -1972,7 +2253,7 @@ pub fn before_newer_options_json(text: &str) -> String {
 // Intentional Python difference #27. Restore only the exact changed wording
 // for checks against historical parser, catalog and web registry recordings.
 pub fn recorded_repair_help(text: &str) -> String {
-    text.replace("repair Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. Uses gh at connection time. Requires owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day")
+    text.replace(" --review <preview code>", "").replace("repair Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. Uses gh at connection time. Requires owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day")
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\n                 settings; requires explicit owner approval with --yes; does\n                 not start the day")
         .replace("fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.", "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)")
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
@@ -1995,6 +2276,20 @@ pub fn before_session_contract(text: &str) -> String {
         .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
 }
 
+/// Intentional difference (#3189): one new line counts the saved checks that
+/// wait for a yes on this machine. The recorded answers are older.
+/// `question_trust.rs` tests the line itself.
+#[allow(dead_code)]
+pub fn before_saved_checks_line(text: &str) -> String {
+    const LINE: &str = " saved check(s) wait for your yes on this machine: run careerbrew day question recheck at a terminal";
+    text.split_inclusive('\n')
+        .filter(|line| {
+            let count = line.trim_end_matches('\n').strip_suffix(LINE);
+            !count.is_some_and(|n| n.trim_start().parse::<u32>().is_ok())
+        })
+        .collect()
+}
+
 /// [`before_session_contract`] for every text of a played flow (#40).
 #[allow(dead_code)]
 pub fn flow_before_session_contract(seen: &mut serde_json::Value) {
@@ -2006,4 +2301,73 @@ pub fn flow_before_session_contract(seen: &mut serde_json::Value) {
         }
         _ => {}
     }
+}
+
+/// As in port_home/deadline.rs, run the dispatcher in an isolated test
+/// process. Linux may deny access to a finished child's I/O counters.
+#[cfg(target_os = "linux")]
+pub fn activity_child(args: &[&str]) {
+    if !std::env::args().any(|arg| arg == "activity-read-child") {
+        return;
+    }
+    let env = careerbrew_cli::Env {
+        columns: None,
+        stdout_is_terminal: false,
+        caps: careerbrew_cli::events::Caps::from_env(|key| std::env::var(key).ok()),
+    };
+    let argv = args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+    let bytes = || {
+        std::fs::read_to_string("/proc/thread-self/io")
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse::<usize>()
+            .unwrap()
+    };
+    let before = bytes();
+    let result = careerbrew_cli::run(&argv, &env);
+    let read = bytes() - before;
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    std::fs::write(
+        home.join("activity-read.txt"),
+        format!("{read}\n{}", result.stdout),
+    )
+    .unwrap();
+    std::process::exit(0);
+}
+
+/// Allow for settings and other small inputs, but never another log pass.
+#[cfg(target_os = "linux")]
+pub fn activity_reads(home: &Home, log: &str, passes: usize) -> String {
+    let path = home.data.join("logs/events.jsonl");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, log).unwrap();
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    base(&mut cmd, home);
+    let name = std::thread::current();
+    let status = cmd
+        .args(["--exact", name.name().unwrap(), "activity-read-child"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let result = std::fs::read_to_string(home.home.join("activity-read.txt")).unwrap();
+    let (count, output) = result.split_once('\n').unwrap();
+    let bytes = count.parse::<usize>().unwrap();
+    let expected = passes * log.len();
+    assert!(
+        (expected..expected + log.len() / 2).contains(&bytes),
+        "read {bytes} bytes, expected {expected} plus startup"
+    );
+    output.to_owned()
+}
+
+#[cfg(target_os = "linux")]
+pub fn old_polls() -> String {
+    format!(
+        "{{\"event\":\"web.api\",\"ts\":\"2024-01-01T00:00:00Z\"}}{}\n",
+        " ".repeat(1024)
+    )
+    .repeat(4096)
 }

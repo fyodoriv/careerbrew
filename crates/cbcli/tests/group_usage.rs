@@ -15,6 +15,13 @@ fn output(home: &common::Home, command: &mut Command, invalid: bool) -> Value {
 }
 
 #[test]
+fn work_day_skill_opens_the_view() {
+    let skill = include_str!("../../../skills/careerbrew-work-day/SKILL.md");
+    assert!(skill.contains("`careerbrew open --view workday`"));
+    assert!(!skill.contains("`careerbrew web`"));
+}
+
+#[test]
 fn group_usage() {
     let registry = Registry::load().unwrap();
     let home = oracle::prepare_setup(&common::Setup {
@@ -82,6 +89,9 @@ fn group_usage() {
         let mut cmd = Command::new(common::BIN);
         common::base(&mut cmd, &home);
         let mut got = output(&home, cmd.args(args), want["code"] == 2);
+        if args.contains(&"config") {
+            got["stdout"] = common::before_command_labels(got["stdout"].as_str().unwrap()).into();
+        }
         for stream in ["stdout", "stderr"] {
             got[stream] = common::before_newer_options(got[stream].as_str().unwrap()).into();
         }

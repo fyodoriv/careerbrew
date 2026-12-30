@@ -181,7 +181,7 @@ fn posts(raw: &str, terms: &[String]) -> String {
     let mut size = shown[0].chars().count();
     for post in posts.iter().rev() {
         let whole: String = post.iter().map(|line| quoted(line)).collect();
-        let whole = careerbrew_policy::outputs::redact_union(&whole, terms);
+        let whole = careerbrew_policy::outputs::redact(&whole, terms);
         size += whole.chars().count();
         if size > THREAD_CHARS {
             break;
@@ -248,7 +248,7 @@ fn visible(c: char) -> bool {
 
 /// `text` within `max` characters; a cut one ends with `…`.
 fn cap(text: &str, max: usize, terms: &[String]) -> String {
-    let text = careerbrew_policy::outputs::redact_union(text, terms);
+    let text = careerbrew_policy::outputs::redact(text, terms);
     if text.chars().count() <= max {
         return text;
     }

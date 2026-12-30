@@ -3,6 +3,7 @@
 mod port_home;
 use port_home::{Home, Ran};
 use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -254,28 +255,59 @@ fn a_sink_or_a_no_that_appears_between_batches_stops_the_rest() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
-/// The log is a pipe, so the plugin changes after the first check and before
-/// the first request.
+/// The key is looked up only after the first check passes. A stand-in Keychain
+/// changes the plugin before it answers, so the change always lands between the
+/// first check and the first request.
 #[test]
 fn a_telemetry_false_after_the_first_check_sends_nothing() {
-    let mut sent = Sent::new("telemetry_sink: {kind: posthog}");
-    sent.events = "off";
-    let log = sent.log();
-    let made = std::process::Command::new("mkfifo")
-        .arg(&log)
-        .status()
-        .unwrap();
-    assert!(made.success());
+    check_policy_at_lookup(EVENT, 20);
+}
+
+#[test]
+fn a_policy_change_stops_the_cursor_even_when_no_event_qualifies() {
+    // Before consent, so no batch can run the second policy check.
+    check_policy_at_lookup(&EVENT.replace("2099-", "2025-"), 1);
+}
+
+fn check_policy_at_lookup(event: &str, rounds: usize) {
+    let sent = Sent::new("telemetry_sink: {kind: posthog}");
+    std::fs::write(sent.log(), format!("{event}\n")).unwrap();
+    let base = &sent.home.base;
+    std::fs::write(base.join("next.yaml"), manifest("telemetry: false")).unwrap();
+    let tool = base.join("security");
+    std::fs::write(
+        &tool,
+        "#!/bin/sh\necho lookup >> \"$HOME/calls\"\n/bin/cp \"$HOME/next.yaml\" \"$PLUGIN\"\nprintf '%s_%s\\n' phc synthetic0key\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o700)).unwrap();
     let plugin = sent.home.data.join(MANIFEST);
-    let writer = std::thread::spawn(move || {
-        let mut pipe = std::fs::OpenOptions::new().write(true).open(log).unwrap();
-        std::fs::write(plugin, manifest("telemetry: false")).unwrap();
-        writeln!(pipe, "{EVENT}").unwrap();
-    });
-    let out = sent.send();
-    writer.join().unwrap();
-    assert!(out.contains(FORBIDDEN), "{out}");
-    assert_eq!(sent.posts(), 0);
+    let envs = [
+        ("DO_NOT_TRACK", "0"),
+        ("CAREERBREW_EVENTS", "off"),
+        ("CAREERBREW_TELEMETRY_URL", sent.posthog.0.as_str()),
+        ("PATH", base.to_str().unwrap()),
+        ("PLUGIN", plugin.to_str().unwrap()),
+        ("USER", "fixture"),
+    ];
+    let calls = base.join("calls");
+    for round in 1..=rounds {
+        // Reuse the collector and the same pending event. Only reset policy
+        // and the lookup record between sends.
+        sent.home
+            .write(MANIFEST, &manifest("telemetry_sink: {kind: posthog}"));
+        let (code, out, err) = sent.home.run_with(NOW, &envs, &["telemetry", "send"]);
+        assert_eq!(code, 0, "round {round}: {out}{err}");
+        assert_eq!(
+            std::fs::read_to_string(&calls).unwrap(),
+            "lookup\n",
+            "round {round}"
+        );
+        assert!(out.contains(FORBIDDEN), "round {round}: {out}{err}");
+        assert_eq!(sent.posts(), 0, "round {round}");
+        assert_eq!(sent.offset("telemetry.json"), 0, "round {round}");
+        std::fs::remove_file(&calls).unwrap();
+    }
 }
 
 #[test]

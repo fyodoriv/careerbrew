@@ -18,6 +18,9 @@ pub const STATUSES: &[&str] = &["pending", "approved", "rejected"];
 /// `approvals.GUIDANCE_MAX`.
 pub const GUIDANCE_MAX: i64 = 10;
 
+/// The longest note a decision holds.
+pub const NOTE_MAX: usize = 1000;
+
 fn record_error(message: String) -> PyError {
     PyError::new("ApprovalRecordError", message)
 }
@@ -122,11 +125,6 @@ pub fn validate_records(rules: &Rules, records: &Out) -> Result<Vec<Out>, PyErro
     Ok(items.clone())
 }
 
-/// Python `s[:n]` over code points.
-fn cut(s: &str, n: usize) -> String {
-    s.chars().take(n).collect()
-}
-
 pub fn request_title(title: &str) -> Result<String, PyError> {
     let title = text::split(title).join(" ");
     if title.is_empty() {
@@ -156,9 +154,9 @@ pub fn request_item(
         .collect();
     let item = Out::Dict(vec![
         ("id".into(), Out::Str(id)),
-        ("title".into(), Out::Str(cut(&title, 200))),
-        ("detail".into(), Out::Str(cut(text::strip(detail), 4000))),
-        ("by".into(), Out::Str(cut(by, 60))),
+        ("title".into(), Out::Str(title)),
+        ("detail".into(), Out::Str(text::strip(detail).to_owned())),
+        ("by".into(), Out::Str(by.to_owned())),
         ("at".into(), Out::Str(now.to_owned())),
         ("status".into(), Out::Str("pending".into())),
         ("note".into(), Out::Str(String::new())),
@@ -201,6 +199,13 @@ pub fn decide_items_with(
     now: impl FnOnce() -> String,
 ) -> Result<(Out, Vec<Out>), PyError> {
     validate_decision(decision)?;
+    // A cut note can lose the condition that limits the approval: refuse it.
+    let note = text::strip(note);
+    let length = note.chars().count();
+    if length > NOTE_MAX {
+        let message = format!("the note is {length} characters; the limit is {NOTE_MAX}");
+        return Err(PyError::new("ValueError", message));
+    }
     let mut items = validate_records(rules, records)?;
     let Some(index) = items.iter().position(|a| get_str(a, "id") == Some(item_id)) else {
         return Err(key_error(&format!("unknown approval {item_id}")));
@@ -211,7 +216,7 @@ pub fn decide_items_with(
     }
     let a = &mut items[index];
     set(a, "status", Out::Str(decision.to_owned()));
-    set(a, "note", Out::Str(cut(text::strip(note), 1000)));
+    set(a, "note", Out::Str(note.to_owned()));
     set(a, "decided_at", Out::Str(now()));
     let decided = a.clone();
     Ok((decided, items))

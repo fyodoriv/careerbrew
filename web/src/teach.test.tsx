@@ -15,7 +15,7 @@ afterEach(() => {
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
 const goals = (queue: Goal[], long_term: Goals["long_term"] = []): Goals => ({
-  queue, long_term, upcoming: queue[0] ?? null, history: [], focus: { why: "synthetic focus", activities: [] }, days_left: null, kinds: ["interview", "learn", "custom"],
+  today: "2026-12-28", queue, long_term, upcoming: queue[0] ?? null, history: [], focus: { why: "synthetic focus", activities: [] }, days_left: null, kinds: ["interview", "learn", "custom"],
 });
 const goal = (title: string): Goal => ({ id: title.toLowerCase().replace(/\W+/g, "-"), kind: "learn", title, date: null, company: null, topics: [], minutes_per_day: 30 });
 
@@ -53,6 +53,24 @@ async function showCachedThenHoldFresh(view: () => ReactElement, path: string, c
 const freshArrived = () => waitFor(() => expect(screen.queryByText(/^Updated /)).toBeNull());
 
 describe("Goals keeps typed text across the cached-to-fresh swap", () => {
+  it("accepts Toronto's December 28 when a UTC browser has reached December 29", async () => {
+    vi.setSystemTime(new Date("2026-12-29T00:30:00"));
+    try {
+      const s = server({ "/api/goals": goals([]) });
+      render(<GoalsView />);
+      const date = await screen.findByLabelText("Goal date");
+      expect(date).toHaveAttribute("min", "2026-12-28");
+      fireEvent.change(date, { target: { value: "2026-12-28" } });
+      fireEvent.change(screen.getByLabelText("Goal kind"), { target: { value: "learn" } });
+      fireEvent.change(screen.getByLabelText("Goal title"), { target: { value: "Practice" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save and re-plan" }));
+      await screen.findByText(/^Saved\./);
+      expect(s.posts[0].queue).toEqual([expect.objectContaining({ date: "2026-12-28" })]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("lets the owner change minutes on an expired goal but rejects a different past date", async () => {
     const expired = { ...goal("Study trees"), date: "2001-01-01" };
     const s = server({ "/api/goals": goals([expired]) });
@@ -192,11 +210,20 @@ describe("Teach me exercise draft saves (issue #857)", () => {
     rules_version: "1",
   });
 
-  function draftServer(teach: Teach, onDraft: (body: { id: string; code: string }, call: number) => Promise<Response> | Response) {
+  function draftServer(teach: Teach, onDraft: (body: { id: string; code: string }, call: number) => Promise<Response> | Response, correct = true) {
     const drafts: { id: string; code: string }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       const path = String(url);
       if (path.endsWith("/api/tab-key")) return json({ key: null });
+      if (path.endsWith("/api/teach/complete")) return json({
+        next: teach.step, message: correct ? "All tests pass." : "Two tests failed.",
+        result: {
+          grade: correct
+            ? { passed: 5, total: 5, correct, score: 0.9, style_checked: false, style: [] }
+            : { passed: 3, total: 5, correct, score: 0.42, style: [] },
+          failing: [],
+        },
+      });
       if (path.endsWith("/api/teach/draft") && init?.method === "POST") {
         const body = JSON.parse(String(init.body)) as { id: string; code: string };
         drafts.push(body);
@@ -209,6 +236,14 @@ describe("Teach me exercise draft saves (issue #857)", () => {
     }));
     return drafts;
   }
+
+  it.each([true, false])("shows unchecked style when Ruff did not run (correct=%s)", async (correct) => {
+    draftServer(exerciseTeach("unchecked-style"), () => json({ saved: true }), correct);
+    render(<TeachView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run and submit" }));
+    const style = await screen.findByRole("group", { name: "Style" });
+    expect(style).toHaveTextContent(/^StyleNot checked$/);
+  });
 
   it("Tab indents, and Escape then Tab or Shift+Tab leaves the editor (issue #3079)", async () => {
     const drafts = draftServer(exerciseTeach("editor-keys-3079"), () => json({ saved: true }));
@@ -298,4 +333,27 @@ describe("Teach boxes show a failed read", () => {
     fireEvent.click(within(box).getByRole("button", { name: "Retry" }));
     expect(await screen.findByText(shown)).toBeInTheDocument();
   });
+});
+
+it("keeps the goal and observations when the next step fails (#3276)", async () => {
+  clearCache();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/teach") return new Response("{}", { status: 500 });
+    return json(url === "/api/goals" ? goals([goal("Sample goal")]) : { improvements: [{ signal: "slow", proposal: "Shorter drills" }] });
+  }));
+  render(<TeachView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("next step");
+  expect(await screen.findByText("Sample goal")).toBeVisible();
+  expect(await screen.findByText(/What the teacher noticed \(1\)/)).toBeVisible();
+});
+
+it("explains missing feedback without a loading message for empty observations (#3276)", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/teach") return new Response("{}", { status: 500 });
+    return json(url === "/api/goals" ? goals([]) : { improvements: [] });
+  }));
+  render(<TeachView />);
+  const feedback = screen.getByRole("region", { name: "Help the teacher improve" });
+  expect(await within(feedback).findByText(/Retry.*feedback/)).toBeVisible();
+  expect(feedback).not.toHaveTextContent(/Loading/);
 });

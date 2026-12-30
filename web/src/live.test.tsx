@@ -136,6 +136,30 @@ describe("live refresh (issue #55)", () => {
     stop();
   });
 
+  it("times out a stalled response body and recovers on a later poll", async () => {
+    vi.useFakeTimers();
+    let stalled = false;
+    vi.stubGlobal("fetch", vi.fn(async (_path: string, init?: RequestInit) => ({
+      ok: true, status: 200,
+      json: () => stalled ? new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("timeout")));
+      }) : Promise.resolve({ version: "a" }),
+    })));
+    render(<StatusProbe />);
+    const stop = startLiveRefresh();
+    try {
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      stalled = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(40000); });
+      expect(screen.getByTestId("live")).toHaveTextContent("stale, was ok");
+      stalled = false;
+      await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+      expect(screen.getByTestId("live")).toHaveTextContent("live");
+    } finally {
+      act(() => stop());
+    }
+  });
+
   it("reports stale with no last update when no poll ever worked, and stop clears it", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));

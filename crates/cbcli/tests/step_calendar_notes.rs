@@ -212,7 +212,7 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
             ]
             .concat(),
         ),
-        "/good.ics" => (ok, EVENT.as_bytes().to_vec()),
+        "/good.ics" | "/good.ics?web-log" => (ok, EVENT.as_bytes().to_vec()),
         "/partial.ics" => (ok, EVENT.replace("END:VCALENDAR\r\n", "END:V").into_bytes()),
         "/weekly.ics" => (ok, weekly().into_bytes()),
         "/unknown.ics" => (ok, zoned("Synthetic/Nowhere").into_bytes()),
@@ -740,6 +740,27 @@ fn a_start_with_an_unreadable_calendar_is_like_python() {
         }
         refresh::same(&h, START, false, &format!("calendar-{name}"));
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn web_log_fetches_the_calendar_before_taking_the_mode_lock() {
+    strict(NOW);
+    let path = "/good.ics?web-log";
+    let mut h = linked("web-log", &format!("{}{path}", serve()));
+    native_checkout(&mut h);
+    let lock = h.data.join(careerbrew_vault::lock::MODE_LOCK);
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let child = common::native_command(&h, &["__web-daylog"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &lock);
+    let fetched = requests(path);
+    drop(held);
+    let output = child.wait_with_output().unwrap();
+    assert!(waiting && output.status.success(), "{output:?}");
+    assert!(fetched > 0, "calendar GET must precede the first write");
 }
 
 #[test]

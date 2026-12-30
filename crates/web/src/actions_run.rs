@@ -433,6 +433,47 @@ pub const NO_PROGRAM: &str =
 pub const STOPPED: &str =
     "The action stopped before it finished, so check what it changed before you run it again.";
 
+/// The CLI sends only these fixed labels. Never display arbitrary child stderr.
+#[derive(Clone, Copy)]
+pub struct DayStage(&'static str);
+
+macro_rules! day_stages {
+    ($($name:ident),+) => {
+        impl DayStage {
+            $(pub const $name: Self = Self(stringify!($name));)+
+            pub fn label(self) -> &'static str { self.0 }
+            const ALL: &[Self] = &[$(Self::$name),+];
+        }
+    };
+}
+
+day_stages! {
+    FOLDER, FILE_METADATA, SETTINGS_LINK, STORE, DAY_LINK, DATA_FOLDER,
+    RECENT_DAYS, MACHINE, RECORDS, PLUGINS, PROJECTS, CLOCK, SETTINGS,
+    TEAM_SETTINGS, DAY_RECORD, HISTORY, SIGN_IN, PLUGIN_CHECKS, WRAP,
+    LOCK_PATH, LOCKED_SNAPSHOT, GATE, STATUS, PLANNER_INPUTS, PLANNER_FOLDER, TASK_PLAN,
+    SAVED_PLAN, PLANNER_SETTINGS, PLAN, PLAN_INPUTS
+}
+
+fn day_refusal(name: &str, stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    let next = "Try again. If it stops again, run `careerbrew checkup`.";
+    for line in text.lines() {
+        if let Some(row) = line.strip_prefix("refused: - ") {
+            if !text.contains("possible causes") && crate::refusal::named(name, row) == Some(row) {
+                return format!("{row} {next}");
+            }
+        }
+        if let Some(label) = line.strip_prefix("day read: ") {
+            if let Some(stage) = DayStage::ALL.iter().find(|s| s.0 == label) {
+                let check = stage.0.to_ascii_lowercase().replace('_', " ");
+                return format!("{name} stopped at the {check} check. {next}");
+            }
+        }
+    }
+    format!("{name} refused this input. {next}")
+}
+
 /// Run the action in the native binary and answer as `actions.run`.
 fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     let Some(bin) = native_bin() else {
@@ -445,6 +486,12 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     // With no stored token the binary has no proof of the owner here; Python
     // runs the action. Nothing was written yet.
     if token.is_none() && !OWNER_FREE.contains(&name) {
+        if matches!(name, "day.check" | "day.plan") {
+            return Some(Err((
+                502,
+                "Could not read the web sign-in proof. Reopen the app and try again.".into(),
+            )));
+        }
         return None;
     }
     let mut command = Command::new(bin);
@@ -482,32 +529,96 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         return Some(Err((500, STOPPED.into())));
     };
     if code == UNSUPPORTED {
+        if name == "day.plan" {
+            let text = String::from_utf8_lossy(&done.stderr);
+            if let Some(date) = crate::refusal::named(name, "requested day is not a valid date") {
+                if !text.contains("possible causes")
+                    && text
+                        .lines()
+                        .any(|line| line.strip_prefix("refused: - ") == Some(date))
+                {
+                    return refused(date.to_owned());
+                }
+            }
+        }
+        if matches!(name, "day.check" | "day.plan") {
+            return Some(Err((502, day_refusal(name, &done.stderr))));
+        }
         return None;
     }
-    if code == 1 && done.stdout.is_empty() {
-        let error = String::from_utf8_lossy(&done.stderr);
-        if error.starts_with("error: ")
-            && error.lines().count() == 1
-            && error.ends_with("). Nothing was changed.\n")
-        {
-            return refused(error.trim_end().to_owned());
+    let stdout = String::from_utf8_lossy(&done.stdout);
+    let stderr = String::from_utf8_lossy(&done.stderr);
+    let mut shown = Vec::new();
+    let output = if code == 0 {
+        shown.push(json::s("careerbrew"));
+        if name == "data.set" {
+            shown.extend(["data", "set", "[arguments redacted]"].map(json::s));
+        } else {
+            shown.extend(argv.into_iter().map(json::s));
         }
-    }
-    let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
-    output.push_str(&String::from_utf8_lossy(&done.stderr));
-    let output = display_output(output);
-    let mut shown = vec![json::s("careerbrew")];
-    if name == "data.set" {
-        shown.extend(["data", "set", "[arguments redacted]"].map(json::s));
+        display_output(format!("{stdout}{stderr}"))
     } else {
-        shown.extend(argv.into_iter().map(json::s));
-    }
+        let output = failure_output(&stdout, &stderr);
+        if let Some(answer) = action_refusal(code, done.stdout.is_empty(), &output) {
+            return Some(answer);
+        }
+        output
+    };
     Some(Ok(json::obj(vec![
         ("action", json::s(name)),
         ("argv", J::List(shown)),
         ("exit", J::Int(i64::from(code))),
         ("output", json::s(output)),
     ])))
+}
+
+fn action_refusal(code: i32, stderr_only: bool, output: &str) -> Option<Answer> {
+    if code == 1 && stderr_only && output.trim_end().ends_with("). Nothing was changed.") {
+        return refused(output.trim_end().to_owned());
+    }
+    None
+}
+
+// Mirror the browser mask. Match links before path boundaries so their slashes
+// survive. A slash inside a zone, a fraction or a repository path is public.
+fn hide_locations(text: &str) -> String {
+    static LOCATION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"(?i)(https?://[^\s"'<>\x60]+)|([\w.+%-]+@[\w.-]+\.\w+)|(^|[\s"'(\[=:,;\x60])(?:~[\w.-]*[/\\]|[/\\]|[a-z]:[/\\]|(?:\./)?(?:private|data)[/\\])[^\s"'(),;<>\]\x60]*"#).unwrap()
+    });
+    LOCATION
+        .replace_all(text, |m: &regex::Captures<'_>| {
+            if m.get(1).is_some() {
+                m[0].to_owned()
+            } else if m.get(2).is_some() {
+                "[email]".to_owned()
+            } else {
+                format!("{}[path]", &m[3])
+            }
+        })
+        .into_owned()
+}
+
+// Exit status alone says nothing about the contents of stdout. Keep the entire
+// report, including warnings. Stderr can also contain usage and stack frames.
+fn failure_output(stdout: &str, stderr: &str) -> String {
+    let mut text = stdout.to_owned();
+    for line in stderr.split_inclusive('\n') {
+        let reason = line.trim();
+        if reason.is_empty()
+            || reason.starts_with("usage:")
+            || reason.starts_with("Traceback ")
+            || reason.starts_with("File \"")
+            || reason.starts_with("at ")
+            || (line.starts_with(char::is_whitespace) && !reason.starts_with("error:"))
+        {
+            continue;
+        }
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(line);
+    }
+    display_output(hide_locations(&text))
 }
 
 fn display_output(output: String) -> String {
@@ -531,6 +642,46 @@ fn display_output(output: String) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn failed_commands_keep_stdout_and_the_reasons_from_stderr() {
+        let report =
+            "pass  files\nFAIL  settings  -> restore /sample/local.yaml\ncheckup: 1/2 passed\n";
+        let stderr = "usage: example\n   [--flags]\nexample: error: the title is empty\nerror: hours must be a number from 0.05 to 200\n";
+        assert_eq!(failure_output(report, stderr),
+            "pass  files\nFAIL  settings  -> restore [path]\ncheckup: 1/2 passed\nexample: error: the title is empty\nerror: hours must be a number from 0.05 to 200\n");
+        let damage = "error: private/day/feed.ics, line 2: invalid calendar (fix: restore it from a backup). Nothing was changed.\n";
+        let answer = failure_output("", damage);
+        assert!(
+            matches!(action_refusal(1, true, &answer), Some(Err((400, reason)))
+            if reason.contains("invalid calendar") && !reason.contains("day/feed.ics"))
+        );
+    }
+
+    #[test]
+    fn failed_output_masks_before_keeping_the_first_and_last_10000_characters() {
+        let head = "é".repeat(10_000);
+        let tail = "z".repeat(10_000);
+        let long = format!("{head} /sample/input {tail}");
+        assert_eq!(
+            failure_output(&long, ""),
+            format!("{head}\n… 8 characters omitted …\n{tail}")
+        );
+    }
+
+    #[test]
+    fn failed_output_masks_only_private_locations_and_addresses() {
+        let public = "Europe/Berlin https://example.org/guide/a config/career-ops.yaml 1/2";
+        assert_eq!(failure_output(public, ""), public);
+        assert_eq!(
+            failure_output(
+                "~/notes /sample/input private/day/notes user@example.org",
+                ""
+            ),
+            "[path] [path] [path] [email]"
+        );
+        assert_eq!(failure_output("", "Traceback (most recent call last):\n  File \"/sample/file\"\nValueError: bad date\n"), "ValueError: bad date\n");
+    }
 
     #[test]
     fn long_action_output_marks_the_gap_and_keeps_both_ends() {

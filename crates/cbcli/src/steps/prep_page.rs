@@ -16,7 +16,7 @@ use careerbrew_career::claim_check;
 use careerbrew_career::claims::{self, Proof};
 use careerbrew_career::month_row::{Month, When};
 use careerbrew_day::loader::{self, DayPlan};
-use careerbrew_day::meetings::{Calendar, Fetch};
+use careerbrew_day::meetings::{Calendar, CalendarRead, Fetch};
 use careerbrew_policy::outputs::cut;
 use careerbrew_setup::value::from_canon;
 use careerbrew_vault::store::Store;
@@ -67,6 +67,9 @@ fn number(day: NaiveDate) -> i64 {
     (day - NaiveDate::default()).num_days()
 }
 
+const UNREAD: &str = "Calendar unread. The next one-to-one cannot be confirmed.";
+const UNCONFIRMED: &str = "Unconfirmed one-to-one: ";
+
 struct Meetings {
     /// The day of the last one-to-one that has ended.
     last: Option<NaiveDate>,
@@ -91,6 +94,8 @@ fn meetings(
     let mut plan = DayPlan::new(midnight.timestamp_micros());
     plan.days = (BACK + AHEAD) as i64;
     plan.remote_calendars = true;
+    // Fetch Graph once for the whole window, then group meetings by local day.
+    plan.calendar_read = CalendarRead::WatchPlan;
     plan.calendar_fetch = Fetch::Tolerant;
     let calendar: Option<Calendar> = loader::calendar(&ctx.root, store, &plan);
     let mut found = Meetings {
@@ -100,14 +105,16 @@ fn meetings(
         read: false,
     };
     let Some(calendar) = calendar else {
-        found.next = "The calendar cannot be read (`careerbrew config`).".into();
+        found.next = UNREAD.into();
         return Some(found);
     };
     if !calendar.connected {
-        found.next = "No calendar is connected (`careerbrew setup`).".into();
+        found.next = "No calendar is connected (`careerbrew connect outlook`).".into();
         return Some(found);
     }
-    found.read = calendar.errors.is_empty();
+    found.read = calendar.errors.is_empty()
+        && (number(from)..number(today) + AHEAD as i64)
+            .all(|day| calendar.errors_on(day).is_empty());
     // A meeting that runs now has not ended.
     let on = |day: NaiveDate, ended: bool| {
         calendar
@@ -131,9 +138,10 @@ fn meetings(
                 cut(&event.title, LINE, terms)
             )
         }
+        None if !found.read => UNREAD.into(),
         None => format!("No one-to-one is on the calendar in the next {AHEAD} days."),
     };
-    if !found.read {
+    if !found.read && found.found {
         found
             .next
             .push_str(" A calendar source was not read, so a meeting may be missing.");
@@ -180,6 +188,7 @@ struct Page {
     questions: usize,
     uncovered: usize,
     found: bool,
+    unread: bool,
 }
 
 fn section(text: &mut String, title: &str, lines: &[String]) {
@@ -298,7 +307,7 @@ fn build(
     if priorities == 0 {
         missing.push("tasks");
         let line = if tasks.is_some() {
-            "No open task to propose (`careerbrew work add`)."
+            "No open task to propose (`careerbrew work task \"<title>\"`)."
         } else {
             "The open tasks cannot be read (`careerbrew data show work/tasks.yaml --keys`)."
         };
@@ -359,6 +368,7 @@ fn build(
         questions: questions.len(),
         uncovered,
         found: calendar.found,
+        unread: calendar.next == UNREAD,
     })
 }
 
@@ -431,7 +441,7 @@ pub(super) fn run(ctx: &Ctx, store: &Store, visible: bool, terms: &[String]) -> 
     let now = careerbrew_teacher::now_local(&ctx.root)
         .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
         .fixed_offset();
-    let page = match build(ctx, store, now, terms) {
+    let mut page = match build(ctx, store, now, terms) {
         Ok(page) => page,
         Err(why) => return Some(fail(why)),
     };
@@ -442,8 +452,25 @@ pub(super) fn run(ctx: &Ctx, store: &Store, visible: bool, terms: &[String]) -> 
     if std::fs::create_dir_all(ctx.root.join("work/one-to-one")).is_err() {
         return Some(fail("could not save the prep page"));
     }
-    let locked =
-        careerbrew_vault::lock::with_lock(&path, || save(store, &path, &record, &page.text));
+    let locked = careerbrew_vault::lock::with_lock(&path, || {
+        if page.unread {
+            // Only reuse the generated line from today's record, never a personal edit.
+            let previous = store
+                .read_text(&record, None, false)
+                .map_err(|_| "the prep page of today cannot be read")?;
+            if let Some(next) = previous.as_deref().and_then(|text| {
+                text.lines().find_map(|line| {
+                    line.strip_prefix("Next one-to-one: ")
+                        .or_else(|| line.strip_prefix(UNCONFIRMED))
+                })
+            }) {
+                let next = careerbrew_policy::outputs::redact(next, terms);
+                let line = format!("{UNREAD}\n{UNCONFIRMED}{next}");
+                page.text = page.text.replacen(UNREAD, &line, 1);
+            }
+        }
+        save(store, &path, &record, &page.text)
+    });
     let text = match locked.unwrap_or(Err("could not lock the prep page")) {
         Ok(text) => text,
         Err(why) => return Some(fail(why)),
@@ -461,7 +488,13 @@ pub(super) fn run(ctx: &Ctx, store: &Store, visible: bool, terms: &[String]) -> 
     } else {
         page.missing.join(", ")
     };
-    let found = if page.found { "found" } else { "not found" };
+    let found = if page.unread {
+        "unconfirmed"
+    } else if page.found {
+        "found"
+    } else {
+        "not found"
+    };
     Some(out(
         format!(
             "prep page {relative}: {} changes, {} gaps, {} priorities, {} questions, {} of 2 months uncovered, next one-to-one: {found}, missing sources: {missing} (the page prints only in your own terminal)\n",

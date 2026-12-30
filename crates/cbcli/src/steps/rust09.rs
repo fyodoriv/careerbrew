@@ -1625,8 +1625,21 @@ pub(super) mod populated {
             }
         }
         let store = context.store();
+        let cycle = live_cycle && !source_rules;
         for path in [feed::events_path(root), feed::originals_path(root)] {
-            for row in store.read_jsonl(&path, false).ok()? {
+            let file = path.strip_prefix(root).ok()?.to_str()?;
+            // An idle cycle reads no unchanged history (#3242).
+            if cycle && careerbrew_live::live::history_unchanged(root, file) {
+                continue;
+            }
+            let rows = match store.read_jsonl(&path, false) {
+                Ok(rows) => rows,
+                // The cycle names a file it cannot read. New rows stay out:
+                // ingest reads both files before it writes.
+                Err(_) if cycle => continue,
+                Err(_) => return None,
+            };
+            for row in rows {
                 rust14::string(&row, "id")?;
                 rust14::string(&row, "at")?;
             }
@@ -1818,6 +1831,11 @@ pub(super) mod populated {
         if let Some(reasons) = stats["reasons"].as_array() {
             for reason in reasons.iter().filter_map(Value::as_str) {
                 out.push_str(&format!("  {reason}\n"));
+            }
+        }
+        for note in stats["notes"].as_array().into_iter().flatten() {
+            if let Some(note) = note.as_str() {
+                out.push_str(&format!("  note: {note}\n"));
             }
         }
         if !memory(ctx, allowed, &mut out) {

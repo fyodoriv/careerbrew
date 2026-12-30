@@ -734,6 +734,7 @@ fn status_error(code: u16, reason: &str) -> SourceError {
         class: "HTTPError",
         message: format!("HTTP Error {code}: {reason}"),
         status: Some(code),
+        retry_after_seconds: None,
     }
 }
 
@@ -2160,6 +2161,13 @@ fn exchange(
                     && value == "application/x-www-form-urlencoded"
             });
         if !(200..300).contains(&code) && !form_error {
+            if code == 429 && body.is_some() {
+                let mut error = status_error(code, &reason);
+                error.retry_after_seconds = response
+                    .header("Retry-After")
+                    .and_then(|value| value.trim().parse().ok());
+                return Err(error);
+            }
             return Ok((code, reason, Vec::new()));
         }
         let mut data = Vec::new();
@@ -2213,6 +2221,10 @@ pub fn check_backend(kind: &str) -> Result<()> {
 }
 
 fn user() -> Result<String> {
+    user_within(SECRET_TOOL_LIMIT)
+}
+
+fn user_within(limit: Duration) -> Result<String> {
     ["LOGNAME", "USER", "LNAME", "USERNAME"]
         .iter()
         .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
@@ -2220,7 +2232,7 @@ fn user() -> Result<String> {
         .or_else(|| {
             let mut command = Command::new("/usr/bin/id");
             command.arg("-un");
-            match run(command, None, SECRET_TOOL_LIMIT) {
+            match run(command, None, limit) {
                 Ok((true, text)) if !text.trim().is_empty() => Some(text.trim().to_owned()),
                 _ => None,
             }
@@ -2266,6 +2278,8 @@ pub fn secret_waiting(reference: &str) -> Result<String> {
 }
 
 fn secret_bounded(reference: &str, limit: Duration) -> Result<String> {
+    let start = Instant::now();
+    let left = || limit.checked_sub(start.elapsed()).ok_or_else(timed_out);
     let kind = careerbrew_vault::secrets::backend_of(reference)?;
     check_backend(kind)?;
     let value = match kind {
@@ -2277,10 +2291,10 @@ fn secret_bounded(reference: &str, limit: Duration) -> Result<String> {
                 "-s",
                 &reference[9..],
                 "-a",
-                &user()?,
+                &user_within(left()?.min(SECRET_TOOL_LIMIT))?,
                 "-w",
             ],
-            limit,
+            left()?,
         )?,
         _ => tool_within("op", &["read", reference], limit)?,
     };
@@ -3621,6 +3635,21 @@ esac
                 "{request}"
             );
         }
+    }
+
+    #[test]
+    fn a_rate_limited_json_post_keeps_retry_after() {
+        let (base, server) = serve(vec![answer(
+            "429 Too Many Requests",
+            "Retry-After: 120\r\n",
+            "",
+        )]);
+        let error = NET
+            .post_json(&base, &[], &serde_json::json!({}), None)
+            .unwrap_err();
+        assert_eq!(error.http_error_status(), Some(429));
+        assert_eq!(error.retry_after_seconds, Some(120));
+        server.join().unwrap();
     }
 
     #[test]

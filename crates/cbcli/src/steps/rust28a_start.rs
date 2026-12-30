@@ -68,7 +68,6 @@ pub(in super::super) use watch_loop::{watch_on, watch_once};
 
 const RUN: &str = "start";
 const TITLE: &str = "careerbrew: what matters now";
-const KEEP_PER_RUN: usize = 20;
 
 /// One `report.Item`.
 struct Item {
@@ -543,7 +542,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
     let reports = root.join("out").join("reports");
-    let kept = summaries(&reports)?;
+    summaries(&reports)?;
     let root_text = shown_root(ctx)?;
     // What `watch.start()` and `server.start_background()` will do, checked
     // before any write.
@@ -627,7 +626,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         link_terms,
         asks,
         reports,
-        kept,
         root_text,
     };
     let no_refresh = args.flag("no_refresh");
@@ -710,7 +708,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         words(&tomorrow)?
     );
 
-    let stamp = stamp(&ready)?;
+    let (at, when) = stamp();
     // Python redacts every field of the summary and every line it says.
     let terms = if own_terms {
         super::open_terms(ctx).ok()?
@@ -718,8 +716,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Vec::new()
     };
     let mut run = Run {
-        at: stamp.at.clone(),
-        id: stamp.id.clone(),
+        at,
+        id: String::new(),
         headline,
         headline_words,
         counts: vec![
@@ -736,18 +734,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         terms: terms.clone(),
         today: (tomorrow.clone(), overdue.len()),
     };
-    let stdout = stdout_line(&run, &stamp.page_path)?;
+    // Check printability before any side effects. The final suffix is ASCII.
+    stdout_line(&run, &ready.root_text)?;
     if let Err(ended) = web_step(args, ctx, &vault, &mut ready) {
         return ended;
     }
-    let mut stdout = stdout;
     if !ready.web {
         run.done.retain(|item| item.id != "web");
-        // The line counts the steps.
-        let Some(line) = stdout_line(&run, &stamp.page_path) else {
-            return crash(ctx, "report");
-        };
-        stdout = line;
     }
 
     // The writes, in Python's order: `cmd_init`, `watch.start()`,
@@ -759,13 +752,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(link) => link,
         Err(ended) => return ended,
     };
-    // The line counts the steps and blockers, which the watcher can move.
-    if run.blockers.iter().any(|item| item.id == "watch") {
-        let Some(line) = stdout_line(&run, &stamp.page_path) else {
-            return crash(ctx, "report");
-        };
-        stdout = line;
-    }
     if let Some(plan) = &cycle {
         let stats = match plan.run(ctx, &store, &extra) {
             Ok(stats) => stats,
@@ -787,7 +773,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if wrote.is_none() {
         return crash(ctx, "day-log");
     }
-    publish(ctx, &ready, &run, &stamp, link, stdout)
+    publish(ctx, &ready, &mut run, &when, link)
+}
+
+/// Both start paths capture the time before refresh and name the page after it.
+fn stamp() -> (String, String) {
+    let now = careerbrew_feed::now();
+    (
+        now.format("%Y-%m-%dT%H:%M:%S%:z").to_string(),
+        now.format("%a %b %-d, %H:%M").to_string(),
+    )
 }
 
 /// What a start found before it writes: both paths share it.
@@ -810,7 +805,6 @@ struct Ready {
     link_terms: Option<Vec<String>>,
     asks: super::super::rust24::StartQuestion,
     reports: PathBuf,
-    kept: Vec<crate::steps::unowned::Summary>,
     root_text: String,
 }
 
@@ -834,51 +828,6 @@ fn web_step(
     }
     args.accept(&["no_refresh"]); // Nothing starts.
     Err(super::cannot_start(ctx))
-}
-
-/// The run page's name, write number and times (`report.write`).
-struct Stamp {
-    at: String,
-    id: String,
-    seq: i64,
-    page_path: String,
-    when: String,
-}
-
-fn stamp(ready: &Ready) -> Option<Stamp> {
-    let now = careerbrew_feed::now();
-    let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
-    let digits: String = at.get(..19)?.chars().filter(char::is_ascii_digit).collect();
-    if digits.len() != 14 {
-        return None;
-    }
-    let seq = 1 + ready.kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
-    let prefix = format!("{base}-");
-    let same = ready.kept.iter().any(|s| {
-        s.get("id")
-            .and_then(Json::as_str)
-            .is_some_and(|id| id == base || id.starts_with(&prefix))
-    });
-    let id = if same || ready.reports.join(format!("{base}.html")).exists() {
-        format!("{base}-{seq}")
-    } else {
-        base
-    };
-    let page_path = format!("{}/out/reports/{id}.html", ready.root_text);
-    let when = format!(
-        "{} {}, {}",
-        now.format("%a %b"),
-        now.format("%-d"),
-        now.format("%H:%M")
-    );
-    Some(Stamp {
-        at,
-        id,
-        seq,
-        page_path,
-        when,
-    })
 }
 
 /// `cmd_start`'s first steps, and where the watcher's step sits.
@@ -1210,14 +1159,7 @@ const CHANGE_A_DEFAULT: &str =
     "change a default: careerbrew config set <key> <value> (see: careerbrew config)\n";
 
 /// The run page, the telemetry question and the answer.
-fn publish(
-    ctx: &Ctx,
-    ready: &Ready,
-    run: &Run,
-    stamp: &Stamp,
-    link: String,
-    stdout: String,
-) -> Option<Outcome> {
+fn publish(ctx: &Ctx, ready: &Ready, run: &mut Run, when: &str, link: String) -> Option<Outcome> {
     // Python's `say` redacts every line it prints.
     let (mut link, stdout) = if let Some(text) = &ready.text {
         // `report.write` writes no page, so only the lines are left. They
@@ -1233,40 +1175,24 @@ fn publish(
         }
         (lines, crate::say_lines(CHANGE_A_DEFAULT, &text.1))
     } else {
+        let Ok(writer) = crate::steps::run_page::LockedPage::open(&ready.reports, RUN, &run.at)
+        else {
+            return crash(ctx, "report");
+        };
+        run.id.clone_from(&writer.id);
+        let path = format!("{}/out/reports/{}.html", ready.root_text, run.id);
+        let Some(stdout) = stdout_line(run, &path) else {
+            return crash(ctx, "report");
+        };
+        let data = summary(run, &path, writer.seq);
+        if writer.save(&page(run, when), &data).is_err() {
+            return crash(ctx, "report");
+        }
         (
             crate::say_lines(&link, &run.terms),
             crate::say_lines(&stdout, &run.terms),
         )
     };
-    let html = page(run, &stamp.when);
-    let data = summary(run, &stamp.page_path, stamp.seq);
-    let pages = [
-        (format!("{}.html", run.id), &html),
-        (format!("{}.json", run.id), &data),
-        ("latest.html".to_owned(), &html),
-        ("latest.json".to_owned(), &data),
-    ];
-    let paged = ready.text.is_none();
-    if paged
-        && (std::fs::create_dir_all(&ready.reports).is_err()
-            || pages
-                .iter()
-                .any(|(name, text)| std::fs::write(ready.reports.join(name), text).is_err()))
-    {
-        return crash(ctx, "report");
-    }
-    for old in ready
-        .kept
-        .iter()
-        .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
-        .skip(KEEP_PER_RUN - 1)
-        .filter(|_| paged)
-    {
-        if let Some(old_id) = old.get("id").and_then(Json::as_str) {
-            let _ = std::fs::remove_file(ready.reports.join(format!("{old_id}.json")));
-            let _ = std::fs::remove_file(ready.reports.join(format!("{old_id}.html")));
-        }
-    }
     match ready.asks {
         // Python's `key()` reports the Keychain secret it did not find.
         super::super::rust24::StartQuestion::Skip { missing: true } => {
@@ -1282,7 +1208,7 @@ fn publish(
         }
         super::super::rust24::StartQuestion::Stamp => super::super::rust24::stamp_on_start(ctx),
     }
-    if paged {
+    if ready.text.is_none() {
         emit_fields(
             &ready.root,
             "report.write",

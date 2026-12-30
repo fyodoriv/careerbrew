@@ -671,6 +671,28 @@ fn plain_id(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
 }
 
+/// The name in `dir` that differs from `name` only in case and is the same
+/// file as `name`: a disk that ignores case. Elsewhere both can stay.
+fn case_twin(dir: &Path, name: &str) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let target = std::fs::symlink_metadata(dir.join(name)).ok()?;
+    let mut twin = None;
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let found = entry.file_name().into_string().unwrap_or_default();
+        if found == name {
+            return None;
+        }
+        if found.eq_ignore_ascii_case(name)
+            && entry
+                .metadata()
+                .is_ok_and(|meta| (meta.dev(), meta.ino()) == (target.dev(), target.ino()))
+        {
+            twin = Some(found);
+        }
+    }
+    twin
+}
+
 /// The text of a `Canon` string.
 fn canon_str(value: &Canon) -> Option<&str> {
     match value {
@@ -826,6 +848,16 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let path = dir.join(format!("{id}.yaml"));
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
+    }
+    // A case-blind disk writes `ops.yaml` over `Ops.yaml` (#3296).
+    if let Some(kept) = case_twin(&dir, &format!("{id}.yaml")) {
+        let kept = kept.trim_end_matches(".yaml");
+        return Some(super::rust14::cli_error(
+            ctx,
+            "ladder.import",
+            "laddererror",
+            &format!("Ladder IDs differ only in case. Kept {kept}. Import with that id to replace it, or choose another id."),
+        ));
     }
     if store.encryption_enabled() {
         store.read_bytes(&path, false).ok()?;
@@ -1451,6 +1483,15 @@ fn read_input(name: &str) -> Result<(Vec<u8>, bool, bool), Unread> {
         let name = careerbrew_policy::approvals::py_repr(&path);
         Unread::Refused(class, format!("{what}: {name}"))
     })?;
+    if file.metadata().is_ok_and(|meta| meta.is_dir()) {
+        return Err(Unread::Refused(
+            "isadirectoryerror",
+            format!(
+                "{} is a directory. Pass a readable file.",
+                careerbrew_policy::approvals::py_repr(&path)
+            ),
+        ));
+    }
     let on_stdin = STDIN_PATHS.contains(&path.as_str());
     let once = if on_stdin {
         stdin_mark().is_none()
@@ -2074,6 +2115,13 @@ fn standup_report(
         html.push("<p class=\"note\">No row passed the proof check.</p>".to_owned());
     } else if !has_rows {
         html.push("<p class=\"note\">No rows to report on yet: a plugin or an agent passes them with <code>careerbrew work standup --rows &lt;file.json|-&gt;</code>.</p>".to_owned());
+    }
+    if !failed.is_empty() {
+        let count = failed.len();
+        let noun = if count == 1 { "row" } else { "rows" };
+        html.push(format!(
+            "<p class=\"note\">{count} {noun} failed the proof check. Check the evidence before sharing.</p>"
+        ));
     }
     html.extend(sections);
     if hidden > 0 {

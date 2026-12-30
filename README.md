@@ -201,17 +201,23 @@ Every action runs three ways: the CLI, agents (`careerbrew actions --json`), and
 ## Quickstart
 
 ```bash
-git clone git@github.com:fyodoriv/careerbrew.git && cd careerbrew && scripts/setup.sh
+[ -d ~/apps/careerbrew ] || git clone https://github.com/fyodoriv/careerbrew.git ~/apps/careerbrew; cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/install-launcher.sh && scripts/doctor.sh
 ```
 
-`scripts/setup.sh` installs everything, creates `private/` from examples, installs the `careerbrew` command in `~/.local/bin` (it runs this checkout from any folder; `careerbrew where` prints the checkout, so careerbrew can live anywhere), and ends with `scripts/doctor.sh`. With an AI agent, give it the prompt at the top of this page: the agent explains the plan, asks one round of questions (the machine's role, plugins), then runs `scripts/install.sh` and `scripts/install-launcher.sh` (the `careerbrew` command; `~/.local/bin` must be on PATH). On a terminal with no `--role`, `scripts/install.sh` asks for the role (Enter keeps the current one); in a setup chain it never waits, and it ends with how to report a problem. Then run:
+The line needs no SSH key and no Rust. It installs careerbrew, creates `private/` from examples, installs the `careerbrew` command in `~/.local/bin` (it runs this checkout from any folder; `careerbrew where` prints the checkout, so careerbrew can live anywhere), and ends with `scripts/doctor.sh`. To change careerbrew itself, run `scripts/setup.sh` instead of `scripts/install.sh` ([INSTALL.md](INSTALL.md)). With an AI agent, give it the prompt at the top of this page: the agent explains the plan, asks one round of questions (the machine's role, plugins), then runs `scripts/install.sh` and `scripts/install-launcher.sh` (the `careerbrew` command; `~/.local/bin` must be on PATH). On a terminal with no `--role`, `scripts/install.sh` asks for the role (Enter keeps the current one); in a setup chain it never waits, and it ends with how to report a problem. Then run:
 
 ```bash
 careerbrew init                 # create private/ files from profile/examples
 careerbrew data edit profile.yaml   # open the profile in an editor
+careerbrew data edit work/feed-rules.yaml   # a file that is not there starts from an example
 careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
 careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
+# Ask your agent to follow each printed prompt. For profile intake, see docs/career-ops.md.
+careerbrew ops mode onboarding  # complete the prompt to create the job-board list (portals.yml)
+careerbrew ops run doctor -- --json  # stop here until onboardingNeeded is false
+# Set your search target in career-ops config/profile.yml (see docs/career-ops.md, step 6).
 careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts
+careerbrew ops mode pipeline   # have your agent score the inbox to write the reports for jobs strategy
 careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
 careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
@@ -254,7 +260,8 @@ careerbrew work plan --hours 6  # today's plan
 careerbrew work priority set billing --rank 1 --match 'PROJ-*' --match acme/billing   # rank projects; the PM update, plan, and Next step follow it (`work priority show`)
 # agent-added tasks wait for your acceptance; the reply gives their inbox id and exact `day accept` command
 careerbrew day inbox [--group grp-...]   # restricted output maps safe task ids to inbox ids; an explicit group shows every member; 3+ alike ones (`inbox_group_min`) show as one group
-careerbrew day accept-all grp-... --yes --count 3   # or dismiss-all: decide a whole group at once (without --yes it only says what it would do; another count changes nothing)
+careerbrew day accept-all grp-...                   # preview the group first (or use dismiss-all)
+careerbrew day accept-all grp-... --yes --count 3 --review <code>   # confirm that preview. If membership changed, review again.
 careerbrew day reopen <id>      # bring back a suggestion careerbrew hid because its source shows it done (a PR merged, a review you gave, CI green; `inbox_expire_done`)
 careerbrew checklist            # getting started: the first steps for a new user, each done or with its command (Dashboard shows it until done; `first_run_checklist false` hides it)
 careerbrew work task "Tell the repo owner about the file" --why "..." --link https://... --link 'ticket=https://...'   # --link repeats (LABEL=URL names one); Dashboard, Today, and Week show each as a link that opens in a new tab, and the why's URLs too; a value that is not a full http(s):// URL warns and shows as text

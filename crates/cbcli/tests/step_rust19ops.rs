@@ -144,6 +144,36 @@ fn route302_pinned_ops() {
     }
 }
 
+// Intentional difference: npm progress stays outside the JSON reply.
+#[test]
+fn install_json_separates_progress() {
+    let pin = include_str!("../../../config/career-ops.yaml")
+        .lines()
+        .find_map(|s| s.strip_prefix("commit: "))
+        .unwrap();
+    let mut h = setup(&[
+        ("checkout/package.json", "{}"),
+        ("checkout/.git/HEAD", "ref: refs/heads/main"),
+        ("sensitive-terms.txt", "PROJECTZEBRA\n"),
+    ]);
+    fake_tools(
+        &mut h,
+        &[
+            ("git", &format!("echo {pin}")),
+            ("npm", "echo 'up to date in 1s PROJECTZEBRA'"),
+        ],
+    );
+    let result = native_command(&h, &["ops", "install", "--json"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(value["installed"], true);
+    let progress = String::from_utf8(result.stderr).unwrap();
+    assert!(progress.contains("up to date in 1s [REDACTED]"));
+    assert!(!progress.contains("PROJECTZEBRA"));
+}
+
 #[test]
 fn route302_install_at_pin() {
     let pin = include_str!("../../../config/career-ops.yaml")
@@ -414,6 +444,32 @@ fn profession_reads_and_labels_like_python() {
     ] {
         oracle::job_case(&home, args, true, "jobs.profession");
     }
+}
+
+// Intentional difference: JSON confirms saved keys without echoing values.
+#[test]
+fn profession_set_json_confirms_keys() {
+    let home = setup(&[(".plaintext", "")]);
+    let result = observe(
+        &home,
+        &[
+            "jobs",
+            "profession",
+            "set",
+            "--set",
+            "currency=CAD",
+            "--json",
+        ],
+        &Side::Native,
+    );
+    assert_eq!(result.code, Some(0));
+    let value: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(value, serde_json::json!({"saved":["currency"]}));
+    assert!(
+        std::fs::read_to_string(home.data.join("jobs/profession.yaml"))
+            .unwrap()
+            .contains("CAD")
+    );
 }
 
 #[test]

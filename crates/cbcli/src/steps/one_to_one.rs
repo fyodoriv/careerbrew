@@ -212,7 +212,7 @@ pub(super) fn save(ctx: &Ctx, store: &Store, kind: &str, value: &Value) -> Outco
 }
 
 /// `work proofs list --one-to-one`: the misses first, then each meeting.
-pub(super) fn show(ctx: &Ctx, store: &Store, visible: bool) -> Outcome {
+pub(super) fn show(ctx: &Ctx, store: &Store, visible: bool, json: bool) -> Outcome {
     if !on(&ctx.root, PREDICT) {
         return off();
     }
@@ -221,6 +221,10 @@ pub(super) fn show(ctx: &Ctx, store: &Store, visible: bool) -> Outcome {
     };
     let kept = misses(&rows);
     let predictions = rows.iter().filter(|r| r["kind"] == "prediction").count();
+    if json {
+        let counts = json!({"misses": kept.len(), "predictions": predictions});
+        return out(format!("{counts}\n"), 0);
+    }
     if !visible {
         return out(
             format!(

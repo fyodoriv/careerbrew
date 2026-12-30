@@ -70,10 +70,18 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // What an install's `git` and `npm` printed, already redacted.
-    let mut shown = String::new();
+    let json_install = name == "ops.install" && args.flag("json");
+    let web = std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui");
+    let mut shown = (json_install || web).then(String::new);
     let result = dispatch(name, args, ctx, &terms, &mut shown)?;
     let mut answer = redacted(name, args, result, &terms)?;
-    answer.stdout.insert_str(0, &shown);
+    if let Some(progress) = shown {
+        if json_install {
+            answer.stderr.insert_str(0, &progress);
+        } else {
+            answer.stdout.insert_str(0, &progress);
+        }
+    }
     Some(answer)
 }
 
@@ -111,7 +119,7 @@ fn dispatch(
     args: &Parsed,
     ctx: &Ctx,
     terms: &[String],
-    shown: &mut String,
+    shown: &mut Option<String>,
 ) -> Option<Outcome> {
     if !same_repo() {
         return None;
@@ -871,10 +879,10 @@ fn install_step(
     mut command: Command,
     what: &str,
     terms: &[String],
-    shown: &mut String,
+    shown: &mut Option<String>,
 ) -> Result<(), String> {
     let failed = || format!("could not run {what}");
-    let exit = if std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui") {
+    let exit = if let Some(shown) = shown {
         let (output, exit) = run_captured(command, INSTALL_LIMIT).ok_or_else(failed)?;
         let text = String::from_utf8_lossy(&output)
             .replace("\r\n", "\n")
@@ -898,7 +906,7 @@ fn install_dependencies(
     home: &Path,
     data: &Path,
     terms: &[String],
-    shown: &mut String,
+    shown: &mut Option<String>,
 ) -> Result<(), String> {
     let mut command = Command::new("npm");
     command
@@ -924,7 +932,7 @@ fn fetch_checkout(
     upstream: &str,
     pin: &str,
     terms: &[String],
-    shown: &mut String,
+    shown: &mut Option<String>,
 ) -> Result<(), String> {
     let mut step = |what: &str, args: &[&str]| {
         let mut command = Command::new("git");

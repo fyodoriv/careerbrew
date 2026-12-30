@@ -34,11 +34,12 @@ use super::unowned::emit_fields;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+pub(super) use careerbrew_setup::scan::checkout_root;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::{server, token};
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::Command;
@@ -605,9 +606,9 @@ fn running_url(
             *failed = Some(why);
             return None;
         }
-        if !starts_on_a_spare_port(ctx, tok) {
+        if let Err(cause) = starts_on_a_spare_port(ctx, tok) {
             *failed = Some(format!(
-                "the new web server does not start, so the old one keeps running (see {})",
+                "the new web server does not start, so the old one keeps running (see {}){cause}",
                 ctx.root.join("logs/web.log").display()
             ));
             return None;
@@ -627,7 +628,7 @@ fn running_url(
         }
         // A server that left the port needs no signal. If it still listens
         // elsewhere on the port, keep it out of the untracked cleanup.
-        let answering = answering_pids(sport).is_some_and(|pids| pids.contains(&spid));
+        let answering = tracked_listener(sport, spid);
         if answering || listening_pids(sport).contains(&spid) || server::bind(sport).is_err() {
             if !answering || stop_answering(spid, sport, tok).is_none() {
                 *failed = Some(format!(
@@ -678,7 +679,13 @@ fn running_url(
         if front_named() {
             note_named_front();
         }
-        start_server(&vault, command, &state_path, port16, &tok)?
+        let mut cause = String::new();
+        let started = start_server(ctx, &vault, command, &state_path, port16, &tok, &mut cause);
+        // Only the message of a stopped older server names the log.
+        if let (None, true, Some(why)) = (&started, other, failed.as_mut()) {
+            why.push_str(&cause);
+        }
+        started?
     };
     if !view.is_empty() {
         let (base, frag) = url.split_once('#').unwrap_or((&url, ""));
@@ -775,7 +782,20 @@ pub(super) fn other_server(
     };
     let current = matches!(kind, Some(Canon::Str(kind)) if kind == "native")
         && served_change().is_none_or(|ours| saved.is_some_and(|saved| saved >= ours));
-    !current && answering_pids(port).is_some_and(|pids| pids.contains(&pid))
+    !current && tracked_listener(port, pid)
+}
+
+/// Linux can prove ownership without lsof. Keep an installed tool's
+/// negative or inconclusive result final, including during a stop.
+fn proc_only() -> bool {
+    cfg!(target_os = "linux") && super::rust28b::start::which("lsof").is_none()
+}
+
+fn tracked_listener(port: u16, pid: i64) -> bool {
+    if proc_only() {
+        return verified_listener(port, pid);
+    }
+    answering_pids(port).is_some_and(|pids| pids.contains(&pid))
 }
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
@@ -830,13 +850,18 @@ fn user_listeners(port: u16, candidates: &[i64]) -> Option<Vec<i64>> {
 /// token. Before each signal the same process must still hold the port.
 fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
     let started = started_at(pid)?;
-    let ours =
-        user_listeners(port, &[pid])?.contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
-    if !(ours && answering_pids(port)?.contains(&pid) && ping(port, pid, tok, 10)) {
+    let ours = if proc_only() {
+        verified_listener(port, pid)
+    } else {
+        user_listeners(port, &[pid])?.contains(&pid)
+            && (runs_serve(pid) || runs_named_front(pid))
+            && answering_pids(port)?.contains(&pid)
+    };
+    if !ours || !ping(port, pid, tok, 10) {
         return None;
     }
     for signal in ["-TERM", "-KILL"] {
-        if !(answering_pids(port)?.contains(&pid) && started_at(pid).as_ref() == Some(&started)) {
+        if !(tracked_listener(port, pid) && started_at(pid).as_ref() == Some(&started)) {
             return None;
         }
         let _ = Command::new("/bin/kill")
@@ -855,22 +880,64 @@ pub(super) fn tracked_answers(port: u16, pid: i64, tok: &str) -> bool {
     pid > 0 && (ping(port, pid, tok, 2) || ping(port, pid, tok, 10))
 }
 
-/// True when the server a start launches answers on a spare port. The trial
-/// and its children are stopped again; nothing is written.
-fn starts_on_a_spare_port(ctx: &Ctx, tok: &str) -> bool {
-    let Some(port) = std::net::TcpListener::bind(("127.0.0.1", 0))
+/// `logs/web.log`, open for one more server, and its length before that
+/// server writes.
+fn web_log(root: &std::path::Path) -> Option<(File, u64)> {
+    let logs = root.join("logs");
+    std::fs::create_dir_all(&logs).ok()?;
+    let log = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(logs.join("web.log"))
+        .ok()?;
+    let length = log.metadata().ok()?.len();
+    Some((log, length))
+}
+
+/// `; cause: …` for a message that names `logs/web.log`: why the start failed
+/// and the last new line in the log after byte `from`. The old server writes
+/// there too. Private terms are hidden in all that text before it is cut, all
+/// matches at once: two terms can overlap. With no term list the line stays out.
+fn cause_text(ctx: &Ctx, from: u64, why: &str) -> String {
+    let line = open_terms(ctx).ok().and_then(|terms| {
+        let mut log = File::open(ctx.root.join("logs/web.log")).ok()?;
+        log.seek(SeekFrom::Start(from)).ok()?;
+        let mut raw = Vec::new();
+        log.read_to_end(&mut raw).ok()?;
+        let text = careerbrew_policy::outputs::redact_union(&String::from_utf8_lossy(&raw), &terms);
+        let last = text
+            .lines()
+            .map(str::trim)
+            // Rust adds its backtrace hint after the line of a panic.
+            .rfind(|line| !line.is_empty() && !line.starts_with("note: "))?;
+        Some(format!(
+            ": {}",
+            careerbrew_policy::outputs::cut(last, 200, &terms)
+        ))
+    });
+    format!("; cause: {why}{}", line.unwrap_or_default())
+}
+
+/// Ok when the server a start launches answers on a spare port, else the
+/// cause. The trial and its children are stopped again; only its errors are
+/// written, to `logs/web.log`.
+fn starts_on_a_spare_port(ctx: &Ctx, tok: &str) -> Result<(), String> {
+    let none = |why: &str| format!("; cause: {why}");
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
         .and_then(|probe| probe.local_addr())
-        .ok()
-        .map(|addr| addr.port())
-    else {
-        return false;
+        .map_err(|error| none(&format!("no spare port ({error})")))?
+        .port();
+    // A log that cannot be opened has its own message, after this trial.
+    let (errors, from) = match web_log(&ctx.root) {
+        Some((log, from)) => (std::process::Stdio::from(log), from),
+        // No byte is past this one: an older line is no cause of this start.
+        None => (std::process::Stdio::null(), u64::MAX),
     };
-    let Some(mut child) = background_serve_command(ctx, port)
-        .and_then(|cmd| spawn_server(cmd, std::process::Stdio::null()))
-    else {
-        return false;
-    };
+    let mut child = background_serve_command(ctx, port)
+        .and_then(|cmd| spawn_server(cmd, errors))
+        .ok_or_else(|| none("its program cannot be run"))?;
     let answered = answers_in_time(&mut child, port, tok);
+    let answered = answered.map_err(|why| cause_text(ctx, from, &why));
     // `setsid` made the trial the leader of its own group.
     let _ = Command::new("/bin/kill")
         .args(["-KILL", "--", &format!("-{}", child.id())])
@@ -932,37 +999,39 @@ fn spawn_server(mut cmd: Command, errors: std::process::Stdio) -> Option<std::pr
     cmd.spawn().ok()
 }
 
-/// True when the server answers the token before it ends or the wait does.
-fn answers_in_time(child: &mut std::process::Child, port: u16, tok: &str) -> bool {
+/// Ok when the server answers the token before it ends or the wait does, else
+/// which of the two came first.
+fn answers_in_time(child: &mut std::process::Child, port: u16, tok: &str) -> Result<(), String> {
     let deadline = std::time::Instant::now() + START_WAIT;
     while std::time::Instant::now() < deadline {
-        if matches!(child.try_wait(), Ok(Some(_))) {
-            return false;
+        if let Ok(Some(status)) = child.try_wait() {
+            // A server that lost its port says so only on its discarded stdout.
+            return Err(if server::bind(port).is_err() {
+                format!("another program took port {port}")
+            } else {
+                format!("it ended ({status})")
+            });
         }
         if ping(port, i64::from(child.id()), tok, 1) {
-            return true;
+            return Ok(());
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    false
+    Err(format!("it did not answer in {} s", START_WAIT.as_secs()))
 }
 
 /// The start half of `server.start_background`.
 fn start_server(
+    ctx: &Ctx,
     vault: &Context,
     cmd: Command,
     state_path: &std::path::Path,
     port: u16,
     tok: &str,
+    cause: &mut String,
 ) -> Option<String> {
     use std::process::Stdio;
-    let logs = vault.root.join("logs");
-    std::fs::create_dir_all(&logs).ok()?;
-    let log = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(logs.join("web.log"))
-        .ok()?;
+    let (log, from) = web_log(&vault.root)?;
     let build = build_of(std::path::Path::new(cmd.get_program()));
     let mut child = spawn_server(cmd, Stdio::from(log))?;
     let pair = |pid: i64| {
@@ -988,8 +1057,9 @@ fn start_server(
         let _ = child.wait();
         return None;
     }
-    if answers_in_time(&mut child, port, tok) {
-        return Some(format!("http://127.0.0.1:{port}/#token={tok}"));
+    match answers_in_time(&mut child, port, tok) {
+        Ok(()) => return Some(format!("http://127.0.0.1:{port}/#token={tok}")),
+        Err(why) => *cause = cause_text(ctx, from, &why),
     }
     let _ = child.kill();
     let _ = child.wait();
@@ -1177,8 +1247,12 @@ fn left_port(port: u16, pids: &[i64], wait: Duration) -> Option<bool> {
     // Filter by pid here. Adding -p makes lsof scan files even for a TCP poll.
     let socket = format!("-iTCP:{port}");
     loop {
-        let listening = lsof_pids(&[&socket], STOP_POLL)
-            .is_some_and(|held| pids.iter().any(|pid| held.contains(pid)));
+        let listening = if proc_only() {
+            pids.iter().any(|&pid| verified_listener(port, pid))
+        } else {
+            lsof_pids(&[&socket], STOP_POLL)
+                .is_some_and(|held| pids.iter().any(|pid| held.contains(pid)))
+        };
         if !listening {
             return server::bind(port).is_ok().then_some(true);
         }
@@ -1234,7 +1308,11 @@ fn listening_pids(port: u16) -> Vec<i64> {
 }
 
 fn lsof_pids(select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
-    listener_pids("lsof", select, budget)
+    #[cfg(target_os = "linux")]
+    let program = "lsof";
+    #[cfg(not(target_os = "linux"))]
+    let program = system_lsof().ok()?;
+    listener_pids(program, select, budget)
 }
 
 fn listener_pids(program: &str, select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
@@ -1486,14 +1564,6 @@ fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
     Some(argv)
 }
 
-pub(super) fn checkout_root() -> Option<PathBuf> {
-    match std::env::var("CAREERBREW_NATIVE_REPO") {
-        Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
-        Ok(_) => None,
-        Err(_) => Some(careerbrew_vault::checkout::program()),
-    }
-}
-
 /// The checkout's Python: `CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python`
 /// in `CAREERBREW_NATIVE_REPO` (the console script sets it), else in the
 /// checkout the binary was built from.
@@ -1518,6 +1588,9 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
 
     let port = args.int("port").unwrap_or(DEFAULT_PORT);
+    if u16::try_from(port).is_err() {
+        return refused("use a port from 0 through 65535");
+    }
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     if !front_named() {
         serve_here(port, ctx);

@@ -902,7 +902,8 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     {
         return Some(invalid_state());
     }
-    if let Some(row) = items.iter().find(|row| string(row, "id") == Some(id)) {
+    let reviewed = items.iter().find(|row| string(row, "id") == Some(id));
+    if let Some(row) = reviewed {
         if string(row, "kind") == Some("suggestion") && matches!(action, "accept" | "dismiss") {
             if !notify_inputs_ok(root) {
                 return notify_refusal(NOTIFY_SUGGESTION);
@@ -934,9 +935,14 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return notify_refusal("CAREERBREW_NOW is not a time, so unset it and try again.");
     }
     careerbrew_vault::write_mark::reset();
-    let done = match careerbrew_live::notify::act_for_cli(root, id, action, |item| {
-        accept_notification_suggestion(ctx, item)
-    }) {
+    let reviewed = reviewed.map(careerbrew_setup::value::from_canon);
+    let done = match careerbrew_live::notify::act_for_cli(
+        root,
+        id,
+        action,
+        reviewed.as_ref(),
+        |item| accept_notification_suggestion(ctx, item),
+    ) {
         Ok(done) => done,
         Err(error) => {
             // Under the queue lock, the action may have already saved a row.
@@ -1475,18 +1481,26 @@ fn live_status_inputs(root: &Path) -> Option<LiveState> {
     })
 }
 
-/// `calendar.now_utc().isoformat()` for a pinned clock with whole seconds;
-/// None for the wall clock (its microseconds differ on every run).
-fn pinned_utc_iso() -> Option<String> {
-    let pinned = careerbrew_vault::clock::read().ok()?;
-    if pinned.contains('.') || iso(&pinned).is_none() {
-        return None;
+/// Python's `datetime.isoformat()` of a UTC time: microseconds only when they
+/// are not zero.
+pub fn as_of_text(at: chrono::DateTime<chrono::Utc>) -> String {
+    use chrono::Timelike;
+    let fraction = match at.nanosecond() / 1000 {
+        0 => String::new(),
+        micros => format!(".{micros:06}"),
+    };
+    format!("{}{fraction}+00:00", at.format("%Y-%m-%dT%H:%M:%S"))
+}
+
+/// `calendar.now_utc().isoformat()`: the pinned clock, else the real one.
+/// None for a pin with a fraction or one that is not a time.
+fn now_utc_text() -> Option<String> {
+    match careerbrew_vault::clock::read() {
+        Ok(pin) if !pin.is_empty() && (pin.contains('.') || iso(&pin).is_none()) => return None,
+        Ok(_) | Err(std::env::VarError::NotPresent) => {}
+        Err(_) => return None,
     }
-    Some(
-        careerbrew_feed::now_utc()
-            .format("%Y-%m-%dT%H:%M:%S+00:00")
-            .to_string(),
-    )
+    Some(as_of_text(careerbrew_feed::now_utc()))
 }
 
 const START_FIX: &str = "careerbrew work live start --sources <file.yaml>";
@@ -1879,7 +1893,11 @@ fn direct_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// The crate's status over inputs that the caller checked.
 fn domain_status(args: &Parsed, root: &Path) -> Option<Outcome> {
-    let result = careerbrew_live::cli::live_status(root, args.flag("json"));
+    let result = careerbrew_live::cli::live_status_with_labels(
+        root,
+        args.flag("json"),
+        careerbrew_web::label,
+    );
     if result["exit"] != 0 {
         return None;
     }
@@ -1915,7 +1933,7 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return domain_status(args, root);
     }
     let stdout = if args.flag("json") {
-        let as_of = pinned_utc_iso()?;
+        let as_of = now_utc_text()?;
         let running = if state.running { "true" } else { "false" };
         let mut out = String::from("{\n  \"actions\": [],\n  \"cycles\": ");
         out.push_str(&state.cycles.to_string());

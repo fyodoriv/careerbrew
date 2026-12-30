@@ -923,7 +923,7 @@ pub fn complete_with_credit(
                     .join(" ");
                 let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
                     .map_err(crate::TutorError::value)?;
-                let words = careerbrew_policy::outputs::cut(&words, 4000, &terms);
+                let words = careerbrew_policy::outputs::uncut(&words, 4000, &terms);
                 let saved = if words.is_empty() {
                     ""
                 } else {
@@ -1067,7 +1067,9 @@ fn complete_exercise(
             None => String::new(),
         };
         let style = careerbrew_tutor::strings(field(&g, "style"));
-        let tidy = if style.is_empty() {
+        let tidy = if g["style_checked"] == false {
+            " Style: Not checked. Ruff could not run.".to_owned()
+        } else if style.is_empty() {
             " Clean code.".to_owned()
         } else {
             format!(" Tidy: {}.", style.join(", "))
@@ -1396,7 +1398,7 @@ pub fn feedback(ctx: &Ctx, words: &str, step_kind: &str, rating: Option<i64>) ->
     let line = words.split_whitespace().collect::<Vec<_>>().join(" ");
     let row = json!({
         "at": stamp(&ctx.root),
-        "text": careerbrew_policy::outputs::cut(&line,2000,&terms),
+        "text": careerbrew_policy::outputs::uncut(&line,2000,&terms),
         "step": step_kind.chars().take(30).collect::<String>(),
         "rating": rating,
     });

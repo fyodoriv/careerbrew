@@ -327,6 +327,25 @@ pub fn save_state(root: &Path, state: &Value) -> Result<()> {
     write_json(root, "work/live/state.json", state)
 }
 
+/// The lock of the on/off switch of the feed. Take it after [`CycleLock`].
+fn switch_lock(root: &Path) -> Result<std::fs::File> {
+    careerbrew_vault::lock::acquire_parent(&state_path(root))
+        .map_err(|error| live_error(error.to_string()))
+}
+
+/// Saves the state a long run worked on. `start` and `stop` can run meanwhile,
+/// so their keys are read again under their lock (#3142).
+pub(crate) fn save_run_state(root: &Path, state: &mut Value) -> Result<()> {
+    let _switch = switch_lock(root)?;
+    let fresh = self::state(root)?;
+    for key in ["running", "started_at", "stopped_at"] {
+        if let Some(value) = fresh.get(key) {
+            state[key] = value.clone();
+        }
+    }
+    save_state(root, state)
+}
+
 pub use careerbrew_feed::feed::CycleLock;
 
 pub fn start(root: &Path, text_: &str) -> Result<Value> {
@@ -337,10 +356,12 @@ pub fn start(root: &Path, text_: &str) -> Result<Value> {
     if sources.is_empty() {
         return Err(live_error("no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)"));
     }
+    let switch = switch_lock(root)?;
     let mut state = state(root)?;
     state["running"] = json!(true);
     state["started_at"] = json!(live_stamp());
     save_state(root, &state)?;
+    drop(switch);
     emit(
         root,
         "work.live.start",
@@ -370,11 +391,13 @@ pub fn start(root: &Path, text_: &str) -> Result<Value> {
 }
 
 pub fn stop(root: &Path) -> Result<Value> {
+    let switch = switch_lock(root)?;
     let mut state = state(root)?;
     let was = truthy(field(&state, "running"));
     state["running"] = json!(false);
     state["stopped_at"] = json!(live_stamp());
     save_state(root, &state)?;
+    drop(switch);
     emit(
         root,
         "work.live.stop",
@@ -802,7 +825,7 @@ fn read_inbox(
     ))
 }
 
-fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
+fn read_connector(root: &Path, source: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
     let connector = text(field(source, "connector"));
     if !["slack", "pagerduty", "outlook"].contains(&connector.as_str()) {
         return Err(live_error(format!(
@@ -819,7 +842,7 @@ fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
         })?;
     let transport = careerbrew_sources::transport::Transport::from_env()
         .within(std::time::Duration::from_secs(60));
-    Ok(careerbrew_feed::sources::read(&transport, &cfg)?
+    Ok(careerbrew_feed::sources::read(&transport, &cfg, notes)?
         .into_iter()
         .map(|mut row| {
             row["source"] = json!(text(field(source, "name")));
@@ -856,6 +879,8 @@ pub fn verdict(row: &Value, open_ids: &BTreeSet<String>) -> String {
     }
 }
 
+const PULL_AGAIN: &str = " again, then run: careerbrew work live cycle";
+
 fn actions(
     not_stored: &[String],
     counts: &Value,
@@ -864,7 +889,7 @@ fn actions(
 ) -> Vec<String> {
     let mut out = not_stored
         .iter()
-        .map(|source| format!("pull {source} again, then run: careerbrew work live cycle"))
+        .map(|source| format!("pull {source}{PULL_AGAIN}"))
         .collect::<Vec<_>>();
     let acts = followups
         .iter()
@@ -1043,6 +1068,9 @@ fn finish_cycle(
         }
     }
     state["cycles"] = json!(state["cycles"].as_i64().unwrap_or_default() + 1);
+    let damaged = damaged_history(root, state);
+    // Keep not_stored for diagnostics. A fresh pull would overwrite the waiting intake.
+    let retry_sources: &[String] = if damaged.is_empty() { &not_stored } else { &[] };
     let source_records = results
         .iter()
         .map(|(name, row)| {
@@ -1056,10 +1084,10 @@ fn finish_cycle(
             (name.clone(), Value::Object(out))
         })
         .collect::<Map<_, _>>();
-    let rec = json!({
+    let mut rec = json!({
         "n": state["cycles"].clone(),
         "at": utc_iso(checked_at),
-        "status": if not_stored.is_empty() { "ok" } else { "failed" },
+        "status": if not_stored.is_empty() && damaged.is_empty() { "ok" } else { "failed" },
         "not_stored": not_stored,
         "degraded": degraded,
         "sources": source_records,
@@ -1067,17 +1095,21 @@ fn finish_cycle(
         "counts": counts,
         "followups": followups,
         "goals": goal_updates,
-        "actions": actions(&not_stored, &counts, research, followups),
+        "actions": actions(retry_sources, &counts, research, followups),
         "review_sessions": followups.iter().flat_map(|row| row["actions"].as_array().into_iter().flatten()).filter(|action| text(Some(action)).starts_with("review session opened")).count(),
     });
     state["last"] = json!({"n": rec["n"].clone(), "at": rec["at"].clone(), "status": rec["status"].clone(), "not_stored": rec["not_stored"].clone(), "counts": rec["counts"].clone()});
-    let fresh = crate::live::state(root)?;
-    for key in ["running", "started_at", "stopped_at"] {
-        if let Some(value) = fresh.get(key) {
-            state[key] = value.clone();
+    if !damaged.is_empty() {
+        let repairs: Vec<_> = damaged.iter().map(|file| json!(format!(
+            "check read access first. If access works, repair the damaged history file {file} with careerbrew data edit {file}. Do not pull again."
+        ))).collect();
+        if let Some(actions) = rec["actions"].as_array_mut() {
+            actions.extend_from_slice(&repairs);
         }
+        state["last"]["history_repairs"] = Value::Array(repairs);
+        rec["health"] = json!({"damaged": damaged});
     }
-    save_state(root, state)?;
+    save_run_state(root, state)?;
     let mut rows = read_jsonl(root, "work/live/cycles.jsonl")?;
     rows.push(rec.clone());
     let start = rows.len().saturating_sub(KEEP_CYCLES);
@@ -1100,6 +1132,63 @@ fn finish_cycle(
         ],
     )?;
     Ok(rec)
+}
+
+/// The history files that cannot be read. A file is read again only when its
+/// size, modification time or metadata differs from the last good read. Good,
+/// unchanged files need no reads. An absent file leaves no record.
+fn damaged_history(root: &Path, state: &mut Value) -> Vec<String> {
+    let mut good = serde_json::Map::new();
+    let mut damaged = Vec::new();
+    for file in ["work/feed/events.jsonl", "work/feed/originals.jsonl"] {
+        // Taken before the read: a write during it is checked next time.
+        let stamp = match history_stamp(root, file) {
+            Ok(stamp) => stamp,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                damaged.push(file.to_owned());
+                continue;
+            }
+        };
+        if state["history"].get(file) == Some(&stamp) || read_jsonl(root, file).is_ok() {
+            good.insert(file.to_owned(), stamp);
+        } else {
+            damaged.push(file.to_owned());
+        }
+    }
+    if let Some(state) = state.as_object_mut() {
+        if good.is_empty() {
+            state.remove("history");
+        } else {
+            state.insert("history".to_owned(), Value::Object(good));
+        }
+    }
+    damaged
+}
+
+/// Include Unix status changes (permissions and ownership) even when bytes stay put.
+fn history_stamp(root: &Path, file: &str) -> std::io::Result<Value> {
+    let meta = std::fs::metadata(root.join(file))?;
+    let changed = meta
+        .modified()
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |at| at.as_nanos() as u64);
+    #[cfg(unix)]
+    let access = {
+        use std::os::unix::fs::MetadataExt;
+        (meta.ctime(), meta.ctime_nsec(), meta.mode())
+    };
+    #[cfg(not(unix))]
+    let access = meta.permissions().readonly();
+    Ok(json!([meta.len(), changed, access]))
+}
+
+/// True when a cycle already read this history file and it has not changed.
+pub fn history_unchanged(root: &Path, file: &str) -> bool {
+    history_stamp(root, file).is_ok_and(|stamp| {
+        state(root).is_ok_and(|state| state["history"].get(file) == Some(&stamp))
+    })
 }
 
 pub fn standup(root: &Path, _state: &mut Value, _new_rows: &[Value]) -> Value {
@@ -1144,6 +1233,19 @@ pub fn cycle_with_ingest(
     })
 }
 
+/// Only incoming events need thread context. Keep queue sweeps, source
+/// health, goal updates and publishing independent of the batch size.
+pub(crate) fn batch_history<T: Default>(
+    count: usize,
+    load: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if count == 0 {
+        Ok(T::default())
+    } else {
+        load()
+    }
+}
+
 pub fn cycle_with_publish(
     root: &Path,
     read_allowed: bool,
@@ -1160,7 +1262,7 @@ pub fn cycle_with_publish(
     }
     let sources = sources(root)?;
     let mut results = BTreeMap::new();
-    let mut stored_ids = Vec::new();
+    let mut stored_ids = BTreeSet::new();
     let mut clock_valid = observe_clock(&mut state, now_utc());
     for source in &sources {
         let name = text(field(source, "name"));
@@ -1168,6 +1270,7 @@ pub fn cycle_with_publish(
         let mut acquired = None;
         let mut validation_at = None;
         let attempt = (|| -> Result<()> {
+            let mut notes = Vec::new();
             let mut items = if text(field(source, "adapter")) == "file" {
                 let binding = state["seen"]
                     .get(&name)
@@ -1183,7 +1286,12 @@ pub fn cycle_with_publish(
                 acquired = stamp;
                 items
             } else {
-                Some(read_connector(root, source)?)
+                let items = read_connector(root, source, &mut notes)?;
+                if !notes.is_empty() {
+                    let hidden = |note: &String| careerbrew_policy::redact(note, &terms);
+                    row["notes"] = json!(notes.iter().map(hidden).collect::<Vec<_>>());
+                }
+                Some(items)
             };
             validation_at = Some(now_utc());
             clock_valid =
@@ -1216,8 +1324,13 @@ pub fn cycle_with_publish(
                 let mut cursor = String::new();
                 for item in &items {
                     let cleaned = feed::clean_with_terms(item, "event", &terms)?;
-                    stored_ids.push(text(field(&cleaned, "id")));
+                    stored_ids.insert(feed::whole_id(&item["id"]));
                     cursor = cursor.max(text(field(&cleaned, "at")));
+                }
+                // The feed reader emits notes only for incomplete lists,
+                // including refused next links. Keep the rows and old cursor.
+                if let Some(short) = notes.first() {
+                    return Err(live_error(short.clone()));
                 }
                 row["cursor"] = json!(cursor);
             }
@@ -1254,15 +1367,19 @@ pub fn cycle_with_publish(
         )?;
         results.insert(name, row);
     }
-    let rows = feed::load(root)?
+    let rows = batch_history(stored_ids.len(), || feed::load(root))?
         .into_iter()
         .map(|row| (text(field(&row, "id")), row))
         .collect::<BTreeMap<_, _>>();
-    let mine = stored_ids
-        .into_iter()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .filter_map(|id| rows.get(&id).cloned())
+    // Ingest resolves shared prefixes across batches. Match the original ID,
+    // then use the actual stored key for verdicts and follow-up.
+    let mine = rows
+        .values()
+        .filter(|row| {
+            let id = row.get("full_id").unwrap_or(&row["id"]);
+            id.as_str().is_some_and(|id| stored_ids.contains(id))
+        })
+        .cloned()
         .collect::<Vec<_>>();
     let open_ids = feed::open_asks(
         root,
@@ -1349,7 +1466,7 @@ pub fn cycle_with_publish(
         )?;
     }
     let goal_updates = listen::goal_updates(root, &state["attached"]).unwrap_or_default();
-    let fresh = feed::load(root)?
+    let fresh = batch_history(mine.len(), || feed::load(root))?
         .into_iter()
         .map(|row| (text(field(&row, "id")), row))
         .collect::<BTreeMap<_, _>>();
@@ -1398,12 +1515,28 @@ pub(crate) fn status_with_record(root: &Path) -> Result<(Value, Canon)> {
     let cursors = field(&state, "cursors")
         .cloned()
         .unwrap_or_else(|| json!({}));
+    // The state is saved before the cycle log. Keep the repair visible if the log is missing or stale.
+    let mut actions = match state["last"]["history_repairs"].as_array() {
+        Some(repairs) if last["n"] != state["last"]["n"] => json!(repairs),
+        _ => field(&last, "actions")
+            .cloned()
+            .unwrap_or_else(|| json!([])),
+    };
+    // Older cycle logs can contain both the repair and the conflicting pull action.
+    if truthy(field(&last["health"], "damaged")) {
+        if let Some(rows) = actions.as_array_mut() {
+            rows.retain(|row| {
+                !row.as_str()
+                    .is_some_and(|s| s.starts_with("pull ") && s.ends_with(PULL_AGAIN))
+            });
+        }
+    }
     let status = json!({
         "running": state["running"].clone(),
         "started_at": field(&state, "started_at").cloned().unwrap_or_else(|| json!("")),
         "cycles": state["cycles"].clone(),
         "last": field(&state, "last").filter(|last| truthy(Some(last))).cloned().unwrap_or_else(|| json!({})),
-        "actions": field(&last, "actions").cloned().unwrap_or_else(|| json!([])),
+        "actions": actions,
         "health": health::snapshot(root)?,
         "sources": sources.into_iter().map(|source| {
             let name = text(field(&source, "name"));
@@ -1415,4 +1548,26 @@ pub(crate) fn status_with_record(root: &Path) -> Result<(Value, Canon)> {
 
 pub fn cycle_text(rec: &Value) -> Result<String> {
     compact(&typed(rec))
+}
+
+#[test]
+fn unchanged_inbox_skips_history_but_new_ids_keep_the_thread() {
+    for n in [14_600, 29_200, 146_000] {
+        let history = (0..n).map(Value::from).collect::<Vec<_>>();
+        let mut read = 0;
+        let rows = batch_history(0, || {
+            read += history.len();
+            Ok(history.clone())
+        })
+        .unwrap();
+        assert_eq!(read, 0);
+        assert!(rows.is_empty());
+        let rows = batch_history(1, || {
+            read += history.len();
+            Ok(history)
+        })
+        .unwrap();
+        assert_eq!(read, n);
+        assert!(rows.into_iter().eq((0..n).map(Value::from)));
+    }
 }

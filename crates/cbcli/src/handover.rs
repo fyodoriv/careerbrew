@@ -39,6 +39,11 @@ pub(crate) fn blame<T>(part: &'static str) -> Option<T> {
     None
 }
 
+/// True when the refusal site already named its row.
+pub(crate) fn blamed() -> bool {
+    ROW.get().is_some()
+}
+
 /// Forget a row named before this run.
 pub(crate) fn clear_blame() {
     ROW.set(None);

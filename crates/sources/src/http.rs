@@ -5,6 +5,39 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+/// Remove hidden content before counting or saving readable page text.
+pub fn without_scripts_and_styles(html: &str) -> std::borrow::Cow<'_, str> {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?is)<script\b[^>]*>.*?</script\s*>|<style\b[^>]*>.*?</style\s*>").unwrap()
+    });
+    HIDDEN.replace_all(html, "\n")
+}
+
+/// Reject short password prompts before either reader treats them as content.
+pub fn page_text(html: &str) -> std::result::Result<std::borrow::Cow<'_, str>, &'static str> {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new("<[^>]+>").unwrap());
+    static PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)<input\s[^>]*?\btype\s*=\s*["']?password(?:["'\s/>])"#).unwrap()
+    });
+    if PASSWORD.is_match(html) {
+        let visible = without_scripts_and_styles(html);
+        if PASSWORD.is_match(&visible)
+            && TAG
+                .replace_all(&visible, "\n")
+                .split_whitespace()
+                .nth(20)
+                .is_none()
+        {
+            return Err("page requires sign-in");
+        }
+    }
+    Ok(TAG.replace_all(html, "\n"))
+}
+
 pub const TIMEOUT_SECONDS: u64 = 30;
 pub const MAX_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_REDIRECTS: usize = 10;
@@ -203,7 +236,7 @@ pub fn fixture_path(root: &Path, url: &str, extension: &str) -> Result<PathBuf> 
 
 /// `<key>@<part of the query>.json` beside `<key>.json`: a recorded answer for
 /// the requests whose query holds that part. The longest part wins.
-fn narrowed(path: &Path, url: &str) -> Option<PathBuf> {
+pub fn narrowed(path: &Path, url: &str) -> Option<PathBuf> {
     let query = url.split_once('?')?.1;
     let start = format!("{}@", path.file_stem()?.to_str()?);
     std::fs::read_dir(path.parent()?)
@@ -285,6 +318,22 @@ pub fn secret_header_names(headers: &[String]) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_words_do_not_turn_a_sign_in_prompt_into_content() {
+        for tag in ["script", "style"] {
+            let words = "word ".repeat(30);
+            let html = format!("<{tag}>\n{words}</{tag}>Sign in<input type='password'>");
+            assert_eq!(page_text(&html).unwrap_err(), "page requires sign-in");
+        }
+    }
+
+    #[test]
+    fn a_password_field_alone_does_not_reject_a_long_page() {
+        let field = "<input TYPE = 'password'>";
+        assert!(page_text(&format!("{field}{}", "word ".repeat(20))).is_err());
+        assert!(page_text(&format!("{field}{}", "word ".repeat(21))).is_ok());
+    }
 
     #[test]
     fn a_redirect_from_https_to_plain_http_is_refused() {

@@ -1,5 +1,5 @@
 //! Read-only diagnostics for a checkout, one command and the two primary agent runtimes.
-use careerbrew_setup::{value::yaml_read, workflow};
+use careerbrew_setup::{agent_root as configured, value::yaml_read, workflow};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -22,28 +22,6 @@ impl Report {
         println!("FAIL  {message} -> fix: {fix}");
         self.failed = true;
     }
-}
-
-fn configured(state: &Value, home: &Path, name: &str, folder: &str) -> Option<PathBuf> {
-    let agent = state["agents"]
-        .as_array()
-        .and_then(|rows| rows.iter().rev().find(|row| row["name"] == name))
-        .unwrap_or(&Value::Null);
-    if agent["detected"] == false {
-        return None;
-    }
-    let root = ["skillsDir", "commandsDir"]
-        .iter()
-        .filter_map(|key| agent[key].as_str())
-        .find(|s| !s.is_empty())
-        .map(|s| {
-            let dir = s
-                .strip_prefix("~/")
-                .map_or_else(|| PathBuf::from(s), |rel| home.join(rel));
-            dir.parent().unwrap_or(Path::new(".")).to_owned()
-        })
-        .unwrap_or_else(|| home.join(folder));
-    (root.is_dir() || agent["detected"] == true).then_some(root)
 }
 
 fn status(executable: &Path, claude: bool) -> io::Result<&'static str> {

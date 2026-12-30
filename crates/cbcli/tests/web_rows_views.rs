@@ -199,6 +199,24 @@ fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
     let page = read(&server, "/api/library/p-root");
     assert_eq!(page["markdown"], "# Goal\nSample goal sentence one.");
     assert_eq!(get(&server, "/api/library/missing").status, 404);
+    // Intentional difference (#3274): Python substitutes empty text for a lost page.
+    let file = home.data.join("library/notion/career-p-root.md");
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(read(&server, "/api/library/p-root")["markdown"], "");
+    std::fs::write(&file, [0xff]).unwrap();
+    let invalid = get(&server, "/api/library/p-root");
+    assert_eq!(invalid.status, 500);
+    assert_eq!(
+        invalid.json()["error"],
+        "The saved page is not valid UTF-8. Run `careerbrew import notion` and retry."
+    );
+    std::fs::remove_file(&file).unwrap();
+    let missing = get(&server, "/api/library/p-root");
+    assert_eq!(missing.status, 404);
+    assert_eq!(
+        missing.json()["error"],
+        "The saved page is missing. Run `careerbrew import notion` and retry."
+    );
     let jobs = read(&server, "/api/jobs");
     assert_eq!(jobs["board"].as_array().unwrap().len(), 4, "{jobs}");
 }
@@ -515,7 +533,6 @@ fn past_the_cap_the_terminal_command_lists_the_oldest_asks() {
     let oldest = ["acme:0", "acme:1", "acme:2"];
     assert!(oldest.iter().all(|id| !listed.iter().any(|x| x == id)));
     // The page names this command for the owner's terminal.
-    use std::io::Read;
     let (mut reader, terminal) = common::terminal_pair();
     let mut shown = command(
         &home,
@@ -527,11 +544,7 @@ fn past_the_cap_the_terminal_command_lists_the_oldest_asks() {
     .stderr(std::process::Stdio::null())
     .spawn()
     .unwrap();
-    let mut out = String::new();
-    if let Err(error) = reader.read_to_string(&mut out) {
-        // Linux reports EIO when the last terminal writer closes.
-        assert_eq!(error.raw_os_error(), Some(libc::EIO));
-    }
+    let out = common::read_terminal(&mut reader);
     assert_eq!(shown.wait().unwrap().code(), Some(0));
     for id in oldest {
         assert!(out.contains(&format!("({id})")), "{id}: {out}");

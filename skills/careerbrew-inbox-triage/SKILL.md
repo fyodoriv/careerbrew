@@ -1,11 +1,13 @@
 ---
 name: careerbrew-inbox-triage
-description: Scans the user's Outlook, Fastmail, and Proton (Bridge) mail metadata for LinkedIn job alerts, application confirmations, and recruiter or interview emails, then proposes the follow-up. It reads only sender, subject, and date; it never reads bodies and never sends mail. Use when the user says "check my job emails", "did any recruiter write", "scan my inbox", or "connect my email". Don't use to write or send replies, or on a corporate-role machine for personal accounts.
+description: Identify recruiter mail and job alerts from headers. Use when asked "check my job emails", "did any recruiter write", "scan my inbox" or "connect my email".
 ---
 
 # Inbox triage
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Never access personal accounts on a corporate-role machine. For job alerts, application confirmations and recruiter or interview mail, read only sender, subject and date. Never read bodies or send mail. Suggest a follow-up without drafting a reply unless asked.
 
 1. Help the user set up any missing mail accounts:
    - Outlook: ask the user to run `careerbrew connect outlook` in their terminal and complete the device sign-in. If they need a client ID, follow [Outlook sign-in](../../docs/integrations.md#outlook-sign-in). The connector refreshes access and adds the inbox to the scan.

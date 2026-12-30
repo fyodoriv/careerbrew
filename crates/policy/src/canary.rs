@@ -136,9 +136,30 @@ impl Rules {
             .collect()
     }
 
-    /// Every `finditer` match of one term's pattern as char (start, end).
+    /// The matches of one term's pattern as char (start, end), from every
+    /// start: a term that overlaps itself is covered in full.
     pub(crate) fn match_spans(&self, term: &str, chars: &[char]) -> Vec<(usize, usize)> {
-        self.pattern(term).find_all(chars)
+        let pattern = self.pattern(term);
+        if pattern.atoms.is_empty() {
+            return pattern.find_all(chars);
+        }
+        (0..chars.len())
+            .filter_map(|s| pattern.from(chars, 0, s).map(|e| (s, e)))
+            .collect()
+    }
+
+    /// Where a two-char term is spelled, whether it stands alone or not.
+    pub(crate) fn pair_starts(&self, term: &str, chars: &[char]) -> Vec<usize> {
+        let pattern = self.pattern(term);
+        chars
+            .windows(2)
+            .enumerate()
+            .filter(|(_, pair)| {
+                let mut both = pattern.atoms.iter().zip(*pair);
+                both.all(|(atom, &c)| pattern.atom(atom, c))
+            })
+            .map(|(start, _)| start)
+            .collect()
     }
 
     /// `privacy.leak_spans` over supplied terms: (term id, line, how, matched text).
@@ -252,6 +273,12 @@ enum Atom {
     Class(&'static [char]),
 }
 
+/// Two-character terms must stand alone in both drafts and repository text.
+pub fn whole_pair(chars: &[char], end: usize) -> bool {
+    let word = |&c: &char| c == '_' || text::is_alnum(c);
+    !(end >= 3 && word(&chars[end - 3]) || chars.get(end).is_some_and(word))
+}
+
 /// One compiled `term_pattern`.
 struct Pattern<'r> {
     rules: &'r Rules,
@@ -326,6 +353,9 @@ impl<'r> Pattern<'r> {
         }
         let p = p + 1;
         if i + 1 == self.atoms.len() {
+            if !self.spaced && self.atoms.len() == 2 && !whole_pair(text_in, p) {
+                return None;
+            }
             return Some(p);
         }
         let mut most = 0;

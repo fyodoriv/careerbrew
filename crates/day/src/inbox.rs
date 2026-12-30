@@ -10,7 +10,7 @@
 //! `Stop::Refuse` names an input this port cannot read like Python does.
 
 use crate::signals;
-use careerbrew_policy::outputs::cut;
+use careerbrew_policy::outputs::{cut, redact, splits_term};
 use careerbrew_projects::{priorities, project_priority};
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
@@ -186,7 +186,8 @@ pub fn migrate_task_link(task: &mut Pairs, root: &Path) -> R<()> {
         url == Some(previous.as_str())
     });
     if !previous.is_empty() && !linked {
-        // The terms are read only for a link that the cut shortens.
+        // A cut address opens another page: keep it whole. A long one hides
+        // the term that the old cut at 300 would have split, as it did.
         let url = if previous.chars().count() > 300 {
             let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(|message| {
                 Stop::Raise {
@@ -194,7 +195,11 @@ pub fn migrate_task_link(task: &mut Pairs, root: &Path) -> R<()> {
                     message,
                 }
             })?;
-            cut(&previous, 300, &terms)
+            if splits_term(&previous, 300, &terms) {
+                redact(&previous, &terms)
+            } else {
+                previous.clone()
+            }
         } else {
             previous.clone()
         };
@@ -523,7 +528,10 @@ pub fn suggestion(
     );
     let hidden = |text: &str, max| cut(text, max, terms);
     let (what, why, accept) = (hidden(&what, 200), hidden(&why, 300), hidden(&accept, 300));
-    let (task, link) = (hidden(&task, 200), hidden(&link, 300));
+    let (task, link) = (
+        hidden(&task, 200),
+        careerbrew_policy::outputs::uncut(&link, 300, terms),
+    );
     let origin = format!("plugin:{plugin}");
     let data = vec![
         ("plugin", ctext(plugin)),
@@ -1663,9 +1671,10 @@ impl<'s> Plan<'s> {
     /// `priorities.add` as the inbox calls it (priority 3, value 3, 1 hour).
     fn add_task(&mut self, title: Canon, why: &str, link: Option<String>) -> R<()> {
         let now = self.now.clone();
+        let terms = self.terms()?;
         let links: Vec<(String, String)> = match link {
             Some(link) => {
-                let link = priorities::parse_link(&link);
+                let link = priorities::parse_link_with_terms(&link, &terms);
                 let field = |k: &str| careerbrew_setup::value::text(link.get(k));
                 vec![(field("label"), field("url"))]
             }
@@ -1676,7 +1685,6 @@ impl<'s> Plan<'s> {
         for (_, url) in &links {
             web_links += usize::from(web(url)?);
         }
-        let terms = self.terms()?;
         let tasks = self.tasks()?;
         let ids = tasks.iter().filter_map(|t| cstr(t, "id"));
         let id = priorities::next_id(ids).ok_or(Stop::Refuse("a task number too large"))?;
@@ -1994,6 +2002,9 @@ impl<'s> Plan<'s> {
         .map_err(|_| refused())?;
         // Taken only now: a rules file that goes to Python leaves no new lock.
         self.lock(feed::feed_dir(&self.root).join(".lock"))?;
+        self.lock(careerbrew_vault::lock::lock_path(&feed::events_path(
+            &self.root,
+        )))?;
         let retriage = feed::prepare_retriage(&self.root, &effective).map_err(|_| refused())?;
         let canon = careerbrew_setup::value::to_canon;
         let rows = retriage.rows().iter().map(canon).collect::<Vec<_>>();
@@ -2051,7 +2062,7 @@ impl<'s> Plan<'s> {
             "feed-rule" => self.accept_feed_rule(&d)?,
             "task-done" => {
                 let id = need("task")?;
-                let seen = if web { self.title_on_disk(&id)? } else { None };
+                let seen = self.title_on_disk(&id)?;
                 self.task_done(&id, seen.as_deref())?;
             }
             "new-task" => self.add_task(ctext(need("title")?), "a ticket assigned to you", None)?,
@@ -2602,6 +2613,22 @@ pub struct Group {
     pub left: usize,
 }
 
+/// Compare membership, ignoring display order. Only ids reach the CLI.
+pub fn group_change(shown: &[String], members: &[String]) -> Option<String> {
+    let before: BTreeSet<_> = shown.iter().map(String::as_str).collect();
+    let after: BTreeSet<_> = members.iter().map(String::as_str).collect();
+    if before == after && shown.len() == members.len() {
+        return None;
+    }
+    let added = after.difference(&before).copied().collect::<Vec<_>>();
+    let removed = before.difference(&after).copied().collect::<Vec<_>>();
+    Some(format!(
+        " (added [{}], removed [{}])",
+        added.join(", "),
+        removed.join(", ")
+    ))
+}
+
 /// `inbox.decide_group(group, action, ids=shown)`, written: each decided
 /// member is saved, and its events handed to `emit`, before the next.
 #[allow(clippy::too_many_arguments)]
@@ -2623,6 +2650,18 @@ pub fn decide_group<'s>(
         group,
         accept,
         shown,
+        |members| {
+            if let Some(change) = group_change(shown, members) {
+                let action = if accept { "accept" } else { "dismiss" };
+                return Err(Stop::Raise {
+                    class: "GroupChanged",
+                    message: format!(
+                        "not done: group {group} changed{change}; look again (careerbrew day {action}-all {group})"
+                    ),
+                });
+            }
+            Ok(())
+        },
         |_| Ok(()),
         |_| Ok(()),
         emit,
@@ -2639,6 +2678,7 @@ pub fn decide_group_checked<'s>(
     group: &str,
     accept: bool,
     shown: &[String],
+    check_members: impl FnOnce(&[String]) -> R<()>,
     check: impl FnOnce(&[&Canon]) -> R<()>,
     validate: impl FnOnce(&Plan<'_>) -> R<()>,
     emit: &mut dyn FnMut(&Event),
@@ -2658,6 +2698,7 @@ pub fn decide_group_checked<'s>(
         kinds.push((id.clone(), cstr(&item, "kind").unwrap_or("").to_owned()));
         members.push(id);
     }
+    check_members(&members)?;
     if members.is_empty() {
         return inbox_error(format!(
             "unknown group {group} (see `careerbrew day inbox`)"

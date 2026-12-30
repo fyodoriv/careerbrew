@@ -63,6 +63,35 @@ pub(super) fn harness_mark(owned: &Path, path: &Path) -> bool {
             .is_ok_and(|found| found.is_file() && found.len() == 0)
 }
 
+/// Intentional difference (#3234): a native writer holds these locks at its
+/// data root while it publishes. The recorded Python tree had none. Only an
+/// empty regular file is left out, so a record under such a name still differs.
+/// `day loop run` holds its own file, not the `day` folder (#3298).
+pub(super) fn publication_lock(owned: &Path, path: &Path) -> bool {
+    let named = [
+        careerbrew_vault::lock::MODE_LOCK,
+        "work/.events.jsonl.lock",
+        "work/feed/.events.jsonl.lock",
+        "work/agents/.events.jsonl.lock",
+        "day/watch.run.lock",
+    ]
+    .iter()
+    .any(|name| {
+        let depth = Path::new(name).components().count();
+        path.ends_with(name)
+            && path
+                .ancestors()
+                .nth(depth)
+                .is_some_and(|root| root.starts_with(owned) && root.ends_with("data"))
+    });
+    // The recordings of other phases hold the feed folder's own lock.
+    let feed = owned.join("data/rust17-workload/pm-sent-receipts/data/work/feed/.lock");
+    (named || path == feed)
+        && path
+            .symlink_metadata()
+            .is_ok_and(|found| found.is_file() && found.len() == 0)
+}
+
 /// The folder of the recheck marks (#41): the native program marks each command
 /// that was saved on this machine, and the recording predates the marks. The
 /// folder is left out only while it holds nothing but empty mark files.
@@ -179,7 +208,7 @@ pub(super) fn owned_environment(
 
 #[cfg(test)]
 mod tests {
-    use super::{draft_times, harness_mark, recheck_marks};
+    use super::{draft_times, harness_mark, publication_lock, recheck_marks};
     use std::fs;
 
     #[test]
@@ -207,6 +236,46 @@ mod tests {
         fs::remove_file(&mark).unwrap();
         fs::write(&mark, "").unwrap();
         assert!(harness_mark(owned, &mark));
+    }
+
+    #[test]
+    fn only_empty_publication_locks_of_a_data_root_are_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let owned = dir.path();
+        let put = |name: &str, text: &str| {
+            let path = owned.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, text).unwrap();
+            path
+        };
+        for name in [
+            "data/.encryption.lock",
+            "data/rust14-workload/a/data/.encryption.lock",
+            "data/rust07-workload/a/data/work/.events.jsonl.lock",
+            "data/rust14-workload/a/data/work/feed/.events.jsonl.lock",
+            "data/rust10-workload/a/data/work/agents/.events.jsonl.lock",
+            "data/rust16-workload/loop-pass/data/day/watch.run.lock",
+            "data/rust17-workload/pm-sent-receipts/data/work/feed/.lock",
+        ] {
+            let path = put(name, "");
+            assert!(publication_lock(owned, &path), "{name}");
+            fs::write(&path, "x").unwrap();
+            assert!(!publication_lock(owned, &path), "filled {name}");
+            fs::remove_file(&path).unwrap();
+            assert!(!publication_lock(owned, &path), "missing {name}");
+            std::os::unix::fs::symlink(owned, &path).unwrap();
+            assert!(!publication_lock(owned, &path), "link {name}");
+        }
+        for name in [
+            "home/.encryption.lock",
+            "data/work/.encryption.lock",
+            "data/day/.events.jsonl.lock",
+            "home/work/feed/.events.jsonl.lock",
+            "home/day/watch.run.lock",
+            "data/rust14-workload/live-cycle/data/work/feed/.lock",
+        ] {
+            assert!(!publication_lock(owned, &put(name, "")), "{name}");
+        }
     }
 
     #[test]

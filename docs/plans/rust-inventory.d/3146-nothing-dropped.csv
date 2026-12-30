@@ -1,0 +1,1 @@
+crates/cbcli/tests/nothing_dropped.rs,keep-native,rust-00,Long texts and items that share a short name are kept (#3146)

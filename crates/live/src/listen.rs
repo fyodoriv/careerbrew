@@ -467,7 +467,9 @@ pub fn private_reason(url: &str) -> Result<String> {
     Ok(String::new())
 }
 
-fn summary_of(html: &str, reference: &str, terms: &[String]) -> String {
+fn summary_of(html: &str, reference: &str, terms: &[String]) -> Result<String> {
+    let stripped = careerbrew_sources::http::page_text(html)
+        .map_err(|reason| crate::error("ReadError", reason))?;
     let title = Regex::new(r"(?is)<title>(.*?)</title>")
         .expect("HTML title")
         .captures(html)
@@ -475,19 +477,18 @@ fn summary_of(html: &str, reference: &str, terms: &[String]) -> String {
         .unwrap_or_else(|| reference.to_owned());
     let head = one_line(&title);
     let head = careerbrew_policy::outputs::cut(&head, 120, terms);
-    let stripped = Regex::new(r"<[^>]+>")
-        .expect("HTML tags")
-        .replace_all(html, "\n");
     let key = Regex::new(r"(?i)\b(decid\w*|agreed|scope|deadline|due|launch|ship|blocked|risk|owner|action|todo|open question|\d{4}-\d{2}-\d{2})\b|\?\s*$").expect("research key line");
-    if let Some(note) = stripped
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && key.is_match(line))
-    {
-        format!("{head}: {}", one_line(note))
-    } else {
-        head
-    }
+    Ok(
+        if let Some(note) = stripped
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty() && key.is_match(line))
+        {
+            format!("{head}: {}", one_line(note))
+        } else {
+            head
+        },
+    )
 }
 
 fn forbidden_address(ip: std::net::IpAddr) -> bool {
@@ -551,7 +552,7 @@ fn read_url_with_terms(url: &str, terms: &[String]) -> Result<String> {
         .public_page(url, allowed.as_deref(), MAX_PAGE_BYTES, resolve_public)
         .map_err(page_read_error)?;
     let bytes = &bytes[..bytes.len().min(MAX_PAGE_BYTES)];
-    Ok(summary_of(&String::from_utf8_lossy(bytes), url, terms))
+    summary_of(&String::from_utf8_lossy(bytes), url, terms)
 }
 
 fn page_read_error(error: careerbrew_sources::SourceError) -> FeedError {
@@ -852,9 +853,8 @@ fn project_updates(
 }
 
 pub fn cycle_research(root: &Path, event_id: &str, found: &[Value]) -> Result<Value> {
-    let updated = careerbrew_vault::lock::with_exact_lock(
-        &feed::feed_dir(root).join(".lock"),
-        || -> Result<Value> {
+    let updated =
+        careerbrew_vault::lock::with_lock(&feed::events_path(root), || -> Result<Value> {
             let mut rows = feed::load(root)?
                 .into_iter()
                 .map(|row| (text(field(&row, "id")), row))
@@ -894,8 +894,7 @@ pub fn cycle_research(root: &Path, event_id: &str, found: &[Value]) -> Result<Va
             values.sort_by_key(|row| (text(field(row, "at")), text(field(row, "id"))));
             crate::write_jsonl(root, "work/feed/events.jsonl", &values)?;
             Ok(row)
-        },
-    )??;
+        })??;
     emit(
         root,
         "work.feed.research",
@@ -925,12 +924,12 @@ pub fn follow_up(
 ) -> Result<(Vec<Value>, BTreeMap<String, String>)> {
     let terms = careerbrew_setup::redaction::terms_for_print(root)
         .map_err(careerbrew_feed::FeedError::value)?;
-    let every = feed::load(root)?;
+    let every = crate::live::batch_history(verdicts.len(), || feed::load(root))?;
     let by_id = every
         .iter()
         .map(|row| (text(field(row, "id")), row))
         .collect::<BTreeMap<_, _>>();
-    let originals = feed::originals(root)?;
+    let originals = crate::live::batch_history(verdicts.len(), || feed::originals(root))?;
     let entries = careerbrew_projects::project_priority::entries(root)?;
     let mut touched = BTreeMap::<String, Vec<(String, Value)>>::new();
     let mut out = Vec::new();

@@ -125,7 +125,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::said(out, &terms, how)
 }
 
-const UNREADABLE: &str = "error: a saved indie or peer record or setting holds a value careerbrew cannot read; fix it with careerbrew data edit, then run careerbrew doctor\n";
+const UNREADABLE: &str = "error: a saved indie or peer record or setting holds a value careerbrew cannot read; check a file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`\n";
 
 fn answered(out: Option<Outcome>) -> Option<Outcome> {
     Some(out.unwrap_or_else(|| Outcome {
@@ -4261,6 +4261,13 @@ impl careerbrew_voice::models::Transport for Asked {
         self.asked = true;
         let reply = careerbrew_voice::models::HttpTransport.call(payload, url);
         self.failed = reply.as_ref().err().map(|error| error.class());
+        // A synthetic server can fail before complete() chooses the fixed
+        // summary. Keep the class for the comparison, never the reply text.
+        if let Some(class) = self.failed {
+            if std::env::var_os("CAREERBREW_MODEL_SERVERS").is_some_and(|s| !s.is_empty()) {
+                eprintln!("promo transport: {class}");
+            }
+        }
         reply
     }
 }
@@ -4827,11 +4834,9 @@ impl Prepared {
         let at = &self.at;
         // The watcher previews these records before it takes the lock.
         // Keep any marks saved by a check that did not advance the snapshot.
-        let mut marks = if self.found.iter().any(|pivot| !pivot.names.is_empty()) {
-            prep_marks(&store, &stale).ok_or(Stop::Save)?
-        } else {
-            Canon::Map(Vec::new())
-        };
+        if self.found.iter().any(|pivot| !pivot.names.is_empty()) {
+            prep_marks(&store, &stale).ok_or(Stop::Save)?;
+        }
         let mut rows = Vec::new();
         let marks_first = self.found.iter().any(|pivot| rebuilds(pivot.kind));
         let save_snapshot = || store.write_text(&snapshot_path, snapshot);
@@ -4856,6 +4861,11 @@ impl Prepared {
                 save(ctx, vault)?;
             }
             for name in names {
+                // A `prep check` can confirm a mark while this command asks
+                // the model, so each mark is added to the file of now (#3142).
+                let _lock =
+                    careerbrew_vault::lock::acquire_parent(&stale).map_err(|_| Stop::Save)?;
+                let mut marks = prep_marks(&store, &stale).ok_or(Stop::Save)?;
                 let mark = to_canon(
                     &json!({"company":name, "reason":format!("{kind} {change}"), "at":&at[..10]}),
                 );
@@ -5238,9 +5248,15 @@ fn proxy_problem(
         .or_else(|| problem("unlisted.invalid:443").map(|_| ProxyProblem::Unknown))
 }
 
-/// Fetches each page as `research.page` does: the hash of each one that
-/// answered. A page that does not answer is left out, as in Python.
-fn fetch_pages(ctx: &Ctx, targets: &[(String, String)]) -> Option<Vec<(String, String)>> {
+/// Compare migrated hashes on the same basis. A failed read of a tracked
+/// page keeps its baseline, while a source removed from the plan drops out.
+fn fetch_pages(
+    ctx: &Ctx,
+    targets: &[(String, String)],
+    prev: &mut Canon,
+    errors: &mut String,
+    warnings: &mut String,
+) -> Option<Vec<(String, String)>> {
     use careerbrew_sources::transport::Transport;
     let mut out = Vec::new();
     if targets.is_empty() {
@@ -5248,15 +5264,37 @@ fn fetch_pages(ctx: &Ctx, targets: &[(String, String)]) -> Option<Vec<(String, S
     }
     let transport = Transport::from_env();
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    let mut baseline = get(prev, "pages").cloned().unwrap_or(Canon::Null);
     for (id, url) in targets {
         if !url.starts_with("https://") {
             continue;
         }
-        if let Some(page) =
-            super::rust10::hunt::save_page(ctx, &transport, allowed.as_deref(), url)?
-        {
-            assign(&mut out, id.clone(), page.sha.get(..16)?.to_owned());
+        let old = text(&baseline, id);
+        match super::rust10::hunt::save_page(ctx, &transport, allowed.as_deref(), url)? {
+            Ok(page) => {
+                let hash = page.sha.get(..16)?.to_owned();
+                if old.is_some() && old == page.legacy_sha.as_deref().and_then(|s| s.get(..16)) {
+                    set_key(&mut baseline, id, Canon::Str(hash.clone()));
+                }
+                assign(&mut out, id.clone(), hash);
+            }
+            Err(reason) => {
+                if let Some(hash) = old {
+                    assign(&mut out, id.clone(), hash.to_owned());
+                } else {
+                    // No baseline can be lost. Keep the diagnosis and retry
+                    // on the next fetch without failing the whole check.
+                    if reason == super::rust10::hunt::UNREADABLE_PAGE {
+                        warnings.push_str(&format!("warning: page {id}: {reason}\n"));
+                    }
+                    continue;
+                }
+                errors.push_str(&format!("error: page {id}: {reason}\n"));
+            }
         }
+    }
+    if baseline != Canon::Null {
+        set_key(prev, "pages", baseline);
     }
     Some(out)
 }
@@ -5331,7 +5369,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         return super::page_proxy_refusal(problem, "changes --fetch", terms);
     }
     let old_text = store.read_text(&path, None, false).ok()?;
-    let prev = match &old_text {
+    let mut prev = match &old_text {
         None => Canon::Null,
         Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
     };
@@ -5351,7 +5389,23 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
             ..said
         });
     }
-    let pages = fetch_pages(ctx, &targets)?;
+    let mut errors = String::new();
+    let mut warnings = String::new();
+    let pages = fetch_pages(ctx, &targets, &mut prev, &mut errors, &mut warnings)?;
+    let finish = |mut out: Outcome| {
+        if !warnings.is_empty() {
+            out.stderr
+                .push_str(&super::say_text(warnings.trim_end(), terms));
+        }
+        if !errors.is_empty() {
+            out.stderr
+                .push_str(&super::say_text(errors.trim_end(), terms));
+            if out.code == 0 {
+                out.code = 2;
+            }
+        }
+        Some(out)
+    };
     let pages = args.flag("fetch").then_some(pages.as_slice());
     let changes = if prev == Canon::Null {
         Vec::new()
@@ -5362,7 +5416,8 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
         if !changes.is_empty() {
-            return apply_pivots(ctx, files, &text, changes, &ladders, prepared, terms);
+            return apply_pivots(ctx, files, &text, changes, &ladders, prepared, terms)
+                .and_then(finish);
         }
         // The first sealed write creates the key in Python; load (or create)
         // it first so a key error refuses before the snapshot is written.
@@ -5377,8 +5432,11 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
             if targets.is_empty() {
                 return None;
             }
-            return ok("error: could not save the changes snapshot\n".into(), 2);
+            return ok("error: could not save the changes snapshot\n".into(), 2).and_then(finish);
         }
+    }
+    if !errors.is_empty() {
+        return ok(String::new(), 2).and_then(finish);
     }
     ok(
         super::say_text(
@@ -5387,6 +5445,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         ),
         0,
     )
+    .and_then(finish)
 }
 
 /// One `changes.check` as the refresh needs it: the stored snapshot text,

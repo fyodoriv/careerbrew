@@ -8,7 +8,6 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
-use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -571,6 +570,12 @@ pub fn manifest_facts(data: &Value, root: &Path) -> Result<Value> {
     let mut links = Vec::new();
     symlink_paths(root, root, &mut links)?;
     links.sort();
+    Ok(resource_facts(data, root, &links))
+}
+
+// Installation checks every link. During an inventory the separate walk
+// accounts for skipped links, even when a directory cannot be listed.
+fn resource_facts(data: &Value, root: &Path, links: &[String]) -> Value {
     let mut facts = json!({"symlinks": links, "provides": {}, "live": {}, "terms_inside": true});
     if let Some(team_settings) = data.get("team_settings") {
         facts["team_settings_valid"] = json!(
@@ -622,7 +627,7 @@ pub fn manifest_facts(data: &Value, root: &Path) -> Result<Value> {
             );
         }
     }
-    Ok(facts)
+    facts
 }
 
 pub(crate) fn step_name(raw: &str) -> Result<String> {
@@ -1764,6 +1769,25 @@ pub struct Installed {
     pub root: PathBuf,
 }
 
+thread_local! {
+    // All readers in one synchronous diagnostic command (including policy,
+    // redaction and coverage) must see the same installed plugin rules.
+    static INVENTORY_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Scope to one CLI invocation on this thread. Restore the prior mode even on unwind.
+/// Installation always uses strict validate_manifest, independent of this scope.
+pub fn with_inventory_read<T>(run: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            INVENTORY_READ.set(self.0);
+        }
+    }
+    let _restore = Restore(INVENTORY_READ.replace(true));
+    run()
+}
+
 pub fn installed() -> Result<Vec<Installed>> {
     installed_with_check(true)
 }
@@ -1778,9 +1802,27 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
     let mut out = Vec::new();
     for (name, entry) in lock_entries(&lock)? {
         let root = ctx.root.join("plugins").join(name);
+        let inventory = INVENTORY_READ.get();
+        if inventory && (!valid_name(name) || root.is_symlink() || root.join(MANIFEST).is_symlink())
+        {
+            return Err(error("cannot inspect a linked plugin root or manifest"));
+        }
         let manifest = read_manifest(ctx, &root, true)?;
         if check {
-            validate_manifest(&manifest, &root).map_err(|e| {
+            let checked = if inventory {
+                // An extra link must appear in the inventory. Keep validation
+                // of the manifest and the bounds on its declared resources.
+                let facts = resource_facts(&manifest, &root, &[]);
+                validate_manifest_data(
+                    &manifest,
+                    &facts,
+                    careerbrew_vault::events::project_version(),
+                    &work_step_error,
+                )
+            } else {
+                validate_manifest(&manifest, &root)
+            };
+            checked.map_err(|e| {
                 error(format!(
                     "installed plugin {name} has an invalid manifest: {} (fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove {name}`)",
                     e.message
@@ -1797,112 +1839,298 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
     Ok(out)
 }
 
-/// Whether one Python statement imports the package or a module in it.
-fn imports_careerbrew(statement: &str) -> bool {
-    let ours = |module: &str| module == "careerbrew" || module.starts_with("careerbrew.");
-    let statement = statement.trim_start();
-    if let Some(names) = statement.strip_prefix("import ") {
-        return names
-            .split(',')
-            .any(|name| name.split_whitespace().next().is_some_and(ours));
-    }
-    statement
-        .strip_prefix("from ")
-        .and_then(|rest| rest.split_once(" import "))
-        .is_some_and(|(module, _)| ours(module.trim()))
+/// Commas can continue an argument list across lines. Runner options
+/// stop at shell separators so a later command cannot become the target.
+pub fn uses_python_program(text: &str) -> bool {
+    static PROGRAM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(concat!(
+            r"\bfrom\s+careerbrew(?:\.\w+)*\s+import\b|(?:",
+            r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*"#,
+            r#"|/activate\b(?s:.*?)[;&|(\r\n]\s*(?:exec\s+)?['"]?|venv/bin/"#,
+            r"|\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*",
+            r"|(?m:^[ \t]*from[ \t]+[\w.]+[ \t]+import\b)[^;#\r\n]*?\b",
+            r#"|\b(?:__import__|import_module|run_module)\s*\([^)]*?['"]"#,
+            r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
+            r#"|\bpipx[\s'",]+(?:run|install)\b)"#,
+            r#"(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?(?:,\s*|[^\w/;&|\r\n-]))"#,
+            r")careerbrew(?:$|[^\w/-])",
+        ))
+        .expect("Python program patterns")
+    });
+    text.contains("careerbrew") && (PROGRAM.is_match(text) || calls_loader_alias(text))
 }
 
-/// A hash inside a quoted command or string does not end the source line.
-fn before_comment(line: &str) -> &str {
-    let mut quote = None;
-    let mut chars = line.char_indices();
-    while let Some((at, ch)) = chars.next() {
-        match ch {
-            '\\' => {
-                chars.next();
+// An alias belongs to this file only. Its spelling need not resemble the loader.
+fn calls_loader_alias(text: &str) -> bool {
+    static IMPORT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"\bfrom\s+(importlib|runpy|builtins)\s+import\b\s*(\([^)]*\)|[^;#\r\n]+)",
+        )
+        .expect("loader imports")
+    });
+    static CALL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"\b(\w+)\s*\([^()]*?['"]careerbrew(?:$|[^\w/-])"#)
+            .expect("aliased loader calls")
+    });
+    let mut aliases = BTreeSet::<&str>::new();
+    for import in IMPORT.captures_iter(text) {
+        let (_, [module, names]) = import.extract();
+        let loader = match module {
+            "importlib" => "import_module",
+            "runpy" => "run_module",
+            _ => "__import__",
+        };
+        for item in names.split(['(', ',', ')']) {
+            let mut words = item.split_whitespace();
+            if words.next() == Some(loader) && words.next() == Some("as") {
+                aliases.extend(words.next());
             }
-            '#' if quote.is_none() => return &line[..at],
-            '"' | '\'' if quote.is_none() => quote = Some(ch),
-            _ if quote == Some(ch) => quote = None,
-            _ => {}
         }
     }
-    line
+    !aliases.is_empty()
+        && CALL
+            .captures_iter(text)
+            .any(|call| aliases.contains(&call[1]))
 }
 
-/// What replaces the Python form on one line, or None when it has none (#3062).
-fn python_form_line(line: &str) -> Option<&'static str> {
-    let line = before_comment(line.trim_start());
-    let statements = line.split(';').any(imports_careerbrew);
-    // An inline command: the code sits between quotes.
-    let inline = line.contains("python")
-        && (['"', '\'', '`'].into_iter().any(|quote| {
-            line.split([quote, ';']).any(|statement| {
-                imports_careerbrew(statement)
-                    || statement
-                        .trim_start()
-                        .strip_prefix("if ")
-                        .and_then(|condition| condition.split_once(':'))
-                        .is_some_and(|(_, body)| imports_careerbrew(body))
-            })
-        }) || line.split("-m careerbrew").skip(1).any(|rest| {
-            rest.chars()
-                .next()
-                .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
-        }));
-    if !(statements || inline) {
-        return None;
+fn plugin_text_form(path: &Path, text: &str) -> Option<&'static str> {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let script = matches!(
+        ext,
+        "py" | "pyw"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "fish"
+            | "ksh"
+            | "yaml"
+            | "yml"
+            | "rb"
+            | "pl"
+            | "ps1"
+    ) || (text.starts_with("#!") && !matches!(ext, "md" | "markdown"));
+    let mut joined = String::with_capacity(text.len());
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('#') {
+            if script && !trimmed.starts_with("#!") {
+                continue;
+            }
+        } else if let Some(prefix) = line.strip_suffix('\\') {
+            joined.push_str(prefix);
+            continue;
+        }
+        joined.push_str(line);
+        joined.push('\n');
     }
-    Some(if line.contains("careerbrew.work.drafts") {
+    python_form_in_text(&joined)
+}
+
+fn python_form_in_text(text: &str) -> Option<&'static str> {
+    uses_python_program(text).then(|| replacement(text))
+}
+
+fn imports_watch_stop(text: &str) -> bool {
+    text.split("from careerbrew.day.watch import")
+        .skip(1)
+        .filter(|tail| tail.starts_with(char::is_whitespace) || tail.starts_with('('))
+        .any(|tail| {
+            let list = tail.trim_start().strip_prefix('(');
+            for line in list.unwrap_or(tail).lines() {
+                let code = line.split_once('#').map_or(line, |(code, _)| code);
+                let end = code.find([')', ';']);
+                if code[..end.unwrap_or(code.len())]
+                    .split(',')
+                    .any(|item| item.split_whitespace().next() == Some("stop"))
+                {
+                    return true;
+                }
+                if list.is_none() || end.is_some() {
+                    break;
+                }
+            }
+            false
+        })
+}
+
+fn replacement(line: &str) -> &'static str {
+    if line.contains("careerbrew.work.drafts") {
         "careerbrew draft"
     } else if line.contains("careerbrew.checkup_runs") {
         "careerbrew checkup-runs"
+    } else if imports_watch_stop(line) {
+        "careerbrew day watch off"
     } else if line.contains("careerbrew.day.watch") {
         "careerbrew day watch on"
     } else if line.contains("-m careerbrew ") {
         "careerbrew"
     } else {
         "the careerbrew command (docs/plugins.md)"
-    })
+    }
+}
+
+fn command_document(path: &Path, text: &str) -> Option<Value> {
+    match path.extension()?.to_str()? {
+        "json" => serde_json::from_str(text).ok(),
+        "yaml" | "yml" => value::yaml_read(text).ok(),
+        "toml" => toml::from_str(text).ok(),
+        _ => None,
+    }
+}
+
+/// Check decoded strings and joined argument lists as well as the file text.
+fn structured_python_form(node: &Value) -> Option<&'static str> {
+    match node {
+        Value::String(text) => python_form_in_text(text),
+        Value::Object(map) => {
+            if let (Some(program), Some(args)) = (
+                map.get("command").and_then(Value::as_str),
+                map.get("args").and_then(Value::as_array),
+            ) {
+                let line = std::iter::once(program)
+                    .chain(args.iter().filter_map(Value::as_str))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if let Some(found) = python_form_in_text(&line) {
+                    return Some(found);
+                }
+            }
+            map.values().find_map(structured_python_form)
+        }
+        Value::Array(items) => {
+            let line = items
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(" ");
+            python_form_in_text(&line).or_else(|| items.iter().find_map(structured_python_form))
+        }
+        _ => None,
+    }
+}
+
+/// One scan of the installed trees. Paths always start at the plugin name.
+#[derive(Default)]
+pub struct PythonInventory {
+    pub files: usize,
+    pub by_lines: usize,
+    pub binaries: usize,
+    pub caches: usize,
+    pub skipped: Vec<String>,
+    pub uses: Vec<(String, &'static str)>,
+}
+
+impl PythonInventory {
+    pub fn status(&self) -> &'static str {
+        if !self.skipped.is_empty() {
+            "not complete"
+        } else if self.uses.is_empty() {
+            "ready"
+        } else {
+            "uses found"
+        }
+    }
+
+    pub fn examples(&self) -> &[String] {
+        &self.skipped[..self.skipped.len().min(3)]
+    }
 }
 
 /// Each installed plugin file that needs the Python package, as
 /// `plugin/path`, with the replacement. Those files stop when Python leaves.
-pub fn python_form(plugins: &[Installed]) -> Vec<(String, &'static str)> {
-    let mut found = Vec::new();
+pub fn python_form(plugins: &[Installed]) -> PythonInventory {
+    let mut scan = PythonInventory::default();
     for plugin in plugins {
+        let relative = |path: &Path| {
+            let inside = path
+                .strip_prefix(&plugin.root)
+                .expect("walk stays under plugin");
+            Path::new(&plugin.name)
+                .join(inside)
+                .to_string_lossy()
+                .into_owned()
+        };
         let mut folders = vec![plugin.root.clone()];
         while let Some(folder) = folders.pop() {
             let Ok(entries) = std::fs::read_dir(&folder) else {
+                scan.skipped.push(relative(&folder));
                 continue;
             };
-            for entry in entries.flatten() {
-                let (Ok(kind), path) = (entry.file_type(), entry.path()) else {
+            for entry in entries {
+                let Ok(entry) = entry else {
+                    scan.skipped.push(relative(&folder));
                     continue;
                 };
-                if kind.is_dir() {
-                    let name = entry.file_name();
-                    if !matches!(name.to_str(), Some(".git" | "node_modules" | "__pycache__")) {
-                        folders.push(path);
+                let path = entry.path();
+                let Ok(meta) = entry.metadata() else {
+                    scan.skipped.push(relative(&path));
+                    continue;
+                };
+                if meta.is_dir() {
+                    match entry.file_name().to_str() {
+                        Some(".git") => (),
+                        Some("__pycache__") => scan.caches += 1,
+                        Some("node_modules") => scan.skipped.push(relative(&path)),
+                        _ => folders.push(path),
                     }
                     continue;
                 }
-                // A link is skipped, and so is a file too large to be a script.
-                if !kind.is_file() || entry.metadata().is_ok_and(|meta| meta.len() > 1 << 20) {
+                if meta.is_file()
+                    && path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| {
+                            matches!(
+                                ext.to_ascii_lowercase().as_str(),
+                                "png"
+                                    | "jpg"
+                                    | "jpeg"
+                                    | "gif"
+                                    | "webp"
+                                    | "ico"
+                                    | "pdf"
+                                    | "pyc"
+                                    | "zip"
+                                    | "gz"
+                                    | "xz"
+                                    | "bz2"
+                                    | "tar"
+                                    | "woff"
+                                    | "woff2"
+                                    | "ttf"
+                                    | "mp3"
+                                    | "mp4"
+                                    | "wav"
+                            )
+                        })
+                {
+                    scan.binaries += 1;
+                    continue;
+                }
+                if !meta.is_file() || meta.len() > 1 << 20 || meta.mode() & 0o444 == 0 {
+                    scan.skipped.push(relative(&path));
                     continue;
                 }
                 let Ok(text) = std::fs::read_to_string(&path) else {
+                    scan.skipped.push(relative(&path));
                     continue;
                 };
-                if let Some(replacement) = text.lines().find_map(python_form_line) {
-                    let inside = path.strip_prefix(&plugin.root).unwrap_or(&path);
-                    found.push((format!("{}/{}", plugin.name, inside.display()), replacement));
+                scan.files += 1;
+                let document = command_document(&path, &text);
+                scan.by_lines += usize::from(document.is_none());
+                let structured = document.as_ref().and_then(structured_python_form);
+                if let Some(replacement) = structured.or_else(|| plugin_text_form(&path, &text)) {
+                    scan.uses.push((relative(&path), replacement));
                 }
             }
         }
     }
-    found.sort();
-    found
+    scan.uses.sort();
+    scan.skipped.sort();
+    scan
 }
 
 fn stamp() -> String {
@@ -2147,14 +2375,6 @@ pub fn refresh_at(installed_at: Option<&str>) -> Result<Vec<String>> {
 fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
     let day = ctx.root.join("day");
     std::fs::create_dir_all(&day)?;
-    let lock = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(day.join("inbox.lock"))?;
-    // SAFETY: the invocation owns this descriptor; Drop releases the lock.
-    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
-        return Err(SetupError::io());
-    }
     let inbox_path = day.join("inbox.json");
     let inbox = ctx.store().read_json(
         &inbox_path,
@@ -2191,6 +2411,7 @@ fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
         {
             continue;
         }
+        let _records = careerbrew_vault::lock::hold_rows(&path)?;
         let rows = ctx.store().read_jsonl(&path, true)?;
         let before = rows.len();
         let mut kept = Vec::new();
@@ -2209,8 +2430,29 @@ fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
     Ok(purged)
 }
 
+/// Match goal acceptance: protect both Inbox files before locking the data root.
+pub fn removal_locks(
+    root: &Path,
+    purge: bool,
+) -> std::io::Result<(std::fs::File, Option<careerbrew_vault::lock::Held>)> {
+    use careerbrew_vault::lock::{acquire_parent, hold_exact};
+    let inbox = if purge {
+        let day = root.join("day");
+        let lock = day.join("inbox.lock");
+        // `hold_exact` follows a linked lock. A purge must not.
+        if day.is_symlink() || lock.is_symlink() {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        Some(hold_exact(&lock)?)
+    } else {
+        None
+    };
+    Ok((acquire_parent(&lock_path(root))?, inbox))
+}
+
 pub fn remove(name: &str, purge_data: bool) -> Result<Value> {
     let ctx = context()?;
+    let _guards = removal_locks(&ctx.root, purge_data)?;
     let mut lock = lock(&ctx)?;
     if !value::get(&lock, "plugins")
         .and_then(Value::as_object)

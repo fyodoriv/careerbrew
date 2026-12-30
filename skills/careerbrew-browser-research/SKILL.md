@@ -1,9 +1,11 @@
 ---
 name: careerbrew-browser-research
-description: Gathers fresh, sourced facts about companies, their hiring process, interview steps, and AI-in-interview policies with a real browser, then turns them into careerbrew knowledge that passes the sources gate. Follows the playwright-best-practices and agent-browser skills for reliable page reading. Use when the user says "research how X hires", "is X's interview info up to date", "what AI can I use at X", when `careerbrew research stale` lists sources, or when `careerbrew jobs interview-gaps` lists companies. Don't use to scrape logged-in sites, to get past bot checks or CAPTCHAs, or for promotion criteria (use careerbrew-promo-research).
+description: Verify hiring policies in a browser. Use when asked "research how X hires", "is X's interview info up to date" or "what AI can I use at X". Don't use for promotion criteria.
 ---
 
 # Browser research
+
+Read public pages only. Never scrape signed-in pages or bypass a CAPTCHA. Route promotion criteria to `careerbrew-promo-research`.
 
 1. Load `careerbrew-best-practices`. Then load `playwright-best-practices` and `agent-browser` (or the built-in browser skill) for how to drive the browser well: read by role and text, wait for content rather than sleeping, take a snapshot before acting.
 2. Pick the targets: `careerbrew research stale` (old sources, pipeline first) or `careerbrew jobs interview-gaps` (companies without a loop).

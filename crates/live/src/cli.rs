@@ -202,9 +202,10 @@ pub fn cycle_output_with_view(
     }
     (
         i32::from(
-            rec["not_stored"]
-                .as_array()
-                .is_some_and(|sources| !sources.is_empty()),
+            rec["status"] == "failed"
+                || rec["not_stored"]
+                    .as_array()
+                    .is_some_and(|sources| !sources.is_empty()),
         ),
         out,
     )
@@ -238,6 +239,11 @@ fn status_text(value: &Canon) -> String {
 }
 
 pub fn live_status(root: &Path, json_output: bool) -> Value {
+    live_status_with_labels(root, json_output, str::to_owned)
+}
+
+/// The CLI supplies the web vocabulary without making live depend on web.
+pub fn live_status_with_labels(root: &Path, json_output: bool, label: fn(&str) -> String) -> Value {
     match live::status_with_record(root) {
         Ok((state, record)) => {
             if json_output {
@@ -287,7 +293,11 @@ pub fn live_status(root: &Path, json_output: bool) -> Value {
                     Some(Canon::Str(s)) => s.chars().map(|c| c.to_string()).collect(),
                     _ => Vec::new(),
                 };
-                out.push_str(&format!("  not_stored: {}\n", names.join(", ")));
+                out.push_str(&format!(
+                    "  {}: {}\n",
+                    label("not_stored"),
+                    names.join(", ")
+                ));
             }
             for source in state["sources"].as_array().into_iter().flatten() {
                 out.push_str(&format!(

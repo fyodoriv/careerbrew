@@ -5171,7 +5171,7 @@
         {
           "id": "linkedin-block",
           "ran": true,
-          "stdout_sha256": "ea2382baac05d94e7289f520ab2ebd72c5bd12ad1a6fb59eb7ad06d8e58c2ac5",
+          "stdout_sha256": "158c52b43e97e558ebb017ecddccd380055d213c3128478e12dd2d628558e4c1",
           "writes": {
             "data/rust18-workload/linkedin-block": "directory:755",
             "data/rust18-workload/linkedin-block/data": "directory:700",
@@ -5463,7 +5463,7 @@
         {
           "id": "teacher-improvements",
           "ran": true,
-          "stdout_sha256": "cbe109cf7967ef154ba8615abfb13bd0ac1f34ac36af05206ec0b207243c77c8",
+          "stdout_sha256": "f597d78128c9eee204e09381e2e2b5c80510271cec582d57395c513d9ff1f2ff",
           "writes": {
             "data/rust21-workload/improve": "directory:755",
             "data/rust21-workload/improve/data": "directory:700",

@@ -567,7 +567,7 @@ impl RepairDetail {
     pub fn render_with_paths(self, terms: &[String], label: impl Fn(&str) -> String) -> String {
         let mut detail = self.status;
         for line in self.lines {
-            let line = careerbrew_policy::outputs::redact_union(&label(&line), terms);
+            let line = careerbrew_policy::outputs::redact(&label(&line), terms);
             detail.push('\n');
             detail.push_str(&careerbrew_policy::outputs::cut(&line, LINE_CHARS, &[]));
         }

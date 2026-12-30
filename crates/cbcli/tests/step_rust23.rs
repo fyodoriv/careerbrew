@@ -216,6 +216,26 @@ fn day_watch_controls_without_a_watcher() {
         let h = home(id, files);
         for action in ["off", "resume", "reload"] {
             let args = ["day", "watch", action];
+            // Intentional difference from Python (#3212). Resume cannot
+            // claim success or change the paused checkpoint after reboot.
+            if action == "resume" && !oracle::recording() {
+                let case = oracle::replay_case(&h, &args, &format!("{id} {action}"));
+                assert_eq!(case["python"]["code"], 0);
+                let got = observe(&h, &args, &Side::Native);
+                assert_eq!(got.code, Some(1));
+                assert!(
+                    got.stdout.contains("careerbrew day watch on"),
+                    "{}",
+                    got.stdout
+                );
+                if id == "controls-old" {
+                    assert_eq!(
+                        std::fs::read_to_string(h.data.join("day/watch.json")).unwrap(),
+                        r#"{"state": "paused"}"#
+                    );
+                }
+                continue;
+            }
             assert_same(&h, &args, true, &format!("{id} {action}"));
         }
         let args = ["day", "watch", "off", "--interval", "5"];

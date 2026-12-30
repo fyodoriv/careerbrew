@@ -10,7 +10,7 @@ use crate::json_yaml::{self, json_line};
 use crate::lock;
 use careerbrew_policy::text::{splitlines, strip};
 use std::fs::OpenOptions;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
@@ -223,6 +223,7 @@ impl<'a> Store<'a> {
         ) && relative
             .file_name()
             .is_some_and(|name| name != ".plaintext")
+            && relative != Path::new(lock::MODE_LOCK)
             && !self.replay_checkout(relative)
     }
 
@@ -320,8 +321,7 @@ impl<'a> Store<'a> {
     }
 
     pub fn write_text(&self, path: &Path, text: &str) -> Result<(), StoreError> {
-        let seal = self.seal_replacement(path) || path.ends_with(PROOF_ID_KEY);
-        self.replace_text(path, text, seal)
+        self.write_text_checked(path, text, |_| true).map(drop)
     }
 
     /// [`Store::write_text`] that leaves the old file when `unchanged` says no.
@@ -329,26 +329,47 @@ impl<'a> Store<'a> {
         &self,
         path: &Path,
         text: &str,
-        unchanged: impl FnOnce() -> bool,
+        unchanged: impl FnOnce(&Store<'_>) -> bool,
     ) -> Result<bool, StoreError> {
-        let seal = self.seal_replacement(path) || path.ends_with(PROOF_ID_KEY);
-        self.replace_text_if(path, text, seal, unchanged)
+        let _events = lock::hold_events(path)?;
+        let (_mode, key) =
+            self.publication(|| Ok(self.seal_replacement(path) || path.ends_with(PROOF_ID_KEY)))?;
+        // The last read uses the key loaded before the publication hold.
+        self.replace_text_if(path, text, key.as_deref(), || {
+            let cached = |_: bool| key.clone().ok_or(StoreError::NoKey);
+            unchanged(&Store::new(&self.root, self.encryption, &cached))
+        })
     }
 
-    fn replace_text(&self, path: &Path, text: &str, seal: bool) -> Result<(), StoreError> {
-        self.replace_text_if(path, text, seal, || true).map(drop)
+    /// The mode lock comes last. Probe under a shared hold so plain writes
+    /// never create keys. Release it for Keychain and decide again on return.
+    pub(crate) fn publication(
+        &self,
+        needs_key: impl Fn() -> Result<bool, StoreError>,
+    ) -> Result<(lock::Held, Option<String>), StoreError> {
+        #[cfg(test)]
+        if let Some(hook) = tests::BEFORE_PUBLISH.take() {
+            hook();
+        }
+        let guard = lock::mode(&self.root, true)?;
+        if !needs_key()? {
+            return Ok((guard, None));
+        }
+        drop(guard);
+        let key = self.key(true);
+        let guard = lock::mode(&self.root, true)?;
+        Ok((guard, if needs_key()? { Some(key?) } else { None }))
     }
 
-    /// `unchanged` runs once the new file is staged, just before the rename.
+    /// The caller holds the mode lock through the final rename.
     fn replace_text_if(
         &self,
         path: &Path,
         text: &str,
-        seal: bool,
+        key: Option<&str>,
         unchanged: impl FnOnce() -> bool,
     ) -> Result<bool, StoreError> {
-        let key = if seal { Some(self.key(true)?) } else { None };
-        let bytes = atomic::encode(key.as_deref(), seal, text)?;
+        let bytes = atomic::encode(key, key.is_some(), text)?;
         crate::write_mark::mark();
         std::fs::create_dir_all(&self.root)?;
         let _ = std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700));
@@ -390,10 +411,13 @@ impl<'a> Store<'a> {
         first: (&Path, &str),
         second: (&Path, &str),
     ) -> Result<(), StoreError> {
+        let _first = lock::hold_events(first.0)?;
+        let _second = lock::hold_events(second.0)?;
+        let (_mode, key) = self.publication(|| {
+            Ok(self.seal_replacement(first.0) || self.seal_replacement(second.0))
+        })?;
         let encode = |path: &Path, text: &str| {
-            let seal = self.seal_replacement(path);
-            let key = if seal { Some(self.key(true)?) } else { None };
-            atomic::encode(key.as_deref(), seal, text)
+            atomic::encode(key.as_deref(), self.seal_replacement(path), text)
         };
         let first_bytes = encode(first.0, first.1)?;
         let second_bytes = encode(second.0, second.1)?;
@@ -473,11 +497,7 @@ impl<'a> Store<'a> {
         let text = self
             .read_text(path, Some(""), create_key)?
             .unwrap_or_default();
-        splitlines(&text)
-            .into_iter()
-            .filter(|line| !strip(line).is_empty())
-            .map(|line| json_yaml::json_read(line).map_err(|_| StoreError::Codec("jsonl")))
-            .collect()
+        jsonl_rows(&text)
     }
 
     pub fn write_jsonl(&self, path: &Path, rows: &[Canon]) -> Result<(), StoreError> {
@@ -505,19 +525,26 @@ impl<'a> Store<'a> {
         }
         let new = jsonl_text(rows)?;
         lock::with_lock(path, || -> Result<(), StoreError> {
-            let seal = if checked {
-                self.encryption_enabled() && self.sealable(path)
-            } else {
-                self.sealed_rows(path)?
-            };
-            let old = if checked {
+            let (_mode, key) = self.publication(|| {
+                if checked {
+                    Ok(self.encryption_enabled() && self.sealable(path))
+                } else {
+                    self.sealed_rows(path)
+                }
+            })?;
+            let seal = key.is_some();
+            let mut old = if checked {
                 match Self::read_regular_bytes(path) {
                     Ok(raw) => {
                         let raw = if raw.starts_with(crate::MAGIC) {
                             if !seal {
                                 return Err(StoreError::Codec("sealed JSONL"));
                             }
-                            self.open_sealed_bytes(path, &self.key(false)?, &raw)?
+                            self.open_sealed_bytes(
+                                path,
+                                key.as_deref().ok_or(StoreError::NoKey)?,
+                                &raw,
+                            )?
                         } else {
                             raw
                         };
@@ -536,7 +563,10 @@ impl<'a> Store<'a> {
                     Err(e) => return Err(e),
                 }
             } else if seal {
-                self.read_text(path, Some(""), true)?.unwrap_or_default()
+                let cached = |_: bool| key.clone().ok_or(StoreError::NoKey);
+                Store::new(&self.root, self.encryption, &cached)
+                    .read_text(path, Some(""), false)?
+                    .unwrap_or_default()
             } else {
                 String::new()
             };
@@ -548,10 +578,19 @@ impl<'a> Store<'a> {
                 }
                 crate::write_mark::mark();
                 let mut file = options.open(path)?;
+                // A last line without its break would join the first new
+                // row (#3296).
+                if unfinished_line(path)? {
+                    file.write_all(b"\n")?;
+                }
                 file.write_all(new.as_bytes())?;
                 return Ok(());
             }
-            self.replace_text(path, &(old + &new), true)
+            if !old.is_empty() && !old.ends_with('\n') {
+                old.push('\n');
+            }
+            self.replace_text_if(path, &(old + &new), key.as_deref(), || true)
+                .map(drop)
         })??;
         Ok(rows.len())
     }
@@ -562,66 +601,58 @@ impl<'a> Store<'a> {
         rows: &[Canon],
         fields: &[&str],
     ) -> Result<(usize, usize), StoreError> {
+        self.upsert_jsonl_with(path, fields, |_| Ok(rows.to_vec()))
+    }
+
+    /// [`Store::upsert_jsonl`] that picks its rows from the stored ones,
+    /// read under the same lock as the write.
+    pub fn upsert_jsonl_with(
+        &self,
+        path: &Path,
+        fields: &[&str],
+        pick: impl FnOnce(&[Canon]) -> Result<Vec<Canon>, StoreError>,
+    ) -> Result<(usize, usize), StoreError> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         lock::with_lock(path, || -> Result<(usize, usize), StoreError> {
-            let seal = self.sealed_rows(path)?;
             let old = self.read_jsonl(path, true)?;
-            let mut out: Vec<(String, Canon)> = Vec::new();
-            let mut replaced = Vec::<String>::new();
-            for row in old {
-                let id = row_id(&row)?;
-                if out.iter().any(|(known, _)| *known == id) && !replaced.contains(&id) {
-                    replaced.push(id.clone());
-                }
-                if let Some(slot) = out.iter_mut().find(|(known, _)| *known == id) {
-                    slot.1 = row;
-                } else {
-                    out.push((id, row));
-                }
-            }
-            let mut batch: Vec<(String, Canon)> = Vec::new();
-            for row in rows {
-                let id = row_id(row)?;
-                if let Some(slot) = batch.iter_mut().find(|(known, _)| *known == id) {
-                    slot.1 = row.clone();
-                } else {
-                    batch.push((id, row.clone()));
-                }
-            }
+            let rows = pick(&old)?;
+            let mut replaced = std::collections::HashSet::new();
+            let mut out = index_rows(old, row_id, |id| {
+                replaced.insert(id.clone());
+            })?;
+            let batch = index_rows(rows, row_id, |_| {})?;
             let mut added = Vec::new();
             for (id, row) in &batch {
-                if let Some(slot) = out.iter_mut().find(|(known, _)| known == id) {
+                if let Some(slot) = out.get_mut(id) {
                     if fields.iter().any(|field| {
                         // Python dict.get: a missing field and an explicit
                         // JSON null both produce None.
                         !python_eq(
-                            map_get(&slot.1, field).unwrap_or(&Canon::Null),
+                            map_get(slot, field).unwrap_or(&Canon::Null),
                             map_get(row, field).unwrap_or(&Canon::Null),
                         )
                     }) {
-                        slot.1 = row.clone();
-                        if !replaced.contains(id) {
-                            replaced.push(id.clone());
-                        }
+                        *slot = row.clone();
+                        replaced.insert(id.clone());
                     }
                 } else {
                     added.push(row.clone());
                 }
             }
-            if !replaced.is_empty() || (!added.is_empty() && seal) {
-                let all: Vec<Canon> = out
-                    .into_iter()
-                    .map(|(_, row)| row)
-                    .chain(added.iter().cloned())
-                    .collect();
-                self.replace_text(
-                    path,
-                    &jsonl_text(&all)?,
-                    seal || self.seal_replacement(path),
-                )?;
-            } else if !added.is_empty() {
+            if added.is_empty() && replaced.is_empty() {
+                return Ok((0, 0));
+            }
+            let (_mode, key) =
+                self.publication(|| {
+                    Ok(self.sealed_rows(path)?
+                        || (!replaced.is_empty() && self.seal_replacement(path)))
+                })?;
+            if !replaced.is_empty() || key.is_some() {
+                let all: Vec<Canon> = out.into_values().chain(added.iter().cloned()).collect();
+                self.replace_text_if(path, &jsonl_text(&all)?, key.as_deref(), || true)?;
+            } else {
                 crate::write_mark::mark();
                 let mut file = OpenOptions::new().append(true).create(true).open(path)?;
                 file.write_all(jsonl_text(&added)?.as_bytes())?;
@@ -629,6 +660,28 @@ impl<'a> Store<'a> {
             Ok((added.len(), replaced.len()))
         })?
     }
+}
+
+/// Keep the first position and last value of each id in a JSONL stream.
+pub fn index_rows<T, K: Eq + std::hash::Hash, E>(
+    rows: impl IntoIterator<Item = T>,
+    mut key: impl FnMut(&T) -> Result<K, E>,
+    mut duplicate: impl FnMut(&K),
+) -> Result<indexmap::IndexMap<K, T>, E> {
+    use indexmap::map::Entry;
+    let mut index = indexmap::IndexMap::new();
+    for row in rows {
+        match index.entry(key(&row)?) {
+            Entry::Occupied(mut held) => {
+                duplicate(held.key());
+                held.insert(row);
+            }
+            Entry::Vacant(slot) => {
+                slot.insert(row);
+            }
+        }
+    }
+    Ok(index)
 }
 
 fn row_id(row: &Canon) -> Result<String, StoreError> {
@@ -678,6 +731,34 @@ fn python_eq(a: &Canon, b: &Canon) -> bool {
             _ => a == b,
         },
     }
+}
+
+/// True when a regular file holds text that does not end with a line break.
+/// The last byte of a write-only log cannot be read. No separator is needed
+/// there, so append as before.
+fn unfinished_line(path: &Path) -> std::io::Result<bool> {
+    let meta = std::fs::metadata(path)?;
+    if !meta.is_file() || meta.len() == 0 {
+        return Ok(false);
+    }
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    file.seek(SeekFrom::End(-1))?;
+    let mut last = [0u8];
+    file.read_exact(&mut last)?;
+    Ok(last[0] != b'\n')
+}
+
+/// Parse a complete JSONL file or a suffix starting at a line boundary.
+pub fn jsonl_rows(text: &str) -> Result<Vec<Canon>, StoreError> {
+    splitlines(text)
+        .into_iter()
+        .filter(|line| !strip(line).is_empty())
+        .map(|line| json_yaml::json_read(line).map_err(|_| StoreError::Codec("jsonl")))
+        .collect()
 }
 
 fn jsonl_text(rows: &[Canon]) -> Result<String, StoreError> {
@@ -772,6 +853,368 @@ mod tests {
             (Canon::Str("id".into()), Canon::Str(id.into())),
             (Canon::Str("v".into()), Canon::Int(BigInt::from(value))),
         ])
+    }
+
+    thread_local! {
+        pub(super) static BEFORE_PUBLISH: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    // A sealed log is read and saved whole: its last line still needs a break
+    // before the next row (#3309).
+    #[test]
+    fn a_sealed_log_keeps_a_line_break_before_the_next_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("rows.jsonl");
+        let store = Store::new(root, true, &|_| Ok(KEY.to_owned()));
+        store.write_text(&path, r#"{"id":"a","v":1}"#).unwrap();
+        store.append_jsonl(&path, &[row("b", 2)]).unwrap();
+        assert!(std::fs::read(&path).unwrap().starts_with(crate::MAGIC));
+        let text = store.read_text(&path, None, false).unwrap().unwrap();
+        assert_eq!(jsonl_rows(&text).unwrap().len(), 2, "{text}");
+    }
+
+    // A checked save used to reopen the key provider for its final read.
+    #[test]
+    fn checked_save_reuses_the_key_while_publishing() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("memory.md");
+        let keys = |_: bool| {
+            assert!(!lock::held_here(&root.join(lock::MODE_LOCK)));
+            Ok(KEY.to_owned())
+        };
+        let store = Store::new(root, true, &keys);
+        store.write_text(&path, "before").unwrap();
+        assert!(store
+            .write_text_checked(&path, "after", |reader| {
+                reader.read_text(&path, None, false).unwrap().as_deref() == Some("before")
+            })
+            .unwrap());
+    }
+
+    // Following a link failed on open. Replacing a held lock split its inode.
+    #[test]
+    fn sealing_skips_links_and_preserves_lock_identity() {
+        use std::os::unix::fs::{symlink, MetadataExt};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let store = Store::new(root, true, &|_| Ok(KEY.to_owned()));
+        let record = root.join("record");
+        let link = root.join("link");
+        store.write_text(&record, "sealed").unwrap();
+        symlink(&record, &link).unwrap();
+        for name in [
+            ".lock",
+            ".profile-set.lock",
+            ".events.jsonl.lock",
+            "day/inbox.lock",
+        ] {
+            let path = root.join(name);
+            let held = lock::acquire_exact(&path).unwrap();
+            assert_eq!(
+                crate::bulk::seal_files(&store, &[path.clone(), link.clone()]).unwrap(),
+                0
+            );
+            assert_eq!(
+                held.metadata().unwrap().ino(),
+                path.metadata().unwrap().ino()
+            );
+            assert_eq!(std::fs::read_link(&link).unwrap(), record);
+        }
+    }
+
+    // A Keychain prompt under the mode lock would block the conversion.
+    #[test]
+    fn a_key_lookup_can_finish_after_decrypt() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("record");
+        let keys = |_: bool| {
+            let other = Store::new(root, true, &|_| Ok(KEY.to_owned()));
+            assert!(!lock::held_here(&root.join(lock::MODE_LOCK)));
+            crate::bulk::decrypt_all(&other).unwrap();
+            Ok(KEY.to_owned())
+        };
+        Store::new(root, true, &keys)
+            .write_text(&path, "new")
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "new");
+    }
+
+    // A mode chosen before publication can be stale in either direction.
+    #[test]
+    fn every_publisher_uses_the_mode_after_a_conversion() {
+        use crate::bulk;
+        for encrypt in [false, true] {
+            for kind in [
+                "replace",
+                "append",
+                "checked",
+                "upsert",
+                "pair",
+                "text-yaml",
+                "seal_files",
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let root = dir.path();
+                let keys = |_: bool| Ok(KEY.to_owned());
+                let store = Store::new(root, true, &keys);
+                let a = root.join("record.jsonl");
+                let b = root.join("inputs.yaml");
+                if encrypt {
+                    std::fs::write(root.join(".plaintext"), "").unwrap();
+                }
+                store.write_text(&a, "{\"id\":\"old\"}\n").unwrap();
+                if kind == "seal_files" {
+                    std::fs::write(&a, "new").unwrap();
+                }
+                let folder = root.to_owned();
+                BEFORE_PUBLISH.set(Some(Box::new(move || {
+                    let other = Store::new(&folder, true, &keys);
+                    if encrypt {
+                        bulk::encrypt_all(&other).unwrap();
+                    } else {
+                        bulk::decrypt_all(&other).unwrap();
+                    }
+                })));
+                let rows = [row("new", 1)];
+                match kind {
+                    "replace" => store.write_text(&a, "new").unwrap(),
+                    "append" => {
+                        store.append_jsonl(&a, &rows).unwrap();
+                    }
+                    "checked" => {
+                        store.append_checked_jsonl(&a, &rows).unwrap();
+                    }
+                    "upsert" => {
+                        store.upsert_jsonl(&a, &rows, &["v"]).unwrap();
+                    }
+                    "pair" => store.write_text_pair((&a, "new"), (&b, "new")).unwrap(),
+                    "text-yaml" => store
+                        .write_text_and_yaml((&a, "new"), (&b, &rows[0]))
+                        .unwrap(),
+                    _ => {
+                        bulk::seal_files(&store, std::slice::from_ref(&a)).unwrap();
+                    }
+                }
+                assert!(BEFORE_PUBLISH.take().is_none(), "{kind}");
+                for path in [&a, &b] {
+                    if path == &b && !matches!(kind, "pair" | "text-yaml") {
+                        continue;
+                    }
+                    assert_eq!(
+                        std::fs::read(path).unwrap().starts_with(crate::MAGIC),
+                        encrypt,
+                        "{kind}"
+                    );
+                    let saved = store.read_text(path, None, false).unwrap().unwrap();
+                    assert!(saved.contains("new"), "{kind}");
+                    if matches!(kind, "append" | "checked" | "upsert") {
+                        assert!(saved.contains("old"));
+                    }
+                }
+            }
+        }
+    }
+
+    // Append used to bypass the folder lock and disappear under a rewrite.
+    #[test]
+    fn folder_rewrites_preserve_fifty_concurrent_appends() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        for folder in ["work/feed", "work/agents"] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let path = root.join(folder).join("events.jsonl");
+            let keys = |_: bool| Ok(KEY.to_owned());
+            let store = Store::new(root, true, &keys);
+            store.write_jsonl(&path, &[row("old", 0)]).unwrap();
+            let primary = root.join(folder).join(".lock");
+            assert_eq!(lock::event_folder_lock(&path), Some(primary.clone()));
+            let held = lock::hold_exact(&primary).unwrap();
+            let mut expected = store.read_jsonl(&path, false).unwrap();
+            expected.push(row("rewritten", 1));
+            let (tx, rx) = mpsc::channel();
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let writer = Store::new(root, true, &keys);
+                    tx.send(()).unwrap();
+                    for i in 0..50 {
+                        writer.append_jsonl(&path, &[row("append", i)]).unwrap();
+                    }
+                    tx.send(()).unwrap();
+                });
+                rx.recv_timeout(Duration::from_secs(5)).unwrap();
+                assert_eq!(
+                    rx.recv_timeout(Duration::from_millis(100)),
+                    Err(mpsc::RecvTimeoutError::Timeout)
+                );
+                store.write_jsonl(&path, &expected).unwrap();
+                drop(held);
+                rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            });
+            expected.extend((0..50).map(|i| row("append", i)));
+            assert_eq!(
+                store.read_jsonl(&path, false).unwrap(),
+                expected,
+                "{folder}"
+            );
+            lock::with_exact_lock(&primary, || {
+                lock::with_lock(&path, || {
+                    assert!(lock::try_with_exact_lock(&lock::lock_path(&path), || ())
+                        .unwrap()
+                        .is_none());
+                })
+                .unwrap();
+            })
+            .unwrap();
+        }
+    }
+
+    // An unlocked goal writer could be replaced by the earlier decrypt read.
+    #[test]
+    fn accepting_a_goal_waits_for_decrypt_to_rename() {
+        use crate::bulk::{decrypt_with, RewritePoint};
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(root, true, &keys);
+        let path = root.join("goals.yaml");
+        store.write_text(&path, "- old\n").unwrap();
+        let (tx, rx) = mpsc::channel();
+        std::thread::scope(|scope| {
+            let (resume, ready) = mpsc::channel();
+            let job = scope.spawn(move || {
+                let writer = Store::new(root, true, &keys);
+                let _goals = lock::acquire_parent(&path).unwrap();
+                let old = writer.read_text(&path, None, false).unwrap().unwrap();
+                tx.send(()).unwrap();
+                ready.recv_timeout(Duration::from_secs(5)).unwrap();
+                tx.send(()).unwrap();
+                writer.write_text(&path, &(old + "- accepted\n")).unwrap();
+                tx.send(()).unwrap();
+            });
+            rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            decrypt_with(&store, |_, point| {
+                if point == RewritePoint::Rename {
+                    resume.send(()).unwrap();
+                    rx.recv_timeout(Duration::from_secs(5)).unwrap();
+                    assert_eq!(
+                        rx.recv_timeout(Duration::from_millis(100)),
+                        Err(mpsc::RecvTimeoutError::Timeout)
+                    );
+                }
+                Ok(())
+            })
+            .unwrap();
+            rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(
+                std::fs::read_to_string(root.join("goals.yaml")).unwrap(),
+                "- old\n- accepted\n"
+            );
+            job.join().unwrap();
+        });
+    }
+
+    // An unchecked rename loses the legacy edit. Endless changes must stop.
+    #[test]
+    fn a_legacy_writer_gets_at_most_three_retries() {
+        use crate::bulk::{decrypt_with, BulkError, RewritePoint};
+        for changes in [1, 4] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let keys = |_: bool| Ok(KEY.to_owned());
+            let store = Store::new(root, true, &keys);
+            let path = root.join("goals.yaml");
+            store.write_text(&path, "old").unwrap();
+            let mut attempts = 0;
+            let result = decrypt_with(&store, |file, point| {
+                if point == RewritePoint::Rename {
+                    attempts += 1;
+                    if attempts <= changes {
+                        let next = file.with_extension("next");
+                        std::fs::write(
+                            &next,
+                            crate::seal(KEY, format!("new {attempts}").as_bytes()).unwrap(),
+                        )?;
+                        std::fs::rename(next, file)?;
+                    }
+                }
+                Ok(())
+            });
+            if changes == 1 {
+                assert_eq!(result.unwrap(), 1);
+                assert_eq!(std::fs::read_to_string(path).unwrap(), "new 1");
+            } else {
+                assert!(
+                    matches!(result, Err(BulkError::Changed(file)) if file == std::path::Path::new("goals.yaml"))
+                );
+                assert_eq!(attempts, 4);
+            }
+        }
+    }
+
+    // A retry must finish the untouched files after an interrupted rename.
+    #[test]
+    fn retry_opens_only_remaining_records() {
+        use crate::bulk::{self, BulkError, RewritePoint};
+        let dir = tempfile::tempdir().unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(dir.path(), true, &keys);
+        for file in ["a", "b"] {
+            store.write_text(&dir.path().join(file), file).unwrap();
+        }
+        let mut n = 0;
+        let stopped = bulk::decrypt_with(&store, |_, point| {
+            if point == RewritePoint::Rename {
+                n += 1;
+                if n == 2 {
+                    return Err(BulkError::Io);
+                }
+            }
+            Ok(())
+        });
+        assert!(matches!(stopped, Err(BulkError::Io)));
+        assert_eq!(bulk::decrypt_all(&store).unwrap(), 1);
+        for file in ["a", "b"] {
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join(file)).unwrap(),
+                file
+            );
+        }
+    }
+
+    #[test]
+    fn evidence_history_indexes_each_row_once_and_idle_bytes_stay_put() {
+        for n in [14_600, 29_200] {
+            let root = scratch("history");
+            let keys = |_: bool| Ok(KEY.to_owned());
+            let store = Store::new(&root, false, &keys);
+            let path = root.join("rows.jsonl");
+            let rows = (0..n).map(|i| row(&i.to_string(), i)).collect::<Vec<_>>();
+            store.write_jsonl(&path, &rows).unwrap();
+            let before = std::fs::read(&path).unwrap();
+            let mut steps = 0;
+            let indexed = index_rows(
+                rows,
+                |r| {
+                    steps += 1;
+                    row_id(r)
+                },
+                |_| panic!("unexpected duplicate"),
+            )
+            .unwrap();
+            assert_eq!(steps, n);
+            assert!(indexed
+                .into_values()
+                .eq((0..n).map(|i| row(&i.to_string(), i))));
+            assert_eq!(store.upsert_jsonl(&path, &[], &["v"]).unwrap(), (0, 0));
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[test]

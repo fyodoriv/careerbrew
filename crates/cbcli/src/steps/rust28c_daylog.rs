@@ -718,7 +718,6 @@ fn save<T>(
         &saved_events
     };
     let originals = careerbrew_feed::feed::originals(root).ok()?;
-    let rows = results::load(root, date).ok()?;
     let mut stored_tasks;
     let tasks = if let Some(rows) = today.task_rows.as_deref() {
         rows
@@ -759,10 +758,11 @@ fn save<T>(
     } else {
         Vec::new()
     };
-    let built = log_build::build(&log_build::Sources {
+    let path = root.join(format!("day/log-{}.md", report_clock.day));
+    let sources = log_build::Sources {
         day: date,
         tomorrow,
-        rows: &rows,
+        rows: &[],
         personal: &personal_ids(events)?,
         links: &log_parts::evidence_links(),
         events,
@@ -778,8 +778,50 @@ fn save<T>(
         advice: &advice,
         zone: careerbrew_tutor::local_zone(root),
         terms: &terms,
-    })
-    .ok()?;
+    };
+    let reads = week_reads(focus_planner, &today)?;
+    // Check the plan and feed before either lock can create a folder or file.
+    // Only the result-dependent part needs the locked rows.
+    let preview = if log && !checking {
+        Some(log_build::build(&sources).ok()?)
+    } else {
+        None
+    };
+    // A dated request must keep a log another writer saved while we built it.
+    let lock = if log && !checking {
+        match careerbrew_vault::lock::acquire_parent(&path) {
+            Ok(lock) => Some(lock),
+            Err(error) => {
+                *why = crate::steps::unowned::os_error_name(&error);
+                return Some(None);
+            }
+        }
+    } else {
+        None
+    };
+    // Read after waiting for the log. Hold the result writers' lock through
+    // both replacement and timestamp-only acknowledgement of a pivot.
+    let _results_lock = if watch && !checking {
+        use careerbrew_vault::lock::{acquire_exact, lock_path};
+        match acquire_exact(&lock_path(&root.join(results::relative(date)))) {
+            Ok(guard) => Some(guard),
+            Err(error) => {
+                *why = crate::steps::unowned::os_error_name(&error);
+                return Some(None);
+            }
+        }
+    } else {
+        None
+    };
+    let rows = results::load(root, date).ok()?;
+    let built = match preview {
+        Some(built) if rows.is_empty() => built,
+        _ => log_build::build(&log_build::Sources {
+            rows: &rows,
+            ..sources
+        })
+        .ok()?,
+    };
     let text = log_view::render(&log_build::log_day(&built));
     let work_days = cfg_days;
     let (ladder, level) = planner.inputs.promotion_target();
@@ -799,21 +841,7 @@ fn save<T>(
         },
     };
     // Every refusal of this function comes before `check`, which may write.
-    let reads = week_reads(focus_planner, &today)?;
     let items = i64::try_from(done_count(&saved.day)).ok()?;
-    let path = root.join(format!("day/log-{}.md", report_clock.day));
-    // A dated request must keep a log another writer saved while we built it.
-    let lock = if log {
-        match careerbrew_vault::lock::acquire_parent(&path) {
-            Ok(lock) => Some(lock),
-            Err(error) => {
-                *why = crate::steps::unowned::os_error_name(&error);
-                return Some(None);
-            }
-        }
-    } else {
-        None
-    };
     if requested.is_some() {
         use careerbrew_vault::atomic::StoreError;
         match store.read_text_nofollow(&path, false) {
@@ -864,6 +892,20 @@ fn save<T>(
         .ok();
     if written.is_none() {
         return Some(None);
+    }
+    // A pivot can advance the results file without changing the rendered
+    // text. Acknowledge this rebuild under the log lock so idle turns skip it.
+    if watch && written == Some(false) {
+        use std::os::unix::fs::OpenOptionsExt;
+        if let Err(error) = std::fs::File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&path)
+            .and_then(|file| file.set_modified(std::time::SystemTime::now()))
+        {
+            *why = crate::steps::unowned::os_error_name(&error);
+            return Some(None);
+        }
     }
     calendar_errors_on(ctx, calendar, reads);
     super::emit(

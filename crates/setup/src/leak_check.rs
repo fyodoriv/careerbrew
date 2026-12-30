@@ -67,7 +67,7 @@ pub fn read_terms(path: &Path) -> Result<Vec<String>, &'static str> {
     let mut out: Vec<String> = py_splitlines(&text)
         .into_iter()
         .map(py_trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#') && l.chars().count() >= 3)
+        .filter(|l| !l.starts_with('#') && l.chars().count() >= crate::redaction::MIN_TERM)
         .map(str::to_string)
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -262,6 +262,12 @@ impl Pattern {
         }
         let p = p + 1;
         if i + 1 == self.atoms.len() {
+            if !self.spaced
+                && self.atoms.len() == 2
+                && !careerbrew_policy::canary::whole_pair(text, p)
+            {
+                return None;
+            }
             return Some(p);
         }
         let mut most = 0;
@@ -493,6 +499,9 @@ impl Report {
         source: &str,
         public: &mut dyn FnMut() -> bool,
     ) {
+        if terms.is_empty() {
+            return;
+        }
         let raw: Vec<&str> = text.split('\n').collect();
         let mut answer = None;
         let norm: Vec<char> = normalize(text).chars().collect();
@@ -1713,6 +1722,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn empty_terms_still_read_validate_and_count_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        git(repo, &["init", "-q", "--template="]).unwrap();
+        std::fs::write(repo.join("one"), "zqxcanary\n").unwrap();
+        std::fs::write(repo.join("two"), "second line\n").unwrap();
+        git(repo, &["add", "--", "one", "two"]).unwrap();
+
+        let empty = scan_repo(repo, false, &[]);
+        assert_eq!(empty.files_scanned, 2);
+        assert!(empty.findings.is_empty());
+        assert!(empty.spans.is_empty());
+        let filled = scan_repo(repo, false, &["zqxcanary".into()]);
+        assert_eq!(filled.files_scanned, empty.files_scanned);
+        assert_eq!(filled.readiness_files(), ["one"]);
+
+        // A malformed staged blob must still fail with no patterns to match.
+        std::fs::write(repo.join("two"), [0xff]).unwrap();
+        git(repo, &["add", "--", "two"]).unwrap();
+        let invalid = scan_repo(repo, true, &[]);
+        assert_eq!(invalid.files_scanned, 1);
+        assert_eq!(invalid.findings[0].1, "scan-incomplete");
+    }
+
+    #[test]
     fn staged_metadata_preserves_filename_bytes() {
         let mut raw =
             format!(":000000 100644 {} {} A\0", "0".repeat(40), "a".repeat(40)).into_bytes();
@@ -1758,6 +1792,7 @@ mod tests {
 
     #[test]
     fn short_terms_match_only_literally() {
+        assert_eq!(hits("Li", "link plain Ali éli Li文 (LI)"), 1);
         assert_eq!(hits("qzx", "QZX"), 1);
         assert_eq!(hits("qzx", "q-z-x"), 0);
     }

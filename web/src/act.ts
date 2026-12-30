@@ -8,7 +8,10 @@ import { ApiError } from "./api";
 export function explain(e: unknown): string {
   if (e instanceof ApiError) {
     const what = e.message || `request failed (${e.status})`;
+    if (e.status === 408) return what;
     if (e.status === 400 && what.includes(" (fix: ") && what.endsWith("). Nothing was changed.")) return what;
+    // A read error with its own recovery step needs no second diagnosis.
+    if ((e.status === 404 || e.status === 500) && / (and|then) retry\.$/.test(what)) return what;
     if (e.status === 401) return `${what}. Fix: open the app again with \`careerbrew open\`; the link changes on every start.`;
     if (e.status === 403) return `${what}. Fix: this action is off on this machine; see Setup for the machine role and policy.`;
     if (e.status === 404) return `${what}. Fix: it no longer exists; reload the page to see the current list.`;
@@ -26,7 +29,7 @@ export interface Act {
   clear: () => void;
 }
 
-export function useAct(): Act {
+export function useAct(describeError = explain): Act {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
@@ -38,13 +41,13 @@ export function useAct(): Act {
     try {
       return await fn();
     } catch (e) {
-      setError(explain(e));
+      setError(describeError(e));
       return undefined;
     } finally {
       running.current = false;
       setBusy(false);
     }
-  }, []);
+  }, [describeError]);
   const clear = useCallback(() => setError(null), []);
   return { busy, error, run, clear };
 }

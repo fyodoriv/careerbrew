@@ -184,13 +184,7 @@ pub fn complete_with(
     });
     write_json(root, path, &record)?;
     publish(&mut state)?;
-    let fresh = live::state(root)?;
-    for key in ["running", "started_at", "stopped_at"] {
-        if let Some(value) = fresh.get(key) {
-            state[key] = value.clone();
-        }
-    }
-    live::save_state(root, &state)
+    live::save_run_state(root, &mut state)
 }
 
 fn invalid_snapshot(root: &Path) -> Result<Value> {

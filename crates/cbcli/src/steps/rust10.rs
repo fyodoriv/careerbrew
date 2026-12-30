@@ -1684,7 +1684,7 @@ pub(crate) mod work {
         if agent_rows(&store, &path).is_none() {
             return damaged_agent_log(&store, &path);
         }
-        let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+        let Ok(write_lock) = careerbrew_vault::lock::hold_rows(&path) else {
             return agent_log_refusal();
         };
         let Some((_, rows)) = agent_rows(&store, &path) else {
@@ -2123,6 +2123,39 @@ pub(crate) mod work {
         )
     }
 
+    /// The sentence that refuses a draft another session holds, or `Some(None)`.
+    fn claimed_by_another(
+        store: &careerbrew_vault::store::Store,
+        uses: &str,
+        session: &str,
+        ctx: &Ctx,
+    ) -> Option<Option<String>> {
+        let res = resource(uses, &[]).ok()?;
+        // sessions.holder checks expiry without pruning old sessions.
+        let settings = read_map_yaml(store, &ctx.root.join("settings.yaml"))?;
+        let (_, st) = load_sessions(store, &ctx.root.join(SESSIONS))?;
+        let now = clock(&settings)?.at.timestamp();
+        let open = open_ids(&st);
+        let held = list(&st, "claims").iter().find(|c| {
+            matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
+                && holds(c, now, &open)
+        });
+        let Some(Canon::Map(c)) = held else {
+            return Some(None);
+        };
+        let holder = text(c, "session")?;
+        if holder == session {
+            return Some(None);
+        }
+        let hhmm = text(c, "until")?.get(11..16)?;
+        let resource = if show_work_records(ctx, false)? {
+            res.as_str()
+        } else {
+            "slack-draft:(hidden)"
+        };
+        Some(Some(format!("{resource} is claimed by session {holder} until {hhmm}: skip it, or pass that session's --session")))
+    }
+
     /// Replace one draft after checking or taking the session's claim.
     pub(super) fn draft_replace(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let raw_file = args.text("file")?;
@@ -2168,26 +2201,9 @@ pub(crate) mod work {
             store.read_bytes(&path, false).ok()?;
         }
         if session.is_empty() {
-            let res = resource(&uses, &[]).ok()?;
-            // sessions.holder checks expiry without pruning old sessions.
-            let settings = read_map_yaml(&store, &ctx.root.join("settings.yaml"))?;
-            let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
-            let now = clock(&settings)?.at.timestamp();
-            let open = open_ids(&st);
-            let held = list(&st, "claims").iter().find(|c| {
-                matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
-                    && holds(c, now, &open)
-            });
-            if let Some(Canon::Map(c)) = held {
-                let session = text(c, "session")?;
-                let hhmm = text(c, "until")?.get(11..16)?;
-                let resource = if show_work_records(ctx, false)? {
-                    res.as_str()
-                } else {
-                    "slack-draft:(hidden)"
-                };
+            if let Some(message) = claimed_by_another(&store, &uses, session, ctx)? {
                 emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
-                return draft_fail(&format!("{resource} is claimed by session {session} until {hhmm}: skip it, or pass that session's --session"), 1);
+                return draft_fail(&message, 1);
             }
         } else {
             let claim = take_claim(&uses, session, None, ctx, true)?;
@@ -2208,6 +2224,16 @@ pub(crate) mod work {
                 return draft_fail(&error.message, 2);
             }
         };
+        // Another session can claim the draft while this one waited for the
+        // lock, so the claim is read again before the text is replaced (#3142).
+        match claimed_by_another(&store, &uses, session, ctx) {
+            Some(None) => {}
+            Some(Some(message)) => {
+                emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
+                return draft_fail(&message, 1);
+            }
+            None => return draft_fail("could not read the draft claims, so nothing was saved", 1),
+        }
         // Recheck under the draft lock and never hand over after a claim.
         if store.encryption_enabled() && store.read_bytes(&path, false).is_err() {
             return draft_fail("could not read the saved draft", 1);
@@ -2335,7 +2361,7 @@ pub(super) mod hunt {
             );
         }
         fetch_page(ctx, url).unwrap_or_else(|| {
-            refused("a saved page or setting cannot be read; fix it with careerbrew data edit, then run careerbrew doctor")
+            refused("a saved page or setting cannot be read; check a file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`")
         })
     }
 
@@ -2349,10 +2375,10 @@ pub(super) mod hunt {
         })
     }
 
-    /// `research.strip_html`: the visible text, white space made one space.
-    fn visible_text(raw: &str) -> Option<String> {
+    /// Decode entities, strip tags and collapse whitespace as in the original reader.
+    fn strip_tags(raw: &str) -> Option<String> {
         let tag = regex::Regex::new(r"<[^>]+>").ok()?;
-        let plain = htmlize::unescape(raw).into_owned();
+        let plain = htmlize::unescape(raw);
         let untagged = tag.replace_all(&plain, " ");
         Some(
             htmlize::unescape(untagged.as_ref())
@@ -2392,10 +2418,9 @@ pub(super) mod hunt {
                 "the plugin policy allowed_hosts does not list that host; use an allowed address",
             ));
         }
-        let Some(page) = save_page(ctx, &transport, allowed.as_deref(), url)? else {
-            return Some(refused(
-                "the page could not be fetched; check the address and your network connection",
-            ));
+        let page = match save_page(ctx, &transport, allowed.as_deref(), url)? {
+            Ok(page) => page,
+            Err(reason) => return Some(refused(reason)),
         };
         let said = if page.changed {
             "CHANGED since last fetch"
@@ -2418,26 +2443,51 @@ pub(super) mod hunt {
     /// What one `research.page` call saved.
     pub(in crate::steps) struct Page {
         pub(in crate::steps) sha: String,
+        pub(in crate::steps) legacy_sha: Option<String>,
         changed: bool,
         chars: usize,
         at: String,
     }
 
-    /// Fetch `url` and save its record, as `research.page` does. The inner
-    /// None: the page could not be fetched, and nothing is written. The
-    /// outer None: the saved record cannot be read or written.
+    pub(in crate::steps) const UNREADABLE_PAGE: &str = "the research page returned no readable text. Open it in a browser and retry with a readable page.";
+
+    /// A fetch error leaves the record untouched. None means the saved
+    /// record cannot be read or written.
     pub(in crate::steps) fn save_page(
         ctx: &Ctx,
         transport: &careerbrew_sources::transport::Transport,
         allowed: Option<&[String]>,
         url: &str,
-    ) -> Option<Option<Page>> {
+    ) -> Option<Result<Page, &'static str>> {
         let Ok(bytes) = transport.get_page(url, AGENT, allowed) else {
-            return Some(None);
+            return Some(Err(
+                "the page could not be fetched; check the address and your network connection",
+            ));
         };
-        let text = visible_text(&String::from_utf8_lossy(&bytes))?;
-        let text = careerbrew_policy::outputs::cut(&text, 20_000, &ctx.say_terms()?);
+        let raw = String::from_utf8_lossy(&bytes);
+        let visible = careerbrew_sources::http::without_scripts_and_styles(&raw);
+        // Keep titles in readable records and their existing hashes. A title
+        // alone is not evidence that the page body loaded.
+        static TITLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"(?is)<title\b[^>]*>.*?</title\s*>").unwrap()
+        });
+        if TITLE.is_match(&visible) && strip_tags(&TITLE.replace_all(&visible, " "))?.is_empty() {
+            return Some(Err(UNREADABLE_PAGE));
+        }
+        let text = strip_tags(&visible)?;
+        if text.is_empty() {
+            return Some(Err(UNREADABLE_PAGE));
+        }
+        let terms = ctx.say_terms()?;
+        let cut = |value: &str| careerbrew_policy::outputs::cut(value, 20_000, &terms);
+        let text = cut(&text);
         let sha = careerbrew_day::sha256_hex(&text);
+        // The page record and changes snapshot can migrate on different runs.
+        let legacy_sha = if visible != raw {
+            Some(careerbrew_day::sha256_hex(&cut(&strip_tags(&raw)?)))
+        } else {
+            None
+        };
         let vault = vault()?;
         let store = vault.store();
         let folder = ctx.root.join("research").join("pages");
@@ -2448,7 +2498,7 @@ pub(super) mod hunt {
             Canon::Null => false,
             Canon::Map(prev) if prev.is_empty() => false,
             Canon::Map(prev) => {
-                !matches!(get(&prev, "sha256"), Some(Canon::Str(old)) if *old == sha)
+                !matches!(get(&prev, "sha256"), Some(Canon::Str(old)) if *old == sha || legacy_sha.as_ref() == Some(old))
             }
             _ => return None,
         };
@@ -2471,8 +2521,9 @@ pub(super) mod hunt {
             "research.page",
             &[("status", quote(if changed { "changed" } else { "ok" }))],
         );
-        Some(Some(Page {
+        Some(Ok(Page {
             sha,
+            legacy_sha,
             changed,
             chars,
             at,

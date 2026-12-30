@@ -185,6 +185,23 @@ fn the_worked_example_is_the_solved_exercise() {
 }
 
 #[test]
+fn a_long_explanation_is_saved_whole() {
+    let (home, dir) = (home(PRACTICE), catalog());
+    let lesson = next(&home, &dir, MONDAY);
+    let file = home.base.join("explanation.txt");
+    let words = format!("{} Final exception.", "a".repeat(4000));
+    std::fs::write(&file, &words).unwrap();
+    let path = file.to_str().unwrap();
+    let answer = ["--confirm", "yes", "--explain-file", path];
+    let done = finish(&home, &dir, MONDAY, &lesson, &answer);
+    let message = done["message"].as_str().unwrap();
+    assert!(message.contains("explanation is saved"), "{message}");
+
+    let kept = rows(&home, "teach/explanations.jsonl");
+    assert_eq!(kept[0]["text"], words.as_str(), "{kept:?}");
+}
+
+#[test]
 fn a_lesson_not_yet_asks_for_your_own_words() {
     let (home, dir) = (home(PRACTICE), catalog());
     let lesson = next(&home, &dir, MONDAY);
@@ -510,4 +527,36 @@ fn a_resume_application_keeps_its_tier(tier: &str) {
         json!({"loops": 1, "pass_rate": 1.0}),
         "{built}"
     );
+}
+
+/// Intentional difference from Python (#3279): a repeated slug cannot complete a sync.
+#[test]
+fn duplicate_solved_rows_leave_the_profile_unchanged() {
+    let (home, dir) = (home(PRACTICE), catalog());
+    let fixtures = tempfile::tempdir().unwrap();
+    let file = fixtures.path().join("leetcode.com/graphql.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    for slug in ["two-sum", "contains-duplicate"] {
+        let row = json!({"titleSlug":slug});
+        let answer = json!({"data":{"recentAcSubmissionList":[], "questionList":{"totalNum":2,"data":[row,row]}}});
+        std::fs::write(&file, answer.to_string()).unwrap();
+        let (code, out, err) = home.run_with(
+            MONDAY,
+            &[
+                ("CAREERBREW_EXERCISES", dir.as_str()),
+                (
+                    "CAREERBREW_HTTP_FIXTURES",
+                    fixtures.path().to_str().unwrap(),
+                ),
+                ("LEETCODE_SESSION", "synthetic"),
+            ],
+            &["exercises", "sync", "--leetcode", "someone"],
+        );
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            out.contains("Incomplete solved list. Nothing changed."),
+            "{out}{err}"
+        );
+        assert!(!home.data.join("tutor/synced-solved.json").exists());
+    }
 }

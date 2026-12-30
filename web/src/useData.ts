@@ -29,6 +29,16 @@ export function useData<T>(load: Loader<T>, deps: unknown[] = [], opts: { live?:
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
+  // Switch the visible answer together with its key, before the browser paints the new selection.
+  // A same-key retry keeps the old answer and its warning.
+  const [selected, setSelected] = useState(key);
+  if (selected !== key) {
+    setSelected(key);
+    setData(first?.data ?? null);
+    setCached(first ? { at: first.at, stale: first.stale } : null);
+    setError(null);
+    setLoading(true);
+  }
   const shownKey = useRef<string | null | undefined>(first ? key : undefined);
   // Loading at once: a Retry click replaces the error with "Loading …" in the same render.
   const reload = useCallback(() => {

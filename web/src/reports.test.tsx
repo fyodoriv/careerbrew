@@ -7,12 +7,12 @@ const summary = (id: string, status: "ok" | "blocked") => ({
   done: [{ id: "a", label: "did a", command: "x" }], blockers: status === "blocked" ? [{ id: "b", label: "b", why: "w", command: "y" }] : [], next: [],
 });
 
-function mockApi(reports: unknown[]) {
+function mockApi(reports: unknown[], unread?: number) {
   const calls: string[] = [];
   vi.stubGlobal("fetch", vi.fn((url: string) => {
     calls.push(String(url));
     const body = String(url).endsWith("/api/reports")
-      ? { reports }
+      ? { reports, unread }
       : { summary: summary(decodeURIComponent(String(url).split("/").pop()!), "ok"), html: "<!doctype html><h1>Synthetic run page</h1>" };
     return Promise.resolve(new Response(JSON.stringify(body)));
   }));
@@ -22,6 +22,29 @@ function mockApi(reports: unknown[]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Reports view (run pages)", () => {
+  it.each([0, 1])("warns above %i readable reports without claiming there are none", async (count) => {
+    mockApi(count ? [summary("review-20261019-090000", "ok")] : [], 2);
+    render(<ReportsView />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("2 run summaries could not be read");
+    expect(screen.queryByText(/No run pages yet/)).toBeNull();
+    if (count) expect(await screen.findByRole("link", { name: /^Page review/ })).toBeVisible();
+  });
+
+  it("removes the previous frame while a missing report loads and fails", async () => {
+    const first = "review-20261019-090000";
+    const next = "day-plan-20261019-090000";
+    mockApi([summary(first, "ok"), summary(next, "ok")]);
+    const page = render(<ReportsView id={first} />);
+    const frame = await screen.findByTitle(`Run page: Page ${first}`);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Missing HTML" }), { status: 404 })));
+    page.rerender(<ReportsView id={next} />);
+    expect(frame).not.toBeInTheDocument();
+    expect(screen.getByText("Loading the run page…")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Missing HTML");
+    expect(screen.getByText("Retry")).toBeVisible();
+    expect(screen.queryByTitle(/^Run page:/)).toBeNull();
+  });
+
   it("lists run pages newest first and shows the newest in a sandboxed frame", async () => {
     const calls = mockApi([summary("review-20261019-090000-2", "blocked"), summary("day-plan-20261019-090000", "ok")]);
     render(<ReportsView />);

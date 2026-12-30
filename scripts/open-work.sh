@@ -15,26 +15,41 @@ LANDED_PCT="${OPEN_WORK_LANDED_PCT:-90}"
 limit="${OPEN_WORK_SECONDS:-60}"
 [[ "$limit" =~ ^([1-9]|[1-5][0-9]|60)$ ]] || limit=60
 umask 077
+process_start() {
+  LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null | tr -d '[:space:]'
+}
+lock_live() {
+  local pid="${1%%:*}" started
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null || return 1
+  # Older scans recorded only the pid. Keep a live owner on a failed probe.
+  [ "$1" != "$pid" ] || return 0
+  started="$(process_start "$pid")" || return 0
+  [ -z "$started" ] || [ "$1" = "$pid:$started" ]
+}
+identity="$$"
+if started="$(process_start "$$")" && [ -n "$started" ]; then
+  identity="$$:$started"
+fi
 work="$(mktemp -d)" || exit 1
 state="$work/state"
 result="$state/$mode"
 
 # One writer per worktree, including linked checkouts. Only the owner removes its lock.
 cleanup() {
-  if [ "$(readlink "$state/lock" 2>/dev/null)" = "$$" ]; then
+  if [ "$(readlink "$state/lock" 2>/dev/null)" = "$identity" ]; then
     rm -f "$state/cache.$$" "$state/lock"
   fi
   rm -rf "$work"
 }
 trap cleanup EXIT
 lock_checkout() {
-  local gitdir
+  local gitdir owner
   gitdir="$(git rev-parse --absolute-git-dir)" || return 1
   mkdir -p "$gitdir/open-work" || return 1
   ln -s "$gitdir/open-work" "$state" || return 1
-  while ! ln -s "$$" "$state/lock" 2>/dev/null; do
+  while ! ln -s "$identity" "$state/lock" 2>/dev/null; do
     owner="$(readlink "$state/lock")" || continue
-    if ! kill -0 "$owner" 2>/dev/null && mkdir "$state/recover" 2>/dev/null; then
+    if ! lock_live "$owner" && mkdir "$state/recover" 2>/dev/null; then
       [ "$(readlink "$state/lock")" != "$owner" ] || rm -f "$state/lock"
       rmdir "$state/recover"
     fi

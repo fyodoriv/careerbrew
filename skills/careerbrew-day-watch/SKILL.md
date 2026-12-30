@@ -1,11 +1,13 @@
 ---
 name: careerbrew-day-watch
-description: Turns the background day watcher on, off, paused, or resumed, and explains its status. The watcher appends finished work and meetings to the results-of-the-day list, checkpoints after every source, and posts a macOS notification only when the next-task suggestion changes, plus opt-in notifications about important new events (pages, DMs, review requests, suggestions). Use when the user says "track my day", "start watching", "pause tracking", "stop the watcher", "is the watcher running", "what did I do today", "tell me when someone pages me", or "too many notifications". Don't use to plan the day (use careerbrew-day-planner) or to collect evidence once (use careerbrew-work-companion).
+description: Control the background watcher and alerts. Use when asked "track my day", "start watching", "pause tracking", "stop the watcher", "is the watcher running", "what did I do today", "tell me when someone pages me" or "too many notifications".
 ---
 
 # Day watch
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+The watcher logs completed work and meetings and checkpoints each source. Notify on macOS only when the next suggestion changes, apart from opt-in event alerts. For scheduling use `careerbrew-day-planner`. For one evidence collection use `careerbrew-work-companion`.
 
 - Start: `careerbrew day watch on`. Say it runs every 5 minutes inside work hours, backs off when nothing changes, and can be paused any time.
 - Pause before a screen share or a focus block: `careerbrew day watch pause`. Resume: `... resume`. It continues from the last checkpoint.
@@ -16,7 +18,8 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 ## Notifications about important new events
 
 - Turn on only when the user asks: `careerbrew config set notify_events true`. Then `careerbrew notify status` and report the rules (priority threshold, quiet hours, daily cap) and how pop-ups show here (alerter, terminal-notifier, or osascript).
-- Too many: raise `notify_min_priority` (5: pages only), widen `notify_quiet_hours`, lower `notify_daily_cap`, or raise `notify_batch_minutes`. Too few: lower `notify_min_priority` to 3. Change one setting at a time with `careerbrew config set`, and say what it changes.
+- At priority 5 you can still get more than unacknowledged pages. Open direct messages and review requests on your rank-1 project gain one point from `project_priority`, taking them from 4 to 5.
+- Too many: raise `notify_min_priority` (5 still allows pages and also admits direct messages and review requests on your top-ranked project), widen `notify_quiet_hours`, lower `notify_daily_cap`, or raise `notify_batch_minutes`. Too few: lower `notify_min_priority` to 3. Change one setting at a time with `careerbrew config set`, and say what it changes.
 - Clickable pop-ups need `brew install terminal-notifier` (a click opens careerbrew) or alerter (buttons). Give the command; the user installs it.
 - What is open: `careerbrew notify list` (no titles to you). Accept or dismiss a suggestion with `careerbrew notify act <id> accept|dismiss` only when the user says so.
 

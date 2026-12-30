@@ -22,6 +22,17 @@ fn collect_paths(root: &Path, folder: &Path, paths: &mut Vec<PathBuf>) -> Result
     for entry in std::fs::read_dir(folder).map_err(|_| "bulk-list")? {
         let path = entry.map_err(|_| "bulk-list")?.path();
         let metadata = std::fs::symlink_metadata(&path).map_err(|_| "bulk-stat")?;
+        // Intentional difference (#3234). The empty root mode lock is
+        // coordination metadata, not a change to the synthetic records.
+        if folder == root
+            && metadata.is_file()
+            && metadata.len() == 0
+            && path
+                .file_name()
+                .is_some_and(|name| name == crate::lock::MODE_LOCK)
+        {
+            continue;
+        }
         if metadata.file_type().is_symlink() || metadata.is_file() {
             paths.push(path);
         } else if metadata.is_dir() {
@@ -200,8 +211,7 @@ fn operation(
 ) -> Result<usize, BulkError> {
     match name {
         "seal-files" => bulk::seal_files_with(store, targets, fault),
-        "encrypt-all" => bulk::encrypt_all_with_targets(store, targets, fault),
-        _ => bulk::decrypt_all_with_targets(store, targets, fault),
+        _ => bulk::convert(store, || Ok(targets.to_vec()), name != "encrypt-all", fault),
     }
 }
 
@@ -635,7 +645,9 @@ pub(crate) fn run_faults(cases: &mut Vec<Value>, data_root: &Path) -> Result<(),
         "concurrent-mutation",
         true,
         |root, key_file, store| {
-            let target = plain_file(&root.join("work/target.txt"), PLAIN)?;
+            // The previous hook mutated every attempt. Change once and require the
+            // retried publish to preserve that edit, with the recorded final bytes.
+            let target = plain_file(&root.join("work/target.txt"), "before mutation\n")?;
             let mut mutated = false;
             record(
                 cases,
@@ -649,13 +661,16 @@ pub(crate) fn run_faults(cases: &mut Vec<Value>, data_root: &Path) -> Result<(),
                         store,
                         std::slice::from_ref(&target),
                         |path, point| {
-                            if path == target && point == RewritePoint::Rename {
-                                std::fs::write(path, "synthetic concurrent mutation\n")?;
+                            if !mutated && path == target && point == RewritePoint::Rename {
+                                std::fs::write(path, PLAIN)?;
                                 mutated = true;
                             }
                             Ok(())
                         },
                     )?;
+                    if store.read_text(&target, None, false)?.as_deref() != Some(PLAIN) {
+                        return Err(BulkError::Value);
+                    }
                     Ok(json!({"count": typed_count(count), "mutated": mutated}))
                 },
                 None,

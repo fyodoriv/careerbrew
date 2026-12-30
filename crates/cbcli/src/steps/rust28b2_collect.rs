@@ -67,6 +67,9 @@ fn saved_report_seq(value: &Json) -> Option<i64> {
     }
 }
 
+/// The key in the source totals for when their reads ended. No source has it.
+const TOTALS_READ: &str = "@read";
+
 /// `evidence.VERSION_FIELDS`.
 const VERSION_FIELDS: &[&str] = &[
     "kind",
@@ -1116,6 +1119,60 @@ fn feed_rows_ok(rows: &[(String, Canon)]) -> bool {
     })
 }
 
+/// Each id's last row, as an upsert reads a file.
+fn last_by_id<'a>(rows: impl IntoIterator<Item = &'a Canon>) -> BTreeMap<&'a str, &'a Canon> {
+    rows.into_iter()
+        .filter_map(|row| match get(row, "id") {
+            Some(Canon::Str(id)) => Some((id.as_str(), row)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The ids of the personal feed events.
+fn personal_ids(feed: &[(String, Canon)]) -> HashSet<&str> {
+    feed.iter()
+        .filter(|(_, row)| canon_truthy(get(row, "personal")))
+        .map(|(id, _)| id.as_str())
+        .collect()
+}
+
+/// Keeps the moment the read of this row ended.
+fn note_end(ends: &mut BTreeMap<String, String>, row: &Canon, at: &str) {
+    if let Some(Canon::Str(id)) = get(row, "id") {
+        ends.insert(id.clone(), at.to_owned());
+    }
+}
+
+/// The moment of a source read: the caller's fixed time, else the real one.
+pub(super) fn read_stamp() -> String {
+    let now = if super::rust16::caller_gave_clock() {
+        careerbrew_feed::now_utc()
+    } else {
+        chrono::Utc::now()
+    };
+    now.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
+}
+
+/// The row with the moment its source was read.
+fn stamped(mut row: Canon, at: &str) -> Canon {
+    if let Canon::Map(pairs) = &mut row {
+        pairs.push((
+            Canon::Str("collected_at".to_owned()),
+            Canon::Str(at.to_owned()),
+        ));
+    }
+    row
+}
+
+/// When the row's source was read. None: the row does not say.
+fn read_at(row: &Canon) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    match get(row, "collected_at") {
+        Some(Canon::Str(at)) => careerbrew_vault::clock::aware_at(at),
+        _ => None,
+    }
+}
+
 /// Python's truth value of a stored field.
 fn canon_truthy(value: Option<&Canon>) -> bool {
     match value {
@@ -1802,7 +1859,16 @@ fn collect(
 
     let path = root.join("work").join("evidence.jsonl");
     let have = jsonl_rows(&store, &path)?;
-    let feed = jsonl_rows(&store, &root.join("work/feed/events.jsonl"))?;
+    let feed_path = root.join("work/feed/events.jsonl");
+    // Each row keeps the moment its source read began (#3297). When two
+    // collects overlap, the stored row stays only when its source was read
+    // after this collect's read of that source had ended.
+    // `pin_clock` froze the command's clock at its start, so without a time
+    // from the caller each read takes the real one.
+    let stamp = read_stamp;
+    let feed_read_at = stamp();
+    let feed = jsonl_rows(&store, &feed_path)?;
+    let feed_read_to = stamp();
     if !feed_rows_ok(&feed) {
         return None;
     }
@@ -1858,6 +1924,7 @@ fn collect(
     // value on the evidence cursor and still runs the later sources.
     for n in order {
         let mut events = Vec::new();
+        let read_from = stamp();
         let (kind, result) = match &wanted[n] {
             Want::FieldError(kind) => (*kind, Err("invalid source field".to_owned())),
             Want::Invalid(class) => {
@@ -1945,21 +2012,42 @@ fn collect(
                 }
             }
         };
-        ran.push((n, kind, result, events));
+        let read_to = stamp();
+        ran.push((n, kind, result, events, read_from, read_to));
     }
     ran.sort_by_key(|(n, ..)| *n);
+    let read_end = ran
+        .iter()
+        .map(|(.., read_to)| read_to)
+        .chain([&feed_read_to])
+        .max()
+        .and_then(|at| careerbrew_vault::clock::aware_at(at))
+        .map_or(0, |at| at.timestamp());
     // `work collect` counts what each source returned (#101). A turn does not.
-    let mut counts = step.is_none().then(|| SourceCounts::new(&have));
-    for (_, kind, result, mut events) in ran {
+    let mut counts = step.is_none().then(SourceCounts::default);
+    // When the read of each row ended. A later copy of an id replaces an
+    // earlier one, as in the store.
+    let mut ends: BTreeMap<String, String> = BTreeMap::new();
+    for (_, kind, result, mut events, read_from, read_to) in ran {
+        let complete = !events.iter().any(|event| matches!(event, Ev::Cut(_)));
+        if !complete {
+            reasons.push(format!(
+                "{kind}: incomplete list (fix: careerbrew work collect)"
+            ));
+            events.retain(|event| !matches!(event, Ev::Run(..)));
+            source_events.push(Ev::CollectError(kind.to_owned()));
+        }
         if let Some(counts) = counts.as_mut() {
-            counts.add(kind, result.as_deref().ok());
+            counts.add(kind, result.as_deref().ok(), complete);
         }
         source_events.append(&mut events);
         match result {
             // Personal events never become evidence (issue #72).
             Ok(rows) => found.extend(
                 rows.into_iter()
-                    .filter(|row| !canon_truthy(get(row, "personal"))),
+                    .filter(|row| !canon_truthy(get(row, "personal")))
+                    .inspect(|row| note_end(&mut ends, row, &read_to))
+                    .map(|row| stamped(row, &read_from)),
             ),
             Err(text) => {
                 let text: String = careerbrew_policy::outputs::redact(&text, &terms)
@@ -1974,18 +2062,12 @@ fn collect(
     if let Some(counts) = counts.as_mut() {
         counts.add_feed(&from_feed);
     }
-    found.extend(from_feed);
-    let at = careerbrew_feed::now_utc()
-        .format("%Y-%m-%dT%H:%M:%S+00:00")
-        .to_string();
-    for row in &mut found {
-        if let Canon::Map(pairs) = row {
-            pairs.push((
-                Canon::Str("collected_at".to_owned()),
-                Canon::Str(at.clone()),
-            ));
-        }
-    }
+    found.extend(
+        from_feed
+            .into_iter()
+            .inspect(|row| note_end(&mut ends, row, &feed_read_to))
+            .map(|row| stamped(row, &feed_read_at)),
+    );
     if memory_sync && allowed && !command_can_run {
         let rows: Vec<&Canon> = have
             .iter()
@@ -2001,11 +2083,6 @@ fn collect(
     }
 
     let errors = reasons.len() as i64;
-    let mut ids: Vec<&str> = have.iter().map(|(id, _)| id.as_str()).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let existing = ids.len() as i64;
-
     // No refusal after this point. Keep the OS reason without a path.
     before_writes();
     let save_error = |step: &str, error: Option<std::io::Error>| {
@@ -2064,9 +2141,90 @@ fn collect(
             emit_event: false,
         });
     }
-    let new = match store.upsert_jsonl(&path, &found, VERSION_FIELDS) {
+    // Read the feed again under the evidence lock: the owner can mark an
+    // event personal while the sources run (#3297).
+    // A row another command removed since this run read the file stays
+    // removed. A row it changed stays unless this run read its source no
+    // earlier (#3297).
+    let mut left = 0;
+    // Another command can save during the run, so the totals come from the
+    // same read as the write (#3297).
+    let mut existing = 0;
+    let mut seen = HashSet::new();
+    let mut marked = HashSet::new();
+    let save = store.upsert_jsonl_with(&path, VERSION_FIELDS, |stored| {
+        let now = jsonl_rows(&store, &feed_path)
+            .ok_or(careerbrew_vault::atomic::StoreError::Codec("feed"))?;
+        // Only the events that became personal during this run.
+        let mut gone = HashSet::new();
+        for id in personal_ids(&now).difference(&personal_ids(&feed)) {
+            gone.extend(careerbrew_memory::memory_sync::aliases(id));
+            gone.insert((*id).to_owned());
+        }
+        found.retain(|row| !matches!(get(row, "id"), Some(Canon::Str(id)) if gone.contains(id)));
+        // The store keeps the last copy of one id, so this run's rows are
+        // joined before one is compared with the stored row (#3297).
+        let mut found: Vec<Canon> = careerbrew_vault::store::index_rows(
+            found,
+            |row| match get(row, "id") {
+                Some(Canon::Str(id)) => Ok(id.clone()),
+                _ => Err(careerbrew_vault::atomic::StoreError::Codec("jsonl-id")),
+            },
+            |_| {},
+        )?
+        .into_values()
+        .collect();
+        let before = last_by_id(have.iter().map(|(_, row)| row));
+        let after = last_by_id(stored);
+        existing = after.len() as i64;
+        seen = before
+            .keys()
+            .chain(after.keys())
+            .map(|id| (*id).to_owned())
+            .collect();
+        found.retain(|row| {
+            let Some(Canon::Str(id)) = get(row, "id") else {
+                return true;
+            };
+            let theirs = after.get(id.as_str());
+            if before.get(id.as_str()) == theirs {
+                return true;
+            }
+            let Some(theirs) = theirs else {
+                left += 1;
+                return false;
+            };
+            if VERSION_FIELDS
+                .iter()
+                .all(|field| get(theirs, field) == get(row, field))
+            {
+                return false;
+            }
+            let ours_end = ends
+                .get(id.as_str())
+                .and_then(|at| careerbrew_vault::clock::aware_at(at));
+            let newer = matches!(
+                (read_at(theirs), ours_end),
+                (Some(theirs), Some(end)) if theirs <= end
+            );
+            left += usize::from(!newer);
+            newer
+        });
+        marked = gone;
+        Ok(found)
+    });
+    let new = match save {
         // At most one addition for each row, bounded above before writing.
         Ok((added, _)) => added as i64,
+        // The feed is read again under the lock, so name it, not the save.
+        Err(careerbrew_vault::atomic::StoreError::Codec("feed")) => {
+            let mut failed = save_error("work evidence", None);
+            failed.stderr = say(
+                "error: could not read the work feed (work/feed/events.jsonl), so no work evidence was saved. Check that file and collect again",
+                &terms,
+            );
+            return Some(failed);
+        }
         Err(error) => return Some(store_failure("work evidence", error)),
     };
     let total = existing + new;
@@ -2082,8 +2240,12 @@ fn collect(
     // The totals of this collect, for the warning of the next one.
     let counts_path = root.join("work").join("collect-counts.json");
     let mut fewer = Vec::new();
-    let sources = counts.map(|counts| counts.sources).unwrap_or_default();
-    if !sources.is_empty() {
+    let sources = counts
+        .map(|counts| counts.against(seen, &marked))
+        .unwrap_or_default();
+    // One lock over the read and the write: a failed source writes back the
+    // total it read, and another collect must not save in between (#3297).
+    let save_counts = || {
         // Unreadable totals only lose one warning, so they never stop a run.
         let last: BTreeMap<String, i64> = store
             .read_text(&counts_path, None, false)
@@ -2091,6 +2253,12 @@ fn collect(
             .flatten()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
+        // A collect whose reads ended after ours saved first, so its totals
+        // are the newer ones (#3309). A gap of over a day is a moved clock.
+        let theirs = last.get(TOTALS_READ).copied();
+        if theirs.is_some_and(|at| (read_end + 1..=read_end + 86_400).contains(&at)) {
+            return Ok(());
+        }
         let mut next = BTreeMap::new();
         for source in &sources {
             let was = last.get(&source.id).copied();
@@ -2104,10 +2272,19 @@ fn collect(
                 next.insert(source.id.clone(), total);
             }
         }
-        let written = serde_json::to_string(&next)
+        let counted = sources.iter().any(|source| source.count.is_some());
+        if let Some(at) = counted.then_some(read_end).or(theirs) {
+            next.insert(TOTALS_READ.to_owned(), at);
+        }
+        serde_json::to_string(&next)
             .map_err(|_| careerbrew_vault::atomic::StoreError::Codec("json"))
-            .and_then(|text| store.write_text(&counts_path, &text));
-        if let Err(error) = written {
+            .and_then(|text| store.write_text(&counts_path, &text))
+    };
+    if !sources.is_empty() {
+        let saved = careerbrew_vault::lock::with_lock(&counts_path, save_counts)
+            .map_err(Into::into)
+            .and_then(|saved| saved);
+        if let Err(error) = saved {
             return Some(store_failure("the source counts", error));
         }
     }
@@ -2193,6 +2370,12 @@ fn collect(
             stdout.push_str(&say(&format!("note: {said}"), &terms));
         }
     }
+    if left > 0 {
+        let line = format!(
+            "note: {left} evidence row(s) changed while this collect read its sources, so they stay as they are; to read the sources again, run: careerbrew work collect"
+        );
+        stdout.push_str(&say(&line, &terms));
+    }
     if !fewer.is_empty() {
         let line = format!(
             "warning: fewer items than at the last collect: {}",
@@ -2239,54 +2422,66 @@ struct SourceCount {
     count: Option<(i64, i64)>,
 }
 
+/// The ids each source gave, counted once the stored ids are known.
+#[derive(Default)]
 struct SourceCounts {
-    sources: Vec<SourceCount>,
-    /// The stored ids, then those of the sources counted so far.
-    seen: HashSet<String>,
+    /// The source's name, its ids and whether its list is complete.
+    /// No ids: the source failed.
+    sources: Vec<(String, Option<HashSet<String>>, bool)>,
 }
 
 impl SourceCounts {
-    fn new(have: &[(String, Canon)]) -> Self {
-        Self {
-            sources: Vec::new(),
-            seen: have.iter().map(|(id, _)| id.clone()).collect(),
-        }
-    }
-
     /// Personal events never become evidence, so they are not counted.
-    fn add(&mut self, kind: &str, rows: Option<&[Canon]>) {
+    fn add(&mut self, kind: &str, rows: Option<&[Canon]>, complete: bool) {
         let repeats = self
             .sources
             .iter()
-            .filter(|source| source.id.split('#').next() == Some(kind))
+            .filter(|(id, ..)| id.split('#').next() == Some(kind))
             .count();
         let id = match repeats {
             0 => kind.to_owned(),
             n => format!("{kind}#{}", n + 1),
         };
-        let count = rows.map(|rows| {
-            let ids: HashSet<&str> = rows
-                .iter()
+        let ids = rows.map(|rows| {
+            rows.iter()
                 .filter(|row| !canon_truthy(get(row, "personal")))
                 .filter_map(|row| match get(row, "id") {
-                    Some(Canon::Str(id)) => Some(id.as_str()),
+                    Some(Canon::Str(id)) => Some(id.clone()),
                     _ => None,
                 })
-                .collect();
-            let new = ids
-                .iter()
-                .filter(|id| self.seen.insert((**id).to_owned()))
-                .count();
-            (new as i64, ids.len() as i64)
+                .collect()
         });
-        self.sources.push(SourceCount { id, count });
+        self.sources.push((id, ids, complete));
     }
 
     /// The work feed is a source only when it gives rows.
     fn add_feed(&mut self, rows: &[Canon]) {
         if !rows.is_empty() {
-            self.add("feed", Some(rows));
+            self.add("feed", Some(rows), true);
         }
+    }
+
+    /// `seen` holds the stored ids. An id is new for its first source only.
+    /// `marked` ids became personal during the run, so they count nowhere.
+    fn against(self, mut seen: HashSet<String>, marked: &HashSet<String>) -> Vec<SourceCount> {
+        let mut out = Vec::new();
+        for (id, mut ids, complete) in self.sources {
+            if let Some(ids) = ids.as_mut() {
+                ids.retain(|id| !marked.contains(id));
+                if id == "feed" && ids.is_empty() {
+                    continue;
+                }
+            }
+            let count = ids.map(|ids| {
+                let total = ids.len() as i64;
+                let new = ids.into_iter().filter(|id| seen.insert(id.clone())).count();
+                (new as i64, total)
+            });
+            // An incomplete list still claims its ids, but shows no count.
+            let count = count.filter(|_| complete);
+            out.push(SourceCount { id, count });
+        }
+        out
     }
 }
 

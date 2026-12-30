@@ -14,10 +14,77 @@ use std::time::{Duration, Instant};
 
 /// `PULL_TIMEOUT_SECONDS`: the time limit of one source in a pull.
 const PULL_TIMEOUT: Duration = Duration::from_secs(60);
+/// The most pages one list reads in a pull, the first one included.
+const MAX_PAGES: usize = 10;
+/// Later pages stop this long before the source's limit, so that the rows in
+/// hand are still stored.
+const STORE_MARGIN: Duration = Duration::from_secs(15);
 
 fn get(transport: &Transport, url: &str, headers: &[(&str, String)]) -> Result<Value> {
     let allowed = careerbrew_sources::allowed_hosts()?;
     Ok(transport.get_json(url, headers, allowed.as_deref())?)
+}
+
+/// The rows under `key` of every page of one list. `next` gives the address of
+/// the page after an answer, on the host of the first request only. A failed
+/// first page fails the source; a later one keeps the rows read. `notes` names
+/// a list that is not complete.
+fn paged(
+    transport: &Transport,
+    auth: &[(&str, String)],
+    (list, key): (&str, &str),
+    first: String,
+    mut next: impl FnMut(&Value) -> Option<String>,
+    notes: &mut Vec<String>,
+) -> Result<Vec<Value>> {
+    let sooner = match transport {
+        Transport::Network {
+            deadline: Some(end),
+        } => Transport::Network {
+            deadline: end.checked_sub(STORE_MARGIN),
+        },
+        other => other.clone(),
+    };
+    let mut data = get(transport, &first, auth)?;
+    let mut found = rows(&data, key).to_vec();
+    for _ in 1..MAX_PAGES {
+        let Some(url) = next(&data) else {
+            return Ok(found);
+        };
+        if !careerbrew_sources::http::same_origin(&url, &first) {
+            notes.push(format!("{list} was cut"));
+            return Ok(found);
+        }
+        match get(&sooner, &url, auth) {
+            Ok(page) => data = page,
+            Err(error) => {
+                notes.push(format!("{list} is not complete: {}", error.message));
+                return Ok(found);
+            }
+        }
+        found.extend_from_slice(rows(&data, key));
+    }
+    if next(&data).is_some() {
+        notes.push(format!("{list} was cut"));
+    }
+    Ok(found)
+}
+
+/// Microsoft Graph gives the next page as a whole address.
+fn graph_next(data: &Value) -> Option<String> {
+    Some(text(field(data, "@odata.nextLink"))).filter(|link| !link.is_empty())
+}
+
+/// PagerDuty says `more`, and counts pages by the rows already read.
+fn pagerduty_next<'a>(base: &'a str, key: &'a str) -> impl FnMut(&Value) -> Option<String> + 'a {
+    let mut offset = 0usize;
+    move |data| {
+        truthy(field(data, "more")).then(|| {
+            let count = rows(data, key).len();
+            offset += if count == 0 { 100 } else { count };
+            format!("{base}&offset={offset}")
+        })
+    }
 }
 
 fn bearer(token: &str) -> (&'static str, String) {
@@ -470,9 +537,6 @@ pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
     Ok(found)
 }
 
-/// Rows and an optional content-free warning for this connector read.
-type Batch = (Vec<Value>, Option<&'static str>);
-
 fn pagerduty_actions(
     transport: &Transport,
     api: &str,
@@ -480,62 +544,56 @@ fn pagerduty_actions(
     me: &str,
     start: DateTime<Utc>,
     end: DateTime<Utc>,
-) -> Result<Batch> {
+    notes: &mut Vec<String>,
+) -> Result<Vec<Value>> {
+    let base = format!(
+        "{api}/users/{me}/log_entries?since={}&until={}&time_zone=UTC&is_overview=true&limit=100",
+        iso(start),
+        iso(end)
+    );
+    let entries = paged(
+        transport,
+        auth,
+        ("pagerduty: the list of incident actions", "log_entries"),
+        format!("{base}&offset=0"),
+        pagerduty_next(&base, "log_entries"),
+        notes,
+    )?;
     let mut out = Vec::new();
-    let mut offset = 0usize;
-    for _ in 0..source_connectors::PD_MAX_PAGES {
-        let url = format!("{api}/users/{me}/log_entries?since={}&until={}&time_zone=UTC&is_overview=true&limit=100&offset={offset}", iso(start), iso(end));
-        let data = match get(transport, &url, auth) {
-            Ok(data) => data,
-            Err(_) if offset > 0 => {
-                return Ok((out, Some("the list of log entries is not complete")))
-            }
-            Err(error) => return Err(error),
-        };
-        let entries = rows(&data, "log_entries");
-        for entry in entries {
-            if text(field(object(entry, "agent"), "id")) != me {
-                continue;
-            }
-            let (title, status) = match text(field(entry, "type")).as_str() {
-                "acknowledge_log_entry" => ("Acknowledged page", "acknowledged"),
-                "resolve_log_entry" => ("Resolved incident", "resolved"),
-                _ => continue,
-            };
-            let incident = object(entry, "incident");
-            let summary = {
-                let value = text(field(incident, "summary"));
-                if value.is_empty() {
-                    "an incident".into()
-                } else {
-                    value
-                }
-            };
-            out.push(json!({
-                "id": format!("pagerduty:{}", text(field(entry, "id"))),
-                "source": "pagerduty", "kind": "incident-action", "at": text(field(entry, "created_at")),
-                "title": format!("{title}: {summary}"), "actor": "me", "status": status,
-                "url": text(field(incident, "html_url")), "thread": format!("pagerduty:{}", text(field(incident, "id"))),
-                "tags": ["ownership"], "text": summary, "original": entry,
-            }));
+    for entry in &entries {
+        if text(field(object(entry, "agent"), "id")) != me {
+            continue;
         }
-        if !truthy(field(&data, "more")) {
-            break;
-        }
-        offset += if entries.is_empty() {
-            100
-        } else {
-            entries.len()
+        let (title, status) = match text(field(entry, "type")).as_str() {
+            "acknowledge_log_entry" => ("Acknowledged page", "acknowledged"),
+            "resolve_log_entry" => ("Resolved incident", "resolved"),
+            _ => continue,
         };
+        let incident = object(entry, "incident");
+        let summary = {
+            let value = text(field(incident, "summary"));
+            if value.is_empty() {
+                "an incident".into()
+            } else {
+                value
+            }
+        };
+        out.push(json!({
+            "id": format!("pagerduty:{}", text(field(entry, "id"))),
+            "source": "pagerduty", "kind": "incident-action", "at": text(field(entry, "created_at")),
+            "title": format!("{title}: {summary}"), "actor": "me", "status": status,
+            "url": text(field(incident, "html_url")), "thread": format!("pagerduty:{}", text(field(incident, "id"))),
+            "tags": ["ownership"], "text": summary, "original": entry,
+        }));
     }
-    Ok((out, None))
+    Ok(out)
 }
 
-pub fn pagerduty(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
-    Ok(pagerduty_batch(transport, cfg)?.0)
-}
-
-fn pagerduty_batch(transport: &Transport, cfg: &Value) -> Result<Batch> {
+pub fn pagerduty(
+    transport: &Transport,
+    cfg: &Value,
+    notes: &mut Vec<String>,
+) -> Result<Vec<Value>> {
     let token = transport::secret(&text(field(cfg, "token")))?;
     let auth = [
         ("Authorization", format!("Token token={token}")),
@@ -551,17 +609,21 @@ fn pagerduty_batch(transport: &Transport, cfg: &Value) -> Result<Batch> {
         ));
     }
     let (start, end) = window(feed_days(cfg)?)?;
-    let data = get(
+    let base = format!(
+        "{api}/incidents?user_ids%5B%5D={me}&since={}&until={}&time_zone=UTC&limit=100",
+        iso(start),
+        iso(end)
+    );
+    let incidents = paged(
         transport,
-        &format!(
-            "{api}/incidents?user_ids%5B%5D={me}&since={}&until={}&time_zone=UTC&limit=100",
-            iso(start),
-            iso(end)
-        ),
         &auth,
+        ("pagerduty: the list of incidents", "incidents"),
+        base.clone(),
+        pagerduty_next(&base, "incidents"),
+        notes,
     )?;
     let mut out = Vec::new();
-    for incident in rows(&data, "incidents") {
+    for incident in &incidents {
         let id = text(field(incident, "id"));
         let title = {
             let title = text(field(incident, "title"));
@@ -583,12 +645,13 @@ fn pagerduty_batch(transport: &Transport, cfg: &Value) -> Result<Batch> {
             "tags": ["ownership"], "text": text(field(incident, "title")), "original": incident,
         }));
     }
-    let (actions, note) = pagerduty_actions(transport, &api, &auth, &me, start, end)?;
-    out.extend(actions);
-    Ok((out, note))
+    out.extend(pagerduty_actions(
+        transport, &api, &auth, &me, start, end, notes,
+    )?);
+    Ok(out)
 }
 
-pub fn outlook(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
+pub fn outlook(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
     let allowed = careerbrew_sources::allowed_hosts()?;
     let auth = [
         bearer(&transport::outlook_bearer(
@@ -606,9 +669,9 @@ pub fn outlook(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
         .filter(|value| !value.is_empty())
         .collect::<Vec<_>>();
     let (start, end) = window(feed_days(cfg)?)?;
-    let calendar = get(transport, &format!("{api}/me/calendarView?startDateTime={}&endDateTime={}&$select=id,subject,start,isOrganizer,isCancelled,sensitivity,organizer,webLink&$top=200", iso(start), iso(end)), &auth)?;
+    let calendar = paged(transport, &auth, ("outlook: the list of calendar entries", "value"), format!("{api}/me/calendarView?startDateTime={}&endDateTime={}&$select=id,subject,start,isOrganizer,isCancelled,sensitivity,organizer,webLink&$top=200", iso(start), iso(end)), graph_next, notes)?;
     let mut out = Vec::new();
-    for event in rows(&calendar, "value") {
+    for event in &calendar {
         let id = text(field(event, "id"));
         if truthy(field(event, "isCancelled")) || id.is_empty() {
             continue;
@@ -637,9 +700,9 @@ pub fn outlook(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
             "tags": source_connectors::meeting_tags(&subject), "text": subject, "original": event,
         }));
     }
-    let mail = get(transport, &format!("{api}/me/messages?$select=id,conversationId,subject,from,toRecipients,receivedDateTime,importance,flag,webLink&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{}", iso(start)), &auth)?;
+    let mail = paged(transport, &auth, ("outlook: the list of mail", "value"), format!("{api}/me/messages?$select=id,conversationId,subject,from,toRecipients,receivedDateTime,importance,flag,webLink&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{}", iso(start)), graph_next, notes)?;
     let no_reply = Regex::new(r"^(?:no-?reply|do-?not-?reply|notifications?|alerts?|mailer-daemon|bounces?)(?:[+._-].*)?$").expect("no-reply regex");
-    for message in rows(&mail, "value") {
+    for message in &mail {
         let sender = object(object(message, "from"), "emailAddress");
         let address = text(field(sender, "address")).to_lowercase();
         let subject = {
@@ -683,11 +746,7 @@ pub fn outlook(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
     Ok(out)
 }
 
-pub fn read(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
-    Ok(read_batch(transport, cfg)?.0)
-}
-
-fn read_batch(transport: &Transport, cfg: &Value) -> Result<Batch> {
+pub fn read(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
     let kind = text(field(cfg, "kind"));
     if let Ok(mode) = std::env::var("CAREERBREW_RUST13_SOURCE_FAILURE") {
         let marker = if mode == "root-only" {
@@ -717,9 +776,9 @@ fn read_batch(transport: &Transport, cfg: &Value) -> Result<Batch> {
     // Rejects a literal token in the config.
     careerbrew_sources::secret_backend(&text(field(cfg, "token")))?;
     let items = match kind.as_str() {
-        "slack" => slack(transport, cfg).map(|items| (items, None)),
-        "pagerduty" => pagerduty_batch(transport, cfg),
-        "outlook" => outlook(transport, cfg).map(|items| (items, None)),
+        "slack" => slack(transport, cfg),
+        "pagerduty" => pagerduty(transport, cfg, notes),
+        "outlook" => outlook(transport, cfg, notes),
         _ => Err(FeedError::new(
             "KeyError",
             format!("unknown connector {kind}"),
@@ -743,8 +802,8 @@ fn read_batch(transport: &Transport, cfg: &Value) -> Result<Batch> {
             emit(&crate::root()?, event, fields)?;
         }
     }
-    let (items, note) = items?;
-    let status = if note.is_some() { "partial" } else { "ok" };
+    let items = items?;
+    let status = if notes.is_empty() { "ok" } else { "partial" };
     emit(
         &crate::root()?,
         "connector.feed",
@@ -754,7 +813,7 @@ fn read_batch(transport: &Transport, cfg: &Value) -> Result<Batch> {
             ("items", Canon::Int(items.len().into())),
         ],
     )?;
-    Ok((items, note))
+    Ok(items)
 }
 
 /// The private terms every outgoing text is redacted with, from the shared
@@ -763,9 +822,9 @@ pub fn redaction_terms(root: &Path) -> Result<Vec<String>> {
     careerbrew_setup::redaction::terms_or_reason(root).map_err(FeedError::value)
 }
 
-fn redacted_reason(root: &Path, error: &FeedError) -> Result<String> {
+fn redacted_reason(root: &Path, message: &str) -> Result<String> {
     let terms = redaction_terms(root)?;
-    Ok(careerbrew_policy::redact(&error.message, &terms)
+    Ok(careerbrew_policy::redact(message, &terms)
         .chars()
         .take(200)
         .collect())
@@ -871,7 +930,7 @@ pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
 
 struct SourceRead {
     deadline: Instant,
-    items: mpsc::Receiver<Result<Batch>>,
+    items: mpsc::Receiver<Answer>,
 }
 
 impl SourceRead {
@@ -882,16 +941,20 @@ impl SourceRead {
         let cfg = cfg.clone();
         let (send, items) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
-            let result = read(&transport, &cfg);
-            let _ = send.send(unless_late(transport.expired(), result));
+            let mut notes = Vec::new();
+            let result = read(&transport, &cfg, &mut notes);
+            let _ = send.send((unless_late(transport.expired(), result), notes));
         });
         Self { deadline, items }
     }
 
-    fn finish(self) -> Result<Batch> {
+    fn finish(self) -> Answer {
         self.items
             .recv_timeout(self.deadline.saturating_duration_since(Instant::now()))
-            .unwrap_or_else(|_| Err(FeedError::new("TimeoutError", "source read timed out")))
+            .unwrap_or_else(|_| {
+                let late = FeedError::new("TimeoutError", "source read timed out");
+                (Err(late), Vec::new())
+            })
     }
 }
 
@@ -901,9 +964,9 @@ pub fn pull_configured(
     config: &[Value],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
-    let read: Reader = Arc::new(|transport, cfg| {
+    let read: Reader = Arc::new(|transport, cfg, notes| {
         validate_fields(cfg)?;
-        read_batch(transport, cfg)
+        read(transport, cfg, notes)
     });
     pull_reading(root, config, components, &read, PULL_TIMEOUT)
 }
@@ -927,8 +990,11 @@ pub fn validate_fields(cfg: &Value) -> Result<()> {
     Ok(())
 }
 
+/// The items of one source, and what names a list that is not complete.
+type Answer = (Result<Vec<Value>>, Vec<String>);
+
 /// One connector read. A test passes slow and late ones.
-type Reader = Arc<dyn Fn(&Transport, &Value) -> Result<Batch> + Send + Sync>;
+type Reader = Arc<dyn Fn(&Transport, &Value, &mut Vec<String>) -> Result<Vec<Value>> + Send + Sync>;
 
 fn pull_reading(
     root: &Path,
@@ -966,14 +1032,8 @@ fn pull_reading(
         json!({"sources": selected.len(), "new": 0, "updated": 0, "errors": 0, "reasons": []});
     for (kind, cfg) in selected {
         let source = active.remove(kind).expect("one source read per kind");
-        let items = source.finish();
-        match items.and_then(|(items, note)| {
-            if let Some(note) = note {
-                stats["reasons"]
-                    .as_array_mut()
-                    .expect("reason list")
-                    .push(json!(format!("{kind}: {note}")));
-            }
+        let (items, notes) = source.finish();
+        match items.and_then(|items| {
             crate::feed::ingest(
                 root,
                 &items,
@@ -992,6 +1052,13 @@ fn pull_reading(
                     stats["updated"].as_i64().unwrap_or_default()
                         + result["updated"].as_i64().unwrap_or_default()
                 );
+                for note in notes {
+                    let note = json!(redacted_reason(root, &note)?);
+                    match stats["notes"].as_array_mut() {
+                        Some(all) => all.push(note),
+                        None => stats["notes"] = json!([note]),
+                    }
+                }
             }
             Err(error) => {
                 if error.class == "TimeoutError" {
@@ -1002,7 +1069,7 @@ fn pull_reading(
                     crate::feed::note_failure(root, kind)?;
                 }
                 stats["errors"] = json!(stats["errors"].as_i64().unwrap_or_default() + 1);
-                let reason = redacted_reason(root, &error)?;
+                let reason = redacted_reason(root, &error.message)?;
                 stats["reasons"]
                     .as_array_mut()
                     .expect("reason list")
@@ -1123,7 +1190,7 @@ mod pull_tests {
         // the source that the configuration lists later writes later.
         let barrier = Barrier::new(3);
         let turn = AtomicUsize::new(0);
-        let read: Reader = Arc::new(move |_, cfg| {
+        let read: Reader = Arc::new(move |_, cfg, _| {
             barrier.wait();
             let kind = cfg["kind"].as_str().unwrap_or_default();
             let (rank, shared): (usize, &[&str]) = match kind {
@@ -1137,7 +1204,7 @@ mod pull_tests {
             turn.fetch_add(1, Ordering::SeqCst);
             let own = format!("{kind}:1");
             let ids = std::iter::once(own.as_str()).chain(shared.iter().copied());
-            Ok((ids.map(|id| item(cfg, id)).collect(), None))
+            Ok(ids.map(|id| item(cfg, id)).collect())
         });
         let stats = pull(&root, &config, read, Duration::from_secs(10));
         assert_eq!(stats["errors"], 0, "{stats}");
@@ -1168,12 +1235,12 @@ mod pull_tests {
         let config = kinds.map(|kind| json!({"kind": kind}));
         let (release, wait) = mpsc::channel::<()>();
         let wait = Mutex::new(wait);
-        let read: Reader = Arc::new(move |_, cfg| {
+        let read: Reader = Arc::new(move |_, cfg, _| {
             if cfg["kind"] == "slack" {
                 let _ = wait.lock().unwrap().recv();
-                return Ok((vec![item(cfg, "slack:late")], None));
+                return Ok(vec![item(cfg, "slack:late")]);
             }
-            Ok((Vec::new(), None))
+            Ok(Vec::new())
         });
         let stats = pull(&root, &config, read, Duration::from_secs(2));
         drop(release);
@@ -1199,7 +1266,7 @@ mod pull_tests {
         let both = Barrier::new(2);
         // The first outlook read and the slack read overlap. The second
         // outlook read starts only after the first one ended.
-        let read: Reader = Arc::new(move |_, cfg| {
+        let read: Reader = Arc::new(move |_, cfg, _| {
             let origin = cfg["origin"].as_str().unwrap_or_default();
             if origin == "second" {
                 assert!(first_done.load(Ordering::SeqCst));
@@ -1217,7 +1284,7 @@ mod pull_tests {
             };
             let own = format!("{origin}:1");
             let ids = std::iter::once(own.as_str()).chain(shared.iter().copied());
-            Ok((ids.map(|id| item(cfg, id)).collect(), None))
+            Ok(ids.map(|id| item(cfg, id)).collect())
         });
         let stats = pull(&root, &config, read, Duration::from_secs(10));
         assert_eq!(stats["errors"], 0, "{stats}");

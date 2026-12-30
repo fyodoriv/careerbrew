@@ -32,7 +32,7 @@ const NOW: &str = "2026-11-20T09:00:00";
 
 #[test]
 fn secret_set_uses_the_controlling_terminal_without_echoing() {
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -100,10 +100,7 @@ test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixtur
             let _ = child.wait();
         }
         assert_eq!(status.and_then(|status| status.code()), Some(code));
-        let mut output = String::new();
-        if let Err(error) = master.read_to_string(&mut output) {
-            assert_eq!(error.raw_os_error(), Some(libc::EIO));
-        }
+        let output = common::read_terminal(&mut master);
         assert!(output.contains("value for synth-service (input hidden): "));
         assert!(output.contains(answer), "{output:?}");
         assert!(!output.contains(VALUE));

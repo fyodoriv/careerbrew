@@ -20,6 +20,7 @@ use careerbrew_projects::{project_priority, views as projects};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::Path;
 
 type Pairs = [(Canon, Canon)];
@@ -100,14 +101,20 @@ pub(crate) fn make_dirs(ctx: &Context, dirs: &[&str]) -> Option<()> {
     Some(())
 }
 
+/// Only a missing record is empty. Refuse links and other non-files.
+pub(crate) fn record_present(path: &Path) -> Option<bool> {
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => Some(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(false),
+        _ => None,
+    }
+}
+
 /// A stored file as a value: Null when absent; None for a non-file or an error.
 pub(crate) fn read_stored(ctx: &Context, rel: &str, yaml: bool) -> Option<Canon> {
     let path = ctx.root.join(rel);
-    match std::fs::symlink_metadata(&path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Canon::Null),
-        Err(_) => return None,
-        Ok(meta) if !meta.is_file() => return None,
-        Ok(_) => {}
+    if !record_present(&path)? {
+        return Some(Canon::Null);
     }
     let store = ctx.store();
     if yaml && rel == "work/projects.yaml" {
@@ -464,9 +471,7 @@ fn task_urls(t: &Pairs) -> Option<Vec<String>> {
     Some(urls)
 }
 
-/// `{str(e["id"]): str(e.get("url") or "") for e in evidence.load()}`, empty
-/// when a row has no id (Python's `except` keeps the counts).
-fn evidence_urls(ctx: &Context) -> Option<Vec<(String, String)>> {
+fn evidence_records(ctx: &Context) -> Option<Vec<Canon>> {
     let path = ctx.root.join("work/evidence.jsonl");
     match std::fs::symlink_metadata(&path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
@@ -474,24 +479,33 @@ fn evidence_urls(ctx: &Context) -> Option<Vec<(String, String)>> {
         Ok(meta) if !meta.is_file() => return None,
         Ok(_) => {}
     }
-    let rows = ctx.store().read_jsonl(&path, true).ok()?;
-    let mut urls: Vec<(String, String)> = Vec::new();
+    ctx.store().read_jsonl(&path, true).ok()
+}
+
+/// `{str(e["id"]): str(e.get("url") or "") for e in evidence.load()}`, empty
+/// when a row has no id (Python's `except` keeps the counts).
+fn evidence_urls(
+    ranked: bool,
+    load: impl FnOnce() -> Option<Vec<Canon>>,
+) -> Option<HashMap<String, String>> {
+    if !ranked {
+        return Some(HashMap::new());
+    }
+    let rows = load()?;
+    let mut urls = HashMap::with_capacity(rows.len());
     for row in &rows {
         let Canon::Map(e) = row else {
-            return Some(Vec::new());
+            return Some(HashMap::new());
         };
         if !unique(e) {
             return None;
         }
         let Some(id) = mget(e, "id") else {
-            return Some(Vec::new());
+            return Some(HashMap::new());
         };
         let id = py_str(id)?;
         let url = str_or_empty(mget(e, "url"))?;
-        match urls.iter_mut().find(|(k, _)| *k == id) {
-            Some(slot) => slot.1 = url,
-            None => urls.push((id, url)),
-        }
+        urls.insert(id, url);
     }
     Some(urls)
 }
@@ -596,7 +610,7 @@ fn priority(ctx: &Context) -> Option<J> {
             counts[at] += 1;
         }
     }
-    let urls = evidence_urls(ctx)?;
+    let urls = evidence_urls(!entries.is_empty(), || evidence_records(ctx))?;
     let rows = today_rows(ctx)?;
     let mut today_counts = vec![0_i64; entries.len()];
     for row in &rows {
@@ -606,11 +620,7 @@ fn priority(ctx: &Context) -> Option<J> {
             Some(id) => py_str(id)?,
         };
         let title = str_or_empty(mget(r, "title"))?;
-        let url = urls
-            .iter()
-            .find(|(k, _)| *k == rid)
-            .map(|(_, v)| v.clone())
-            .unwrap_or_default();
+        let url = urls.get(&rid).cloned().unwrap_or_default();
         let keys = project_priority::keys(
             &title,
             &project_priority::repo_of(&rid, &url),
@@ -964,8 +974,7 @@ fn timed_row_ok(line: &str) -> bool {
     matches!(mget(pairs, "ts"), Some(Canon::Str(ts)) if utc_stamp(ts))
 }
 
-/// The event log, when both readers split it into the same lines and every
-/// timed row is safe.
+/// Reject non-regular logs before computing savings.
 fn event_log_ok(log: &Path) -> Option<()> {
     let meta = match std::fs::symlink_metadata(log) {
         Ok(meta) => meta,
@@ -975,19 +984,18 @@ fn event_log_ok(log: &Path) -> Option<()> {
     if !meta.is_file() {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(log).ok()?).ok()?;
-    if text.contains([
+    Some(())
+}
+
+fn event_line_ok(line: &str) -> bool {
+    if line.contains([
         '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
     ]) {
-        return None;
+        return false;
     }
-    for line in text.split('\n') {
-        let timed = line.contains("\"cli.run\"") || line.contains("\"web.timing\"");
-        if timed && !timed_row_ok(line) {
-            return None;
-        }
-    }
-    Some(())
+
+    let timed = line.contains("\"cli.run\"") || line.contains("\"web.timing\"");
+    !timed || timed_row_ok(line)
 }
 
 /// A computed value as response JSON; a float prints as Python's `repr`.
@@ -1109,11 +1117,37 @@ fn time_saved(ctx: &Context) -> Option<J> {
     }
     let log = careerbrew_vault::events::log_path(&ctx.root);
     event_log_ok(&log)?;
+    let value = careerbrew_reports::time_saved::compute_checked(&log, event_line_ok).ok()?;
     make_dirs(ctx, &["logs"])?;
-    let value = careerbrew_reports::time_saved::compute(&log).ok()?;
     let data = careerbrew_reports::canon(&value);
     if negative_zero_inside(&data) || nonfinite_inside(&data) {
         return None;
     }
     time_saved_order(number_j(&data)?)
+}
+
+#[test]
+fn priority_only_reads_evidence_for_ranked_projects() {
+    for n in [14_600, 29_200] {
+        let mut read = 0;
+        let mut load = || {
+            let rows = (0..n - 1)
+                .chain([0])
+                .map(|id| {
+                    read += 1;
+                    Canon::Map(vec![
+                        (Canon::Str("id".into()), Canon::Str(id.to_string())),
+                        (Canon::Str("url".into()), Canon::Str(format!("link-{read}"))),
+                    ])
+                })
+                .collect::<Vec<_>>();
+            Some(rows)
+        };
+        assert!(evidence_urls(false, &mut load).unwrap().is_empty());
+        let urls = evidence_urls(true, load).unwrap();
+        assert_eq!(read, n);
+        assert_eq!(urls.len(), n - 1);
+        assert_eq!(urls["0"], format!("link-{read}"));
+        assert_eq!(urls["1"], "link-2");
+    }
 }

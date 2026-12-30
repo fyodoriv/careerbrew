@@ -63,7 +63,6 @@ const SYNC_NULL: (&str, &str) = ("settings.yaml", "project_memory_sync: null\n")
 
 /// Keep stderr separate even when the native process sees a terminal on stdout.
 fn import(h: &Home, terminal: bool) -> std::process::Output {
-    use std::io::Read;
     let mut cmd = std::process::Command::new(common::BIN);
     common::base(&mut cmd, h);
     cmd.args(["work", "feed", "add"]).arg(h.data.join(EVENTS.0));
@@ -77,10 +76,7 @@ fn import(h: &Home, terminal: bool) -> std::process::Output {
         .output()
         .unwrap();
     drop(cmd);
-    if let Err(error) = reader.read_to_end(&mut result.stdout) {
-        // Linux reports EIO when the last terminal handle closes.
-        assert_eq!(error.raw_os_error(), Some(libc::EIO));
-    }
+    common::read_terminal_into(&mut reader, &mut result.stdout);
     result
 }
 
@@ -168,9 +164,32 @@ fn same_as_python(h: &Home, label: &str, want: &Value) {
     same_as_python_for(h, &args, label, want);
 }
 
+/// Intentional difference (#3216): the sync state keeps the event and day of a
+/// removed note, so that Undo can restore the note. Python kept no trace.
+fn before_undo_record(h: &Home, got: &mut Value) {
+    const STATE: &str = "work/memory-sync.json";
+    let text = std::fs::read_to_string(h.data.join(STATE)).unwrap();
+    let event = careerbrew_memory::digest("gh:7");
+    let kept = format!(
+        "\"notes\": {{\n        \"{event}\": [\n          null,\n          \"2026-11-19\"\n        ]\n      }}"
+    );
+    assert_eq!(text.matches(&kept).count(), 1, "{text}");
+    let text = common::portable(text.replacen(&kept, "\"notes\": {}", 1), &h.aliases);
+    let row = got["files"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row.as_str().unwrap().starts_with(&format!("{STATE} ")))
+        .unwrap();
+    *row = json!(common::file_line(STATE, text.as_bytes()));
+}
+
 fn same_as_python_for(h: &Home, args: &[&str], label: &str, want: &Value) {
     // Replay has no Python, which the Python terminal helper needs.
-    let got = result(&common::native_terminal(h, args));
+    let mut got = result(&common::native_terminal(h, args));
+    if label == "projects-list-personal" {
+        before_undo_record(h, &mut got);
+    }
     for key in ["code", "files", "events"] {
         assert_eq!(got[key], want[key], "{label}: {key}");
     }

@@ -7,6 +7,7 @@ Two kinds: **outcome metrics** about you (computed by `careerbrew review` from `
 ## Outcome metrics
 
 Defined, with success and pivot thresholds and literature anchors, in [`config/goals.yaml`](../config/goals.yaml). Override per user in `private/goals.yaml`. A missing value is `no-data`, never 0.
+`retention` counts only answers to a question that was asked before, so first answers give `no-data`.
 
 ## Answer quality
 

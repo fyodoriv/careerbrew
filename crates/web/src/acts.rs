@@ -514,6 +514,19 @@ fn tasks_text(tasks: &[Pairs]) -> Option<String> {
 }
 
 fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
+    if ["link", "links"]
+        .iter()
+        .filter_map(|key| body.get(*key))
+        .any(|value| {
+            !matches!(value, Value::Null)
+                && value != ""
+                && !value.as_array().is_some_and(Vec::is_empty)
+        })
+    {
+        return Some(bad_request(
+            "this form accepts no task links. Use careerbrew work task with --link",
+        ));
+    }
     // Python reads the fields in this order; the first failure answers.
     let title = match body.get("title") {
         None => return Some(bad_request("'title'")),
@@ -527,7 +540,7 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
         Ok(terms) => terms,
         Err(message) => return Some(Err((500, message))),
     };
-    let title = careerbrew_policy::outputs::cut(&title, 200, &terms);
+    let title = careerbrew_policy::outputs::uncut(&title, 200, &terms);
     let int_of = |name: &str| match body.get(name) {
         None => Ok(3),
         Some(value) => py_int(value),
@@ -892,7 +905,7 @@ fn teach_feedback(ctx: &Context, body: &Body) -> Option<Answer> {
         Err(message) => return Some(Err((500, message))),
     };
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-    let words = careerbrew_policy::outputs::cut(&words, 2000, &terms);
+    let words = careerbrew_policy::outputs::uncut(&words, 2000, &terms);
     let step = careerbrew_policy::outputs::cut(&step, 30, &terms);
     let row = vec![
         (text("at"), Canon::Str(now_utc_iso(&ctx.root)?)),

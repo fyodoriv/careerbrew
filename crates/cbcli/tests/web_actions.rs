@@ -73,7 +73,7 @@ fn agents_get_the_catalog_the_web_app_shows() {
     let page = ask(&server, "GET", "/api/actions", &[token(TOKEN)], "").json();
     let page = page["actions"].as_array().unwrap();
     let agent = cli(&["actions", "--json"]);
-    assert_eq!(names(&agent), names(page));
+    assert_eq!(&agent, page);
     let guide = std::fs::read_to_string(repo().join("commands/careerbrew.md")).unwrap();
     assert!(guide.contains("careerbrew actions"));
     let shown = agent.iter().find(|a| a["name"] == "config.show").unwrap();
@@ -227,6 +227,29 @@ fn a_failed_ladder_write_reports_only_the_safe_error_to_the_ui() {
 }
 
 #[test]
+fn failed_actions_hide_usage_and_arguments() {
+    // Intentional difference from Python (#3275). Keep the reason without the usage or argv.
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let reply = run(
+        &server,
+        "work.project.list",
+        json!({"values":{"active":true,"all":true}}),
+    );
+    assert_eq!(reply.status, 200);
+    let done = reply.json();
+    assert_eq!(done["exit"], 2);
+    assert_eq!(done["argv"], json!([]));
+    let reason = done["output"].as_str().unwrap();
+    assert!(
+        reason.contains("not allowed with argument")
+            && reason.contains("--active")
+            && reason.contains("--all"),
+        "{reason}"
+    );
+}
+
+#[test]
 fn a_bad_value_or_folder_fails_in_the_action_output() {
     let home = action_home("");
     let server = serve(&home, NOW);
@@ -242,8 +265,9 @@ fn a_bad_value_or_folder_fails_in_the_action_output() {
     let body = json!({"values": {"active": true, "all": true}});
     let (code, output) = ran(&server, "work.project.list", body);
     assert_eq!(code, 2, "{output}");
-    assert_eq!(output.matches("usage:").count(), 1, "{output}");
-    assert!(output.contains("error:"), "{output}");
+    // Intentional difference from Python (#3275). Usage can repeat private arguments.
+    assert!(!output.contains("usage:"), "{output}");
+    assert!(output.contains("not allowed with argument"), "{output}");
     assert!(!output.lines().any(|line| line == "2"), "{output}");
 
     let folder = home.data.join("ladder-dir");
@@ -277,7 +301,10 @@ fn a_failing_action_keeps_its_warning_and_error() {
         warning.starts_with("warning: --link 'synthetic-link'"),
         "{output}"
     );
-    assert!(error.contains("due must be a date like"), "{output}");
+    assert!(
+        error.contains("due must be a date like") && error.contains("notadate"),
+        "{output}"
+    );
     assert!(!home.data.join("work/tasks.yaml").exists());
 }
 
@@ -377,6 +404,57 @@ fn a_waiting_action_does_not_block_or_mix_with_another() {
     });
 }
 
+#[test]
+fn day_scans_skip_a_temp_name_renamed_after_listing() -> std::io::Result<()> {
+    use careerbrew_cli::steps::day_entry;
+    let dir = tempfile::tempdir()?;
+    let target = dir.path().join("pm-shown-2026-10-02.json");
+    let tmp = careerbrew_vault::atomic::tmp_for(&target);
+    std::fs::write(&tmp, "{}")?;
+    let listed = std::fs::read_dir(dir.path())?.next().unwrap()?.path();
+    std::fs::rename(&tmp, &target)?;
+    assert_eq!(
+        listed.symlink_metadata().unwrap_err().kind(),
+        std::io::ErrorKind::NotFound
+    );
+    assert!(day_entry(&listed)?.is_none());
+    assert!(day_entry(&target)?.unwrap().is_file());
+    assert!(day_entry(&dir.path().join(".other.tmp")).is_err());
+    Ok(())
+}
+
+#[test]
+fn day_plan_returns_the_date_correction_for_bad_input() {
+    let home = action_home("");
+    store(&home, TOKEN, &chrono::Utc::now().to_rfc3339());
+    let server = serve(&home, NOW.trim_end_matches("+00:00"));
+    let reply = run(&server, "day.plan", json!({"values":{"date":"nope"}}));
+    assert_eq!(reply.status, 400, "{}", reply.body);
+    assert!(
+        reply
+            .body
+            .contains("enter a valid calendar or ISO week date"),
+        "{}",
+        reply.body
+    );
+    assert!(!reply.body.contains("checkup"));
+    assert!(!reply.body.contains("nope"));
+}
+
+#[test]
+fn day_check_names_a_refused_feed_lock() {
+    let home = action_home("");
+    std::fs::write(home.data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+    store(&home, TOKEN, &chrono::Utc::now().to_rfc3339());
+    std::fs::create_dir_all(home.data.join("work/feed/.lock")).unwrap();
+    let server = serve(&home, NOW.trim_end_matches("+00:00"));
+    let reply = run(&server, "day.check", json!({"values": {}}));
+    assert_eq!(reply.status, 502, "{}", reply.body);
+    assert!(reply.body.contains("lock path"), "{}", reply.body);
+    assert!(reply.body.contains("careerbrew checkup"), "{}", reply.body);
+    assert!(!reply.body.contains("damaged"), "{}", reply.body);
+}
+
 /// Each action that needs no value and no confirm, in a fresh home, ends with
 /// an exit code and no crash. A hand-over to Python fails here.
 #[test]
@@ -398,7 +476,7 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
         .collect();
     assert!(free.len() >= 121, "{}", free.len());
     let mut failed = Vec::new();
-    for name in free {
+    for name in free.into_iter().chain(["day.check", "day.plan"].repeat(2)) {
         // As in Python, the home has no settings of its own: the day actions
         // hand over for keys outside their shape. The token is dated today.
         let home = action_home("");
@@ -442,6 +520,9 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
             continue;
         };
         let done: Value = serde_json::from_str(&reply.body).unwrap_or(Value::Null);
+        if matches!(name, "day.check" | "day.plan") {
+            assert_eq!(done["exit"], 0, "{name}: {}", reply.body);
+        }
         let ended = reply.status == 200
             && done["exit"].is_i64()
             && !done["output"].as_str().unwrap_or("").contains("panicked");

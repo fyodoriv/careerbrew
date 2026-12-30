@@ -211,8 +211,56 @@ fn sealed_home(id: &'static str) -> Home {
     home
 }
 
+/// Intentional difference (#3188): the fixtures ask no question a second
+/// time, so retention has no value. The record holds 0.8 and KEEP, and the
+/// KEEP share that counts it.
+fn as_recorded(text: &str) -> String {
+    text.replace("\"retention\": null", "\"retention\": 0.8")
+        .replace("\"retention\": \"no-data\"", "\"retention\": \"KEEP\"")
+        .replace("\"keep_share\": 0.455", "\"keep_share\": 0.5")
+        // #3336 intentional difference. Only the recorded review counts
+        // the study block as a third task. The weekly export is unchanged.
+        .replace("\"plan_done_rate\": 0.5", "\"plan_done_rate\": 0.333")
+        .replace(
+            "\"plan_done_rate\": \"WATCH\"",
+            "\"plan_done_rate\": \"PIVOT\"",
+        )
+}
+
 fn same(home: &Home, args: &[&str], label: &str) {
-    assert_same(home, args, true, label);
+    if oracle::recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = oracle::replay_case(home, args, label);
+    let mut native = observe(home, args, &Side::Native);
+    // A home with no answers never had a retention value.
+    if home.data.join("tutor/attempts.jsonl").exists() {
+        native.stdout = as_recorded(&native.stdout);
+        // #3336 The recorded plan was the only pivot in this fixture.
+        for event in &mut native.events {
+            if event.contains("review.run") {
+                assert!(event.contains("pivots\": 0;"), "{event}");
+                *event = event.replace("pivots\": 0;", "pivots\": 1;");
+            }
+        }
+        for row in native.files.iter_mut() {
+            let name = row.split(' ').next().unwrap().to_owned();
+            if name != "review.jsonl" && !name.ends_with("metrics/weekly-2026-W47.json") {
+                continue;
+            }
+            // A sealed row is a length only, so take the recorded one.
+            if row.split(' ').count() == 2 {
+                let recorded = case["python"]["files"].as_array().unwrap();
+                let mut recorded = recorded.iter().filter_map(|row| row.as_str());
+                let same = |row: &&str| row.split(' ').next() == Some(name.as_str());
+                *row = recorded.find(same).unwrap().to_owned();
+            } else {
+                *row = file_line(&name, as_recorded(&plain_text(home, &name)).as_bytes());
+            }
+        }
+    }
+    oracle::compare(&case, &native, true, label);
 }
 
 /// Read the synthetic data with the native store, including sealed rows.
@@ -269,6 +317,261 @@ fn metrics_weekly_matches_python() {
     );
 }
 
+// #3336 exercises the command and its saved row with the same pinned clock.
+fn check_review(files: &[(&str, &str)], metric: &str, status: &str, value: &str) {
+    strict(NOW);
+    // With pages enabled the command prints only a page path and summary.
+    let settings = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    let h = home("daily-review", &[PLAIN, settings], false);
+    for (path, text) in files {
+        plant(&h, path, text);
+    }
+    let result = observe(&h, &["review"], &Side::Native);
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let key = format!("[{metric}]");
+    let line = result
+        .stdout
+        .lines()
+        .find(|line| line.contains(&key))
+        .unwrap_or_else(|| panic!("missing {key} in {}", result.stdout));
+    assert_eq!(line.split_whitespace().next(), Some(status), "{line}");
+    assert_eq!(
+        line.split_once(&key).unwrap().1.split_whitespace().next(),
+        Some(value),
+        "{line}"
+    );
+    let row: serde_json::Value = serde_json::from_str(&plain_text(&h, "review.jsonl")).unwrap();
+    assert_eq!(row["status"][metric], status);
+    assert_eq!(
+        row["values"][metric].to_string(),
+        if value == "None" { "null" } else { value }
+    );
+}
+
+#[test]
+fn review_excludes_study_blocks_and_gates() {
+    let path = "day/plan-2026-11-19.json";
+    check_review(
+        &[
+            (TASKS.0, &TASKS.1.replace("11-18", "11-19")),
+            (
+                path,
+                r#"{"schedule":[{"task":"t1"},{"task":"goal:exercise"},{"task":"goal:cards"},{"task":"goal:mistakes"}]}"#,
+            ),
+        ],
+        "plan_done_rate",
+        "KEEP",
+        "1.0",
+    );
+    check_review(
+        &[(
+            path,
+            r#"{"schedule":[{"task":"goal:exercise"},{"task":"gate:demo"}]}"#,
+        )],
+        "plan_done_rate",
+        "no-data",
+        "None",
+    );
+}
+
+#[test]
+fn review_skips_a_plan_from_before_a_long_break() {
+    check_review(
+        &[(
+            "day/plan-2026-10-27.json",
+            r#"{"schedule":[{"task":"t2"}]}"#,
+        )],
+        "plan_done_rate",
+        "no-data",
+        "None",
+    );
+    check_review(
+        &[(
+            "day/plan-2026-11-13.json",
+            r#"{"schedule":[{"task":"t2"}]}"#,
+        )],
+        "plan_done_rate",
+        "PIVOT",
+        "0.0",
+    );
+}
+
+const MAIL: &str = "jobs/inbox.jsonl";
+const STEPS: &str = "jobs/applications.jsonl";
+
+#[test]
+fn review_waits_two_days_unless_already_followed() {
+    let recent = (MAIL, r#"{"id":"a","received":"2026-11-20T08:00:00Z"}"#);
+    check_review(&[recent], "interview_followup", "no-data", "None");
+    check_review(
+        &[
+            recent,
+            (
+                STEPS,
+                r#"{"company":"Demo","stage":"screen","tier":"target","at":"2026-11-20T08:30:00Z"}"#,
+            ),
+        ],
+        "interview_followup",
+        "KEEP",
+        "1.0",
+    );
+    check_review(
+        &[(MAIL, r#"{"received":"2026-11-18T09:00:00Z"}"#)],
+        "interview_followup",
+        "PIVOT",
+        "0.0",
+    );
+}
+
+#[test]
+fn review_matches_the_sender_domains_saved_by_mail_scan() {
+    // Keep the four fields written by rust10::interview_rows.
+    let inbox = r#"{"id":"m1","sender_domain":"mail.acme.co.uk","subject":"Interview","received":"2026-11-17T09:00:00Z"}
+{"id":"m2","sender_domain":"example-tools.com","subject":"Interview","received":"2026-11-17T09:00:00Z"}
+{"id":"m3","sender_domain":"example-shop.com","subject":"Interview","received":"2026-11-17T09:00:00Z"}"#;
+    let step = (
+        STEPS,
+        r#"{"company":"Example Tools","stage":"applied","tier":"target","at":"2026-08-01T09:00:00Z"}
+{"company":"Example Shop","stage":"applied","tier":"target","at":"2026-10-01T09:00:00Z"}
+{"company":"Acme Labs, Inc.","stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}"#,
+    );
+    check_review(
+        &[(MAIL, inbox), step],
+        "interview_followup",
+        "PIVOT",
+        "0.333",
+    );
+    let spelling = inbox.replace("mail.acme.co.uk", "acme-labs.com");
+    check_review(
+        &[(MAIL, &spelling), step],
+        "interview_followup",
+        "PIVOT",
+        "0.333",
+    );
+    for provider in ["mail.greenhouse.io", "jobs.ashbyhq.com", "gmail.com"] {
+        let shared = spelling.replace("example-shop.com", provider);
+        check_review(
+            &[(MAIL, &shared), step],
+            "interview_followup",
+            "WATCH",
+            "0.667",
+        );
+    }
+    // An explicit name wins.
+    let explicit = spelling.replace(
+        r#""sender_domain":"acme-labs.com""#,
+        r#""sender_domain":"acme-labs.com","company":"Example Tools""#,
+    );
+    check_review(
+        &[(MAIL, &explicit), step],
+        "interview_followup",
+        "PIVOT",
+        "0.0",
+    );
+}
+
+fn scanned_followup(domain: &str, company: &str, status: &str, rate: &str) {
+    let mail = format!(
+        r#"{{"id":"m1","sender_domain":"{domain}","subject":"Interview","received":"2026-11-17T09:00:00Z"}}"#
+    );
+    let applications = format!(
+        r#"{{"company":"Acme Labs","stage":"applied","tier":"target","at":"2026-08-01T09:00:00Z"}}
+{{"company":"Acme Tools","stage":"applied","tier":"target","at":"2026-08-02T09:00:00Z"}}
+{{"company":"HP","stage":"applied","tier":"target","at":"2026-08-03T09:00:00Z"}}
+{{"company":"{company}","stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}}"#
+    );
+    check_review(
+        &[(MAIL, &mail), (STEPS, &applications)],
+        "interview_followup",
+        status,
+        rate,
+    );
+}
+
+#[test]
+fn review_accepts_exact_short_employer_names() {
+    scanned_followup("hp.com", "HP", "KEEP", "1.0");
+    scanned_followup("hp.com", "Example Shop", "PIVOT", "0.0");
+    // Two letters inside Acme do not establish a match. Use time alone.
+    scanned_followup("ac.com", "Example Shop", "KEEP", "1.0");
+}
+
+#[test]
+fn review_uses_time_alone_for_an_unknown_sender() {
+    scanned_followup("mail.example-scheduler.com", "Acme Labs", "KEEP", "1.0");
+}
+
+#[test]
+fn review_counts_an_unnamed_step_for_a_known_sender() {
+    scanned_followup("hp.com", "", "KEEP", "1.0");
+}
+
+#[test]
+fn review_accepts_either_matching_employer_but_no_other_step() {
+    scanned_followup("mail.acme.co.uk", "Acme Tools", "KEEP", "1.0");
+    scanned_followup("mail.acme.co.uk", "Acme Labs", "KEEP", "1.0");
+    scanned_followup("mail.acme.co.uk", "Example Shop", "PIVOT", "0.0");
+}
+
+#[test]
+fn review_matches_each_interview_to_its_company() {
+    let inbox = r#"{"company":"Example Shop","received":"2026-11-17T09:00:00Z"}
+{"company":"Example Tools","received":"2026-11-17T09:00:00Z"}
+{"company":"Example Labs","received":"2026-11-17T09:00:00Z"}"#;
+    let step = (
+        STEPS,
+        r#"{"company":" example  SHOP ","stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}"#,
+    );
+    check_review(
+        &[(MAIL, inbox), step],
+        "interview_followup",
+        "PIVOT",
+        "0.333",
+    );
+    check_review(
+        &[(MAIL, &inbox.replace("Tools", "Shop")), step],
+        "interview_followup",
+        "WATCH",
+        "0.667",
+    );
+    check_review(
+        &[
+            (MAIL, inbox),
+            (
+                STEPS,
+                r#"{"stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}"#,
+            ),
+        ],
+        "interview_followup",
+        "KEEP",
+        "1.0",
+    );
+}
+
+#[test]
+fn review_requires_two_comparable_promotion_scores() {
+    let old = r#"{"metric":"promo_coverage","at":"2026-11-10T09:00:00Z","value":0.4}"#;
+    let new = r#"{"metric":"promo_coverage","at":"2026-11-20T09:00:00Z","value":0.6}"#;
+    for scores in [
+        old.to_owned(),
+        new.to_owned(),
+        format!("{}\n{new}", old.replace("11-10", "10-10")),
+    ] {
+        check_review(
+            &[("metrics.jsonl", &scores)],
+            "gap_closure",
+            "no-data",
+            "None",
+        );
+    }
+    check_review(
+        &[("metrics.jsonl", &format!("{old}\n{new}"))],
+        "gap_closure",
+        "KEEP",
+        "0.2",
+    );
+}
+
 /// The review row carries a value for each measured metric.
 #[test]
 fn the_populated_review_row_has_values() {
@@ -280,7 +583,8 @@ fn the_populated_review_row_has_values() {
     for value in [
         "\"score_separation\": null",
         "\"readiness\": 0.",
-        "\"retention\": 0.8",
+        // No question was asked a second time (#3188).
+        "\"retention\": null",
         "\"practice_pass_rate\": 0.5",
         "\"promo_coverage\": 0.6",
         "\"gap_closure\": 0.05",
@@ -290,7 +594,8 @@ fn the_populated_review_row_has_values() {
         "\"interview_followup\": 1.0",
         "\"watcher_cpu_ms\": 300.0",
         "\"suggestion_follow_rate\": 0.5",
-        "\"plan_done_rate\": 0.333",
+        "\"plan_done_rate\": 0.5",
+        "\"plan_done_rate\": \"WATCH\"",
     ] {
         assert!(row.contains(value), "{value} in {row}");
     }
@@ -308,7 +613,11 @@ fn sealed_data_decrypts_to_the_same_rows() {
         serde_json::json!([oracle::start(&sealed, &["metrics", "weekly"]), false]),
         || weekly(&sealed, false, &Side::Python),
     );
-    assert_eq!(rows, weekly(&sealed, false, &Side::Native));
+    let native = weekly(&sealed, false, &Side::Native);
+    assert_eq!(
+        as_recorded(native.as_str().unwrap()),
+        rows.as_str().unwrap()
+    );
     assert!(rows.as_str().unwrap().contains("\"readiness\""));
 }
 
@@ -327,7 +636,9 @@ fn the_written_file_matches_python() {
         serde_json::json!([oracle::start(&on, &["metrics", "weekly"]), true]),
         || weekly(&on, true, &Side::Python),
     );
-    assert_eq!(weekly(&on, true, &Side::Native), expected);
+    let mut native = weekly(&on, true, &Side::Native);
+    native[0] = as_recorded(native[0].as_str().unwrap()).into();
+    assert_eq!(native, expected);
     assert_eq!(expected[1], 2);
 }
 
@@ -753,4 +1064,14 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
     assert!(allowed.status.success(), "{allowed:?}");
     assert_eq!(fs::read_to_string(review).unwrap().lines().count(), 3);
     assert!(output_link.is_file());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn weekly_checks_and_collects_in_one_log_pass() {
+    activity_child(&["metrics", "weekly", "--dry-run"]);
+    strict(NOW);
+    let h = home("weekly-empty", &[SETTINGS, PLAIN, ID], false);
+    let output = activity_reads(&h, &(old_polls() + LOG), 1);
+    assert!(output.contains("\"sessions\": 2"), "{output}");
 }

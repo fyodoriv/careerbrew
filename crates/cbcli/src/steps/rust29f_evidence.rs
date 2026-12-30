@@ -24,11 +24,11 @@ pub(super) struct Evidence {
 }
 
 /// The same id and no other version of it.
-fn same(held: &Value, row: &Value) -> bool {
-    held["id"] == row["id"]
-        && VERSION_FIELDS
-            .iter()
-            .all(|name| held.get(name) == row.get(name))
+fn version(row: &Value) -> (&Value, [Option<&Value>; VERSION_FIELDS.len()]) {
+    (
+        &row["id"],
+        std::array::from_fn(|i| row.get(VERSION_FIELDS[i])),
+    )
 }
 
 /// The rows of one file, none when it is not there.
@@ -51,11 +51,8 @@ fn found(ctx: &Ctx, store: &Store<'_>, git: Vec<Canon>) -> Option<Vec<Canon>> {
         .collect::<Option<Vec<_>>>()?;
     let mut found = git;
     found.extend(crate::steps::rust28b2_collect::feed_evidence(&events)?);
-    // `now_utc().isoformat(timespec="seconds")`.
-    let at = crate::steps::rust18::py_now(ctx)?
-        .to_utc()
-        .format("%Y-%m-%dT%H:%M:%S+00:00")
-        .to_string();
+    // The moment of this read, not the one the turn started at.
+    let at = crate::steps::rust28b2_collect::read_stamp();
     for item in &mut found {
         let Canon::Map(pairs) = item else {
             return None;
@@ -77,13 +74,12 @@ fn saved(ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Value>> {
 /// None for a saved event or evidence row Python would read another way.
 pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Option<Evidence> {
     // One row per id, the last copy, as the upsert leaves the file.
-    let mut saved: Vec<Value> = Vec::new();
-    for row in self::saved(ctx, store)? {
-        match saved.iter_mut().find(|held| held["id"] == row["id"]) {
-            Some(held) => *held = row,
-            None => saved.push(row),
-        }
-    }
+    let mut saved = careerbrew_vault::store::index_rows(
+        self::saved(ctx, store)?,
+        |row| Ok::<_, ()>(row["id"].clone()),
+        |_| {},
+    )
+    .ok()?;
     // The saved events and results are read before `git` starts.
     found(ctx, store, Vec::new())?;
     let held = results::load(&ctx.root, day).ok()?;
@@ -98,15 +94,22 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
     }
     for item in found(ctx, store, git.rows_except(&[]))? {
         let item = careerbrew_setup::value::from_canon(&item);
-        match saved.iter_mut().find(|held| held["id"] == item["id"]) {
-            None => saved.push(item),
-            Some(held) if !same(held, &item) => *held = item,
+        match saved.get_mut(&item["id"]) {
+            None => {
+                saved.insert(item["id"].clone(), item);
+            }
+            Some(held) if version(held) != version(&item) => *held = item,
             Some(_) => {}
         }
     }
+    let saved = saved.into_values().collect::<Vec<_>>();
+    let versions = held
+        .iter()
+        .map(version)
+        .collect::<std::collections::HashSet<_>>();
     let added = results::evidence_rows(&saved, day)
         .iter()
-        .filter(|row| !held.iter().any(|held| same(held, row)))
+        .filter(|row| !versions.contains(&version(row)))
         .count();
     Some(Evidence {
         runs: true,
@@ -140,8 +143,13 @@ impl Evidence {
         }
         let (rows, errors) = crate::steps::rust28b2_collect::save_git(ctx, store, &self.git);
         // Python writes with no new row too: an id stored twice collapses.
-        let found = found(ctx, store, rows)?;
-        let (new, _) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
+        // The feed is read under the evidence lock, so a title or a personal
+        // mark saved while this turn waits counts (#3309).
+        let (new, _) = store
+            .upsert_jsonl_with(&path, VERSION_FIELDS, |_| {
+                found(ctx, store, rows).ok_or(careerbrew_vault::atomic::StoreError::Codec("feed"))
+            })
+            .ok()?;
         Some((new, errors))
     }
 
@@ -157,4 +165,15 @@ impl Evidence {
         }
         results::append(&ctx.root, &rows, day).ok()
     }
+}
+
+#[test]
+fn a_result_matches_any_saved_version_but_not_a_missing_field() {
+    let first = serde_json::json!({"id":"a","title":null});
+    let second = serde_json::json!({"id":"a","title":"later"});
+    let held = [version(&first), version(&second)]
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
+    assert!(held.contains(&version(&first)));
+    assert!(!held.contains(&version(&serde_json::json!({"id":"a"}))));
 }

@@ -263,8 +263,13 @@ fn sync_uses_a_standard_base64_key_saved_by_pair_join() {
     let import = |side| {
         let paired = join(&corporate, side);
         std::fs::copy(&path, &input).unwrap();
-        let imported = observe_current(&corporate, &["sync", "import", &input], side);
+        let mut imported = observe_current(&corporate, &["sync", "import", &input], side);
         assert_eq!(imported.code, Some(0), "{imported:?}");
+        // Intentional difference (#3142): the import saves the settings under
+        // their lock, so it leaves the lock file. The record lacks it.
+        imported
+            .files
+            .retain(|row| !row.starts_with(".settings.yaml.lock "));
         let settings = std::fs::read_to_string(corporate.data.join("settings.yaml")).unwrap();
         assert!(settings.contains("target_level: senior"), "{settings}");
         json!([oracle::result(&paired), oracle::result(&imported)])
@@ -1165,7 +1170,12 @@ fn backup_restore_keeps_the_corporate_guards_for_both_formats() {
     .unwrap();
     let local_id = "a".repeat(64);
     let job_id = "b".repeat(64);
+    let cv_id = "c".repeat(64);
     let snapshots = serde_json::json!([
+        {
+            "id": cv_id, "time": "2026-12-23T12:00:00Z",
+            "tags": ["careerbrew-verified", "careerbrew-vault-1234567890abcdef1234567890abcdef"],
+        },
         {
             "id": local_id, "time": "2026-12-23T12:00:00Z",
             "tags": ["careerbrew-verified", "careerbrew-vault-1234567890abcdef1234567890abcdef"],
@@ -1182,7 +1192,7 @@ case " $* " in
   *" restore "*)
     for target do :; done
     case "$(cat "${{target%/vault}}/publish/machine.yaml")" in *"role: corporate"*) ;; *) exit 1 ;; esac
-    case " $* " in *" {job_id} "*) folder=jobs ;; *) folder=work ;; esac
+    case " $* " in *" {job_id} "*) folder=jobs ;; *" {cv_id} "*) folder=career-ops ;; *) folder=work ;; esac
     /bin/mkdir -p "$target/$folder"
     printf 'synthetic note\n' > "$target/$folder/note.txt"
     ;;
@@ -1222,6 +1232,11 @@ esac
         );
     }
     let job_destination = home.home.join("jobs-rejected");
+    let cv_snapshot = repository.join("snapshots").join(cv_id);
+    let result = native_restore(&home, &cv_snapshot, &job_destination);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&result.stdout).contains("job-hunt data"));
+    assert!(!job_destination.exists());
     let result = native_restore(&home, &job_snapshot, &job_destination);
     assert_eq!(result.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&result.stdout).contains("job-hunt data"));
