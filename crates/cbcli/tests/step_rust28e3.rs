@@ -303,6 +303,160 @@ fn metrics_weekly_matches_python() {
     );
 }
 
+// #3336 exercises the command and its saved row with the same pinned clock.
+fn check_review(files: &[(&str, &str)], metric: &str, status: &str, value: &str) {
+    strict(NOW);
+    let h = home("daily-review", &[PLAIN, SETTINGS], false);
+    for (path, text) in files {
+        plant(&h, path, text);
+    }
+    let result = observe(&h, &["review"], &Side::Native);
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let key = format!("[{metric}]");
+    let line = result
+        .stdout
+        .lines()
+        .find(|line| line.contains(&key))
+        .unwrap();
+    assert_eq!(line.split_whitespace().next(), Some(status), "{line}");
+    assert_eq!(
+        line.split_once(&key).unwrap().1.split_whitespace().next(),
+        Some(value),
+        "{line}"
+    );
+    let row: serde_json::Value = serde_json::from_str(&plain_text(&h, "review.jsonl")).unwrap();
+    assert_eq!(row["status"][metric], status);
+    assert_eq!(
+        row["values"][metric].to_string(),
+        if value == "None" { "null" } else { value }
+    );
+}
+
+#[test]
+fn review_excludes_study_blocks_and_gates() {
+    let path = "day/plan-2026-11-19.json";
+    check_review(
+        &[
+            TASKS,
+            (
+                path,
+                r#"{"schedule":[{"task":"t1"},{"task":"goal:exercise"},{"task":"goal:cards"},{"task":"goal:mistakes"}]}"#,
+            ),
+        ],
+        "plan_done_rate",
+        "KEEP",
+        "1.0",
+    );
+    check_review(
+        &[(
+            path,
+            r#"{"schedule":[{"task":"goal:exercise"},{"task":"gate:demo"}]}"#,
+        )],
+        "plan_done_rate",
+        "no-data",
+        "None",
+    );
+}
+
+#[test]
+fn review_skips_a_plan_from_before_a_long_break() {
+    check_review(
+        &[(
+            "day/plan-2026-10-27.json",
+            r#"{"schedule":[{"task":"t2"}]}"#,
+        )],
+        "plan_done_rate",
+        "no-data",
+        "None",
+    );
+    check_review(
+        &[(
+            "day/plan-2026-11-13.json",
+            r#"{"schedule":[{"task":"t2"}]}"#,
+        )],
+        "plan_done_rate",
+        "PIVOT",
+        "0.0",
+    );
+}
+
+const MAIL: &str = "jobs/inbox.jsonl";
+const STEPS: &str = "jobs/applications.jsonl";
+
+#[test]
+fn review_waits_two_days_unless_already_followed() {
+    let recent = (MAIL, r#"{"id":"a","received":"2026-11-20T08:00:00Z"}"#);
+    check_review(&[recent], "interview_followup", "no-data", "None");
+    check_review(
+        &[
+            recent,
+            (STEPS, r#"{"company":"Demo","at":"2026-11-20T08:30:00Z"}"#),
+        ],
+        "interview_followup",
+        "KEEP",
+        "1.0",
+    );
+    check_review(
+        &[(MAIL, r#"{"received":"2026-11-18T09:00:00Z"}"#)],
+        "interview_followup",
+        "PIVOT",
+        "0.0",
+    );
+}
+
+#[test]
+fn review_matches_each_interview_to_its_company() {
+    let inbox = r#"{"company":"Example Shop","received":"2026-11-17T09:00:00Z"}
+{"company":"Example Tools","received":"2026-11-17T09:00:00Z"}
+{"company":"Example Labs","received":"2026-11-17T09:00:00Z"}"#;
+    let step = (
+        STEPS,
+        r#"{"company":" example  SHOP ","at":"2026-11-18T09:00:00Z"}"#,
+    );
+    check_review(
+        &[(MAIL, inbox), step],
+        "interview_followup",
+        "PIVOT",
+        "0.333",
+    );
+    check_review(
+        &[(MAIL, &inbox.replace("Tools", "Shop")), step],
+        "interview_followup",
+        "WATCH",
+        "0.667",
+    );
+    check_review(
+        &[(MAIL, inbox), (STEPS, r#"{"at":"2026-11-18T09:00:00Z"}"#)],
+        "interview_followup",
+        "KEEP",
+        "1.0",
+    );
+}
+
+#[test]
+fn review_requires_two_comparable_promotion_scores() {
+    let old = r#"{"metric":"promo_coverage","at":"2026-11-10T09:00:00Z","value":0.4}"#;
+    let new = r#"{"metric":"promo_coverage","at":"2026-11-20T09:00:00Z","value":0.6}"#;
+    for scores in [
+        old.to_owned(),
+        new.to_owned(),
+        format!("{}\n{new}", old.replace("11-10", "10-10")),
+    ] {
+        check_review(
+            &[("metrics.jsonl", &scores)],
+            "gap_closure",
+            "no-data",
+            "None",
+        );
+    }
+    check_review(
+        &[("metrics.jsonl", &format!("{old}\n{new}"))],
+        "gap_closure",
+        "KEEP",
+        "0.2",
+    );
+}
+
 /// The review row carries a value for each measured metric.
 #[test]
 fn the_populated_review_row_has_values() {
