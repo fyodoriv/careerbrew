@@ -1021,20 +1021,10 @@ fn a_cut_between_work_days_can_hide_the_next_first_call() {
 fn delivered_changes_follow_settings_and_require_matching_origins() {
     let home = fixture();
     let app = tempfile::tempdir().unwrap();
-    let tool = tempfile::tempdir().unwrap();
-    let git = |root: &std::path::Path, args: &[&str]| {
-        let output = std::process::Command::new("git")
-            .args(args)
-            .current_dir(root)
-            .env("GIT_AUTHOR_NAME", "Fixture")
-            .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
-            .env("GIT_COMMITTER_NAME", "Fixture")
-            .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
-            .output()
-            .unwrap();
-        assert!(output.status.success());
-        String::from_utf8(output.stdout).unwrap().trim().to_owned()
-    };
+    let tool = tempfile::Builder::new()
+        .prefix("tool")
+        .tempdir_in(&home.home)
+        .unwrap();
     for (root, name) in [(app.path(), "example/app"), (tool.path(), "example/tool")] {
         git(root, &["init", "-q", "-b", "main"]);
         git(
@@ -1094,6 +1084,15 @@ fn delivered_changes_follow_settings_and_require_matching_origins() {
         .as_str()
         .unwrap()
         .contains("program missing"));
+    seed(&home, "settings.yaml", "indie_roots: '~'\n");
+    let discovered = common::native_command(&home, &["work", "measure", "--json"])
+        .env("CAREERBREW_NOW", "2026-12-29T20:00:00-05:00")
+        .env("CAREERBREW_NATIVE_REPO", app.path())
+        .env("REVAMP_DELIVERED_CHANGES", &receipt)
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&discovered.stdout).unwrap();
+    assert_eq!(report["lines_per_merge"].as_f64(), Some(3.0));
     let original = std::fs::read(&receipt).unwrap();
     std::fs::write(
         &receipt,
@@ -2196,4 +2195,253 @@ fn worker_refusals_explain_the_next_step_without_echoing_input() {
             );
         }
     }
+}
+
+fn git(root: &std::path::Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .env("GIT_COMMITTER_DATE", "2026-12-22T02:00:00Z")
+        .current_dir(root)
+        .env("GIT_AUTHOR_NAME", "Fixture")
+        .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
+        .env("GIT_COMMITTER_NAME", "Fixture")
+        .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn measure_help_lists_the_recording_option() {
+    let output = common::native_command(&fixture(), &["work", "measure", "--help"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("--record-merge"));
+}
+
+fn record(home: &common::Home, repo: &std::path::Path, step: &str) -> std::process::Output {
+    common::native_command(home, &["work", "measure", "--record-merge", step])
+        .env("CAREERBREW_NATIVE_REPO", repo)
+        .output()
+        .unwrap()
+}
+
+fn review_history(message: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    git(repo, &["commit", "--allow-empty", "-m", message]);
+    git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    dir
+}
+
+fn assert_no_delivery(message: &str, step: &str) {
+    let home = fixture();
+    let dir = review_history(message);
+    let result = record(&home, dir.path(), step);
+    assert!(
+        !result.status.success(),
+        "unexpected delivery for {message}"
+    );
+    let reason = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        reason.contains("no merge") && reason.contains("older") && reason.contains("shallow"),
+        "{reason}"
+    );
+    assert!(!home.data.join("work/measure/merges.json").exists());
+}
+
+#[test]
+fn squash_prose_is_not_a_plan_delivery() {
+    assert_no_delivery(
+        "docs: describe the reader (#99)\n\n- reuses the reader from the plan (#3159)",
+        "0",
+    );
+}
+
+#[test]
+fn reverted_title_is_not_a_plan_delivery() {
+    assert_no_delivery(r#"Revert "feat: brief (#3160)""#, "2");
+}
+
+#[test]
+fn only_trailing_plan_tags_count() {
+    assert_no_delivery("fix: reuse (#3159) in another change (#99)", "0");
+    let home = fixture();
+    let dir = review_history("fix(cli): repair the reader (#3159) (#99)");
+    assert!(record(&home, dir.path(), "0").status.success());
+}
+
+#[test]
+fn unreadable_merges_do_not_suggest_restoring_a_backup() {
+    let home = fixture();
+    let dir = review_history("fix: reader (#3159)");
+    let file = home.data.join("work/measure/merges.json");
+    // A directory gives a deterministic read failure even as root.
+    std::fs::create_dir_all(&file).unwrap();
+    let result = record(&home, dir.path(), "0");
+    assert!(!result.status.success());
+    let reason = String::from_utf8_lossy(&result.stderr);
+    assert!(reason.contains("cannot read merges.json"), "{reason}");
+    assert!(!reason.contains("damaged") && !reason.contains("backup"));
+    assert!(file.is_dir());
+}
+
+#[test]
+fn deployed_history_records_squashes_and_side_commits_once() {
+    let home = fixture();
+    seed(&home, "settings.yaml", "timezone: America/Toronto\n");
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    git(
+        repo,
+        &[
+            "commit",
+            "--allow-empty",
+            "-m",
+            "batch (#99)\n\n* feat: first (#3159) (#80)",
+        ],
+    );
+    let squash = git(repo, &["rev-parse", "HEAD"]);
+    git(repo, &["checkout", "-qb", "topic"]);
+    git(
+        repo,
+        &["commit", "--allow-empty", "-m", "second\n\nRefs #3159"],
+    );
+    git(repo, &["checkout", "-q", "main"]);
+    git(
+        repo,
+        &["merge", "--no-ff", "topic", "-m", "Merge pull request #101"],
+    );
+    let merge = git(repo, &["rev-parse", "HEAD"]);
+    git(
+        repo,
+        &[
+            "commit",
+            "--allow-empty",
+            "-m",
+            "later (#102)",
+            "-m",
+            "See #3158 for background. Also discussed (#3159).",
+        ],
+    );
+    // The deployed commit may be detached and older than the tracking ref.
+    git(
+        repo,
+        &["commit", "--allow-empty", "-m", "future (#3159) (#103)"],
+    );
+    git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(repo, &["checkout", "-q", "--detach", "HEAD^"]);
+    let folder = home.home.join(".local/state/revamp");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("workers.tsv"),
+        "2026-12-20\tworker\tcareerbrew#3159\tworking\n",
+    )
+    .unwrap();
+    let file = home.data.join("work/measure/merges.json");
+    let result = record(&home, repo, "0");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let before = std::fs::read(&file).unwrap();
+    assert!(record(&home, repo, "0").status.success());
+    assert_eq!(before, std::fs::read(&file).unwrap());
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(
+            &home.data,
+            std::path::Path::new(&home.key),
+            create,
+        )
+    };
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    let rows: Vec<Value> =
+        serde_json::from_str(&store.read_text(&file, None, false).unwrap().unwrap()).unwrap();
+    assert_eq!(rows.len(), 2);
+    for sha in [squash, merge] {
+        let row = rows.iter().find(|r| r["commit"] == sha).unwrap();
+        assert_eq!(row["day"], "2026-12-21");
+        assert_eq!(row["inside"], true);
+    }
+    for (step, reason) in [("1", "no merge"), ("14", "0 to 13")] {
+        let output = record(&home, repo, step);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(reason));
+    }
+    assert_eq!(before, std::fs::read(&file).unwrap());
+    for bad in ["{cut", "[{}]"] {
+        std::fs::write(&file, bad).unwrap();
+        let result = record(&home, repo, "0");
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("merges.json is damaged"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), bad);
+    }
+    git(repo, &["commit", "--allow-empty", "-m", "local (#3159)"]);
+    let refused = record(&home, repo, "0");
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("main"));
+}
+
+#[test]
+fn settings_find_only_matching_tooling_two_levels_down() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = fixture();
+    let root = home.home.join("projects");
+    let tool = root.join("group/agentbrew");
+    let bin = tool.join("revamp/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    git(&tool, &["init", "-q", "-b", "main"]);
+    git(
+        &tool,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/example/other.git",
+        ],
+    );
+    let script = bin.join("upkeep-report");
+    std::fs::write(&script,r#"#!/bin/sh
+echo '{"weeks":[{"start":"2026-12-21","complete":true,"owner_minutes_source":"measured","owner_minutes":37}]}'
+"#).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    seed(
+        &home,
+        "settings.yaml",
+        "indie_roots: ~/projects\nindie_repos: agentbrew\n",
+    );
+    assert_eq!(measure(&home)["owner_minutes_week"], "no data");
+    git(
+        &tool,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "https://github.com/example/agentbrew.git",
+        ],
+    );
+    let report = measure(&home);
+    assert!(!report.to_string().contains(root.to_str().unwrap()));
+    assert_eq!(report["owner_minutes_week"].as_f64(), Some(37.0));
+    let output = common::native_command(&home, &["work", "measure", "--json"])
+        .env("CAREERBREW_AGENTBREW_CHECKOUT", root.join("missing"))
+        .output()
+        .unwrap();
+    let overridden: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(overridden["owner_minutes_week"], "no data");
+    seed(
+        &home,
+        "settings.yaml",
+        "indie_roots: ~/projects\nindie_repos: elsewhere\n",
+    );
+    assert_eq!(measure(&home)["owner_minutes_week"], "no data");
 }
