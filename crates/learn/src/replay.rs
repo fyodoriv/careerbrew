@@ -294,8 +294,9 @@ fn passed_tests(folder: &Path, output: &str) -> Vec<String> {
     let mut roots = [Some(folder), canonical.as_deref()]
         .into_iter()
         .flatten()
+        // A filesystem root would replace every separator in a relative ID.
+        .filter(|path| path.file_name().is_some())
         .filter_map(Path::to_str)
-        .filter(|root| !root.is_empty())
         .collect::<Vec<_>>();
     roots.sort_unstable_by_key(|root| std::cmp::Reverse(root.len()));
     roots.dedup();
