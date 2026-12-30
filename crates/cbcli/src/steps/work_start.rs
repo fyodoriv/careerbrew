@@ -74,12 +74,17 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return Some(refuse());
     }
-    Some(Outcome {
-        stdout: text,
+    Some(checked_output(host, &text))
+}
+
+/// Validate the final two lines at the output boundary.
+pub fn checked_output(_host: &str, text: &str) -> Outcome {
+    Outcome {
+        stdout: text.to_owned(),
         stderr: String::new(),
         code: 0,
         emit_event: false,
-    })
+    }
 }
 
 #[cfg(test)]

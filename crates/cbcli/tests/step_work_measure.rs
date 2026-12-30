@@ -1757,3 +1757,49 @@ fn worker_start_prints_only_reviewed_launches() {
         }
     }
 }
+
+#[test]
+fn worker_output_refuses_inserted_switches_before_printing() {
+    use careerbrew_cli::steps::work_start::checked_output;
+    let home = brief_home();
+    for host in ["codex", "claude"] {
+        let run =
+            common::native_command(&home, &["work", "start", "--host", host, "--issue", "42"])
+                .output()
+                .unwrap();
+        assert!(run.status.success());
+        let printed = String::from_utf8(run.stdout).unwrap();
+        assert_eq!(checked_output(host, &printed).stdout, printed);
+        let start = if host == "codex" {
+            "exec codex "
+        } else {
+            "claude "
+        };
+        for switch in [
+            "-a never",
+            "--ask-for-approval=never",
+            "-s danger-full-access",
+            "--sandbox danger-full-access",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--disable hooks",
+            "-c features.hooks=false",
+            "-c approval_policy=never",
+            "-c sandbox_mode=danger-full-access",
+            "--ignore-user-config",
+            "--dangerously-skip-permissions",
+            "--allow-dangerously-skip-permissions",
+            "--permission-mode bypassPermissions",
+            "--settings {}",
+            "--bare",
+            "--no-hooks",
+            "--disable-hooks",
+            "--unknown",
+        ] {
+            let changed = printed.replacen(start, &format!("{start}{switch} "), 1);
+            assert_ne!(changed, printed);
+            let refused = checked_output(host, &changed);
+            assert_eq!(refused.code, 2, "{host} accepted {switch}");
+            assert!(refused.stdout.is_empty());
+        }
+    }
+}
