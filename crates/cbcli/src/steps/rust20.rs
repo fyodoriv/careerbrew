@@ -1423,7 +1423,11 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
             continue;
         }
         if personal_skip {
-            if !keys.iter().any(|key| private_done.contains(key)) {
+            if !sources
+                .private_keys(question, &keys)
+                .iter()
+                .any(|key| private_done.contains(key))
+            {
                 items.push(Item {
                     source_id: hash,
                     question: question.to_owned(),

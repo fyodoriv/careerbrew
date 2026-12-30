@@ -2775,7 +2775,14 @@ fn private_rewording_wins_and_leaves_the_other_tree_private() {
             serde_json::json!({(hash.clone()):"personal"}).to_string(),
         )
         .unwrap();
-        let before = explanations(&h);
+        let pending = || {
+            let rows = explanations(&h);
+            assert!(rows.iter().all(|r| r["hint"] == ""));
+            rows.into_iter()
+                .filter(|r| r.get("rewrite").is_none())
+                .collect::<Vec<_>>()
+        };
+        let before = pending();
         assert_eq!(before.len(), 2);
         assert!(before
             .iter()
@@ -2796,7 +2803,7 @@ fn private_rewording_wins_and_leaves_the_other_tree_private() {
         );
         assert!(reveal_explanation(&h, TREES[1]).contains("Shared notes"));
         // Intentional difference from Python: one plain link completes one question.
-        let after = explanations(&h);
+        let after = pending();
         assert_eq!(after.len(), 1);
         assert_eq!(after[0]["question"], TREES[1]);
         assert_eq!(after[0]["private"], true);

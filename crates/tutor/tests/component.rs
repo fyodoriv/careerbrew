@@ -792,7 +792,13 @@ fn private_rewording_beats_exact_public_links_and_finishes_one_tree() {
             &json!({(hash.clone()):"personal"}),
         )
         .unwrap();
-        let pending = || public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        let pending = || {
+            let rows = public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+            assert!(rows.iter().all(|r| r["hint"] == ""));
+            rows.into_iter()
+                .filter(|r| r.get("rewrite").is_none())
+                .collect::<Vec<_>>()
+        };
         let before = pending();
         assert_eq!(before.len(), 2);
         assert!(before
