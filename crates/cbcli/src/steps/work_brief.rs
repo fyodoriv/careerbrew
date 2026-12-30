@@ -227,7 +227,8 @@ fn lines(plan: &Value, plain: bool, fixes: Option<&str>) -> Option<String> {
             refused.to_owned()
         };
         if tracks.is_empty() {
-            lines.push(format!("{reason} Report this and start nothing."));
+            let reason = reason.trim_end_matches('.');
+            lines.push(format!("{reason}. Report this and start nothing."));
             return Some(lines.join("\n"));
         }
         lines.push(format!(
