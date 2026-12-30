@@ -19,11 +19,25 @@ printf 'blocked Python\n' > "${0%/*}/attempt"
 exit 97
 "#;
 
+/// A new folder whose real path is as long as Linux's `/tmp/.tmpXXXXXX`: recorded file
+/// sizes and signed inputs hold the path. A Mac reaches `/tmp` through a link, and its own
+/// temp folder has a much longer path.
+fn short_temp() -> tempfile::TempDir {
+    let root = fs::canonicalize("/tmp").unwrap();
+    let name = "/tmp/.tmpXXXXXX".len() - root.as_os_str().len() - 1;
+    let prefix = if name > 6 { ".tmp" } else { "" };
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .rand_bytes(name - prefix.len())
+        .tempdir_in(root)
+        .unwrap()
+}
+
 pub fn snapshot(plugin: bool) -> Home {
-    let dir = tempfile::tempdir().unwrap();
-    // A Mac's temp folder is behind the `/var` link. A plugin home behind a
-    // link goes to Python by design, and that is not the home this measures.
-    let base = dir.path().canonicalize().unwrap();
+    let dir = short_temp();
+    // A plugin home behind a link goes to Python by design, and that is not the home this
+    // measures. `short_temp` gives a real path.
+    let base = dir.path().to_owned();
     let live = base.join("live");
     let bin = base.join("bin");
     fs::create_dir(&bin).unwrap();
