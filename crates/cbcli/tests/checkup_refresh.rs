@@ -1819,6 +1819,9 @@ fn tls_proxy(trusted: bool, nested: bool) {
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
     let (cert, key) = (path("cert.pem"), path("key.pem"));
+    // Without a file of its own, OpenSSL 1.1.1 adds a second basicConstraints.
+    let config = path("openssl.cnf");
+    std::fs::write(&config, "[req]\ndistinguished_name = dn\n[dn]\n").unwrap();
     let made = std::process::Command::new("openssl")
         .args([
             "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
@@ -1830,6 +1833,7 @@ fn tls_proxy(trusted: bool, nested: bool) {
             "subjectAltName=IP:127.0.0.1",
         ])
         .args(["-addext", "basicConstraints=critical,CA:FALSE"])
+        .args(["-config", &config])
         .args(["-keyout", &key, "-out", &cert])
         .output()
         .unwrap();

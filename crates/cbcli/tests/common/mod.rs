@@ -1742,7 +1742,7 @@ pub fn terminal_current(home: &Home, args: &[&str]) -> Observed {
     terminal_current_typed(home, args, "")
 }
 
-const TERMINAL_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+pub const TERMINAL_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 pub fn read_terminal_into(
     reader: &mut (impl std::io::Read + std::os::fd::AsRawFd),
@@ -1781,6 +1781,57 @@ pub fn read_terminal_into(
             std::io::Error::last_os_error()
         );
         assert!(ready > 0, "terminal read timed out");
+    }
+}
+
+/// A child that is killed and reaped when a test leaves early, by a panic too.
+#[allow(dead_code)]
+pub struct Reaped(pub std::process::Child);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        // After a normal end both calls only give the known status.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Reads the terminal until the child has ended and nothing waits, at the latest
+/// until `deadline`. The caller keeps a slave handle open: a Mac drops unread
+/// output at the last close, and there a child may not end before its output is
+/// read.
+#[allow(dead_code)]
+pub fn read_terminal_until_end(
+    reader: &mut std::fs::File,
+    child: &mut Reaped,
+    output: &mut Vec<u8>,
+    deadline: std::time::Instant,
+) -> std::process::ExitStatus {
+    use std::{io::Read, os::fd::AsRawFd};
+
+    let mut chunk = [0; 4096];
+    let mut status = None;
+    loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the child stayed; read {:?}",
+            String::from_utf8_lossy(output)
+        );
+        let mut fd = libc::pollfd {
+            fd: reader.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: poll receives one initialized entry for the open reader.
+        if unsafe { libc::poll(&mut fd, 1, 10) } > 0 {
+            let read = reader.read(&mut chunk).unwrap();
+            output.extend_from_slice(&chunk[..read]);
+        } else if let Some(status) = status {
+            return status;
+        } else {
+            // One more poll after the end takes what the child wrote last.
+            status = child.0.try_wait().unwrap();
+        }
     }
 }
 

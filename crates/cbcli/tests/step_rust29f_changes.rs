@@ -15,6 +15,7 @@ mod refresh;
 use careerbrew_vault::canon::Canon;
 use common::*;
 use refresh::*;
+use std::{net::TcpListener, time::Duration};
 
 const NOW: &str = "2026-11-30T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -4254,9 +4255,55 @@ fn a_work_turn_follows_a_pull_request_from_a_github_connector_like_python() {
     }
 }
 
+// The connector recordings include the port, so we cannot choose another one.
+const CONNECTOR_BIND_LIMIT: Duration = Duration::from_secs(30);
+
+fn bind_connector(port: u16, limit: Duration) -> Result<TcpListener, String> {
+    let start = std::time::Instant::now();
+    loop {
+        match TcpListener::bind(("127.0.0.1", port)) {
+            Ok(listener) => return Ok(listener),
+            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+                let remaining = limit.saturating_sub(start.elapsed());
+                if remaining.is_zero() {
+                    return Err(format!(
+                        "connector port {port} still in use after {limit:?}"
+                    ));
+                }
+                std::thread::sleep(remaining.min(Duration::from_millis(50)));
+            }
+            Err(error) => return Err(format!("cannot bind connector port {port}: {error}")),
+        }
+    }
+}
+
+#[test]
+fn a_connector_waits_for_a_busy_port_to_be_released() {
+    let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    let holder = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        drop(held);
+    });
+    let listener = bind_connector(port, CONNECTOR_BIND_LIMIT).unwrap();
+    holder.join().unwrap();
+    assert_eq!(listener.local_addr().unwrap().port(), port);
+}
+
+#[test]
+fn a_connector_timeout_names_the_busy_port() {
+    let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    let limit = Duration::from_millis(20);
+    let start = std::time::Instant::now();
+    let error = bind_connector(port, limit).unwrap_err();
+    assert!(start.elapsed() >= limit);
+    assert!(error.contains(&format!("port {port} ")), "{error}");
+}
+
 /// A loopback server: it answers each request with `body`, or never.
 fn serve(port: u16, body: Option<&'static str>) {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let listener = bind_connector(port, CONNECTOR_BIND_LIMIT).unwrap();
     serve_on(listener, move |_| body.map(ok));
 }
 
@@ -4606,7 +4653,7 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
     ] {
         // The token check, the assigned tickets and the done issues each have
         // their own answer.
-        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        let listener = bind_connector(port, CONNECTOR_BIND_LIMIT).unwrap();
         serve_on(listener, move |head| {
             let assigned = assigned?;
             Some(ok(if head.contains("/myself") {

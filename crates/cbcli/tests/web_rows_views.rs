@@ -915,3 +915,22 @@ fn cards_next_orders_new_cards_by_goal() {
             .take()
     });
 }
+
+// Intentional difference: the rule is visible before hints or feedback.
+#[test]
+fn the_initial_subtree_question_states_the_empty_tree_rule() {
+    let home = prepared();
+    let server = start(&home, AT);
+    let page = get(&server, "/exercises?number=051");
+    assert_eq!(page.status, 200, "{}", page.body);
+    for prompt in [
+        page.body,
+        cli(&home, AT, &["exercises", "list", "--number", "051"]),
+    ] {
+        let (statement, _) = prompt.split_once("def is_subtree").unwrap();
+        assert!(
+            statement.contains("An empty subtree is a subtree of every tree."),
+            "{prompt}"
+        );
+    }
+}

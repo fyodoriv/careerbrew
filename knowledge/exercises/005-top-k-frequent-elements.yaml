@@ -23,7 +23,8 @@ tests:
 scale:
   generator: |
     def make(n):
-        return [[i % (n // 10) for i in range(n)], 5]
+        # Two extra copies beat even a partial final cycle.
+        return [[i % (n // 10) for i in range(n - 10)] + list(range(5)) * 2, 5]
   sizes: [20000, 200000]
   expected: O(n)
 hints:
