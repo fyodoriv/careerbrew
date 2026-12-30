@@ -88,11 +88,15 @@ impl Home {
     }
 
     fn output(&self, day: &str, time: &str, args: &[&str]) -> std::process::Output {
+        self.command(day, time, args).output().unwrap()
+    }
+
+    fn command(&self, day: &str, time: &str, args: &[&str]) -> Command {
         let path = format!("{}:/usr/bin:/bin", self.0.path().join("bin").display());
         let mut cmd = Command::new(BIN);
         cmd.env_clear();
         if self.0.path().join("bin/orca").exists() {
-            cmd.env("ORCA_AGENT_SESSION_ID", "synthetic");
+            cmd.env("ORCA_TERMINAL_HANDLE", "synthetic");
         }
         cmd.args(args)
             .current_dir(repo())
@@ -107,9 +111,8 @@ impl Home {
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
             .env("CAREERBREW_NOW", format!("{day}T{time}:00+00:00"))
             .env("DO_NOT_TRACK", "1")
-            .env("TZ", "UTC")
-            .output()
-            .unwrap()
+            .env("TZ", "UTC");
+        cmd
     }
 
     fn lesson(&self, day: &str) -> Value {
@@ -166,11 +169,13 @@ fn an_orca_failure_is_one_line_and_work_can_continue() {
         "{out}"
     );
     assert!(!out.contains("synthetic-diagnostic"));
-    assert!(h.run(DAY, "10:01", TEACH).contains("already open"));
+    let retry = h.run(DAY, "10:01", TEACH);
+    assert!(retry.contains("No lesson chat was opened"), "{retry}");
+    assert!(retry.contains(&format!("claude --session-id {}", h.session())));
 }
 
 #[test]
-fn one_orca_terminal_per_local_day_and_no_business_text() {
+fn terminal_handle_alone_opens_one_orca_terminal_per_day_without_business_text() {
     let h = Home::corporate(ON);
     assert!(h.run(DAY, "10:00", TEACH).contains("goals set"));
     h.grow();
@@ -191,6 +196,7 @@ fn one_orca_terminal_per_local_day_and_no_business_text() {
     assert!(!first.contains("synthetic-customer") && !first.contains("billing"));
     assert_no_job_talk(&Value::String(first));
     let id = h.session();
+    h.run(DAY, "10:00", &["work", "teacher", "--session", &id]);
     assert!(h.run(DAY, "10:01", TEACH).contains("already open"));
     let launches = fs::read_to_string(h.1.join("launches")).unwrap();
     assert_eq!(launches.lines().count(), 1);
@@ -263,9 +269,9 @@ fn only_an_answer_in_the_teaching_chat_counts_and_a_miss_returns() {
 fn teacher_respects_the_off_switch() {
     let h = Home::new("timezone: UTC\ndaily_lesson: false\n");
     h.grow();
-    assert!(h
-        .run(DAY, "10:00", TEACH)
-        .contains("config set daily_lesson true"));
+    let off = h.run(DAY, "10:00", TEACH);
+    assert!(off.contains("config set daily_lesson true"));
+    assert!(!off.to_lowercase().contains("answer"));
     let retry = [
         "work",
         "teacher",
@@ -286,12 +292,14 @@ fn open_lane() -> Home {
     let plan = h.run(DAY, "10:00", &["day", "run", "--json"]);
     let plan: Value = serde_json::from_str(&plan).unwrap();
     assert_eq!(plan["growth"]["lane"]["state"], "open");
+    assert_eq!(plan["growth"]["lane"]["start"], "careerbrew work teacher");
     h
 }
 
 #[test]
-fn work_start_before_teacher_only_offers_the_lane() {
-    assert!(open_lane().kept().is_none());
+fn work_start_before_teacher_points_to_the_daily_chat() {
+    let h = open_lane();
+    assert!(h.kept().is_none());
 }
 
 #[test]
@@ -299,6 +307,9 @@ fn work_start_with_a_goal_needs_no_reminder_setting() {
     let h = open_lane();
     let out = h.run(DAY, "10:00", TEACH);
     assert!(out.contains("claude --session-id"), "{out}");
+    let retry = h.run(DAY, "10:01", TEACH);
+    assert!(retry.contains("No lesson chat was opened"), "{retry}");
+    assert!(retry.contains(&format!("claude --session-id {}", h.session())));
 }
 
 #[test]
@@ -338,7 +349,9 @@ fn only_typed_or_queued_human_turns_count() {
     }
     let mut queued = typed;
     queued["promptSource"] = "queued".into();
-    h.write(&file, &format!("broken\n{queued}\ninvalid\n"));
+    let mut follow_up = queued.clone();
+    follow_up["message"]["content"] = "ok".into();
+    h.write(&file, &format!("broken\n{queued}\ninvalid\n{follow_up}\n"));
     assert!(h.run(DAY, "10:03", &grade).contains("confirmed"));
 }
 
@@ -398,6 +411,59 @@ fn yesterday_is_not_silently_credited_to_today() {
     );
     assert!(out.contains("not saved"), "{out}");
     assert_eq!(h.kept().unwrap()["date"], DAY);
+}
+
+#[test]
+fn sentence_with_an_apostrophe_reaches_the_teacher_as_data() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let h = Home::corporate(ON);
+    h.grow();
+    let out = h.run(DAY, "10:00", TEACH);
+    assert!(out.contains("--change -") && out.contains("standard input"));
+    assert!(out.contains("Teach new topics first"));
+    let mut child = h
+        .command(
+            DAY,
+            "10:01",
+            &[
+                "work",
+                "teacher",
+                "--session",
+                &h.session(),
+                "--change",
+                "-",
+            ],
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"Teach me Rust's ownership\n")
+        .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(String::from_utf8(result.stdout)
+        .unwrap()
+        .contains("Rust ownership"));
+}
+
+#[test]
+fn damaged_lesson_log_names_only_the_bad_file() {
+    let h = Home::new(ON);
+    h.grow();
+    h.write("teach/steps.jsonl", "broken-synthetic-row\n");
+    let out = h.output(DAY, "10:00", TEACH);
+    assert!(!out.status.success());
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        "Check teach/steps.jsonl and retry work teacher.\n"
+    );
+    assert!(out.stdout.is_empty());
 }
 
 #[test]
@@ -624,6 +690,15 @@ fn a_daily_card_uses_the_existing_schedule_and_lesson_log() {
     );
     let out = h.run(DAY, "10:00", TEACH);
     assert!(out.contains("Review ("), "{out}");
+    assert!(!out.contains("Read the pieces"));
+    assert!(out.contains("Ask the card first"), "{out}");
+    let chat = h.run(
+        DAY,
+        "10:01",
+        &["work", "teacher", "--session", &h.session()],
+    );
+    assert!(chat.contains("for the check after the answer"), "{chat}");
+    assert!(chat.contains("Read the pieces as they arrive"), "{chat}");
     h.chat("user", false);
     let result = h.run(
         DAY,
