@@ -942,3 +942,64 @@ fn keeping_an_approved_rewrite_retains_its_restore_decision() {
     assert_eq!(c.records("tutor/card-state.json"), schedule);
     assert_eq!(c.records(LEDGER)["cards"]["notion-1"]["rules"], rules());
 }
+
+// Intentional difference from the recorded behavior (#3380).
+#[test]
+fn a_topic_only_rewrite_reports_drift_and_restores_without_tags() {
+    let c = Case::new();
+    let rows = json!([{"id":"notion-1","question":"What is FIFO?","answer":"Old.","topic":"general","tags":[]}]);
+    c.seed_private(NOTION, &rows);
+    c.apply(json!([{"deck":"private","action":"rewrite","id":"notion-1","topic":"trees"}]));
+    let approved = c.records(NOTION);
+    assert_eq!(approved["cards"][0]["topic"], "trees");
+    c.refresh(&["check"], 0);
+    c.seed_private(NOTION, &rows);
+    let snapshot = || [NOTION, LEDGER].map(|f| fs::read(c.root.join(f)).unwrap());
+    let before = snapshot();
+    assert!(before
+        .iter()
+        .all(|b| b.starts_with(careerbrew_vault::MAGIC)));
+    assert!(c
+        .refresh(&["check", "--list"], 1)
+        .contains("notion-1  drift-rewrite-lost"));
+    let expected = "private cards removed again 0, rewritten again 1";
+    assert_eq!(
+        c.refresh(&["reapply", "--dry-run"], 0).trim(),
+        format!("dry run: {expected}")
+    );
+    assert_eq!(snapshot(), before);
+    assert_eq!(c.refresh(&["reapply"], 0).trim(), expected);
+    assert_eq!(c.records(NOTION), approved);
+    let after = snapshot();
+    assert!(after[0].starts_with(careerbrew_vault::MAGIC));
+    assert_eq!(after[1], before[1]);
+    c.refresh(&["check"], 0);
+}
+
+#[test]
+fn legacy_rewrite_without_topic_and_override_without_original_still_load() {
+    let c = Case::new();
+    let q = "What is FIFO?";
+    c.seed_private(
+        NOTION,
+        &json!([{"id":"one","question":q,"answer":"Imported.","topic":"queues","tags":[]}]),
+    );
+    for (path, value) in [
+        (
+            LEDGER,
+            json!({"cards":{"one":{"action":"rewrite","question":q,"answer":"Old.","rules":rules()}}}),
+        ),
+        (
+            "tutor/card-overrides.json",
+            json!({"one":{"question":q,"previous":"Old.","answer":"First in, first out."}}),
+        ),
+    ] {
+        c.store()
+            .write_json(&c.root.join(path), &to_canon(&value))
+            .unwrap();
+    }
+    c.refresh(&["reapply"], 0);
+    let restored = &c.records(NOTION)["cards"][0];
+    assert_eq!(restored["answer"], "First in, first out.");
+    assert_eq!(restored["topic"], "queues");
+}
