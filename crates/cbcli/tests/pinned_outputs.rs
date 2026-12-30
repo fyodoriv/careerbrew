@@ -1141,6 +1141,14 @@ fn a_stale_prep_mark_has_the_pinned_day() {
     home.ok(&["changes"]);
     let path = "changes/snapshot.json";
     let mut snapshot: Value = serde_json::from_str(&home.read(path)).unwrap();
+    // #784: check the live hashes before any replay comparison restores old notes.
+    for (id, hash) in [
+        ("amazon", "6b7cbcf2350a352b"),
+        ("gitlab", "150c5a36c190a9c4"),
+        ("google", "e79b7b5e39971405"),
+    ] {
+        assert_eq!(snapshot["companies"][id], hash, "{id}");
+    }
     // The fetch finds no source for this saved page.
     let amazon = fs::read_to_string(repo().join("knowledge/companies/amazon.yaml")).unwrap();
     let amazon: Value = careerbrew_setup::value::yaml_read(&amazon).unwrap();
