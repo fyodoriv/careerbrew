@@ -155,7 +155,7 @@ fn batch() -> Value {
 
 #[test]
 fn archive_note_neither_hides_success_nor_excuses_failure() {
-    for exit in [0, 1] {
+    for (exit, broken) in [(0, false), (0, true), (1, false)] {
         let mut home = fixture();
         common::with_env(&mut home, common::UNMARKED, "1");
         let mut answer = batch();
@@ -167,10 +167,11 @@ fn archive_note_neither_hides_success_nor_excuses_failure() {
         }
         answer["results"][0]["usage"]["breakdown"][2]["has_cost"] = json!(false);
         answer["results"][0]["usage"]["breakdown"][2]["input_tokens"] = json!(0);
+        let long_list = if broken { "{" } else { r#"{"sessions":[]}"# };
         let script = format!(
             r#"
 case "$*" in
-  *--min-messages*) echo '{{"sessions":[]}}' ;;
+  *--min-messages*) echo '{long_list}' ;;
   *--max-messages*) echo '{{"sessions":[{{"id":"fixture","message_count":2}}]}}' ;;
   *) echo '{answer}'; exit 0 ;;
 esac
@@ -201,7 +202,7 @@ exit {exit}"#
         }
         let saved: Value = serde_json::from_slice(&output.stdout).unwrap();
         let metrics = &saved["baseline"]["metrics"];
-        if exit == 0 {
+        if exit == 0 && !broken {
             assert_eq!(metrics["cost_per_merge"], 0.00004);
             assert_eq!(metrics["unpriced_chats"], 1);
             assert_eq!(metrics["unpriced_token_percent"], 100_000.0 / 301_001.0);
@@ -214,6 +215,42 @@ exit {exit}"#
         } else {
             assert_eq!(metrics["cost_per_merge"], "no data");
             assert_eq!(saved["cost_per_merge_reason"], BAD);
+            if exit == 1 {
+                let text = common::native_command(&home, &args[..4]).output().unwrap();
+                assert!(text.status.success());
+                let text = String::from_utf8(text.stdout).unwrap();
+                assert!(text.contains("unpriced_chats no data\n"));
+                assert!(text.contains("unpriced_token_percent no data\n"));
+            }
+        }
+    }
+}
+
+#[test]
+fn recent_week_pricing_includes_chats_with_no_priced_calls() {
+    let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
+    let next = "2026-01-07".parse().unwrap();
+    for extra in [0, 1] {
+        let archive = Archive::load(window, Some((next, next)), false, |args| {
+            if args[1] == "list" {
+                return Ok(json!({"sessions":[{"id":"fixture","message_count":150},
+                    {"id":"second","message_count":150}]}));
+            }
+            let mut data = batch();
+            let mut second = data["results"][0].clone();
+            second["requested_id"] = json!("second");
+            let recent = &mut second["usage"]["breakdown"][2];
+            recent["has_cost"] = json!(false);
+            recent["input_tokens"] = json!(9_000 + extra);
+            data["results"][0]["usage"]["breakdown"][2]["input_tokens"] = json!(189_000);
+            data["results"].as_array_mut().unwrap().push(second);
+            Ok(data)
+        })
+        .unwrap();
+        if extra == 0 {
+            assert_eq!(archive.freeze().unwrap().0, 25.0);
+        } else {
+            assert!(archive.freeze().unwrap_err().contains("5%"));
         }
     }
 }
