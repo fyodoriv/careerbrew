@@ -628,6 +628,12 @@ jobs:
           fi
 
 
+      - name: Verify tests kept the event checkout
+        if: >-
+          always() && steps.verified.outcome == 'success' &&
+          (startsWith(inputs.rust_group, 'cli-') || inputs.batch_cli || inputs.steps == 'e2e')
+        run: bash scripts/check-test-checkout.sh
+
       - name: Workspace free after tests
         if: always()
         run: df -Pk . | awk 'END {print "workspace-free-kib=" $4}'
