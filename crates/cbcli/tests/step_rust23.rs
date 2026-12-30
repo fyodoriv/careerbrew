@@ -113,7 +113,7 @@ fn stopped_status(h: &Home, label: &str) -> String {
     let case = oracle::replay_case(h, &args, label);
     let mut direct = observe(h, &args, &Side::Native);
     let stdout = direct.stdout.clone();
-    let reason = "No process holds the watcher lock. Run careerbrew day watch on to restart.\n";
+    let reason = "No process holds the watcher lock. Run `careerbrew day watch on` to restart it. This also ends the pause.\n";
     assert!(stdout.contains(reason), "{stdout}");
     direct.stdout = stdout
         .replacen(": stopped  ", ": paused  ", 1)
@@ -153,7 +153,7 @@ fn lines_are_redacted_as_say_does() {
         stopped_status(&h, "say-watch"),
         concat!(
             "[REDACTED]: stopped  [REDACTED]: False  pid: 123  code [REDACTED]: 2\n",
-            "No process holds the watcher lock. Run careerbrew day watch on to restart.\n",
+            "No process holds the watcher lock. Run `careerbrew day watch on` to restart it. This also ends the pause.\n",
             "last [REDACTED]: 2026-11-20T08:57:00  added 3  cpu 13 ms  [REDACTED] 11.5 MB\n",
             "[REDACTED]: pr=2, mail=1\n",
         )
@@ -174,7 +174,7 @@ fn lines_are_redacted_as_say_does() {
         stopped_status(&h, "say-watch across"),
         concat!(
             "state: stopped  running: False  pid: 123  code reloads: 2\n",
-            "No process holds the watcher lock. Run careerbrew day watch on to restart.\n",
+            "No process holds the watcher lock. Run `careerbrew day watch on` to restart it. This also ends the pause.\n",
             "last cycle: 2026-11-20T08:57:00  added 3  cpu 13 ms  memory 11.5 MB\n",
             "today: pr=2, mail=1\n",
         )

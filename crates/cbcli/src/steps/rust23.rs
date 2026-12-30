@@ -171,7 +171,7 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ));
     if stopped {
         out.push_str(&say(
-            "No process holds the watcher lock. Run careerbrew day watch on to restart.",
+            "No process holds the watcher lock. Run `careerbrew day watch on` to restart it. This also ends the pause.",
         ));
     } else if let Some(error) = reload_error {
         out.push_str(&say(&format!("last update: {error}")));

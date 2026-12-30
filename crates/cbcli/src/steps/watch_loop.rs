@@ -172,6 +172,14 @@ const TURN_LIMIT: Duration = Duration::from_secs(45 * 60);
 
 /// The exit code of `__day-watch --probe`.
 const PROBE_CODE: i32 = 86;
+const DEFERRED_CODE: i32 = 87;
+const DEFERRED_PROBE: &str = "--defer-controls";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Handoff {
+    Legacy,
+    Deferred,
+}
 
 /// A line for `logs/watcher.log`. A full disk must not end the watcher, so
 /// a failed write is dropped (`println!` would panic).
@@ -1299,12 +1307,16 @@ fn precheck() -> bool {
     check(cmd).is_some_and(|status| status.success())
 }
 
-/// Whether the binary on disk has the watcher: an older build does not, and
-/// replacing this process with it would end the watcher.
-fn knows_watcher(binary: &Path) -> bool {
+/// Older watchers ignore the extra argument and return 86. Only a watcher
+/// that promises to unblock signals can inherit a blocked mask.
+fn probe_watcher(binary: &Path) -> Option<Handoff> {
     let mut cmd = Command::new(binary);
-    cmd.args(["__day-watch", "--probe"]);
-    check(cmd).and_then(|status| status.code()) == Some(PROBE_CODE)
+    cmd.args(["__day-watch", "--probe", DEFERRED_PROBE]);
+    match check(cmd)?.code()? {
+        PROBE_CODE => Some(Handoff::Legacy),
+        DEFERRED_CODE => Some(Handoff::Deferred),
+        _ => None,
+    }
 }
 
 fn emit_status(root: &Path, event: &str, status: &str) {
@@ -1328,7 +1340,11 @@ pub fn watch_turn_with_notifier(send: &dyn Fn(&[String]) -> Option<()>) -> i32 {
 
 fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
     if args.iter().any(|a| a == "--probe") {
-        return PROBE_CODE;
+        return if args.iter().any(|a| a == DEFERRED_PROBE) {
+            DEFERRED_CODE
+        } else {
+            PROBE_CODE
+        };
     }
     let number = |flag: &str| {
         args.iter()
@@ -1357,9 +1373,14 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
     };
     // An exec resumes a running watcher. Let its turn report a bad edit
     // and retry it, just as it would without a reload.
-    let reloaded = !start_only && std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
+    // An older caller already counted this reload and left signals enabled.
+    let handoff = match get("CAREERBREW_RELOADED").as_deref() {
+        Some("1") if !start_only => Some(Handoff::Legacy),
+        Some("2") if !start_only => Some(Handoff::Deferred),
+        _ => None,
+    };
     std::env::remove_var("CAREERBREW_RELOADED");
-    if !reloaded && interval.is_some() {
+    if handoff.is_none() && interval.is_some() {
         if let Ok(vault) = careerbrew_vault::transfer::Context::from_env() {
             if let Some(problem) = interval_problem(&ctx, &vault.store()) {
                 eprintln!("{problem}");
@@ -1386,7 +1407,7 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
             None => crate::UNSUPPORTED,
         };
     }
-    watch(&ctx, interval, turns, notify, reloaded).unwrap_or_else(|message| {
+    watch(&ctx, interval, turns, notify, handoff).unwrap_or_else(|message| {
         log(&format!("error: {message}"));
         1
     })
@@ -1397,10 +1418,11 @@ fn watch(
     interval: Option<u64>,
     turns: Option<u64>,
     notify: SuggestionNotifier<'_>,
-    reloaded: bool,
+    handoff: Option<Handoff>,
 ) -> Result<i32, &'static str> {
     const STATE: &str = "cannot read or write the watcher state (breaks US-26)";
     let root = ctx.root.as_path();
+    let reloaded = handoff.is_some();
     // Lock first: a second watcher fails before any other side effect. After
     // a reload the old image's lock closes on exec.
     let wait = Duration::from_secs(if reloaded { 5 } else { 0 });
@@ -1416,7 +1438,7 @@ fn watch(
             nice(10);
         }
     }
-    if reloaded && !control_mask(libc::SIG_UNBLOCK) {
+    if handoff == Some(Handoff::Deferred) && !control_mask(libc::SIG_UNBLOCK) {
         return Err("cannot restore watcher signals after reload (breaks US-30)");
     }
     // After the handlers: a signal to an announced loop must not end it.
@@ -1429,25 +1451,14 @@ fn watch(
         ("pid", Canon::Int(i64::from(std::process::id()).into())),
         ("code_stamp", key(&stamp)),
     ];
-    if reloaded {
+    if handoff == Some(Handoff::Deferred) {
         // Status readers can request another reload as soon as this count
         // changes. Publish it only after the replacement can take signals.
-        update_state_with(&store, root, |state| {
-            let reloads = match get_pair(state, "reloads") {
-                Some(Canon::Int(n)) => n.to_string().parse::<i64>().unwrap_or(0),
-                _ => 0,
-            };
-            fields.extend([
-                ("reloads", Canon::Int(reloads.saturating_add(1).into())),
-                ("reloaded_at", key(&now_stamp())),
-                ("reload_error", Canon::Null),
-            ]);
-            Some(fields)
-        })
-        .ok_or(STATE)?;
-        emit_status(root, "day.watch.reload", "ok");
+        record_reload(&store, root, fields).ok_or(STATE)?;
     } else {
-        fields.push(("started_at", key(&now_stamp())));
+        if !reloaded {
+            fields.push(("started_at", key(&now_stamp())));
+        }
         update_state(&store, root, fields).ok_or(STATE)?;
     }
     emit_status(
@@ -1538,27 +1549,49 @@ fn control_mask(how: libc::c_int) -> bool {
     }
 }
 
+/// The caller counts a legacy handoff. The replacement counts a deferred one.
+fn record_reload(store: &Store<'_>, root: &Path, mut fields: Vec<(&str, Canon)>) -> Option<()> {
+    update_state_with(store, root, |state| {
+        let reloads = match get_pair(state, "reloads") {
+            Some(Canon::Int(n)) => n.to_string().parse::<i64>().unwrap_or(0),
+            _ => 0,
+        };
+        fields.extend([
+            ("reloads", Canon::Int(reloads.saturating_add(1).into())),
+            ("reloaded_at", key(&now_stamp())),
+            ("reload_error", Canon::Null),
+        ]);
+        Some(fields)
+    })?;
+    emit_status(root, "day.watch.reload", "ok");
+    Some(())
+}
+
 /// Replace this process with the updated code when it passes the check:
 /// same pid, same state file, same results.
 fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) {
     let failed = if !precheck() {
         "the updated code failed its import check; still running the previous version"
-    } else if !knows_watcher(binary) {
-        "the updated binary cannot run the watcher; still running the previous version"
-    } else {
+    } else if let Some(handoff) = probe_watcher(binary) {
         let mut cmd = Command::new(binary);
-        cmd.arg("__day-watch").env("CAREERBREW_RELOADED", "1");
+        cmd.arg("__day-watch");
         if let Some(every) = interval {
             cmd.arg(format!("--interval={every}"));
         }
-        if control_mask(libc::SIG_BLOCK) {
-            let _ = cmd.exec();
+        if handoff == Handoff::Legacy {
+            if record_reload(store, root, Vec::new()).is_some() {
+                let _ = cmd.env("CAREERBREW_RELOADED", "1").exec();
+            }
+        } else if control_mask(libc::SIG_BLOCK) {
+            let _ = cmd.env("CAREERBREW_RELOADED", "2").exec();
             // Only a failed exec returns to the old loop.
             if !control_mask(libc::SIG_UNBLOCK) {
                 log("watcher: cannot restore signals after failed reload (breaks US-30)");
             }
         }
         "the updated binary did not start; still running the previous version"
+    } else {
+        "the updated binary cannot run the watcher; still running the previous version"
     };
     update_state(store, root, vec![("reload_error", key(failed))]);
     emit_status(root, "day.watch.reload", "failed");
