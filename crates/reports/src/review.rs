@@ -355,6 +355,31 @@ pub fn goals(r: &Reader, repo: &Path) -> Option<Vec<(String, Pairs)>> {
     Some(out)
 }
 
+/// Two consecutive regular PIVOT readings hold an Indie bet until a decision.
+/// Apply the decision boundary before filtering so undo keeps its original position.
+pub fn indie_held_since(id: &str, decided: usize, first: &str, rows: &[Canon]) -> bool {
+    use careerbrew_career::stored::truthy;
+    let mine = rows.iter().filter_map(|row| match row {
+        Canon::Map(fields) if str_of(fields, "bet") == Some(id) => Some(fields),
+        _ => None,
+    });
+    let mut previous = false;
+    for row in mine.skip(decided) {
+        if get(row, "removed").is_some_and(truthy)
+            || get(row, "baseline").is_some_and(truthy)
+            || str_of(row, "at").is_some_and(|at| at < first)
+        {
+            continue;
+        }
+        let pivot = str_of(row, "status") == Some("PIVOT");
+        if previous && pivot {
+            return true;
+        }
+        previous = pivot;
+    }
+    false
+}
+
 /// `review.status(value, goal)`.
 pub fn status(value: Option<Num>, goal: &Pairs) -> Option<&'static str> {
     let Some(value) = value else {

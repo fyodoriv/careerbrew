@@ -110,6 +110,14 @@ impl Gate {
         })
     }
 
+    fn placement_reason(&self, built: &Built) -> String {
+        if self.project.is_none() && built.calendar_incomplete {
+            format!("{} (study time not confirmed)", self.reason)
+        } else {
+            self.reason.clone()
+        }
+    }
+
     /// `planner._fits` for a free block of `minutes` from `start`.
     fn fits(&self, start: i64, minutes: i64) -> bool {
         minutes >= self.minutes
@@ -1253,7 +1261,7 @@ impl Planner {
 
     /// Places `gates`, then `order` (indexes into `ranked`), into `blocks`
     /// first-fit; `free` is the whole day's free minutes.
-    fn place(&self, mut blocks: Vec<Block>, gates: &[Gate], order: &[usize]) -> Built {
+    fn place(&self, day: i64, mut blocks: Vec<Block>, gates: &[Gate], order: &[usize]) -> Built {
         let free = free_minutes(&blocks);
         #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let mut budget = (free as f64 * 0.8) as i64;
@@ -1287,6 +1295,7 @@ impl Planner {
             blocks.retain(|b| b.minutes() >= MIN_BLOCK_MIN);
         }
         Built {
+            calendar_incomplete: self.inputs.calendar.incomplete_on(day),
             schedule,
             unplaced: left,
             free,
@@ -1406,6 +1415,8 @@ impl Inputs {
 
 /// One built day plan (`planner.build(day, now)`).
 pub struct Built {
+    /// Gaps between known meetings are provisional when any source failed.
+    pub calendar_incomplete: bool,
     pub schedule: Vec<(usize, i64, i64)>,
     pub unplaced: Vec<usize>,
     pub free: i64,
@@ -1466,7 +1477,7 @@ impl Planner {
         // Carry unfinished work first, preserving rank order within each group.
         let mut order: Vec<usize> = (0..self.ranked.len()).collect();
         order.sort_by_key(|&ri| !self.carried(ri));
-        self.place(blocks, self.gates(day), &order)
+        self.place(day, blocks, self.gates(day), &order)
     }
 
     /// The ids of `built`'s blocks, in schedule order.
@@ -1512,7 +1523,7 @@ impl Planner {
                 order.sort_by_key(|&ri| !self.carried(ri));
             }
             let gates = if workday { self.gates(d) } else { &[] };
-            let built = self.place(blocks, gates, &order);
+            let built = self.place(d, blocks, gates, &order);
             // Back in rank order after the carry-over day.
             remaining.clone_from(&built.unplaced);
             remaining.sort_unstable();
@@ -1552,7 +1563,7 @@ impl Planner {
                     }),
                     Canon::Bool(true),
                 ),
-                (s("reason"), s(&gate.reason)),
+                (s("reason"), Canon::Str(gate.placement_reason(built))),
                 (s("start"), Canon::Str(offset(start)?)),
                 (s("task"), s(&gate.id)),
                 (s("title"), s(&gate.title)),
@@ -1741,8 +1752,8 @@ pub struct Week {
     pub unplaced: Vec<String>,
     /// The ids and minutes of the tasks longer than any day's focus time.
     pub too_big: Vec<(String, i64)>,
-    /// The most focus minutes one workday of the window has in one block.
-    pub day_focus: i64,
+    /// The longest focus block, unknown if any workday has missing events.
+    pub day_focus: Option<i64>,
 }
 
 impl Planner {
@@ -1758,7 +1769,7 @@ impl Planner {
                 start,
                 end,
                 carry_over: false,
-                reason: gate.reason.clone(),
+                reason: gate.placement_reason(built),
                 kind: gate.project.clone().map_or(WeekKind::Goal, WeekKind::Gate),
             });
         }
@@ -1802,18 +1813,20 @@ impl Planner {
 
     pub fn plan_week(&self, day: i64, now: i64, days: i64) -> Week {
         let mut remaining: BTreeSet<usize> = (0..self.ranked.len()).collect();
-        let mut day_focus = 0;
+        let mut day_focus: Option<i64> = Some(0);
         let carry_day = self.carry_day(day, days);
         let mut out = Vec::new();
         for (d, built) in (day..).zip(self.week_built(day, now, days)) {
             let workday = self.inputs.workday(d);
-            if workday {
+            if workday && built.calendar_incomplete {
+                day_focus = None;
+            } else if workday && day_focus.is_some() {
                 let whole = free_blocks(&self.inputs, d, None);
                 let free = free_minutes(&whole);
                 #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
                 let focus = (free as f64 * 0.8) as i64;
                 let longest = whole.iter().map(|b| b.minutes()).max().unwrap_or(0);
-                day_focus = day_focus.max(focus.min(longest));
+                day_focus = day_focus.map(|limit| limit.max(focus.min(longest)));
             }
             for &(ri, _, _) in &built.schedule {
                 remaining.remove(&ri);
@@ -1827,14 +1840,16 @@ impl Planner {
             });
         }
         let (mut unplaced, mut too_big) = (Vec::new(), Vec::new());
-        for ri in remaining {
-            let task = self.ranked[ri].task;
-            let id = self.tasks[task].id.clone();
-            let need = self.need(task);
-            if day_focus > 0 && need > day_focus {
-                too_big.push((id, need));
-            } else {
-                unplaced.push(id);
+        if let Some(limit) = day_focus {
+            for ri in remaining {
+                let task = self.ranked[ri].task;
+                let id = self.tasks[task].id.clone();
+                let need = self.need(task);
+                if limit > 0 && need > limit {
+                    too_big.push((id, need));
+                } else {
+                    unplaced.push(id);
+                }
             }
         }
         Week {
@@ -1975,11 +1990,38 @@ mod week_tests {
     }
 
     #[test]
+    fn failed_calendar_keeps_study_but_cannot_set_week_limits() {
+        let monday = day(19);
+        let mut inputs = Inputs::default();
+        inputs.calendar.connected = true;
+        inputs
+            .calendar
+            .errors
+            .push(crate::meetings::RECONNECT.into());
+        let study = super::Gate::study(&json!({
+            "id":"goal:lesson", "title":"Graphs", "reason":"your goal", "minutes":30
+        }))
+        .unwrap();
+        inputs.gates.insert(monday, vec![study]);
+        let plan = planner(&[6.0, 6.0, 12.0], inputs);
+        let now = at(monday, 8, 0);
+        let week = plan.plan_week(monday, now, 1);
+        let study = &week.days[0].items[0];
+        assert_eq!(study.id, "goal:lesson");
+        assert!(study.reason.contains("not confirmed"));
+        let saved = plan
+            .plan_canon(monday, &plan.build(monday, now), &|t| Some(t.to_string()))
+            .unwrap();
+        assert!(saved.to_json().to_string().contains("not confirmed"));
+        assert!(week.unplaced.is_empty() && week.too_big.is_empty());
+    }
+
+    #[test]
     fn a_task_longer_than_a_days_focus_is_too_big_not_out_of_room() {
         let week = planner(&[12.0], Inputs::default()).plan_week(day(19), 0, 14);
         assert!(week.unplaced.is_empty(), "{:?}", week.unplaced);
         assert_eq!(week.too_big, [("t001".to_owned(), 720)]);
-        assert_eq!(week.day_focus, 408);
+        assert_eq!(week.day_focus, Some(408));
     }
 
     #[test]

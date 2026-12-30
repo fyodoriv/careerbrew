@@ -327,12 +327,26 @@ fn same(home: &Home, zone: &str, sealed: bool, requests: &[&str]) {
             const NEW: &str = r#""item 1 could not be read (SecretError). Subscribe again or remove item 1 from day/calendars.yaml.""#;
             expected = expected.replacen(OLD, NEW, 1);
 
-            // The recording stores the plan's size and digest. Undo just
-            // that replacement in memory before comparing all its bytes.
+            // Intentional difference #3364. Both requests here place only
+            // study blocks. Check the qualifier in the reply and saved file.
+            const NOTE: &str = " (study time not confirmed)";
+            for reason in [
+                "your learning topics",
+                "so mistakes do not repeat",
+                "your promotion case",
+            ] {
+                expected = expected.replace(
+                    &format!(r#""reason": "{reason}""#),
+                    &format!(r#""reason": "{reason}{NOTE}""#),
+                );
+            }
             let path = "day/plan-2026-11-20.json";
             let plan = std::fs::read_to_string(home.data.join(path)).unwrap();
-            let original = plan.replacen(NEW, OLD, 1);
-            assert_ne!(original, plan, "{label}: missing saved repair");
+            let page: Value = serde_json::from_str(&expected).unwrap();
+            let stored: Value = serde_json::from_str(&plan).unwrap();
+            assert_eq!(stored["schedule"], page["plan"]["schedule"]);
+            assert!(plan.contains(NEW), "{label}: missing saved repair");
+            let original = plan.replacen(NEW, OLD, 1).replace(NOTE, "");
             let row = written
                 .iter_mut()
                 .find(|line| line.starts_with("day/plan-2026-11-20.json "))
