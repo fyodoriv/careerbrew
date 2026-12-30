@@ -907,6 +907,78 @@ fn pagerduty_checks_only_the_twenty_newest_open_pages_once_per_pull() {
 }
 
 /// `count` numbered rows, as `row` writes each one.
+fn missing_pages(count: usize) -> (Home, Asked) {
+    use serde_json::json;
+    let initial = std::sync::atomic::AtomicBool::new(true);
+    let (api, asked) = serve(move |line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            let n = if initial.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                count
+            } else {
+                0
+            };
+            let pages = (0..n)
+                .map(|i| {
+                    json!({
+                        "id": format!("P{i:02}"), "title":"synthetic-canary", "status":"triggered",
+                        "created_at": format!("2026-10-20T08:{i:02}:00Z")
+                    })
+                })
+                .collect::<Vec<_>>();
+            ok(&json!({"incidents":pages}).to_string())
+        } else if line.contains("/incidents/P00 ") && count == 21 {
+            ok(
+                r#"{"incident":{"id":"P00","status":"resolved","created_at":"2026-10-20T08:00:00Z"}}"#,
+            )
+        } else {
+            NOT_FOUND.into()
+        }
+    });
+    let home = Home::new(&[
+        SETTINGS,
+        PLAIN,
+        ("day/watch.json", r#"{"state":"on"}"#),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- {id: t1, title: Sample, status: open, source: user}\n",
+        ),
+    ]);
+    home.write(
+        "work/connectors.yaml",
+        &format!("connectors:\n- {{kind: pagerduty, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+    pull_pages(&home, NOW);
+    (home, asked)
+}
+
+fn watch_pages(home: &Home) -> String {
+    let _ = std::fs::remove_file(home.data.join("day/cursors.json"));
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[TOKEN, ("CAREERBREW_NOTIFY", "off")],
+        &["__day-watch", "--interval=1", "--turns=1"],
+    );
+    assert_eq!(code, 0);
+    for message in [&out, &err, &home.read("logs/events.jsonl")] {
+        assert!(!message.contains("synthetic-canary") && !message.contains(TOKEN.1));
+    }
+    assert_eq!(out.matches("could not be checked").count(), 1, "{out}");
+    out
+}
+
+#[test]
+fn watcher_reports_unchecked_pages_once() {
+    let (home, _) = missing_pages(3);
+    let out = watch_pages(&home);
+    assert!(out.contains("3 pages could not be checked (HTTP 404)"));
+    assert!(out.contains("careerbrew data show work/feed/unchecked.json"));
+    assert!(!out.contains("pagerduty:P"));
+}
+
 fn numbered(count: usize, row: impl Fn(usize) -> String) -> String {
     (0..count).map(row).collect::<Vec<_>>().join(",")
 }
