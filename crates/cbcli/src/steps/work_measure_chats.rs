@@ -30,10 +30,72 @@ enum Group {
     Short,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Worker,
+    Coordinator,
+    Other,
+}
+
+fn recorded_role(row: &Value) -> Option<Role> {
+    let mut found = None;
+    for value in [
+        &row["role"],
+        &row["label"],
+        &row["agent_label"],
+        &row["session_kind"],
+    ]
+    .into_iter()
+    .chain(row["labels"].as_array().into_iter().flatten())
+    {
+        let role = match value.as_str().or_else(|| value["name"].as_str()) {
+            Some("worker") => Role::Worker,
+            Some("coordinator") => Role::Coordinator,
+            Some("reviewer" | "other" | "owner") => Role::Other,
+            _ => continue,
+        };
+        if found.is_some_and(|r| r != role) {
+            return None;
+        }
+        found = Some(role);
+    }
+    found
+}
+
+#[derive(Default)]
+struct Roles {
+    listed: std::collections::BTreeMap<String, (Option<Role>, u64)>,
+    known: u64,
+    coordinator: u64,
+    workers: Vec<(String, u64)>,
+    unknown: bool,
+    links: std::collections::BTreeMap<String, Vec<(String, u64)>>,
+}
+
+impl Roles {
+    fn price(&mut self, id: &str, session: &Value, cost: u64) -> Reading<()> {
+        let (listed, count) = self.listed.remove(id).ok_or(BAD)?;
+        let role = listed.or_else(|| recorded_role(session));
+        if role.is_some() {
+            self.known = self.known.checked_add(cost).ok_or(BAD)?;
+        }
+        match role {
+            Some(Role::Coordinator) => {
+                self.coordinator = self.coordinator.checked_add(cost).ok_or(BAD)?
+            }
+            Some(Role::Worker) => self.workers.push((id.to_owned(), count)),
+            None => self.unknown = true,
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
 fn sessions(
     since: NaiveDate,
     through: NaiveDate,
     group: Group,
+    roles: &mut Roles,
     read: &impl Fn(&[&str]) -> Reading<Value>,
 ) -> Reading<BTreeSet<String>> {
     let first = since.to_string();
@@ -74,6 +136,19 @@ fn sessions(
                 .filter(|id| !id.is_empty() && !id.starts_with('-'))
                 .ok_or(BAD)?;
             let messages = row["message_count"].as_u64().ok_or(BAD)?;
+            roles
+                .listed
+                .insert(id.to_owned(), (recorded_role(row), messages));
+            if let Some(links) = row["pr_links"].as_array() {
+                for link in links {
+                    if link["host"] == "github.com" {
+                        roles.links.entry(id.to_owned()).or_default().push((
+                            link["repository"].as_str().ok_or(BAD)?.to_owned(),
+                            link["number"].as_u64().ok_or(BAD)?,
+                        ));
+                    }
+                }
+            }
             if (messages >= 150) != matches!(group, Group::Long) || !ids.insert(id.to_owned()) {
                 return Err(BAD);
             }
@@ -209,11 +284,13 @@ struct Chat {
     recent: Reading<bool>,
 }
 
-/// One command invocation. Keep only numeric readings and fingerprints after each batch.
+/// One command invocation. Drop worker and PR identifiers after reading activity.
+/// Only numeric readings and baseline cohort fingerprints can leave the command.
 pub struct Archive {
     chats: Vec<([u8; 32], Chat)>,
     comparison: Reading<()>,
     short_cost: Reading<u64>,
+    roles: Roles,
     coverage: Coverage,
 }
 
@@ -255,21 +332,87 @@ fn usage(
 fn short_cost(
     window: Window,
     long: &BTreeSet<String>,
+    roles: &mut Roles,
     read: &impl Fn(&[&str]) -> Reading<Value>,
 ) -> Reading<(u64, Coverage)> {
-    let ids = sessions(window.0, window.1, Group::Short, read)?;
+    let ids = sessions(window.0, window.1, Group::Short, roles, read)?;
     if !ids.is_disjoint(long) {
         return Err(BAD);
     }
     let mut total = 0u64;
     let mut coverage = Coverage::default();
-    usage(&ids.iter().collect::<Vec<_>>(), read, |_, session| {
+    usage(&ids.iter().collect::<Vec<_>>(), read, |id, session| {
         let (_, cost, counts) = priced(session, window)?;
+        roles.price(id, session, cost)?;
         coverage.add(counts)?;
         total = total.checked_add(cost).ok_or(BAD)?;
         Ok(())
     })?;
     Ok((total, coverage))
+}
+
+fn worker_gaps(
+    id: &str,
+    count: u64,
+    updates: &[i64],
+    (first, last): Window,
+    read: &impl Fn(&[&str]) -> Reading<Value>,
+) -> Reading<Vec<i64>> {
+    let mut times: BTreeSet<_> = updates.iter().copied().collect();
+    if count == 0 {
+        return Err(INCOMPLETE);
+    }
+    let mut add = |value: &Value| -> Reading<()> {
+        let stamp = careerbrew_vault::clock::aware_at(value.as_str().ok_or(BAD)?)
+            .ok_or(BAD)?
+            .with_timezone(&Utc);
+        if (first..=last).contains(&stamp.date_naive()) {
+            times.insert(stamp.timestamp());
+        }
+        Ok(())
+    };
+    let mut next = 0;
+    while next < count {
+        let page = read(&[
+            "session",
+            "messages",
+            id,
+            "--local",
+            "--json",
+            "--from",
+            &next.to_string(),
+            "--limit",
+            "100",
+        ])?;
+        let messages = page["messages"]
+            .as_array()
+            .filter(|rows| !rows.is_empty())
+            .ok_or(INCOMPLETE)?;
+        for row in messages {
+            if row["ordinal"].as_u64() != Some(next) {
+                return Err(INCOMPLETE);
+            }
+            add(&row["timestamp"])?;
+            next += 1;
+        }
+    }
+    if next != count {
+        return Err(INCOMPLETE);
+    }
+    let activity = read(&["session", "commits", id, "--local", "--json"])?;
+    for commit in activity["commits"].as_array().ok_or(INCOMPLETE)? {
+        if commit["missing"] == true || commit["ambiguous"] == true {
+            return Err(INCOMPLETE);
+        }
+        add(&commit["committed_at"])?;
+    }
+
+    Ok(times
+        .iter()
+        .zip(times.iter().skip(1))
+        .map(|(a, b)| b - a)
+        .filter(|gap| *gap >= 90 * 60)
+        .collect())
 }
 
 impl Archive {
@@ -279,9 +422,12 @@ impl Archive {
         all: bool,
         read: impl Fn(&[&str]) -> Reading<Value>,
     ) -> Reading<Self> {
-        let ids = sessions(window.0, window.1, Group::Long, &read)?;
+        let mut roles = Roles::default();
+        let ids = sessions(window.0, window.1, Group::Long, &mut roles, &read)?;
         let later = match recent {
-            Some(other) if other != window => sessions(other.0, other.1, Group::Long, &read),
+            Some(other) if other != window => {
+                sessions(other.0, other.1, Group::Long, &mut Roles::default(), &read)
+            }
             _ => Ok(BTreeSet::new()),
         };
         let in_recent =
@@ -296,6 +442,7 @@ impl Archive {
         usage(&eligible, &read, |id, session| {
             let cost = priced(session, window).and_then(|(long, total, counts)| {
                 coverage.add(counts)?;
+                roles.price(id, session, total)?;
                 Ok((long, total))
             });
             let shared = match recent {
@@ -319,7 +466,7 @@ impl Archive {
         })?;
         // Preserve the long-chat group if short-chat cost and coverage are unavailable.
         let short_cost = if all {
-            short_cost(window, &ids, &read).and_then(|(cost, counts)| {
+            short_cost(window, &ids, &mut roles, &read).and_then(|(cost, counts)| {
                 coverage.add(counts)?;
                 Ok(cost)
             })
@@ -330,6 +477,7 @@ impl Archive {
             chats,
             comparison: later.and_then(|_| recent_coverage.check().map_err(|_| WEEK_UNPRICED)),
             short_cost,
+            roles,
             coverage,
         })
     }
@@ -350,6 +498,10 @@ impl Archive {
         if delivered == 0 {
             return Err(ZERO_DELIVERIES);
         }
+        Ok(self.total()? as f64 / 1_000_000.0 / delivered as f64)
+    }
+
+    fn total(&self) -> Reading<u64> {
         let mut sum = self.short_cost?;
         self.coverage.check()?;
         for (_, chat) in &self.chats {
@@ -358,7 +510,56 @@ impl Archive {
         if sum == 0 {
             return Err(NO_COST);
         }
-        Ok(sum as f64 / 1_000_000.0 / delivered as f64)
+        Ok(sum)
+    }
+
+    pub(super) fn coordinator(&self) -> Result<f64, String> {
+        let total = self.total()?;
+        let roles = &self.roles;
+        if u128::from(roles.known) * 10 < u128::from(total) * 9 {
+            return Err(format!(
+                "known roles cover {:.1}% of cost, below 90%",
+                100.0 * roles.known as f64 / total as f64
+            ));
+        }
+        Ok(100.0 * roles.coordinator as f64 / total as f64)
+    }
+
+    pub(super) fn stuck(
+        &self,
+        window: Window,
+        repo: Option<&std::path::Path>,
+        read: &impl Fn(&[&str]) -> Reading<Value>,
+    ) -> Reading<f64> {
+        self.short_cost?;
+        let mut gaps = Vec::new();
+        let updates = std::cell::OnceCell::new();
+        for (id, count) in &self.roles.workers {
+            let mut times = Vec::new();
+            if let Some(links) = self.roles.links.get(id) {
+                let (origin, history) = updates
+                    .get_or_init(|| {
+                        repo.and_then(|path| super::work_measure_changes::pr_updates(path, window))
+                    })
+                    .as_ref()
+                    .ok_or("local PR history unavailable")?;
+                for (name, number) in links {
+                    if name.eq_ignore_ascii_case(origin) {
+                        times.extend(history.get(number).into_iter().flatten().copied());
+                    }
+                }
+            }
+            gaps.extend(worker_gaps(id, *count, &times, window, read)?);
+        }
+        if !self.roles.listed.is_empty() || (gaps.is_empty() && self.roles.unknown) {
+            return Err("worker activity or chat roles are incomplete");
+        }
+        if gaps.is_empty() {
+            return Ok(0.0);
+        }
+        gaps.sort_unstable();
+        let n = gaps.len();
+        Ok((gaps[(n - 1) / 2] + gaps[n / 2]) as f64 / 120.0)
     }
 
     pub fn freeze(&self) -> Reading<(f64, Value)> {
@@ -442,6 +643,63 @@ mod tests {
                 quote(400, 200_000, 3, "2026-01-07T01:00:00Z")
             ]
         }}]})
+    }
+
+    #[test]
+    fn labels_cover_cost_and_activity_breaks_worker_gaps() {
+        let date = FIRST.parse().unwrap();
+        for unknown in [10, 11] {
+            let read = |args: &[&str]| {
+                Ok(match args[1] {
+                    "list" if args.contains(&"--min-messages") => json!({"sessions":[
+                        {"id":"a","labels":["coordinator"],"message_count":150}
+                    ]}),
+                    "list" => json!({"sessions":[
+                        {"id":"b","role":"worker","message_count":3},
+                        {"id":"c","message_count":1}
+                    ]}),
+                    "usage-batch" => json!({"results":args[6..].iter().map(|id| {
+                        let amount = match *id {"a"=>40,"b"=>50,_=>unknown};
+                        json!({"requested_id":id,"exit_code":0,"usage":{"breakdown_count":1,
+                            "breakdown":[quote(amount,2000,0,"2026-01-05T00:00:00Z")]}})
+                    }).collect::<Vec<_>>()}),
+                    "messages" => json!({"messages":[
+                        {"ordinal":0,"timestamp":"2026-01-05T00:00:00Z"},
+                        {"ordinal":1,"timestamp":"2026-01-05T02:00:00Z"},
+                        {"ordinal":2,"timestamp":"2026-01-05T05:00:00Z"}
+                    ]}),
+                    "commits" => json!({"commits":[{"committed_at":"2026-01-05T01:00:00Z"}]}),
+                    _ => return Err(BAD),
+                })
+            };
+            let mut archive = Archive::load((date, date), None, true, read).unwrap();
+            let update = date.and_hms_opt(3, 30, 0).unwrap().and_utc().timestamp();
+            assert_eq!(
+                worker_gaps("b", 3, &[update], (date, date), &read),
+                Ok(vec![5400, 5400])
+            );
+            assert_eq!(
+                worker_gaps("b", 3, &[update - 600, update + 600], (date, date), &read),
+                Ok(vec![])
+            );
+            if unknown == 10 {
+                assert_eq!(archive.coordinator(), Ok(40.0));
+            } else {
+                assert!(archive.coordinator().unwrap_err().contains("89.1%"));
+            }
+            assert_eq!(archive.stuck((date, date), None, &read), Ok(180.0));
+            assert!(archive.stuck((date, date), None, &|_| Err(BAD)).is_err());
+            let active = |args: &[&str]| {
+                let mut value = read(args)?;
+                if args[1] == "messages" {
+                    value["messages"][2]["timestamp"] = json!("2026-01-05T03:00:00Z");
+                }
+                Ok(value)
+            };
+            assert!(archive.stuck((date, date), None, &active).is_err());
+            archive.roles.unknown = false;
+            assert_eq!(archive.stuck((date, date), None, &active), Ok(0.0));
+        }
     }
 
     #[test]

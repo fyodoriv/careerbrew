@@ -2849,7 +2849,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Mode**: job helper
 - **As** a programmer changing my work routine, **I want** a count from each available source, **so that** I can keep changes that help and undo changes that hurt.
 - **Acceptance criteria**:
-  - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or a missing session in the window gives `no data`.
+  - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or more than 10% missing registered chats gives `no data`. I see the missing count beside the median.
   - Given a damaged baseline or daily file, when I run the report, then it names the file, leaves it alone and explains how to repair it.
   - Given the web form, when I select a recording option, then I must confirm before it runs.
   - Given only a plan dispatch, when I read the report, then it gives `no data` for the full-start count.

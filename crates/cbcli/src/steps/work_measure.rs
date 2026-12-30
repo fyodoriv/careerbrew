@@ -35,6 +35,7 @@ const FIELDS: &[&str] = &[
     "long_chat_percent",
     "cost_per_merge",
     "start_tokens",
+    "start_tokens_missing_chats",
     "coordinator_percent",
     "study_days",
     "goal_percent",
@@ -112,7 +113,7 @@ fn outcome(message: String, code: i32) -> Outcome {
 }
 
 fn counter(program: &Path, args: &[&str]) -> Option<Value> {
-    counter_with_timeout(program, args, std::time::Duration::from_secs(30))
+    counter_with_timeout(program, args, Duration::from_secs(120))
 }
 
 fn counter_with_timeout(
@@ -122,7 +123,7 @@ fn counter_with_timeout(
 ) -> Option<Value> {
     let mut command = Command::new(program);
     command.args(args);
-    let (status, stdout) = careerbrew_sources::transport::quiet_tool(command, timeout)?;
+    let (status, stdout) = careerbrew_sources::transport::quiet_group(command, timeout)?;
     status
         .success()
         .then(|| serde_json::from_str(&stdout).ok())
@@ -182,24 +183,28 @@ fn latest_owner(result: &Value, since: Option<NaiveDate>, today: NaiveDate) -> O
 
 fn tooling_numbers(
     tooling: Option<&Path>,
-    report: &mut Value,
     since: Option<NaiveDate>,
     now: DateTime<FixedOffset>,
-) {
-    let Some(tooling) = tooling else { return };
+) -> (Option<f64>, Option<f64>) {
+    let Some(tooling) = tooling else {
+        return (None, None);
+    };
     let today = now.with_timezone(&Utc).date_naive();
     let script = tooling.join("token-usage.mjs");
-    let tokens = script.to_str().and_then(|script| {
-        counter(Path::new("node"), &[script, "--json"])
-            .and_then(|weeks| latest_tokens(&weeks, since, today))
-    });
-    let owner = counter(
-        &tooling.join("bin/upkeep-report"),
-        &["--json", "--weeks", "1"],
-    )
-    .and_then(|report| latest_owner(&report, since, today));
-    set(report, "tokens_per_merge", tokens);
-    set(report, "owner_minutes_week", owner);
+    std::thread::scope(|scope| {
+        let tokens = scope.spawn(|| {
+            script.to_str().and_then(|script| {
+                counter(Path::new("node"), &[script, "--json"])
+                    .and_then(|weeks| latest_tokens(&weeks, since, today))
+            })
+        });
+        let owner = counter(
+            &tooling.join("bin/upkeep-report"),
+            &["--json", "--weeks", "1"],
+        )
+        .and_then(|report| latest_owner(&report, since, today));
+        (tokens.join().unwrap_or_default(), owner)
+    })
 }
 
 fn runner_receipt() -> Option<PathBuf> {
@@ -307,10 +312,15 @@ fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) -
     (!opened.is_empty()).then_some(opened.len())
 }
 
-fn start_tokens(root: &Path, first: NaiveDate, last: NaiveDate) -> Option<u64> {
+fn start_tokens(
+    root: &Path,
+    first: NaiveDate,
+    last: NaiveDate,
+    metrics: &mut Value,
+) -> Option<&'static str> {
     let (sessions, note) = rust31::session_ids(root, Some(first..=last));
     if note.is_some() {
-        return None;
+        return Some("could not read the work session register");
     }
     let report = careerbrew_day::token_use::report(&careerbrew_day::token_use::Input {
         claude: rust31::host("CLAUDE_CONFIG_DIR", ".claude", "projects"),
@@ -320,7 +330,12 @@ fn start_tokens(root: &Path, first: NaiveDate, last: NaiveDate) -> Option<u64> {
         since: first,
         zone: data::local_zone(root),
     });
-    report.median_start(last)
+    let (missing, reading) = report.measured_start(last);
+    if metrics["start_tokens_missing_chats"] == NO_DATA {
+        metrics["start_tokens_missing_chats"] = json!(missing);
+    }
+    set(metrics, "start_tokens", reading.ok());
+    reading.err()
 }
 
 fn baseline_read(root: &Path) -> Option<Value> {
@@ -501,6 +516,8 @@ fn main_red(name: &str, today: NaiveDate) -> Option<u64> {
         &[
             "api",
             &format!("repos/{name}/actions/workflows/ci.yml/runs"),
+            "--paginate",
+            "--slurp",
             "--hostname",
             "github.com",
             "--method",
@@ -515,8 +532,28 @@ fn main_red(name: &str, today: NaiveDate) -> Option<u64> {
             &since,
         ],
     )?;
-    let runs = result["workflow_runs"].as_array()?;
-    if result["total_count"].as_u64()? != runs.len() as u64 {
+    red_pages(result.as_array()?, today)
+}
+
+fn red_pages(pages: &[Value], today: NaiveDate) -> Option<u64> {
+    let from = today.checked_sub_days(Days::new(7))?;
+    let count = pages.first()?["total_count"].as_u64()?;
+    let mut ids = BTreeSet::new();
+    let mut runs = Vec::new();
+    for page in pages {
+        if page["total_count"].as_u64()? != count {
+            return None;
+        }
+        for run in page["workflow_runs"].as_array()? {
+            if !ids.insert(run["id"].as_u64()?) {
+                return None;
+            }
+            run["head_sha"].as_str()?;
+            run["status"].as_str()?;
+            runs.push(run);
+        }
+    }
+    if count != runs.len() as u64 {
         return None;
     }
     let mut previous = None;
@@ -569,6 +606,69 @@ fn metric_text(value: &Value) -> String {
         .map_or_else(|| value.to_string(), str::to_owned)
 }
 
+fn explain_missing(report: &mut Value, frozen: bool) {
+    let Some(fields) = report.as_object_mut() else {
+        return;
+    };
+    let missing = fields
+        .iter()
+        .filter(|(_, v)| *v == NO_DATA)
+        .map(|(k, _)| k.clone())
+        .collect::<Vec<_>>();
+    for key in missing {
+        let reason = match key.as_str() {
+            "goal_percent" | "goal_percent_without_rebuild" => "goal attribution awaits #3163",
+            "board_text_percent" => "board text measurement is not available",
+            _ if frozen => "no saved start value",
+            "start_ok_percent" | "work_starts_ok" => {
+                "no readable work start receipts in this period"
+            }
+            "main_red" => "missing deployment date, incomplete CI pages or unknown initial status",
+            "waiting_changes" => "no complete list of waiting changes",
+            "bad_merge_percent" => {
+                "no merges with seven days of follow-up or incomplete local main history"
+            }
+            "tokens_per_merge" => {
+                "token counter unavailable, timed out after 120 seconds or missing a complete week"
+            }
+            "owner_minutes_week" => {
+                "owner counter unavailable, timed out after 120 seconds or missing a complete week"
+            }
+            "runner_minutes_per_merge" => "no readable runner receipt from the last 48 hours",
+            "runner_guard_red" | "runner_minutes_over_start_percent" => {
+                "need current and saved runner minutes"
+            }
+            "cost_guard_red" => "need comparable cost and size readings",
+            "surface" => "cannot read the feature inventory",
+            "inside_percent" => "no eligible deployment receipts",
+            "leak_findings" => "no complete repository scan",
+            "repeat_right_percent" => "no subject answered on two different days",
+            "revert_tested" => "no successful rollback receipt",
+            "update_seconds" => "no timed update in this period",
+            "unpriced_chats" | "unpriced_token_percent" => "no complete token pricing breakdown",
+            "coordinator_percent"
+            | "stuck_minutes"
+            | "start_tokens"
+            | "start_tokens_missing_chats" => "no chat window for this deployment",
+            "study_days" => "no readable study history",
+            "days" => "no deployment date or work starts",
+            "coordinator_chats" => "no coordinator count recorded",
+            "handover_on_board" => "no board handover receipt",
+            "repairs_ok" | "work_days_ok" | "days_behind" | "stale_starts" => {
+                "no workday outcome recorded"
+            }
+            "items_lost" | "extra_taps" | "draft_sources" | "facts_lost" => {
+                "no review counts recorded"
+            }
+            "taught_twice" | "score_files" | "met" | "decided" => "no evaluation receipt",
+            _ => "no reading recorded for this period",
+        };
+        fields
+            .entry(format!("{key}_reason"))
+            .or_insert_with(|| json!(format!("{key}: {reason}")));
+    }
+}
+
 fn attach_baseline(report: &mut Value, baseline: Option<&Value>) {
     let open = START_FIELDS
         .iter()
@@ -581,6 +681,7 @@ fn attach_baseline(report: &mut Value, baseline: Option<&Value>) {
         for &key in FIELDS {
             metrics[key] = saved["metrics"][key].clone();
         }
+        explain_missing(&mut metrics, true);
         report["baseline"] = json!({"from":FIRST,"through":LAST,"metrics":metrics});
         if let Some(reason) = work_study::saved_problem(saved) {
             report["baseline"]["study_days_reason"] = json!(reason);
@@ -616,12 +717,11 @@ fn save_baseline(
             baseline.as_object_mut()?.remove("study_days_reason");
         }
     }
+    let mut reasons = json!({});
     if report["start_tokens"] == NO_DATA {
-        set(
-            &mut report,
-            "start_tokens",
-            start_tokens(&ctx.root, first, last),
-        );
+        if let Some(reason) = start_tokens(&ctx.root, first, last, &mut report) {
+            reasons["start_tokens_reason"] = json!(reason);
+        }
     }
     if report["surface"] == NO_DATA {
         set(
@@ -641,7 +741,6 @@ fn save_baseline(
             )
         })
         .flatten();
-    let mut reasons = json!({});
     if let Some(reason) = work_study::saved_problem(&baseline) {
         reasons["study_days_reason"] = json!(reason);
     }
@@ -733,6 +832,12 @@ fn save_baseline(
             )
         });
         set(&mut report, "runner_minutes_per_merge", runner);
+    }
+    // A retry may fill holes only, even when a reader refreshes related fields.
+    for (key, value) in baseline["metrics"].as_object()? {
+        if value != NO_DATA {
+            report[key] = value.clone();
+        }
     }
     if report != baseline["metrics"] || previous_problem != baseline["study_days_reason"] {
         baseline["metrics"] = report;
@@ -986,25 +1091,38 @@ fn shared_readings(
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
         .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")));
-    let receipt = delivery_receipt(
-        inventory.tooling.as_deref(),
-        archive.as_deref(),
-        since,
-        through,
-    );
-    let delivered = delivery_count(receipt.as_ref(), since, through);
-    let size = repo
-        .ok_or(work_measure_changes::NO_ORIGIN)
-        .and_then(|repo| {
-            delivered?;
-            work_measure_changes::median(
-                inventory,
-                repo,
-                receipt.as_ref().ok_or(NO_DELIVERY)?,
-                since,
-                through,
-            )
+    let (delivered, size, chats) = std::thread::scope(|scope| {
+        let load = scope.spawn(|| {
+            let read = chat_reader(root);
+            let chats = Archive::load(window, None, true, &read)?;
+            let stuck = chats.stuck(window, repo, &read);
+            Ok((chats, stuck))
         });
+        let receipt = delivery_receipt(
+            inventory.tooling.as_deref(),
+            archive.as_deref(),
+            since,
+            through,
+        );
+        let delivered = delivery_count(receipt.as_ref(), since, through);
+        let size = repo
+            .ok_or(work_measure_changes::NO_ORIGIN)
+            .and_then(|repo| {
+                delivered?;
+                work_measure_changes::median(
+                    inventory,
+                    repo,
+                    receipt.as_ref().ok_or(NO_DELIVERY)?,
+                    since,
+                    through,
+                )
+            });
+        (
+            delivered,
+            size,
+            load.join().unwrap_or(Err(work_measure_chats::BAD)),
+        )
+    });
     match size {
         Ok(lines) => report["lines_per_merge"] = json!(lines),
         Err(reason) => report["lines_per_merge_reason"] = json!(window_reason(window, reason)),
@@ -1012,13 +1130,29 @@ fn shared_readings(
     let group = baseline
         .and_then(|b| b.get("cohort"))
         .filter(|v| v.is_array());
-    let chats = if delivered.is_ok() || group.is_some() {
-        Archive::load(window, None, true, chat_reader(root))
-    } else {
-        Err(NO_DELIVERY)
-    };
-    if let Ok(archive) = &chats {
+    let chats = chats.map(|(archive, stuck)| {
+        match stuck {
+            Ok(minutes) => report["stuck_minutes"] = json!(minutes),
+            Err(reason) => report["stuck_minutes_reason"] = json!(reason),
+        }
         archive.report_coverage(report);
+        archive
+    });
+    match &chats {
+        Ok(archive) => match archive.coordinator() {
+            Ok(share) => report["coordinator_percent"] = json!(share),
+            Err(reason) => report["coordinator_percent_reason"] = json!(reason),
+        },
+        Err(reason) => {
+            for key in [
+                "coordinator_percent",
+                "stuck_minutes",
+                "unpriced_chats",
+                "unpriced_token_percent",
+            ] {
+                report[format!("{key}_reason")] = json!(reason);
+            }
+        }
     }
     match delivered.and_then(|count| chats.as_ref().map_err(|e| *e)?.cost_per_merge(count)) {
         Ok(cost) => report["cost_per_merge"] = json!(cost),
@@ -1089,57 +1223,80 @@ fn report(
             let now = careerbrew_teacher::now_utc(&ctx.root);
             let cutoff = step_window.then_some(since);
             let inventory = Checkouts::load(&ctx.root);
-            tooling_numbers(inventory.tooling.as_deref(), &mut report, cutoff, now);
-            let utc = now.date_naive();
-            let from = if step_window {
-                Some(since)
-            } else {
-                utc.checked_sub_days(Days::new(7))
-            };
-            if let Some(window) = from.zip(utc.pred_opt()) {
-                shared_readings(
-                    &inventory,
-                    &mut report,
-                    &ctx.root,
-                    repo,
-                    window,
-                    baseline.as_ref(),
-                );
-            }
-            let runner = runner_receipt()
-                .and_then(|path| std::fs::read_to_string(path).ok())
-                .and_then(|text| runner_minutes(&text, cutoff, now));
-            set(&mut report, "runner_minutes_per_merge", runner);
+            std::thread::scope(|scope| {
+                let counters =
+                    scope.spawn(|| tooling_numbers(inventory.tooling.as_deref(), cutoff, now));
+                let name = repo.and_then(work_measure_changes::origin);
+                let live = inventory.tooling.is_some()
+                    && !careerbrew_vault::test_home::is_marked(&ctx.root);
+                let github = scope.spawn(move || {
+                    name.map(|name| {
+                        if !live {
+                            return (None, None);
+                        }
+                        std::thread::scope(|jobs| {
+                            let red = jobs.spawn(|| main_red(&name, today));
+                            (
+                                waiting_changes(&name, today),
+                                red.join().unwrap_or_default(),
+                            )
+                        })
+                    })
+                });
+                let utc = now.date_naive();
+                let from = if step_window {
+                    Some(since)
+                } else {
+                    utc.checked_sub_days(Days::new(7))
+                };
+                if let Some(window) = from.zip(utc.pred_opt()) {
+                    shared_readings(
+                        &inventory,
+                        &mut report,
+                        &ctx.root,
+                        repo,
+                        window,
+                        baseline.as_ref(),
+                    );
+                }
+                let runner = runner_receipt()
+                    .and_then(|path| std::fs::read_to_string(path).ok())
+                    .and_then(|text| runner_minutes(&text, cutoff, now));
+                set(&mut report, "runner_minutes_per_merge", runner);
 
-            if let Some(name) = repo.and_then(work_measure_changes::origin) {
-                if inventory.tooling.is_some() && !careerbrew_vault::test_home::is_marked(&ctx.root)
-                {
+                if let Some(from) = from {
                     set(
                         &mut report,
-                        "waiting_changes",
-                        waiting_changes(&name, today),
+                        "bad_merge_percent",
+                        repo.and_then(|path| {
+                            work_measure_changes::bad_merges(path, from, utc, now.timestamp())
+                        }),
                     );
-                    set(&mut report, "main_red", main_red(&name, today));
                 }
-            } else {
-                report["waiting_changes_reason"] = json!(work_measure_changes::NO_ORIGIN);
-                report["main_red_reason"] = json!(work_measure_changes::NO_ORIGIN);
-            }
-            let leaks = repo.zip(ctx.scan_terms()).and_then(|(repo, (terms, _))| {
-                let scan = careerbrew_setup::leak_check::scan_repo(repo, false, &terms);
-                (!scan
-                    .findings
-                    .iter()
-                    .any(|(_, finding)| finding == "scan-incomplete"))
-                .then_some(scan.findings.len())
+                let leaks = repo.zip(ctx.scan_terms()).and_then(|(repo, (terms, _))| {
+                    let scan = careerbrew_setup::leak_check::scan_repo(repo, false, &terms);
+                    (!scan
+                        .findings
+                        .iter()
+                        .any(|(_, finding)| finding == "scan-incomplete"))
+                    .then_some(scan.findings.len())
+                });
+                set(&mut report, "leak_findings", leaks);
+                let (tokens, owner) = counters.join().unwrap_or_default();
+                set(&mut report, "tokens_per_merge", tokens);
+                set(&mut report, "owner_minutes_week", owner);
+                if let Some((waiting, red)) = github.join().unwrap_or_default() {
+                    set(&mut report, "waiting_changes", waiting);
+                    set(&mut report, "main_red", red);
+                } else {
+                    report["waiting_changes_reason"] = json!(work_measure_changes::NO_ORIGIN);
+                    report["main_red_reason"] = json!(work_measure_changes::NO_ORIGIN);
+                }
             });
-            set(&mut report, "leak_findings", leaks);
         }
-        set(
-            &mut report,
-            "start_tokens",
-            start_tokens(&ctx.root, since, today),
-        );
+        if let Some(reason) = start_tokens(&ctx.root, since, today, &mut report) {
+            report["start_tokens_reason"] = json!(reason);
+        }
     }
     let saved = baseline.as_ref().unwrap_or(&Value::Null);
     // Ignore only the incomparable cost. The size check still applies.
@@ -1369,6 +1526,7 @@ fn measure(args: &Parsed, ctx: &Ctx, record_daily: bool) -> Option<Outcome> {
             }
         }
     }
+    explain_missing(&mut report, false);
     if record_daily && (start.is_some() || step.is_none()) {
         let Some((_lock, saved)) = daily_row.or_else(locked_daily) else {
             return Some(damaged(DAILY));
@@ -1408,6 +1566,63 @@ fn measure(args: &Parsed, ctx: &Ctx, record_daily: bool) -> Option<Outcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn busy_main_needs_the_last_page() {
+        let today = "2026-12-30".parse().unwrap();
+        let pages: Vec<_> = (0..213)
+            .collect::<Vec<_>>()
+            .chunks(100)
+            .map(|ids| {
+                let runs: Vec<_> = ids
+                    .iter()
+                    .map(|i| {
+                        json!({
+                            "id":i,"head_sha":i.to_string(),"status":"completed",
+                            "created_at":"2026-12-27T10:00:00Z",
+                            "conclusion": if *i == 201 {"failure"} else {"success"}
+                        })
+                    })
+                    .collect();
+                json!({"total_count":213,"workflow_runs":runs})
+            })
+            .collect();
+        assert_eq!(red_pages(&pages, today), Some(1));
+        assert_eq!(red_pages(&pages[..2], today), None);
+        assert_eq!(
+            red_pages(
+                &[pages[0].clone(), pages[0].clone(), pages[2].clone()],
+                today
+            ),
+            None
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn slow_counter_and_a_stalled_process_tree() {
+        let shell = Path::new("sh");
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("late");
+        assert_eq!(
+            counter_with_timeout(
+                shell,
+                &[
+                    "-c",
+                    r#"(sleep 1; touch "$1") & wait"#,
+                    "sh",
+                    marker.to_str().unwrap()
+                ],
+                Duration::from_millis(250)
+            ),
+            None
+        );
+        assert_eq!(
+            counter(shell, &["-c", "sleep 31; echo 42"]),
+            Some(json!(42))
+        );
+        assert!(!marker.exists());
+    }
 
     #[test]
     fn tooling_numbers_keep_the_latest_complete_shared_values() {

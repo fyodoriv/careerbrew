@@ -92,21 +92,45 @@ pub struct Report {
     incomplete: usize,
     cut_starts: BTreeSet<NaiveDate>,
     starts: Vec<(NaiveDate, u64)>,
-    missing_session: bool,
+    registered: usize,
+    missing: usize,
+    unreadable: usize,
 }
 
 impl Report {
     /// Initial input context of each work chat, counting cached input once.
     pub fn median_start(&self, through: NaiveDate) -> Option<u64> {
-        if self.missing_session || self.cut_starts.range(..=through).next().is_some() {
+        if self.missing > 0 {
             return None;
         }
-        median(
+        self.measured_start(through).1.ok()
+    }
+
+    /// Only work measure accepts gaps in the dated session register.
+    pub fn measured_start(&self, through: NaiveDate) -> (usize, Result<u64, &'static str>) {
+        let missing = self.missing;
+        if missing * 10 > self.registered {
+            return (
+                missing,
+                Err("more than 10% of registered chats are missing"),
+            );
+        }
+        if self.unreadable > 0 || self.cut_starts.range(..=through).next().is_some() {
+            return (
+                missing,
+                Err("unreadable chat archive or incomplete first call"),
+            );
+        }
+        let value = median(
             self.starts
                 .iter()
                 .filter(|(date, _)| *date <= through)
                 .map(|(_, tokens)| *tokens)
                 .collect(),
+        );
+        (
+            missing,
+            value.ok_or("no readable work starts in this period"),
         )
     }
 }
@@ -574,7 +598,7 @@ pub fn report(input: &Input) -> Report {
     }
     let mut report = count(input, chats);
     report.incomplete += unreadable;
-    report.missing_session |= unreadable > 0;
+    report.unreadable = unreadable;
     report
 }
 
@@ -599,10 +623,11 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
     let mut starts = Vec::new();
     let mut incomplete = 0;
     let mut cut_starts = BTreeSet::new();
-    let missing_session = input
+    let missing = input
         .sessions
         .iter()
-        .any(|id| !chats.iter().any(|chat| &chat.id == id));
+        .filter(|id| !chats.iter().any(|chat| &chat.id == *id))
+        .count();
     // A resumed or forked chat copies its history: count each call once.
     let mut counted: HashSet<&str> = HashSet::new();
     let mut numbers: HashMap<(NaiveDate, &str), usize> = HashMap::new();
@@ -674,7 +699,9 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
         incomplete,
         cut_starts,
         starts,
-        missing_session,
+        registered: input.sessions.len(),
+        missing,
+        unreadable: 0,
     }
 }
 
@@ -1043,6 +1070,24 @@ mod tests {
         );
         assert_eq!(first_day(today, 14, Some(day("2026-09-25"))), None);
         assert_eq!(first_day(today, 14, Some(day("2026-12-25"))), None);
+    }
+
+    #[test]
+    fn ten_percent_missing_allows_only_the_measurement_median() {
+        let date = day("2026-05-04");
+        let mut counts = Report {
+            starts: vec![(date, 12), (date, 16)],
+            registered: 10,
+            missing: 1,
+            ..Report::default()
+        };
+        assert_eq!(counts.median_start(date), None);
+        assert_eq!(counts.measured_start(date), (1, Ok(14)));
+        counts.registered = 9;
+        assert!(counts.measured_start(date).1.unwrap_err().contains("10%"));
+        counts.registered = 10;
+        counts.cut_starts.insert(date);
+        assert!(counts.measured_start(date).1.is_err());
     }
 
     #[test]

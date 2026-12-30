@@ -1159,6 +1159,31 @@ fn only_missing_sessions_inside_the_window_withhold_a_start() {
         seed(&home,"work/sessions.json",&json!({"sessions":[{"id":"absent","project":"sample","day":day,"started":format!("{day}T12:00:00Z"),"ended":""}]}).to_string());
         assert_eq!(measure(&home)["start_tokens"], expected);
     }
+    let sessions: Vec<_> = (0..10).map(|i| {
+        let id = format!("project-{i}");
+        if i != 0 {
+            std::fs::write(project.join(format!("{id}.jsonl")), concat!(
+                r#"{"type":"assistant","timestamp":"2026-12-29T14:01:00Z","message":{"id":"call","usage":{"input_tokens":42}}}"#,"\n"
+            )).unwrap();
+        }
+        json!({"id":id,"project":"sample","day":"2026-12-29","started":"2026-12-29T12:00:00Z","ended":""})
+    }).collect();
+    seed(
+        &home,
+        "work/sessions.json",
+        &json!({"sessions":sessions}).to_string(),
+    );
+    let report = measure(&home);
+    assert_eq!(report["start_tokens"], 12);
+    assert_eq!(report["start_tokens_missing_chats"], 1);
+    std::fs::remove_file(project.join("project-1.jsonl")).unwrap();
+    let report = measure(&home);
+    assert_eq!(report["start_tokens"], "no data");
+    assert_eq!(report["start_tokens_missing_chats"], 2);
+    assert!(report["start_tokens_reason"]
+        .as_str()
+        .unwrap()
+        .contains("10%"));
 }
 
 #[path = "common/day_home.rs"]
