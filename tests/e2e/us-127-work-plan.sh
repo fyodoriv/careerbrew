@@ -46,6 +46,7 @@ merge_line="$(grep -oE '`\[ .*me=.*"\$sha"`' <<<"$skill" | tr -d '`')"
 expect "$merge_line" "gh pr merge" "the skill holds one merge line"
 try_merge() { # <PR body> [repository]; prints "merged" when the line gets as far as the merge
   body="$1" R="${2-owner/careerbrew}" line="${merge_line//<PR>/1}" bash -c '
+    careerbrew() { echo "work_plan_merge ${merger:-worker}"; }
     node() { case "$2" in session) echo aaaaaaaaaaaa ;; ready) echo 1234567 ;; esac; }
     gh() { case "$2" in view) printf "%s\n" "$body" ;; merge) echo merged ;; esac; }
     G=gate; eval "$line"' || true
@@ -55,6 +56,8 @@ refute "$(try_merge 'Text')" "merged" "a change with no author line never merges
 refute "$(try_merge 'Author session: bbbbbbbbbbbb')" "merged" "a change that names another chat never merges"
 refute "$(try_merge 'Author session: aaaaaaaaaaaa' owner/agentbrew)" "merged" "a worker never merges in another repository"
 refute "$(try_merge 'Author session: aaaaaaaaaaaa' '')" "merged" "a worker never merges when the repository is unknown"
+
+refute "$(merger=coordinator try_merge 'Author session: aaaaaaaaaaaa')" "merged" "coordinator stops a worker before gh pr merge"
 
 # 5. One setting gives merging back to the coordinator, and the day still opens with it.
 refute "$(cb config show)" "work_plan_merge" "without the setting the worker merges"
