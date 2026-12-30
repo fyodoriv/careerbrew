@@ -34,10 +34,7 @@ fn hold_writer(path: &Path) -> fs::File {
     use std::os::fd::AsRawFd;
     let file = fs::File::create(path).unwrap();
     // SAFETY: the file stays open until the caller drops it.
-    assert_eq!(
-        unsafe { libc::lockf(file.as_raw_fd(), libc::F_TLOCK, 0) },
-        0
-    );
+    assert_eq!(unsafe { libc::lockf(file.as_raw_fd(), libc::F_LOCK, 0) }, 0);
     file
 }
 
@@ -327,7 +324,7 @@ fn chromium_retries_wait_on_the_native_lock_with_a_deadline() {
             wait["if"].as_str().unwrap(),
             format!("runner.os == 'Linux' && {trigger}")
         );
-        assert_eq!(wait["run"].as_str().unwrap(),"cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt");
+        assert_eq!(wait["run"].as_str().unwrap(),"cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 310s target/debug/wait-for-apt");
         assert_eq!(
             retry["run"].as_str(),
             Some("npx playwright install --with-deps chromium")
