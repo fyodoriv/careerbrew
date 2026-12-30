@@ -7,13 +7,18 @@ use std::collections::BTreeSet;
 pub type Reading<T> = Result<T, &'static str>;
 pub const BAD: &str = "unreadable chat answer. Check AgentsView and retry";
 pub const MISSING: &str = "chat program missing. Install AgentsView and retry";
-pub const TIMEOUT: &str = "chat time limit reached. Check the local archive and retry";
+pub const TIMEOUT: &str = "chat archive did not finish in time. Wait a few minutes and retry";
 pub const NO_COST: &str = "no priced calls. Check the archive dates and retry";
 pub const NO_DELIVERY: &str = "no complete delivery list. Refresh the S29 receipt and retry";
 pub const ZERO_DELIVERIES: &str = "no deliveries in this period. Check again after a merge";
 pub const NO_BASELINE: &str = "no saved chat group. Run --save-baseline with the frozen inputs";
 const EMPTY: &str = "no shared chats with priced calls. Check both periods and retry";
-const UNPRICED: &str = "unpriced chat. Refresh local pricing and retry";
+// Above this percentage, missing prices make both period estimates unreliable.
+const MAX_UNPRICED_PERCENT: u64 = 5;
+const UNPRICED: &str = "more than 5% of tokens have no price. Refresh local pricing and retry";
+const WEEK_UNPRICED: &str =
+    "more than 5% of tokens in the last seven days have no price. Refresh local pricing and retry";
+const IDLE: &str = "no saved chat was active in this period";
 const INCOMPLETE: &str = "incomplete chat usage. Refresh the local archive and retry";
 
 const CONTEXT_LIMIT: u64 = 150_000;
@@ -93,10 +98,35 @@ fn sessions(
     Ok(ids)
 }
 
-fn priced(session: &Value, (since, through): Window) -> Reading<(u64, u64)> {
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+struct Coverage {
+    tokens: u64,
+    missing: u64,
+    chats: usize,
+}
+
+impl Coverage {
+    fn add(&mut self, other: Self) -> Reading<()> {
+        self.tokens = self.tokens.checked_add(other.tokens).ok_or(BAD)?;
+        self.missing = self.missing.checked_add(other.missing).ok_or(BAD)?;
+        self.chats += other.chats;
+        Ok(())
+    }
+
+    fn check(self) -> Reading<()> {
+        if u128::from(self.missing) * 100
+            > u128::from(self.tokens) * u128::from(MAX_UNPRICED_PERCENT)
+        {
+            return Err(UNPRICED);
+        }
+        Ok(())
+    }
+}
+
+fn priced(session: &Value, (since, through): Window) -> Reading<(u64, u64, Coverage)> {
     // AgentsView distinguishes a valid session with no figures from a failed lookup.
     if session["exit_code"] == 3 {
-        return Ok((0, 0));
+        return Ok((0, 0, Coverage::default()));
     }
     if session["exit_code"] != 0 {
         return Err(INCOMPLETE);
@@ -116,17 +146,12 @@ fn priced(session: &Value, (since, through): Window) -> Reading<(u64, u64)> {
         return Err(INCOMPLETE);
     }
     let (mut long, mut total) = (0u64, 0u64);
+    let mut coverage = Coverage::default();
     for row in rows {
         let stamp =
             careerbrew_vault::clock::aware_at(row["timestamp"].as_str().ok_or(BAD)?).ok_or(BAD)?;
         if !(since..=through).contains(&stamp.with_timezone(&Utc).date_naive()) {
             continue;
-        }
-        if usage["cost_source"] == "reported"
-            || row["has_cost"] != true
-            || row["recorded_cost_priced"] == true
-        {
-            return Err(UNPRICED);
         }
         row["message_ordinal"].as_u64().ok_or(BAD)?;
         let context = row["input_tokens"]
@@ -136,16 +161,42 @@ fn priced(session: &Value, (since, through): Window) -> Reading<(u64, u64)> {
             .ok_or(BAD)?
             .checked_add(row["cache_read_input_tokens"].as_u64().ok_or(BAD)?)
             .ok_or(BAD)?;
-        let cost = row["cost"]["microdollars"].as_u64().ok_or(UNPRICED)?;
+        let output = match row.get("output_tokens") {
+            Some(n) => n.as_u64().ok_or(BAD)?,
+            None => 0,
+        };
+        let tokens = context.checked_add(output).ok_or(BAD)?;
+        coverage.tokens = coverage.tokens.checked_add(tokens).ok_or(BAD)?;
+        let Some(cost) = row["cost"]["microdollars"].as_u64().filter(|_| {
+            usage["cost_source"] != "reported"
+                && row["has_cost"] == true
+                && row["recorded_cost_priced"] != true
+        }) else {
+            coverage.chats = 1;
+            coverage.missing = coverage.missing.checked_add(tokens).ok_or(BAD)?;
+            continue;
+        };
         total = total.checked_add(cost).ok_or(BAD)?;
         if context > CONTEXT_LIMIT {
             long = long.checked_add(cost).ok_or(BAD)?;
         }
     }
-    Ok((long, total))
+    Ok((long, total, coverage))
 }
 
 pub type Window = (NaiveDate, NaiveDate);
+
+pub(super) fn window_reason((first, last): Window, reason: &'static str) -> &'static str {
+    if (last - first).num_days() != 6 {
+        return reason;
+    }
+    match reason {
+        ZERO_DELIVERIES => "no deliveries in the last seven days. Check again after a merge",
+        IDLE => "no saved chat was active in the last seven days",
+        UNPRICED => WEEK_UNPRICED,
+        _ => reason,
+    }
+}
 
 // Keep only fingerprints in the encrypted baseline. Never emit them in a report.
 fn fingerprint(id: &str) -> [u8; 32] {
@@ -163,6 +214,7 @@ pub struct Archive {
     chats: Vec<([u8; 32], Chat)>,
     comparison: Reading<()>,
     short_cost: Reading<u64>,
+    coverage: Coverage,
 }
 
 pub struct CurrentShare {
@@ -204,17 +256,20 @@ fn short_cost(
     window: Window,
     long: &BTreeSet<String>,
     read: &impl Fn(&[&str]) -> Reading<Value>,
-) -> Reading<u64> {
+) -> Reading<(u64, Coverage)> {
     let ids = sessions(window.0, window.1, Group::Short, read)?;
     if !ids.is_disjoint(long) {
         return Err(BAD);
     }
     let mut total = 0u64;
+    let mut coverage = Coverage::default();
     usage(&ids.iter().collect::<Vec<_>>(), read, |_, session| {
-        total = total.checked_add(priced(session, window)?.1).ok_or(BAD)?;
+        let (_, cost, counts) = priced(session, window)?;
+        coverage.add(counts)?;
+        total = total.checked_add(cost).ok_or(BAD)?;
         Ok(())
     })?;
-    Ok(total)
+    Ok((total, coverage))
 }
 
 impl Archive {
@@ -232,15 +287,24 @@ impl Archive {
         let in_recent =
             |id: &str| recent == Some(window) || later.as_ref().is_ok_and(|list| list.contains(id));
         let mut chats = Vec::new();
+        let mut coverage = Coverage::default();
+        let mut recent_coverage = Coverage::default();
         let eligible: Vec<_> = ids
             .iter()
             .filter(|id| all || recent.is_none() || in_recent(id))
             .collect();
         usage(&eligible, &read, |id, session| {
-            let cost = priced(session, window);
+            let cost = priced(session, window).and_then(|(long, total, counts)| {
+                coverage.add(counts)?;
+                Ok((long, total))
+            });
             let shared = match recent {
                 Some(other) if other != window && in_recent(id) => {
-                    priced(session, other).map(|(_, total)| total > 0)
+                    priced(session, other).and_then(|(_, total, counts)| {
+                        // Count every overlapping chat toward the weekly limit, even without priced calls.
+                        recent_coverage.add(counts)?;
+                        Ok(total > 0)
+                    })
                 }
                 _ => Ok(recent == Some(window)),
             };
@@ -253,17 +317,33 @@ impl Archive {
             ));
             Ok(())
         })?;
-        // Short chats affect only cost. Preserve the completed group on any failure here.
+        // Preserve the long-chat group if short-chat cost and coverage are unavailable.
         let short_cost = if all {
-            short_cost(window, &ids, &read)
+            short_cost(window, &ids, &read).and_then(|(cost, counts)| {
+                coverage.add(counts)?;
+                Ok(cost)
+            })
         } else {
             Err(NO_DELIVERY)
         };
         Ok(Self {
             chats,
-            comparison: later.map(|_| ()),
+            comparison: later.and_then(|_| recent_coverage.check().map_err(|_| WEEK_UNPRICED)),
             short_cost,
+            coverage,
         })
+    }
+
+    pub(super) fn report_coverage(&self, report: &mut Value) {
+        let counts = self.coverage;
+        if self.short_cost.is_ok()
+            && self.chats.iter().all(|(_, chat)| chat.cost.is_ok())
+            && counts.tokens > 0
+        {
+            report["unpriced_chats"] = counts.chats.into();
+            report["unpriced_token_percent"] =
+                (100.0 * counts.missing as f64 / counts.tokens as f64).into();
+        }
     }
 
     pub fn cost_per_merge(&self, delivered: u64) -> Reading<f64> {
@@ -271,6 +351,7 @@ impl Archive {
             return Err(ZERO_DELIVERIES);
         }
         let mut sum = self.short_cost?;
+        self.coverage.check()?;
         for (_, chat) in &self.chats {
             sum = sum.checked_add(chat.cost?.1).ok_or(BAD)?;
         }
@@ -282,6 +363,7 @@ impl Archive {
 
     pub fn freeze(&self) -> Reading<(f64, Value)> {
         self.comparison?;
+        self.coverage.check()?;
         let mut cohort = BTreeSet::new();
         for (id, chat) in &self.chats {
             if chat.recent? && chat.cost?.1 > 0 {
@@ -312,7 +394,7 @@ impl Archive {
         Ok(CurrentShare {
             not_listed: saved.len() - listed,
             percent: if listed == 0 {
-                Err("no saved chat was active in this period")
+                Err(IDLE)
             } else {
                 self.share(&saved)
             },
@@ -320,6 +402,7 @@ impl Archive {
     }
 
     fn share(&self, cohort: &BTreeSet<[u8; 32]>) -> Reading<f64> {
+        self.coverage.check()?;
         let (mut long, mut total) = (0u64, 0u64);
         for (id, chat) in &self.chats {
             if !cohort.contains(id) {
@@ -376,6 +459,16 @@ mod tests {
         data["results"][0]["usage"]["has_cost"] = json!(false);
         data["results"][0]["usage"]["cost_source"] = Value::Null;
         data["results"][0]["usage"]["breakdown"][2]["has_cost"] = json!(false);
-        assert_eq!(priced(&data["results"][0], (first, last)), Ok((10, 40)));
+        assert_eq!(
+            priced(&data["results"][0], (first, last)),
+            Ok((
+                10,
+                40,
+                Coverage {
+                    tokens: 300_001,
+                    ..Coverage::default()
+                }
+            ))
+        );
     }
 }
