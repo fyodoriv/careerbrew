@@ -9,6 +9,7 @@ pub mod feed;
 pub mod sources;
 pub mod synthetic;
 pub mod transcript;
+pub mod unread;
 
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};

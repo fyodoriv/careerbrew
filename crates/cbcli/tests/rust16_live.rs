@@ -190,7 +190,26 @@ fn day_end_with_a_growth_goal_saves_the_counts_like_python() {
                 oracle::result(&got)
             };
             let input = serde_json::json!([oracle::start(&home, args), repeat]);
-            let expected = oracle::reference_dispatch(input, measure);
+            let mut expected = oracle::reference_dispatch(input, measure);
+            // Intentional difference #3337: all four observations now save
+            // three study blocks and the task. Pin the revised log and plan.
+            for file in expected["files"].as_array_mut().unwrap() {
+                match file.as_str().unwrap() {
+                    "day/log-2026-11-20.md 474 90bd877987627158" => {
+                        *file = "day/log-2026-11-20.md 435 5d20dec9601585a7".into()
+                    }
+                    "day/plan-2026-11-20.json 2187 987ea2c01ffc2eaa" => {
+                        *file = "day/plan-2026-11-20.json 1534 07e3b790b6269eff".into()
+                    }
+                    _ => {}
+                }
+            }
+            for event in expected["events"].as_array_mut().unwrap() {
+                let row = event.as_str().unwrap();
+                if row.contains("day.plan") {
+                    *event = row.replace(r#"tasks": 6;"#, r#"tasks": 4;"#).into();
+                }
+            }
             assert_eq!(measure(Side::Native), expected);
         }
     }

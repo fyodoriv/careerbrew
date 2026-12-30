@@ -2,6 +2,10 @@
 //! does (#1280). `tests/oracles/record_web_inbox.py` records the Python side.
 //! Synthetic data only.
 
+#[path = "common/lock_probe.rs"]
+mod lock_probe;
+#[path = "common/study_proposals.rs"]
+mod study_proposals;
 use serde_json::{json, Map, Value};
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -346,7 +350,11 @@ fn staged_inbox_decisions_rebuild_the_log_as_python_does() {
         serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
     assert_eq!(cases.len(), 14);
     let record = fixture();
-    for case in cases {
+    for mut case in cases {
+        // Intentional difference #3337: graphs and the three interview plans.
+        if case["route"] == "/api/inbox/proposal-study/accept" {
+            study_proposals::cap_study(&mut case);
+        }
         compare_decision(&record, &case);
     }
 }
@@ -636,10 +644,7 @@ fn purge_and_goal_acceptance_finish_within_ten_seconds() {
         .spawn()
         .unwrap();
     wait_for_inbox_lock(&purge, &inbox);
-    std::fs::File::open(home.data())
-        .unwrap()
-        .try_lock()
-        .unwrap();
+    lock_probe::acquire(&std::fs::File::open(home.data()).unwrap()).unwrap();
     drop(held);
     // Purge has read the Inbox but cannot publish until it reads suggestions.
     wait_for_inbox_lock(&purge, &sibling);

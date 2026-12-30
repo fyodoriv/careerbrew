@@ -16,10 +16,10 @@ export interface Plan { day: string; meetings: Meeting[]; free_minutes: number; 
 export interface NextStep extends TaskContext { kind: string; text: string; plain?: string; task?: string; title?: string; reason?: string; reason_label?: string }
 export interface ResultRow { kind_label?: string; source_label?: string; id: string; at: string; kind: string; title: string; source: string; feed_source?: string }
 export type SourceHealthStatus = "healthy" | "missing" | "stopped" | "stale" | "error" | "unknown";
-export interface SourceHealth { health_label?: string; name: string; required: boolean; health: SourceHealthStatus; acquired_at: string | null; checked_at: string | null; age_seconds: number | null; max_age_minutes: number }
+export interface SourceHealth { health_label?: string; name: string; required: boolean; health: SourceHealthStatus; acquired_at: string | null; checked_at: string | null; age_seconds: number | null; max_age_minutes: number; note?: string }
 export interface FeedHealth {
   version: 1; as_of: string; status: SourceHealthStatus;
-  reason: "current" | "no-sources" | "direct-gap" | "adapters-stopped" | "required-gap" | "optional-gap" | "invalid-config";
+  reason: "current" | "no-sources" | "direct-gap" | "adapters-stopped" | "required-gap" | "optional-gap" | "connector-gap" | "invalid-config";
   running: boolean; mode: "direct" | "adapter" | "none"; required: number; healthy: number;
   sources: SourceHealth[]; next_expiry: string | null; commands: string[];
   row_review: { status: "current" | "due" | "unknown"; checked_at: string | null; age_seconds: number | null; max_age_minutes: 60 };
@@ -31,7 +31,7 @@ export interface FeedAsk { kind_label?: string; source_label?: string; id: strin
 export interface FeedAsks { asks: FeedAsk[]; total: number; limit: number; events: number; overdue_hours: number; closed_today?: number }
 // The last day of a week plan says what was left: `unplaced` (no room in the days) and `too_big` (more than the focus time of any whole day).
 export interface TooBig { task: string; title?: string; minutes: number }
-export interface WeekDay { day: string; weekday: string; workday: boolean; meetings: Meeting[]; schedule: ScheduleItem[]; free_minutes: number; unplaced: string[]; unplaced_titles?: string[]; too_big?: TooBig[]; day_focus_minutes?: number; calendar_connected?: boolean }
+export interface WeekDay { day: string; weekday: string; workday: boolean; meetings: Meeting[]; schedule: ScheduleItem[]; free_minutes: number | null; free_minutes_at_most?: boolean; work_hours?: string; unplaced: string[]; unplaced_titles?: string[]; too_big?: TooBig[]; day_focus_minutes?: number; calendar_connected?: boolean }
 export interface Week { days: WeekDay[]; calendar_errors?: string[] }
 export interface TierRow { tier_label?: string; company: string; title: string; want: number; p_offer: number; ev: number; url: string; posting_id?: string; chosen?: boolean; expired?: boolean }
 export interface Strategy { phase?: string; readiness?: number; steps?: string[]; tiers?: Record<"dream" | "target" | "practice", TierRow[]>; skill_gaps?: [string, number][]; used_this_season?: string[] }
@@ -117,7 +117,7 @@ export interface Work { promo: { ladder?: string; level?: string; level_label?: 
 export interface WorkProject { name: string; title: string; group: string; parent: string; status: "active" | "inactive"; status_reason: string; status_since: string; last_update: string | null; sources: number; stale: number; prep?: Prep }
 export interface WorkProjects { projects: WorkProject[] }
 export interface FocusItem extends TaskContext { title: string; why: string; ref?: string | null; project?: string | null }
-export interface Horizon { id: string; label: string; items: FocusItem[]; empty: string }
+export interface Horizon { calendar_errors?: string[]; id: string; label: string; items: FocusItem[]; empty: string }
 export interface StaleSource { kind_label?: string; project: string; kind: string; ref: string; age_days: number | null; limit: number }
 export interface TomorrowItem extends TaskContext { title: string; project?: string | null; start: string; end: string; ref: string }
 export interface Tomorrow { day: string; items: TomorrowItem[]; empty: string }

@@ -6,6 +6,8 @@ mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
+#[path = "common/study_proposals.rs"]
+mod study_proposals;
 
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
@@ -392,7 +394,14 @@ fn locked_decision_views() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_locked_decision_views.json")).unwrap();
     assert_eq!(cases.len(), 15);
-    for case in cases {
+    for mut case in cases {
+        // Intentional difference #3337: the same four plans via notifications.
+        if case["before"]["day/inbox.json"]
+            .as_str()
+            .is_some_and(|text| text.contains("proposal-study"))
+        {
+            study_proposals::cap_study(&mut case);
+        }
         let home = tempfile::tempdir().unwrap();
         let root = home.path().join("data");
         for (name, content) in case["before"].as_object().unwrap() {

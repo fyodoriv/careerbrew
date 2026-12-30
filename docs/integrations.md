@@ -146,8 +146,28 @@ Today uses the summary for an open ask when `needs_user` is true. The next inbox
 `careerbrew work feed` is one local store for the rest of the day: Slack asks, PagerDuty pages, and Outlook mail and meetings ([ADR 0008](decisions/0008-work-feed-keeps-originals.md)). The watcher pulls it every 15 minutes; `careerbrew work feed pull` pulls now. Slack, PagerDuty and Outlook read concurrently. The pull stores results in configuration order. Each read has 60 seconds. A timeout lists the connector kind in `not_stored` and the pull continues with the other results. A late result is discarded. Reads of the same kind run one at a time because configurations can share an account. Waiting for an earlier read of the same kind counts toward the 60 seconds.
 
 Outlook mail and calendar and PagerDuty incidents and log entries read page by page, up to 10 pages for each list.
+PagerDuty drops resolved incidents from the assigned list, even inside the time window.
+After reading all assigned lists, the pull checks missing open pages by ID, newest first.
+It tries accounts from the same origin in order until one confirms the state.
+Once all sources finish, the missing-page checks share a fresh 20-second limit and at most 20 detail requests, including retries with another account.
+When PagerDuty confirms resolution, the page leaves Today and its notice says “Resolved”.
+If a check fails or reaches a limit, the pull keeps its results and adds one note about pages that stay open.
+If you know a page is resolved, use `careerbrew work feed mark <id> done`.
+Notifications and `careerbrew notify list` subtract confirmed resolutions from open and unread counts immediately.
+Manual marks affect those counts at the next notification check.
+`careerbrew notify status` reports the saved counts from that check.
 A next link to another host is not followed.
 A `note:` line names a list that was cut, or whose later page failed; the rows read before it are stored.
+A `note:` line also says where Slack thread replies stopped (rate limit, sign-in or network).
+
+A source that the last pull could not read in full is named in the health list of Today and Standup, with the time of the first fault and the repair command.
+The row is `slack connector`, `slack connector 2` for a second workspace, or `slack connector (acme)` for a plugin's source; no other row changes.
+An ended sign-in also marks the source's row in Setup as not ready; a partial read is a step there and the row stays ready.
+The next good pull removes the message.
+When that list or an entry in it is damaged, the health list has one `connector sources` row beside the good entries, and the next pull writes the list again.
+After you add or remove a connector of the same kind, Setup shows its fault again only after the next pull.
+A list that cannot be written gives a `note:` line and stops no pull.
+`work/feed/source-errors.json` keeps the source, the error class and the command, never a token or an address.
 Later pages stop 15 seconds before the source's time limit.
 The feed's Slack search reads one page for each query.
 

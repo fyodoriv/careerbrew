@@ -126,7 +126,7 @@ pub fn snapshot(
                 ])
             } else {
                 assert!(kind.is_file());
-                let raw = fs::read(path).unwrap();
+                let raw = common::as_linux_git_config(&name, fs::read(path).unwrap());
                 // Intentional difference (#3234). Omit only empty, regular
                 // coordination files in both setup and signed release snapshots.
                 if raw.is_empty() && common::PUBLICATION_LOCKS.contains(&name.as_str()) {
@@ -258,6 +258,14 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
                     r#""merge --ff-only --quiet @{u}"|"merge --ff-only --no-overwrite-ignore --quiet @{u}")"#,
                     r#""merge --ff-only --quiet @{u}")"#,
                 );
+            }
+            // A Mac on Apple silicon answers 1 and Linux records 0. Both mean that the
+            // hardware matches the program (`checkup_fixture`).
+            if cfg!(target_os = "macos")
+                && entry.file_name() == "sysctl"
+                && text == "#!/bin/sh\necho 1\n"
+            {
+                text = "#!/bin/sh\necho 0\n".to_owned();
             }
             scripts.insert(entry.file_name().into_string().unwrap(), (mode, text));
         }
@@ -469,6 +477,27 @@ fn lookup(key: &str, start: &str) -> Value {
     if suite() == "step_rust15" && case["label"] == "used plan and end" {
         if let Some(text) = case["python"]["stdout"].as_str() {
             case["python"]["stdout"] = json!(text.replace("(540 min free)", "(450 min free)"));
+        }
+    }
+    // Intentional difference #3342: work focus used to log the error
+    // without printing a repair. Keep the rest of each answer byte exact.
+    if case["args"] == json!(["work", "focus"]) {
+        let repair = match case["label"].as_str() {
+            Some("outlook-expired work focus") =>
+                "Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal.",
+            Some("outlook-server-error work focus" | "outlook-offline work focus"
+                | "outlook-locked-keychain work focus" | "calendar token") =>
+                "Calendar graph could not be read. Run `careerbrew data edit day/calendars.yaml` in your terminal.",
+            Some("unknown-rule" | "missing-to" | "missing-start" | "link words focus"
+                | "owner-false" | "calendar-missing" | "calendar-two" | "calendar-link"
+                | "calendar-reference" | "calendar-week-ahead")
+                if case["python"]["events"].to_string().contains("calendar.error") =>
+                "Calendar ics could not be read. Run `careerbrew data edit day/calendars.yaml` in your terminal.",
+            _ => "",
+        };
+        if !repair.is_empty() {
+            let text = case["python"]["stdout"].as_str().unwrap();
+            case["python"]["stdout"] = json!(format!("{text}{repair}\n"));
         }
     }
     if let Some(stdout) = case.pointer_mut("/python/stdout") {
@@ -975,6 +1004,23 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
     native
 }
 
+/// Intentional difference (#3332): a pull saves the sources it could not
+/// read, so a later view can name them. Drop that one file row, and only
+/// when the record lacks the file.
+fn without_source_errors(recorded: &Value, mut native: Value) -> Value {
+    let saved = |row: &Value| {
+        row.as_str()
+            .is_some_and(|row| row.starts_with("work/feed/source-errors.json "))
+    };
+    let recorded = recorded["files"].as_array();
+    if !recorded.is_some_and(|files| files.iter().any(saved)) {
+        if let Some(files) = native["files"].as_array_mut() {
+            files.retain(|row| !saved(row));
+        }
+    }
+    native
+}
+
 /// Intentional difference (#3188): the `verify` error names a command that
 /// exists. The recorded answers name `careerbrew feed check`, which does not.
 fn with_recorded_example(mut native: Value) -> Value {
@@ -1032,6 +1078,7 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     assert!(!was_served || served, "{label}: native coverage regressed");
     if served {
         let known = before_unlisted_concepts(&case["python"], result(native));
+        let known = without_source_errors(&case["python"], known);
         assert_eq!(
             case["python"],
             before_short_terms(before_saved_checks(with_recorded_example(

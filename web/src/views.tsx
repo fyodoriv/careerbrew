@@ -405,6 +405,12 @@ function StaleSources() {
   );
 }
 
+function CalendarWarnings({ errors }: { errors?: string[] }) {
+  return errors?.map((error) => (
+    <p key={error} className="callout callout-error">{error.startsWith("item ") ? "Calendar: " : ""}{error}</p>
+  ));
+}
+
 function HorizonItems({ h }: { h: Horizon }) {
   return h.items.length ? (
     <ol className="list">
@@ -428,6 +434,7 @@ function HorizonCard({ id, label }: { id: string; label: string }) {
       <State q={q} label={label.toLowerCase()}>
         {(d) => (
           <>
+            <CalendarWarnings errors={d.horizon?.calendar_errors} />
             {d.horizon && <HorizonItems h={d.horizon} />}
             {id === "now" && <p className="muted small foot">As of {hhmm(d.at)}</p>}
             {id === "company" && d.ladder && <p className="muted small foot">Ladder <code>{d.ladder}</code>{d.company_ladder ? " (your company's)" : " (generic)"}</p>}
@@ -743,12 +750,16 @@ export function WeekView({ epoch = 0 }: { epoch?: number }) {
           const tooBig = last?.too_big ?? [];
           return (
             <>
-              {d.calendar_errors?.map((e) => <p key={e} className="callout callout-error">Calendar: {e}</p>)}
+              <CalendarWarnings errors={d.calendar_errors} />
               <div className="week" style={{ "--cols": Math.min(d.days.length, 7) } as CSSProperties}>
                 {d.days.map((day) => (
                   <article key={day.day} className={`day${day.workday ? "" : " day-off"}`} aria-label={`${day.weekday} ${day.day}`}>
                     <h3>{day.weekday} <span className="muted">{shortDay(day.day).split(" ").slice(1).join(" ")}</span></h3>
-                    <p className="muted small">{day.workday && day.calendar_connected === false ? "Calendar not connected" : day.workday ? <><span className="nowrap">{day.meetings.length} meeting{day.meetings.length === 1 ? "" : "s"}</span> · <span className="nowrap">{duration(day.free_minutes)} free</span></> : "Not a workday"}</p>
+                    <p className="muted small">
+                      {!day.workday ? "Not a workday" : day.calendar_connected === false ? "Calendar not connected" :
+                        day.free_minutes === null ? day.work_hours :
+                        <><span className="nowrap">{day.meetings.length} meeting{day.meetings.length === 1 ? "" : "s"}</span> · <span className="nowrap">{day.free_minutes_at_most && "at most "}{duration(day.free_minutes)} free</span></>}
+                    </p>
                     <Agenda meetings={day.meetings} schedule={day.schedule} />
                   </article>
                 ))}
@@ -1251,7 +1262,7 @@ export function SetupView() {
                 <ul className="rows">{d.connectors.map((c, i) => (
                   <li key={i}>
                     <div className="row-head"><span>{c.kind_label ?? c.kind} {c.ready ? <span className="tag">ready</span> : <span className="tag">needs setup</span>}</span><span className="muted small">{c.origin_label ?? c.origin} · secret: {c.secret ? <code>{c.secret}</code> : "none"}</span></div>
-                    {!c.ready && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
+                    {c.steps.length > 0 && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
                   </li>
                 ))}</ul>
               ) : <Empty>None connected.</Empty>}
