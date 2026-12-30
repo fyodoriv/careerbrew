@@ -471,6 +471,72 @@ fn web_and_saved_record_cases() {
         a_resume_application_keeps_its_tier(tier);
     }
     open_review_accepts_a_web_answer_after_submit();
+    for interrupted in [false, true] {
+        failed_web_review_unlocks_the_next_hint(interrupted);
+    }
+}
+
+// #3374: unlike the Python retry clock, count the first try at the reset second.
+fn failed_web_review_unlocks_the_next_hint(interrupted: bool) {
+    let (home, dir) = pending_retry();
+    submitted(&home, &dir);
+    let now = "2027-02-04T10:00+00:00";
+    let review = work(&home, &dir, now);
+    let id = "contains-duplicate";
+    assert_eq!(review["exercise"]["id"], id);
+    assert_eq!(review["exercise"]["hints"], json!([]));
+    if interrupted {
+        home.ok(
+            "2027-02-04T10:00:00",
+            &["approvals", "request", "Review request"],
+        );
+        assert_eq!(next(&home, &dir, now)["kind"], "approve");
+    }
+    std::env::set_var("CAREERBREW_EXERCISES", &dir);
+    let done = post(
+        &home,
+        now,
+        "/api/teach/complete",
+        &json!({"step":review,"result":{"code":CRASH}}),
+    );
+    std::env::remove_var("CAREERBREW_EXERCISES");
+    assert_eq!(done["result"]["grade"]["correct"], false, "{done}");
+    if interrupted {
+        std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+        let approval = next(&home, &dir, now);
+        post(
+            &home,
+            now,
+            "/api/teach/complete",
+            &json!({"step":approval,"result":{"decision":"rejected","note":"skip"}}),
+        );
+    }
+    // Each command starts a fresh process over the same saved history.
+    let again = work(&home, &dir, now);
+    assert_eq!(again["exercise"]["id"], id, "{interrupted}: {again}");
+    let exercise = yaml("tests/fixtures/exercises/001-contains-duplicate.yaml");
+    assert_eq!(again["exercise"]["hints"], json!([exercise["hints"][0]]));
+    assert_no_saved_retry(&home);
+    solve(&home, &dir, now, &again, CRASH);
+    let third = work(&home, &dir, now);
+    assert_eq!(third["exercise"]["id"], id);
+    let done = solve(&home, &dir, now, &third, CRASH);
+    assert!(!done["result"]["solution"].is_null(), "{done}");
+    assert_ne!(
+        work(&home, &dir, "2027-02-07T09:59+00:00")["exercise"]["id"],
+        id
+    );
+    let due = "2027-02-07T10:00+00:00";
+    let back = work(&home, &dir, due);
+    assert_eq!(back["exercise"]["id"], id);
+    let passed = solve(&home, &dir, due, &back, GOOD);
+    assert_eq!(passed["result"]["grade"]["correct"], true);
+    assert_no_saved_retry(&home);
+}
+
+fn assert_no_saved_retry(home: &Home) {
+    let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
+    assert_eq!(state["retry_later"], json!([]));
 }
 
 fn open_review_accepts_a_web_answer_after_submit() {
@@ -494,6 +560,7 @@ fn open_review_accepts_a_web_answer_after_submit() {
     );
     std::env::remove_var("CAREERBREW_EXERCISES");
     assert_eq!(done["result"]["grade"]["correct"], true, "{done}");
+    assert_no_saved_retry(&home);
 }
 
 fn approvals_come_first_and_only_the_decision_is_recorded() {
