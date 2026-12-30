@@ -431,7 +431,9 @@ fn review_matches_the_sender_domains_saved_by_mail_scan() {
 {"id":"m3","sender_domain":"example-shop.com","subject":"Interview","received":"2026-11-17T09:00:00Z"}"#;
     let step = (
         STEPS,
-        r#"{"company":"Acme Labs, Inc.","stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}"#,
+        r#"{"company":"Example Tools","stage":"applied","tier":"target","at":"2026-08-01T09:00:00Z"}
+{"company":"Example Shop","stage":"applied","tier":"target","at":"2026-10-01T09:00:00Z"}
+{"company":"Acme Labs, Inc.","stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}"#,
     );
     check_review(
         &[(MAIL, inbox), step],
@@ -455,14 +457,7 @@ fn review_matches_the_sender_domains_saved_by_mail_scan() {
             "0.667",
         );
     }
-    // A short fragment cannot identify an employer. An explicit name wins.
-    let short = spelling.replace("example-shop.com", "ac.com");
-    check_review(
-        &[(MAIL, &short), step],
-        "interview_followup",
-        "PIVOT",
-        "0.333",
-    );
+    // An explicit name wins.
     let explicit = spelling.replace(
         r#""sender_domain":"acme-labs.com""#,
         r#""sender_domain":"acme-labs.com","company":"Example Tools""#,
@@ -473,6 +468,42 @@ fn review_matches_the_sender_domains_saved_by_mail_scan() {
         "PIVOT",
         "0.0",
     );
+}
+
+fn scanned_followup(domain: &str, company: &str, status: &str, rate: &str) {
+    let mail = format!(
+        r#"{{"id":"m1","sender_domain":"{domain}","subject":"Interview","received":"2026-11-17T09:00:00Z"}}"#
+    );
+    let applications = format!(
+        r#"{{"company":"Acme Labs","stage":"applied","tier":"target","at":"2026-08-01T09:00:00Z"}}
+{{"company":"Acme Tools","stage":"applied","tier":"target","at":"2026-08-02T09:00:00Z"}}
+{{"company":"{company}","stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}}"#
+    );
+    check_review(
+        &[(MAIL, &mail), (STEPS, &applications)],
+        "interview_followup",
+        status,
+        rate,
+    );
+}
+
+#[test]
+fn review_accepts_exact_short_employer_names() {
+    scanned_followup("hp.com", "HP", "KEEP", "1.0");
+    // Two letters inside Acme do not establish a match. Use time alone.
+    scanned_followup("ac.com", "Example Shop", "KEEP", "1.0");
+}
+
+#[test]
+fn review_uses_time_alone_for_an_unknown_sender() {
+    scanned_followup("mail.example-scheduler.com", "Acme Labs", "KEEP", "1.0");
+}
+
+#[test]
+fn review_accepts_either_matching_employer_but_no_other_step() {
+    scanned_followup("mail.acme.co.uk", "Acme Tools", "KEEP", "1.0");
+    scanned_followup("mail.acme.co.uk", "Acme Labs", "KEEP", "1.0");
+    scanned_followup("mail.acme.co.uk", "Example Shop", "PIVOT", "0.0");
 }
 
 #[test]
