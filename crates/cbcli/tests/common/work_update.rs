@@ -688,3 +688,37 @@ fn unreadable_update_record_stays_in_place() {
     assert!(reply.get("backup").is_none());
     assert_eq!(std::fs::read(record).unwrap(), sealed);
 }
+
+#[test]
+fn restarted_chat_rereads_instructions_after_a_second_update() {
+    strict(NOW);
+    let mut h = update_home("work-restart", &[ZONE, PLAIN], "current", "0", true);
+    with_claude_folder(&mut h);
+    fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            r#"if [ -f "$HOME/second" ]; then
+  echo second > "$HOME/.claude/skills/demo"
+  echo second > "$FAKE_TOP/commands/extra.md"
+else
+  echo first > "$HOME/.claude/skills/demo"
+  exit 1
+fi"#,
+        )],
+    );
+    restore(&h);
+    std::fs::create_dir_all(h.home.join(".claude/skills")).unwrap();
+    let first = format!("{STAMP}:first");
+    let fresh = format!("{STAMP}:fresh");
+    assert_eq!(update(&h, &first, false)["start_tasks"], false);
+    std::fs::write(h.home.join("second"), "").unwrap();
+    let second = update(&h, &fresh, false);
+    assert_eq!(second["chat"]["skills"], "old");
+    assert_eq!(second["chat"]["commands"], "old");
+    assert_eq!(second["start_tasks"], true, "{second}");
+    assert_eq!(second["fault"], true);
+    assert!(second["next_step"].as_str().unwrap().contains("Reread"));
+    assert_eq!(update(&h, &fresh, false)["start_tasks"], true);
+    assert_eq!(update(&h, &first, true)["start_tasks"], false);
+}
