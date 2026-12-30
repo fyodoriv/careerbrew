@@ -1867,7 +1867,12 @@ if [ "$*" != "-m pytest --version" ]; then echo 'FAILED tests/test_add.py::test_
     std::fs::create_dir_all(&venv).unwrap();
     let checkout_python = venv.join("python");
     std::os::unix::fs::symlink(&runner, &checkout_python).unwrap();
-    check(&args, &checkout_python);
+    // Start now executes the selected program. Like the PATH probe above,
+    // exercise the python-named symlink in the ordinary CLI suite. The
+    // recorded replay forbids even a shell fixture at that executable path.
+    if std::env::var_os("CB_REPLAY_USED").is_none() {
+        check(&args, &checkout_python);
+    }
     let explicit = [args.as_slice(), &["--python", runner.to_str().unwrap()]].concat();
     check(&explicit, &runner);
 }
