@@ -305,20 +305,54 @@ fn a_listed_chat_without_calls_in_one_window_cannot_enter_the_baseline() {
         Some(answer)
     };
     assert_eq!(current((first, last), &both, quiet), Some(25.0));
-    let missing = |args: &[&str]| {
-        Some(if args[1] == "list" {
-            json!({"sessions":[{"id":"fixture","message_count":150}]})
-        } else {
-            batch()
-        })
-    };
-    assert_eq!(current((next, next), &both, missing), None);
     let beyond = next.succ_opt().unwrap();
     let archive = Archive::load((first, last), Some((beyond, beyond)), false, |args| {
         read(args).ok_or(BAD)
     })
     .unwrap();
     assert!(archive.freeze().unwrap_err().contains("no shared chats"));
+}
+
+#[test]
+fn inactive_saved_chats_do_not_erase_the_active_share() {
+    // Session lists include only chats with activity during the requested dates.
+    let calls = [
+        ("a", "2026-01-05", 150_000, 10),
+        ("b", "2026-01-05", 150_001, 10),
+        ("c", "2026-01-05", 150_000, 20),
+        ("a", "2026-01-06", 150_001, 30),
+        ("b", "2026-01-06", 150_000, 10),
+        ("other", "2026-01-07", 150_001, 100),
+    ];
+    let read = |args: &[&str]| {
+        if args[1] == "list" {
+            let ids: std::collections::BTreeSet<_> = calls
+                .iter()
+                .filter(|(_, day, _, _)| args[5] <= *day && *day <= args[7])
+                .map(|row| row.0)
+                .collect();
+            let rows: Vec<_> = ids
+                .into_iter()
+                .map(|id| json!({"id":id,"message_count":150}))
+                .collect();
+            return Some(json!({"sessions":rows}));
+        }
+        let results: Vec<_> = args[6..].iter().map(|id| {
+            let rows: Vec<_> = calls.iter().filter(|row| row.0 == *id).enumerate()
+                .map(|(i, (_, day, context, cost))| quote(*cost,*context,i as u64+1,&format!("{day}T12:00:00Z")))
+                .collect();
+            json!({"requested_id":id,"exit_code":0,"usage":{"breakdown_count":rows.len(),"breakdown":rows}})
+        }).collect();
+        Some(json!({"results":results}))
+    };
+    let first = FIRST.parse().unwrap();
+    let last: chrono::NaiveDate = LAST.parse().unwrap();
+    let (start, cohort) = freeze((first, first), (first, first), read).unwrap();
+    assert_eq!(start, 25.0);
+    assert_eq!(cohort.as_array().unwrap().len(), 3);
+    assert_eq!(current((last, last), &cohort, read), Some(75.0));
+    let next = last.succ_opt().unwrap();
+    assert_eq!(current((next, next), &cohort, read), None);
 }
 
 #[test]
