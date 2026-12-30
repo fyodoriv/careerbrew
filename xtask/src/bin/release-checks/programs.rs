@@ -10,7 +10,8 @@ use std::{fs, path::Path};
 use yaml_rust2::{Yaml, YamlLoader};
 
 const WORKFLOW: &str = "release-program.yml";
-const TRIES: usize = 5;
+const DAY_LIMIT: usize = 5;
+const TOTAL_LIMIT: usize = 10;
 
 /// The platforms of the build matrix, the only list of them.
 fn targets(dir: &str) -> Result<Vec<String>> {
@@ -74,22 +75,25 @@ fn missing(targets: &[String], release: &Value) -> Missing {
     found
 }
 
-/// The runs for `tag` of the last 24 hours, and whether one of them still has to end.
-fn tries(runs: &[Value], tag: &str, now: DateTime<Utc>) -> (usize, bool) {
+/// The runs for `tag`: all of them, those of the last 24 hours, and whether one still has to end.
+/// Every run counts, whatever its result: a cancelled one used the queue too.
+fn tries(runs: &[Value], tag: &str, now: DateTime<Utc>) -> (usize, usize, bool) {
     let title = format!("release-program {tag}");
     // A run that started before the titles named the tag may be for this one.
     let waiting = runs.iter().any(|run| {
         run["status"] != "completed"
             && (run["display_title"] == title.as_str() || run["display_title"] == "release-program")
     });
-    let recent = runs
+    let of_tag = runs
         .iter()
-        .filter(|run| run["display_title"] == title.as_str())
+        .filter(|run| run["display_title"] == title.as_str());
+    let total = of_tag.clone().count();
+    let recent = of_tag
         .filter_map(|run| run["created_at"].as_str())
         .filter_map(careerbrew_vault::clock::aware_at)
         .filter(|created| now.signed_duration_since(created) < Duration::hours(24))
         .count();
-    (recent, waiting)
+    (total, recent, waiting)
 }
 
 fn say(line: &str) -> Result<()> {
@@ -122,8 +126,11 @@ pub(super) fn finish(repo: &str, dir: &str) -> Result<()> {
         let lone = found.lone_checksums.join(", ");
         return say(&format!("{start} No new try: {lone} is there without its program, and a try never replaces a file. Delete {lone} from the release; the next run then builds both."));
     }
-    let data = api(&[
+    // The total limit needs the runs of all ages, so read every page.
+    let pages = api(&[
         "api",
+        "--paginate",
+        "--slurp",
         "-X",
         "GET",
         &format!("repos/{repo}/actions/workflows/{WORKFLOW}/runs"),
@@ -132,17 +139,27 @@ pub(super) fn finish(repo: &str, dir: &str) -> Result<()> {
         "-f",
         "per_page=100",
     ])?;
-    let runs = data["workflow_runs"]
-        .as_array()
-        .ok_or("missing workflow runs")?;
-    let (recent, waiting) = tries(runs, tag, Utc::now());
+    let mut runs = vec![];
+    for page in pages.as_array().ok_or("missing workflow runs")? {
+        let page = page["workflow_runs"].as_array();
+        runs.extend_from_slice(page.ok_or("missing workflow runs")?);
+    }
+    let (total, recent, waiting) = tries(&runs, tag, Utc::now());
     if waiting {
         return say(&format!(
             "{start} No new try: a release-program run for {tag} is still queued or running."
         ));
     }
-    if recent >= TRIES {
-        return say(&format!("{start} No new try: {recent} tries in the last 24 hours. Read the failed release-program runs, fix the cause, then run: gh workflow run {WORKFLOW} --ref main -f tag={tag}"));
+    let by_hand = format!("Read the failed release-program runs, fix the cause, then run: gh workflow run {WORKFLOW} --ref main -f tag={tag}");
+    if total >= TOTAL_LIMIT {
+        return say(&format!(
+            "{start} No new try: {total} tries in total, the limit is {TOTAL_LIMIT}. {by_hand}"
+        ));
+    }
+    if recent >= DAY_LIMIT {
+        return say(&format!(
+            "{start} No new try: {recent} tries in the last 24 hours. {by_hand}"
+        ));
     }
     // `--ref main` takes the workflow of main; its build job checks out the tag.
     command(
@@ -161,7 +178,7 @@ pub(super) fn finish(repo: &str, dir: &str) -> Result<()> {
         ".",
     )?;
     say(&format!(
-        "{start} Started {WORKFLOW} for {tag}, try {} of {TRIES} in 24 hours.",
+        "{start} Started {WORKFLOW} for {tag}, try {} of {DAY_LIMIT} in 24 hours.",
         recent + 1
     ))
 }
