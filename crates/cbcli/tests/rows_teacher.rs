@@ -499,7 +499,8 @@ fn web_and_saved_record_cases() {
     }
 }
 
-// #3374: unlike the Python retry clock, count the first try at the reset second.
+// #3374: after a pass, count the first review try at the new reset second.
+// Python reads the older saved cutoff and later excludes that exact second.
 fn failed_web_review_unlocks_the_next_hint(interrupted: bool) {
     let (home, dir) = pending_retry();
     submitted(&home, &dir);

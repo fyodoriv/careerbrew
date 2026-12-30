@@ -1051,6 +1051,7 @@ fn complete_exercise(
     let exercise = &step["exercise"];
     let id = text(field(exercise, "id"));
     let retry_later = list_of(&s, "retry_later");
+    let saved_since = s.get("retry_since").and_then(|v| v.get(&id)).cloned();
     if truthy(field(step, "retry")) && retry_later.contains(&id) {
         if !s.get("retry_since").is_some_and(Value::is_object) {
             s["retry_since"] = json!({});
@@ -1066,17 +1067,29 @@ fn complete_exercise(
     let g = r["grade"].clone();
     let correct = truthy(field(&g, "correct"));
     let outcome = if correct { "pass" } else { "fail" };
-    // The reset and the first new attempt can share the same second.
-    let since = match s.get("retry_since").and_then(|v| v.get(&id)) {
+    let attempts = seams::attempts(ctx, Some(&id))?;
+    // An unsolved retry keeps its earlier failures. Only a review after a
+    // pass counts from the new reset, including the attempt at that second.
+    let review = attempts
+        .iter()
+        .rev()
+        .skip(1)
+        .any(|a| truthy(field(a, "correct")));
+    let cutoff = if review {
+        s.get("retry_since").and_then(|v| v.get(&id))
+    } else {
+        saved_since.as_ref()
+    };
+    let since = match cutoff {
         None => String::new(),
         other => crate::py_str(other),
     };
-    let fails = seams::attempts(ctx, Some(&id))?
+    let fails = attempts
         .iter()
         .rev()
         .take_while(|a| {
-            !truthy(field(a, "correct"))
-                && crate::py_str(field(a, "at").or(Some(&json!("")))) >= since
+            let at = crate::py_str(field(a, "at").or(Some(&json!(""))));
+            !truthy(field(a, "correct")) && (at > since || (review && at == since))
         })
         .count();
     let message = if correct {
