@@ -75,6 +75,7 @@ fn the_command_center_cases() {
     linked_interview();
     follow_ups_and_spent_marks();
     stale_strategy_and_closed_postings();
+    tracker_invalidates_strategy();
     broken_switch_views();
     page_rows();
     switch_rows();
@@ -1227,6 +1228,41 @@ fn files(home: &Home) -> Vec<(std::path::PathBuf, Vec<u8>)> {
     }
     found.sort();
     found
+}
+
+// Intentional difference from Python (#3346): tracker edits alone change eligibility.
+fn tracker_invalidates_strategy() {
+    let home = Home::new(&[(
+        "profile.yaml",
+        "name: Sam Example\nemployer: Example Corp\n",
+    )]);
+    report(&home, 7, "Example Shop", "4.6/5");
+    home.ok(NOW, &["jobs", "strategy"]);
+    for name in [
+        "career-ops/reports",
+        "career-ops/reports/007-example-shop.md",
+    ] {
+        age(&home, name, 1_699_999_940);
+    }
+    age(&home, "jobs/strategy.json", 1_700_000_000);
+    let jobs = || home.get(NOW, "/api/jobs").expect("native").1["strategy"].clone();
+    assert_eq!(jobs()["suggested"]["dream"][0]["posting_id"], "7");
+    let tracker = "career-ops/data/applications.md";
+    home.write(tracker, "| # | Date | Company | Status | Report |\n| 7 | 2026-12-05 | Example Shop | Responded | [007](reports/007-example-shop.md) |\n");
+    age(&home, tracker, 1_700_000_000);
+    let before = files(&home);
+    let plan = jobs();
+    assert!(
+        plan["suggested"]
+            .as_object()
+            .unwrap()
+            .values()
+            .all(|rows| rows == &json!([])),
+        "{plan}"
+    );
+    assert_eq!(plan["used_this_season"], json!(["Example Shop"]));
+    assert_eq!(center(&home, NOW)["openings"]["rows"][0]["spent"], true);
+    assert_eq!(files(&home), before);
 }
 
 fn stale_strategy_and_closed_postings() {
