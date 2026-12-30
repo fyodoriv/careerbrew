@@ -2,6 +2,19 @@
 mod common;
 use std::time::Instant;
 
+#[test]
+fn neither_checkout_needs_a_parent() {
+    let skill = include_str!("../../../skills/careerbrew-work-plan/SKILL.md");
+    let commands: Vec<_> = skill
+        .lines()
+        .filter(|line| line.starts_with("orca worktree create "))
+        .collect();
+    assert_eq!(commands.len(), 2);
+    for command in commands {
+        assert!(command.split_whitespace().any(|arg| arg == "--no-parent"));
+    }
+}
+
 const SERVER: &str = r#"
 echo called > "$HOME/marker"
 echo private-canary >&2
