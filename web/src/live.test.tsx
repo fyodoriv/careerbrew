@@ -1,10 +1,13 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHANGED_EVENT, startLiveRefresh, useLiveStatus } from "./live";
 import { useData } from "./useData";
+import { clearCache, peek } from "./cache";
+import { WeekView } from "./views";
 
 afterEach(() => {
   cleanup();
+  clearCache();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -25,10 +28,11 @@ describe("live refresh (issue #55)", () => {
     let version = "a";
     let n = 0;
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(String(url).endsWith("/api/changes") ? { version } : { n: ++n }), { status: 200 }))));
-    const stop = startLiveRefresh(1000);
     render(<><Probe live /><div data-testid="static"><Probe live={false} /></div></>);
     expect(await screen.findByText("n=1")).toBeInTheDocument();
     expect(await screen.findByText("n=2")).toBeInTheDocument();
+    // The first poll refreshes immediately. Observe both initial reads before it can finish.
+    const stop = startLiveRefresh(1000);
     await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
     expect(await screen.findByText("n=3")).toBeInTheDocument();
     expect(screen.getByTestId("static").textContent).toBe("n=2");
@@ -58,7 +62,7 @@ describe("live refresh (issue #55)", () => {
     render(<Probe live />);
     expect(await screen.findByText("n=0")).toBeInTheDocument();
     n = 1;
-    expect(releaseFirst).toBeDefined();
+    await waitFor(() => expect(releaseFirst).toBeDefined());
     await act(async () => {
       releaseFirst?.(new Response(JSON.stringify({ version: "after" }), { status: 200 }));
       await vi.advanceTimersByTimeAsync(2100);
@@ -73,6 +77,7 @@ describe("live refresh (issue #55)", () => {
     window.addEventListener("careerbrew:changed", listener);
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { release = resolve; })));
     const stop = startLiveRefresh(1000);
+    await waitFor(() => expect(release).toBeDefined());
     stop();
     await act(async () => { release?.(new Response(JSON.stringify({ version: "after" }), { status: 200 })); });
     expect(listener).not.toHaveBeenCalled();
@@ -91,6 +96,8 @@ describe("live refresh (issue #55)", () => {
     }));
     const stop = startLiveRefresh(1000);
     render(<Probe live />);
+    await waitFor(() => expect(releaseVersion).toBeDefined());
+    await waitFor(() => expect(releaseOld).toBeDefined());
     await act(async () => { releaseVersion?.(new Response(JSON.stringify({ version: "after" }), { status: 200 })); });
     expect(await screen.findByText("n=1")).toBeInTheDocument();
     await act(async () => { releaseOld?.(new Response(JSON.stringify({ n: 0 }), { status: 200 })); });
@@ -188,4 +195,84 @@ it("loads the live views again when the local date changes (issue #3101)", async
   expect(loads).toBe(2); // once for the new day, though no file changed
   stop();
   window.removeEventListener(CHANGED_EVENT, count);
+});
+
+describe("overlapping live reads (#3377)", () => {
+  it("shows seven days after six seconds while results change every four seconds", async () => {
+    vi.useFakeTimers();
+    let version = 0;
+    const changes = setInterval(() => { version++; }, 4000);
+    const reads: number[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/api/changes") return Response.json({ version: String(version) });
+      if (url !== "/api/week?days=7") throw new Error("Unexpected request");
+      const atStart = version;
+      reads.push(atStart);
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      return Response.json({
+        days: Array.from({ length: 7 }, (_, i) => ({
+          day: `2026-10-${19 + i}`, weekday: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i],
+          workday: i < 5, meetings: [], free_minutes: null, work_hours: "09:00–17:00",
+          schedule: i ? [] : [{ start: "2026-10-19T11:00", end: "2026-10-19T12:00", title: `Plan ${atStart}`, task: "demo" }],
+        })),
+      });
+    }));
+    const advance = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+    const stop = startLiveRefresh();
+    try {
+      await advance(0); // Establish the initial version before opening Week.
+      render(<WeekView />);
+      await advance(5000);
+      expect(reads).toEqual([0, 1]);
+      await advance(1000);
+      expect(screen.getAllByRole("article")).toHaveLength(7);
+      expect(screen.getByText("Plan 0")).toBeVisible();
+      await advance(4000);
+      expect(reads).toEqual([0, 1, 2]);
+      await advance(1000);
+      expect(screen.getByText("Plan 1")).toBeVisible();
+    } finally {
+      stop();
+      clearInterval(changes);
+    }
+  });
+
+  function overlapping() {
+    const pending: { resolve: (n: number) => void; reject: (e: Error) => void }[] = [];
+    const load = () => new Promise<number>((resolve, reject) => pending.push({ resolve, reject }));
+    const view = renderHook((key) => useData(load, [], { live: true, key }), { initialProps: "week" });
+    act(() => { window.dispatchEvent(new Event(CHANGED_EVENT)); });
+    expect(pending).toHaveLength(2);
+    return { ...view, pending };
+  }
+
+  it("keeps the completed answer and reports a newer failure", async () => {
+    const { result, pending } = overlapping();
+    await act(async () => pending[0].resolve(1));
+    expect(result.current).toMatchObject({ data: 1, loading: true, error: null });
+    await act(async () => pending[1].reject(new Error("offline")));
+    expect(result.current).toMatchObject({ data: 1, loading: false, error: expect.any(String) });
+  });
+
+  it("ignores a late answer after a newer one reached the view and cache", async () => {
+    const { result, pending } = overlapping();
+    await act(async () => pending[1].resolve(2));
+    await act(async () => pending[0].resolve(1));
+    expect(result.current).toMatchObject({ data: 2, loading: false, error: null });
+    expect(peek("week")?.data).toBe(2);
+  });
+
+  it.each(["selection", "reload", "unmount"])("drops both pending answers on %s", async (change) => {
+    const { result, rerender, unmount, pending } = overlapping();
+    if (change === "selection") rerender("month");
+    else if (change === "reload") act(() => result.current.reload());
+    else unmount();
+    await act(async () => { pending[0].resolve(1); pending[1].resolve(2); });
+    expect(peek("week")).toBeUndefined();
+    if (change !== "unmount") {
+      expect(result.current.data).toBeNull();
+      await act(async () => pending[2].resolve(3));
+      expect(result.current.data).toBe(3);
+    }
+  });
 });

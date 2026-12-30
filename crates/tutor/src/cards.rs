@@ -50,21 +50,28 @@ pub(crate) fn deck_path(name: &str) -> String {
     format!("tutor/decks/{}.yaml", slug(name))
 }
 
-/// Applies Teach me's answer override to one card of a rewritten deck; true when a stale override was dropped.
+/// True when a correction was migrated or a stale correction was dropped.
 fn apply_override(
     overrides: &mut Map<String, Value>,
     id: &str,
     question: &str,
+    markup: Option<&str>,
     answer: &mut String,
 ) -> bool {
-    let Some(ov) = overrides.get(id) else {
+    let Some(ov) = overrides.get_mut(id) else {
         return false;
     };
     let previous = text(field(ov, "previous"));
     let fixed = text(field(ov, "answer"));
-    if text(field(ov, "question")) == question && (answer == &previous || answer == &fixed) {
+    let saved = text(field(ov, "question"));
+    let migrate = saved != question
+        && markup.is_some_and(|raw| crate::notion::previous_spelling(raw) == saved);
+    if (saved == question || migrate) && (answer == &previous || answer == &fixed) {
         *answer = fixed;
-        false
+        if migrate {
+            ov["question"] = json!(question);
+        }
+        migrate
     } else {
         overrides.remove(id);
         true
@@ -93,7 +100,13 @@ pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
             continue;
         }
         let id = text(field(card, "id"));
-        changed |= apply_override(&mut overrides, &id, &question, &mut answer);
+        changed |= apply_override(
+            &mut overrides,
+            &id,
+            &question,
+            card.get("original_markup").and_then(Value::as_str),
+            &mut answer,
+        );
         let tags = strings(field(card, "tags"));
         let topic = text(field(card, "topic"));
         let topic = if topic.is_empty() {
@@ -349,12 +362,14 @@ fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Re
     }
     let mine = out
         .values()
-        .map(|card| crate::public::qhash(&text(field(card, "question"))))
+        .flat_map(|card| crate::public::lookup_keys(&text(field(card, "question"))))
         .collect::<BTreeSet<_>>();
     let public = crate::public::load_linked(root, public_dir)?;
     for card in &public {
-        let mut matches = strings(field(card, "match"));
-        matches.push(crate::public::qhash(&text(field(card, "question"))));
+        let mut matches = crate::public::links_for(card);
+        matches.push(crate::public::comparison_key(&text(field(
+            card, "question",
+        ))));
         if matches.iter().all(|hash| !mine.contains(hash)) {
             let id = text(field(card, "id"));
             if !out.contains_key(&id) {
@@ -401,19 +416,22 @@ fn explain_queue(root: &Path, public: &[Value], rows: Vec<Value>) -> Result<Vec<
     let private = crate::public::private_cards(root)?;
     let mut index = BTreeMap::new();
     for card in public {
-        let hash = crate::public::qhash(&text(field(card, "question")));
+        let hash = crate::public::comparison_key(&text(field(card, "question")));
         index.entry(hash).or_insert(card);
     }
+    let mut links = BTreeMap::new();
     for card in public.iter().chain(private.iter().rev()) {
-        for hash in strings(field(card, "match")) {
-            index.insert(hash, card);
+        for hash in crate::public::links_for(card) {
+            links.insert(hash, card);
         }
     }
     Ok(rows
         .into_iter()
         .map(|card| {
-            let hash = crate::public::qhash(&text(field(&card, "question")));
-            attach_explanation(card, index.get(&hash).copied())
+            let keys = crate::public::lookup_keys(&text(field(&card, "question")));
+            let found = crate::public::best_match(&keys, |key| links.get(key).copied())
+                .or_else(|| index.get(&keys[0]).copied());
+            attach_explanation(card, found)
         })
         .collect())
 }

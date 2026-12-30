@@ -50,6 +50,7 @@ fn json(home: &Home) -> String {
 #[test]
 fn without_a_goal_it_only_names_the_command_that_sets_one() {
     let home = home("growth-none", &[CORPORATE]);
+    assert_eq!(report(&home).get("lane"), Some(&serde_json::Value::Null));
     has(
         &json(&home),
         &["{\"goal\": null, \"suggest\": \"careerbrew goals set"],
@@ -62,6 +63,60 @@ fn without_a_goal_it_only_names_the_command_that_sets_one() {
     has(&idea.stdout, &["no new growth idea today"]);
     let recorded = served(&home, &["work", "growth", "--record-day"]);
     assert!(!recorded.files.iter().any(|f| f.starts_with("growth/")));
+}
+
+const STUDIED: (&str, &str) = (
+    "teach/steps.jsonl",
+    r#"{"at":"2026-11-20T08:00:00+00:00","outcome":"done","seconds":600}
+"#,
+);
+
+#[test]
+fn the_day_plan_does_not_offer_a_second_budget_after_a_learning_goal() {
+    let home = home(
+        "growth-study",
+        &[CORPORATE, TASKS, STUDIED, (".plaintext", "")],
+    );
+    let goals = home.data.join("goals.yaml");
+    let queue = |date: &str, kind: &str| {
+        let first = format!("- {{id: g2, kind: {kind}, title: Study, date: '{date}', topics: [], minutes_per_day: 10}}\n");
+        std::fs::write(
+            &goals,
+            GOAL.1.replacen("queue:\n", &format!("queue:\n{first}"), 1),
+        )
+        .unwrap();
+    };
+    queue("2026-11-21", "learn");
+    let day = served(&home, &["day", "run", "--json"]);
+    let plan: serde_json::Value = serde_json::from_str(&day.stdout).unwrap();
+    let growth = &plan["growth"];
+    assert!(growth["goal"].is_object(), "{growth}");
+    assert!(growth["moves"][0].is_object());
+    assert!(growth["order"][0]["id"].is_string());
+    assert_eq!(growth.get("lane"), Some(&serde_json::Value::Null));
+    has(
+        &served(&home, &["teach", "next"]).stdout,
+        &["That is today's study time. Well done."],
+    );
+
+    for (date, kind) in [
+        ("2026-11-19", "learn"),
+        ("2026-11-21", "promotion"),
+        ("2026-11-21", "custom"),
+    ] {
+        queue(date, kind);
+        let got = served(&home, &["work", "growth", "--json"]);
+        let report: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        assert_eq!(report["lane"]["minutes_left"], 20, "{date} {kind}");
+    }
+}
+
+#[test]
+fn unreadable_goals_do_not_look_like_an_empty_queue() {
+    let home = home("growth-bad-goals", &[CORPORATE, ("goals.yaml", "queue: [")]);
+    let got = observe_current(&home, &["work", "growth", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(1));
+    assert!(!got.stdout.contains("goals set"));
 }
 
 #[test]

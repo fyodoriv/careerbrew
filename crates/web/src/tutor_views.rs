@@ -1370,14 +1370,15 @@ fn all_cards(ctx: &Context, public: &[Canon]) -> Option<Cards> {
         .by_id
         .values()
         .filter_map(|card| match get_pair(card, "question") {
-            Some(Canon::Str(q)) => Some(careerbrew_tutor::public::qhash(q)),
+            Some(Canon::Str(q)) => Some(careerbrew_tutor::public::lookup_keys(q)),
             _ => None,
         })
+        .flatten()
         .collect();
     for card in public {
         let question = text(card, "question")?;
-        let mut hashes = texts_or_absent(card, "match")?;
-        hashes.push(careerbrew_tutor::public::qhash(question));
+        let hashes =
+            careerbrew_tutor::public::comparison_keys(question, texts_or_absent(card, "match")?);
         if hashes.iter().any(|h| mine.contains(h)) {
             continue;
         }
@@ -1555,10 +1556,15 @@ impl<'a> Explanations<'a> {
         let mut by_question = HashMap::new();
         for card in public {
             for h in texts_or_absent(card, "match")? {
-                by_match.insert(h, card);
+                by_match.insert(
+                    careerbrew_tutor::public::link_key(text(card, "question")?, h),
+                    card,
+                );
             }
             by_question
-                .entry(careerbrew_tutor::public::qhash(text(card, "question")?))
+                .entry(careerbrew_tutor::public::comparison_key(text(
+                    card, "question",
+                )?))
                 .or_insert(card);
         }
         Some(Self {
@@ -1569,14 +1575,23 @@ impl<'a> Explanations<'a> {
     }
 
     fn of(&self, question: &str) -> Option<Option<(Canon, Canon)>> {
-        let h = careerbrew_tutor::public::qhash(question);
-        let mine = self
-            .private
-            .iter()
-            .find(|p| texts_or_absent(p, "match").is_some_and(|m| m.contains(&h)));
-        let found = mine
-            .or_else(|| self.by_match.get(&h).copied())
-            .or_else(|| self.by_question.get(&h).copied());
+        let keys = careerbrew_tutor::public::lookup_keys(question);
+        let found = careerbrew_tutor::public::best_match(&keys, |key| {
+            self.private
+                .iter()
+                .find(|p| {
+                    texts_or_absent(p, "match").is_some_and(|m| {
+                        m.into_iter().any(|hash| {
+                            careerbrew_tutor::public::link_key(
+                                text(p, "question").unwrap_or(""),
+                                hash,
+                            ) == key
+                        })
+                    })
+                })
+                .or_else(|| self.by_match.get(key).copied())
+        })
+        .or_else(|| self.by_question.get(&keys[0]).copied());
         let Some(card) = found else {
             return Some(None);
         };
@@ -2181,6 +2196,43 @@ fn improvements_view(ctx: &Context, dist: &Path) -> Option<J> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reworded_tree_views_prefer_the_specific_link_in_either_order() {
+        let questions = ["What is a B tree?", "What is a B+ tree?"];
+        let mut sources = careerbrew_tutor::public::SourceIds::default();
+        for q in questions {
+            sources.include(q);
+        }
+        let mut cards = questions.map(|q| {
+            Canon::Map(vec![
+                (s("id"), s(q)),
+                (s("question"), s(&format!("Reworded {q}"))),
+                (s("explanation"), s(q)),
+                (s("match"), Canon::List(vec![s(&sources.id(q))])),
+            ])
+        });
+        for _ in 0..2 {
+            let mut view = Explanations {
+                private: vec![],
+                by_match: HashMap::new(),
+                by_question: HashMap::new(),
+            };
+            for card in &cards {
+                let hash = texts_or_absent(card, "match").unwrap().remove(0);
+                view.by_match.insert(
+                    careerbrew_tutor::public::link_key(text(card, "question").unwrap(), hash),
+                    card,
+                );
+            }
+            for q in questions {
+                let (body, id) = view.of(q).unwrap().unwrap();
+                assert!(matches!(body,Canon::Str(v) if v==q));
+                assert!(matches!(id,Canon::Str(v) if v==q));
+            }
+            cards.reverse();
+        }
+    }
 
     #[test]
     fn exercises_are_parsed_once_until_a_file_changes() {

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { clearCache } from "./cache";
 import { CHANGED_EVENT } from "./live";
@@ -25,9 +25,9 @@ for (const order of ["default-first", "expanded-first"] as const) {
     const view = render(<Probe expanded={false} />);
     expect(await screen.findByText("asks=50")).toBeInTheDocument();
     await act(async () => { window.dispatchEvent(new Event(CHANGED_EVENT)); });
-    expect(releaseDefault).toBeDefined();
+    await waitFor(() => expect(releaseDefault).toBeDefined());
     view.rerender(<Probe expanded />);
-    expect(releaseExpanded).toBeDefined();
+    await waitFor(() => expect(releaseExpanded).toBeDefined());
     if (order === "default-first") {
       await act(async () => { releaseDefault?.(50); });
       await act(async () => { releaseExpanded?.(60); });

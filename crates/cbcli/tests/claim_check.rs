@@ -168,9 +168,12 @@ fn the_rating_is_shown_first_and_a_claim_above_it_is_named() {
     let promo = std::fs::read_dir(temp.path().join("data/out"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
+        // The draft has an HTML page beside it, and a disk lists them in any order.
         .find(|path| {
-            path.file_name()
-                .is_some_and(|name| name.to_string_lossy().starts_with("promo-"))
+            path.file_name().is_some_and(|name| {
+                let name = name.to_string_lossy();
+                name.starts_with("promo-") && name.ends_with(".md")
+            })
         })
         .expect("a promotion draft");
     let text = std::fs::read_to_string(promo).unwrap();

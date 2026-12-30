@@ -809,6 +809,17 @@ fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
             ),
         ])),
     });
+    // A Mac's bash is version 3, which adds a shell trap. The saved fact is for
+    // a later bash, so give that one answer here.
+    if cfg!(target_os = "macos") {
+        common::fake_tools(
+            &mut home,
+            &[(
+                "bash",
+                "[ \"$2\" = 'echo ${BASH_VERSINFO[0]}' ] && { echo 5; exit 0; }\nexec /bin/bash \"$@\"",
+            )],
+        );
+    }
     for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
         if argv[1] == "start" {
             let checkout = day_checkout::isolate(&mut home, &common::repo());
