@@ -229,11 +229,17 @@ fn pay_in_text(text: &str) -> Vec<Pay> {
         let whole = row.get(0).expect("group 0 is the match");
         let group = |index| row.get(index).map(|m: regex::Match| m.as_str());
         let before = &text[end..whole.start()];
-        // A code after this range opens the next one when a range starts at it.
+        // A code after this range opens the next one only when this range has
+        // another code, and a range starts at it with no code after its own
+        // numbers. A match that starts at a code has only that code in front
+        // of its dollar sign. With no other code ("$1-$2 CAD $3-$4") either
+        // range could own it, so it stays here, as before.
+        let other = [1, 2, 5, 6].into_iter().any(|index| group(index).is_some());
         let next = row.get(8).filter(|code| {
-            range
-                .find_at(text, code.start())
-                .is_some_and(|found| found.start() == code.start())
+            other
+                && range.captures_at(text, code.start()).is_some_and(|found| {
+                    found.get(0).map(|m| m.start()) == Some(code.start()) && found.get(8).is_none()
+                })
         });
         end = next.map_or(whole.end(), |code| code.start());
         let after = group(8).filter(|_| next.is_none());

@@ -2,7 +2,6 @@
 //! `skills/careerbrew-switch-strategy/SKILL.md`. A part the file does not have is never required.
 
 use crate::plan_checks::{field, list, pattern, Week};
-use careerbrew_career::career_ops::company_key;
 use regex::Regex;
 use serde_json::{Map, Value};
 use std::{collections::HashSet, sync::OnceLock};
@@ -143,8 +142,8 @@ fn warm_up_size(data: &Map<String, Value>) -> Vec<String> {
     // Different employers, as the Command center tells them apart.
     let listed = open_companies(data)
         .filter(|row| field(row.get("stage")).eq_ignore_ascii_case("warm-up"))
-        .map(|row| company_key(&field(row.get("company"))))
-        .filter(|key| !key.is_empty())
+        .map(|row| careerbrew_tutor::casefold(&field(row.get("company"))))
+        .filter(|name| !name.is_empty())
         .collect::<HashSet<_>>()
         .len();
     let mut problems = Vec::new();
