@@ -142,7 +142,71 @@ struct Source {
     data: Option<String>,
 }
 
-fn source(kind: &str, spec: &str) -> Result<Source> {
+fn cited_leaf(path: &str) -> &str {
+    path.split(['#', ':']).next().unwrap_or_default()
+}
+
+// One baseline per staged repository. A missing file or a symlink that now
+// leaves the checkout must change the digest without reading outside it.
+fn cited_hash(repo: &Path, key: &str, rows: &[Value]) -> Result<Option<String>> {
+    let prefix = format!("{key}/");
+    let mut files = BTreeSet::new();
+    for row in rows {
+        for cite in strings(field(row, "cites")) {
+            if let Some(path) = cite.strip_prefix(&prefix) {
+                files.insert(cited_leaf(path).to_owned());
+            }
+        }
+    }
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let mut hash = Sha256::new();
+    for file in files {
+        hash.update(file.as_bytes());
+        hash.update([0]);
+        let target = repo
+            .join(file)
+            .canonicalize()
+            .ok()
+            .filter(|path| path.starts_with(repo) && path.is_file());
+        if let Some(path) = target {
+            hash.update([1]);
+            let mut contents = Sha256::new();
+            std::io::copy(&mut std::fs::File::open(path)?, &mut contents)?;
+            hash.update(contents.finalize());
+        } else {
+            hash.update([0]);
+        }
+    }
+    Ok(Some(format!("cited:{:x}", hash.finalize())))
+}
+
+/// Capture the files as taught, before the first restage can miss an edit.
+pub fn baseline_citations(manifest: &mut Value, rows: &[Value]) -> Result<bool> {
+    let mut updated = false;
+    for source in manifest
+        .get_mut("sources")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        if source["kind"] != "repo" {
+            continue;
+        }
+        let repo = PathBuf::from(text(field(source, "path")));
+        let key = text(field(source, "key"));
+        if let Some(hash) = cited_hash(&repo, &key, rows)? {
+            if source["hash"] != hash {
+                source["hash"] = json!(hash);
+                updated = true;
+            }
+        }
+    }
+    Ok(updated)
+}
+
+fn source(kind: &str, spec: &str, rows: &[Value], old: &BTreeMap<String, Value>) -> Result<Source> {
     if kind == "repo" {
         let expanded = if let Some(rest) = spec.strip_prefix("~/") {
             std::env::var_os("HOME")
@@ -162,25 +226,36 @@ fn source(kind: &str, spec: &str) -> Result<Source> {
                 ),
             ));
         }
-        let docs = repo_docs(&repo)?;
-        let mut hash = Sha256::new();
-        for path in &docs {
-            hash.update(
-                path.strip_prefix(&repo)
-                    .map_err(|_| error("ValueError", "repository document escaped"))?
-                    .to_string_lossy()
-                    .as_bytes(),
-            );
-            hash.update([0]);
-            hash.update(std::fs::read(path)?);
-        }
         let name = repo
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
+        let key = format!("repo:{name}");
+        let (digest, count) = if let Some(hash) = cited_hash(&repo, &key, rows)? {
+            // Preserve the initial document count without walking unrelated directories.
+            let count = old
+                .get(&key)
+                .and_then(|row| row["docs"].as_u64())
+                .unwrap_or_default();
+            (hash, count)
+        } else {
+            let docs = repo_docs(&repo)?;
+            let mut hash = Sha256::new();
+            for path in &docs {
+                hash.update(
+                    path.strip_prefix(&repo)
+                        .map_err(|_| error("ValueError", "repository document escaped"))?
+                        .to_string_lossy()
+                        .as_bytes(),
+                );
+                hash.update([0]);
+                hash.update(std::fs::read(path)?);
+            }
+            (format!("{:x}", hash.finalize()), docs.len() as u64)
+        };
         return Ok(Source {
-            record: json!({"key": format!("repo:{name}"), "kind": "repo", "label": name, "path": repo, "sha": git(&repo, &["rev-parse", "HEAD"]), "hash": format!("{:x}", hash.finalize()), "docs": docs.len()}),
+            record: json!({"key": key, "kind": "repo", "label": name, "path": repo, "sha": git(&repo, &["rev-parse", "HEAD"]), "hash": digest, "docs": count}),
             origin: None,
             data: None,
         });
@@ -283,11 +358,16 @@ pub fn start(
     let mut changed = Vec::new();
     let mut unchanged = Vec::new();
     let mut inputs = Vec::new();
+    let rows = if specs.iter().any(|(kind, _)| kind == "repo") && !old.is_empty() {
+        concepts(root, project)?
+    } else {
+        Vec::new()
+    };
     for (kind, spec) in specs {
         if !KINDS.contains(&kind.as_str()) {
             return Err(error("ValueError", format!("unknown source kind {kind:?}")));
         }
-        inputs.push(source(kind, spec)?);
+        inputs.push(source(kind, spec, &rows, &old)?);
     }
     if consume {
         check_import_keys(
@@ -415,13 +495,7 @@ fn cite_ok(cite: &str, manifest: &Value, notes: &BTreeSet<String>) -> bool {
             let Ok(repo) = PathBuf::from(text(field(source, "path"))).canonicalize() else {
                 return false;
             };
-            let leaf = cite[key.len() + 1..]
-                .split('#')
-                .next()
-                .unwrap_or("")
-                .split(':')
-                .next()
-                .unwrap_or("");
+            let leaf = cited_leaf(&cite[key.len() + 1..]);
             let Ok(target) = repo.join(leaf).canonicalize() else {
                 return false;
             };
@@ -620,14 +694,14 @@ pub fn import_concepts(root: &Path, project: &str, rows: &[Value]) -> Result<Val
         ));
     }
     let changed = changed_titles(root, project, rows)?;
+    let mut updated = manifest(root, project)?;
+    let baselined = baseline_citations(&mut updated, rows)?;
     write_yaml(
         root,
         &format!("learn/{}/concepts.yaml", slug(project)),
         &json!({"concepts": rows}),
     )?;
-    let manifest_value = manifest(root, project)?;
-    if !strings(field(&manifest_value, "stale")).is_empty() {
-        let mut updated = manifest_value;
+    if baselined || !strings(field(&updated, "stale")).is_empty() {
         updated["stale"] = json!([]);
         write_json(
             root,

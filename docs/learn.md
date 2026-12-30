@@ -57,6 +57,11 @@ untouched section, then the weakest section's next concept whose prerequisites a
   and `learn answer` says to rewrite its note and questions.
 - `status` lists as stale only sources that changed after they were taught, until the next
   `learn concepts` import. Re-importing concepts drops the retests of removed concepts.
+- Before you import lessons, `learn start --repo` checks the repository documents.
+  After import it compares only the files cited by each repository's concepts.
+  An edit to an uncited README leaves the lesson current.
+  Older lessons without a file baseline report a change once.
+  Restaging keeps your answers, scores and review dates.
 
 ## Replay a PR
 

@@ -2520,7 +2520,12 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let manifest = manifest_ok(root, &slug)?;
-    let plan = import_plan(root, &slug, &rows, &manifest)?;
+    let mut plan = import_plan(root, &slug, &rows, &manifest)?;
+    let mut staged =
+        careerbrew_setup::value::from_canon(plan.manifest.as_ref().unwrap_or(&manifest));
+    if lp::baseline_citations(&mut staged, &values).ok()? {
+        plan.manifest = Some(careerbrew_setup::value::to_canon(&staged));
+    }
     let changed = lp::changed_titles(root, project, &values).ok()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
