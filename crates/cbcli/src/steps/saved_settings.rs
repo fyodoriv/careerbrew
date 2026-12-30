@@ -423,7 +423,13 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             ("work_checkouts", _, v) if used && !truthy(v) => Some(Canon::List(Vec::new())),
             // A scalar path would refresh one directory per letter.
             ("work_checkouts", _, v) if used && !matches!(v, Canon::List(_)) => {
-                return Err(invalid("a list containing careerbrew (its own checkout) or full paths such as ~/apps/notes", "careerbrew"))
+                let stop = invalid("a list containing careerbrew (its own checkout) or full paths such as ~/apps/notes", "careerbrew");
+                // Validation stops before the update timer starts. Keep the
+                // repair instruction in the stamped caller's JSON response.
+                if updating && args.flag("json") && args.text("loaded_stamp").is_some() {
+                    return Err(super::rust28b::start::work_update::unavailable(0.0, stop.stderr.trim()));
+                }
+                return Err(stop);
             }
             ("project_priority" | "standup_me", _, v) if used => Some(sequence(v).ok_or_else(|| invalid("a comma-separated list", "sample"))?),
             ("feed_tool_sources", _, Canon::Str(s)) if used && s.is_empty() => Some(Canon::List(vec![])),

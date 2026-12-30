@@ -81,3 +81,21 @@ presence proves source resolution, not successful private service authorization.
 Load `careerbrew-best-practices` before a skill's first step. Keep its host
 contract before `## Iterate`, which remains the final section. The evaluator
 checks the published skill name and preserves that section-order rule.
+
+## Update before work
+
+Use `careerbrew day start --update-only --json --loaded-stamp STAMP:KEY` with the loaded stamp and one fresh random key per chat.
+Reuse the key for retries and consent. For a known chat start time, append `:UNIX_SECONDS` or set `CAREERBREW_CHAT_STARTED` in Unix seconds. Never use a later shell time.
+If an old program rejects the option, force one unstamped update and retry. If it still rejects it, report that and continue with `careerbrew day run`.
+
+Otherwise require `start_tasks: true`. For invalid checkout settings, show the repair command.
+Report `kept` parts, reasons and next steps from `kept_details`, warnings and faults.
+The update does not signal other workers. Never interrupt them.
+A program change alone lets work continue. A matching stamp proves nothing about other parts. Missing evidence reads `not known`.
+
+For stale instructions, skills, hooks or tool settings, start no task. Say only “close this chat, open a new one, type /work”.
+The question stays with that chat across midnight. Retry with `--go-on` only after “go on” and only for the prompted versions.
+A fresh chat still stale by stamp or start time after a prompt for that version records a fault and continues.
+Consent and repeat faults mark the day report.
+
+See [update internals](agent-hosts-development.md#update-before-work).

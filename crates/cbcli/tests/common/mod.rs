@@ -414,6 +414,23 @@ pub const PUBLICATION_LOCKS: [&str; 6] = [
     "day/.cursors.json.lock",
 ];
 
+/// Intentional difference (#784): moving advice into three loop notes changed
+/// their company hashes. Restore only those pairs in pretty or compact snapshots.
+pub fn before_784_snapshot(text: &str) -> String {
+    let mut snapshot = text.to_owned();
+    for (company, current, recorded) in [
+        ("amazon", "6b7cbcf2350a352b", "88787f2f67503903"),
+        ("gitlab", "150c5a36c190a9c4", "dd67648908ced173"),
+        ("google", "e79b7b5e39971405", "eec0d86c7b86aeac"),
+    ] {
+        for space in ["", " "] {
+            let pair = |hash: &str| format!(r#""{company}":{space}"{hash}""#);
+            snapshot = snapshot.replace(&pair(current), &pair(recorded));
+        }
+    }
+    snapshot
+}
+
 /// One data-root file as compared: its path and size, plus a content digest
 /// after `strict`, when the bytes are not a Fernet token
 /// (whose IV makes every encryption differ).
@@ -423,6 +440,10 @@ pub fn file_line(rel: &str, bytes: &[u8]) -> String {
     // promotion document ends with its claim label. Python wrote none.
     let unlabelled;
     let bytes = match std::str::from_utf8(bytes) {
+        Ok(text) if rel == "changes/snapshot.json" => {
+            unlabelled = before_784_snapshot(text);
+            unlabelled.as_bytes()
+        }
         Ok(text) if rel == "out/standup.html" => {
             unlabelled = before_proof_count(text);
             unlabelled.as_bytes()
@@ -2241,6 +2262,9 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n",
         "",
     ),
+    // #3166 adds options to day start, without a new command.
+    (" [--loaded-stamp STAMP:KEY[:UNIX_SECONDS]] [--go-on]", ""),
+    ("  --loaded-stamp STAMP:KEY[:UNIX_SECONDS]  check the loaded chat before work\n  --go-on        accept this chat’s pending restart warning after consent\n",""),
     (" [--sources]", ""),
     (
         "  --sources            print what to write the update from; sends nothing\n",
@@ -2278,6 +2302,9 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
     (",check,brief,measure,", ",check,measure,"),
     (", check, brief, measure,", ", check, measure,"),
     ("    brief               show the tracks and next steps for this /work chat\n", ""),
+    (",check,measure,rank,tokens,", ",check,measure,tokens,"),
+    (", check, measure, rank, tokens,", ", check, measure, tokens,"),
+    ("    rank                rank open tasks for the work plan\n", ""),
     (",check,measure,tokens,", ",check,tokens,"),
     (", check, measure, tokens,", ", check, tokens,"),
     ("    measure             measure the /work change plan from local evidence\n", ""),
@@ -2289,6 +2316,7 @@ pub const NEWER_PAGES: &[&str] = &[
     "jobs levels-sign-in",
     "work measure",
     "work brief",
+    "work rank",
 ];
 
 /// A help page or usage error without the newer options and commands, as
@@ -2308,6 +2336,14 @@ pub fn before_newer_options_json(text: &str) -> String {
         .fold(text.to_owned(), |text, (new, old)| {
             text.replace(&line(new), &line(old))
         })
+}
+
+/// Intentional difference #3166. The recorded day.start note predates chat checks.
+pub fn before_loaded_stamp(text: &str) -> String {
+    text.replace(
+        ". Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent.",
+        "",
+    )
 }
 
 // Intentional Python difference #27. Restore only the exact changed wording

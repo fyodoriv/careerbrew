@@ -39,16 +39,19 @@ fn bytes(h: &Home, file: &str, sealed: bool) -> Vec<u8> {
     }
 }
 
-/// Intentional difference (#784): the default loop no longer holds team
-/// matching, which 2 of 5 sourced companies use, so its two checks are gone:
-/// from the answer, the event's gap count and the saved run.
-fn prep_check_without_team_match(h: &Home, args: &[&str], label: &str) {
+/// Intentional difference (#784): the majority rule removes team matching.
+/// The median cap removes the take-home and its two checks.
+fn omitted(id: &str) -> bool {
+    id.starts_with("team-match:") || id.starts_with("take-home:")
+}
+
+fn capped_prep_check(h: &Home, args: &[&str], label: &str) {
     let case = oracle::replay_case(h, args, label);
     let native = common::observe(h, args, &common::Side::Native);
     let parse = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
     let mut want = parse(case["python"]["stdout"].as_str().unwrap());
     let gaps = want["gaps"].as_array_mut().unwrap();
-    gaps.retain(|gap| !gap["id"].as_str().unwrap().starts_with("team-match:"));
+    gaps.retain(|gap| !omitted(gap["id"].as_str().unwrap()));
     let got = oracle::result(&native);
     assert_eq!(got["code"], case["python"]["code"], "{label}");
     assert_eq!(parse(&native.stdout), want, "{label}");
@@ -57,7 +60,7 @@ fn prep_check_without_team_match(h: &Home, args: &[&str], label: &str) {
     };
     let events: Vec<String> = text(&case["python"]["events"])
         .iter()
-        .map(|event| event.replace(r#"gaps": 28;"#, r#"gaps": 26;"#))
+        .map(|event| event.replace(r#"gaps": 28;"#, r#"gaps": 24;"#))
         .collect();
     assert_eq!(text(&got["events"]), events, "{label}");
     // The saved run holds one answer per check, so only its entry differs.
@@ -116,7 +119,7 @@ fn settings_and_learning_records_match_python() {
                 fs::write(root.join("telemetry.json"),r#"{"install_id":"0123456789abcdef0123456789abcdef","telemetry_consent_time":"2026-11-01T09:00:00Z"}"#).unwrap();
             }
             if args[0] == "prep" {
-                prep_check_without_team_match(&h, args, file);
+                capped_prep_check(&h, args, file);
             } else {
                 oracle::assert_same(&h, args, true, file);
             }
@@ -124,12 +127,9 @@ fn settings_and_learning_records_match_python() {
             if args[0] == "prep" {
                 let saved: serde_json::Value = serde_json::from_slice(&record).unwrap();
                 let answers = saved["runs"][0]["answers"].as_object().unwrap();
-                // The run keeps the 22 manual checks; 4 of the 26 gaps are automatic.
-                assert_eq!(answers.len(), 22, "{saved}");
-                assert!(
-                    !answers.keys().any(|id| id.starts_with("team-match:")),
-                    "{saved}"
-                );
+                // The run keeps the 20 manual checks. 4 of the 24 gaps are automatic.
+                assert_eq!(answers.len(), 20, "{saved}");
+                assert!(!answers.keys().any(|id| omitted(id)), "{saved}");
             }
             if let Some(plain) = &expected {
                 assert_eq!(&record, plain, "{args:?}");

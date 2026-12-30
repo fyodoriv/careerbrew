@@ -64,10 +64,10 @@ describe("Paged", () => {
     }
     render(<Reports />);
     fireEvent.click(await screen.findByRole("button", { name: "Next" }));
-    fireEvent.click(screen.getByRole("link", { name: "Report 11" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Report 11" }));
     expect(await screen.findByTitle("Run page: Report 11")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-    expect(screen.getByText("Showing 1–10 of 11")).toBeInTheDocument();
+    expect(await screen.findByText("Showing 1–10 of 11")).toBeInTheDocument();
     expect(screen.getByTitle("Run page: Report 11")).toBeInTheDocument();
     expect(window.location.hash).toBe("#/reports/run-11?runs=1");
 
@@ -75,7 +75,7 @@ describe("Paged", () => {
     expect(await screen.findByTitle("Run page: Report 2")).toBeInTheDocument();
     expect(window.location.hash).toBe("#/reports/run-2");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    fireEvent.click(screen.getByRole("link", { name: "Report 11" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Report 11" }));
     expect(await screen.findByTitle("Run page: Report 11")).toBeInTheDocument();
     expect(screen.getByText("Showing 11–11 of 11")).toBeInTheDocument();
   });

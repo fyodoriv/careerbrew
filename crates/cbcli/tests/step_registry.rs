@@ -22,7 +22,7 @@ const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
 /// Intentional difference #3160: omit the brief row, help and policy note.
-const NEW_COMMANDS: [&str; 4] = [BUDGET, SIGN_IN, "work.measure", "work.brief"];
+const NEW_COMMANDS: [&str; 5] = [BUDGET, SIGN_IN, "work.measure", "work.brief", "work.rank"];
 
 fn without_work_measure(mut text: String) -> String {
     for command in ["work.measure", "work.brief"] {
@@ -40,6 +40,19 @@ fn without_work_measure(mut text: String) -> String {
             let end = start + text[start..].find('\n').unwrap() + 1;
             text.replace_range(start..end, "");
         }
+    }
+    text
+}
+
+fn without_work_rank(mut text: String) -> String {
+    let row = text.find("  {\n   \"name\": \"work.rank\",").unwrap();
+    let row_end = row + text[row..].find("\n  },\n").unwrap() + "\n  },\n".len();
+    text.replace_range(row..row_end, "");
+    // The recorded Python registry has neither the help nor the terminal note.
+    for key in ["  \"work rank\": ", "   \"work.rank\": "] {
+        let start = text.find(key).unwrap();
+        let end = start + text[start..].find('\n').unwrap() + 1;
+        text.replace_range(start..end, "");
     }
     text
 }
@@ -98,7 +111,7 @@ fn with_the_old_count(text: String) -> String {
 /// else differs.
 fn python_registry() -> &'static str {
     static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let mut text = common::before_newer_options_json(REGISTRY)
+        let mut text = common::before_loaded_stamp(&common::before_newer_options_json(REGISTRY))
             .replace(NOTE_223, NOTE_BEFORE_223)
             .replace(
                 "; a step left out on purpose takes --skip with the reason",
@@ -109,6 +122,9 @@ fn python_registry() -> &'static str {
                 "",
             );
         for help in [
+            // #3166: options of an existing command. NEW_COMMANDS counts rows only.
+            "with --update-only --json, the command stamp and chat key as STAMP:KEY[:UNIX_SECONDS]",
+            "accept this chat's pending restart warning after explicit consent",
             "eight-character code from the group preview",
             "save without a PASS record; works for a person at a terminal only",
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
@@ -159,7 +175,7 @@ fn python_registry() -> &'static str {
             text = text.replace(new, old);
         }
         with_the_old_count(without_work_measure(without_levels_sign_in(
-            without_budget(text),
+            without_budget(without_work_rank(text)),
         )))
     });
     &TEXT

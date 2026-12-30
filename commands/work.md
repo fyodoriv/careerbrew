@@ -3,11 +3,13 @@ description: careerbrew's one main command - it reads this machine and your sett
 allowed-tools: Bash(careerbrew:*)
 ---
 
-`/work` is careerbrew's one main command (US-124). It replaced the older indie, corporate and learn entry commands: each is now a track of `/work`. `/careerbrew` still starts the app; `/careerbrew-checkup` and `/careerbrew-grind` are for working on careerbrew itself.
+`/work` (US-124) includes the former indie, corporate and learn commands as tracks. `/careerbrew` starts the app. `/careerbrew-checkup` and `/careerbrew-grind` maintain it.
 
-Run the work-day source refresh (`careerbrew day start --update-only --json`) before any plan. For `/work --force`, add `--force` to the update-only command. When that refresh returns `updated: true`, re-read this file before going on.
+Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp 61e7e867ce49a2c3:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry the stamped call, then if still unknown say so and continue with `careerbrew day run`.
+Otherwise start nothing without `start_tasks: true`. If `start_tasks` is false, stop. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `kept` parts on their last version, `warning`, `fault` and `next_step`. On `updated: true` reread this file and track skills first.
 
-Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. Run each once when `/work` starts (refresh, then brief).
+Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. Run each once when `/work` starts (refresh, then brief). Reuse the refresh and `careerbrew day run --json` in tracks and skills. Reread the plan only on `updated: true` or a reported plan change.
 
 Follow Start in `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and load each section as needed. Only `work-day` requires `careerbrew day run --json` once with the same arguments before its first step. Its text fields are your instructions.
 

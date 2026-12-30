@@ -912,3 +912,413 @@ fn brief_counts_failed_checks_and_source_errors_without_their_text() {
     );
     assert!(alerts(&json!({"start_of_day":{"preflight":[{"ok":true}]}}), None).is_empty());
 }
+
+// US-3163. Only the native registry has work.rank.
+fn rank(home: &common::Home, input: Value, limit: &str, pipe: bool) -> Value {
+    let path = home.home.join("tasks.json");
+    std::fs::write(&path, input.to_string()).unwrap();
+    let mut cmd = common::native_command(home, &["work", "rank", "--limit", limit, "--json"]);
+    if pipe {
+        cmd.stdin(std::fs::File::open(path).unwrap());
+    } else {
+        cmd.arg("--tasks").arg(path);
+    }
+    let output = cmd.output().unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    assert!(output.stderr.is_empty());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+        text.lines().count(),
+        1,
+        "--json gives one compact decision report"
+    );
+    assert!(!text.contains("canary"));
+    serde_json::from_str(&text).unwrap()
+}
+
+fn ranked_home() -> common::Home {
+    let home = fixture();
+    seed(
+        &home,
+        "settings.yaml",
+        "project_priority: [alpha, beta, gamma, delta]\n",
+    );
+    seed(&home, "work/ranking.yaml", "projects:\n  alpha: {kind: goal, goal: canary}\n  beta: {kind: goal, goal: canary}\n  gamma: {kind: upkeep}\n");
+    home
+}
+
+fn numbers(report: &Value) -> Vec<u64> {
+    report["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            assert!(!t["reason"].as_str().unwrap().is_empty());
+            t["number"].as_u64().unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn urgent_and_four_to_one_keep_project_order_and_skip_taken_work() {
+    let home = ranked_home();
+    let data = json!([
+        {"project":"beta","tasks":[{"number":9,"goal_link":"canary"},{"number":10,"urgent":true}]},
+        {"project":"alpha","tasks":[
+            {"number":1,"assigned":true,"urgent":true},{"number":2,"blocked":true},
+            {"number":3,"open_pr":true},{"number":4},{"number":5,"goal_link":"canary"},
+            {"number":6,"goal_link":"canary"},{"number":7,"goal_link":"canary"},
+            {"number":8,"goal_link":"canary"},{"number":8,"goal_link":"canary"}]},
+        {"project":"gamma","tasks":[{"number":11,"goal_link":"canary"}]}
+    ]);
+    let report = rank(&home, data.clone(), "7", true);
+    assert_eq!(numbers(&report), [10, 5, 6, 7, 8, 4, 9]);
+    assert_eq!(report["tasks"][5]["kind"], "upkeep");
+    seed(&home, "work/ranking.yaml", "enabled: false\n");
+    assert_eq!(numbers(&rank(&home, data, "4", false)), [9, 10, 4, 5]);
+}
+
+#[test]
+fn removing_a_project_overrides_saved_goals_and_emergencies() {
+    let home = ranked_home();
+    let data = json!([
+        {"project":"alpha","tasks":[{"number":1,"urgent":true},{"number":2,"goal_link":"canary"}]},
+        {"project":"beta","error":"canary"},
+        {"project":"delta","tasks":"canary"},
+        {"project":"gamma","tasks":[{"number":3,"goal_link":"canary"},{"number":4},{"number":5,"security":true},{"number":6,"broken_main":true}]}
+    ]);
+    assert_eq!(
+        numbers(&rank(&home, data.clone(), "5", false)),
+        [1, 5, 6, 2, 3]
+    );
+    seed(
+        &home,
+        "settings.yaml",
+        "project_priority: [beta, gamma, delta]\n",
+    );
+    let report = rank(&home, data.clone(), "5", false);
+    assert_eq!(numbers(&report), [5, 6, 3]);
+    assert_eq!(report["tasks"][2]["kind"], "upkeep");
+    assert_eq!(report["failed_projects"], json!(["beta", "delta"]));
+    let notice = report["notice"].as_str().unwrap();
+    assert!(
+        notice.contains("beta") && notice.contains("read it again"),
+        "{notice}"
+    );
+    assert!(!notice.contains("Goal queue empty"));
+    seed(&home, "work/ranking.yaml", "enabled: false\n");
+    assert_eq!(numbers(&rank(&home, data, "5", true)), [3, 4, 5, 6]);
+}
+
+#[test]
+fn disabled_ranking_still_explains_when_all_reads_fail() {
+    let home = ranked_home();
+    seed(&home, "work/ranking.yaml", "enabled: false\n");
+    let batches =
+        ["alpha", "beta", "gamma", "delta"].map(|project| json!({"project":project,"error":true}));
+    let report = rank(&home, json!(batches), "5", true);
+    assert!(numbers(&report).is_empty());
+    assert_eq!(report["notice"], "Check warnings before retrying the plan.");
+}
+
+#[test]
+fn duplicate_rows_cannot_override_a_block_and_upkeep_has_a_ceiling() {
+    let home = ranked_home();
+    let data = json!([{"project":"alpha","tasks":[
+        {"number":1,"urgent":true},{"number":1,"blocked":true},
+        {"number":2,"assignees":["owner"]},{"number":3,"state":"closed"},
+        {"number":4,"goal_link":"  "},{"number":5},{"number":6}]}]);
+    assert_eq!(numbers(&rank(&home, data.clone(), "6", true)), [4]);
+    assert_eq!(numbers(&rank(&home, data, "10", false)), [4, 5]);
+    let goals: Vec<_> = (1..=6)
+        .map(|number| json!({"number":number,"goal_link":"canary"}))
+        .collect();
+    assert_eq!(
+        numbers(&rank(
+            &home,
+            json!([{"project":"alpha","tasks":goals}]),
+            "5",
+            false
+        )),
+        [1, 2, 3, 4, 5]
+    );
+}
+
+#[test]
+fn unreadable_snapshot_is_an_error_without_a_payload() {
+    let home = ranked_home();
+    seed(&home, "broken.json", "canary");
+    let path = home.data.join("broken.json");
+    let output =
+        common::native_command(&home, &["work", "rank", "--tasks", path.to_str().unwrap()])
+            .output()
+            .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(message.starts_with("work rank:") && message.contains("broken.json"));
+    assert!(!message.contains("canary"));
+}
+
+// #3163 intentional difference: the first edit offers a commented example.
+#[test]
+fn first_ranking_edit_can_cancel_or_save_an_example() {
+    let mut home = fixture();
+    seed(&home, "settings.yaml", "project_priority: [alpha]\n");
+    let editor = home._dir.path().join("edit.sh");
+    common::with_env(
+        &mut home,
+        "EDITOR",
+        &format!("/bin/sh '{}'", editor.display()),
+    );
+    let file = "work/ranking.yaml";
+    let args = ["data", "edit", file];
+    std::fs::write(
+        &editor,
+        "grep -q '^# projects:' \"$1\" && grep -q 'kind: goal' \"$1\" || exit 1\n",
+    )
+    .unwrap();
+    let cancel = common::terminal_current(&home, &args);
+    assert_eq!(cancel.code, Some(0), "{cancel:?}");
+    assert!(!home.data.join(file).exists());
+    std::fs::write(
+        &editor,
+        "printf 'projects:\\n  alpha: {kind: goal, goal: canary}\\n' >> \"$1\"\n",
+    )
+    .unwrap();
+    let save = common::terminal_current(&home, &args);
+    assert_eq!(save.code, Some(0), "{save:?}");
+    assert!(home.data.join(file).is_file());
+    let report = rank(
+        &home,
+        json!([{"project":"alpha","tasks":[{"number":1,"goal_link":"example"}]}]),
+        "5",
+        true,
+    );
+    assert_eq!(report["tasks"][0]["kind"], "goal");
+}
+
+#[test]
+fn invalid_settings_explain_caller_order_but_empty_membership_still_excludes_everything() {
+    let input = json!([
+        {"project":"beta","tasks":[{"number":2},{"number":3,"assigned":true}]},
+        {"project":"alpha","tasks":[{"number":1,"urgent":true}]}]);
+    for (file, text, key) in [
+        ("settings.yaml", "{}", "project_priority"),
+        ("settings.yaml", "project_priority: 42", "project_priority"),
+        ("settings.yaml", "[wrong]", "project_priority"),
+        ("work/ranking.yaml", "projects: [alpha]", "projects"),
+        (
+            "work/ranking.yaml",
+            "projects: {alpha: {kind: Goal}}",
+            "kind",
+        ),
+        ("work/ranking.yaml", "enabled: maybe", "enabled"),
+    ] {
+        let home = ranked_home();
+        seed(&home, file, text);
+        let report = rank(&home, input.clone(), "5", false);
+        assert_eq!(numbers(&report), [2, 1], "{file} {key}");
+        let notice = report["notice"].as_str().unwrap();
+        for term in [file, key, "caller order"] {
+            assert!(notice.contains(term), "{notice}");
+        }
+        assert!(!notice.contains("empty"));
+        assert!(!notice.contains("could not be read"));
+        seed(&home, "settings.yaml", "project_priority: []\n");
+        assert!(numbers(&rank(&home, input.clone(), "5", true)).is_empty());
+    }
+}
+
+#[test]
+fn item_diagnostics_and_stronger_duplicates_keep_other_work() {
+    let home = ranked_home();
+    let input = json!([
+        {"tasks":[]},
+        {"project":"Alpha","tasks":[{"number":7}]},
+        {"project":"alpha","error":false,"tasks":[
+            {"number":1,"goal_link":"example"},{"number":2},{"number":"canary"},
+            {"number":3,"urgent":"true"},{"number":2,"urgent":true,"goal_link":"canary"},
+            {"number":4},{"number":4,"goal_link":"example"}]}]);
+    let report = rank(&home, input, "5", true);
+    assert_eq!(numbers(&report), [2, 3, 1, 4]);
+    assert_eq!(report["tasks"][0]["kind"], "goal");
+    assert_eq!(report["tasks"][3]["kind"], "goal");
+    assert_eq!(report["failed_projects"], json!([]));
+    let warnings = report["warnings"].to_string();
+    for term in ["batch 1", "Alpha", "alpha", "task 3", "number", "urgent"] {
+        assert!(warnings.contains(term), "{warnings}");
+    }
+}
+
+#[test]
+fn rank_rejects_zero_and_explains_where_to_supply_input() {
+    let home = ranked_home();
+    for (args, key) in [
+        (vec!["work", "rank", "--limit", "0"], "--limit"),
+        (vec!["work", "rank"], "--tasks"),
+        (
+            vec!["work", "rank", "--tasks", "missing.json"],
+            "missing.json",
+        ),
+    ] {
+        let result = common::terminal_current(&home, &args);
+        assert_eq!(result.code, Some(2), "{result:?}");
+        assert!(
+            result.stdout.contains("work rank:") && result.stdout.contains(key),
+            "{result:?}"
+        );
+    }
+}
+
+#[test]
+fn empty_priority_explains_all_exclusions_once() {
+    let home = ranked_home();
+    seed(&home, "settings.yaml", "project_priority: []\n");
+    let report = rank(
+        &home,
+        json!([
+            {"project":"alpha","tasks":[{"number":1}]},
+            {"project":"beta","tasks":[{"number":2}]}
+        ]),
+        "5",
+        true,
+    );
+    assert!(numbers(&report).is_empty());
+    assert_eq!(
+        report["notice"],
+        "project_priority is empty: every project is excluded"
+    );
+    assert_eq!(report["warnings"], json!([]));
+}
+
+#[test]
+fn misspelled_metadata_warns_once_per_key_or_project() {
+    let home = ranked_home();
+    for (text, bad_name) in [
+        ("projets: {alpha: {kind: upkeep}}", "projets"),
+        ("projects: {Alpha: {kind: goal, goal: canary}}", "Alpha"),
+    ] {
+        seed(&home, "work/ranking.yaml", text);
+        let report = rank(
+            &home,
+            json!([{"project":"alpha","tasks":[
+            {"number":1,"goal_link":"canary"},{"number":2}]}]),
+            "5",
+            false,
+        );
+        let warnings = report["warnings"].as_array().unwrap();
+        assert_eq!(warnings.len(), 1);
+        let warning = warnings[0].as_str().unwrap();
+        assert!(
+            warning.contains("work/ranking.yaml") && warning.contains(bad_name),
+            "{warning}"
+        );
+        assert_eq!(report["tasks"][0]["kind"], "upkeep");
+    }
+}
+
+#[test]
+fn only_a_complete_goal_read_can_report_an_empty_queue() {
+    let home = ranked_home();
+    let mut batches = json!([
+        {"project":"gamma","tasks":[{"number":7}]},
+        {"project":"beta","tasks":[]},
+        {"project":"alpha","tasks":[{"number":8,"blocked":true,"goal_link":"example"}]}
+    ]);
+    let report = rank(&home, batches.clone(), "5", true);
+    assert_eq!(
+        report["notice"],
+        "Goal queue empty. Unused goal slots stay open."
+    );
+    batches[2]["tasks"][0]["number"] = json!("canary");
+    let bad = rank(&home, batches.clone(), "5", true);
+    assert_eq!(numbers(&bad), [7]);
+    let notice = bad["notice"].as_str().unwrap();
+    for term in ["alpha", "task 1", "could not be read", "read it again"] {
+        assert!(notice.contains(term), "{notice}");
+    }
+    batches[2] = json!({"project":"alpha","error":true});
+    let failed = rank(&home, batches.clone(), "5", true);
+    assert_eq!(numbers(&failed), [7]);
+    let notice = failed["notice"].as_str().unwrap();
+    assert!(notice.contains("alpha") && notice.contains("read it again"));
+    batches.as_array_mut().unwrap().pop();
+    let missing = rank(&home, batches, "5", true);
+    assert!(missing["notice"].as_str().unwrap().contains("alpha"));
+}
+
+fn check_damaged_yaml(file: &str) {
+    let home = ranked_home();
+    seed(&home, file, "broken: [");
+    let report = rank(
+        &home,
+        json!([{"project":"alpha","tasks":[{"number":2},{"number":1,"urgent":true}]}]),
+        "5",
+        true,
+    );
+    assert_eq!(numbers(&report), [2, 1]);
+    let notice = report["notice"].as_str().unwrap();
+    assert!(notice.contains("could not be read"), "{notice}");
+    assert!(
+        notice.contains(&format!("careerbrew data show {file} --keys")),
+        "{notice}"
+    );
+    assert!(!notice.contains("set project_priority") && !notice.contains("write projects"));
+}
+
+#[test]
+fn unreadable_project_settings_name_the_read_check() {
+    check_damaged_yaml("settings.yaml");
+}
+
+#[test]
+fn unreadable_ranking_names_the_read_check() {
+    check_damaged_yaml("work/ranking.yaml");
+}
+
+#[test]
+fn malformed_availability_warns_by_number_and_stays_excluded() {
+    let home = ranked_home();
+    let report = rank(
+        &home,
+        json!([{"project":"alpha","tasks":[
+            {"number":21,"blocked":"false"},{"number":22,"assigned":null},
+            {"number":23,"assignees":null},{"number":24,"state":null},
+            {"number":25,"open_pr":"false"},{"number":26,"blocked":true},
+            {"number":27,"state":"CLOSED"},{"number":28,"goal_link":"example"}
+        ]}]),
+        "5",
+        true,
+    );
+    assert_eq!(numbers(&report), [28]);
+    let warnings = report["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 5);
+    for (i, key) in ["blocked", "assigned", "assignees", "state", "open_pr"]
+        .iter()
+        .enumerate()
+    {
+        let warning = warnings[i].as_str().unwrap();
+        assert!(
+            warning.contains(*key) && warning.contains(&(i + 21).to_string()),
+            "{warning}"
+        );
+    }
+}
+
+#[test]
+fn no_ranking_file_names_the_first_edit() {
+    let home = fixture();
+    seed(&home, "settings.yaml", "project_priority: [alpha]\n");
+    let report = rank(
+        &home,
+        json!([{"project":"alpha","tasks":[{"number":1},{"number":2}]}]),
+        "5",
+        true,
+    );
+    assert_eq!(numbers(&report), [1]);
+    assert!(report["notice"]
+        .as_str()
+        .unwrap()
+        .contains("careerbrew data edit work/ranking.yaml"));
+}

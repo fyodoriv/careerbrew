@@ -1938,7 +1938,7 @@ fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outc
         return None;
     }
     let shown = out.to_str()?;
-    let (state, changed) = careerbrew_learn::tour::review_state(root, project, &tour.record)
+    let review = careerbrew_learn::tour::review_state(root, project, &tour.record)
         .ok()
         .filter(|_| tour.repo.is_dir())?;
     let mut steps = Vec::new();
@@ -1960,15 +1960,8 @@ fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outc
             description,
         ));
     }
-    if state != "approved" {
-        let note = if state == "unreviewed" {
-            "No maintainer has approved this tour yet.".to_owned()
-        } else {
-            format!(
-                "Changed since a maintainer approved it: {}. Read with care.",
-                changed.join(", ")
-            )
-        };
+    let state = review.state;
+    if let Some(note) = review.warning() {
         let first = &mut steps.first_mut()?.2;
         *first = format!("**{note}**\n\n{first}");
     }
@@ -1980,7 +1973,7 @@ fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outc
         "learn.tour",
         vec![
             ("action", Canon::Str("export".into())),
-            ("status", Canon::Str(state.clone())),
+            ("status", Canon::Str(state.to_owned())),
             ("steps", count(steps.len())),
             ("faded", count(faded)),
         ],
@@ -2520,7 +2513,12 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let manifest = manifest_ok(root, &slug)?;
-    let plan = import_plan(root, &slug, &rows, &manifest)?;
+    let mut plan = import_plan(root, &slug, &rows, &manifest)?;
+    let mut staged =
+        careerbrew_setup::value::from_canon(plan.manifest.as_ref().unwrap_or(&manifest));
+    if lp::baseline_citations(&mut staged, &values).ok()? {
+        plan.manifest = Some(careerbrew_setup::value::to_canon(&staged));
+    }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let path = folder.join("concepts.yaml");

@@ -534,7 +534,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a candidate, **I want** the patterns shared across all researched companies (steps, order, AI rules), **so that** I prepare for what nearly every loop has before company specifics.
 - **Acceptance criteria**:
   - Given the sourced companies, when I run `careerbrew interview-patterns`, then step frequency, the typical order, common transitions, AI-policy counts, and shared AI patterns appear.
-  - Given an unknown company, when I ask for its loop, then the default loop holds the steps that more than half of those companies use, plus system design from level 3 and offer negotiation, and the guide says so.
+  - Given an unknown company, when I open its interview guide, then I see majority steps plus system design from level 3 and offer negotiation, trimmed to the median complete loop length unless that would remove the last round of a kind.
 - **Metric**: `loops_sourced` in `careerbrew review`. **Target**: 100%.
 - **Skill**: `skills/careerbrew-interview-coach`
 - **Web views**: Interviews
@@ -2427,7 +2427,22 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+| update timing, changed skill, consent, repeat fault and outgoing privacy check | `crates/cbcli/tests/common/work_update.rs` | `cli.run` |
 | the first work session of the week starts the weekly Mac pass | `crates/cbcli/tests/step_weekly_maintenance.rs` | none |
+
+### Update before work (#3166, part of US-124)
+
+- **As** a person starting work, **I want** to know if my chat loaded older instructions, **so that** I can restart before it takes a task.
+- **Acceptance criteria**:
+  - Given a skill that changes during the update, when I start work, then I see one restart line and no task starts.
+  - Given a pending restart warning, when I retry in that chat, then no task starts until I say “go on”. The day page then warns about old parts.
+  - Given the same stale version in a new chat, when I start, then the day continues with a recorded fault and a next step.
+  - Given a refused source checkout, when I start, then no repair builds or deploys it. A skipped tooling update still allows repairs and agent sync.
+  - Given two chats open before another chat updates a skill, when each runs /work, then each gets its own prompt. A pending prompt survives midnight. Consent applies only to that chat and those versions.
+  - Given a damaged decision record, when I start, then I see the backup name and a next step. If saving fails, I see the path and how to retry.
+  - Given only a program change or a failed repair, when the update ends, then work continues. A failure names the part that kept its previous version.
+  - Given no evidence for a part, when I check the answer, then it says “not known”.
+- **Metric**: update_seconds in `work measure --step 8 --json`. **Target**: at most 60 seconds.
 
 ## US-125: Keep every flashcard small, current and free of duplicates, with one re-runnable skill
 
@@ -2861,3 +2876,25 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 |---|---|---|
 | routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 | plain, explicit, legacy and corporate starts | `tests/e2e/us-3160-work-brief.sh` | `cli.run` |
+
+## US-3163: Choose the next goal tasks
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer, **I want** to preview which tasks get the next slots, **so that** upkeep leaves time for my goals.
+- **Acceptance criteria**:
+  - Given an urgent owner request, broken main or security fix, when I rank tasks, then those tasks precede ordinary goal work.
+  - Given a removed project, assigned or blocked task or open pull request, when I rank tasks, then I never see it selected.
+  - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. A missing goal link counts as upkeep.
+  - Given an empty goal queue, when I rank tasks, then I see a short notice and unused goal slots stay open.
+  - Given a failed project read, when I rank tasks, then I see its name and decisions for the remaining projects.
+  - Given ranking disabled, when I rank tasks, then eligible tasks retain input order.
+- **Metric**: goal tasks in a full ordinary batch with both queues stocked. **Target**: 4 of 5.
+- **Skill**: `skills/careerbrew-work-plan`
+- **Web views**: none (the caller supplies private JSON on stdin or in a local file)
+
+| Case | Test | Log event |
+|---|---|---|
+| urgent, unlinked, blocked, removed and empty | `tests/e2e/us-3163-work-rank.sh` | `cli.run` |
+| slot order, exclusions, project failures, file and stdin, disabled ranking | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |

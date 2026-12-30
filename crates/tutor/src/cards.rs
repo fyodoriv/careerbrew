@@ -61,15 +61,24 @@ fn apply_override(
     let Some(ov) = overrides.get_mut(id) else {
         return false;
     };
-    let previous = text(field(ov, "previous"));
+    let previous = text(ov.get("original_answer").or_else(|| field(ov, "previous")));
     let fixed = text(field(ov, "answer"));
-    let saved = text(field(ov, "question"));
+    // Refresh can write the approved pair back after import has applied the fix.
+    if ov["question"] == question && *answer == fixed {
+        return false;
+    }
+    let question_key = if ov["original_question"].is_string() {
+        "original_question"
+    } else {
+        "question"
+    };
+    let saved = text(field(ov, question_key));
     let migrate = saved != question
         && markup.is_some_and(|raw| crate::notion::previous_spelling(raw) == saved);
     if (saved == question || migrate) && (answer == &previous || answer == &fixed) {
         *answer = fixed;
         if migrate {
-            ov["question"] = json!(question);
+            ov[question_key] = json!(question);
         }
         migrate
     } else {
@@ -202,6 +211,22 @@ fn put_rows(deck: &mut Pairs, rows: Vec<Canon>) {
     }
 }
 
+// Keep and reapply must agree on which correction belongs to a rewrite.
+pub(crate) fn corrects_rewrite(decision: &Value, correction: &Value) -> bool {
+    decision["action"] == "rewrite"
+        && decision["question"] == correction["question"]
+        && correction["answer"].is_string()
+        && decision["original_answer"].is_string()
+        && decision["original_answer"] == correction["original_answer"]
+}
+
+pub(crate) fn holds_rewrite(decision: &Value, card: &Value, correction: &Value) -> bool {
+    decision["action"] == "rewrite"
+        && decision["question"] == card["question"]
+        && (deck_text(decision.get("answer")).trim() == deck_text(card.get("answer")).trim()
+            || (corrects_rewrite(decision, correction) && correction["answer"] == card["answer"]))
+}
+
 /// `cards.update`: update one card's answer in place, keeping its id and FSRS state.
 pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
     if answer.trim().is_empty() {
@@ -226,13 +251,13 @@ pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
         let mut data = read_deck(root, &relative)?;
         let mut rows = rows_of(&mut data);
         let mut updated = None;
-        let mut previous = String::new();
+        let mut before = Value::Null;
         for row in &mut rows {
             let card = careerbrew_setup::value::from_canon(row);
             if text(field(&card, "id")) != card_id {
                 continue;
             }
-            previous = text(field(&card, "answer")).trim().to_owned();
+            before = card;
             let Canon::Map(pairs) = row else { continue };
             let fixed = Canon::Str(answer.trim().into());
             match key(pairs, "answer") {
@@ -247,19 +272,35 @@ pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
         put_rows(&mut data, rows);
         // Both files are checked before the first write.
         crate::check_entries(root, overrides_path())?;
-        write_stored_deck(root, &relative, data)?;
+        let ledger = read_json(root, "tutor/card-refresh.json", Value::Null)?;
+        let decision = &ledger["cards"][card_id];
         let mut overrides = read_json(root, overrides_path(), json!({}))?
             .as_object()
             .cloned()
             .unwrap_or_default();
-        overrides.insert(
-            card_id.to_owned(),
-            json!({
-                "question": text(field(&card, "question")).trim(),
-                "previous": previous,
-                "answer": answer.trim(),
-            }),
-        );
+        let previous = deck_text(before.get("answer")).trim().to_owned();
+        let mut correction = json!({
+            "question": text(field(&card, "question")).trim(),
+            "previous": previous,
+            "answer": answer.trim(),
+        });
+        // Import compares the source, while refresh sees the intermediate rewrite.
+        let original_question = decision
+            .get("original_question")
+            .unwrap_or(&decision["question"]);
+        let old = overrides.get(card_id).unwrap_or(&Value::Null);
+        if decision["action"] == "rewrite"
+            && decision["original_answer"].is_string()
+            && (holds_rewrite(decision, &before, old)
+                || (*original_question == before["question"]
+                    && decision["original_answer"] == previous))
+        {
+            correction["question"] = decision["question"].clone();
+            correction["original_question"] = original_question.clone();
+            correction["original_answer"] = decision["original_answer"].clone();
+        }
+        overrides.insert(card_id.to_owned(), correction);
+        write_stored_deck(root, &relative, data)?;
         write_json(root, overrides_path(), &Value::Object(overrides))?;
         let deck = path
             .file_stem()

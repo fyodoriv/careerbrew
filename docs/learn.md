@@ -61,6 +61,17 @@ untouched section, then the weakest section's next concept whose prerequisites a
   and `learn answer` says to rewrite its note and questions.
 - `status` lists as stale only sources that changed after they were taught, until the next
   `learn concepts` import. Re-importing concepts drops the retests of removed concepts.
+- Before you import lessons, `learn start --repo` checks the repository documents.
+  A file citation checks that file. A folder citation checks the files Git tracks in that folder.
+  If Git cannot list any tracked files there, staging checks the repository documents.
+  A trailing slash on the repository name alone also means the whole repository.
+  An edit to an uncited README outside that folder leaves the lesson current.
+  A whole-repository citation checks the repository documents, as does a repository
+  with no citations of its own. A note citation alone does not narrow that check.
+  If `concepts.yaml` cannot be read, staging skips cited file checks and keeps their saved baselines.
+  Repair the file or import the deck again. Document checks still run for other repositories.
+  Older lessons without a file baseline report a change once and explain why.
+  Restaging keeps your answers, scores and review dates.
 
 ## Replay a PR
 
@@ -103,6 +114,9 @@ A tour is JSON with a staged `repo`, a `title`, and `steps` (`file`, `line`,
 folder. A step whose concept you mastered asks you to predict instead of explaining
 (fading worked examples, Renkl & Atkinson 2003). A maintainer runs `learn tour approve
 --by NAME`; once a toured file changes after that commit, the export says so on step 1.
+An untracked step makes the export stale even before an edit.
+Step 1 names the file and says Git cannot check for changes.
+It lists changes to tracked files separately.
 
 ## What it measures
 

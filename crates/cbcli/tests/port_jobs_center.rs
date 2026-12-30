@@ -63,6 +63,7 @@ fn stage(company: &str, stage: &str, day: &str) -> String {
 
 #[test]
 fn the_command_center_cases() {
+    follow_ups_rank_by_wait_at_every_size();
     action_rows_preserve_offer_and_onsites();
     oldest_application_still_gets_a_follow_up();
     empty_steps_match_the_funnel_metric();
@@ -80,6 +81,53 @@ fn the_command_center_cases() {
     page_rows();
     switch_rows();
     plan_rows();
+}
+
+// Intentional Python difference (#3398): rank by wait even when every row fits.
+fn follow_ups_rank_by_wait_at_every_size() {
+    let now = "2027-01-11T18:00:00";
+    let started = ("jobs/search.json", r#"{"started":"2027-01-01"}"#);
+    for size in [3, 12, 13] {
+        let home = Home::new(&[GOAL, started]);
+        let mut rows = stage("Tailspin", "onsite", "2027-01-04");
+        rows.push_str(&stage("Litware", "applied", "2027-01-02"));
+        rows.push_str(&stage("Fabrikam", "applied", "2027-01-01"));
+        let mut table = vec!["Tailspin".to_owned()];
+        for i in 1..=size - 3 {
+            let company = format!("Example {i:02}");
+            rows.push_str(&stage(&company, "applied", "2027-01-11"));
+            table.push(company);
+        }
+        // Leave room for both selected applications after the recent rows.
+        table.truncate(10);
+        table.extend(["Litware".to_owned(), "Fabrikam".to_owned()]);
+        home.write("jobs/applications.jsonl", &rows);
+        let got = center(&home, now);
+        assert_eq!(column(&got["pipeline"]["live"], "company"), table, "{size}");
+        assert_eq!(
+            column(&got["next"], "id"),
+            ["prep-tailspin", "follow-up-fabrikam", "follow-up-litware"],
+            "{size}"
+        );
+    }
+
+    // Ties keep stage then company order, even with reversed input.
+    let home = Home::new(&[GOAL, started]);
+    let rows = [
+        stage("Litware", "applied", "2027-01-01"),
+        stage("Fabrikam", "applied", "2027-01-01"),
+        stage("Tailspin", "onsite", "2027-01-01"),
+    ];
+    home.write("jobs/applications.jsonl", &rows.concat());
+    let got = center(&home, now);
+    assert_eq!(
+        column(&got["pipeline"]["live"], "company"),
+        ["Tailspin", "Fabrikam", "Litware"]
+    );
+    assert_eq!(
+        column(&got["next"], "id"),
+        ["prep-tailspin", "follow-up-tailspin", "follow-up-fabrikam"]
+    );
 }
 
 fn action_rows_preserve_offer_and_onsites() {

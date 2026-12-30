@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 44 workflows, 293 registered actions, 19 web views, 136 user stories, 41 skills and 4 repo-owned agent commands.
+Snapshot coverage is 44 workflows, 294 registered actions, 19 web views, 137 user stories, 41 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -329,6 +329,7 @@ A dated day log keeps a saved log or builds the requested day if its log is miss
 - **Web views** — `workday`
 - **Questions** — `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`, `US-139`
+- **Start** — [Update installed parts and check the loaded chat](agent-hosts.md#update-before-work) before reading the plan (#3166).
 - **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`. Personal plan workers use `scripts/worker-merge.sh` to check the merge setting and reviewed commit before merging.
 - **Agent commands** — `/work`
 
@@ -613,8 +614,8 @@ Use the session ID from the agent tool. The first character must be an
 ASCII letter or digit. The ID can also contain dots, underscores, colons
 and hyphens, up to 64 characters in total.
 
-- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`
-- **Stories** — `US-107`, `US-137`, `US-3159`, `US-3160`
+- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`, `work.rank`
+- **Stories** — `US-107`, `US-137`, `US-3159`, `US-3160`, `US-3163`
 
 <a name="exercises"></a>
 ### Coding exercises
