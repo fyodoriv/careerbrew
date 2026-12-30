@@ -67,13 +67,24 @@ pub fn learn_start(
     specs: &[(String, String)],
     consume: bool,
 ) -> Result<Invocation> {
-    let manifest = project::start(root, name, specs, consume)?;
+    let (manifest, notes) = project::start_with_notes(root, name, specs, consume)?;
     let fresh = &manifest["freshness"];
     let changed = crate::strings(field(fresh, "changed"));
     let unchanged = field(fresh, "unchanged")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
-    Ok(invocation(0, format!("{name}: {} source(s) staged; changed: {}; unchanged: {unchanged}\nnext: write notes (careerbrew learn note {name} <section>/<note>.md --set FILE), then careerbrew learn concepts {name} FILE\n", manifest["sources"].as_array().map_or(0, Vec::len), if changed.is_empty() { "none".into() } else { changed.join(", ") })))
+    let mut lines = vec![format!(
+        "{name}: {} source(s) staged; changed: {}; unchanged: {unchanged}",
+        manifest["sources"].as_array().map_or(0, Vec::len),
+        if changed.is_empty() {
+            "none".into()
+        } else {
+            changed.join(", ")
+        }
+    )];
+    lines.extend(notes);
+    lines.push(format!("next: write notes (careerbrew learn note {name} <section>/<note>.md --set FILE), then careerbrew learn concepts {name} FILE\n"));
+    Ok(invocation(0, lines.join("\n")))
 }
 
 pub fn learn_note(
