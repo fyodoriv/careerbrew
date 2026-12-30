@@ -2359,6 +2359,7 @@ a local upstream one commit ahead and checks both marked and unmarked
 homes. After CLI and story jobs, `scripts/check-test-checkout.sh` reports
 the expected and actual commits and any staged or unstaged tracked files.
 
-The CLI census points `cards publish` at a deck in each temporary home.
-Even an empty batch sorts and rewrites existing cards. The used-home
-case checks that publishing succeeds and creates the temporary deck.
+The CLI census gives `cards publish` a copy of the public deck in its
+temporary home. Even an empty batch sorts and rewrites existing cards.
+The used-home case checks that publishing removes an empty topic from
+the copy. The checkout check prints the clean commit on success.

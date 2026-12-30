@@ -8,3 +8,4 @@ if [[ "$head" != "${GITHUB_SHA:?}" || -n "$changes" ]]; then
   if [[ -n "$changes" ]]; then printf '%s\n' "$changes" >&2; fi
   exit 1
 fi
+echo "Test checkout clean: HEAD=$head, no tracked changes"

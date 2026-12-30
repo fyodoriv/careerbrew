@@ -399,7 +399,11 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     common::base(cmd, h);
     // Even an empty batch sorts and rewrites the existing public deck (#3428).
     if name == "cards.publish" {
-        cmd.env("CAREERBREW_PUBLIC_CARDS", h.home.join("public-cards"));
+        let deck = h.home.join("public-cards");
+        common::copy_tree(&common::repo().join("knowledge/cards"), &deck);
+        // Publish removes topic files with no cards. This proves which deck it wrote.
+        fs::write(deck.join("census-empty.yaml"), "cards: []\n").unwrap();
+        cmd.env("CAREERBREW_PUBLIC_CARDS", deck);
     }
     // The browser server pins its clock to the minute (#2144).
     let now = if kind == "seeded" {

@@ -320,9 +320,10 @@ fn measure(cases: &Cases, kind: &str) -> String {
         let reason = home::run(home, Command::new(common::BIN).args(words), name, kind);
         if kind == "used" && name == "cards.publish" {
             assert_eq!(reason, "ok", "publish the used home's empty batch");
+            let deck = home.home.join("public-cards");
             assert!(
-                home.home.join("public-cards").is_dir(),
-                "publish outside the checkout"
+                deck.is_dir() && !deck.join("census-empty.yaml").exists(),
+                "publish must remove the empty topic from the scratch deck"
             );
         }
         reason
