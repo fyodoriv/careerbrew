@@ -21,18 +21,26 @@ const BUDGET: &str = "day.budget";
 const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
-/// Intentional difference #3160: omit the brief row, help and policy note.
-const NEW_COMMANDS: [&str; 6] = [
+/// Intentional difference #3160: omit the brief and start rows, help and policy note.
+const NEW_COMMANDS: [&str; 8] = [
     BUDGET,
     SIGN_IN,
     "work.measure",
     "work.brief",
+    "work.start",
     "work.rank",
+    "work.label",
     "work.teacher",
 ];
 
 fn without_work_measure(mut text: String) -> String {
-    for command in ["work.measure", "work.brief", "work.teacher"] {
+    for command in [
+        "work.measure",
+        "work.brief",
+        "work.start",
+        "work.label",
+        "work.teacher",
+    ] {
         let row = text
             .find(&format!("  {{\n   \"name\": \"{command}\","))
             .unwrap();

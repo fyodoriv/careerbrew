@@ -11,9 +11,11 @@ Use the growth and Lanes rules in `commands/work.md` with the growth report when
 
 - `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
 - `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.
-- `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`setup`, `work`, `job`, `study`, `interview`, `indie`, `learn`, `plan`, and the others listed) or a track id, run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. Any track can be asked for by name on any machine, except that a corporate machine refuses `job-switch`, `indie` and `plan`. When `mode.refused` is set, say it in one line and run `mode.tracks`, which is empty for an unknown word: then start nothing. A corporate machine never runs `job-switch`, `indie` or `plan`.
+- `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`work`, `job`, `study`, `interview`, `indie`, `learn`, `plan`, and the others listed) or a selectable track id, run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. Only the automatic repair track cannot be requested by name. Other tracks can be requested on any machine, except that a corporate machine refuses `job-switch`, `indie` and `plan`. When `mode.refused` is set, say it in one line and run `mode.tracks`, which is empty for an unknown word: then start nothing. A corporate machine never runs `job-switch`, `indie` or `plan`.
 
 `commands/work.md` follows the brief in planner order (US-124). The brief counts as the plan read except for `work-day`. Before its first step read `careerbrew day run --json` once with the same arguments. Its text fields are your instructions. A track ends when its `done_when` line holds.
+
+On a work machine the brief handles the four daily checks. Never rerun them in chat or copy results into a report, log, issue or board. Only the owner decides what leaves. Relay the compatibility line once if present and continue the normal start. If the brief asks for a token, relay that question once. Do not ask for a value or repeat a finished step.
 
 ## Dashboards
 
@@ -35,7 +37,7 @@ On every `/work` run, show these local pages before the first track. An open por
 
 When: corporate machine with no working company plugin.
 
-Follow `docs/corporate-machine.md`. Load `skills/careerbrew-corporate-setup/SKILL.md` for the role, tokens and pairing, and `skills/careerbrew-corporate-plugin/SKILL.md` for the plugin. Start with `careerbrew machine ready` as the baseline; the track ends when its summary line says `corporate readiness: N/N` (failed checks and their fixes: `careerbrew report latest`). Never ask for a token in chat: give the owner each `careerbrew secret set` command to run. Never push from this machine, and never put company content in the careerbrew repo. Report the before and after readiness counts, each FAIL you fixed, and what the owner still has to type.
+Follow `docs/corporate-machine.md`. Load `skills/careerbrew-corporate-setup/SKILL.md` for the role, tokens and pairing, and `skills/careerbrew-corporate-plugin/SKILL.md` for the plugin. Start with `careerbrew machine ready` as the baseline; the track ends when its summary line says `corporate readiness: N/N` (failed checks and their fixes: `careerbrew report latest`). Never ask for a token in chat: give the owner just the first missing `careerbrew secret set` command to run in their terminal. Never push from this machine, and never put company content in the careerbrew repo. Report the before and after readiness counts, each FAIL you fixed, and what the owner still has to type.
 
 ## `work-day`
 

@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 44 workflows, 296 registered actions, 19 web views, 139 user stories, 41 skills and 4 repo-owned agent commands.
+Snapshot coverage is 44 workflows, 298 registered actions, 19 web views, 139 user stories, 41 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -310,7 +310,7 @@ Inbox groups use saved or inherited project priorities. Group previews show sugg
 <a name="workday"></a>
 ### Role-aware runner and workday orchestration
 
-**Work · Rank 15.** `/work`, `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
+**Work · Rank 15.** `/work` repairs missing connections and shows four daily checks on the work machine. See `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 
@@ -616,7 +616,7 @@ and hyphens, up to 64 characters in total.
 
 The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the daily terminal, public change lessons, self-graded AI engineering skills, repeat scores and who can answer.
 
-- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`, `work.rank`, `work.teacher`
+- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`, `work.start`, `work.rank`, `work.label`, `work.teacher`
 - **Stories** — `US-107`, `US-137`, `US-3159`, `US-3160`, `US-3163`, `US-3161`
 
 <a name="exercises"></a>

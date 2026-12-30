@@ -51,7 +51,7 @@ Tests and the full gate run on hosted CI; the [command reference](docs/agent-com
 
 ## Corporate machine
 
-- Entry point: `/work` or `/work setup` ([what each runs](docs/corporate-machine.md)); skills `careerbrew-corporate-setup` (role, tokens, pairing) and `careerbrew-corporate-plugin` (build, fill, refresh the plugin).
+- Entry point: `/work` ([what it runs](docs/corporate-machine.md)); skills `careerbrew-corporate-setup` (role, tokens, pairing) and `careerbrew-corporate-plugin` (build, fill, refresh the plugin).
 - Done means `scripts/native.sh machine ready` says `corporate readiness: N/N` in its summary line. Report the before and after counts; the failed checks and their fixes are in `scripts/native.sh report latest`.
 - The user types every token. Give them the `careerbrew secret set` lines; never ask for a token in chat.
 - Never push from the corporate machine. Company content lives only in `careerbrew-<org>`, never here.

@@ -386,8 +386,12 @@ fn unreadable(ctx: &Ctx) -> Outcome {
 
 pub(super) fn run(ctx: &Ctx) -> Option<Outcome> {
     if legacy() {
+        let prefix = ctx
+            .say_terms()
+            .map(|terms| careerbrew_policy::outputs::redact(&super::work_visit::start(ctx), &terms))
+            .unwrap_or_default();
         return Some(super::rust16::out(
-            "Legacy: read tracks.md and run careerbrew day run --json.\n".into(),
+            format!("{prefix}Legacy: read tracks.md and run careerbrew day run --json.\n"),
             0,
         ));
     }
@@ -413,16 +417,23 @@ pub(super) fn run(ctx: &Ctx) -> Option<Outcome> {
             .ok()
             .flatten()
     });
-    let plain = std::env::var("CAREERBREW_WORK_ARGS")
-        .unwrap_or_default()
-        .split_whitespace()
-        .all(|word| word == "--force");
+    let words = std::env::var("CAREERBREW_WORK_ARGS").unwrap_or_default();
+    let plain = super::work_visit::retired(&words)
+        || words.split_whitespace().all(|word| word == "--force");
     let Some(text) = lines(&plan, plain, fixes.as_deref()) else {
         return Some(super::rust16::fail(
             "Missing track details. Check careerbrew day run --json.",
             "US-3160",
         ));
     };
-    result.stdout = bounded(&text, &terms);
+    let visit = super::work_visit::start(ctx);
+    // Keep the machine rule first on a normal start, even without a screen.
+    let brief = if super::work_visit::retired(&words) {
+        format!("{visit}{text}")
+    } else {
+        let (rule, rest) = text.split_once('\n')?;
+        format!("{rule}\n{visit}{rest}")
+    };
+    result.stdout = bounded(&brief, &terms);
     Some(result)
 }

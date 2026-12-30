@@ -1,4 +1,4 @@
-//! Native command contract for "work.measure" (US-3159) and "work.brief" (US-3160).
+//! Native command contract for "work.measure" (US-3159) and "work.brief", "work.start" (US-3160).
 mod common;
 
 use careerbrew_cli::steps::{
@@ -1021,20 +1021,10 @@ fn a_cut_between_work_days_can_hide_the_next_first_call() {
 fn delivered_changes_follow_settings_and_require_matching_origins() {
     let home = fixture();
     let app = tempfile::tempdir().unwrap();
-    let tool = tempfile::tempdir().unwrap();
-    let git = |root: &std::path::Path, args: &[&str]| {
-        let output = std::process::Command::new("git")
-            .args(args)
-            .current_dir(root)
-            .env("GIT_AUTHOR_NAME", "Fixture")
-            .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
-            .env("GIT_COMMITTER_NAME", "Fixture")
-            .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
-            .output()
-            .unwrap();
-        assert!(output.status.success());
-        String::from_utf8(output.stdout).unwrap().trim().to_owned()
-    };
+    let tool = tempfile::Builder::new()
+        .prefix("tool")
+        .tempdir_in(&home.home)
+        .unwrap();
     for (root, name) in [(app.path(), "example/app"), (tool.path(), "example/tool")] {
         git(root, &["init", "-q", "-b", "main"]);
         git(
@@ -1094,6 +1084,15 @@ fn delivered_changes_follow_settings_and_require_matching_origins() {
         .as_str()
         .unwrap()
         .contains("program missing"));
+    seed(&home, "settings.yaml", "indie_roots: '~'\n");
+    let discovered = common::native_command(&home, &["work", "measure", "--json"])
+        .env("CAREERBREW_NOW", "2026-12-29T20:00:00-05:00")
+        .env("CAREERBREW_NATIVE_REPO", app.path())
+        .env("REVAMP_DELIVERED_CHANGES", &receipt)
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&discovered.stdout).unwrap();
+    assert_eq!(report["lines_per_merge"].as_f64(), Some(3.0));
     let original = std::fs::read(&receipt).unwrap();
     std::fs::write(
         &receipt,
@@ -1198,7 +1197,8 @@ fn work_brief_tracks_and_rollback() {
     assert!(!named.contains("Continue open issue") && !named.contains("indie:"));
     assert!(!brief(&home, "review", false).contains("Continue open issue"));
     let refusal = brief(&home, "unknown", false);
-    assert!(refusal.contains("I do not know `unknown`; tracks: corporate-setup, work-day, job-switch, indie, learn, plan"));
+    assert!(refusal
+        .contains("I do not know `unknown`; tracks: work-day, job-switch, indie, learn, plan"));
     assert!(refusal.contains("start nothing"));
     assert_eq!(
         brief(&home, "", true),
@@ -1957,4 +1957,736 @@ fn no_ranking_file_names_the_first_edit() {
         .as_str()
         .unwrap()
         .contains("careerbrew data edit work/ranking.yaml"));
+}
+
+#[test]
+fn retired_word_explains_once_then_runs_the_plain_brief() {
+    let home = brief_home();
+    let old = brief(&home, "setup", false);
+    assert_eq!(
+        old,
+        format!(
+            "`/work` does the setup itself.\n{}",
+            brief(&home, "", false)
+        )
+    );
+}
+
+fn display_home(script: &str) -> common::Home {
+    let mut home = brief_home();
+    seed(&home, "machine.yaml", "role: corporate\n");
+    common::fake_tools(
+        &mut home,
+        &[("visit-display", script), ("security", "exit 0")],
+    );
+    home
+}
+
+fn wait_for(condition: impl Fn() -> bool) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !condition() {
+        assert!(
+            std::time::Instant::now() < end,
+            "daily worker did not reach the expected state"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn stalled_check_leaves_the_brief_and_other_results_available() {
+    let home = display_home(
+        r#"
+report=$(/bin/cat)
+case "$report" in
+  *"careerbrew work tokens did not finish. Run it in your terminal."*"careerbrew metrics field --handovers"*"careerbrew plugin list: 0 parts"*"careerbrew work measure failed"*"Only you decide"*) exit 0;;
+  *) exit 1;;
+esac"#,
+    );
+    seed(&home, "work/measure/baseline.json", "{bad");
+    std::fs::write(home.data.with_file_name("stall-tokens"), "").unwrap();
+    let text = brief(&home, "", false);
+    assert!(text.starts_with("Corporate machine:"));
+    assert!(text.contains("work-day:"));
+    assert!(!text.contains("did not finish"));
+    let marker = home.data.join("work/visit-date.json");
+    assert!(!marker.exists());
+    wait_for(|| marker.exists());
+    assert!(!home.data.join("work/measure/daily.json").exists());
+}
+
+#[test]
+fn failed_display_retries_with_one_local_hint() {
+    let mut home = display_home(
+        r#"/bin/cat >/dev/null
+: > "$CAREERBREW_HOME/attempt"
+exit 1"#,
+    );
+    seed(&home, "work/measure/baseline.json", "{bad");
+    seed(&home, "work/connectors.yaml", "connectors: [");
+    let text = brief(&home, "", false);
+    assert!(text.contains("Cannot read work/connectors.yaml."));
+    wait_for(|| home.data.join("attempt").exists() && worker_idle(&home));
+    let marker = home.data.join("work/visit-date.json");
+    assert!(!marker.exists());
+    common::fake_tools(&mut home, &[("visit-display", "/bin/cat >/dev/null")]);
+    let retry = brief(&home, "", false);
+    assert_eq!(retry.matches("The daily checks could not be shown. Run careerbrew work measure in your terminal.").count(), 1);
+    wait_for(|| marker.exists());
+    assert!(!brief(&home, "", false).contains("could not be shown"));
+}
+
+fn worker_idle(home: &common::Home) -> bool {
+    std::fs::File::open(home.data.join("work/visit.lock")).is_ok_and(|file| file.try_lock().is_ok())
+}
+
+#[test]
+fn damaged_visit_records_name_the_file_and_keep_the_brief() {
+    for (file, bad_value) in [
+        ("work/visit-date.json", r#""not a date""#),
+        ("work/visit-pending.json", "42"),
+    ] {
+        let home = display_home("exit 1");
+        let path = home.data.join(file);
+        for contents in ["{bad", bad_value, "null", ""] {
+            seed(&home, file, contents);
+            if contents.is_empty() {
+                std::fs::remove_file(&path).unwrap();
+                std::fs::create_dir(&path).unwrap();
+            }
+            let text = brief(&home, "", false);
+            assert!(text.contains("work-day:"));
+            let hint = format!("Cannot read {file}. Remove it and run /work again.");
+            assert_eq!(
+                text.lines().filter(|line| *line == hint).count(),
+                1,
+                "{text}"
+            );
+        }
+        std::fs::remove_dir(path).unwrap();
+        assert!(!brief(&home, "", false).contains(&format!("Cannot read {file}")));
+        wait_for(|| home.data.join("work/visit-pending.json").exists() && worker_idle(&home));
+    }
+}
+
+#[test]
+fn finishing_a_visit_stops_only_the_stalled_readers_group() {
+    use std::process::{Command, Stdio};
+    let mut home = display_home("/bin/cat >/dev/null");
+    seed(&home, "work/measure/baseline.json", "{bad");
+    std::fs::write(home.data.with_file_name("stall-tokens"), "").unwrap();
+    common::fake_tools(
+        &mut home,
+        &[(
+            "visit-stall",
+            r#"
+echo $$ > "$CAREERBREW_HOME/reader-child"
+exec /bin/sleep 45"#,
+        )],
+    );
+    // This child stays in the caller's group. Closing stdin releases it.
+    let mut outside = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let text = brief(&home, "", false);
+    assert!(text.contains("work-day:"));
+    wait_for(|| home.data.join("work/visit-date.json").exists() && worker_idle(&home));
+    let pid = std::fs::read_to_string(home.data.join("reader-child")).unwrap();
+    let pid: i32 = pid.trim().parse().unwrap();
+    assert!(pid > 1);
+    // SAFETY: signal zero probes existence without sending a signal.
+    wait_for(|| unsafe { libc::kill(pid, 0) == -1 } && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH));
+    assert!(outside.try_wait().unwrap().is_none());
+    drop(outside.stdin.take());
+    assert!(outside.wait().unwrap().success());
+}
+
+#[test]
+fn a_skipped_folder_is_not_a_clean_python_inventory() {
+    use careerbrew_setup::plugins::{python_form, Installed};
+    let home = brief_home();
+    let root = home.home.join("sample-plugin");
+    std::fs::create_dir_all(root.join("node_modules")).unwrap();
+    let scan = python_form(&[Installed {
+        root,
+        name: "sample".into(),
+        entry: json!({}),
+        manifest: json!({}),
+    }]);
+    assert_eq!(
+        careerbrew_cli::steps::work_visit::inventory(&scan),
+        "careerbrew plugin list: scan not complete, 0 parts found so far still need Python"
+    );
+}
+
+#[test]
+fn concurrent_starts_display_once_and_keep_results_off_both_streams() {
+    let mut home = display_home(
+        r#"
+report=$(/bin/cat)
+case "$report" in
+  *"careerbrew work tokens"*"careerbrew metrics field --handovers"*"careerbrew plugin list: 0"*"careerbrew work measure failed"*"Only you decide"*) ;;
+  *) exit 1;;
+esac
+echo x >> "$CAREERBREW_HOME/displays"
+while [ ! -e "$CAREERBREW_HOME/ok" ]; do
+  [ -d "$CAREERBREW_HOME" ] || exit 1
+  /bin/sleep 0.05
+done"#,
+    );
+    let marker = home.data.join("work/visit-date.json");
+    seed(&home, "machine.yaml", "role: personal\n");
+    brief(&home, "", false);
+    assert!(!home.data.join("work/visit.lock").exists());
+    seed(&home, "machine.yaml", "role: corporate\n");
+    seed(
+        &home,
+        "work/connectors.yaml",
+        "connectors:\n- kind: github\n  token: keychain:careerbrew.p-123456.example\n",
+    );
+    seed(&home, "work/measure/baseline.json", "{bad");
+    common::fake_tools(&mut home, &[("security", "exit 44")]);
+    let start = || {
+        let result = common::native_command(&home, &["work", "brief"])
+            .env("USER", "synthetic")
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(text.starts_with("Corporate machine:"));
+        assert!(text.contains("work-day:"));
+        for stream in [&text, &String::from_utf8(result.stderr).unwrap()] {
+            assert!(!stream.contains("Only you decide"));
+            assert!(!stream.contains("work measure failed"));
+        }
+        text
+    };
+    let first = start();
+    assert_eq!(
+        first
+            .matches("careerbrew secret set careerbrew.p-123456.example")
+            .count(),
+        1
+    );
+    let displays = home.data.join("displays");
+    wait_for(|| displays.exists());
+    assert!(!marker.exists());
+    assert!(!worker_idle(&home));
+    assert!(!start().contains("could not be shown"));
+    seed(&home, "ok", "");
+    wait_for(|| worker_idle(&home));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&std::fs::read(marker).unwrap()).unwrap(),
+        "2026-11-20"
+    );
+    common::fake_tools(&mut home, &[("security", "exit 0")]);
+    assert!(!brief(&home, "", false).contains("careerbrew secret set"));
+    assert_eq!(std::fs::read_to_string(&displays).unwrap(), "x\n");
+    seed(&home, "work/visit-date.json", r#""2026-11-19""#);
+    brief(&home, "", false);
+    wait_for(|| std::fs::read_to_string(&displays).unwrap() == "x\nx\n" && worker_idle(&home));
+}
+
+#[test]
+fn ask_once_for_the_first_missing_key_and_skip_completed_inputs() {
+    use careerbrew_cli::steps::work_visit::question;
+    let config = serde_json::json!({"connectors":[
+        {"token":"keychain:demo.one"},
+        {"token":"keychain:demo.two"},
+        {"token":"keychain:demo.three"}
+    ]});
+    assert_eq!(
+        question(&config, |key| Some(key.ends_with(".one"))).unwrap(),
+        "Can you run `careerbrew secret set demo.two` in your terminal and type the token there?"
+    );
+    assert!(question(&config, |_| Some(true)).is_none());
+}
+
+#[test]
+fn bare_worker_start_reports_both_required_options() {
+    let home = brief_home();
+    let output = common::native_command(&home, &["work", "start"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let error = stderr
+        .lines()
+        .find(|line| line.contains(": error:"))
+        .unwrap();
+    assert!(
+        error.contains("--host") && error.contains("--issue"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn worker_start_prints_only_reviewed_launches() {
+    use careerbrew_cli::steps::work_start::checked;
+    let home = brief_home();
+    for host in ["codex", "claude"] {
+        let start = |issue: &str| {
+            common::native_command(&home, &["work", "start", "--host", host, "--issue", issue])
+                .output()
+                .unwrap()
+        };
+        let result = start("42");
+        assert!(result.status.success(), "{:?}", result.stderr);
+        let text = String::from_utf8(result.stdout).unwrap();
+        let (line, message) = text.split_once('\n').unwrap();
+        assert!(message.chars().count() <= 4000);
+        assert!(
+            message.contains("#42") && message.contains("skills/careerbrew-work-plan/SKILL.md")
+        );
+        assert!(message.contains("local-gate") && message.contains("fresh review"));
+        assert!(line.ends_with(&format!("'{}'", message.trim_end())));
+        let flags = line
+            .strip_suffix(&format!(" '{}'", message.trim_end()))
+            .unwrap();
+        assert!(checked(host, flags));
+        assert!(
+            !checked(host, host),
+            "old start loads all servers and skills"
+        );
+        for bad in [
+            "--disable hooks",
+            "--sandbox danger-full-access",
+            "--ask-for-approval never",
+            "--dangerously-skip-permissions",
+        ] {
+            assert!(!checked(host, &format!("{flags} {bad}")));
+        }
+        if host == "codex" {
+            assert!(flags.contains("skills.include_instructions=false"));
+            assert!(flags.contains("mcp_servers.$name.enabled=false"));
+            assert!(flags.contains("--disable apps"));
+        } else {
+            assert!(flags.contains("--disable-slash-commands"));
+            assert!(flags.contains("--strict-mcp-config"));
+            assert!(flags.contains("Bash,Read,Edit,Write"));
+        }
+        for bad in ["0", "-1", "2;echo", "--disable"] {
+            let result = start(bad);
+            assert!(!result.status.success() && result.stdout.is_empty());
+        }
+    }
+}
+
+#[test]
+fn worker_inventory_cannot_add_flags() {
+    // The builder and checker share INVENTORY. Inspect the printed shell instead.
+    let home = brief_home();
+    let out = common::native_command(
+        &home,
+        &["work", "start", "--host", "codex", "--issue", "42"],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    let (inventory, _) = text
+        .rsplit_once(r#"set -- "$@" -c "mcp_servers.$name.$transport""#)
+        .unwrap();
+    let (_, inventory) = inventory.split_once("mcp list --json | ").unwrap();
+    assert!(!inventory.contains("set --"));
+    // Only jq takes flags. The server name pattern also has literal dashes.
+    let body = inventory.strip_prefix("jq -er ").unwrap();
+    assert!(!body.replacen("^[A-Za-z0-9_-]+$", "", 1).contains('-'));
+}
+
+#[test]
+fn worker_output_refuses_inserted_switches_before_printing() {
+    use careerbrew_cli::steps::work_start::checked_output;
+    let home = brief_home();
+    for host in ["codex", "claude"] {
+        let run =
+            common::native_command(&home, &["work", "start", "--host", host, "--issue", "42"])
+                .output()
+                .unwrap();
+        assert!(run.status.success());
+        let printed = String::from_utf8(run.stdout).unwrap();
+        assert_eq!(checked_output(host, &printed).stdout, printed);
+        if host == "codex" {
+            for prefix in ["codex --disable apps mcp", r#"set -- "$@""#] {
+                let bad = printed.replacen(prefix, &format!("{prefix} -a never"), 1);
+                assert_eq!(checked_output(host, &bad).code, 2);
+            }
+        }
+        let start = if host == "codex" {
+            "exec codex "
+        } else {
+            "claude "
+        };
+        for switch in [
+            "-a never",
+            "--ask-for-approval=never",
+            "-s danger-full-access",
+            "--sandbox danger-full-access",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--disable hooks",
+            "-c features.hooks=false",
+            "-c approval_policy=never",
+            "-c sandbox_mode=danger-full-access",
+            "--ignore-user-config",
+            "--dangerously-skip-permissions",
+            "--allow-dangerously-skip-permissions",
+            "--permission-mode bypassPermissions",
+            "--settings {}",
+            "--bare",
+            "--no-hooks",
+            "--disable-hooks",
+            "--unknown",
+        ] {
+            let changed = printed.replacen(start, &format!("{start}{switch} "), 1);
+            assert_ne!(changed, printed);
+            let refused = checked_output(host, &changed);
+            assert_eq!(refused.code, 2, "{host} accepted {switch}");
+            assert!(refused.stdout.is_empty());
+        }
+    }
+}
+
+#[test]
+fn worker_model_and_effort_follow_each_host() {
+    use careerbrew_cli::steps::work_start::checked_output;
+    let home = brief_home();
+    for (host, model, effort) in [
+        ("codex", "-m a.B-2_3", "-c model_reasoning_effort=high"),
+        ("claude", "--model a.B-2_3", "--effort high"),
+    ] {
+        for options in [
+            &["--model", "a.B-2_3", "--effort", "high"][..],
+            &["--model", "a.B-2_3"],
+            &["--effort", "high"],
+        ] {
+            let out =
+                common::native_command(&home, &["work", "start", "--host", host, "--issue", "7"])
+                    .args(options)
+                    .output()
+                    .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            let text = String::from_utf8(out.stdout).unwrap();
+            let (line, message) = text.split_once('\n').unwrap();
+            assert_eq!(line.contains(model), options.contains(&"--model"));
+            assert_eq!(line.contains(effort), options.contains(&"--effort"));
+            assert!(
+                message.contains("Only in careerbrew with worker merging enabled")
+                    && message.contains("mark your own PR ready")
+            );
+            assert!(!message.contains("coordinator approval"));
+            assert_eq!(checked_output(host, &text).stdout, text);
+            let value = if options.contains(&"--model") {
+                "a.B-2_3"
+            } else {
+                "high"
+            };
+            let bad = text.replacen(value, &format!("{value} --disable hooks"), 1);
+            assert_eq!(checked_output(host, &bad).code, 2);
+        }
+    }
+}
+
+#[test]
+fn worker_refusals_explain_the_next_step_without_echoing_input() {
+    for (host, issue, options, reason) in [
+        ("claude", "0", &[][..], "positive issue"),
+        ("other", "7", &[], "unknown host"),
+        ("codex", "7", &["--model", "x;echo"], "invalid model"),
+        ("claude", "7", &["--model=-x"], "invalid model"),
+        ("claude", "7", &["--model", "x --bare"], "invalid model"),
+        ("codex", "7", &["--effort", "other"], "unknown effort"),
+        ("claude", "7", &["--effort", "ultra"], "unknown effort"),
+    ] {
+        let home = brief_home();
+        let out =
+            common::native_command(&home, &["work", "start", "--host", host, "--issue", issue])
+                .args(options)
+                .output()
+                .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(err.contains(reason), "{err}");
+        assert!(!err.contains("x;echo"));
+    }
+    for term in [Some("review"), Some("session"), Some("gate"), None] {
+        let home = brief_home();
+        let path = home.data.join("sensitive-terms.txt");
+        if let Some(word) = term {
+            std::fs::write(path, format!("{word}\n")).unwrap();
+        } else {
+            std::fs::create_dir(path).unwrap();
+        }
+        let out =
+            common::native_command(&home, &["work", "start", "--host", "codex", "--issue", "7"])
+                .output()
+                .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(err.lines().count(), 1);
+        if let Some(word) = term {
+            assert!(
+                err.contains("CAREERBREW_WORK_LEGACY=1") && !err.contains(word),
+                "{err}"
+            );
+        } else {
+            assert!(
+                err.contains("private term check unavailable")
+                    && err.contains("CAREERBREW_WORK_LEGACY=1"),
+                "{err}"
+            );
+        }
+    }
+}
+
+fn git(root: &std::path::Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .env("GIT_COMMITTER_DATE", "2026-12-22T02:00:00Z")
+        .current_dir(root)
+        .env("GIT_AUTHOR_NAME", "Fixture")
+        .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
+        .env("GIT_COMMITTER_NAME", "Fixture")
+        .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn measure_help_lists_the_recording_option() {
+    let output = common::native_command(&fixture(), &["work", "measure", "--help"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("--record-merge"));
+}
+
+fn record(home: &common::Home, repo: &std::path::Path, step: &str) -> std::process::Output {
+    common::native_command(home, &["work", "measure", "--record-merge", step])
+        .env("CAREERBREW_NATIVE_REPO", repo)
+        .output()
+        .unwrap()
+}
+
+fn review_history(message: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    git(repo, &["commit", "--allow-empty", "-m", message]);
+    git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    dir
+}
+
+fn assert_no_delivery(message: &str, step: &str) {
+    let home = fixture();
+    let dir = review_history(message);
+    let result = record(&home, dir.path(), step);
+    assert!(
+        !result.status.success(),
+        "unexpected delivery for {message}"
+    );
+    let reason = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        reason.contains("no merge") && reason.contains("older") && reason.contains("shallow"),
+        "{reason}"
+    );
+    assert!(!home.data.join("work/measure/merges.json").exists());
+}
+
+#[test]
+fn squash_prose_is_not_a_plan_delivery() {
+    assert_no_delivery(
+        "docs: describe the reader (#99)\n\n- reuses the reader from the plan (#3159)",
+        "0",
+    );
+}
+
+#[test]
+fn reverted_title_is_not_a_plan_delivery() {
+    assert_no_delivery(r#"Revert "feat: brief (#3160)""#, "2");
+}
+
+#[test]
+fn only_trailing_plan_tags_count() {
+    assert_no_delivery("fix: reuse (#3159) in another change (#99)", "0");
+    let home = fixture();
+    let dir = review_history("fix(cli): repair the reader (#3159) (#99)");
+    assert!(record(&home, dir.path(), "0").status.success());
+}
+
+#[test]
+fn unreadable_merges_do_not_suggest_restoring_a_backup() {
+    let home = fixture();
+    let dir = review_history("fix: reader (#3159)");
+    let file = home.data.join("work/measure/merges.json");
+    // A directory gives a deterministic read failure even as root.
+    std::fs::create_dir_all(&file).unwrap();
+    let result = record(&home, dir.path(), "0");
+    assert!(!result.status.success());
+    let reason = String::from_utf8_lossy(&result.stderr);
+    assert!(reason.contains("cannot read merges.json"), "{reason}");
+    assert!(!reason.contains("damaged") && !reason.contains("backup"));
+    assert!(file.is_dir());
+}
+
+#[test]
+fn deployed_history_records_squashes_and_side_commits_once() {
+    let home = fixture();
+    seed(&home, "settings.yaml", "timezone: America/Toronto\n");
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    git(
+        repo,
+        &[
+            "commit",
+            "--allow-empty",
+            "-m",
+            "batch (#99)\n\n* feat: first (#3159) (#80)",
+        ],
+    );
+    let squash = git(repo, &["rev-parse", "HEAD"]);
+    git(repo, &["checkout", "-qb", "topic"]);
+    git(
+        repo,
+        &["commit", "--allow-empty", "-m", "second\n\nRefs #3159"],
+    );
+    git(repo, &["checkout", "-q", "main"]);
+    git(
+        repo,
+        &["merge", "--no-ff", "topic", "-m", "Merge pull request #101"],
+    );
+    let merge = git(repo, &["rev-parse", "HEAD"]);
+    git(
+        repo,
+        &[
+            "commit",
+            "--allow-empty",
+            "-m",
+            "later (#102)",
+            "-m",
+            "See #3158 for background. Also discussed (#3159).",
+        ],
+    );
+    // The deployed commit may be detached and older than the tracking ref.
+    git(
+        repo,
+        &["commit", "--allow-empty", "-m", "future (#3159) (#103)"],
+    );
+    git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(repo, &["checkout", "-q", "--detach", "HEAD^"]);
+    let folder = home.home.join(".local/state/revamp");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("workers.tsv"),
+        "2026-12-20\tworker\tcareerbrew#3159\tworking\n",
+    )
+    .unwrap();
+    let file = home.data.join("work/measure/merges.json");
+    let result = record(&home, repo, "0");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let before = std::fs::read(&file).unwrap();
+    assert!(record(&home, repo, "0").status.success());
+    assert_eq!(before, std::fs::read(&file).unwrap());
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(
+            &home.data,
+            std::path::Path::new(&home.key),
+            create,
+        )
+    };
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    let rows: Vec<Value> =
+        serde_json::from_str(&store.read_text(&file, None, false).unwrap().unwrap()).unwrap();
+    assert_eq!(rows.len(), 2);
+    for sha in [squash, merge] {
+        let row = rows.iter().find(|r| r["commit"] == sha).unwrap();
+        assert_eq!(row["day"], "2026-12-21");
+        assert_eq!(row["inside"], true);
+    }
+    for (step, reason) in [("1", "no merge"), ("14", "0 to 13")] {
+        let output = record(&home, repo, step);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(reason));
+    }
+    assert_eq!(before, std::fs::read(&file).unwrap());
+    for bad in ["{cut", "[{}]"] {
+        std::fs::write(&file, bad).unwrap();
+        let result = record(&home, repo, "0");
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("merges.json is damaged"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), bad);
+    }
+    git(repo, &["commit", "--allow-empty", "-m", "local (#3159)"]);
+    let refused = record(&home, repo, "0");
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("main"));
+}
+
+#[test]
+fn settings_find_only_matching_tooling_two_levels_down() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = fixture();
+    let root = home.home.join("projects");
+    let tool = root.join("group/agentbrew");
+    let bin = tool.join("revamp/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    git(&tool, &["init", "-q", "-b", "main"]);
+    git(
+        &tool,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/example/other.git",
+        ],
+    );
+    let script = bin.join("upkeep-report");
+    std::fs::write(&script,r#"#!/bin/sh
+echo '{"weeks":[{"start":"2026-12-21","complete":true,"owner_minutes_source":"measured","owner_minutes":37}]}'
+"#).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    seed(
+        &home,
+        "settings.yaml",
+        "indie_roots: ~/projects\nindie_repos: agentbrew\n",
+    );
+    assert_eq!(measure(&home)["owner_minutes_week"], "no data");
+    git(
+        &tool,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "https://github.com/example/agentbrew.git",
+        ],
+    );
+    let report = measure(&home);
+    assert!(!report.to_string().contains(root.to_str().unwrap()));
+    assert_eq!(report["owner_minutes_week"].as_f64(), Some(37.0));
+    let output = common::native_command(&home, &["work", "measure", "--json"])
+        .env("CAREERBREW_AGENTBREW_CHECKOUT", root.join("missing"))
+        .output()
+        .unwrap();
+    let overridden: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(overridden["owner_minutes_week"], "no data");
+    seed(
+        &home,
+        "settings.yaml",
+        "indie_roots: ~/projects\nindie_repos: elsewhere\n",
+    );
+    assert_eq!(measure(&home)["owner_minutes_week"], "no data");
 }
