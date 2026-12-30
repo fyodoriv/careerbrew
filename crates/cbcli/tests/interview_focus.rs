@@ -5,7 +5,7 @@ use careerbrew_teacher::{
     seams::Seams,
     Ctx,
 };
-use careerbrew_vault::transfer::Context;
+use careerbrew_vault::{canon::Canon, transfer::Context};
 use serde_json::{json, Value};
 use std::{env, fs, path::Path, process::Command};
 
@@ -31,6 +31,61 @@ fn focus(ctx: &Ctx, id: &str) -> Value {
         Some(&json!({"kind":"interview","title":"Onsite","company":id})),
     )
     .unwrap()
+}
+
+fn shared_text_mentions(value: &Canon, names: &regex::Regex) -> bool {
+    match value {
+        Canon::Str(text) => names.is_match(text),
+        Canon::List(items) => items.iter().any(|item| shared_text_mentions(item,names)),
+        Canon::Map(fields) => fields.iter().any(|(key,value)| {
+            !matches!(key,Canon::Str(k) if matches!(k.as_str(),"id"|"sources"|"source"|"url"|"link"))
+              && shared_text_mentions(value,names)
+        }),
+        _ => false,
+    }
+}
+
+fn check_catalog(vault: &Context, base: &Path) {
+    let mut names = Vec::new();
+    let mut lengths = Vec::new();
+    for file in interview::company_files(base).unwrap() {
+        let row = interview::yaml_map(vault, &file).unwrap();
+        let name = interview::text_or(&row, "name", "").unwrap();
+        assert!(!name.is_empty());
+        names.push(regex::escape(&name));
+        if let Some(steps) = interview::loop_steps(&row) {
+            if !steps.is_empty() {
+                lengths.push(steps.len());
+            }
+        }
+    }
+    let names = regex::Regex::new(&format!(r"(?i)\b(?:{})\b", names.join("|"))).unwrap();
+    let catalog = interview::yaml_map(vault, &base.join("interview/steps.yaml")).unwrap();
+    let Some(Canon::Map(steps)) = interview::get(&catalog, "steps") else {
+        panic!("missing shared steps")
+    };
+    assert!(!steps.is_empty());
+    // Positive control: the same check must catch a planted company in a nested tip.
+    let planted = Canon::List(vec![Canon::Map(vec![(
+        Canon::Str("text".into()),
+        Canon::Str("Ask Google about this round.".into()),
+    )])]);
+    assert!(shared_text_mentions(&planted, &names));
+    for (id, step) in steps {
+        assert!(
+            !shared_text_mentions(step, &names),
+            "company in shared step {id:?}"
+        );
+    }
+    lengths.sort_unstable();
+    let n = lengths.len();
+    let median = (lengths[(n - 1) / 2] + lengths[n / 2]) / 2;
+    let patterns = interview::patterns(vault, base).unwrap();
+    let default = interview::default_loop(&patterns, 3);
+    assert!(
+        default.len() <= median,
+        "{default:?} exceeds median of {lengths:?}"
+    );
 }
 
 // One test owns this binary's environment for the plugin and goal readers.
@@ -66,6 +121,7 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
     seams.loops = Box::new(KnowledgeLoops { base: base.clone() });
     let ctx = Ctx::from_env(&repo, seams).unwrap();
     let vault = Context::from_env().unwrap();
+    check_catalog(&vault, &base);
     let partial = "sample-partial";
     install(partial, partial, "");
     let sourced = ["recruiter-screen", "system-design"];
