@@ -3,7 +3,9 @@
 //! of the code inventory, and every start of Python is listed with its story.
 //!
 //! The output holds counts, story names, program names and paths below the
-//! checkout. It never holds file content or a path outside the checkout.
+//! checkout. It never holds file content or a path outside the checkout. A story
+//! that fails under the trace also prints the end of its own output, with home
+//! and temporary paths hidden.
 //!
 //! Limits: a script in a copy of the checkout is outside it, and the kernel
 //! reads a `#!` line with no system call, so a removed script of that kind
@@ -88,10 +90,15 @@ fn unhex(value: &str) -> Result<String, String> {
 /// One complete record. `None` for a start that failed or never returned.
 fn call(record: &str) -> Result<Option<Exec>, String> {
     let (name, rest) = record.split_once('(').ok_or("not a call")?;
-    // A process that ends before `strace` reads its call has no name. Such a
-    // call that did return still refuses the trace.
-    let result = rest.rsplit_once(" = ").map(|(_, result)| result);
-    if name == "????" && result.is_some_and(|r| r.starts_with('?') || r.starts_with("-1 ")) {
+    // A process that ends before `strace` reads its call has no name, written
+    // `???` or `????`. Such a call that succeeded still refuses the trace.
+    // `strace` writes `<detached ...>` when it lets go of a process inside a
+    // call: that call never reported a result.
+    let failed = match rest.rsplit_once(" = ") {
+        Some((_, result)) => result.starts_with('?') || result.starts_with("-1 "),
+        None => rest.trim() == "<detached ...>",
+    };
+    if matches!(name, "???" | "????") && failed {
         return Ok(None);
     }
     let skip = match name {
@@ -103,6 +110,13 @@ fn call(record: &str) -> Result<Option<Exec>, String> {
                 .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '?'))
                 .take(40)
                 .collect();
+            // A record with no name has no arguments: show its shape, so the next
+            // form is known. Text in quotes is left out.
+            if name.starts_with('?') {
+                let shape: Vec<&str> = rest.split('"').step_by(2).collect();
+                let shape: String = shape.join("\"\"").chars().take(80).collect();
+                return Err(format!("not an exec call: {name}({shape}"));
+            }
             return Err(format!("not an exec call: {name}"));
         }
     };
@@ -416,19 +430,33 @@ fn stories(root: &Path, names: &[String]) -> Result<Vec<String>, String> {
 
 /// Run a command from the checkout with all output dropped.
 fn quiet(root: &Path, program: &str, args: &[&OsStr]) -> Result<bool, String> {
+    logged(root, program, args, Stdio::null(), Stdio::null())
+}
+
+/// Run a command from the checkout with its output sent where the caller says.
+fn logged(
+    root: &Path,
+    program: &str,
+    args: &[&OsStr],
+    out: Stdio,
+    errors: Stdio,
+) -> Result<bool, String> {
     Command::new(program)
         .args(args)
         .current_dir(root)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(out)
+        .stderr(errors)
         .status()
         .map(|status| status.success())
         .map_err(|_| format!("cannot start {program}"))
 }
 
+/// Whether the command passed, and its starts or why the trace is refused.
+type Traced = (bool, Result<Vec<Exec>, String>);
+
 /// Run `command` under `strace` and read what it started.
-fn traced(root: &Path, out: &Path, command: &[&OsStr]) -> Result<(bool, Vec<Exec>), String> {
+fn traced(root: &Path, out: &Path, command: &[&OsStr]) -> Result<Traced, String> {
     let mut args: Vec<&OsStr> = [
         "-f",
         "--seccomp-bpf",
@@ -445,9 +473,35 @@ fn traced(root: &Path, out: &Path, command: &[&OsStr]) -> Result<(bool, Vec<Exec
     .to_vec();
     args.push(out.as_os_str());
     args.extend(command);
-    let passed = quiet(root, "strace", &args)?;
+    let log = File::create(out.with_extension("log")).map_err(|_| "cannot keep the output")?;
+    let errors = log.try_clone().map_err(|_| "cannot keep the output")?;
+    let passed = logged(root, "strace", &args, log.into(), errors.into())?;
     let file = File::open(out).map_err(|_| "strace wrote no trace")?;
-    Ok((passed, parse(&mut BufReader::new(file))?))
+    Ok((passed, parse(&mut BufReader::new(file))))
+}
+
+/// The end of a failed story's output, with paths outside the checkout hidden.
+fn end_of(output: &str, root: &str) -> Vec<String> {
+    let lines: Vec<&str> = output.lines().collect();
+    lines[lines.len().saturating_sub(40)..]
+        .iter()
+        .map(|line| {
+            line.replace(root, ".")
+                .split(' ')
+                .map(|word| match word.find('/') {
+                    Some(at) if outside_path(&word[at..]) => "<path>",
+                    _ => word,
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
+fn outside_path(text: &str) -> bool {
+    ["/home/", "/tmp/", "/Users/", "/var/"]
+        .iter()
+        .any(|start| text.starts_with(start))
 }
 
 fn first_line(path: &str) -> Option<String> {
@@ -470,6 +524,7 @@ fn control(root: &Path, text: &str, inventory: &BTreeSet<String>) -> Result<(), 
     let mut command = command.to_vec();
     command.push(planted.as_os_str());
     let (passed, execs) = traced(root, &folder.path().join("control.trace"), &command)?;
+    let execs = execs?;
     let mut report = Report::default();
     report.add("control", &execs, text, inventory, &first_line);
     let found: Vec<&String> = report.unassigned.keys().collect();
@@ -519,7 +574,8 @@ fn run(words: &[String]) -> Result<bool, String> {
         }
         let plain = start.elapsed();
         let start = Instant::now();
-        let outcome = traced(&root, &out.path().join(format!("{story}.trace")), &command);
+        let trace = out.path().join(format!("{story}.trace"));
+        let outcome = traced(&root, &trace, &command);
         let with_trace = start.elapsed();
         plain_time += plain;
         traced_time += with_trace;
@@ -528,13 +584,16 @@ fn run(words: &[String]) -> Result<bool, String> {
             plain.as_secs_f64(),
             with_trace.as_secs_f64()
         );
-        match outcome {
-            Ok((passed, execs)) => {
-                if !passed {
-                    traced_failed.insert(story.clone());
-                }
-                report.add(story, &execs, text, &inventory, &first_line);
+        let (passed, execs) = outcome.unwrap_or_else(|reason| (true, Err(reason)));
+        if !passed {
+            traced_failed.insert(story.clone());
+            let output = std::fs::read(trace.with_extension("log")).unwrap_or_default();
+            for line in end_of(&String::from_utf8_lossy(&output), text) {
+                println!("story-exec: {story} output: {line}");
             }
+        }
+        match execs {
+            Ok(execs) => report.add(story, &execs, text, &inventory, &first_line),
             Err(reason) => {
                 refused.insert(story.clone(), reason);
             }
@@ -792,7 +851,7 @@ mod tests {
         assert_eq!(read(&trace).unwrap(), [exec("/usr/bin/true", &[])]);
         assert_eq!(
             read("10  ????() = 0\n").unwrap_err(),
-            "not an exec call: ????"
+            "not an exec call: ????() = 0"
         );
     }
 
@@ -810,6 +869,40 @@ mod tests {
             read("10  openat(1) = 0\n").unwrap_err(),
             "not an exec call: openat"
         );
+    }
+
+    // Run 52647992151 refused 12 stories on this name (#3355).
+    #[test]
+    fn a_call_with_three_marks_is_skipped_only_when_it_did_not_succeed() {
+        for name in ["???", "????"] {
+            let trace = [
+                line(10, "/usr/bin/true", &[]),
+                format!("13  {name}()                             = ?\n"),
+                format!("14  {name}( <unfinished ...>\n"),
+                format!("14  <... {name} resumed>) = -1 ENOSYS (Function not implemented)\n"),
+                format!("15  {name}( <detached ...>\n"),
+            ]
+            .concat();
+            assert_eq!(
+                read(&trace).unwrap(),
+                [exec("/usr/bin/true", &[])],
+                "{name}"
+            );
+            assert_eq!(
+                read(&format!("10  {name}() = 0\n")).unwrap_err(),
+                format!("not an exec call: {name}() = 0")
+            );
+        }
+        assert!(read("10  execveat(3) x\n").is_err());
+        assert!(read("10  execveat( <detached ...>\n").is_err());
+    }
+
+    #[test]
+    fn a_failed_story_shows_its_last_lines_without_outside_paths() {
+        let output = format!("{}FAIL: at /work/a.rs in /tmp/x/y\n", "old\n".repeat(40));
+        let shown = end_of(&output, "/work");
+        assert_eq!(shown.len(), 40);
+        assert_eq!(shown[39], "FAIL: at ./a.rs in <path>");
     }
 
     #[test]

@@ -8685,6 +8685,7 @@ struct ReviewBet {
     kind: String,
     path: String,
     decided: usize,
+    first_reading: String,
 }
 
 /// The active bets of `indie.bets()`, in file order. None refuses a shape
@@ -8743,6 +8744,10 @@ fn review_bets(store: &Store, root: &Path) -> Option<Vec<ReviewBet>> {
             kind,
             path: path.clone(),
             decided,
+            first_reading: match get(bet, "first_reading") {
+                Some(Canon::Str(first)) => first.clone(),
+                _ => String::new(),
+            },
         });
     }
     Some(active)
@@ -8839,6 +8844,9 @@ fn adapter_hours(command: &str, ident: &str, days: i64) -> Option<Option<f64>> {
     let Ok(Some(done)) = careerbrew_vault::capture::read_within(&mut child, deadline) else {
         return Some(None);
     };
+    if !done.status.success() {
+        return Some(None);
+    }
     let out = done.stdout;
     let Ok(text) = String::from_utf8(out) else {
         return Some(None);
@@ -8920,14 +8928,12 @@ fn review_rows(
             Some(Canon::Str(status)) => Some(status.clone()),
             _ => None,
         };
-        let since = kept(bet.decided);
-        let held = since.len() >= 2 && {
-            let mut all = true;
-            for row in &since[since.len() - 2..] {
-                all &= status(row)? == "PIVOT";
-            }
-            all
-        };
+        let held = careerbrew_reports::review::indie_held_since(
+            &bet.id,
+            bet.decided,
+            &bet.first_reading,
+            &readings,
+        );
         rows.push(BetRow {
             id: bet.id.clone(),
             state: bet.state.clone(),
@@ -8978,15 +8984,14 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let goal = indie_progress_json(&store, &ctx.root, year, month)?;
 
-    // `at - timedelta(days=n)`: the wall clock moves, the offset follows
-    // the zone.
-    let at = careerbrew_feed::now();
+    // A week includes its ending day and the six previous local dates.
     let zone = careerbrew_feed::local_zone();
-    let back = |days: i64| {
-        let naive = at.naive_local() - chrono::Duration::days(days);
-        careerbrew_memory::memory_sync::local_naive(zone, naive)
-    };
-    let since = back(7 * weeks)?;
+    let today = careerbrew_feed::now().with_timezone(&zone).date_naive();
+    let back = |days: i64| today - chrono::Duration::days(days);
+    let since = careerbrew_memory::memory_sync::local_naive(
+        zone,
+        back(7 * weeks - 1).and_hms_opt(0, 0, 0)?,
+    )?;
     let times = active
         .iter()
         .map(|bet| super::rust28b2_indie::outcome_times(&bet.path, &since))
@@ -9006,16 +9011,14 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let round = |x: f64| careerbrew_reports::py_round(x, 2);
     let mut out_weeks = Vec::new();
     for k in (0..weeks).rev() {
-        let (start, end) = (back(7 * (k + 1))?, back(7 * k)?);
+        let (start, end) = (back(7 * (k + 1)), back(7 * k));
+        let in_week = |day: chrono::NaiveDate| start < day && day <= end;
         let outcomes = times
             .iter()
             .flatten()
-            .filter(|&&t| start < t && t <= end)
+            .filter(|t| in_week(t.with_timezone(&zone).date_naive()))
             .count();
-        let mine: Vec<&Logged> = logged
-            .iter()
-            .filter(|r| start.date_naive() < r.day && r.day <= end.date_naive())
-            .collect();
+        let mine: Vec<&Logged> = logged.iter().filter(|r| in_week(r.day)).collect();
         let has_rows = !mine.is_empty();
         let hours = if adapter.is_some() {
             let k = usize::try_from(k).ok()?;
@@ -9031,7 +9034,7 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         let asks: i64 = mine.iter().map(|r| r.asks).sum();
         out_weeks.push(Week {
-            ending: end.date_naive().format("%Y-%m-%d").to_string(),
+            ending: end.to_string(),
             outcomes,
             hours,
             asks,
