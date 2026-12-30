@@ -27,9 +27,12 @@ fn without_work_measure(mut text: String) -> String {
     let row = text.find("  {\n   \"name\": \"work.measure\",").unwrap();
     let row_end = row + text[row..].find("\n  },\n").unwrap() + "\n  },\n".len();
     text.replace_range(row..row_end, "");
-    let help = text.find("  \"work measure\": ").unwrap();
-    let help_end = help + text[help..].find('\n').unwrap() + 1;
-    text.replace_range(help..help_end, "");
+    // The recorded Python registry has neither the help nor the confirmation note.
+    for key in ["  \"work measure\": ", "   \"work.measure\": "] {
+        let start = text.find(key).unwrap();
+        let end = start + text[start..].find('\n').unwrap() + 1;
+        text.replace_range(start..end, "");
+    }
     text
 }
 
