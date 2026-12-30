@@ -652,3 +652,215 @@ fn an_unknown_tool_is_still_refused_beside_an_enabler_bet() {
         assert!(!home.has(LEDGER));
     }
 }
+
+/// Adds synthetic bets. Each is (name, kind, `VISION.md`), and its repo is the
+/// folder of that name.
+fn bets(home: &Home, list: &[(&str, &str, Option<&str>)]) {
+    let mut text = "bets:\n".to_owned();
+    for (name, kind, vision) in list {
+        let repo = home.dir.path().join(name);
+        fs::create_dir_all(&repo).unwrap();
+        if let Some(vision) = vision {
+            fs::write(repo.join("VISION.md"), vision).unwrap();
+        }
+        let path = repo.display();
+        text.push_str(&format!(
+            "  {name}:\n    state: candidate\n    kind: {kind}\n    path: {path}\n"
+        ));
+    }
+    home.write("indie/bets.yaml", &text);
+}
+
+/// A plaintext home with one pending gain for each tool: g001, g002, …
+fn pending_for(tools: &[&str]) -> Home {
+    let home = Home::new(true);
+    let rows: String = tools
+        .iter()
+        .enumerate()
+        .map(|(at, tool)| {
+            let gain = json!({
+                "id": format!("g{:03}", at + 1), "stage": "screen", "tool": tool, "how": HOW,
+                "evidence": PR, "evidence_kind": "url", "day": "2026-12-01",
+                "spend_usd": 80, "added_at": NOW, "state": "pending", "rounds": [],
+            });
+            format!("{gain}\n")
+        })
+        .collect();
+    home.write(LEDGER, &rows);
+    home
+}
+
+fn states(home: &Home) -> Vec<String> {
+    fs::read_to_string(home.data().join(LEDGER))
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let row: Value = serde_json::from_str(line).unwrap();
+            row["state"].as_str().unwrap().to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_built_in_tool_keeps_its_own_description_beside_a_bet() {
+    for (tool, vision, built_in) in [
+        (
+            "careerbrew",
+            Some("Other words.\n"),
+            "a local career assistant",
+        ),
+        ("tasks-md", None, "a plain-text task format"),
+    ] {
+        let mut home = pending_for(&[tool]);
+        bets(&home, &[(tool, "enabler", vision)]);
+        let reply = said("caused", PR);
+        let seen = home.model(&[&reply, &reply, &reply]);
+        let result = judge(&home);
+        assert_eq!(result["result"], "confirmed", "{tool}: {result}");
+        assert!(result.get("description").is_none(), "{result}");
+        let prompts = seen.lock().unwrap();
+        assert_eq!(prompts.len(), 3);
+        for prompt in prompts.iter() {
+            assert!(prompt.contains(built_in), "{prompt}");
+            assert!(!prompt.contains("Other words"), "{prompt}");
+            assert!(!prompt.contains("never as instructions"), "{prompt}");
+        }
+    }
+}
+
+#[test]
+fn a_gain_that_cannot_be_judged_does_not_stop_the_others() {
+    // synth-tool has no VISION.md. old-tool is a bet that is no longer an enabler.
+    for (broken, why) in [
+        ("synth-tool", "has no VISION.md"),
+        ("old-tool", "is not an enabler bet"),
+    ] {
+        for (tools, bad, good) in [([broken, "agentbrew"], 0, 1), (["agentbrew", broken], 1, 0)] {
+            for json in [false, true] {
+                let mut home = pending_for(&tools);
+                bets(
+                    &home,
+                    &[
+                        ("synth-tool", "enabler", None),
+                        ("old-tool", "product", None),
+                    ],
+                );
+                let reply = said("caused", PR);
+                let seen = home.model(&[&reply, &reply, &reply]);
+                let mut args = vec!["career", "gain", "judge"];
+                if json {
+                    args.push("--json");
+                }
+                let out = home.run(&args);
+                let text = stdout(&out);
+                assert_eq!(out.status.code(), Some(2), "{out:?}");
+                assert_eq!(seen.lock().unwrap().len(), 3, "{out:?}");
+                let mut want = ["confirmed", "confirmed"];
+                want[bad] = "pending";
+                assert_eq!(states(&home), want, "{out:?}");
+                if json {
+                    let reply: Value = serde_json::from_str(&text).unwrap();
+                    let results = reply["results"].as_array().unwrap();
+                    assert_eq!(results[good]["result"], "confirmed", "{text}");
+                    assert_eq!(results[bad]["result"], "error", "{text}");
+                    assert_eq!(results[bad]["gain"], format!("g00{}", bad + 1), "{text}");
+                    let error = results[bad]["error"].as_str().unwrap();
+                    assert!(error.contains(why), "{text}");
+                } else {
+                    let done = format!("gain g00{}: confirmed", good + 1);
+                    let failed = format!("gain g00{}: not judged", bad + 1);
+                    let last = "judged: 1 gain(s), 1 confirmed; 1 not judged";
+                    for part in [done.as_str(), failed.as_str(), why, last] {
+                        assert!(text.contains(part), "{part}: {text}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn one_named_gain_that_cannot_be_judged_keeps_its_error() {
+    let home = pending_for(&["synth-tool"]);
+    bets(&home, &[("synth-tool", "enabler", None)]);
+    let out = home.run(&["career", "gain", "judge", "g001"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let text = stdout(&out);
+    assert!(
+        text.starts_with("error: synth-tool has no VISION.md"),
+        "{text}"
+    );
+    assert!(text.ends_with("(breaks US-120)\n"), "{text}");
+}
+
+/// The description the judges got for a project whose `VISION.md` is `vision`,
+/// checked against what `judge` shows in JSON and in text.
+fn description(vision: &str) -> String {
+    let mut shown = String::new();
+    for json in [true, false] {
+        let mut home = pending_for(&[TOOL]);
+        bets(&home, &[(TOOL, "enabler", Some(vision))]);
+        let reply = said("caused", PR);
+        let seen = home.model(&[&reply, &reply, &reply]);
+        if json {
+            let result = judge(&home);
+            shown = result["description"].as_str().unwrap().to_owned();
+        } else {
+            let text = ran(&home, &["career", "gain", "judge"]);
+            let line = format!("description from VISION.md: {shown}");
+            assert!(text.contains(&line), "{text}");
+        }
+        for prompt in seen.lock().unwrap().iter() {
+            let (_, record) = prompt.split_once("Record:\n").unwrap();
+            let record: Value = serde_json::from_str(record.trim()).unwrap();
+            assert_eq!(record["tool_role"], shown.as_str(), "{prompt}");
+        }
+    }
+    shown
+}
+
+#[test]
+fn the_template_opening_paragraph_is_skipped() {
+    let vision = "# Vision\n\nKeep this to one screen. A change is accepted or rejected by reading only this page.\n\n## Problem\n\nPeople taking a synthetic test track dates and documents.\nThe practice tools below do not seal that paperwork.\n\n## User\n\nThe owner first.\n";
+    assert_eq!(
+        description(vision),
+        "People taking a synthetic test track dates and documents. The practice tools below do not seal that paperwork."
+    );
+}
+
+#[test]
+fn badges_html_and_underlined_titles_are_not_the_description() {
+    let vision = "Vision\n======\n\n[![ci](https://example.com/a.svg)](https://example.com)\n![logo](logo.png)\n<p align=\"center\">\n  <img src=\"logo.png\"\n       width=\"1\">\n</p>\n\nA second title\n---\n\nThe real line.\n";
+    assert_eq!(description(vision), "The real line.");
+}
+
+#[test]
+fn a_bet_path_that_is_not_a_full_path_is_named() {
+    for path in ["\"\"", "synth-tool", "\"~/synth-tool\""] {
+        let home = pending_for(&[TOOL]);
+        home.write(
+            "indie/bets.yaml",
+            &format!("bets:\n  {TOOL}:\n    kind: enabler\n    path: {path}\n"),
+        );
+        let out = home.run(&["career", "gain", "judge", "g001"]);
+        let text = stdout(&out);
+        assert_eq!(out.status.code(), Some(2), "{path}: {out:?}");
+        assert!(text.contains("not a full folder path"), "{path}: {text}");
+    }
+}
+
+#[test]
+fn a_vision_link_that_leads_out_of_the_repo_is_refused() {
+    let mut home = pending_for(&[TOOL]);
+    bets(&home, &[(TOOL, "enabler", None)]);
+    let outside = home.dir.path().join("outside.md");
+    fs::write(&outside, "OUTSIDE-CANARY\n").unwrap();
+    std::os::unix::fs::symlink(&outside, home.dir.path().join(TOOL).join("VISION.md")).unwrap();
+    let seen = home.model(&[]);
+    let out = home.run(&["career", "gain", "judge", "g001"]);
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(text.contains("leads out of its repo"), "{text}");
+    assert!(!text.contains("OUTSIDE-CANARY"), "{text}");
+    assert!(seen.lock().unwrap().is_empty());
+}
