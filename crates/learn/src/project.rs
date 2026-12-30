@@ -583,6 +583,34 @@ pub fn log(root: &Path, project: &str) -> Result<Vec<Value>> {
     read_jsonl(root, &format!("learn/{}/log.jsonl", slug(project)))
 }
 
+/// Compare with the deck being replaced, so restoring the old title does
+/// not warn about answers that were already inactive.
+pub fn changed_titles(root: &Path, project: &str, incoming: &[Value]) -> Result<Vec<String>> {
+    let old = concepts(root, project)?
+        .into_iter()
+        .map(|row| (text(row.get("id")), subject(&row)))
+        .collect::<BTreeMap<_, _>>();
+    let mut changed = incoming
+        .iter()
+        .filter_map(|row| {
+            let id = text(row.get("id"));
+            old.get(&id)
+                .is_some_and(|key| *key != subject(row))
+                .then_some(id)
+        })
+        .collect::<Vec<_>>();
+    if !changed.is_empty() {
+        let answers = by_concept(&log(root, project)?);
+        changed.retain(|id| {
+            answers.get(id).is_some_and(|rows| {
+                rows.iter()
+                    .any(|row| row["subject"] == old[id] && row["mode"] != "pretest")
+            })
+        });
+    }
+    Ok(changed)
+}
+
 pub fn import_concepts(root: &Path, project: &str, rows: &[Value]) -> Result<Value> {
     let problems = check_concepts(root, project, rows)?;
     if !problems.is_empty() {
@@ -591,6 +619,7 @@ pub fn import_concepts(root: &Path, project: &str, rows: &[Value]) -> Result<Val
             format!("concepts not imported:\n  {}", problems.join("\n  ")),
         ));
     }
+    let changed = changed_titles(root, project, rows)?;
     write_yaml(
         root,
         &format!("learn/{}/concepts.yaml", slug(project)),
@@ -639,9 +668,11 @@ pub fn import_concepts(root: &Path, project: &str, rows: &[Value]) -> Result<Val
         deck.push(json!({"id": text(field(concept, "id")), "question": text(field(question, "prompt")), "answer": text(field(question, "answer")), "tags": [text(field(concept, "section"))], "source": strings(field(concept, "cites")).join(", ")}));
     }
     cards::write_deck(root, &folder(root, project), &deck)?;
-    Ok(
-        json!({"concepts": rows.len(), "sections": rows.iter().map(|row| text(field(row, "section"))).collect::<BTreeSet<_>>().len()}),
-    )
+    let mut summary = json!({"concepts": rows.len(), "sections": rows.iter().map(|row| text(field(row, "section"))).collect::<BTreeSet<_>>().len()});
+    if !changed.is_empty() {
+        summary["changed_titles"] = json!(changed);
+    }
+    Ok(summary)
 }
 
 fn counts(rows: &[Value]) -> Vec<Value> {
@@ -683,6 +714,40 @@ fn best(rows: &[Value]) -> Option<String> {
         .iter()
         .map(|row| text(field(row, "level")))
         .max_by_key(|level| bloom_index(level))
+}
+
+/// The deck author identifies a subject by id and title. Prompt edits and
+/// adding questions do not change it. Old rows have no subject to compare.
+pub fn subject(concept: &Value) -> String {
+    let title = text(field(concept, "title")).to_lowercase();
+    let normalized = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    format!("{:x}", Sha256::digest(normalized.as_bytes()))
+}
+
+pub fn current_rows(concepts: &[Value], log: &[Value]) -> BTreeMap<String, Vec<Value>> {
+    study_history(concepts, log).0
+}
+
+// A saved schedule can predate the log. Ignore it only when a stored
+// subject actually conflicts with the current one.
+fn study_history(
+    concepts: &[Value],
+    log: &[Value],
+) -> (BTreeMap<String, Vec<Value>>, BTreeSet<String>) {
+    let mut rows = by_concept(log);
+    let mut replaced = BTreeSet::new();
+    for concept in concepts {
+        let id = text(field(concept, "id"));
+        if let Some(history) = rows.get_mut(&id) {
+            let key = subject(concept);
+            let before = history.len();
+            history.retain(|row| row.get("subject").is_none_or(|value| value == &key));
+            if history.len() != before {
+                replaced.insert(id);
+            }
+        }
+    }
+    (rows, replaced)
 }
 
 pub fn by_concept(log: &[Value]) -> BTreeMap<String, Vec<Value>> {
@@ -809,11 +874,21 @@ pub fn answer_with(
         .collect::<BTreeMap<_, _>>();
     let found = by_id.get(concept).ok_or_else(unknown)?;
     let mut model = model(root, project)?;
-    let history = log(root, project)?
+    let key = subject(found);
+    let history = current_rows(&concepts, &log(root, project)?)
+        .remove(concept)
+        .unwrap_or_default();
+    // Cap mastery credit at a real question. Keep the reported difficulty
+    // for the card rating so the lapse schedule stays intact.
+    let credited_level = field(found, "questions")
+        .and_then(Value::as_array)
         .into_iter()
-        .filter(|row| text(field(row, "concept")) == concept)
-        .collect::<Vec<_>>();
-    let mut row = json!({"concept": concept, "section": text(field(found, "section")), "result": result, "confidence": confidence, "level": level, "mode": mode, "kind": kind, "at": stamp_at(at), "seconds": seconds});
+        .flatten()
+        .filter_map(|q| q["bloom"].as_str())
+        .filter(|b| bloom_index(b) <= bloom_index(level))
+        .max_by_key(|b| bloom_index(b))
+        .unwrap_or(level);
+    let mut row = json!({"concept": concept, "subject": key, "section": text(field(found, "section")), "result": result, "confidence": confidence, "level": credited_level, "mode": mode, "kind": kind, "at": stamp_at(at), "seconds": seconds});
     let mastered_now = mastered(
         &history
             .iter()
@@ -868,6 +943,17 @@ pub fn answer_with(
             .expect("retest log")
             .extend(completed);
     }
+    if mastered_now && !mastered(&history) && !model["retests"][concept].is_null() {
+        // Preserve an earlier subject's schedule when this subject earns its own.
+        let previous = model["retests"][concept].take();
+        if model.get("previous_retests").is_none() {
+            model["previous_retests"] = json!([]);
+        }
+        model["previous_retests"]
+            .as_array_mut()
+            .ok_or_else(|| error("ValueError", "previous_retests is not a list"))?
+            .push(json!({"concept": concept, "schedule": previous}));
+    }
     if mastered_now && model["retests"][concept].is_null() {
         model["retests"][concept] = json!([
             {"kind": "+1d", "due": stamp_at(at + Duration::days(1))},
@@ -910,7 +996,7 @@ pub fn status(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) -> 
     if manifest.as_object().is_none_or(|rows| rows.is_empty()) {
         return Err(error("KeyError", format!("no learn project {project:?}; start with `careerbrew learn start {project} --repo PATH`")));
     }
-    let rows = by_concept(&log);
+    let (rows, replaced) = study_history(&concepts, &log);
     let mut sections = Map::new();
     for concept in &concepts {
         let section = text(field(concept, "section"));
@@ -936,10 +1022,19 @@ pub fn status(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) -> 
         .round_ties_even() as u64);
     }
     let cards_root = folder(root, project);
-    let srs = cards::stats(root, &cards_root, at)?;
+    let cards = cards::all_cards(root, &cards_root)?;
+    let srs = cards::stats_for(
+        root,
+        &cards_root,
+        at,
+        cards
+            .keys()
+            .filter(|id| !replaced.contains(*id) || has_grade(rows.get(*id))),
+    )?;
     let scheduled = cards::scheduled(root, &cards_root)?;
-    let taught = log
-        .iter()
+    let taught = rows
+        .values()
+        .flatten()
         .filter(|row| text(field(row, "mode")) != "pretest")
         .map(|row| text(field(row, "concept")))
         .collect::<BTreeSet<_>>();
@@ -952,7 +1047,11 @@ pub fn status(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) -> 
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
-        .filter(|(id, _)| ids.contains(*id))
+        .filter(|(id, _)| {
+            ids.contains(*id)
+                && (!replaced.contains(*id)
+                    || rows.get(*id).is_some_and(|history| mastered(history)))
+        })
         .flat_map(|(_, rows)| rows.as_array().into_iter().flatten())
         .cloned()
         .collect::<Vec<_>>();
@@ -996,23 +1095,34 @@ pub fn status(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) -> 
     }))
 }
 
-fn step(concept: &Value, mode: &str, why: &str, rows: &BTreeMap<String, Vec<Value>>) -> Value {
-    let id = text(field(concept, "id"));
-    let best = best(rows.get(&id).map_or(&[], Vec::as_slice));
-    let mut target = best.as_deref().map_or("understand", |best| {
-        BLOOM[(bloom_index(best) + 1).min(BLOOM.len() - 1)]
-    });
-    if ["retest", "review"].contains(&mode) {
-        target = best.as_deref().unwrap_or("understand");
+fn has_grade(history: Option<&Vec<Value>>) -> bool {
+    history.is_some_and(|answers| answers.iter().any(|row| row["mode"] != "pretest"))
+}
+
+fn question_at<'a>(
+    concept: &'a Value,
+    mode: &str,
+    history: &[Value],
+) -> std::result::Result<&'a Value, &'static str> {
+    let previous = best(history);
+    let review = matches!(mode, "retest" | "review");
+    let target = match previous.as_deref() {
+        None => "understand",
+        Some(level) => BLOOM[(bloom_index(level) + usize::from(!review)).min(BLOOM.len() - 1)],
+    };
+    let rank = bloom_index(target);
+    let questions = concept["questions"].as_array().into_iter().flatten();
+    let level = |q: &Value| bloom_index(q["bloom"].as_str().unwrap_or_default());
+    if review || mode == "pretest" {
+        return questions
+            .min_by_key(|q| level(q).abs_diff(rank))
+            .ok_or(target);
     }
-    let mut questions = field(concept, "questions")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    questions.sort_by_key(|question| {
-        bloom_index(&text(field(question, "bloom"))).abs_diff(bloom_index(target))
-    });
-    json!({"mode": mode, "why": why, "concept": id, "section": text(field(concept, "section")), "title": text(field(concept, "title")), "level": target, "question": questions[0], "cites": field(concept, "cites").cloned().unwrap_or_else(|| json!([]))})
+    // One correct apply answer still needs a second counted answer.
+    questions
+        .filter(|q| level(q) >= rank || level(q) >= bloom_index("apply"))
+        .min_by_key(|q| (level(q) < rank, level(q).abs_diff(rank)))
+        .ok_or(target)
 }
 
 pub fn next_step(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) -> Result<Value> {
@@ -1029,7 +1139,35 @@ pub fn next_step(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) 
         .iter()
         .map(|row| (text(field(row, "id")), row.clone()))
         .collect::<BTreeMap<_, _>>();
-    let rows = by_concept(&log);
+    let (rows, replaced) = study_history(&concepts, &log);
+    let history = |id: &str| rows.get(id).map_or(&[][..], Vec::as_slice);
+    let eligible = |concept: &Value| {
+        strings(field(concept, "prereqs"))
+            .iter()
+            .all(|parent| mastered(history(parent)))
+    };
+    let mut skipped = Vec::new();
+    for concept in &concepts {
+        let id = text(field(concept, "id"));
+        if !mastered(history(&id)) && eligible(concept) {
+            if let Err(level) = question_at(concept, "quiz", history(&id)) {
+                skipped.push(json!({"concept":id, "level":level}));
+            }
+        }
+    }
+    let step = |concept: &Value, mode: &str, why: &str| {
+        let id = text(field(concept, "id"));
+        let question = question_at(concept, mode, history(&id)).ok()?;
+        let mut result = json!({"mode": mode, "why": why, "concept": id, "section": concept["section"], "title": concept["title"], "level": question["bloom"], "question": question, "cites": field(concept, "cites").cloned().unwrap_or_else(|| json!([]))});
+        let missing = skipped
+            .iter()
+            .filter(|row| row["concept"] != id)
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            result["skipped"] = json!(missing);
+        }
+        Some(result)
+    };
     let mut retests = model
         .get("retests")
         .and_then(Value::as_object)
@@ -1041,28 +1179,36 @@ pub fn next_step(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) 
         let Some(concept) = by_id.get(id) else {
             continue;
         };
+        if replaced.contains(id) && !rows.get(id).is_some_and(|history| mastered(history)) {
+            continue;
+        }
         for retest in schedule.as_array().into_iter().flatten() {
             if field(retest, "result").is_none() && text(field(retest, "due")) <= stamp_at(at) {
-                return Ok(step(
+                if let Some(next) = step(
                     concept,
                     "retest",
                     &format!(
                         "{} retest of a mastered concept, in new words",
                         text(field(retest, "kind"))
                     ),
-                    &rows,
-                ));
+                ) {
+                    return Ok(next);
+                }
             }
         }
     }
     let due = cards::review_queue(root, &folder(root, project), at)?;
-    if let Some(card) = due.first() {
-        return Ok(step(
+    if let Some(card) = due.iter().find(|card| {
+        let id = text(field(card, "id"));
+        !replaced.contains(&id) || has_grade(rows.get(&id))
+    }) {
+        if let Some(next) = step(
             &by_id[&text(field(card, "id"))],
             "review",
             "a spaced review is due",
-            &rows,
-        ));
+        ) {
+            return Ok(next);
+        }
     }
     let touched = log
         .iter()
@@ -1073,12 +1219,13 @@ pub fn next_step(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) 
     for id in &order {
         let concept = &by_id[id];
         if !touched.contains(&text(field(concept, "section"))) {
-            return Ok(step(
+            if let Some(next) = step(
                 concept,
                 "pretest",
                 "a new section starts with an unscored pretest: predict before you read",
-                &rows,
-            ));
+            ) {
+                return Ok(next);
+            }
         }
     }
     let open = order
@@ -1122,26 +1269,19 @@ pub fn next_step(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) 
     for section in sections {
         for id in &open {
             let concept = &by_id[id];
-            let blocked = strings(field(concept, "prereqs"))
-                .iter()
-                .any(|parent| !mastered(rows.get(parent).map_or(&[], Vec::as_slice)));
-            if text(field(concept, "section")) == section && !blocked {
-                let seen = log.iter().any(|row| {
-                    text(field(row, "concept")) == *id && text(field(row, "mode")) != "pretest"
-                });
-                return Ok(step(
-                    concept,
-                    if seen { "quiz" } else { "teach" },
-                    "weakest section first, prerequisites done",
-                    &rows,
-                ));
+            if text(field(concept, "section")) == section && eligible(concept) {
+                let mode = if has_grade(rows.get(id)) {
+                    "quiz"
+                } else {
+                    "teach"
+                };
+                if let Some(next) = step(concept, mode, "weakest section first, prerequisites done")
+                {
+                    return Ok(next);
+                }
             }
         }
     }
-    Ok(step(
-        &by_id[&open[0]],
-        "teach",
-        "its prerequisites come first",
-        &rows,
-    ))
+    let why = skipped.iter().map(|row| format!("No {} question is there. Add one before mastery. Update {} with `careerbrew learn concepts <project> <file>`.",text(row.get("level")),text(row.get("concept")))).collect::<Vec<_>>().join(" ");
+    Ok(json!({"mode":"build","why":why, "skipped":skipped}))
 }

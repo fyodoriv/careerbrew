@@ -476,12 +476,22 @@ pub fn due_now(root: &Path, folder: &Path, ids: &BTreeSet<String>) -> Result<(u6
 
 pub fn stats(root: &Path, folder: &Path, at: DateTime<FixedOffset>) -> Result<Value> {
     let cards = all_cards(root, folder)?;
-    let due_now = due_among(root, folder, cards.keys(), at)?;
+    stats_for(root, folder, at, cards.keys())
+}
+
+pub(crate) fn stats_for<'a>(
+    root: &Path,
+    folder: &Path,
+    at: DateTime<FixedOffset>,
+    ids: impl Iterator<Item = &'a String>,
+) -> Result<Value> {
+    let cards = ids.collect::<BTreeSet<_>>();
+    let due_now = due_among(root, folder, cards.iter().copied(), at)?;
     let since = stamp_at(at - Duration::days(7));
     let week = reviews(root, folder)?
         .into_iter()
         .filter(|row| {
-            cards.contains_key(&text(field(row, "card")))
+            cards.contains(&text(field(row, "card")))
                 && text(field(row, "at")) >= since
                 && field(row, "first") != Some(&Value::Bool(true))
         })

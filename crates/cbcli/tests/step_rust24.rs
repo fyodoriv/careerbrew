@@ -6531,8 +6531,18 @@ fn learn_replay_start_matches_python() {
         seen.files.retain(|line| !line.contains("/.git/"));
         oracle::result(&seen)
     };
-    let want = as_python(&home, &args, outcome);
+    // Intentional difference (#3349): the recorded runner always succeeds.
+    let want = oracle::answer(&oracle::next_case(), oracle::start(&home, &args), || {
+        outcome(&Side::Python)
+    });
     assert_eq!(want["code"], 0);
+    let got = outcome(&Side::Native);
+    assert_eq!(got["code"], 2);
+    assert!(got["stdout"]
+        .as_str()
+        .unwrap()
+        .contains("The tests already pass before the PR."));
+    assert!(!home.data.join("learn/alpha/replay/7.json").exists());
 }
 
 #[test]

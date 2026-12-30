@@ -123,7 +123,7 @@ esac"#;
 /// A fake `python -m pytest`: passes on PR `cccc` and on `gggg`'s parent,
 /// else fails with trailing spaces after its last line.
 const PR_PYTHON: &str = r#"at=$(cat .at)
-if [ "$at" = cccc ] || [ "$at" = parent-of-gggg ]; then echo '1 passed'; exit 0; fi
+if [ "$at" = cccc ] || [ "$at" = parent-of-gggg ]; then echo 'PASSED tests/test_a.py::test_x'; echo '1 passed'; exit 0; fi
 printf 'FAILED tests/x.py::test_x\n1 failed in 0.01s  \n'; exit 1"#;
 
 #[test]
