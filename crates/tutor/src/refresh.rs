@@ -244,12 +244,7 @@ fn decisions(store: &Store<'_>, root: &Path) -> Result<Value> {
     if let Some(entries) = saved.get_mut("cards").and_then(Value::as_object_mut) {
         for (id, entry) in entries {
             let fix = &overrides[id.as_str()];
-            if entry["action"] == "rewrite"
-                && entry["question"] == fix["question"]
-                && fix["answer"].is_string()
-                && entry["original_answer"].is_string()
-                && entry["original_answer"] == fix["original_answer"]
-            {
+            if crate::cards::corrects_rewrite(entry, fix) {
                 entry["answer"] = fix["answer"].clone();
             }
         }

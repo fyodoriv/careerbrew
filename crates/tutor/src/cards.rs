@@ -211,13 +211,20 @@ fn put_rows(deck: &mut Pairs, rows: Vec<Canon>) {
     }
 }
 
+// Keep and reapply must agree on which correction belongs to a rewrite.
+pub(crate) fn corrects_rewrite(decision: &Value, correction: &Value) -> bool {
+    decision["action"] == "rewrite"
+        && decision["question"] == correction["question"]
+        && correction["answer"].is_string()
+        && decision["original_answer"].is_string()
+        && decision["original_answer"] == correction["original_answer"]
+}
+
 pub(crate) fn holds_rewrite(decision: &Value, card: &Value, correction: &Value) -> bool {
     decision["action"] == "rewrite"
         && decision["question"] == card["question"]
         && (deck_text(decision.get("answer")).trim() == deck_text(card.get("answer")).trim()
-            || (correction["question"] == card["question"]
-                && correction["answer"].is_string()
-                && correction["answer"] == card["answer"]))
+            || (corrects_rewrite(decision, correction) && correction["answer"] == card["answer"]))
 }
 
 /// `cards.update`: update one card's answer in place, keeping its id and FSRS state.
