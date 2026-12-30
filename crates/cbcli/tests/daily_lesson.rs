@@ -132,6 +132,8 @@ fn assert_no_job_talk(lesson: &Value) {
 // Intentional difference from Python (#3273): Today distinguishes a failed read from off.
 #[test]
 fn today_warns_only_when_an_enabled_lesson_cannot_be_read() {
+    // The web front sets process environment variables. Keep its cases serial.
+    today_on_a_work_machine();
     for enabled in [true, false] {
         let settings = if enabled { ON } else { "timezone: UTC\n" };
         let home = port_home::Home::new(&[
@@ -145,6 +147,42 @@ fn today_warns_only_when_an_enabled_lesson_cannot_be_read() {
         assert_eq!(today.get("lesson_error").is_some(), enabled);
         assert!(!today.to_string().contains("synthetic invalid lesson"));
     }
+}
+
+// Intentional difference from Python (#3346): follow the displayed command
+// instead of sending a corporate reader to the personal-only Practice view.
+fn today_on_a_work_machine() {
+    let now = "2026-11-20T10:00:00+00:00";
+    let home = port_home::Home::new(&[
+        ("settings.yaml", ON),
+        ("machine.yaml", "role: corporate\n"),
+        (
+            "tutor/card-state.json",
+            &OWN_DUE.replace("own-1", PUBLISHED),
+        ),
+    ]);
+    let (status, today) = home.get(now, "/api/today").unwrap();
+    assert_eq!(status, 200);
+    assert!(today.get("lesson").is_none(), "would render #/practice");
+    let shown = today["next"]["plain"].as_str().unwrap();
+    assert!(shown.contains("This card is due for review."), "{shown}");
+    let command = shown.strip_suffix("careerbrew teach next --daily").unwrap();
+    let args = shown[command.len()..]
+        .split_whitespace()
+        .skip(1)
+        .collect::<Vec<_>>();
+    let output = home.ok(now, &args);
+    let title = output
+        .lines()
+        .next()
+        .unwrap()
+        .strip_prefix("lesson: ")
+        .unwrap();
+    assert!(shown.contains(title), "{shown}");
+    assert_eq!(
+        home.json(now, &["teach", "next", "--daily", "--json"])["ref"],
+        PUBLISHED
+    );
 }
 
 #[test]
