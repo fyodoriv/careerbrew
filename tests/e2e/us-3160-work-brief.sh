@@ -22,7 +22,12 @@ expect "$out" "Legacy: read tracks.md" "the old start is available"
 # Exercise the printed argv with synthetic programs only.
 cat > "$SCRATCH/bin/codex" <<'STUB'
 #!/bin/sh
-if [ "$*" = "--disable apps mcp list --json" ]; then
+if [ "$*" = app-server ]; then
+  read -r _ || exit 1
+  echo '{"id":1,"result":{}}'
+  read -r _ && read -r _ || exit 1
+  echo '{"id":2,"result":{"data":[{"hooks":[]}]}}'
+elif [ "$*" = "--disable apps mcp list --json" ]; then
   if [ "${BAD_TRANSPORT:-}" = 1 ]; then
     echo '[{"enabled":true,"name":"sample","transport":{"type":"unknown"}}]'
     exit 0
@@ -38,7 +43,7 @@ launch_stub() {
   argv="$(PATH="$SCRATCH/bin:$PATH" bash -c "${out%%$'\n'*}")"
 }
 for host in codex claude; do
-  out="$(cb work start --host "$host" --issue 42 --model sample-1 --effort low)"
+  out="$(PATH="$SCRATCH/bin:$PATH" cb work start --host "$host" --issue 42 --model sample-1 --effort low)"
   expect "$out" "Work only on issue #42" "one worker for one issue"
   expect "$out" "fresh review" "keep the merge rule"
   launch_stub
