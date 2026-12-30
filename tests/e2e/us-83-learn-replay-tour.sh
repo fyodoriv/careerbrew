@@ -23,7 +23,14 @@ for file; do :; done
 name="$(sed -n 's/^from toy import //p' "$file")"
 set -- $(sed -n "s/^ *assert ${name:?}(\([0-9]*\)) == \([0-9]*\)$/\1 \2/p" "$file")
 sum="$(sed -n "/^def $name(/,\$s/^ *return //p" src/toy/__init__.py | sed "s/add(\([^,]*\), *\([^)]*\))/\1 + \2/; s/n/${1:?}/g")"
-if [ -n "$sum" ] && [ "$(($sum))" = "${2:?}" ]; then echo "1 passed"; else echo "1 failed"; exit 1; fi
+if [ -n "$sum" ] && [ "$(($sum))" = "${2:?}" ]; then
+  test_name="$(sed -n 's/^def \(test_[a-z_]*\)():$/\1/p' "$file")"
+  echo "PASSED $file::${test_name:?}"
+  echo "1 passed"
+else
+  echo "1 failed"
+  exit 1
+fi
 SH
 chmod +x "$runner"
 cb learn start toy --repo "$repo" >/dev/null
