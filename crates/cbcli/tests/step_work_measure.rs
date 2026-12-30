@@ -2,7 +2,7 @@
 mod common;
 
 use careerbrew_cli::steps::{
-    work_measure::guards,
+    work_measure::{archive_reader, guards},
     work_measure_chats::{Archive, Window, BAD},
 };
 use common::{observe, prepare_setup, strict, Setup, Side};
@@ -151,6 +151,254 @@ fn batch() -> Value {
             quote(400, 200_000, 3, "2026-01-07T01:00:00Z")
         ]
     }}]})
+}
+
+#[test]
+fn archive_note_neither_hides_success_nor_excuses_failure() {
+    for (exit, broken) in [(0, false), (0, true), (69, false)] {
+        let mut home = fixture();
+        common::with_env(&mut home, common::UNMARKED, "1");
+        let mut answer = batch();
+        for row in answer["results"][0]["usage"]["breakdown"]
+            .as_array_mut()
+            .unwrap()
+        {
+            row["timestamp"] = json!("2026-12-10T12:00:00Z");
+        }
+        answer["results"][0]["usage"]["breakdown"][2]["has_cost"] = json!(false);
+        answer["results"][0]["usage"]["breakdown"][2]["input_tokens"] = json!(0);
+        let long_list = if broken { "{" } else { r#"{"sessions":[]}"# };
+        let script = format!(
+            r#"
+if [ {exit} -eq 69 ] && [ ! -f "$HOME/retried" ]; then
+  if [ ! -f "$HOME/first-call" ]; then
+    echo "$*" > "$HOME/first-call"
+    echo 'cannot reach server' >&2
+    exit 69
+  fi
+  read -r first < "$HOME/first-call"
+  [ "$first" = "$*" ] || {{ echo '{{}}'; exit 0; }}
+  : > "$HOME/retried"
+fi
+case "$*" in
+  *--min-messages*) echo '{long_list}' ;;
+  *--max-messages*) echo '{{"sessions":[{{"id":"fixture","message_count":2}}]}}' ;;
+  *) echo '{answer}'; exit 0 ;;
+esac
+echo 'Excluded at least 1 child sessions by default. Use --include-children to include them.' >&2
+exit 0"#
+        );
+        common::fake_tools(&mut home, &[("agentsview", &script)]);
+        let dir = tempfile::tempdir().unwrap();
+        let receipt = json!({"counter":"s29","from":"2026-11-30","through":"2026-12-27",
+            "repos":["example/tool"],"complete":true,"merged":1,
+            "changes":[{"repo":"example/tool","pr":1,"parent":"a".repeat(40),"commit":"b".repeat(40)}]});
+        std::fs::write(
+            dir.path().join("delivered-changes.json"),
+            receipt.to_string(),
+        )
+        .unwrap();
+        let args = [
+            "work",
+            "measure",
+            "--save-baseline",
+            dir.path().to_str().unwrap(),
+            "--json",
+        ];
+        let output = common::native_command(&home, &args).output().unwrap();
+        assert!(output.status.success());
+        for stream in [&output.stdout, &output.stderr] {
+            assert!(!String::from_utf8_lossy(stream).contains("Excluded"));
+        }
+        let saved: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let metrics = &saved["baseline"]["metrics"];
+        if !broken {
+            assert_eq!(metrics["cost_per_merge"], 0.00004);
+            assert_eq!(metrics["unpriced_chats"], 1);
+            assert_eq!(metrics["unpriced_token_percent"], 100_000.0 / 301_001.0);
+            assert_eq!(measure(&home)["baseline"]["metrics"], *metrics);
+            let text = common::native_command(&home, &args[..4]).output().unwrap();
+            assert!(text.status.success());
+            let text = String::from_utf8(text.stdout).unwrap();
+            assert!(text.contains("unpriced_chats 1"));
+            assert!(text.contains("unpriced_token_percent 0.33"));
+        } else {
+            assert_eq!(metrics["cost_per_merge"], "no data");
+            assert_eq!(saved["cost_per_merge_reason"], BAD);
+            let text = common::native_command(&home, &args[..4]).output().unwrap();
+            assert!(text.status.success());
+            let text = String::from_utf8(text.stdout).unwrap();
+            assert!(text.contains("unpriced_chats no data\n"));
+            assert!(text.contains("unpriced_token_percent no data\n"));
+        }
+    }
+}
+
+#[test]
+fn busy_viewer_can_recover_after_three_attempts() {
+    use std::time::Duration;
+    let mut home = fixture();
+    common::fake_tools(
+        &mut home,
+        &[(
+            "agentsview",
+            r#"
+echo call >> "$0.calls"
+if [ "$(wc -l < "$0.calls")" -le 3 ]; then exit 69; fi
+echo '{"sessions":[]}'"#,
+        )],
+    );
+    let program = home._dir.path().join("fake-bin/agentsview");
+    let read = archive_reader(
+        Some(program),
+        Duration::from_secs(3),
+        Duration::from_millis(20),
+    );
+    assert_eq!(read(&["session", "list"]), Ok(json!({"sessions":[]})));
+}
+
+#[test]
+fn viewer_that_cannot_start_returns_a_command_error() {
+    use std::time::Duration;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let read = archive_reader(
+        Some(file.path().to_owned()),
+        Duration::from_secs(3),
+        Duration::from_millis(20),
+    );
+    assert_eq!(read(&["session", "list"]), Err(BAD));
+}
+
+#[test]
+fn archive_limits_permanent_failures_and_stops_a_hanging_viewer() {
+    use std::time::{Duration, Instant};
+    for (action, expected_calls) in [
+        ("exit 1", Some(3)),
+        ("echo '{'", Some(1)),
+        ("exit 69", None),
+        ("exec /bin/sleep 10", None),
+    ] {
+        let mut home = fixture();
+        let script = format!(
+            r#"
+echo call >> "$0.calls"
+echo 'Excluded at least 1 child sessions by default. Use --include-children to include them.' >&2
+{action}"#
+        );
+        common::fake_tools(&mut home, &[("agentsview", &script)]);
+        let program = home._dir.path().join("fake-bin/agentsview");
+        let limit = if expected_calls.is_some() {
+            Duration::from_secs(4)
+        } else {
+            Duration::from_millis(250)
+        };
+        let start = Instant::now();
+        let calls = program.with_extension("calls");
+        let read = archive_reader(Some(program), limit, Duration::from_millis(20));
+        let reason = read(&["session", "list"]).unwrap_err();
+        if let Some(count) = expected_calls {
+            assert_eq!(reason, BAD);
+            assert_eq!(
+                std::fs::read_to_string(calls).unwrap().lines().count(),
+                count
+            );
+        } else {
+            assert_eq!(
+                reason,
+                "chat archive did not finish in time. Wait a few minutes and retry"
+            );
+            assert!(start.elapsed() >= limit);
+            assert_eq!(read(&["session", "list"]).unwrap_err(), reason);
+        }
+        assert!(start.elapsed() < Duration::from_secs(3));
+    }
+}
+
+#[test]
+fn recent_week_pricing_includes_chats_with_no_priced_calls() {
+    let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
+    let next = "2026-01-07".parse().unwrap();
+    for extra in [0, 1] {
+        let archive = Archive::load(window, Some((next, next)), false, |args| {
+            if args[1] == "list" {
+                return Ok(json!({"sessions":[{"id":"fixture","message_count":150},
+                    {"id":"second","message_count":150}]}));
+            }
+            let mut data = batch();
+            let mut second = data["results"][0].clone();
+            second["requested_id"] = json!("second");
+            let recent = &mut second["usage"]["breakdown"][2];
+            recent["has_cost"] = json!(false);
+            recent["input_tokens"] = json!(9_000 + extra);
+            data["results"][0]["usage"]["breakdown"][2]["input_tokens"] = json!(189_000);
+            data["results"].as_array_mut().unwrap().push(second);
+            Ok(data)
+        })
+        .unwrap();
+        if extra == 0 {
+            assert_eq!(archive.freeze().unwrap().0, 25.0);
+        } else {
+            let reason = archive.freeze().unwrap_err();
+            assert!(reason.contains("5%") && reason.contains("last seven days"));
+        }
+    }
+}
+
+#[test]
+fn partial_pricing_excludes_both_sides_and_checks_the_period() {
+    let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
+    for extra in [0, 1] {
+        let mut data = batch();
+        let rows = &mut data["results"][0]["usage"]["breakdown"];
+        rows[1]["input_tokens"] = json!(229_000);
+        rows[2] = quote(400, 20_000, 3, "2026-01-06T03:00:00Z");
+        rows[2]["has_cost"] = json!(false);
+        rows[2]["output_tokens"] = json!(extra);
+        let archive = Archive::load(window, Some(window), true, |args| {
+            if args[1] == "usage-batch" {
+                Ok(data.clone())
+            } else if args.contains(&"--max-messages") {
+                Ok(json!({"sessions":[]}))
+            } else {
+                Ok(json!({"sessions":[{"id":"fixture","message_count":150}]}))
+            }
+        })
+        .unwrap();
+        if extra == 0 {
+            assert_eq!(archive.cost_per_merge(2), Ok(0.00002));
+            let (share, ids) = archive.freeze().unwrap();
+            assert_eq!(share, 25.0);
+            assert_eq!(archive.current(&ids).unwrap().percent, Ok(25.0));
+        } else {
+            assert!(archive.cost_per_merge(2).unwrap_err().contains("5%"));
+            assert!(archive.freeze().unwrap_err().contains("5%"));
+        }
+    }
+}
+
+#[test]
+fn short_chats_count_toward_the_period_limit() {
+    let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
+    let archive = Archive::load(window, Some(window), true, |args| {
+        if args[1] == "list" {
+            return if args.contains(&"--max-messages") {
+                Ok(json!({"sessions":[{"id":"short","message_count":2}]}))
+            } else {
+                Ok(json!({"sessions":[{"id":"fixture","message_count":150}]}))
+            };
+        }
+        let mut data = batch();
+        if args.contains(&"short") {
+            data["results"][0]["requested_id"] = json!("short");
+            let rows = &mut data["results"][0]["usage"]["breakdown"];
+            rows[0]["has_cost"] = json!(false);
+            rows[1]["has_cost"] = json!(false);
+        }
+        Ok(data)
+    })
+    .unwrap();
+    assert!(archive.cost_per_merge(1).unwrap_err().contains("5%"));
+    assert!(archive.freeze().unwrap_err().contains("5%"));
 }
 
 #[test]
@@ -612,6 +860,11 @@ fn older_and_newer_baselines_keep_saved_numbers() {
     assert_eq!(report["baseline_saved"], 1);
     assert_eq!(report["baseline"]["metrics"]["study_days"], 4);
     assert_eq!(report["baseline"]["metrics"]["start_tokens"], "no data");
+    assert_eq!(report["baseline"]["metrics"]["unpriced_chats"], "no data");
+    assert_eq!(
+        report["baseline"]["metrics"]["unpriced_token_percent"],
+        "no data"
+    );
     assert!(!report.to_string().contains("future_number"));
     let source = tempfile::tempdir().unwrap();
     std::fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
@@ -852,7 +1105,7 @@ fn delivered_changes_follow_settings_and_require_matching_origins() {
     assert!(read()["cost_per_merge_reason"]
         .as_str()
         .unwrap()
-        .contains("no deliveries"));
+        .contains("no deliveries in the last seven days"));
     std::fs::write(&receipt, original).unwrap();
     git(tool.path(), &["remote", "remove", "origin"]);
     let missing = read();
