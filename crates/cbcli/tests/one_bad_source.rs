@@ -826,6 +826,15 @@ fn three_missing_pages_give_one_safe_note() {
         "{out}"
     );
     assert!(out.contains("careerbrew work feed mark <id> done"), "{out}");
+    // Intentional difference from Python: the owner can look up just these IDs.
+    assert!(out.contains("careerbrew data show work/feed/unchecked.json"));
+    let (code, ids) = home.tty(NOW, &[], &["data", "show", "work/feed/unchecked.json"]);
+    assert_eq!(code, 0);
+    for id in ["pagerduty:P0", "pagerduty:P1", "pagerduty:P2"] {
+        assert!(ids.contains(id));
+        assert!(!out.contains(id));
+    }
+    assert!(!ids.contains("synthetic-canary") && !ids.contains(TOKEN.1));
     assert!(!out.contains("synthetic-canary") && !out.contains(TOKEN.1));
 }
 
@@ -895,6 +904,146 @@ fn pagerduty_checks_only_the_twenty_newest_open_pages_once_per_pull() {
             .count(),
         21
     );
+}
+
+/// One list, then empty lists. Only the oldest of 21 has a confirmed resolution.
+fn missing_pages(count: usize) -> (Home, Asked) {
+    use serde_json::json;
+    let initial = std::sync::atomic::AtomicBool::new(true);
+    let (api, asked) = serve(move |line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            let n = if initial.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                count
+            } else {
+                0
+            };
+            let pages = (0..n)
+                .map(|i| {
+                    json!({
+                        "id": format!("P{i:02}"), "title":"synthetic-canary", "status":"triggered",
+                        "created_at": format!("2026-10-20T08:{i:02}:00Z")
+                    })
+                })
+                .collect::<Vec<_>>();
+            ok(&json!({"incidents":pages}).to_string())
+        } else if line.contains("/incidents/P00 ") && count == 21 {
+            ok(
+                r#"{"incident":{"id":"P00","status":"resolved","created_at":"2026-10-20T08:00:00Z"}}"#,
+            )
+        } else {
+            NOT_FOUND.into()
+        }
+    });
+    let home = Home::new(&[
+        SETTINGS,
+        PLAIN,
+        ("day/watch.json", r#"{"state":"on"}"#),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- {id: t1, title: Sample, status: open, source: user}\n",
+        ),
+    ]);
+    home.write(
+        "work/connectors.yaml",
+        &format!("connectors:\n- {{kind: pagerduty, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+    pull_pages(&home, NOW);
+    (home, asked)
+}
+
+fn watch_pages(home: &Home) -> String {
+    let _ = std::fs::remove_file(home.data.join("day/cursors.json"));
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[TOKEN, ("CAREERBREW_NOTIFY", "off")],
+        &["__day-watch", "--interval=1", "--turns=1"],
+    );
+    assert_eq!(code, 0);
+    for message in [&out, &err, &home.read("logs/events.jsonl")] {
+        assert!(!message.contains("synthetic-canary") && !message.contains(TOKEN.1));
+    }
+    assert_eq!(out.matches("could not be checked").count(), 1, "{out}");
+    out
+}
+
+#[test]
+fn watcher_reports_unchecked_pages_once() {
+    let (home, _) = missing_pages(3);
+    let out = watch_pages(&home);
+    assert!(out.contains("3 pages could not be checked (HTTP 404)"));
+    assert!(out.contains("careerbrew data show work/feed/unchecked.json"));
+    assert!(!out.contains("pagerduty:P"));
+}
+
+fn assert_page_health(home: &Home, reason: &str) {
+    for path in ["/api/today", "/api/setup"] {
+        let (status, body) = home.get(NOW, path).unwrap();
+        assert_eq!(status, 200);
+        let rows = if path == "/api/today" {
+            &body["feed_health"]["sources"]
+        } else {
+            &body["connectors"]
+        };
+        assert!(rows.to_string().contains(reason), "{path}");
+        assert!(!rows.to_string().contains("synthetic-canary"));
+    }
+}
+
+#[test]
+fn watcher_keeps_a_whole_check_failure_visible_until_recovery() {
+    let (home, _) = missing_pages(3);
+    // The list succeeds, but the follow-up cannot save its result.
+    let path = home.data.join("work/feed/unchecked.json");
+    std::fs::create_dir(&path).unwrap();
+    let out = watch_pages(&home);
+    assert!(out.contains("missing pages could not be checked"));
+    assert!(out.contains("The next pull tries again"));
+    assert_page_health(&home, "missing pages could not be checked");
+    std::fs::remove_dir(path).unwrap();
+    let out = watch_pages(&home);
+    assert!(out.contains("3 pages could not be checked"));
+    assert_page_health(&home, "3 pages could not be checked");
+    assert!(!home
+        .read("work/feed/source-errors.json")
+        .contains("missing pages could not be checked"));
+}
+
+#[test]
+fn twenty_persistent_not_found_answers_do_not_starve_the_oldest_page() {
+    let (home, asked) = missing_pages(21);
+    for turn in 1..=2 {
+        asked.lock().unwrap().clear();
+        let out = watch_pages(&home);
+        let requests = asked.lock().unwrap();
+        let details = requests
+            .iter()
+            .filter(|line| line.contains("/incidents/"))
+            .collect::<Vec<_>>();
+        assert_eq!(details.len(), 20);
+        if turn == 1 {
+            assert!(out.contains("21 pages could not be checked"));
+            assert!(details[0].contains("/incidents/P20 "));
+            assert!(details.iter().all(|line| !line.contains("/incidents/P00 ")));
+        } else {
+            assert!(details[0].contains("/incidents/P00 "));
+            assert!(out.contains("20 pages could not be checked"));
+        }
+    }
+    let (_, asks) = home.get(NOW, "/api/feed/asks").unwrap();
+    assert_eq!(asks["total"], 20);
+    let ids = home.read("work/feed/unchecked.json");
+    assert!(!ids.contains("pagerduty:P00"));
+    for i in 1..=20 {
+        assert!(ids.contains(&format!("pagerduty:P{i:02}")));
+    }
+    assert!(home.read("work/feed/events.jsonl").lines().any(|line| {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        row["id"] == "pagerduty:P00" && row["status"] == "resolved"
+    }));
 }
 
 /// `count` numbered rows, as `row` writes each one.
