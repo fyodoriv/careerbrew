@@ -45,6 +45,8 @@ privilege merely because a different host runs it. Never publish personal report
 
 ## Worker and shell controls
 
+Desktop /work uses the [local session panel and Interview Vim](work-desktop.md).
+
 `careerbrew-grind` selects exposed capabilities. Codex owned-child collaboration
 status/wait/message tools and shell-session polling replace Claude Monitor,
 SendMessage and Bash background options. Do not message unrelated user chats.

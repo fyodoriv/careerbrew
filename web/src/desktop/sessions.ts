@@ -1,0 +1,138 @@
+// Host links supplement the existing list. The panel process owns this map.
+// Closing a worker removes its link. Idle process exit drops the whole map.
+export type Host = "claude" | "codex" | "orca";
+export type Activity = "now" | "soon" | "working" | "done";
+export type Link = {
+  id: string;
+  host: Host;
+  target: string;
+  parent?: string;
+  label: string;
+  attention: Activity;
+};
+export type Project = {
+  id: string;
+  state: string;
+  project?: string;
+  attention: Activity;
+  ended?: string;
+  activity?: { status?: string };
+};
+export type Place = {
+  orcaSessionId: string;
+  state: string;
+  worktreeId: string;
+  terminalHandle?: string;
+  workspace: string;
+  title: string;
+};
+export type Row = Pick<Link, "id" | "label" | "attention" | "parent"> & {
+  host?: Host;
+  target?: string;
+};
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+export const validId = (s: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$/.test(s);
+export const priorities: Activity[] = ["now", "soon", "working", "done"];
+
+export function targetId(host: Host, raw: string) {
+  if (host === "claude" && raw.startsWith("local_") && uuid.test(raw.slice(6))) return raw;
+  if (host === "codex" && uuid.test(raw)) return raw;
+  const id = raw.replace(/^orca_session_id:/, "");
+  if (host === "orca" && uuid.test(id)) return id;
+  throw new Error("Use the original desktop session identifier.");
+}
+
+export function destination(host: Host, raw: string) {
+  const id = targetId(host, raw);
+  if (host === "claude") return "claude://claude.ai/epitaxy/" + id;
+  if (host === "codex") return "codex://threads/" + id;
+  return null;
+}
+
+export function track(links: Map<string, Link>, link: Link) {
+  const { id, parent, host, label, attention } = link;
+  if (!validId(id) || (parent && !validId(parent)) || !priorities.includes(attention)
+      || !label || label.length > 80 || Array.from(label).some(c => c.charCodeAt(0) < 32)) {
+    throw new Error("Invalid worker details.");
+  }
+  const seen = new Set([id]);
+  for (let p = parent; p; p = links.get(p)?.parent) {
+    if (seen.has(p)) throw new Error("Circular worker relationship.");
+    seen.add(p);
+  }
+  links.set(id, { ...link, target: targetId(host, link.target) });
+}
+
+function attention(state: string, fallback: Activity): Activity {
+  if (state === "blocked" || state === "waiting") return "now";
+  if (state === "working") return "working";
+  if (state === "done") return "done";
+  return fallback;
+}
+
+// A UUID alone never identifies the host. Use explicit links, Claude's
+// desktop prefix, or an exact match against the local Orca session list.
+export function rows(projects: Project[], links: Map<string, Link>, places: Place[]): Row[] {
+  const local = new Map(places.map(p => [p.orcaSessionId, p]));
+  const active = new Map<string, Row>();
+  const closed = new Set<string>();
+  for (const project of projects) {
+    const { id, state } = project;
+    if (active.has(id)) continue;
+    if (!validId(id) || project.ended || state === "ended" ||
+        (state !== "live" && project.activity?.status !== "running")) {
+      closed.add(id);
+      continue;
+    }
+    const link = links.get(id);
+    const raw = id.replace(/^orca_session_id:/, "");
+    const place = local.get(link?.host === "orca" ? link.target : raw);
+    const host = link?.host ?? (place ? "orca" :
+      id.startsWith("local_") && uuid.test(id.slice(6)) ? "claude" : undefined);
+    // A restricted listing replaces the project with an eight-digit digest.
+    const name = project.project && !/^[a-f0-9]{8}$/.test(project.project) ? project.project : "";
+    const label = link?.label || name || "Project session";
+    active.set(id, {
+      id, label, host, target: link?.target ?? (place ? raw : id),
+      parent: link?.parent,
+      attention: project.attention === "now" ? "now" : attention(place?.state ?? "", project.attention),
+    });
+  }
+  for (const [id, link] of links) {
+    if (active.has(id) || closed.has(id)) continue;
+    const place = link.host === "orca" ? local.get(link.target) : undefined;
+    if (link.host === "orca" && place?.state === "done" && link.parent) continue;
+    active.set(id, { ...link, attention: attention(place?.state ?? "", link.attention) });
+  }
+  // A worker can be registered before its project row. Prefer the project
+  // when two observations describe the same window. Keep child links intact.
+  const ids = new Map<string, string>();
+  const aliases = new Map<string, string>();
+  for (const row of active.values()) {
+    if (!row.host) continue;
+    const key = row.host + "/" + row.target;
+    const first = ids.get(key);
+    if (first) aliases.set(row.id, first);
+    else ids.set(key, row.id);
+  }
+  const result: Row[] = [];
+  const seen = new Set<string>();
+  function visit(parent?: string) {
+    for (const r of active.values()) {
+      const p = r.parent && (aliases.get(r.parent) ?? r.parent);
+      if (seen.has(r.id) || aliases.has(r.id) || parent !== (p && active.has(p) && p !== r.id ? p : undefined)) continue;
+      seen.add(r.id);
+      result.push({ ...r, parent });
+      visit(r.id);
+    }
+  }
+  visit();
+  // Even if two parents alias each other, no distinct window is lost.
+  for (const r of active.values()) {
+    if (seen.has(r.id) || aliases.has(r.id)) continue;
+    seen.add(r.id);
+    result.push({ ...r, parent: undefined });
+    visit(r.id);
+  }
+  return result;
+}

@@ -4,6 +4,12 @@ This repo is safe to push. careerbrew itself keeps personal and business data ou
 
 Anything an agent reads with its own tools (work chat, tickets, mail, links, internal docs) goes to that agent's provider. Use those agent flows (the live feed, the work companion, promotion research on an internal ladder) only when your employer approved that provider for that data. For model calls on a corporate-role machine, careerbrew itself sends business data only to a model route on that machine. A message you send yourself (a PM update to your company Slack, on your click) goes to that tool. On a personal machine, a command that writes with a model (for example the promotion doc) may send your evidence to a hosted route marked `private_data: true`. The plugin policy field `agent_may_read_business` (default `false`) limits what careerbrew itself shows or writes for an agent (command output, watcher research, project memory notes); it does not limit the agent's own tools. One case to know: when you run a command in your own terminal or the web app, careerbrew writes work notes (titles and links) into the project's memory file even with the field off. An agent that reads that file sees them, and so does its provider.
 
+## Desktop sessions
+
+The [desktop panel](work-desktop.md) reads the existing CLI listing and local Orca locations. It keeps labels, parent links, opaque window ids and browser access in the panel process only. Never send transcripts or answer code to the panel. The owner-only control socket is under `~/.local/state/careerbrew/desktop`. A paired tab stores its own random key in session storage. The server binds only to IPv4 loopback, checks host and origin and exits after 12 idle hours. A click can request focus on a known local session only.
+
+Interview Vim writes owner-only plaintext Python practice files under `~/interview-practice/` using the existing dotfiles workflow. Use general exercises only. Never put business data there. Grading remains a separate owner decision.
+
 ## Where data lives
 
 | Data | Location | In git? |

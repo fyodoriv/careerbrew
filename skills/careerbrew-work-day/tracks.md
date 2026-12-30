@@ -2,6 +2,8 @@
 
 ## Start
 
+On Claude Code Desktop, Codex Desktop and Orca, read `docs/work-desktop.md` in the Careerbrew checkout after the brief. Run `node "$(careerbrew where)/web/src/desktop/work.ts" start` once. Follow its pairing and worker rules on every track. Show one local session panel. Never block work on a panel failure. Use Interview Vim in this same app for every coding exercise.
+
 On a plain personal start, the brief can add a configured plan after study.
 Set `CAREERBREW_WORK_LEGACY=1` to use the full plan instead.
 Reuse the full plan if already read at this start with the same arguments.
@@ -64,7 +66,7 @@ Recheck `chat_promises.items` first when present. For each open item, reuse the 
 
 To review suggested sent-PM outcomes, run `careerbrew work promise outcomes --json`. Ask the owner to confirm each decision; the owner can run `careerbrew work promise accept <id> --yes`. For `decision-needs-review`, show the prior and current state and dates, then ask the owner to choose a listed keep, reopen, or drop id. Keep restores the prior decision; reopen uses the original due date. If a choice also creates or keeps a separate promise, show that consequence and its due date before confirmation. Never choose for them. `careerbrew work promise stats --days 7 --json` shows aggregate counts. A missing receipt, invalid record, or ambiguous match is not an approved outcome.
 
-For project delivery, read each task's full scope. Deliver tasks one at a time, in order, each scope item shipped and verified before the next. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue independent work. A plan or questions alone is not delivery. Report each scope item done or not, with proof or blocker. Title each session `<attention emoji> <name>` (skill Sessions); re-title on change. Keep the day page: `careerbrew day sessions-page` at start, on each state change, at end; open it locally.
+For project delivery, read each task's full scope. Deliver tasks one at a time, in order, each scope item shipped and verified before the next. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue independent work. A plan or questions alone is not delivery. Report each scope item done or not, with proof or blocker. Title each session `<attention emoji> <name>` (skill Sessions); re-title on change. Keep the day page: `careerbrew day sessions-page` at start, on each state change and at end. Keep it for history when the desktop panel is open. Otherwise open it locally.
 
 Before project sessions or delivery, read `.projects` from `careerbrew work project list --json`. Choose only a project on this active list. If a related ask points to an archived project, leave it paused and do not create a replacement project. If the owner asks to resume that project by name this turn, run `careerbrew work project activate <name>` and check the list again. Skip projects with `quiet: true`, including projects with open PM promises; report those promises as deferred. Resume from the saved handoff on the return date. Set a quiet period with `careerbrew work project set <name> --quiet-until YYYY-MM-DD`; clear it with `--quiet-until none`.
 

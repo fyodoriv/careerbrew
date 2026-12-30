@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { exerciseFile, interviewProfile } from "./interview.ts";
+import { pairing } from "./server.ts";
+import { destination, rows, track, type Link, type Place, type Project } from "./sessions.ts";
+
+const a = "00000000-0000-4000-8000-000000000001";
+const b = "00000000-0000-4000-8000-000000000002";
+const c = "00000000-0000-4000-8000-000000000003";
+const project: Project = { id: a, state: "live", project: "Review", attention: "now" };
+const link: Link = { id: a, target: a, host: "codex", label: "Review", attention: "working" };
+const chat = { orcaSessionId: c, state: "working", title: "Other", workspace: "Other" } as Place;
+
+describe("one panel for the three desktops", () => {
+  it("keeps a project and its workers once, and skips unrelated chats", () => {
+    const links = new Map<string, Link>();
+    track(links, link);
+    track(links, link);
+    track(links, { ...link, id:"other", label:"Second view" });
+    track(links, { ...link, id:b, target:"local_" + b, host:"claude", parent:"other", label:"Read" });
+    track(links, { ...link, id:c, target:c, host:"orca", label:"Write", parent:a });
+    const all = rows([project], links, [chat, { ...chat, orcaSessionId:b }]);
+    expect(all.map(r => [r.label, r.parent, r.host])).toEqual([
+      ["Review", undefined, "codex"], ["Read", a, "claude"], ["Write", a, "orca"],
+    ]);
+    expect(all[0].attention).toBe("now");
+    expect(rows([], new Map(), [chat])).toEqual([]);
+    expect(() => track(links, { ...link, parent:c })).toThrow();
+  });
+  it("drops closed and stale sessions but keeps an overnight run", () => {
+    const links = new Map([[a, link]]);
+    expect(rows([{ ...project, state:"ended" }], links, [])).toEqual([]);
+    const stale = { ...project, state:"stale" };
+    expect(rows([stale], links, [])).toEqual([]);
+    expect(rows([{ ...stale, activity:{ status:"running" } }], links, [])).toHaveLength(1);
+    expect(rows([project, stale], links, [])).toHaveLength(1);
+  });
+  it("does not expose a restricted project digest or guess a UUID's app", () => {
+    const [item] = rows([{ ...project, project:"1234abcd" }], new Map(), []);
+    expect(item.host).toBeUndefined();
+    expect(item.label).toBe("Project session");
+    expect(rows([{ ...project, id:"orca_session_id:" + c }], new Map(), [chat])[0].host).toBe("orca");
+  });
+  it("only accepts the original app's id, never an arbitrary link or command", () => {
+    expect(destination("codex", a)).toBe("codex://threads/" + a);
+    expect(destination("claude", "local_" + b)).toBe("claude://claude.ai/epitaxy/local_" + b);
+    expect(destination("orca", c)).toBeNull();
+    expect(() => destination("claude", b)).toThrow();
+    for (const id of ["new", "https://example.com", "a; exit", b + "/a"]) {
+      expect(() => destination("codex", id)).toThrow();
+    }
+  });
+  it("pairs only the pending browser and refuses replay", () => {
+    const clients = pairing();
+    const first = "a".repeat(32);
+    const second = "b".repeat(32);
+    const number = clients.check(first)!;
+    expect(() => clients.approve("wrong")).toThrow();
+    expect(clients.check(first)).toBe(number);
+    clients.approve(number);
+    expect(clients.check(first)).toBeNull();
+    expect(clients.check(second)).not.toBeNull();
+    expect(() => clients.approve(number)).toThrow();
+  });
+});
+
+it("uses the Interview Vim profile, keeps edits and refuses paths outside practice", () => {
+  const home = mkdtempSync(join(tmpdir(), "interview-"));
+  try {
+    expect(interviewProfile(home)).toBeUndefined();
+    const dir = join(home, "apps/tooling/dotfiles/home");
+    mkdirSync(dir, { recursive:true });
+    const rc = join(dir, "vimrc-interview");
+    writeFileSync(rc, "set number");
+    expect(interviewProfile(home)).toBe(rc);
+    const file = exerciseFile(home, "parse-log", "pass");
+    expect(readFileSync(file, "utf8")).toBe("pass");
+    writeFileSync(file, "my answer");
+    expect(exerciseFile(home, "parse-log", "pass")).toBe(file);
+    expect(readFileSync(file, "utf8")).toBe("my answer");
+    expect(() => exerciseFile(home, "../private", "")).toThrow();
+    symlinkSync(file, join(home, "interview-practice/link.py"));
+    expect(() => exerciseFile(home, "link", "")).toThrow();
+  } finally { rmSync(home, { recursive:true, force:true }); }
+});

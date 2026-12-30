@@ -23,6 +23,8 @@ Review feedback weekly and after a goal change. Fix hints as well as lessons and
 
 For a handbook topic, find its entry in `knowledge/research/tech-interview-handbook-coverage.yaml`. Use its evidence path to choose a lesson, card or exercise. For a private entry, give the prompt and let the owner answer in `private/`.
 
+For every coding exercise use Interview Vim in the app running /work. Follow `docs/work-desktop.md` in the Careerbrew checkout. Run `node "$(careerbrew where)/web/src/desktop/work.ts" exercise` for a Teach exercise or use its `practice` option for another drill. Wait for the owner's submission.
+
 ## Teach in chat
 
 When the owner wants a session in the chat, give one step at a time:
