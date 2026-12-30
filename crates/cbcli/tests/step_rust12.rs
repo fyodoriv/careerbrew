@@ -318,6 +318,25 @@ const PRETESTS: &[Answer] = &[
     ("deploy", "dontknow", "low", "understand", "pretest"),
 ];
 
+// Intentional differences (#3349): studied and unsorted ask the analyze
+// question about deploys. Review asks the worker's apply question.
+fn compare_next(home: &Home, args: &[&str], label: &str) {
+    let level = match label {
+        "learn.next studied" | "learn.next unsorted" | "learn json unsorted" => "analyze",
+        "learn.next review" => "apply",
+        _ => "understand",
+    };
+    if level == "understand" || oracle::recording() || args[1] != "next" {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let mut case = oracle::replay_case(home, args, label);
+    let stdout = case["python"]["stdout"].as_str().unwrap();
+    assert_eq!(stdout.matches("understand").count(), 1);
+    case["python"]["stdout"] = stdout.replace("understand", level).into();
+    oracle::compare(&case, &observe(home, args, &Side::Native), true, label);
+}
+
 #[test]
 fn learn_status_and_next_match_python() {
     strict(NOW);
@@ -363,10 +382,9 @@ fn learn_status_and_next_match_python() {
             true,
             &format!("learn.status {label}"),
         );
-        assert_same(
+        compare_next(
             home,
             &["learn", "next", "alpha"],
-            true,
             &format!("learn.next {label}"),
         );
     }
@@ -412,12 +430,11 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
             &["learn", "status", "alpha", "--json"],
             &["learn", "next", "alpha", "--json"],
         ] {
-            assert_same(home, args, true, &format!("learn json {label}"));
+            compare_next(home, args, &format!("learn json {label}"));
         }
-        assert_same(
+        compare_next(
             home,
             &["learn", "next", "alpha"],
-            true,
             &format!("learn.next {label}"),
         );
     }

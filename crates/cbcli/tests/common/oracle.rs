@@ -259,6 +259,14 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
                     r#""merge --ff-only --quiet @{u}")"#,
                 );
             }
+            // Intentional difference (#3349). The successful measure fixture
+            // names its passing test for the shared replay check.
+            if entry.file_name() == "py" && text.contains("parent-of-gggg") {
+                text = text.replace(
+                    "echo 'PASSED tests/test_a.py::test_x'; echo '1 passed'",
+                    "echo '1 passed'",
+                );
+            }
             // A Mac on Apple silicon answers 1 and Linux records 0. Both mean that the
             // hardware matches the program (`checkup_fixture`).
             if cfg!(target_os = "macos")
@@ -1192,6 +1200,50 @@ pub fn native_stop(home: &Home, args: &[&str], label: &str) -> Observed {
 #[allow(dead_code)]
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
     compare_live(home, args, must_serve, label).1
+}
+
+// Intentional difference (#3349). Every new answer carries a subject.
+// Compare the bytes of all the old fields, including the sealed case.
+#[allow(dead_code)]
+pub fn compare_answer(home: &Home, args: &[&str], label: &str, title: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = replay_case(home, args, label);
+    let mut got = common::observe(home, args, &Side::Native);
+    if got.code == Some(0) {
+        let rel = "learn/alpha/log.jsonl";
+        let raw = std::fs::read(home.data.join(rel)).unwrap();
+        let key = raw.starts_with(careerbrew_vault::MAGIC).then(|| {
+            careerbrew_vault::synthetic::key_for_data(
+                &home.data,
+                std::path::Path::new(&home.key),
+                false,
+            )
+            .unwrap()
+        });
+        let plain = key
+            .as_ref()
+            .map(|k| careerbrew_vault::open(Some(k), &raw).unwrap())
+            .unwrap_or(raw);
+        let rows = String::from_utf8(plain).unwrap();
+        let last: serde_json::Value = serde_json::from_str(rows.lines().last().unwrap()).unwrap();
+        let hash = careerbrew_learn::project::subject(&serde_json::json!({"title":title}));
+        assert_eq!(last["subject"], hash);
+        let added = format!(r#", "subject": "{hash}""#);
+        let (before, after) = rows.rsplit_once(&added).unwrap();
+        let old = format!("{before}{after}");
+        let bytes = match key {
+            Some(k) => careerbrew_vault::seal(&k, old.as_bytes()).unwrap(),
+            None => old.into_bytes(),
+        };
+        *got.files
+            .iter_mut()
+            .find(|line| line.starts_with(rel))
+            .unwrap() = common::file_line(rel, &bytes);
+    }
+    compare(&case, &got, true, label);
 }
 
 /// Intentional difference (#99): a wrong session id now also names the live
