@@ -162,6 +162,7 @@ fn cited_hash(repo: &Path, key: &str, rows: &[Value]) -> Result<Option<String>> 
         return Ok(None);
     }
     let mut hash = Sha256::new();
+    let mut paths = Vec::new();
     for file in files {
         hash.update(file.as_bytes());
         hash.update([0]);
@@ -172,11 +173,29 @@ fn cited_hash(repo: &Path, key: &str, rows: &[Value]) -> Result<Option<String>> 
             .filter(|path| path.starts_with(repo) && path.is_file());
         if let Some(path) = target {
             hash.update([1]);
-            let mut contents = Sha256::new();
-            std::io::copy(&mut std::fs::File::open(path)?, &mut contents)?;
-            hash.update(contents.finalize());
+            paths.push(path);
         } else {
             hash.update([0]);
+        }
+    }
+    // Batch Git blob IDs. Use the checkout so a local edit also counts.
+    // No filters, index updates or writes to the object store.
+    if !paths.is_empty() {
+        let ids = Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["hash-object", "--no-filters", "--"])
+            .args(&paths)
+            .output();
+        if let Some(out) = ids.ok().filter(|out| out.status.success()) {
+            hash.update(out.stdout);
+        } else {
+            // Staged folders also work without a Git installation.
+            for path in paths {
+                let mut contents = Sha256::new();
+                std::io::copy(&mut std::fs::File::open(path)?, &mut contents)?;
+                hash.update(contents.finalize());
+            }
         }
     }
     Ok(Some(format!("cited:{:x}", hash.finalize())))
