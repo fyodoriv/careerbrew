@@ -1249,6 +1249,7 @@ fn web_exercise_skip_needs_no_python() {
             careerbrew_exercises::runner::NO_PRACTICE_PYTHON
         )
     );
+    // Intentional difference (#3381): reject mixed input instead of silently skipping.
     assert_eq!(submit(json!({"skip":true,"code":spec["solution"]})).0, 400);
     let (status, body) = submit(json!({"skip":true}));
     assert_eq!(status, 200, "{body}");
