@@ -489,6 +489,18 @@ fn a_since_that_is_no_time_is_not_kept() {
 }
 
 #[test]
+fn a_list_of_null_is_damaged_and_a_missing_one_is_not() {
+    let (home, slack) = (slack_home(), Slack::new());
+    assert!(!home.data.join(STATE).exists());
+    assert_eq!(row_names(&home), [""; 0]);
+    home.write(STATE, "null");
+    assert_eq!(row_names(&home), ["connector sources"]);
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+    assert_eq!(home.read(STATE).trim(), "{}");
+    assert_eq!(today(&home, NINE)["sources"], json!([]));
+}
+
+#[test]
 fn a_list_that_is_not_text_is_written_again() {
     let (home, slack) = (slack_home(), Slack::new());
     std::fs::create_dir_all(home.data.join(STATE).parent().unwrap()).unwrap();
@@ -569,13 +581,15 @@ fn a_private_term_never_lets_an_error_text_into_a_note() {
     // The printed line is as before: the fault did happen.
     assert!(out.contains("private-page"), "{out}");
 
-    let health = today(&home, NINE);
+    // The term is hidden everywhere, so no text holds it.
+    assert!(!out.contains("complete"), "{out}");
     let kept = [
         home.read(STATE),
-        health.to_string(),
-        setup(&home, NINE).to_string(),
+        answer(&home, NINE, "/api/today").to_string(),
+        answer(&home, NINE, "/api/setup").to_string(),
     ];
     for text in kept {
+        assert!(!text.contains("complete"), "{text}");
         assert!(text.contains("the list of incidents"), "{text}");
         assert!(!text.contains("private-page"), "{text}");
         assert!(!text.contains("example.com"), "{text}");

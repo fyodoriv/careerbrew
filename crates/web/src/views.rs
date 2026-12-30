@@ -785,7 +785,9 @@ fn configured_health(ctx: &Context) -> Option<J> {
 /// The connector sources that the last pull could not read in full.
 pub(crate) fn unread_sources(ctx: &Context) -> Vec<Unread> {
     let path = ctx.root.join(careerbrew_feed::unread::FILE);
-    let saved = ctx.store().read_json(&path, Canon::Null, false).ok();
+    // A missing file is an empty list; a saved `null` is a damaged one.
+    let none = careerbrew_setup::value::to_canon(&serde_json::json!({}));
+    let saved = ctx.store().read_json(&path, none, false).ok();
     let saved = saved.map(|saved| careerbrew_setup::value::from_canon(&saved));
     careerbrew_feed::unread::entries(saved.as_ref())
 }

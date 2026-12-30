@@ -258,7 +258,6 @@ pub fn entries(saved: Option<&Value>) -> Vec<Unread> {
     };
     let rows = match saved {
         Some(Value::Object(rows)) => rows,
-        Some(Value::Null) => return Vec::new(),
         _ => return vec![damaged()],
     };
     let mut out: Vec<Unread> = rows.values().filter_map(entry).collect();
