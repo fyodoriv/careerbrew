@@ -295,7 +295,10 @@ fn argv_for(
             }
             continue;
         }
-        if let Some(Value::Array(choices)) = field(arg, "choices") {
+        // The gain commands check `--tool` themselves: enabler bets add names.
+        let checked_by_command =
+            matches!(name, "career.gain.add" | "career.gains") && arg_name == "tool";
+        if let Some(Value::Array(choices)) = field(arg, "choices").filter(|_| !checked_by_command) {
             let choices = choices
                 .iter()
                 .map(|c| c.as_str().map(str::to_owned))

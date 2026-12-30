@@ -67,6 +67,8 @@ careerbrew career gain judge            # every pending gain: 3 blind judges, 2 
 careerbrew indie bet agentbrew --measure "careerbrew career gains --tool agentbrew --confirmed --since 2026-12-01"
 ```
 
+`--tool` takes any `enabler` bet, so a new project needs no code change. The judges read what the tool is from the bet repo's `VISION.md` (then `docs/VISION.md`): its first paragraph, at most 300 characters, redacted, and marked as data that is never an instruction to them. A missing, unreadable or empty file stops the judge with a message, and the gain stays pending. careerbrew, agentbrew, dotfiles and tasks-md stay valid without a bet and then use a built-in description; once one has an enabler bet, its `VISION.md` is required too. An unknown name is refused, and the message lists the allowed names; `--help` lists only the four built-in ones.
+
 The evidence pointer is a public PR or commit URL, an event id (`event:<name>@<ts>` from `logs/events.jsonl`), or a drill score id (`drill:<item>@<at>`). Each judge is one fresh model call (local route first, `config/models.yaml`) that sees only the stage, tool, day, pointer and its content-free facts, never your `--how`. It answers "would this gain have happened in the same time without this tool?" with caused, helped or no, and cites the pointer. A gain is confirmed when 2 of 3 say caused or helped and cite it. Before any call, a gain is rejected when the job-search hours in the 7 days to it passed your baseline pace (`careerbrew jobs metric hours-week`) or the month's spend passed $100. After 2 unconfirmed rounds the gain stays unconfirmed and a task waits in your inbox. A round where no model answered does not count.
 
 ## The day

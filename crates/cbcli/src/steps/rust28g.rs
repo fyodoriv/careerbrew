@@ -672,6 +672,14 @@ fn gains(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             );
         }
     };
+    // A name already in the list stays readable after its bet is gone.
+    if let Some(tool) = tool.filter(|t| all.iter().all(|g| g.tool != *t)) {
+        match careerbrew_career::gain_tools::names(&ctx.root) {
+            Ok(names) if names.iter().any(|name| name == tool) => {}
+            Ok(names) => return super::rust28g_gains::bad_tool("career gains", tool, &names),
+            Err(why) => return stopped(why),
+        }
+    }
     let kept =
         |g: &&Gain| tool.is_none_or(|t| g.tool == t) && (!confirmed || g.state == "confirmed");
     let rows: Vec<&Gain> = all

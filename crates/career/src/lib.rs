@@ -11,6 +11,7 @@ pub mod claim_check;
 pub mod claims;
 pub mod clock;
 pub mod evidence;
+pub mod gain_tools;
 pub mod ladder_grade;
 pub mod linkedin;
 pub mod month_row;

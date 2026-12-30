@@ -128,6 +128,17 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
             default: arg.get("default").unwrap_or(&Json::Null),
         });
     }
+    // Intentional difference (#3325): enabler bets add tool names, so the
+    // command checks `--tool` itself. Keep the frozen Python registry intact.
+    if matches!(
+        row.get("name").and_then(Json::as_str),
+        Some("career.gain.add" | "career.gains")
+    ) {
+        for spec in out.iter_mut().filter(|spec| spec.name == "tool") {
+            spec.kind = "text";
+            spec.choices = None;
+        }
+    }
     // Native-only option. Keep the frozen Python action registry intact.
     if row.get("name").and_then(Json::as_str) == Some("work.proofs.list") {
         for (name, flag) in [

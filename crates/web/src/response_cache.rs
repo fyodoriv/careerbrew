@@ -95,12 +95,17 @@ impl View {
             Self::Work if ctx.root.join("drafts/waiting").exists() => {
                 now.format("%Y-%m-%dT%H:%M%:z").to_string()
             }
-            Self::Projects
-            | Self::Work
-            | Self::Search
-            | Self::Focus(_)
-            | Self::Jobs
-            | Self::Actions => now.date_naive().to_string(),
+            // The bets name the career gain tools, outside the data version.
+            Self::Actions => format!(
+                "{} {:?}",
+                now.date_naive(),
+                std::fs::metadata(ctx.root.join("indie/bets.yaml"))
+                    .and_then(|bets| bets.modified())
+                    .ok()
+            ),
+            Self::Projects | Self::Work | Self::Search | Self::Focus(_) | Self::Jobs => {
+                now.date_naive().to_string()
+            }
         }
     }
 
@@ -150,7 +155,7 @@ impl View {
             Self::Priority => return encoded(work_views::get(ctx, Self::PRIORITY)?),
             Self::Agents => return encoded(views::agents_get(ctx)?),
             Self::Jobs => return encoded(jobs_views::read(ctx, dist, Self::JOBS)?),
-            Self::Actions => reads::actions_get(),
+            Self::Actions => reads::actions_get(&ctx.root),
         }?;
         Some(Ok(json::dumps(&data).into_bytes()))
     }

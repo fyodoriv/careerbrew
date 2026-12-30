@@ -58,6 +58,17 @@ expect "$(cb career gain add --stage reply --tool agentbrew --how x --evidence e
 expect "$(cb career gain add --stage hired --tool agentbrew --how x --evidence "$PR" --spend-usd 1 2>&1 || true)" "invalid choice" "error case: an unknown stage"
 expect "$(tail -n1 <<<"$(cb career gains)")" "4" "a refused gain records nothing"
 
+# 7b. A new enabler bet needs no code change: its VISION.md describes it.
+synth="$SCRATCH/synth-tool"
+mkdir -p "$synth"
+printf '# Synth\n\nA synthetic tool.\n' >"$synth/VISION.md"
+printf 'bets:\n  synth-tool:\n    state: candidate\n    kind: enabler\n    path: %s\n' "$synth" | data_write indie/bets.yaml
+cb career gain add --stage reply --tool synth-tool --how "$HOW" --evidence "$PR" --spend-usd 80 --day 2026-12-09 >/dev/null
+answer caused "$PR"
+expect "$(CAREERBREW_LLM=on CAREERBREW_HTTP_FIXTURES="$FX" cb career gain judge g005)" "g005: confirmed" "a new enabler bet is judged"
+expect "$(tail -n1 <<<"$(cb career gains --tool synth-tool --confirmed)")" "1" "and measured"
+expect "$(cb career gains --tool nobody 2>&1 || true)" "invalid choice" "error case: an unknown tool"
+
 # 8. Privacy: the how text never prints and never reaches the event log.
 refute "$add$nomodel$judged$r1$r2$(cb career gains --json)" "$HOW" "privacy: the how text never prints"
 refute "$(cat "$CAREERBREW_HOME/logs/events.jsonl")" "$HOW" "privacy: the how text never reaches the event log"
