@@ -644,9 +644,7 @@ fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
             }
             "/incidents/P1" => ok(&json!({"incident":incident("P1","resolved")}).to_string()),
             "/incidents/P2" => ok(&json!({"incident":incident("P2","triggered")}).to_string()),
-            "/incidents/P3" => {
-                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into()
-            }
+            "/incidents/P3" => NOT_FOUND.into(),
             _ => panic!("{line}"),
         }
     });
@@ -705,8 +703,6 @@ fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
         );
     }
     assert_eq!(asked.lock().unwrap().len(), 9);
-    assert_eq!(out.matches("note:").count(), 1, "{out}");
-    assert!(out.contains("state is unknown"), "{out}");
     let today = get("/api/feed/asks");
     assert_eq!(today["total"], 2);
     assert!(today["asks"]
@@ -716,6 +712,7 @@ fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
         .all(|a| a["id"] != "pagerduty:P1"));
     let notices = get("/api/notifications");
     assert_eq!(notices["status"]["open"], 2);
+    assert_eq!(notices["status"]["unread"], 2);
     let page = notices["items"]
         .as_array()
         .unwrap()
@@ -728,9 +725,108 @@ fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
     let (code, listed, err) = home.run(NOW, &["notify", "list", "--all"]);
     assert_eq!(code, 0, "{listed}{err}");
     assert!(
-        listed.contains("2 open") && listed.contains("PagerDuty: Resolved"),
+        listed.contains("2 open (2 unread)") && listed.contains("PagerDuty: Resolved"),
         "{listed}"
     );
+    let (code, out_mark, err) = home.run(NOW, &["work", "feed", "mark", "pagerduty:P2", "done"]);
+    assert_eq!(code, 0, "{out_mark}{err}");
+    assert_eq!(get("/api/feed/asks")["total"], 1);
+    let notices = get("/api/notifications");
+    assert_eq!(notices["status"]["open"], 2);
+    assert_eq!(notices["status"]["unread"], 2);
+    let (code, listed, err) = home.run(NOW, &["notify", "list"]);
+    assert_eq!(code, 0, "{listed}{err}");
+    assert!(listed.contains("2 open (2 unread)"), "{listed}");
+    assert_eq!(out.matches("note:").count(), 1, "{out}");
+    assert!(out.contains("HTTP 404"), "{out}");
+}
+
+const NOT_FOUND: &str = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+#[test]
+fn pagerduty_checks_the_second_account_only_after_reading_both_lists() {
+    let (first, a) = serve(|line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            ok(r#"{"incidents":[]}"#)
+        } else {
+            NOT_FOUND.into()
+        }
+    });
+    let initial = std::sync::atomic::AtomicBool::new(true);
+    let (second, b) = serve(move |line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U2"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            let mut pages =
+                vec![serde_json::json!({"id":"P2","status":"triggered","created_at":PAGED_AT})];
+            if initial.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                pages.push(
+                    serde_json::json!({"id":"P1","status":"triggered","created_at":PAGED_AT}),
+                );
+            }
+            ok(&serde_json::json!({"incidents":pages}).to_string())
+        } else {
+            ok(
+                r#"{"incident":{"id":"P1","status":"resolved","created_at":"2026-10-19T10:00:00Z"}}"#,
+            )
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    feed(&home, "pagerduty", &first);
+    home.write(
+        "work/connectors.yaml",
+        &format!("connectors:\n- {{kind: pagerduty, api: '{second}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+    pull_pages(&home, NOW);
+    let out = pull_pages(&home, NOW);
+    let rows = home.read("work/feed/events.jsonl");
+    assert_eq!(rows.matches("resolved").count(), 1, "{out}");
+    assert_eq!(rows.matches("triggered").count(), 1);
+    assert!(!out.contains("note:"), "{out}");
+    for requests in [a, b] {
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 7);
+        assert!(requests[6].contains("/incidents/P1 "));
+    }
+}
+
+#[test]
+fn three_missing_pages_give_one_safe_note() {
+    let initial = std::sync::atomic::AtomicBool::new(true);
+    let (api, _) = serve(move |line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            let count = if initial.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                3
+            } else {
+                0
+            };
+            let pages = (0..count).map(|i|serde_json::json!({"id":format!("P{i}"),"title":"synthetic-canary","status":"triggered","created_at":PAGED_AT})).collect::<Vec<_>>();
+            ok(&serde_json::json!({"incidents":pages}).to_string())
+        } else {
+            NOT_FOUND.into()
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    feed(&home, "pagerduty", &api);
+    pull_pages(&home, NOW);
+    let out = pull_pages(&home, NOW);
+    assert_eq!(out.matches("note:").count(), 1, "{out}");
+    assert!(
+        out.contains("3 pages could not be checked (HTTP 404)"),
+        "{out}"
+    );
+    assert!(out.contains("careerbrew work feed mark <id> done"), "{out}");
+    assert!(!out.contains("synthetic-canary") && !out.contains(TOKEN.1));
 }
 
 #[test]
@@ -780,6 +876,14 @@ fn pagerduty_checks_only_the_twenty_newest_open_pages_once_per_pull() {
         .filter(|r| r.contains("/incidents/"))
         .collect::<Vec<_>>();
     assert_eq!(details.len(), 20, "{out}");
+    assert_eq!(out.matches("note:").count(), 1, "{out}");
+    assert!(
+        out.contains("21 pages could not be checked")
+            && out.contains("20-request limit")
+            && out.contains("answer not understood")
+            && out.contains("HTTP 302"),
+        "{out}"
+    );
     for i in 1..=20 {
         assert!(details
             .iter()
