@@ -203,6 +203,8 @@ fn key_at_prompt(home: &Home, keys: &[u8]) -> (Option<i32>, bool) {
             seen.extend_from_slice(&chunk[..read]);
         }
     }
+    // Shown only on a failure: which key a child that stayed was given.
+    eprintln!("typed {keys:?}");
     master.write_all(keys).unwrap();
     let status = common::read_terminal_until_end(&mut master, &mut child, &mut seen);
     // A Mac takes the slave handle away when the session leader ends; the

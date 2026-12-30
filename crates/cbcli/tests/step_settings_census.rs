@@ -555,16 +555,21 @@ fn saved_setting_reader_table() {
     let mut differences = vec![];
     let mut controls = 0;
     let mut insensitive = 0;
-    // A Mac's disk ignores letter case: the value `yes` reads as `True`, which
-    // would find this stand-in as a notifier.
-    if cfg!(target_os = "macos") {
-        std::fs::remove_file(h._dir.path().join("fake-bin/true")).unwrap();
-    }
+    let stand_in = h._dir.path().join("fake-bin/true");
+    let parked = h._dir.path().join("parked-true");
     for &(command, keys) in READERS {
         let args = command.split_whitespace().collect::<Vec<_>>();
         // A Mac's refresh can show a pop-up, and this PATH has no `osascript`.
         // Linux shows none.
         h.env.retain(|(name, _)| name != "CAREERBREW_NOTIFY");
+        // A Mac's disk ignores letter case: the value `yes` reads as `True`,
+        // which would find this stand-in as a notifier. The sign-in probe
+        // `true` of the other rows needs it.
+        if cfg!(target_os = "macos") && command == "notify status" {
+            std::fs::rename(&stand_in, &parked).unwrap();
+        } else if parked.exists() {
+            std::fs::rename(&parked, &stand_in).unwrap();
+        }
         if cfg!(target_os = "macos") && command == "start --no-watch --no-web" {
             with_env(&mut h, "CAREERBREW_NOTIFY", "off");
         }

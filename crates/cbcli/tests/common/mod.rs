@@ -1799,7 +1799,11 @@ pub fn read_terminal_until_end(
     let mut chunk = [0; 4096];
     let mut status = None;
     loop {
-        assert!(std::time::Instant::now() < deadline, "the child stayed");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the child stayed; read {:?}",
+            String::from_utf8_lossy(output)
+        );
         let mut fd = libc::pollfd {
             fd: reader.as_raw_fd(),
             events: libc::POLLIN,
