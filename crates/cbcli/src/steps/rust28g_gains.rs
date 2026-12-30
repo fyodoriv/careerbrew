@@ -19,6 +19,8 @@ const STAGES: [&str; 5] = ["reply", "screen", "round-passed", "offer", "staff-ev
 const VERDICTS: [&str; 3] = ["caused", "helped", "no"];
 const CONFIRM_VOTES: usize = 2;
 const MAX_ROUNDS: usize = 2;
+/// The states of a gain that is never judged again.
+const FINISHED: [&str; 3] = ["confirmed", "rejected", "unconfirmed"];
 const SPEND_CAP_USD: f64 = 100.0;
 const MAX_HOW: usize = 400;
 const LENSES: [(&str, &str); 3] = [
@@ -652,8 +654,11 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
         description: None,
         error: None,
     };
-    if state != "pending" {
+    if FINISHED.contains(&state.as_str()) {
         return Ok(base(&state, true, before, None));
+    }
+    if state != "pending" {
+        return Err(bad_row(ident, "state"));
     }
     if before >= MAX_ROUNDS {
         return Err(Stop::Gain(format!(
@@ -913,7 +918,10 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
                 .rows
                 .iter()
                 .filter_map(|row| match row {
-                    Canon::Map(pairs) if word(pairs, "state") == Some("pending") => {
+                    // A bad state is judged too, so that it is named.
+                    Canon::Map(pairs)
+                        if !word(pairs, "state").is_some_and(|s| FINISHED.contains(&s)) =>
+                    {
                         word(pairs, "id").map(str::to_owned)
                     }
                     _ => None,
