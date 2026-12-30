@@ -531,6 +531,11 @@ fn rank(home: &common::Home, input: Value, limit: &str, pipe: bool) -> Value {
     assert!(output.status.success(), "{:?}", output);
     assert!(output.stderr.is_empty());
     let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+        text.lines().count(),
+        1,
+        "--json gives one compact decision report"
+    );
     assert!(!text.contains("canary"));
     serde_json::from_str(&text).unwrap()
 }

@@ -130,6 +130,7 @@ A task issue body holds the [tasks.md](https://github.com/tasksmd/tasks.md) fiel
 ### Preview the plan queue (#3163)
 
 Run `careerbrew work rank --tasks FILE --limit 5 --json` or omit `--tasks` to pipe JSON.
+The command prints indented JSON by default. Use `--json` for a single line.
 Use the [private settings](privacy.md#private-plan-ranking-3163) for project goals.
 Supply an array of batches in today's order. Each has a `project` from the ranked list and a `tasks` array.
 A failed read supplies `error: true` instead. Only the project name appears in `failed_projects`.

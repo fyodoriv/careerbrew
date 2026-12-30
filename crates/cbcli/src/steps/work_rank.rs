@@ -191,8 +191,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "work.rank" {
         return None;
     }
+    let compact = args.flag("json");
     let (stdout, stderr, code) = match plan(ctx, args) {
-        Ok(report) => (format!("{report}\n"), String::new(), 0),
+        Ok(report) if compact => (format!("{report}\n"), String::new(), 0),
+        Ok(report) => (format!("{report:#}\n"), String::new(), 0),
         Err(message) => (String::new(), format!("work rank: {message}\n"), 2),
     };
     Some(Outcome {
