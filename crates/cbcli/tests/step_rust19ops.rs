@@ -626,7 +626,28 @@ fn profession_saves_like_python() {
     let source = "You follow no boards. The example list (portals.example.yml) has 0 boards, so counts are a lower bound.";
     home.aliases.push((format!("{source}\n"), ""));
     home.aliases.push((source.into(), "Company job boards"));
-    oracle::job_case(&home, &CHECK, true, "jobs.profession");
+    // Intentional difference from Python (#3348). An unchecked sample needs
+    // labels first. Restore only that sentence in the three saved copies.
+    oracle::job_case_undone(&home, &CHECK, true, "jobs.profession", &[], &|result| {
+        let current = "Label the sample rows before choosing openings.";
+        let recorded = "Apply to the three newest openings in the sample and log each one.";
+        for path in [
+            "jobs/profession/2026-11-20-1b51c5ee.json",
+            "out/reports/latest.html",
+            "out/reports/profession-switch-20261120-090000.html",
+        ] {
+            let text = std::fs::read_to_string(home.data.join(path)).unwrap();
+            assert_eq!(text.matches(current).count(), 1, "{path}");
+            let text = portable(text, &home.aliases);
+            let observed = file_line(path, text.as_bytes());
+            let entry = result
+                .files
+                .iter_mut()
+                .find(|line| **line == observed)
+                .unwrap();
+            *entry = file_line(path, text.replace(current, recorded).as_bytes());
+        }
+    });
     let home = filled_home_with(&LOCKS);
     let args = [
         "jobs",

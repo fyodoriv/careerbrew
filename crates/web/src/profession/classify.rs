@@ -234,7 +234,27 @@ pattern!(ONSITE, r#"\bon-?site\b|\bin[- ]office\b"#, true);
 pattern!(URL, r#"https?://\S+"#, false);
 pattern!(NO, r#"\bno\b"#, true);
 pattern!(UNIT, r#"^\W*(?:(?:per|an?|/)\W*)?(hour|hr|month)"#, true);
+pattern!(
+    AFTER,
+    r#"^[ \t(\[,–—-]*(?:(?:gross|net)[ \t]+)?(?:(?:per|an?|every|each|/)[ \t]*(?:calendar[ \t]+|working[ \t]+)?(hour|hr|hrs|day|week|month)\b|(hourly|daily|weekly|monthly)\b)(?!(?:[ \t]+(?!(?:plus|and|with)\b)\w+){0,2}[ \t]+(?:stipend|allowance|bonus|credit|budget|reimbursement|benefits?|perks?|commission|parking)\b)"#,
+    true
+);
+pattern!(
+    PER_OTHER,
+    r#"^[ \t(]*per[ \t]+(?!(?:year|yr|annum|calendar year)\b)[a-z-]+"#,
+    true
+);
+pattern!(
+    BEFORE,
+    r#"(?<![\w-])(paid[ \t]+)?(hourly|daily|weekly|monthly)\b(?:[ \t]+(?:base|gross|net|starting|target|average))*[ \t]*(?:salary|pay|wages?|rate|compensation)?(?:[ \t]+(?:range|band|scale))?(?:[ \t]*\([^)\d]*\))?(?:[ \t]*(?::|=|–|-|is|of|from|between))*[ \t]*$"#,
+    true
+);
 pattern!(TWO_AMOUNTS, r#"\d\D* and \D*\d"#, false);
+pattern!(
+    BONUS_RANGE,
+    r#"\b(?:hourly|daily|weekly|monthly|yearly|annual) bonus(?: range)?\s*[:=]?\s*$"#,
+    true
+);
 pattern!(BETWEEN, r#"\bbetween\W*$"#, true);
 pattern!(SOFTWARE, r#"\s+software$"#, false);
 pattern!(
@@ -579,6 +599,34 @@ fn parse_amount(group: &str) -> Option<f64> {
     group.replace(',', "").parse().ok()
 }
 
+fn pay_scale(before: &str, after: &str, high: f64) -> Option<f64> {
+    // Keep the original hourly and monthly readings, including their prefixes.
+    if let Some(unit) = UNIT.captures(after).ok()? {
+        return Some(match group(&unit, 1).to_lowercase().as_str() {
+            "hour" | "hr" => 2080.,
+            "month" => 12.,
+            _ => 1.,
+        });
+    }
+    let period = if let Some(unit) = AFTER.captures(after).ok()? {
+        unit.get(1).or_else(|| unit.get(2))?.as_str()
+    } else if let Some(unit) = BEFORE.captures(before).ok()?.filter(|m| m.get(1).is_none()) {
+        // “Paid monthly” describes the payment schedule.
+        group(&unit, 2)
+    } else if high < 30_000. && has(&PER_OTHER, after) {
+        return None;
+    } else {
+        return Some(1.);
+    };
+    Some(match period.to_ascii_lowercase().as_str() {
+        "hour" | "hr" | "hrs" | "hourly" if high < 500. => 2080.,
+        "day" | "daily" if high < 3_000. => 260.,
+        "week" | "weekly" if high < 10_000. => 52.,
+        "month" | "monthly" if high < 30_000. => 12.,
+        _ => 1.,
+    })
+}
+
 fn text_pay(text: &str) -> Vec<Value> {
     let matches: Vec<_> = RANGE.captures_iter(text).filter_map(Result::ok).collect();
     let marks: Vec<_> = matches
@@ -607,6 +655,7 @@ fn text_pay(text: &str) -> Vec<Value> {
             .rsplit('\n')
             .next()
             .unwrap_or("");
+        let same_line = before;
         if strip(before).is_empty() {
             let label_start = start.max(back(text, hit.start(), 250)).min(hit.start());
             before = text[label_start..hit.start()]
@@ -657,15 +706,11 @@ fn text_pay(text: &str) -> Vec<Value> {
         if !group(m, 7).is_empty() {
             high *= 1000.;
         }
-        let unit = UNIT
-            .captures(after)
-            .ok()
-            .flatten()
-            .map_or("", |m| group(&m, 1));
-        let scale = match unit.to_lowercase().as_str() {
-            "hour" | "hr" => 2080.,
-            "month" => 12.,
-            _ => 1.,
+        if high < 30_000. && has(&BONUS_RANGE, before) {
+            continue;
+        }
+        let Some(scale) = pay_scale(same_line, after, high) else {
+            continue;
         };
         low *= scale;
         high *= scale;
@@ -1153,6 +1198,299 @@ mod tests {
         let total = text_pay("On-target earnings: CA$200,000 - CA$240,000 OTE");
         assert_eq!(total[0]["basis"], "total");
         assert_eq!(select(total), None);
+    }
+
+    #[test]
+    fn pay_period_review_cases() {
+        let mut failures = Vec::new();
+        let yearly = Some((150000, 190000));
+        let monthly = Some((144000, 180000));
+        let hourly = Some((156000, 197600));
+        let modest = Some((25000, 29000));
+        for (text, expected) in [
+            ("Salary paid monthly: €25,000 - €29,000", modest),
+            ("Annual salary, paid monthly: €25,000 - €29,000", modest),
+            ("Monthly base salary: CAD 12,000 - 15,000", monthly),
+            ("$75 - $95 (day shift)", None),
+            ("$75 - $95. Join our weekly demo day.", None),
+            (
+                "Salary: $28,000 - $29,500. We hold weekly team meetings.",
+                Some((28000, 29500)),
+            ),
+            ("$12,000 - $15,000 monthly, plus annual bonus", monthly),
+            ("CAD 30,000 - 40,000 monthly", Some((360000, 480000))),
+            (
+                "We offer semi-monthly pay and a base salary of $150,000 - $190,000",
+                yearly,
+            ),
+            ("Salary: €25,000 - €29,000", modest),
+            ("$150,000 - $190,000, an equal opportunity employer", yearly),
+            ("$150,000 - $190,000, a competitive package", yearly),
+            ("$150,000 - $190,000 - a great chance", yearly),
+            ("$150,000 - $190,000, a weekly team lunch", yearly),
+            ("$150,000 - $190,000 / OTE", yearly),
+            ("$150,000 - $190,000 per location", yearly),
+            ("$12,000 - $15,000 monthly plus bonus", monthly),
+            ("$12,000 - $15,000 monthly base", monthly),
+            ("$12,000 - $15,000 monthly depending on experience", monthly),
+            ("$75 - $95 hourly DOE", hourly),
+            ("$75 - $95 hr", hourly),
+            ("$75 - $95 hour", hourly),
+            ("$75 - $95/hrs", hourly),
+            (
+                "We run a monthly compensation review, the range is $150,000 - $190,000",
+                yearly,
+            ),
+            (
+                "Our weekly pay cycle applies to the range $150,000 - $190,000",
+                yearly,
+            ),
+            (
+                "We run a monthly compensation review, the range is $25,000 - $29,000",
+                modest,
+            ),
+            (
+                "Our weekly pay cycle applies to the range $25,000 - $29,000",
+                modest,
+            ),
+            (
+                "We offer semi-monthly pay and a base salary of $25,000 - $29,000",
+                modest,
+            ),
+            ("Hourly rate: $75 - $95", hourly),
+            ("Weekly pay: $2,500 - $3,500", Some((130000, 182000))),
+            ("Daily rate: €400 - €600", Some((104000, 156000))),
+            ("$400 - $600 per day", Some((104000, 156000))),
+            ("$2,500 - $3,500 weekly", Some((130000, 182000))),
+            ("$2,500 - $3,500 / week", Some((130000, 182000))),
+            ("$12,000 - $15,000 per project", None),
+            ("Annual salary: $25,000 - $29,000", modest),
+            ("$25,000 - $29,000 per year", modest),
+            ("$1,000 - $1,500 weekly wellness allowance", None),
+            (
+                "Monthly salary range (gross): €4,000 - €5,500",
+                Some((48000, 66000)),
+            ),
+            ("$25,000 - $29,000 / OTE", modest),
+            (
+                "$28,000 - $29,500, a weekly team lunch",
+                Some((28000, 29500)),
+            ),
+            (
+                "$28,000 - $29,500 Weekly team lunches",
+                Some((28000, 29500)),
+            ),
+            ("Bi-weekly pay: $4,000 - $5,000", None),
+            ("Weekly hours: 40. Salary: $25,000 - $29,000", modest),
+            ("Monthly bonus, salary $25,000 - $29,000", modest),
+        ] {
+            let actual: Vec<_> = text_pay(text)
+                .iter()
+                .map(|p| (p["low"].as_i64().unwrap(), p["high"].as_i64().unwrap()))
+                .collect();
+            if actual.as_slice() != expected.as_slice() {
+                failures.push(format!("{text:?}: expected {expected:?}, got {actual:?}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn yearly_ranges_and_punctuated_periods_keep_their_amounts() {
+        let yearly = json!([[150000, 190000]]);
+        let monthly = json!([[144000, 180000]]);
+        let mut failures = Vec::new();
+        for (text, expected) in [
+            (
+                "The annual salary range in the U.S. is $150,000 - $190,000",
+                yearly.clone(),
+            ),
+            ("Annual salary range:\n$150,000 - $190,000", yearly.clone()),
+            (
+                "We hold daily standups. Salary: $150,000 - $190,000",
+                yearly.clone(),
+            ),
+            (
+                "Annual bonus. Base salary: CAD 150,000 - 190,000",
+                yearly.clone(),
+            ),
+            (
+                "Yearly: CAD 150,000 - 190,000, USD 160,000 - 200,000",
+                json!([[150000, 190000], [160000, 200000]]),
+            ),
+            ("Base and bonus: $150,000 - $190,000", yearly.clone()),
+            (
+                "Base salary plus annual bonus: $150,000 - $190,000",
+                yearly.clone(),
+            ),
+            ("(CAD 12,000 - 15,000) per month", monthly.clone()),
+            ("CAD 12,000 - 15,000, monthly", monthly.clone()),
+            ("$75 - $95, hourly", json!([[156000, 197600]])),
+            ("$150,000 - $190,000 per calendar year", yearly.clone()),
+            ("$150,000 - $190,000 per-year", yearly.clone()),
+            ("Monthly gross salary: CAD 12,000 - 15,000", monthly.clone()),
+            (
+                "The monthly net salary will be CAD 12,000 - 15,000",
+                json!([[12000, 15000]]),
+            ),
+            (
+                "Monthly salary starting at CAD 12,000 - 15,000",
+                json!([[12000, 15000]]),
+            ),
+            ("CAD 12,000 - 15,000; monthly", monthly.clone()),
+            ("CAD 12,000 - 15,000 | Monthly", monthly.clone()),
+            (
+                "Monthly salary. CAD 12,000 - 15,000",
+                json!([[12000, 15000]]),
+            ),
+            (
+                "Monthly salary:\nCAD 12,000 - 15,000",
+                json!([[12000, 15000]]),
+            ),
+            ("CAD 12,000 - 15,000\nMonthly", monthly),
+            ("$150,000 - $190,000 (day shift)", yearly.clone()),
+            ("$150,000 - $190,000, weekly team lunch", yearly.clone()),
+            (
+                "Salary paid bi-weekly.\n$150,000 - $190,000",
+                yearly.clone(),
+            ),
+            (
+                "Monthly bonus CAD 500, salary CAD 150,000 - 190,000",
+                yearly,
+            ),
+            // "day" describes a shift. The range alone is below the yearly minimum.
+            ("$75 - $95 (day shift)", json!([])),
+            ("$75 - $95. Join our weekly demo day.", json!([])),
+            (
+                "Salary: $28,000 - $29,500. We hold weekly team meetings.",
+                json!([[28000, 29500]]),
+            ),
+            (
+                "$12,000 - $15,000 monthly, plus annual bonus",
+                json!([[144000, 180000]]),
+            ),
+            ("CAD 30,000 - 40,000 monthly", json!([[360000, 480000]])),
+            (
+                "We offer semi-monthly pay and a base salary of $150,000 - $190,000",
+                json!([[150000, 190000]]),
+            ),
+            (
+                "Weekly pay, base salary $150,000 - $190,000",
+                json!([[150000, 190000]]),
+            ),
+            ("Salary: €25,000 - €29,000", json!([[25000, 29000]])),
+            ("€2,000 - €2,800 gross monthly", json!([[24000, 33600]])),
+            (
+                "Hourly rate: $75 - $95 with annual bonus",
+                json!([[156000, 197600]]),
+            ),
+            ("$25,000 - $30,000, monthly", json!([[300000, 360000]])),
+            ("$25,000 - $29,999, monthly", json!([[300000, 359988]])),
+            (
+                "Monthly gross salary CAD 30,000 - 40,000",
+                json!([[30000, 40000]]),
+            ),
+            ("CAD 30,000 - 40,000/month", json!([[360000, 480000]])),
+            ("CAD 12,000 - 15,000", json!([[12000, 15000]])),
+            ("CAD 12,000 - 15,000, hourly", json!([])),
+            (
+                "Monthly salary.\nOther details.\nCAD 12,000 - 15,000",
+                json!([[12000, 15000]]),
+            ),
+        ] {
+            let actual = Value::Array(
+                text_pay(text)
+                    .iter()
+                    .map(|p| json!([p["low"], p["high"]]))
+                    .collect(),
+            );
+            if actual != expected {
+                failures.push(format!("{text:?}: expected {expected}, got {actual}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn unrelated_schedules_keep_the_original_unit_reading() {
+        for text in [
+            "Daily standups and weekly meetings, base salary CAD 150,000 - 190,000",
+            "Monthly bonus. Salary CAD 150,000 - 190,000",
+            "Monthly bonus CAD 500. Base salary CAD 150,000 - 190,000",
+            "Salary CAD 150,000 - 190,000, weekly standups",
+        ] {
+            let pay = text_pay(text);
+            assert_eq!(pay.len(), 1, "{text}");
+            assert_eq!(pay[0]["low"], 150000, "{text}");
+            assert_eq!(pay[0]["high"], 190000, "{text}");
+        }
+        let pay = text_pay("CAD 12,000 - 15,000 — monthly");
+        assert_eq!(pay[0]["low"], 144000);
+        assert_eq!(pay[0]["high"], 180000);
+    }
+
+    #[test]
+    fn salary_period_belongs_to_one_range() {
+        for (text, low, high) in [
+            ("Monthly base salary: CAD 12,000 - 15,000", 144000, 180000),
+            ("Hourly US$50 - US$75", 104000, 156000),
+            ("Daily €400 - €500", 104000, 130000),
+            ("Weekly £2000 - £3000", 104000, 156000),
+            ("Annual CA$150k - CA$190k", 150000, 190000),
+            (
+                "Monthly bonus CAD 1,000 - 2,000 and yearly salary CAD 150,000 - 190,000",
+                150000,
+                190000,
+            ),
+            (
+                "Monthly bonus CAD 500 and yearly salary CAD 150,000 - 190,000",
+                150000,
+                190000,
+            ),
+            ("Yearly pay CAD 12,000 - 15,000 per month", 144000, 180000),
+            ("Monthly CAD 144,000 - 180,000 per year", 144000, 180000),
+            (
+                "Monthly bonus CAD 500, salary CAD 12,000 - 15,000",
+                12000,
+                15000,
+            ),
+            ("Monthly or yearly CAD 12,000 - 15,000", 12000, 15000),
+            ("Monthly: CAD 30,000 - 40,000", 30000, 40000),
+            ("Monthly salary: CAD 30,000 - 40,000 per year", 30000, 40000),
+            // Main's unit matcher consumes punctuation before "month".
+            (
+                "Salary CAD 150,000 - 190,000. Monthly meetings.",
+                1800000,
+                2280000,
+            ),
+            ("Salary CAD 150,000 - 190,000\nMonthly", 1800000, 2280000),
+            ("CAD 30,000 - 40,000\nMonthly", 360000, 480000),
+            ("CAD 30,000 - 40,000 monthly before taxes", 360000, 480000),
+            ("Semi-monthly pay CAD 30,000 - 40,000", 30000, 40000),
+            ("Bi-weekly salary CAD 30,000 - 40,000", 30000, 40000),
+            ("CAD 12,000 - 15,000 a quarter", 12000, 15000),
+            ("CAD 12,000 - 15,000 an interval", 12000, 15000),
+            ("CAD 12,000 - 15,000/quarter", 12000, 15000),
+        ] {
+            let pay = text_pay(text);
+            assert_eq!(pay.len(), 1, "{text}");
+            assert_eq!(
+                (&pay[0]["low"], &pay[0]["high"]),
+                (&json!(low), &json!(high)),
+                "{text}"
+            );
+        }
+        let list = text_pay("Monthly CAD 12,000 - 15,000, CAD 16,000 - 18,000");
+        assert_eq!(list.len(), 2);
+        assert_eq!(
+            (&list[0]["low"], &list[0]["high"]),
+            (&json!(144000), &json!(180000))
+        );
+        assert_eq!(
+            (&list[1]["low"], &list[1]["high"]),
+            (&json!(16000), &json!(18000))
+        );
+        assert!(text_pay("CAD 12,000 - 15,000 per quarter").is_empty());
     }
 
     #[test]
