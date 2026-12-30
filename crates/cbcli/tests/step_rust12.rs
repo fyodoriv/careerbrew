@@ -1649,7 +1649,7 @@ if [ -f answer.txt ]; then stage=with; fi
 /bin/sleep 0.1
 if [ "$stage" = before ]; then
     echo 'ERROR collecting tests/test_sample.py'
-    touch "$HOME/collected"
+    : > "$HOME/collected"
     exit 2
 fi
 echo 'PASSED tests/test_sample.py::test_sample'

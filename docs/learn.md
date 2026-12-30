@@ -73,6 +73,8 @@ and 500 changed lines) in the project's staged repo. `learn replay start <projec
 makes a shared clone at the PR's parent with only the PR's tests brought in; you make them
 pass, and `learn replay check` grades it.
 Start and measure require a failing run before the PR and a passing run on the PR in a separate temporary clone.
+Start reports each stage on stderr. Measure keeps its JSON output unchanged.
+If Python reports that pytest is missing, choose an interpreter with pytest using `--python PATH`. Start leaves no task.
 A missing import can qualify. Check needs a passing suite including the test that first passed on the PR.
 A 300-second timeout counts as a failed check. Measure reports the timeout and continues.
 To restart an older task without this evidence, move both paths in the message aside and run start again. The PR title is the brief; the diff stays hidden.
