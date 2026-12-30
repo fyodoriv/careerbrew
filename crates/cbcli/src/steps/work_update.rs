@@ -19,10 +19,10 @@ pub(super) fn shared(reasons: &[String]) -> bool {
         .any(|s| matches!(s.as_str(), "agentbrew" | "dotfiles"))
 }
 
-pub(super) fn unavailable(start: Instant, reason: &str) -> Outcome {
+pub(crate) fn unavailable(seconds: f64, reason: &str) -> Outcome {
     answer(json!({"ok":false,"start_tasks":false,"warning":reason,
         "next_step":"Check the reported configuration or permissions and retry /work.",
-        "update_seconds":start.elapsed().as_secs_f64()}))
+        "update_seconds":seconds}))
 }
 
 type Repair = (String, bool, RepairDetail);
