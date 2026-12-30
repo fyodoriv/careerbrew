@@ -192,6 +192,151 @@ fn chat_text_stays_private_and_partial_input_is_not_zero() {
     assert_eq!(read(), "no data");
     std::fs::write(&chat, complete).unwrap();
     assert_eq!(read(), 19);
-    std::fs::write(chat, format!("{complete}{{\"type\":\"assistant\",")).unwrap();
+    std::fs::write(&chat, format!("{complete}{{\"type\":\"assistant\",")).unwrap();
+    assert_eq!(read(), 19);
+    let (start, call) = complete.split_once('\n').unwrap();
+    std::fs::write(&chat, format!("{start}\n{{\"type\":\"assistant\",\n{call}")).unwrap();
     assert_eq!(read(), "no data");
+}
+
+fn fixture() -> common::Home {
+    strict("2026-12-30T12:00:00");
+    prepare_setup(&Setup {
+        id: "work-measure-review",
+        cli: &[],
+        files: &[],
+    })
+}
+
+#[test]
+fn damaged_measurements_are_named_and_left_alone() {
+    for file in ["work/measure/baseline.json", "work/measure/daily.json"] {
+        let home = fixture();
+        seed(&home, file, "{cut");
+        let output = common::native_command(&home, &["work", "measure", "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{file}");
+        let note = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            note.contains(file)
+                && note.contains("damaged")
+                && note.contains("Nothing was changed")
+                && note.contains("careerbrew data edit"),
+            "{note}"
+        );
+        assert!(output.stdout.is_empty());
+        assert_eq!(
+            std::fs::read_to_string(home.data.join(file)).unwrap(),
+            "{cut"
+        );
+    }
+}
+
+#[test]
+fn older_and_newer_baselines_keep_saved_numbers() {
+    let home = fixture();
+    let file = "work/measure/baseline.json";
+    seed(
+        &home,
+        file,
+        &json!({"from":"2026-11-30","through":"2026-12-27",
+        "metrics":{"study_days":4,"future_number":7}})
+        .to_string(),
+    );
+    let report = measure(&home);
+    assert_eq!(report["baseline_saved"], 1);
+    assert_eq!(report["baseline"]["metrics"]["study_days"], 4);
+    assert_eq!(report["baseline"]["metrics"]["start_tokens"], "no data");
+    assert!(!report.to_string().contains("future_number"));
+}
+
+#[test]
+fn measurement_writes_require_web_confirmation() {
+    let registry: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
+    let row = registry["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "work.measure")
+        .unwrap();
+    assert!(row["confirm"].as_str().is_some_and(|s| !s.is_empty()));
+}
+
+fn seed(home: &common::Home, file: &str, text: &str) {
+    let path = home.data.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn measure(home: &common::Home) -> Value {
+    let output = common::native_command(home, &["work", "measure", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn cut_tail_preserves_token_rows_and_medians() {
+    let home = fixture();
+    let project = home.home.join(".claude/projects/example");
+    std::fs::create_dir_all(&project).unwrap();
+    let chat = project.join("work.jsonl");
+    let mut rows = String::new();
+    for day in ["2026-12-27", "2026-12-29"] {
+        let timestamp = format!("{day}T12:00:00Z");
+        rows += &format!(
+            "{}\n{}\n",
+            json!({"type":"user","timestamp":timestamp,"message":{"content":"<command-name>/work</command-name>"}}),
+            json!({"type":"assistant","timestamp":timestamp,"message":{"id":day,"usage":{"input_tokens":12,"output_tokens":1}}})
+        );
+    }
+    rows.push_str("{\"type\":\"assistant\",");
+    std::fs::write(chat, rows).unwrap();
+    let run = |json: bool| {
+        let mut cmd =
+            common::native_command(&home, &["work", "tokens", "--change-day", "2026-12-28"]);
+        if json {
+            cmd.arg("--json");
+        }
+        let output = cmd.output().unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let text = run(false);
+    assert!(text.contains("2026-12-27: 13 new tokens"), "{text}");
+    assert!(text.contains("median new tokens a /work day: 13"));
+    assert!(text.contains("median 13 before (1 day(s)), 13 after"));
+    assert!(text.contains("1 chat or folder could not be read completely"));
+    let report: Value = serde_json::from_str(&run(true)).unwrap();
+    assert_eq!(report["incomplete_chats"], 1);
+    assert_eq!(report["median_new_tokens"], 13);
+}
+
+#[test]
+fn unreadable_chat_folder_is_counted() {
+    let home = fixture();
+    std::fs::create_dir_all(home.home.join(".claude")).unwrap();
+    std::fs::write(home.home.join(".claude/projects"), "not a directory").unwrap();
+    let output = common::native_command(&home, &["work", "tokens", "--json"])
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["incomplete_chats"], 1);
+}
+
+#[test]
+fn only_missing_sessions_inside_the_window_withhold_a_start() {
+    let home = fixture();
+    let project = home.home.join(".claude/projects/example");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("work.jsonl"),concat!(
+        r#"{"type":"user","timestamp":"2026-12-29T14:00:00Z","message":{"content":"<command-name>/work</command-name>"}}"#,"\n",
+        r#"{"type":"assistant","timestamp":"2026-12-29T14:01:00Z","message":{"id":"a","usage":{"input_tokens":12}}}"#,"\n"
+    )).unwrap();
+    for (day, expected) in [("2026-12-01", json!(12)), ("2026-12-29", json!("no data"))] {
+        seed(&home,"work/sessions.json",&json!({"sessions":[{"id":"absent","project":"sample","day":day,"started":format!("{day}T12:00:00Z"),"ended":""}]}).to_string());
+        assert_eq!(measure(&home)["start_tokens"], expected);
+    }
 }
