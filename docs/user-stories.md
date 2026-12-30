@@ -2430,6 +2430,14 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | update timing, changed skill, consent, repeat fault and outgoing privacy check | `crates/cbcli/tests/common/work_update.rs` | `cli.run` |
 | the first work session of the week starts the weekly Mac pass | `crates/cbcli/tests/step_weekly_maintenance.rs` | none |
 
+### Hold one earlier version (#3166, part of US-124)
+
+- **As** a person whose update broke work, **I want** to return to the last working version until I choose to update.
+- **Acceptance criteria**:
+  - Given a successful update, when I say “go back”, then the previous program, commands and skills run together.
+  - Given a held version, when I start /work even with --force, then it names the version and stays there until I say “take the next version”.
+  - Given local edits or an unreadable record format, when I ask to go back, then the current installation stays in place.
+
 ### Update before work (#3166, part of US-124)
 
 - **As** a person starting work, **I want** to know if my chat loaded older instructions, **so that** I can restart before it takes a task.
