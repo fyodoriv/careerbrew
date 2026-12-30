@@ -1060,3 +1060,271 @@ fn a_named_gain_with_a_bad_state_is_refused() {
     assert!(text.contains("bad `state`"), "{text}");
     assert!(seen.lock().unwrap().is_empty());
 }
+
+// #3399 intentionally differs from Python. Keep the recorded answers unchanged.
+fn judge_fixture(count: usize) -> Home {
+    let home = pending_for(&vec![TOOL; count]);
+    bets(&home, &[(TOOL, "enabler", Some("Tool X copies files."))]);
+    home
+}
+
+#[test]
+fn missing_gain_id() {
+    let mut home = judge_fixture(2);
+    edit(&home, 0, |row| {
+        row.as_object_mut().unwrap().remove("id");
+    });
+    check_ids(&mut home, 1);
+}
+
+#[test]
+fn numeric_gain_id() {
+    let mut home = judge_fixture(2);
+    edit(&home, 0, |row| row["id"] = 7.into());
+    check_ids(&mut home, 1);
+}
+
+#[test]
+fn duplicate_gain_id() {
+    let mut home = judge_fixture(3);
+    edit(&home, 1, |row| row["id"] = "g001".into());
+    check_ids(&mut home, 2);
+}
+
+fn check_ids(home: &mut Home, bad: usize) {
+    let (code, text) = batch(home, false);
+    assert_eq!(code, Some(2), "{text}");
+    assert!(
+        text.contains("careerbrew data edit career/gains.jsonl"),
+        "{text}"
+    );
+    for row in 1..=bad {
+        assert!(
+            text.lines().any(|line| line.contains(&format!("row {row}"))
+                && line.contains("not judged")
+                && line.contains("id")),
+            "{text}"
+        );
+        assert_eq!(gain(home, row - 1)["state"], "pending");
+    }
+    assert!(
+        text.contains(&format!("judged: 1 gain(s), 1 confirmed; {bad} not judged")),
+        "{text}"
+    );
+    assert_eq!(gain(home, bad)["state"], "confirmed");
+}
+
+#[test]
+fn angle_placeholders() {
+    let sentence = "Tool X copies <source> to <target>.";
+    assert_eq!(description(sentence), sentence);
+}
+
+#[test]
+fn code_placeholders() {
+    let sentence = "Run `sync <source> <target>` or `<b>`.";
+    assert_eq!(description(sentence), sentence);
+}
+
+#[test]
+fn quoted_tag_delimiter() {
+    assert_eq!(
+        description(r#"<p title="a > b">Tool X copies files.</p>"#),
+        "Tool X copies files."
+    );
+}
+
+#[test]
+fn image_parentheses() {
+    assert_eq!(
+        description("![icon](logo(2).png) Tool X copies files."),
+        "Tool X copies files."
+    );
+}
+
+#[test]
+fn centered_links() {
+    assert_eq!(description("<p align=\"center\">\n<a href=\"a\">Guide</a> · <a href=\"b\">Help</a>\n</p>\n\nTool X copies files."), "Tool X copies files.");
+}
+
+fn refuses_marker(marker: &str) {
+    let mut home = pending_for(&[TOOL]);
+    bets(
+        &home,
+        &[(TOOL, "enabler", Some(&format!("{marker} describe it.")))],
+    );
+    let seen = home.model(&[]);
+    let out = home.run(&["career", "gain", "judge", "g001"]);
+    assert!(seen.lock().unwrap().is_empty(), "{marker}");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stdout(&out).contains("template text (FILL:)"));
+}
+
+#[test]
+fn lower_marker() {
+    refuses_marker("fill:");
+}
+#[test]
+fn bold_marker() {
+    refuses_marker("**FILL**:");
+}
+#[test]
+fn spaced_marker() {
+    refuses_marker("FILL :");
+}
+#[test]
+fn code_marker() {
+    refuses_marker("`FILL:`");
+}
+#[test]
+fn quoted_marker() {
+    refuses_marker("\"FILL:\"");
+}
+#[test]
+fn fill_is_also_a_verb() {
+    assert_eq!(
+        description("Fill forms with tool X."),
+        "Fill forms with tool X."
+    );
+}
+
+fn no_calls(home: &mut Home, file: &str) {
+    let reply = said("caused", PR);
+    let seen = home.model(&[reply.as_str(); 6]);
+    let out = home.run(&["career", "gain", "judge"]);
+    assert_eq!(seen.lock().unwrap().len(), 0, "{file}");
+    let text = stdout(&out) + &String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains(file), "{text}");
+}
+
+#[test]
+fn damaged_tasks_stop_before_judging() {
+    let mut home = judge_fixture(1);
+    home.write("work/tasks.yaml", "tasks: [");
+    edit(&home, 0, |row| {
+        row["rounds"] = json!([{"result":"pending"}])
+    });
+    no_calls(&mut home, "work/tasks.yaml");
+    assert_eq!(states(&home), ["pending"]);
+}
+
+#[test]
+fn damaged_tasks_skip_a_final_round_but_judge_the_next_gain() {
+    let mut home = judge_fixture(2);
+    home.write("work/tasks.yaml", "tasks: [");
+    edit(&home, 0, |row| {
+        row["rounds"] = json!([{"result":"pending"}])
+    });
+    let first = gain(&home, 0);
+    let reply = said("caused", PR);
+    let seen = home.model(&[reply.as_str(); 3]);
+    let out = home.run(&["career", "gain", "judge"]);
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        text.lines()
+            .any(|line| line.contains("gain g001: not judged") && line.contains("work/tasks.yaml")),
+        "{text}"
+    );
+    assert!(text.contains("gain g002: confirmed"), "{text}");
+    assert_eq!(gain(&home, 0), first);
+    assert_eq!(states(&home), ["pending", "confirmed"]);
+    let prompts = seen.lock().unwrap();
+    assert_eq!(prompts.len(), 3);
+    for prompt in prompts.iter() {
+        let (_, record) = prompt.split_once("Record:\n").unwrap();
+        let record: Value = serde_json::from_str(record.trim()).unwrap();
+        assert_eq!(record["gain"], "g002");
+    }
+}
+
+#[test]
+fn unwritable_results_stop_before_judging() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut home = judge_fixture(2);
+    let dir = home.data().join("career");
+    let original = fs::metadata(&dir).unwrap().permissions();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+    if tempfile::NamedTempFile::new_in(&dir).is_ok() {
+        // Root can write through mode bits. Block the path itself instead.
+        fs::set_permissions(&dir, original).unwrap();
+        fs::rename(&dir, home.data().join("saved")).unwrap();
+        fs::write(&dir, "").unwrap();
+        no_calls(&mut home, LEDGER);
+    } else {
+        no_calls(&mut home, LEDGER);
+        fs::set_permissions(dir, original).unwrap();
+        assert_eq!(states(&home), ["pending", "pending"]);
+    }
+}
+
+#[test]
+fn duplicate_during_judging_keeps_both_rows() {
+    let mut home = judge_fixture(1);
+    let ledger = home.data().join(LEDGER);
+    let both = fs::read_to_string(&ledger).unwrap().repeat(2);
+    let reply = said("caused", PR);
+    home.model_while(&[reply.as_str(); 3], move || {
+        fs::write(&ledger, &both).unwrap()
+    });
+    let out = home.run(&["career", "gain", "judge", "g001"]);
+    let text = stdout(&out) + &String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        text.contains("g001") && text.contains("used twice"),
+        "{text}"
+    );
+    assert_eq!(states(&home), ["pending", "pending"]);
+}
+
+#[test]
+fn a_wrapped_link_keeps_the_rest_of_the_paragraph() {
+    let vision = "Tool X is a client for\n[Some Service](https://example.com).\nIt copies files.";
+    assert_eq!(description(vision), vision.replace('\n', " "));
+}
+
+#[test]
+fn one_link_can_be_the_description() {
+    let link = "[Tool X copies files](https://example.com).";
+    assert_eq!(description(&format!("{link}\n\nLater text.")), link);
+}
+
+#[test]
+fn code_inside_an_html_heading_is_still_a_heading() {
+    assert_eq!(
+        description("<h1>The `x` tool</h1>\n\nIt copies files."),
+        "It copies files."
+    );
+}
+
+#[test]
+fn damaged_tasks_allow_a_first_round() {
+    let mut home = judge_fixture(1);
+    home.write("work/tasks.yaml", "tasks: [");
+    let reply = said("caused", PR);
+    let seen = home.model(&[reply.as_str(); 3]);
+    assert_eq!(judge(&home)["result"], "confirmed");
+    assert_eq!(seen.lock().unwrap().len(), 3);
+    assert_eq!(states(&home), ["confirmed"]);
+}
+
+#[test]
+fn damaged_tasks_keep_earlier_results() {
+    for json in [false, true] {
+        let mut home = judge_fixture(3);
+        edit(&home, 0, |row| row["id"] = 7.into());
+        edit(&home, 2, |row| {
+            row["rounds"] = json!([{"result":"pending"}])
+        });
+        home.write("work/tasks.yaml", "tasks: [");
+        let (code, text) = batch(&mut home, json);
+        assert_eq!(code, Some(2), "{text}");
+        assert_eq!(states(&home), ["pending", "confirmed", "pending"]);
+        let (earlier, _) = text.split_once("work/tasks.yaml").unwrap();
+        assert!(
+            earlier.contains("row 1") && earlier.contains("g002") && earlier.contains("confirmed"),
+            "{text}"
+        );
+    }
+}

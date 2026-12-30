@@ -226,7 +226,7 @@ pub fn load(root: &Path) -> Result<Vec<Value>> {
 
 /// The tasks for a change that saves them back. A reader takes a file of
 /// another shape as "no tasks"; a save would drop what it holds, so it stops.
-fn load_to_save(root: &Path) -> Result<Vec<Value>> {
+pub fn load_to_save(root: &Path) -> Result<Vec<Value>> {
     let context = crate::context()?;
     let store = context.store();
     let path = root.join("work/tasks.yaml");
