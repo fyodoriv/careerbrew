@@ -636,6 +636,18 @@ impl PageAccount {
 }
 
 impl PageLists {
+    fn finish(
+        self,
+        root: &Path,
+        components: &dyn ComponentProvider,
+        mut stats: Value,
+    ) -> Result<Value> {
+        if !self.accounts.is_empty() {
+            self.check_missing(root, components, &mut stats)?;
+        }
+        Ok(stats)
+    }
+
     fn check_missing(
         self,
         root: &Path,
@@ -1129,12 +1141,9 @@ pub fn pull_configured(
         validate_fields(cfg)?;
         read_with_pages(transport, cfg, notes, Some(&collecting))
     });
-    let mut stats = pull_reading(root, config, components, &read, PULL_TIMEOUT)?;
+    let stats = pull_reading(root, config, components, &read, PULL_TIMEOUT)?;
     let lists = std::mem::take(&mut *lists.lock().expect("PagerDuty lists"));
-    if !lists.accounts.is_empty() {
-        lists.check_missing(root, components, &mut stats)?;
-    }
-    Ok(stats)
+    lists.finish(root, components, stats)
 }
 
 /// Check the fields before this connector can look up credentials or send a request.
@@ -1344,6 +1353,117 @@ mod pull_tests {
 
     fn pull(root: &Path, config: &[Value], read: Reader, limit: Duration) -> Value {
         pull_reading(root, config, &SyntheticComponents, &read, limit).unwrap()
+    }
+
+    #[test]
+    fn a_slow_second_source_does_not_spend_the_page_check_deadline() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        let (root, _held) = home("page-time");
+        let page = page_event(&json!({"id":"P1", "status":"triggered",
+            "created_at":"2026-10-19T10:00:00Z"}));
+        crate::feed::ingest(
+            &root,
+            &[page],
+            "user",
+            "pagerduty",
+            &[],
+            &SyntheticComponents,
+        )
+        .unwrap();
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let api = format!("http://{}", server.local_addr().unwrap());
+        let responder = std::thread::spawn(move || {
+            for link in server.incoming() {
+                let mut link = link.unwrap();
+                let mut lines = BufReader::new(&link).lines();
+                let first = lines.next().unwrap().unwrap();
+                while !lines.next().unwrap().unwrap().is_empty() {}
+                let body = match first
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap()
+                    .split('?')
+                    .next()
+                    .unwrap()
+                {
+                    "/users/me" => r#"{"user":{"id":"U1"}}"#,
+                    "/incidents" => r#"{"incidents":[]}"#,
+                    "/users/U1/log_entries" => r#"{"log_entries":[]}"#,
+                    "/incidents/P1" => {
+                        r#"{"incident":{"id":"P1","status":"resolved","created_at":"2026-10-19T10:00:00Z"}}"#
+                    }
+                    _ => panic!("{first}"),
+                };
+                write!(
+                    link,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+                if first.contains("/incidents/P1 ") {
+                    break;
+                }
+            }
+        });
+        std::env::set_var("SYNTH_PAGE_TOKEN", "synthetic");
+        let config = [
+            json!({"kind":"pagerduty","api":api,"token":"env:SYNTH_PAGE_TOKEN"}),
+            json!({"kind":"slack","origin":"user"}),
+        ];
+        let lists = Arc::new(Mutex::new(PageLists::default()));
+        let collecting = lists.clone();
+        let ready = Barrier::new(2);
+        let read: Reader = Arc::new(move |transport, cfg, notes| {
+            if cfg["kind"] == "pagerduty" {
+                let pages = pagerduty_with_pages(transport, cfg, notes, Some(&collecting));
+                ready.wait();
+                pages
+            } else {
+                ready.wait();
+                std::thread::sleep(Duration::from_millis(30));
+                Ok(vec![item(cfg, "slack:1")])
+            }
+        });
+        // The old detail deadline expired ten milliseconds after the list started.
+        let stats = pull(
+            &root,
+            &config,
+            read,
+            STORE_MARGIN + Duration::from_millis(10),
+        );
+        std::env::remove_var("SYNTH_PAGE_TOKEN");
+        let lists = std::mem::take(&mut *lists.lock().unwrap());
+        let stats = lists.finish(&root, &SyntheticComponents, stats).unwrap();
+        assert_eq!(stats["errors"], 0, "{stats}");
+        assert_eq!(stats["new"], 1, "{stats}");
+        assert_eq!(stats["updated"], 1, "{stats}");
+        assert!(crate::feed::load(&root)
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == "pagerduty:P1" && row["status"] == "resolved"));
+        responder.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn unreadable_pages_keep_the_finished_pull_and_add_one_note() {
+        let (root, _held) = home("page-error");
+        let mut lists = PageLists::default();
+        lists.accounts.insert("user".into(), Vec::new());
+        let stats = json!({"sources":2,"new":3,"updated":1,"errors":1,
+            "reasons":["another source failed"],"notes":["earlier note"]});
+        let path = crate::feed::events_path(&root);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "{broken").unwrap();
+        let mut result = lists
+            .finish(&root, &SyntheticComponents, stats.clone())
+            .unwrap();
+        let note = result["notes"].as_array_mut().unwrap().pop().unwrap();
+        assert_eq!(result, stats);
+        assert_eq!(note,"pagerduty: missing pages could not be checked (StoreError). They stay open. The next pull tries again.");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
