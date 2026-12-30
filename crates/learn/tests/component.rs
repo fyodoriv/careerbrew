@@ -448,3 +448,29 @@ fn an_approved_tour_keeps_other_steps_and_the_stored_tour_is_sealed() {
     assert!(first.starts_with("Predict before you read"), "{first}");
     assert_eq!(data["steps"][1]["description"], "The project name.");
 }
+
+#[test]
+fn uncited_readme_and_legacy_lesson_freshness() {
+    let _env = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    let root = sealed_home(scratch.path());
+    let repo = scratch.path().join("toyrepo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("src/retry.py"), "RETRIES = 3\n").unwrap();
+    std::fs::write(repo.join("README.md"), "Before").unwrap();
+    let specs = [("repo".into(), repo.to_string_lossy().into_owned())];
+    let stage = || project::start(&root, "Toy", &specs, false).unwrap();
+    let legacy = stage();
+    let concept = json!({"id":"retry","section":"core","title":"Retries","cites":["repo:toyrepo/src/retry.py#L1"],"questions":[{"bloom":"apply","prompt":"How many retries?","answer":"Three"}]});
+    project::import_concepts(&root, "Toy", &[concept]).unwrap();
+    std::fs::write(repo.join("README.md"), "After").unwrap();
+    let current = stage();
+    assert_eq!(current["freshness"]["changed"], json!([]));
+    assert_eq!(current["stale"], json!([]));
+    std::fs::write(repo.join("README.md"), "Before").unwrap();
+    careerbrew_learn::write_json(&root, "learn/toy/manifest.json", &legacy).unwrap();
+    assert_eq!(stage()["freshness"]["changed"], json!(["repo:toyrepo"]));
+    assert_eq!(stage()["freshness"]["unchanged"], json!(["repo:toyrepo"]));
+    std::fs::remove_file(repo.join("src/retry.py")).unwrap();
+    assert_eq!(stage()["freshness"]["changed"], json!(["repo:toyrepo"]));
+}

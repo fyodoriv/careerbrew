@@ -1131,17 +1131,21 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
 const NEW_OPTIONS: &[(&str, &[&str])] = &[
     ("day.accept-all", &["review"]), // #3202
     ("day.dismiss-all", &["review"]),
-    ("day.handoff", &["skill"]),                    // #1205
-    ("day.send", &["sources"]),                     // #103
-    ("day.loop", &["archived"]),                    // #145
+    ("day.handoff", &["skill"]), // #1205
+    ("day.send", &["sources"]),  // #103
+    ("day.loop", &["archived"]), // #145
+    (
+        "day.start",
+        &["loaded_stamp", "go_on", "go_back", "take_next_version"],
+    ), // #3166
     ("day.update", &["skip", "goal", "goal_line"]), // #1, #2
     (
         "work.project.set",
         &["focus", "window_before", "window_days", "goal"],
     ), // #20, #2
     ("work.project.source", &["crucial", "changed_at"]), // #33
-    ("work.promise.add", &["ask"]),                 // #119
-    ("work.session.open", &["always_on"]),          // #144
+    ("work.promise.add", &["ask"]), // #119
+    ("work.session.open", &["always_on"]), // #144
 ];
 
 /// Commands that only the native program has.
@@ -1193,10 +1197,12 @@ fn a_team_home_view_answers_as_python() {
         if *path == "/api/actions" {
             // Intentional difference #27. The current confirmation covers stale headers.
             // #1 intentional difference: the note names `day update --skip`.
-            let text = common::recorded_repair_help(&got.to_string()).replace(
-                "; a step left out on purpose takes --skip with the reason",
-                "",
-            );
+            // Intentional difference #3166: the native day.start consent note and options.
+            let text = common::before_loaded_stamp(&common::recorded_repair_help(&got.to_string()))
+                .replace(
+                    "; a step left out on purpose takes --skip with the reason",
+                    "",
+                );
             got = serde_json::from_str(&text).unwrap();
         }
         // Intentional difference #1562. The untagged task matches quality.

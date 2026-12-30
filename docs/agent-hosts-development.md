@@ -3,6 +3,14 @@
 For people and agents who change careerbrew, or who repair a command or a step.
 A running session reads [agent hosts](agent-hosts.md) instead.
 
+## One version back on the work machine
+
+Say `/work go back` or run `careerbrew day start --go-back` in a clean installation.
+The saved program, commands and skills return together. The company plugin and shared tools stay put.
+Start a fresh `/work`. Even `--force` keeps the version it names.
+Say `/work take the next version` or run `careerbrew day start --take-next-version` to resume updates.
+Check `careerbrew work measure --step 8 --json` for `revert_tested` equal to 1 after that trial.
+
 ## Skill descriptions
 
 Write a request someone would say and its result in the first 100 characters of

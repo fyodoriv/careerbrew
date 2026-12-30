@@ -3,23 +3,23 @@ description: careerbrew's one main command - it reads this machine and your sett
 allowed-tools: Bash(careerbrew:*)
 ---
 
-`/work` is careerbrew's one main command (US-124). It replaced the older indie, corporate and learn entry commands: each is now a track of `/work`. `/careerbrew` still starts the app; `/careerbrew-checkup` and `/careerbrew-grind` are for working on careerbrew itself.
+`/work` (US-124) includes the former indie, corporate and learn commands as tracks. `/careerbrew` starts the app. `/careerbrew-checkup` and `/careerbrew-grind` maintain it.
 
-Only when the person says “go back”, run `careerbrew day start --go-back`. Only for “take the next version”, run `careerbrew day start --take-next-version`. In either case show the result and stop. On an ordinary start, show the `hold` line if present. Never end a hold yourself.
+Only on the person’s request, run `careerbrew day start --go-back` for “go back” or `careerbrew day start --take-next-version` for “take the next version”. Show the result and stop. Otherwise show any `hold` line.
 
-Before reading any plan or starting any task, run `careerbrew day start --update-only --json --loaded-stamp 33946747fd5ce659:KEY` with the stamp from this loaded command. Replace KEY with a new random token once per chat and reuse it in that chat. Never use session text or an account name. If the host supplies this chat's start time, append it as `:UNIX_SECONDS`. Never guess it. For `/work --force`, add `--force`.
-If the program does not recognize `--loaded-stamp`, run `careerbrew day start --update-only --force --json` once and retry the stamped call, and if the option is still unknown, say so and continue with `careerbrew day run`.
-If `start_tasks` is false, stop. For a restart prompt, say only “close this chat, open a new one, type /work”. For a configuration error, show the warning and next step. Only for the answer “go on”, repeat the call with `--go-on` with the same key to accept the saved warning. Except for the older program above, start nothing without `start_tasks: true`. Name each part in `kept` that stayed on its last version. Report any `warning`, `fault` and `next_step`. Then read `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and follow it. After `updated: true`, re-read this file and the track skills before going on.
+Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp 4a45d952ab671370:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry, then if still unknown say so and continue with `careerbrew day run`.
+Otherwise start nothing without `start_tasks: true`. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `kept` parts on their last version, `warning`, `fault` and `next_step`. Follow `$(careerbrew where)/skills/careerbrew-work-day/tracks.md`. On `updated: true` reread this file and track skills first.
 
-**One read each.** `tracks.md` and the track skills name the source refresh and `careerbrew day run --json` again: those are the same two reads, not new ones. Run each once when `/work` starts and use the answer you have. Read the plan again only after a refresh returns `updated: true`, or when a step says the plan changed.
+**One read each.** Run each once when `/work` starts. Reuse the refresh and `careerbrew day run --json` in tracks and skills. Reread the plan only on `updated: true` or a reported plan change.
 
 ## Pick the tracks
 
 Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. careerbrew decides it from this machine and your settings, so never pick tracks yourself:
 
 - `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
-- `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.
-- `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`setup`, `work`, `job`, `study`, `interview`, `indie`, `learn`, `plan`, and the others listed) or a track id, run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. Any track can be asked for by name on any machine, except that a corporate machine refuses `job-switch`, `indie` and `plan`. When `mode.refused` is set, say it in one line and run `mode.tracks`, which is empty for an unknown word: then start nothing. A corporate machine never runs `job-switch`, `indie` or `plan`.
+- `mode.skipped` lists skipped tracks and reasons. Explain in one line on request.
+- If `$ARGUMENTS` starts with a `mode.arguments` key (`setup`, `work`, `job`, `study`, `interview`, `indie`, `learn`, `plan`, etc.) or track id, run only that track with the remaining words (`/work learn <repo or topic>`). Send `mode.pass_through` ("end of day", "review") to every running track. Any machine accepts named tracks except corporate machines never run `job-switch`, `indie` or `plan`. Say `mode.refused` in one line if set. Run only `mode.tracks` (empty for unknown words).
 
 Read `growth` from the same plan each run (US-133). `error`: say it. No `goal`: offer its `suggest` command once a day, in one line. With a goal, open the morning summary with three lines: `share.now` against `share.target`, the first of `tasks`, today's idea. A task or idea with no `title` is hidden from you: say its `id` and `area`. Empty `tasks`: say no AI task is open. For the idea, run `careerbrew work growth --json` after `careerbrew day start` and read `idea.state`: `proposed today`, `already proposed today`, `three are waiting` or `none`. Work the open tasks in `order`, first one first. Only the owner sets a goal or accepts a proposal.
 
