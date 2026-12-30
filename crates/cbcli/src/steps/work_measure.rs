@@ -606,7 +606,10 @@ fn save_baseline(
     }
     if report["study_days"] == NO_DATA || baseline.get("study_days_reason").is_some() {
         let study = work_study::read(&ctx.root, first, last);
-        report["study_days"] = study.days.map(Value::from).unwrap_or_else(|| json!(NO_DATA));
+        report["study_days"] = study
+            .days
+            .map(Value::from)
+            .unwrap_or_else(|| json!(NO_DATA));
         if let Some(reason) = study.problem {
             baseline["study_days_reason"] = json!(reason);
         } else {
