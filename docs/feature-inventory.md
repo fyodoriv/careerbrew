@@ -329,7 +329,7 @@ A dated day log keeps a saved log or builds the requested day if its log is miss
 - **Web views** — `workday`
 - **Questions** — `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`, `US-139`
-- **Start** — [Update installed parts and check the loaded chat](agent-hosts.md#update-before-work) before reading the plan. [Go back one version](agent-hosts-development.md#one-version-back-on-the-work-machine) and hold it until the person resumes updates (#3166).
+- **Start** — [Update installed parts and check the loaded chat](agent-hosts.md#update-before-work) before reading the plan. Reread changed commands and skills in the same chat. [Go back one version](agent-hosts-development.md#one-version-back-on-the-work-machine) and hold it until the person resumes updates (#3166).
 - **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`. Personal plan workers use `scripts/worker-merge.sh` to check the merge setting and reviewed commit before merging.
 - **Agent commands** — `/work`
 
