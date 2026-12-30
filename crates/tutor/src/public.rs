@@ -981,7 +981,27 @@ pub fn publish(
         let question = text(field(row, "question"));
         let mut source = text(field(row, "source_id"));
         let rewrite = text(field(row, "rewrite"));
-        if (truthy(field(row, "private")) || truthy(field(row, "skip")))
+        // Older clients can submit a shared ID. Resolve it before the new
+        // wording in this batch can change the ID assignment.
+        if rewrite.is_empty()
+            && truthy(field(row, "private"))
+            && !truthy(field(row, "skip"))
+            && sources.reserved(&source)
+        {
+            let key = comparison_key(&question);
+            if !sources
+                .deck_keys
+                .get(&source)
+                .is_some_and(|keys| keys.contains(&key))
+            {
+                problems.push(format!(
+                    "card {}: the shared ID does not identify this question. Run cards explain-queue --json and use the new source_id.",
+                    index + 1
+                ));
+                continue;
+            }
+            source = alternate(&key);
+        } else if (truthy(field(row, "private")) || truthy(field(row, "skip")))
             && rewrite.is_empty()
             && source == qhash(&question)
         {
@@ -1054,12 +1074,6 @@ pub fn publish(
         });
         take_sources(&mut card, row);
         if truthy(field(row, "private")) {
-            // Older clients may still submit the shared ID from a previous queue.
-            if rewrite.is_empty() && sources.reserved(&source) {
-                if let Some(key) = deck_keys.get(&source) {
-                    source = alternate(key);
-                }
-            }
             let private_id = if !rewrite.is_empty() {
                 rewrite
             } else {
