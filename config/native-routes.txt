@@ -161,6 +161,7 @@ work.check.add native
 work.check.done native
 work.check.list native
 work.measure native
+work.teacher native
 work.tokens native
 work.promo native
 work.gaps native

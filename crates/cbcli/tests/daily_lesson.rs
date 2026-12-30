@@ -83,10 +83,14 @@ impl Home {
 
     fn run(&self, day: &str, time: &str, args: &[&str]) -> String {
         let path = format!("{}:/usr/bin:/bin", self.0.path().join("bin").display());
-        let out = Command::new(BIN)
+        let mut cmd = Command::new(BIN);
+        cmd.env_clear();
+        if self.0.path().join("bin/orca").exists() {
+            cmd.env("ORCA_AGENT_SESSION_ID", "synthetic");
+        }
+        let out = cmd
             .args(args)
             .current_dir(repo())
-            .env_clear()
             .env("PATH", path)
             .env("HOME", &self.1)
             .env(
@@ -114,6 +118,149 @@ impl Home {
         let text = fs::read_to_string(self.1.join("teach/daily.json")).ok()?;
         Some(serde_json::from_str(&text).unwrap())
     }
+
+    fn grow(&self) {
+        self.write("goals.yaml", "queue:\n- {id: grow, kind: grow, title: Grow, topics: [ai engineering], minutes_per_day: 30, set_at: '2026-10-01T09:00:00+00:00'}\n");
+    }
+
+    fn session(&self) -> String {
+        self.kept().unwrap()["session"].as_str().unwrap().into()
+    }
+
+    fn chat(&self, role: &str, meta: bool) {
+        let id = self.session();
+        let row = serde_json::json!({"type":role, "sessionId":id, "isMeta":meta,
+            "timestamp":"2026-11-20T10:02:00Z",
+            "message":{"role":role,"content":"Answer: Move the value twice. (3 minutes)"}});
+        self.write(
+            &format!(".claude/projects/example/{id}.jsonl"),
+            &format!("{row}\n"),
+        );
+    }
+}
+
+// Native only: "work.teacher" (#3161).
+const TEACH: &[&str] = &["work", "teacher"];
+
+#[test]
+fn an_orca_failure_is_one_line_and_work_can_continue() {
+    let h = Home::new(ON);
+    h.grow();
+    let bin = h.0.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    for name in ["orca", "claude"] {
+        let tool = bin.join(name);
+        fs::write(&tool, "#!/bin/sh\necho synthetic-diagnostic >&2\nexit 2\n").unwrap();
+        fs::set_permissions(tool, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let out = h.run(DAY, "10:00", TEACH);
+    assert!(
+        out.lines()
+            .last()
+            .unwrap()
+            .starts_with("Orca could not open"),
+        "{out}"
+    );
+    assert!(!out.contains("synthetic-diagnostic"));
+    assert!(h.run(DAY, "10:01", TEACH).contains("already open"));
+}
+
+#[test]
+fn one_orca_terminal_per_local_day_and_no_business_text() {
+    let h = Home::corporate(ON);
+    assert!(h.run(DAY, "10:00", TEACH).contains("goals set"));
+    h.grow();
+    h.mistake("evals", "synthetic-customer");
+    h.own_card();
+    let bin = h.0.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    for name in ["orca", "claude"] {
+        let tool = bin.join(name);
+        fs::write(&tool, "#!/bin/sh\necho \"$*\" >> \"$HOME/launches\"\n").unwrap();
+        fs::set_permissions(tool, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let first = h.run(DAY, "10:00", TEACH);
+    assert!(
+        first.contains("15 minutes") && first.contains('?'),
+        "{first}"
+    );
+    assert!(!first.contains("synthetic-customer") && !first.contains("billing"));
+    assert_no_job_talk(&Value::String(first));
+    let id = h.session();
+    assert!(h.run(DAY, "10:01", TEACH).contains("already open"));
+    let launches = fs::read_to_string(h.1.join("launches")).unwrap();
+    assert_eq!(launches.lines().count(), 1);
+    assert!(launches.contains("terminal create") && launches.contains(&id));
+    h.run("2026-11-21", "10:00", TEACH);
+    assert_ne!(id, h.session());
+}
+
+#[test]
+fn only_an_answer_in_the_teaching_chat_counts_and_a_miss_returns() {
+    let h = Home::corporate(ON);
+    h.grow();
+    let open = h.run(DAY, "10:00", TEACH);
+    assert!(open.contains("claude --session-id"));
+    let id = h.session();
+    let change = |words| {
+        h.run(
+            DAY,
+            "10:01",
+            &["work", "teacher", "--session", &id, "--change", words],
+        )
+    };
+    assert!(change("teach me Rust ownership").contains("Rust ownership"));
+    assert!(change("10 minutes").contains("10 minutes"));
+    assert!(!change("teach me synthetic-customer interview").contains("synthetic-customer"));
+    let grade = || {
+        h.run(
+            DAY,
+            "10:03",
+            &["work", "teacher", "--session", &id, "--grade", "not-yet"],
+        )
+    };
+    h.write("teach/steps.jsonl", "");
+    let count = || {
+        let out = h.run(DAY, "10:04", &["work", "measure", "--json"]);
+        serde_json::from_str::<Value>(&out).unwrap()["study_days"].clone()
+    };
+    assert!(grade().contains("Answer:"));
+    for (role, meta) in [("assistant", false), ("user", true)] {
+        h.chat(role, meta);
+        assert!(grade().contains("Answer:"));
+        assert!(fs::read_to_string(h.1.join("teach/steps.jsonl"))
+            .unwrap()
+            .is_empty());
+    }
+    assert_eq!(count(), 0);
+    h.chat("user", false);
+    assert!(grade().contains("not-yet"));
+    assert!(grade().contains("done"));
+    assert_eq!(count(), 1);
+    let log = fs::read_to_string(h.1.join("teach/steps.jsonl")).unwrap();
+    let row: Value = serde_json::from_str(&log).unwrap();
+    assert_eq!(row["kind"], "lesson");
+    assert_eq!(row["seconds"], 180);
+    assert_eq!(row["outcome"], "not-yet");
+    assert!(!log.contains("Move the value"));
+    assert!(h
+        .run("2026-11-21", "10:00", TEACH)
+        .contains("Rust ownership"));
+    assert!(h
+        .run(
+            "2026-11-21",
+            "10:01",
+            &["work", "teacher", "--session", &id, "--grade", "confirmed"]
+        )
+        .contains("today"));
+}
+
+#[test]
+fn teacher_respects_the_off_switch() {
+    let h = Home::new("timezone: UTC\n");
+    h.grow();
+    assert!(h.run(DAY, "10:00", TEACH).contains("daily_lesson"));
+    assert!(h.kept().is_none());
 }
 
 fn assert_no_job_talk(lesson: &Value) {
@@ -245,6 +392,39 @@ fn a_work_machine_still_reviews_a_published_card() {
     let got = home.lesson(DAY);
     assert_eq!(got["ref"], PUBLISHED, "{got}");
     assert_eq!(got["kind"], "card", "{got}");
+}
+
+#[test]
+fn a_daily_card_uses_the_existing_schedule_and_lesson_log() {
+    let h = Home::corporate(ON);
+    h.grow();
+    h.write(
+        "tutor/card-state.json",
+        &OWN_DUE.replace("own-1", PUBLISHED),
+    );
+    let out = h.run(DAY, "10:00", TEACH);
+    assert!(out.contains("Review ("), "{out}");
+    h.chat("user", false);
+    let result = h.run(
+        DAY,
+        "10:03",
+        &[
+            "work",
+            "teacher",
+            "--session",
+            &h.session(),
+            "--grade",
+            "confirmed",
+        ],
+    );
+    assert!(result.contains("confirmed"), "{result}");
+    for (file, key, expected) in [
+        ("tutor/card-reviews.jsonl", "rating", "good"),
+        ("teach/steps.jsonl", "outcome", "confirmed"),
+    ] {
+        let text = fs::read_to_string(h.1.join(file)).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap()[key], expected);
+    }
 }
 
 #[test]

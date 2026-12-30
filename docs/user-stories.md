@@ -2838,3 +2838,24 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 |---|---|---|
 | complete, missing and cut chats, surface and start results | `tests/e2e/us-3159-work-measure.sh` | `cli.run` |
 | guard limits, matching chats, partial saves and retries | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+
+## US-3161: Answer one lesson beside my work
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer with a growth goal, **I want** one short question beside my work, **so that** I can practice when I have time.
+- **Acceptance criteria**:
+  - Given an open growth lane and daily lessons enabled, when I start work twice, then one teaching terminal opens. Outside Orca I get the start command. A failure leaves work running.
+  - Given no goal, when I start work, then I get one setup suggestion. With daily lessons off, no chat opens.
+  - Given a work machine, when I ask for Rust ownership or ten minutes, then the lesson changes and shows only general engineering material.
+  - Given only an agent answer, when it requests a grade, then the question stays open and adds zero study days.
+  - Given my typed answer, when it is graded, then the day counts once. A mistake returns for review. Tomorrow starts a fresh chat.
+- **Metric**: study days in `careerbrew work measure --step 3 --json`. **Target**: 10 of the first 14 work days.
+- **Skill**: `skills/careerbrew-ai-lessons`
+- **Web views**: none (terminal only)
+
+| Case | Test | Log event |
+|---|---|---|
+| opt-in, fallback and duplicate start | `tests/e2e/us-3161-work-teacher.sh` | `cli.run` |
+| one terminal, human answer, subject change and review | `crates/cbcli/tests/daily_lesson.rs` | `teach.step` |

@@ -21,7 +21,7 @@ Read `growth` from the same plan each run (US-133). `error`: say it. No `goal`: 
 
 **Lanes.** A lane is a standing session beside the day's work. The only one is `growth.lane`, the day's AI lesson. Only this paragraph says how to launch it.
 
-- `state` is `open`: open it once, right after the day plan, with `lane.skill`, then go on without waiting for it. `$ARGUMENTS` with `teach` or `lesson` runs it now with `lane.start`.
+- When `state` is `open`, run `careerbrew work teacher` after the day plan. Use the same command for `teach` or `lesson`. It handles the one daily chat. Relay any manual start command or failure in one line and continue work. Never start a second chat, answer inline or watch for replies.
 - `lane` is `null`: there is no lesson. For `teach` or `lesson`, say so in one line.
 - `state` is `done for today`: the minutes are used up, so stop. The person can raise them with their own `careerbrew goals set` command.
 - It never blocks a step or a deadline. A deadline within 2 hours is one the person or the calendar step names: open the lane after that work. When nothing names one, open it now.

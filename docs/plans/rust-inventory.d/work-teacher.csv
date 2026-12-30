@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/work_teacher.rs,keep-native,rust-00,Daily teaching terminal and learner turn check (US-3161)
+tests/e2e/us-3161-work-teacher.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

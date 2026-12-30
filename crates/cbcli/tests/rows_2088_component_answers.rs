@@ -1145,7 +1145,12 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
 ];
 
 /// Commands that only the native program has.
-const NEW_COMMANDS: &[&str] = &["day.budget", "jobs.levels-sign-in", "work.measure"];
+const NEW_COMMANDS: &[&str] = &[
+    "day.budget",
+    "jobs.levels-sign-in",
+    "work.measure",
+    "work.teacher",
+];
 
 /// The rows without the new commands, the new options and the judge help of
 /// issue #223.
