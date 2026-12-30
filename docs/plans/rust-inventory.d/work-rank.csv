@@ -1,0 +1,3 @@
+crates/cbcli/src/steps/work_rank.rs,keep-native,rust-00,Private task selection for the plan (US-3163)
+crates/cbcli/tests/step_work_rank.rs,keep-native,rust-00,Native first-read failure case for plan ranking (US-3163)
+tests/e2e/us-3163-work-rank.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

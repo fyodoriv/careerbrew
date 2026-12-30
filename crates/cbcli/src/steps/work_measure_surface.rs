@@ -476,6 +476,8 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "work.claim.list",
             "work.tokens",
             "work.measure",
+            "work.brief",
+            "work.rank",
             "work.teacher",
         ],
     ),

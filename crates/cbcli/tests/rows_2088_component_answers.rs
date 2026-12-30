@@ -4,6 +4,8 @@
 //! runs no Python, except the grader of an exercise a person solves.
 //! Synthetic data only.
 mod common;
+#[path = "common/interview_text.rs"]
+mod interview_text;
 #[path = "common/oracle.rs"]
 #[allow(dead_code)]
 mod oracle;
@@ -769,9 +771,11 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
         let mut want = want;
         if id == "goals-interview-unknown-company" {
             without_team_match(&mut want["body"]["focus"]["loop"]);
-            // The body is 14 bytes shorter without that step.
+            // The median cap also removes the take-home (13 more bytes).
+            let steps = want["body"]["focus"]["loop"].as_array_mut().unwrap();
+            assert_eq!(steps.remove(3), "take-home");
             assert_eq!(want["headers"][1][1], "1224", "{id}");
-            want["headers"][1][1] = "1210".into();
+            want["headers"][1][1] = "1197".into();
         }
         if case["method"] == "GET" && case["path"] == "/api/goals" {
             // Intentional difference #3203: one extra field and its wire length.
@@ -1131,17 +1135,21 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
 const NEW_OPTIONS: &[(&str, &[&str])] = &[
     ("day.accept-all", &["review"]), // #3202
     ("day.dismiss-all", &["review"]),
-    ("day.handoff", &["skill"]),                    // #1205
-    ("day.send", &["sources"]),                     // #103
-    ("day.loop", &["archived"]),                    // #145
+    ("day.handoff", &["skill"]), // #1205
+    ("day.send", &["sources"]),  // #103
+    ("day.loop", &["archived"]), // #145
+    (
+        "day.start",
+        &["loaded_stamp", "go_on", "go_back", "take_next_version"],
+    ), // #3166
     ("day.update", &["skip", "goal", "goal_line"]), // #1, #2
     (
         "work.project.set",
         &["focus", "window_before", "window_days", "goal"],
     ), // #20, #2
     ("work.project.source", &["crucial", "changed_at"]), // #33
-    ("work.promise.add", &["ask"]),                 // #119
-    ("work.session.open", &["always_on"]),          // #144
+    ("work.promise.add", &["ask"]), // #119
+    ("work.session.open", &["always_on"]), // #144
 ];
 
 /// Commands that only the native program has.
@@ -1149,6 +1157,9 @@ const NEW_COMMANDS: &[&str] = &[
     "day.budget",
     "jobs.levels-sign-in",
     "work.measure",
+    // Intentional difference #3160: omit the native-only brief row from replay.
+    "work.brief",
+    "work.rank",
     "work.teacher",
 ];
 
@@ -1198,10 +1209,12 @@ fn a_team_home_view_answers_as_python() {
         if *path == "/api/actions" {
             // Intentional difference #27. The current confirmation covers stale headers.
             // #1 intentional difference: the note names `day update --skip`.
-            let text = common::recorded_repair_help(&got.to_string()).replace(
-                "; a step left out on purpose takes --skip with the reason",
-                "",
-            );
+            // Intentional difference #3166: the native day.start consent note and options.
+            let text = common::before_loaded_stamp(&common::recorded_repair_help(&got.to_string()))
+                .replace(
+                    "; a step left out on purpose takes --skip with the reason",
+                    "",
+                );
             got = serde_json::from_str(&text).unwrap();
         }
         // Intentional difference #1562. The untagged task matches quality.
@@ -1231,8 +1244,14 @@ fn a_team_home_view_answers_as_python() {
         }
         if *path == "/api/interviews/example" {
             without_team_match(&mut expected["body"]["loop"]);
-            // Only team matching cited this source.
+            let assignment = expected["body"]["loop"].as_array_mut().unwrap().remove(3);
+            assert_eq!(assignment["id"], "take-home");
+            got = serde_json::from_str(&interview_text::recorded(&got.to_string())).unwrap();
+            // Only these two rounds cited the removed sources.
             let sources = expected["body"]["source_list"].as_object_mut().unwrap();
+            for id in assignment["sources"].as_array().unwrap() {
+                assert!(sources.remove(id.as_str().unwrap()).is_some());
+            }
             let dropped = sources.remove("techinterviewhandbook-tech-interview-han-2");
             assert!(dropped.is_some(), "the recorded list held the source");
         }

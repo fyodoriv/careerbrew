@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/work_brief.rs,keep-native,rust-00,Bounded agent start for each work track (US-3160)
+tests/e2e/us-3160-work-brief.sh,port,rust-27,Port story assertions with their domain slice

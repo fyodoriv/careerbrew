@@ -371,7 +371,11 @@ struct Decks {
     public: Vec<Value>,
 }
 
-fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Result<Decks> {
+fn read_decks(
+    root: &Path,
+    mut first: impl FnMut(&str),
+    on_error: impl Fn(&Path, TutorError) -> TutorError,
+) -> Result<BTreeMap<String, Value>> {
     let folder = root.join("tutor/decks");
     let mut files = std::fs::read_dir(&folder)
         .ok()
@@ -387,7 +391,8 @@ fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Re
     files.sort();
     let mut out = BTreeMap::new();
     for path in files {
-        let data = crate::read_yaml_abs(&path, json!({}))?;
+        let data =
+            crate::read_yaml_abs(&path, json!({})).map_err(|error| on_error(&path, error))?;
         for mut card in field(&data, "cards")
             .and_then(Value::as_array)
             .cloned()
@@ -401,6 +406,38 @@ fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Re
             out.insert(id, card);
         }
     }
+    Ok(out)
+}
+
+pub(crate) fn publication_cards(root: &Path) -> Result<Vec<Value>> {
+    let decks = read_decks(
+        root,
+        |_| {},
+        |path, _| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let message =
+                format!("Cannot read tutor/decks/{name}. Check the deck before publishing.");
+            let Ok(terms) = careerbrew_setup::redaction::terms_for_print(root) else {
+                return TutorError::new(
+                    "PublishError",
+                    "Cannot read a tutor deck. Check the decks before publishing.",
+                );
+            };
+            let safe = careerbrew_policy::outputs::redact(&message, &terms);
+            TutorError::new(
+                "PublishError",
+                careerbrew_policy::outputs::cut(&safe, 400, &terms),
+            )
+        },
+    )?;
+    Ok(decks
+        .into_values()
+        .filter(|card| card["deck"] != "public")
+        .collect())
+}
+
+fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Result<Decks> {
+    let mut out = read_decks(root, &mut first, |_, error| error)?;
     let mine = out
         .values()
         .flat_map(|card| crate::public::lookup_keys(&text(field(card, "question"))))
@@ -456,7 +493,9 @@ fn study_index<'a>(
     let mut sources = crate::public::SourceIds::default();
     if !private.is_empty() {
         for card in cards.values() {
-            sources.include(&text(field(card, "question")));
+            if card["deck"] != "public" {
+                sources.include_private(&text(field(card, "question")));
+            }
         }
     }
     let mut index = crate::public::Explanations::new(sources);
@@ -474,6 +513,7 @@ fn study_index<'a>(
             &text(field(card, "id")),
             &text(field(card, "question")),
             strings(field(card, "match")),
+            card["source_key"].as_str(),
         );
     }
     index

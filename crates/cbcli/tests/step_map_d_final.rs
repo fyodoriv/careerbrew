@@ -1,4 +1,6 @@
 //! Recorded prep and PM note cases for the Part D unit map (#2088).
+#[path = "common/before_784.rs"]
+mod before_784;
 mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
@@ -92,7 +94,14 @@ fn legal_names_and_aliases_share_prep_history_without_duplicate_gaps() {
     );
     let names = ["Orbit Test Inc", "Orbit Test, Inc.", "orbit.test LLC", "OT"];
     for name in names {
-        oracle::job_case(&h, &["interview", name, "--show"], true, name);
+        oracle::job_case_undone(
+            &h,
+            &["interview", name, "--show"],
+            true,
+            name,
+            &[],
+            &|got| before_784::sourced(&h, got),
+        );
     }
     let run = |side| {
         let args = [
@@ -171,7 +180,23 @@ fn six_complete_stories_close_the_gate_and_raise_the_saved_score() {
         oracle::start(&h, &["prep", "check", "Amazon"]),
         || both(Side::Python),
     );
-    assert_eq!(both(Side::Native), expected);
+    // Intentional difference (#784): the shared tip uses neutral wording.
+    let mut got = both(Side::Native);
+    let gap = got[0]["gaps"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|item| item["id"] == "bar-raiser:prep1")
+        .unwrap();
+    for key in ["text", "action"] {
+        assert_eq!(
+            gap[key],
+            "You practiced this: Prepare one or two stories for each company value."
+        );
+        gap[key] =
+            "You practiced this: Prepare one or two stories for each Leadership Principle.".into();
+    }
+    assert_eq!(got, expected);
     check_items(&h, "Amazon");
 }
 

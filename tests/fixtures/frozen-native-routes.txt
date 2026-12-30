@@ -288,6 +288,8 @@ work.team.add
 work.team.feed
 work.team.list
 work.team.remove
+work.brief
 work.measure
+work.rank
 work.teacher
 work.tokens

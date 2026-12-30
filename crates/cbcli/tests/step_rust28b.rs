@@ -2123,3 +2123,9 @@ fn us_99_current_chat_work_survives_an_overdue_backlog() {
     assert_eq!(chat["items"].as_array().unwrap().len(), 4);
     assert_eq!(chat["more_overdue"], 2);
 }
+
+#[path = "common/work_update.rs"]
+mod work_update;
+
+#[path = "common/work_hold.rs"]
+mod work_hold;

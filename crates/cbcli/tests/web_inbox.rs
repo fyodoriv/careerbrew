@@ -2,6 +2,7 @@
 //! does (#1280). `tests/oracles/record_web_inbox.py` records the Python side.
 //! Synthetic data only.
 
+#[cfg(target_os = "linux")]
 #[path = "common/lock_probe.rs"]
 mod lock_probe;
 #[path = "common/study_proposals.rs"]

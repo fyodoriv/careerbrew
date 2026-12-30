@@ -12,6 +12,11 @@ paths first. Public readiness and both selected matrices can then run in
 parallel. The summary fails if readiness fails, is cancelled or is skipped,
 even when all selected parts pass.
 
+After checkout, Linux gate jobs add the ports in [the test port list](../.github/test-ports.txt)
+to `/proc/sys/net/ipv4/ip_local_reserved_ports` so outgoing connections skip them (#3432).
+The log shows the value read back or a warning if the runner refuses the change.
+The connector still waits up to 30 seconds for a busy port (#3396).
+
 For a PR that only changes Markdown under `docs/` or the root README,
 CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
 documentation, source, story, leak, secret, task and merge checks. Both
@@ -2341,3 +2346,25 @@ S17 gives its subprocesses a scratch Git checkout, scratch home and per-step tim
 Dispatch CI with `-f part=restic` to run the synthetic backup story, legacy recovery cases, CLI route checks, and web backup action parity. The story downloads and checks the digest of restic 0.20.0 when the runner has no restic executable.
 The launcher signal checks use the same debug binary as the focused job.
 The story links it into a temporary checkout and leaves the installed release alone.
+
+## Checkout stability (#3428)
+
+The CLI suites, replay and end-to-end stories must finish at the event
+commit with no tracked changes. A newer command in the route tests can
+mean a test fetched and merged a newer main during the run.
+Count checkout changes over the next 20 completed full runs on main.
+The target is zero. If a newer command appears with a clean checkout at
+the event commit, inspect the restored build cache.
+
+In a marked test home, Git cannot fetch into the checkout that supplies
+the running program. Plain `day start`, `--update-only` and `--gate` all
+require a successful fetch before merging. Use a separate checkout to
+test real updates. The sign-in regression in `day_hand_over_writes` uses
+a local upstream one commit ahead and checks both marked and unmarked
+homes. After CLI and story jobs, `scripts/check-test-checkout.sh` reports
+the expected and actual commits and any staged or unstaged tracked files.
+
+The CLI census gives `cards publish` a copy of the public deck in its
+temporary home. Even an empty batch sorts and rewrites existing cards.
+The used-home case checks that publishing removes an empty topic from
+the copy. The checkout check prints the clean commit on success.

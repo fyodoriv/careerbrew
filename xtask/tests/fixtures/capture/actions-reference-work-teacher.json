@@ -5692,6 +5692,16 @@
   "agent_note": null
  },
  {
+  "name": "work.brief",
+  "command": "careerbrew work brief",
+  "help": "show the tracks and next steps for this /work chat",
+  "args": [],
+  "ui": false,
+  "terminal_only": "the /work agent passes this chat's arguments through its process environment",
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "work.measure",
   "command": "careerbrew work measure",
   "help": "measure the /work change plan from local evidence",
@@ -5750,6 +5760,47 @@
   "ui": true,
   "terminal_only": null,
   "confirm": "can save daily measurements, start values, a work start or a deployment",
+  "agent_note": null
+ },
+ {
+  "name": "work.rank",
+  "command": "careerbrew work rank",
+  "help": "rank open tasks for the work plan",
+  "args": [
+   {
+    "name": "tasks",
+    "flag": "--tasks",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "read a private JSON file instead of stdin",
+    "default": null
+   },
+   {
+    "name": "limit",
+    "flag": "--limit",
+    "kind": "int",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "maximum tasks (default 5)",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "print JSON (the default)",
+    "default": null
+   }
+  ],
+  "ui": false,
+  "terminal_only": "the plan caller supplies a private task file or standard input",
+  "confirm": null,
   "agent_note": null
  },
  {
@@ -8991,12 +9042,52 @@
     "many": false,
     "help": "the owner approved changing Claude connector settings for --fix",
     "default": null
+   },
+   {
+    "name": "loaded_stamp",
+    "flag": "--loaded-stamp",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "with --update-only --json, the command stamp and chat key as STAMP:KEY[:UNIX_SECONDS]",
+    "default": null
+   },
+   {
+    "name": "go_on",
+    "flag": "--go-on",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "accept this chat's pending restart warning after explicit consent",
+    "default": null
+   },
+   {
+    "name": "go_back",
+    "flag": "--go-back",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "restore and hold the previous version on request",
+    "default": null
+   },
+   {
+    "name": "take_next_version",
+    "flag": "--take-next-version",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "release the hold and update on request",
+    "default": null
    }
   ],
   "ui": true,
   "terminal_only": null,
   "confirm": "fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.",
-  "agent_note": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight"
+  "agent_note": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight. Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent."
  },
  {
   "name": "day.history",

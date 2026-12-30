@@ -98,6 +98,12 @@ Read-only Git commands use `GIT_OPTIONAL_LOCKS=0` so a status refresh cannot rep
 
 ## Gotchas
 
+### Unused lock probe on macOS (#3427)
+
+Each integration test compiles its own copy of `lock_probe`.
+In `web_inbox` and `no_lost_rows`, keep `#[cfg(target_os = "linux")]` on both the module and its only caller.
+The telemetry test uses the probe on every platform.
+
 ### A cut can leave part of a private term (#2924)
 
 Cut a shown text that can hold a private term with `careerbrew_policy::outputs::cut(text, limit, &terms)`, with the terms of the caller's data folder.

@@ -10,6 +10,7 @@ Native commands that use the generated argument parser accept both
 
 | Task | Command |
 |---|---|
+| Start a work chat | `careerbrew work brief` reads `CAREERBREW_WORK_ARGS`. To resume a plan on plain personal starts, set `CAREERBREW_WORK_PLAN=owner/repo:label` in the host environment. Unset it to skip GitHub. Set `CAREERBREW_WORK_LEGACY=1` in the host environment to restore the full start. Unset it to return to the brief. |
 | Start everything (watcher, web app, refresh) | `careerbrew` (agents: `/careerbrew`) |
 | Check the native build version or its checkout | `target/release/careerbrew-native --version` or `target/release/careerbrew-native where` |
 | Check which commands, routes and watcher need Python (#1237) | `cargo xtask python-need` (add `--write` to record a reduction) |
@@ -126,3 +127,36 @@ The affected-test selector itself is removed: it only listed Python tests, and t
 ## Task issue fields
 
 A task issue body holds the [tasks.md](https://github.com/tasksmd/tasks.md) field lines: `- **ID**: …`, `- **Details**: …`, `- **Hypothesis**: …`, `- **Measurement**: …`, `- **Success**: …`, `- **Pivot**: …`, `- **Anchor**: …`.
+
+### Preview the plan queue (#3163)
+
+Run `careerbrew work rank --tasks FILE --limit 5 --json` or omit `--tasks` to pipe JSON.
+The command prints indented JSON by default. Use `--json` for a single line.
+Use the [private settings](privacy.md#private-plan-ranking-3163) for project goals.
+Supply an array of batches in today's order. Each has a `project` from the ranked list and a `tasks` array.
+A failed read supplies `error: true` instead. Only the project name appears in `failed_projects`.
+
+Each open task needs a positive integer `number`. Supply a nonblank `goal_link` string for linked work.
+Set the boolean flags `assigned`, `blocked`, `open_pr`, `broken_main`, `security` and `urgent` when true.
+The caller must check these facts first. Omission means false. Only the owner can request urgency.
+Nonempty `assignees` and a non-open `state` also exclude a task.
+
+The result gives ordered `tasks` with project, number, kind and reason, plus a nullable `notice`.
+Emergencies go first. Within a class, project rank comes first and ties keep input order.
+Each five remaining places allow one upkeep task. A smaller batch allows one.
+Extra goals may fill an unused upkeep place. Never fill missing goal places with extra upkeep.
+Set `enabled: false` to keep caller order and the limit with all exclusions intact.
+
+Read `notice` and `warnings` before using a result. Invalid settings give repair instructions and restore caller order.
+A valid project list still excludes removed projects. An explicit `project_priority: []` excludes every project.
+An empty list gives one notice for all projects. Warnings name unknown ranking keys and project names that do not match the list.
+With a missing or unreadable list, the preview uses the caller's projects. Verify membership before dispatch.
+Use exact project names. A missing name or bad task number skips only that item.
+Use `error: false` for a successful read. Quoted emergency flags produce a warning and `"true"` still gives priority.
+Duplicates keep the first position and combine goal links and urgency. An exclusion on any copy wins.
+Include every goal project, even one with an empty tasks array. A failed or missing goal batch or an unreadable goal row can hide work.
+Read the item named in the notice again before concluding the queue is empty.
+Malformed availability fields exclude the task and add its number to the warnings.
+Without ranking metadata, only upkeep is available. Run `careerbrew data edit work/ranking.yaml` to add goals.
+If every project read fails, check the warnings and retry before setting up ranking. This also applies when ranking is off.
+For YAML or decryption errors, run `careerbrew data show settings.yaml --keys` or `careerbrew data show work/ranking.yaml --keys` for the named file.

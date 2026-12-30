@@ -86,6 +86,46 @@ Private plugin skills remain work-step resources, not globally published `$skill
 catalogue entries. Published repository skills use `careerbrew-*` names and
 `skillDirectories` for direct discovery on both primary hosts.
 
+### Update before work
+
+After editing `commands/work.md`, replace its stamp with the first 16 hex digits of the file's SHA-256 with the stamp replaced by literal `STAMP`. Update the matching constant in the `work_update` test.
+
+The update lock covers the comparison, including a cached start. Independent Git checkouts refresh together.
+These include local plugins, configured sources and installed agentbrew and dotfiles checkouts under the tooling folder.
+Tooling stays on its branch. It can advance on the default branch named by origin/HEAD (main if absent) when it tracks that branch on origin.
+A tracked edit prevents a tooling update. Git protects untracked files that an update would overwrite.
+A tracked edit in careerbrew can stay through a safe fast-forward. A refused source checkout skips repairs.
+If a tooling checkout stays on its last version, `kept_details` gives the reason and next step. Repairs and agent sync still run. A failed success stamp warns and leaves the update eligible for retry.
+Invalid checkout settings stop the stamped start with a native explanation. If validation rejects the checkout list before the update starts, the JSON includes the repair command and zero elapsed seconds.
+
+The program, dependencies, launcher and web repairs run together.
+Plugin refresh waits for the native program and its environment. Agent sync follows plugin deployment.
+The JSON keeps the redacted checkout and repair details, names failed parts in `kept` and gives a next step.
+
+Each chat compares the installed parts with its first snapshot, taken before its first update.
+Two existing chats can each need a prompt for the same change.
+The [private record](privacy.md#where-data-lives) supplies `update_seconds` to `careerbrew work measure --step 8 --json`.
+
+Before a pull, each installation saves its working program, digest and commit in `target/work-version`.
+A failed build leaves that version available. A refresh that changes nothing keeps the earlier copy.
+Plain day start also saves the program before advancing the source. Untracked files block switching but allow capture.
+The hold check runs before the update cache and refresh. Cached starts still list kept tools and their reasons.
+Compare each kept tool by commit and report its saved refusal reason separately.
+The saved switch direction lets the next start finish an interrupted checkout or program install and repeat an interrupted agent sync.
+If a go-back sync fails, the program restores `main` and the prior program and clears the switch before syncing again.
+If that sync also fails, run `agentbrew sync` before asking to go back again. The next ordinary start updates normally.
+A missing program can be rebuilt from its saved commit. Release checks out `main` and runs the usual update without reading a saved program.
+A damaged JSON document moves to `state.json.bad-*` once edits and commits are safe. The start names the file and resumes updates.
+If the cache is gone and the checkout is detached, say “take the next version” to return to `main`.
+
+#### One version back on the work machine
+
+Say `/work go back` or run `careerbrew day start --go-back` in a clean installation.
+The saved program, commands and skills return together. The company plugin and shared tools stay put.
+Start a fresh `/work`. Even `--force` keeps the version it names.
+Say `/work take the next version` or run `careerbrew day start --take-next-version` to resume updates.
+Check `careerbrew work measure --step 8 --json` for `revert_tested` equal to 1 after that trial.
+
 ### Native deployment diagnostics (#303)
 
 Run `cargo run -p careerbrew-xtask --bin deployment-doctor -- command STATE MANIFEST SOURCE` with the state YAML, deployment manifest JSON and one source command. It checks copies and native prompt and skill wrappers without changing the files. For a full deployment check, use `check STATE MANIFEST REPO` after `--`. Rust selects the registered checkout by its shared Git directory, checks branch drift against the local origin/main ref and compares declared skill resources.
