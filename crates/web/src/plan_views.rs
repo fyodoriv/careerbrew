@@ -771,7 +771,7 @@ pub(crate) fn week(ctx: &Context, request: Request<'_, '_>, days: i64) -> Option
             .to_string();
         let last = i + 1 == plan.days.len();
         let unplaced: &[String] = if last { &plan.unplaced } else { &[] };
-        let failed = !calendar.errors_on(day.day).is_empty();
+        let failed = calendar.incomplete_on(day.day);
         let unknown = failed && !calendar.readable_on(day.day);
         let mut row = vec![
             ("day", json::s(date)),
@@ -799,7 +799,7 @@ pub(crate) fn week(ctx: &Context, request: Request<'_, '_>, days: i64) -> Option
         } else if failed && !unknown {
             row.push(("free_minutes_at_most", J::Bool(true)));
         }
-        if last {
+        if let Some(limit) = plan.day_focus.filter(|_| last) {
             let big = plan
                 .too_big
                 .iter()
@@ -812,7 +812,7 @@ pub(crate) fn week(ctx: &Context, request: Request<'_, '_>, days: i64) -> Option
                 })
                 .collect();
             row.push(("too_big", J::List(big)));
-            row.push(("day_focus_minutes", J::Int(plan.day_focus)));
+            row.push(("day_focus_minutes", J::Int(limit)));
         }
         let titles = unplaced
             .iter()

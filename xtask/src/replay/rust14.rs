@@ -1,5 +1,8 @@
 //! Recorded replay of the rust-14 component phases.
 
+#[path = "calendar_goal.rs"]
+mod calendar_goal;
+
 use super::run::{digest, execute};
 use super::{Violations, NO_PYTHON_HOME};
 use serde_json::{json, Map, Value};
@@ -324,6 +327,11 @@ fn component_side(root: &Path, program: &Path, plant: Option<&str>) -> Result<Ve
         let after = observed_files(&owned, &owned, &notifier)?;
         let counts = write_counts(&state, &after);
         let stdout = normalized_text(&stdout, &owned);
+        let stdout = if *id == "notify-suggestions" && exit == Some(0) {
+            calendar_goal::recorded(&stdout)?
+        } else {
+            stdout
+        };
         let operation_text = std::fs::read_to_string(&write_trace).unwrap_or_default();
         let operation_start = if operation_text.len() < operations_before {
             0
@@ -360,7 +368,24 @@ pub(super) fn component_cases(
     cases: &mut Vec<Value>,
     violations: &mut Violations,
 ) -> Result<(), String> {
-    let oracle = super::oracle::reference(root, "rust-14", CASE_IDS)?;
+    let mut oracle = super::oracle::reference(root, "rust-14", CASE_IDS)?;
+    // Intentional difference #3364. Keep the initial plan write. Python
+    // wrote it a second time after saving the goal despite the failed read.
+    let phase = oracle
+        .iter_mut()
+        .find(|p| p.id == "notify-suggestions")
+        .ok_or("missing notification phase")?;
+    let plan = "<owned>/data/rust14-workload/goal-existing/data/day/plan-2026-10-25.json";
+    let writes: Vec<_> = phase
+        .operations
+        .iter()
+        .enumerate()
+        .filter_map(|(index, path)| (path == plan).then_some(index))
+        .collect();
+    let [_, overwrite] = writes.as_slice() else {
+        return Err("expected two recorded goal plan writes".into());
+    };
+    phase.operations.remove(*overwrite);
     if oracle.iter().any(|phase| !phase.ran || phase.leaked) {
         let failed = oracle
             .iter()

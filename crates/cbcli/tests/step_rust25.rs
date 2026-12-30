@@ -1081,6 +1081,68 @@ fn indie_measure_remove_last_preserves_other_rows_and_requires_confirmation() {
     );
 }
 
+// Intentional difference from Python (#3371). A reused ID cannot copy an ask.
+#[test]
+fn indie_end_matches_a_question_to_the_session_open_at_creation() {
+    strict("2026-11-20T08:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "end-reused",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            BETS,
+        ],
+    });
+    let run = |hour: u8, args: &[&str]| {
+        let mut cmd = std::process::Command::new(common::BIN);
+        common::base(&mut cmd, &home);
+        let done = cmd
+            .env(
+                "CAREERBREW_NOW",
+                format!("2026-11-20T{hour:02}:00:00+00:00"),
+            )
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args:?}: {done:?}");
+        done.stdout
+    };
+    for project in ["alpha", "beta"] {
+        run(8, &["work", "project", "add", project]);
+    }
+    run(9, &["work", "session", "open", "alpha", "--id", "s1"]);
+    run(
+        10,
+        &["work", "session", "ask", "s1", "A?", "--recheck", "true"],
+    );
+    run(11, &["work", "session", "handoff", "s1", "A"]);
+    run(11, &["work", "session", "end", "s1"]);
+    run(12, &["work", "session", "open", "beta", "--id", "s1"]);
+    let check = |hour, beta: u64| {
+        let report: serde_json::Value =
+            serde_json::from_slice(&run(hour, &["indie", "end", "--json"])).unwrap();
+        let rows = report["days"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        for (name, count) in [("alpha", 1), ("beta", beta)] {
+            let row = rows.iter().find(|row| row["bet"] == name).unwrap();
+            assert_eq!(row["asks"], count, "{report}");
+        }
+        assert_eq!(
+            rows.iter()
+                .map(|r| r["asks"].as_u64().unwrap())
+                .sum::<u64>(),
+            1 + beta
+        );
+    };
+    check(13, 0);
+    run(
+        14,
+        &["work", "session", "ask", "s1", "B?", "--recheck", "true"],
+    );
+    check(15, 1);
+}
+
 #[test]
 fn indie_end_matches_python() {
     strict(NOW);
