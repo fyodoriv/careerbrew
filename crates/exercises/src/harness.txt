@@ -67,6 +67,7 @@ payload = json.loads(sys.stdin.read())
 ns = {"ListNode": ListNode, "TreeNode": TreeNode, "List": list, "Optional": None}
 import typing
 ns.update({k: getattr(typing, k) for k in ("List", "Optional", "Dict", "Tuple", "Set")})
+generator_ns = ns.copy()
 results = []
 try:
     # Annotations stay unevaluated, so `dict | None` in a signature runs on Python 3.9 (#3066).
@@ -97,7 +98,7 @@ for i, t in enumerate(payload["tests"]):
         results.append({"i": i, "ok": False, "error": f"{type(e).__name__}: {e}"[:300], "line": line, "ms": round((time.perf_counter() - t0) * 1000, 2)})
 scale = []
 if payload.get("scale"):
-    exec(payload["scale"]["generator"], ns)
+    exec(payload["scale"]["generator"], generator_ns)
     import gc, statistics
     max_batch = payload["scale"].get("max_batch", 50)
     repeats = payload["scale"].get("repeats", 1)
@@ -112,7 +113,7 @@ if payload.get("scale"):
             if len(runs) >= repeats:
                 continue
             try:
-                batch = [ns["make"](n) for _ in range(k)]  # a new input per call: a solution may mutate one (a generator that caches must still return a new top object)
+                batch = [generator_ns["make"](n) for _ in range(k)]  # a new input per call: a solution may mutate one (a generator that caches must still return a new top object)
                 gc.collect(); gc.disable()
                 # CPU time, not wall time (a busy machine's waits read as growth, 2026-10-22). A short run repeats k times: a CPU clock can tick in 1 ms steps.
                 t0 = time.process_time()

@@ -51,9 +51,9 @@ fn wrapped(ex: &Value, name: &str, inner: &str, wrapper: &str) -> String {
 fn slow_samples_of_the_largest_size_do_not_reject_quadratic_growth() {
     // A made-up CPU clock. At n=4 all runs but one cost twice as much, as on a
     // busy machine. The median alone would show cubic growth.
-    let clock = "import time\nelapsed = 0.0\nlarge = 0\ntime.process_time = lambda: elapsed\n\ndef make(n):\n    return [n]\n";
+    let clock = "import time\nelapsed = 0.0\nlarge = 0\ntime.process_time = lambda: elapsed\n";
     let code = "def f(n):\n    global large, elapsed\n    large += n == 4\n    elapsed += n * n / (64 if n < 4 or large == 1 else 32)\n";
-    let (rows, decision) = scaled(&synthetic(clock), code);
+    let (rows, decision) = scaled(&synthetic(PLAIN_INPUT), &format!("{clock}{code}"));
     assert_eq!(decision["ok"], true, "{decision} {rows:?}");
     assert_eq!(decision["slope"], json!(2.0), "{rows:?}");
 }
