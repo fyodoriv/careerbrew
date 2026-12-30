@@ -59,7 +59,14 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
     let left = if grade.is_none() {
         let now = careerbrew_teacher::now_local(&ctx.root);
         let Some(lane) = careerbrew_projects::growth::work_lane(&ctx.root, now).map_err(|_| {
-            "Check goals.yaml, machine.yaml and teach/steps.jsonl, then retry work teacher."
+            // Diagnose only on failure. Never relay parser errors containing saved text.
+            if careerbrew_teacher::read_jsonl(&ctx.root, "teach/steps.jsonl").is_err() {
+                "Check teach/steps.jsonl and retry work teacher."
+            } else if data::read_yaml(&ctx.root, "machine.yaml", json!({})).is_err() {
+                "Check machine.yaml and retry work teacher."
+            } else {
+                "Check goals.yaml and retry work teacher."
+            }
         })?
         else {
             return Ok(SET_GOAL.into());
@@ -78,7 +85,14 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
     if !daily::work_enabled(&ctx.root)
         .map_err(|_| "Check daily_lesson in settings.yaml, then retry.")?
     {
-        return Ok("Lessons are off. No answer saved. To enable them run careerbrew config set daily_lesson true.".into());
+        let note = if grade.is_some() {
+            " No answer saved."
+        } else {
+            ""
+        };
+        return Ok(format!(
+            "Lessons are off.{note} To enable them run careerbrew config set daily_lesson true."
+        ));
     }
     let repo =
         rust21::repo().ok_or("Check CAREERBREW_NATIVE_REPO and retry with an absolute path.")?;
@@ -94,6 +108,16 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
     {
         return Ok("No lesson due today.".into());
     }
+    // Read the sentence as data before locking the daily record.
+    let mut sentence = String::new();
+    let request = if request == Some("-") {
+        std::io::stdin()
+            .read_line(&mut sentence)
+            .map_err(|_| "Send one sentence on standard input and retry --change -.")?;
+        Some(sentence.as_str())
+    } else {
+        request
+    };
     // Serialize the claim and completion across concurrent /work calls.
     let lock =
         careerbrew_vault::lock::acquire_parent(&ctx.root.join(daily::STATE)).map_err(|_| DAILY)?;
@@ -124,25 +148,30 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
                 return Ok("Choose a general engineering topic like Rust ownership or a duration like 10 minutes.".into());
             }
             lesson["opened"] = json!(careerbrew_teacher::stamp(&ctx.root));
+        }
+        let prompt = question(&teacher, &lesson, true).ok_or(QUESTION)?;
+        if request.is_some() || lesson["started"] != true {
+            lesson["started"] = json!(true);
             daily::save(&ctx.root, &lesson).map_err(|_| DAILY)?;
         }
-        return question(&teacher, &lesson).ok_or(QUESTION);
+        return Ok(prompt);
     }
     if request.is_some() {
         return Ok(ANSWER.into());
     }
     if let Some(id) = current {
         let id = id.parse::<Uuid>().map_err(|_| DAILY)?;
-        return Ok(format!(
-            "Lesson already open. Return with claude --resume {id}. If it never started, run {}",
-            chat_command(id)
-        ));
+        return Ok(if lesson["started"] == true {
+            format!("Lesson already open. Return with claude --resume {id}.")
+        } else {
+            format!("No lesson chat was opened. Run {}", chat_command(id))
+        });
     }
     let id = Uuid::new_v4();
     lesson["session"] = json!(id.to_string());
     lesson["opened"] = json!(careerbrew_teacher::stamp(&ctx.root));
     lesson["minutes"] = json!(left.min(15));
-    let prompt = question(&teacher, &lesson).ok_or(QUESTION)?;
+    let prompt = question(&teacher, &lesson, false).ok_or(QUESTION)?;
     daily::save(&ctx.root, &lesson).map_err(|_| DAILY)?;
     drop(lock);
     Ok(format!("{prompt}\n{}", launch(id)))
@@ -153,6 +182,9 @@ fn job_talk(words: &str) -> bool {
 }
 
 fn topic(words: &str) -> Option<&'static str> {
+    if words == "rust's ownership" {
+        return Some("Rust ownership");
+    }
     daily::TOPICS
         .iter()
         .chain(seams::AI_PATTERNS)
@@ -178,21 +210,33 @@ fn change(lesson: &mut Value, words: &str, left: i64) -> bool {
     true
 }
 
-fn question(ctx: &Teacher, lesson: &Value) -> Option<String> {
+fn question(ctx: &Teacher, lesson: &Value, for_chat: bool) -> Option<String> {
     let minutes = lesson["minutes"].as_i64()?;
     let key = lesson["ref"].as_str()?;
     let work = lesson["work"] == true;
     let text = if lesson["kind"] == "card" {
         let question = lesson["title"].as_str()?;
-        if work
-            && !data::public::verified(&ctx.root, &ctx.public, &ctx.repo)
+        let card = if work {
+            data::public::verified(&ctx.root, &ctx.public, &ctx.repo)
                 .ok()?
-                .iter()
-                .any(|card| card["id"] == key && card["question"] == question)
-        {
+                .into_iter()
+                .find(|card| card["id"] == key)?
+        } else {
+            data::cards::all_cards(&ctx.root, &ctx.public)
+                .ok()?
+                .remove(key)?
+        };
+        if card["question"] != question {
             return None;
         }
-        format!("Review ({minutes} minutes)\n{question}")
+        let mut review = format!("Review ({minutes} minutes)\n{question}");
+        if for_chat {
+            let answer = card["answer"].as_str()?;
+            review.push_str(&format!(
+                "\nReference for the check after the answer: {answer}"
+            ));
+        }
+        review
     } else {
         let pattern = key.split('/').next()?;
         if work && topic(pattern).is_none() {
@@ -283,7 +327,8 @@ fn answer_seconds(lesson: &Value) -> Result<Option<i64>, &'static str> {
                         .and_then(|s| s.rsplit_once('('))
                         .and_then(|(_, n)| n.parse::<u16>().ok())
                         .map_or(0, |minutes| i64::from(minutes) * 60)
-                });
+                })
+                .or(found);
         }
         return Ok(found);
     }
@@ -307,7 +352,7 @@ fn finish(ctx: &Teacher, lesson: &mut Value, grade: &str) -> Reply {
     let Some(seconds) = answer_seconds(lesson)? else {
         return Ok(ANSWER.into());
     };
-    question(ctx, lesson).ok_or(QUESTION)?;
+    question(ctx, lesson, false).ok_or(QUESTION)?;
     let minutes = lesson["minutes"].as_i64().ok_or(DAILY)?;
     let confirmed = grade == "confirmed";
     // The append is the source of truth even if saving the daily marker failed.
@@ -326,14 +371,14 @@ fn finish(ctx: &Teacher, lesson: &mut Value, grade: &str) -> Reply {
 
 fn chat_command(id: Uuid) -> String {
     // Keep user data, lesson content and the working directory out of shell text.
-    let prompt = format!("Run careerbrew work teacher --session {id}. Teach only the printed topic with a short general engineering example. Ask the printed question once. Ask me to type Answer: and my answer. I can append (5 minutes) with my actual time. Stop until I reply. Never read project files or use company examples. For a topic or time request use the same command with --change and the quoted sentence. Only after my Answer: message, explain my result and run the same command with --grade confirmed or --grade not-yet. Never answer for me. Never use teach complete.");
+    let prompt = format!("Run careerbrew work teacher --session {id}. For Review: Ask the card first without hints. Keep the reference hidden until I answer, then check and teach. Teach new topics first with a short general engineering example, then ask the printed question. Ask once. Ask me to type Answer: and my answer. I can append (5 minutes) with my actual time. Stop until I reply. Never read project files or use company examples. For a topic or time request use the same command with --change - and send the sentence on standard input. Never put the sentence in shell code. Only after my Answer: message, explain my result and run the same command with --grade confirmed or --grade not-yet. Never answer for me. Never use teach complete.");
     format!("claude --session-id {id} '{prompt}'")
 }
 
 fn launch(id: Uuid) -> String {
     let command = chat_command(id);
     if std::env::var_os("ORCA_AGENT_SESSION_ID").is_none()
-        && std::env::var_os("ORCA_TERMINAL_ID").is_none()
+        && std::env::var_os("ORCA_TERMINAL_HANDLE").is_none()
     {
         return format!("Open the teaching chat: {command}");
     }

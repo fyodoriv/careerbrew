@@ -514,6 +514,7 @@ pub(crate) fn parse_command(
                         | ("work.live.start", "--sources")
                         | ("work.review-ask", "--check")
                         | ("work.proofs.save", "--file")
+                        | ("work.teacher", "--change")
                 );
             if word.starts_with('-')
                 && !signed_limit

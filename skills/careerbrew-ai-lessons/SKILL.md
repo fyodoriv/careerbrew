@@ -20,8 +20,9 @@ Run careerbrew from anywhere as `careerbrew …`.
 
 ## One session a day
 
-Follow **Lanes** in `commands/work.md`. The daily chat teaches one example and asks the printed question.
+Follow **Lanes** in `commands/work.md`. For a review card, ask first. Keep the reference hidden until the learner answers, then check and teach. For a new topic, teach one example before asking the printed question.
 Stop after asking. Never poll. The person can say "teach me Rust ownership" or "10 minutes".
+Pass that sentence on standard input with `--change -`. Never interpolate it into shell code.
 Only a typed `Answer:` in that chat can earn credit. Never use the manual loop to finish a daily question.
 Use `careerbrew work teacher --session <id> --grade confirmed` or `--grade not-yet` after the reply.
 Only human turns typed or queued in the terminal count. If the transcript is unavailable, leave the question open and relay the recovery line.

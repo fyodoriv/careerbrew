@@ -307,6 +307,13 @@ fn work_start_with_a_goal_needs_no_reminder_setting() {
     let h = open_lane();
     let out = h.run(DAY, "10:00", TEACH);
     assert!(out.contains("claude --session-id"), "{out}");
+}
+
+#[test]
+fn printing_a_command_does_not_mean_the_chat_started() {
+    let h = Home::new(ON);
+    h.grow();
+    h.run(DAY, "10:00", TEACH);
     let retry = h.run(DAY, "10:01", TEACH);
     assert!(retry.contains("No lesson chat was opened"), "{retry}");
     assert!(retry.contains(&format!("claude --session-id {}", h.session())));
