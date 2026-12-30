@@ -82,8 +82,10 @@ fn unhex(value: &str) -> Result<String, String> {
 /// One complete record. `None` for a start that failed or never returned.
 fn call(record: &str) -> Result<Option<Exec>, String> {
     let (name, rest) = record.split_once('(').ok_or("not a call")?;
-    // A process that ends before `strace` reads its call has no name.
-    if name == "????" && rest.ends_with(" = ?") {
+    // A process that ends before `strace` reads its call has no name. Such a
+    // call that did return still refuses the trace.
+    let result = rest.rsplit_once(" = ").map(|(_, result)| result);
+    if name == "????" && result.is_some_and(|r| r.starts_with('?') || r.starts_with("-1 ")) {
         return Ok(None);
     }
     let skip = match name {
@@ -92,7 +94,7 @@ fn call(record: &str) -> Result<Option<Exec>, String> {
         _ => {
             let name: String = name
                 .chars()
-                .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '?'))
                 .take(40)
                 .collect();
             return Err(format!("not an exec call: {name}"));
@@ -100,7 +102,7 @@ fn call(record: &str) -> Result<Option<Exec>, String> {
     };
     let (arguments, result) = rest.rsplit_once(" = ").ok_or("no result")?;
     if result != "0" {
-        return if result.starts_with("-1 ") || result == "?" {
+        return if result.starts_with("-1 ") || result.starts_with('?') {
             Ok(None)
         } else {
             Err("unknown exec result".into())
@@ -191,8 +193,27 @@ fn is_built(relative: &str) -> bool {
         .any(|part| matches!(part, "target" | "node_modules" | ".venv"))
 }
 
+/// An absolute path with its `.` and `..` parts resolved by name. The
+/// checkout holds no linked folder that a `..` could leave another way.
+fn normal(path: &str) -> String {
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    format!("/{}", parts.join("/"))
+}
+
 /// The row a relative path names. The trace does not say from which folder.
-fn row_of<'a>(inventory: &'a BTreeSet<String>, path: &str) -> Option<&'a String> {
+fn row_of<'a>(inventory: &'a BTreeSet<String>, mut path: &str) -> Option<&'a String> {
+    while let Some(rest) = path.strip_prefix("./").or_else(|| path.strip_prefix("../")) {
+        path = rest;
+    }
     let tail = format!("/{path}");
     inventory
         .iter()
@@ -253,7 +274,11 @@ impl Report {
         shebang: &dyn Fn(&str) -> Option<String>,
     ) {
         let below = |path: &str| {
-            path.strip_prefix(root)
+            if !path.starts_with('/') {
+                return None;
+            }
+            normal(path)
+                .strip_prefix(root)
                 .and_then(|rest| rest.strip_prefix('/'))
                 .map(str::to_owned)
         };
@@ -313,23 +338,19 @@ impl Report {
             }
             return;
         }
-        // A path that is not plain cannot be mapped: it fails closed.
-        let plain = !path.split('/').any(|p| p == "." || p == "..");
         match relative {
-            Some(relative) if plain && is_built(&relative) => {
+            Some(relative) if is_built(&relative) => {
                 self.built.insert(relative);
             }
-            Some(relative) if plain && inventory.contains(&relative) => {
+            Some(relative) if inventory.contains(&relative) => {
                 self.assigned.insert(relative);
             }
-            None if plain => {
-                self.external.insert(path.into());
+            Some(relative) => {
+                let by = self.unassigned.entry(relative).or_default();
+                by.insert(story.into());
             }
-            relative => {
-                self.unassigned
-                    .entry(relative.unwrap_or_else(|| path.into()))
-                    .or_default()
-                    .insert(story.into());
+            None => {
+                self.external.insert(normal(path));
             }
         }
     }
