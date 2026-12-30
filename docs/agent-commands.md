@@ -136,8 +136,10 @@ Use the [private settings](privacy.md#private-plan-ranking-3163) for project goa
 Supply an array of batches in today's order. Each has a `project` from the ranked list and a `tasks` array.
 A failed read supplies `error: true` instead. Only the project name appears in `failed_projects`.
 
-Pipe the same batches to `careerbrew work label --screen` before ranking. Include `title` and `body` on each task. Set `public: true` only for verified public issue text.
-A private Ollama screen checks the project goal once per changed input. A match goes to a stronger local `work-strong` Ollama route if configured. Otherwise only public issues can use the free hosted route. Missing or invalid replies leave the task in upkeep.
+Pipe the same batches to `careerbrew work label --screen` before ranking. Include `title` and `body` on each task. Read the repository visibility before setting `public: true`. Set it only for a public repository and send only the public issue title and body. Omit it when unsure.
+A private Ollama screen checks the project goal once per changed input. A match goes to a stronger local `work-strong` Ollama route if configured. On personal machines, public issues can use the free hosted route if no stronger local model is configured. Missing or invalid replies leave the task in upkeep until the next screen retries it.
+A screen skips failed batches and invalid issue numbers. After about ten minutes it saves completed decisions and reports how many tasks remain. Pipe the same input again to continue.
+Ranking warns about damaged labels and uses the intact rows. If it cannot read project priority, it ignores labels and keeps caller order.
 
 Correct a decision with `careerbrew work label --project sample --number 7 --kind goal --worker cheap` or use **Actions → work label** with Screen off and confirm.
 Choose `goal` for the project goal or `upkeep` for maintenance. Choose `cheap` for easy work or `strong` for complex work.

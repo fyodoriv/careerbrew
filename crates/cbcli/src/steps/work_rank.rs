@@ -261,12 +261,16 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
             "notice": "project_priority is empty: every project is excluded"
         }));
     }
-    let labels = super::work_label::load(ctx)?;
     let settings = ranking(ctx);
     if let Err(message) = &settings {
         warnings.push(message.to_string());
     }
     let repair = (!warnings.is_empty()).then(|| warnings.join(" "));
+    let labels = if projects.is_some() {
+        super::work_label::for_rank(ctx, &mut warnings)
+    } else {
+        Value::Null
+    };
     let config = settings.unwrap_or_default();
     check_names(&config, projects.as_deref(), &mut warnings);
     let ranked = repair.is_none() && config["enabled"] != false;
@@ -327,9 +331,6 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                 continue;
             };
             let label = &labels[name][number.to_string()];
-            if projects.is_none() && !label.is_null() {
-                continue;
-            }
             let availability = eligible(task);
             if let Err(key) = availability {
                 warnings.push(format!(

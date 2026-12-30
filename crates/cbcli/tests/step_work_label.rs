@@ -59,6 +59,173 @@ fn reply(answer: &str) -> (u16, Vec<u8>) {
 const SCREEN: &[&str] = &["work", "label", "--screen"];
 
 #[test]
+fn fallback_messages_are_distinct_and_do_not_repeat() {
+    let mut h = setup();
+    let server = Fixture::start(vec![reply("true"); 4]).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    let input = json!([{"project":"sample","tasks":[{"number":7,"public":true},{"number":8},{"number":9}]}]);
+    let notice = run(&h, SCREEN, input);
+    assert_eq!(notice.lines().count(), 2, "{notice}");
+    assert!(notice.contains("not public") && notice.contains("No stronger model"));
+    hosted(&h, &server);
+    let config = h._dir.path().join("repo/config/models.yaml");
+    writeln!(
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(config)
+            .unwrap(),
+        "    api_key_env: SYNTHETIC_UNSET_KEY"
+    )
+    .unwrap();
+    let notice = run(&h, SCREEN, batch("public"));
+    assert!(notice.contains("Missing hosted token"), "{notice}");
+    assert_eq!(server.seen().len(), 4);
+}
+
+const CORRECT: &[&str] = &[
+    "work",
+    "label",
+    "--project",
+    "sample",
+    "--number",
+    "7",
+    "--kind",
+    "goal",
+    "--worker",
+    "strong",
+];
+
+#[test]
+fn skips_failed_batch_and_bad_number_but_saves_good_task() {
+    let mut h = setup();
+    let server = Fixture::start(vec![reply("false")]).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    let notice = run(
+        &h,
+        SCREEN,
+        json!([{"project":"sample","error":true},{"project":"sample","tasks":[{},{"number":7}]}]),
+    );
+    assert!(
+        notice.contains("batch 1") && notice.contains("batch 2 task 1"),
+        "{notice}"
+    );
+    assert_eq!(rank(&h)["tasks"][0]["worker"], "cheap");
+}
+
+#[test]
+fn damaged_labels_do_not_hide_urgent_tasks_or_valid_rows() {
+    let h = setup();
+    let file = h.data.join("work/labels.yaml");
+    let input = json!([{"project":"sample","tasks":[{"number":7},{"number":8,"urgent":true}]}]);
+    let partial = "sample:\n  '7': {kind: goal, goal_link: PRIVATE_CANARY, worker: strong, owner: true}\n  '8': broken\n";
+    for yaml in ["sample: [", partial] {
+        std::fs::write(&file, yaml).unwrap();
+        let result: Value =
+            serde_json::from_str(&run(&h, &["work", "rank", "--json"], input.clone())).unwrap();
+        assert_eq!(result["tasks"][0]["number"], 8, "{result}");
+        let warning = result["warnings"].to_string();
+        assert!(warning.contains("work/labels.yaml") && warning.contains("data show"));
+        if yaml.contains("strong") {
+            assert_eq!(result["tasks"][1]["worker"], "strong");
+        }
+        assert!(!native_command(&h, CORRECT)
+            .output()
+            .unwrap()
+            .status
+            .success());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), yaml);
+    }
+}
+
+#[test]
+fn unreadable_priority_preserves_unlabelled_and_labelled_tasks_in_order() {
+    let h = setup();
+    assert!(native_command(&h, CORRECT)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    std::fs::write(h.data.join("settings.yaml"), "project_priority: [").unwrap();
+    let result: Value = serde_json::from_str(&run(
+        &h,
+        &["work", "rank", "--json"],
+        json!([{"project":"sample","tasks":[{"number":7},{"number":8,"urgent":true}]}]),
+    ))
+    .unwrap();
+    assert_eq!(result["tasks"][0]["number"], 7);
+    assert!(result["tasks"][0]["worker"].is_null());
+    assert_eq!(result["tasks"][1]["number"], 8);
+    let out = native_command(&h, CORRECT).output().unwrap();
+    let msg = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        msg.contains("No labels saved") && !msg.contains("caller order"),
+        "{msg}"
+    );
+}
+
+#[test]
+fn damaged_stronger_reply_is_retried_on_identical_input() {
+    let mut h = setup();
+    let server = Fixture::start(vec![
+        reply("true"),
+        reply("{}"),
+        reply("true"),
+        reply(r#"{"kind":"goal","worker":"cheap"}"#),
+    ])
+    .unwrap();
+    model::model_repo(&mut h, server.port, false);
+    hosted(&h, &server);
+    assert!(run(&h, SCREEN, batch("same")).contains("stronger"));
+    assert_eq!(rank(&h)["tasks"][0]["kind"], "upkeep");
+    run(&h, SCREEN, batch("same"));
+    assert_eq!(server.seen().len(), 4);
+    assert_eq!(rank(&h)["tasks"][0]["kind"], "goal");
+}
+
+#[test]
+fn owner_can_correct_while_screen_request_is_in_flight() {
+    let mut h = setup();
+    let correction = std::sync::Mutex::new(native_command(&h, CORRECT));
+    let server = Fixture::respond(move |_| {
+        assert!(correction
+            .lock()
+            .unwrap()
+            .output()
+            .unwrap()
+            .status
+            .success());
+        reply("false").into()
+    })
+    .unwrap();
+    model::model_repo(&mut h, server.port, false);
+    assert!(!run(&h, SCREEN, batch("same")).contains("upkeep"));
+    assert_eq!(server.seen().len(), 1);
+    assert_eq!(rank(&h)["tasks"][0]["worker"], "strong");
+}
+
+#[test]
+fn corporate_machine_never_uses_hosted_route() {
+    let mut h = setup();
+    std::fs::write(h.data.join("machine.yaml"), "role: corporate\n").unwrap();
+    let server = Fixture::start(vec![reply("true")]).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    let remote = Fixture::start(vec![reply("{}")]).unwrap();
+    hosted(&h, &remote);
+    common::with_env(
+        &mut h,
+        common::MODEL_SERVERS,
+        &format!("127.0.0.1:{},127.0.0.1:{}", server.port, remote.port),
+    );
+    assert!(run(&h, SCREEN, batch("public")).contains("corporate"));
+    assert!(remote.seen().is_empty());
+    assert_eq!(server.seen().len(), 1);
+    assert_eq!(
+        server.seen()[0].body.as_ref().unwrap()["model"],
+        "synthetic:1b"
+    );
+}
+
+#[test]
 fn web_corrections_require_confirmation() {
     let name = "work.label";
     let body = json!({"values":{
@@ -70,6 +237,12 @@ fn web_corrections_require_confirmation() {
             .expect_err("an unconfirmed correction must not write a label");
     assert_eq!(status, 400);
     assert!(message.contains("confirm to run it"));
+}
+
+fn hosted(h: &Home, server: &Fixture) {
+    let config = h._dir.path().join("repo/config/models.yaml");
+    writeln!(std::fs::OpenOptions::new().append(true).open(config).unwrap(),
+        "  - name: free-hosted\n    provider: cloudflare-workers-ai\n    base_url: {}\n    model: synthetic-strong\n    private_data: false",server.url()).unwrap();
 }
 
 #[test]
@@ -84,9 +257,7 @@ fn only_public_text_reaches_the_second_route_once() {
     ])
     .unwrap();
     model::model_repo(&mut h, server.port, false);
-    let config = h._dir.path().join("repo/config/models.yaml");
-    writeln!(std::fs::OpenOptions::new().append(true).open(config).unwrap(),
-        "  - name: free-hosted\n    provider: cloudflare-workers-ai\n    base_url: {}\n    model: synthetic-strong\n    private_data: false",server.url()).unwrap();
+    hosted(&h, &server);
     for _ in 0..2 {
         run(&h, SCREEN, batch("public title"));
     }
@@ -115,8 +286,9 @@ fn only_public_text_reaches_the_second_route_once() {
     assert_eq!(server.seen().len(), 3);
     let mut private = batch("private");
     private[0]["tasks"][0]["public"] = json!(false);
-    run(&h, SCREEN, private);
-    run(&h, SCREEN, batch("PRIVATE_CANARY"));
+    assert!(run(&h, SCREEN, private).contains("not public"));
+    let blocked = run(&h, SCREEN, batch("PRIVATE_CANARY"));
+    assert!(blocked.contains("private term") && !blocked.contains("PRIVATE_CANARY"));
     assert_eq!(server.seen().len(), 5);
     for call in &server.seen()[2..] {
         assert_eq!(call.body.as_ref().unwrap()["model"], "synthetic:1b");
@@ -132,23 +304,7 @@ fn damaged_screen_and_owner_override() {
     let notice = run(&h, SCREEN, batch("first"));
     assert!(notice.contains("upkeep") && notice.lines().count() == 1);
     assert_eq!(rank(&h)["tasks"][0]["kind"], "upkeep");
-    let output = native_command(
-        &h,
-        &[
-            "work",
-            "label",
-            "--project",
-            "sample",
-            "--number",
-            "7",
-            "--kind",
-            "goal",
-            "--worker",
-            "strong",
-        ],
-    )
-    .output()
-    .unwrap();
+    let output = native_command(&h, CORRECT).output().unwrap();
     assert!(output.status.success(), "{output:?}");
     run(&h, SCREEN, batch("changed"));
     assert_eq!(server.seen().len(), 1);
