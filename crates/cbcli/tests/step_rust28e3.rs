@@ -477,6 +477,7 @@ fn scanned_followup(domain: &str, company: &str, status: &str, rate: &str) {
     let applications = format!(
         r#"{{"company":"Acme Labs","stage":"applied","tier":"target","at":"2026-08-01T09:00:00Z"}}
 {{"company":"Acme Tools","stage":"applied","tier":"target","at":"2026-08-02T09:00:00Z"}}
+{{"company":"HP","stage":"applied","tier":"target","at":"2026-08-03T09:00:00Z"}}
 {{"company":"{company}","stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}}"#
     );
     check_review(
@@ -490,6 +491,7 @@ fn scanned_followup(domain: &str, company: &str, status: &str, rate: &str) {
 #[test]
 fn review_accepts_exact_short_employer_names() {
     scanned_followup("hp.com", "HP", "KEEP", "1.0");
+    scanned_followup("hp.com", "Example Shop", "PIVOT", "0.0");
     // Two letters inside Acme do not establish a match. Use time alone.
     scanned_followup("ac.com", "Example Shop", "KEEP", "1.0");
 }

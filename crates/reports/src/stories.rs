@@ -140,7 +140,7 @@ fn compact_name(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// Mail scan saves a domain, not an employer. Shared senders give no hint.
+/// Extract a candidate name from the domain saved by mail scan.
 fn sender_hint(domain: &str) -> Option<String> {
     let domain = domain.trim().trim_end_matches('.').to_lowercase();
     let mut labels = domain.rsplit('.');
@@ -151,14 +151,7 @@ fn sender_hint(domain: &str) -> Option<String> {
         name = labels.next()?;
     }
     let name = compact_name(name);
-    match name.as_str() {
-        "" | "greenhouse" | "greenhousemail" | "lever" | "levermail" | "ashby" | "ashbyhq"
-        | "workday" | "myworkday" | "myworkdayjobs" | "workable" | "smartrecruiters" | "icims"
-        | "jobvite" | "bamboohr" | "linkedin" | "indeed" | "taleo" | "gmail" | "googlemail"
-        | "outlook" | "hotmail" | "live" | "yahoo" | "icloud" | "proton" | "protonmail" | "aol"
-        | "fastmail" | "gmx" | "mail" => None,
-        _ => Some(name),
-    }
+    (!name.is_empty()).then_some(name)
 }
 
 fn domain_matches(hint: &str, company: &str) -> bool {
@@ -167,7 +160,8 @@ fn domain_matches(hint: &str, company: &str) -> bool {
     } else {
         (company, hint)
     };
-    short.chars().filter(|c| c.is_alphabetic()).nth(2).is_some() && long.contains(short)
+    short == long
+        || (short.chars().filter(|c| c.is_alphabetic()).nth(2).is_some() && long.contains(short))
 }
 
 /// `review.story_metrics(at)`. `vault` is the data root of `r`; `repo` is
@@ -227,10 +221,9 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
     let company = |row: &Pairs| company_key(str_of(row, "company").unwrap_or_default());
     let mut apps = Vec::new();
     for row in r.rows(&r.path("jobs/applications.jsonl"))? {
-        if let Some(d) = story_iso(str_of(&row, "at")?).ok()? {
-            let name = company(&row);
-            apps.push((d, compact_name(&name), name));
-        }
+        let name = company(&row);
+        let step = story_iso(str_of(&row, "at")?).ok()?;
+        apps.push((step, compact_name(&name), name));
     }
     let mut followed = 0_i64;
     let mut eligible = 0_i64;
@@ -245,16 +238,20 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
         };
         let deadline = start.checked_add_signed(Duration::days(2))?;
         let sender = company(message);
-        let hint = str_of(message, "sender_domain").and_then(sender_hint);
+        // Any application can identify a sender. Only a timely step can answer it.
+        let hint = str_of(message, "sender_domain")
+            .and_then(sender_hint)
+            .filter(|domain| {
+                apps.iter()
+                    .any(|(_, compact, _)| domain_matches(domain, compact))
+            });
         let answered = apps.iter().any(|(step, compact, name)| {
+            let Some(step) = step else { return false };
             if *step < start || *step > deadline || *step > at {
                 return false;
             }
-            if name.is_empty() {
-                return true;
-            }
             if !sender.is_empty() {
-                return sender == *name;
+                return name.is_empty() || sender == *name;
             }
             hint.as_deref()
                 .is_none_or(|domain| domain_matches(domain, compact))
