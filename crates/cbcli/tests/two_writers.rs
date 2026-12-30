@@ -780,3 +780,50 @@ fn an_evening_record_keeps_a_day_saved_meanwhile() {
     assert_eq!(earlier["hours"].as_f64(), Some(4.0), "{saved}");
     assert!(day("2026-11-02").is_some(), "{saved}");
 }
+
+// Intentional difference from Python (#3350). Pause the first vault write
+// after the source read, then edit the source before --consume can unlink it.
+#[test]
+fn consume_keeps_edits_to_tours_notes_and_documents() {
+    let h = home(&[("src/main.txt", "first\nsecond\n")]);
+    let repo = h.data.join("src");
+    run(
+        &h,
+        &["learn", "start", "toy", "--repo", repo.to_str().unwrap()],
+    );
+    let path = h.data.join("tour.json");
+    let file = path.to_str().unwrap();
+    let doc = format!("guide:{file}");
+    let tour = r#"{"repo":"src","title":"A tour","steps":[{"file":"main.txt","line":2,"description":"Synthetic step."}]}"#;
+    for argv in [
+        vec!["learn", "tour", "add", "toy", "intro", file, "--consume"],
+        vec![
+            "learn",
+            "note",
+            "toy",
+            "guide.md",
+            "--set",
+            file,
+            "--consume",
+        ],
+        vec!["learn", "start", "toy", "--doc", &doc, "--consume"],
+    ] {
+        fs::write(&path, tour).unwrap();
+        let lock = h.data.join(careerbrew_vault::lock::MODE_LOCK);
+        let held = (acquire_exact(&lock).unwrap(), lock);
+        let out = behind(&h, held, &argv, || fs::write(&path, "edited").unwrap());
+        assert_eq!(
+            fs::read_to_string(&path).as_deref().ok(),
+            Some("edited"),
+            "{out:?}"
+        );
+        assert!(!out.status.success(), "{out:?}");
+        if argv[1] == "tour" {
+            assert!(
+                String::from_utf8_lossy(&out.stderr)
+                    .contains("The input changed during the import. Kept the source."),
+                "{out:?}"
+            );
+        }
+    }
+}

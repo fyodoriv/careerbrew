@@ -2485,3 +2485,124 @@ fn import_notion_check_uses_the_private_links() {
     public_deck(&mut home, "with", &[("notion-f1", LINKED_QUESTION), other]);
     assert_eq!(said(&home, &["import", "notion", "--check"]), without);
 }
+
+// Intentional differences from Python (#3350). Check the real native commands.
+#[test]
+fn duplicate_flashcards_refuse_the_whole_bundle() {
+    strict(NOW);
+    for second in ["Another?", "First?"] {
+        let mut files = with(&[]);
+        files.push(PLAIN);
+        let h = prepare_setup(&Setup {
+            id: "duplicate-cards",
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        let rows = serde_json::json!([
+            {"id":"f1","question":"First?","answer":"Yes"},
+            {"id":"f1","question":second,"answer":"Yes"}
+        ]);
+        std::fs::write(
+            h.data.join("imports/notion/flashcards.json"),
+            rows.to_string(),
+        )
+        .unwrap();
+        for args in [&["import", "notion"][..], &["import", "notion", "--check"]] {
+            let out = common::observe_current(&h, args, &common::Side::Native);
+            assert!(
+                out.stdout
+                    .contains("Duplicate flashcard ID f1 in rows 1 and 2. Nothing imported."),
+                "{out:?}"
+            );
+            assert_ne!(out.code, Some(0));
+            for path in [
+                "tutor/decks/notion.yaml",
+                "library/notion/index.json",
+                "jobs/notion-board.json",
+                "profile.yaml",
+            ] {
+                assert!(!h.data.join(path).exists(), "{path}");
+            }
+        }
+    }
+}
+
+#[test]
+fn flashcard_code_keeps_operators() {
+    strict(NOW);
+    let mut files = with(&[(
+        "imports/notion/flashcards.json",
+        r#"[{"id":"f1","question":"What does `2 ** 3` return in Python?","answer":"8"},{"id":"f2","question":"*one* **two** ***three*** `* ** ***`\n```\n* ** *** __x__\n```","answer":"Stars"}]"#,
+    )]);
+    files.push(PLAIN);
+    let h = prepare_setup(&Setup {
+        id: "code-cards",
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    said(&h, &["import", "notion"]);
+    let deck = std::fs::read_to_string(h.data.join("tutor/decks/notion.yaml")).unwrap();
+    assert!(
+        deck.contains("What does 2 ** 3 return in Python?"),
+        "{deck}"
+    );
+    assert!(deck.contains("*one* two *three* * ** ***"), "{deck}");
+    assert!(deck.contains("* ** *** __x__"), "{deck}");
+}
+
+#[test]
+fn a_b_tree_keeps_its_own_answer_and_the_public_plus_card() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "plus-tree",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    said(&h, &["cards", "add", "What is a B tree?", "My B tree"]);
+    // Intentional difference from Python: no B+ explanation or hidden public card.
+    assert_eq!(
+        said(&h, &["cards", "next", "--answer", "mine-e43779a2ec"]),
+        "My B tree\n"
+    );
+    let plus = said(&h, &["cards", "next", "--answer", "kb-50c67ccba5d9"]);
+    assert!(plus.starts_with("A B+ tree"), "{plus}");
+}
+
+#[test]
+fn a_saved_deck_keeps_its_ids_due_dates_and_reviews() {
+    strict(NOW);
+    let old = [
+        PLAIN,
+        ("tutor/decks/mine.yaml", "cards:\n- {id: mine-e43779a2ec, question: 'What is a B tree?', topic: trees, answer: Mine}\n"),
+        ("tutor/card-state.json", r#"{"mine-e43779a2ec":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-11-19T10:00:00+00:00","last_review":"2026-11-17T10:00:00+00:00"},"kb-50c67ccba5d9":{"card_id":2,"state":2,"step":null,"stability":4.5,"difficulty":4.0,"due":"2026-11-18T10:00:00+00:00","last_review":"2026-11-16T10:00:00+00:00"}}"#),
+        ("tutor/card-reviews.jsonl",r#"{"at":"2026-11-17T10:00:00+00:00","card":"mine-e43779a2ec","rating":"good","topic":"trees"}
+{"at":"2026-11-16T10:00:00+00:00","card":"kb-50c67ccba5d9","rating":"hard","topic":"trees"}
+"#),
+    ];
+    let mut h = prepare_setup(&Setup {
+        id: "saved-trees",
+        cli: &[],
+        files: Box::leak(Box::new(old)),
+    });
+    public_deck(
+        &mut h,
+        "trees",
+        &[("kb-50c67ccba5d9", "What is a B+ tree?")],
+    );
+    link(&h, "kb-50c67ccba5d9", "What is a B tree?");
+    assert_eq!(
+        careerbrew_tutor::public::qhash("What is a B+ tree?"),
+        "50c67ccba5d9"
+    );
+    let queue = said(&h, &["cards", "next", "--json", "--count", "10"]);
+    for id in ["mine-e43779a2ec", "kb-50c67ccba5d9"] {
+        assert!(queue.contains(id), "{queue}");
+    }
+    assert!(said(&h, &["cards", "stats"]).starts_with("cards 2  "));
+    for (path, contents) in &old[1..] {
+        assert_eq!(
+            std::fs::read_to_string(h.data.join(path)).unwrap(),
+            *contents
+        );
+    }
+}
