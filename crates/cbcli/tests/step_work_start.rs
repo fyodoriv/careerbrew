@@ -21,7 +21,7 @@ echo private-canary >&2
 test "$*" = app-server || exit 1
 case "$CASE" in
   early) exit 1 ;;
-  silent) /bin/sleep 30 & wait ;;
+  silent) /bin/sleep 30 & echo "$$ $!" > "$HOME/pids"; wait ;;
   lines) while :; do echo '{}'; done ;;
   long) while :; do printf '%1024s' x; done ;;
   closed) exec 0<&-; echo '{"id":1,"result":{}}'; /bin/sleep 30; exit ;;
@@ -56,6 +56,22 @@ fn launch(host: &str, case: &str) -> std::process::Output {
     if host == "claude" {
         assert!(!home.home.join("marker").exists());
     }
+    #[cfg(target_os = "linux")]
+    if case == "silent" {
+        let pids = std::fs::read_to_string(home.home.join("pids")).unwrap();
+        let (server, child) = pids.trim().split_once(' ').unwrap();
+        assert!(!std::path::Path::new(&format!("/proc/{server}")).exists());
+        // An orphan may still await reaping by the runner's init process.
+        let status = format!("/proc/{child}/status");
+        let until = Instant::now() + std::time::Duration::from_secs(1);
+        while let Ok(text) = std::fs::read_to_string(&status) {
+            if text.contains("State:\tZ") {
+                break;
+            }
+            assert!(Instant::now() < until, "server child survived the timeout");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
     out
 }
 
@@ -71,7 +87,7 @@ fn pending_hooks_stop_launch() {
     assert!(out.stdout.is_empty());
     let msg = String::from_utf8(out.stderr).unwrap();
     assert_eq!(msg.lines().count(), 1);
-    assert!(msg.contains("1 hook") && msg.contains("/hooks") && !msg.contains("private-canary"));
+    assert_eq!(msg, "error: Open codex in a terminal, type /hooks, review and approve 1 hook there, then start again.\n");
     println!("exit 2, stdout empty, stderr {msg}");
     let both = launch(
         "codex",

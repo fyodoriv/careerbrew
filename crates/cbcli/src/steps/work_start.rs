@@ -1,6 +1,11 @@
 //! Print one launch recipe. Only a positive number enters the message.
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::process::CommandExt;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 // Codex merges maps. An empty map leaves configured servers enabled.
 // Resolve names in the worker checkout at launch. Fail closed on a bad
@@ -147,7 +152,106 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "a private term matches the launch. Use CAREERBREW_WORK_LEGACY=1",
         ));
     }
-    Some(checked_output(host, &text))
+    let mut output = checked_output(host, &text);
+    if host == "codex" && output.code == 0 {
+        match pending_hooks() {
+            Some(0) => {}
+            Some(count) => {
+                let hooks = if count == 1 { "hook" } else { "hooks" };
+                return Some(refuse(&format!(
+                    "Open codex in a terminal, type /hooks, review and approve {count} {hooks} there, then start again."
+                )));
+            }
+            None => output.stderr = "Codex hook approval state is unknown.\n".into(),
+        }
+    }
+    Some(output)
+}
+
+// One deadline covers both writes and reads. Only a successful spawn owns a
+// group. Keep the leader unreaped until the signal so its ID cannot be reused.
+fn pending_hooks() -> Option<usize> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let cwd = std::env::current_dir().ok()?;
+    let mut child = Command::new("codex")
+        .arg("app-server")
+        .process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let input = child.stdin.take();
+    let output = child.stdout.take();
+    let (send, receive) = std::sync::mpsc::channel();
+    let worker = std::thread::Builder::new().spawn(move || {
+        let answer = input
+            .zip(output)
+            .and_then(|(writer, reader)| query_hooks(writer, reader, cwd.to_str()?, deadline));
+        let _ = send.send(answer);
+    });
+    let answer = worker.ok().and_then(|_thread| {
+        receive
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .ok()
+            .flatten()
+    });
+    // SAFETY: the child created its own group. No pointers cross this call.
+    unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
+    let _ = child.wait();
+    answer
+}
+
+fn query_hooks(
+    mut input: impl Write,
+    output: impl Read,
+    cwd: &str,
+    deadline: Instant,
+) -> Option<usize> {
+    // Bound the entire conversation, including a stream without newlines.
+    let mut reader = BufReader::new(output.take(1024 * 1024));
+    let mut reply = |id: u64| {
+        let mut line = Vec::new();
+        while Instant::now() < deadline {
+            line.clear();
+            reader.read_until(b'\n', &mut line).ok()?;
+            if line.last() != Some(&b'\n') {
+                return None;
+            }
+            let Ok(mut msg) = serde_json::from_slice::<Value>(&line) else {
+                continue;
+            };
+            if msg["id"].as_u64() == Some(id) && msg.get("method").is_none() {
+                return msg
+                    .get_mut("result")
+                    .filter(|r| r.is_object())
+                    .map(Value::take);
+            }
+        }
+        None
+    };
+    let init = json!({"id":1,"method":"initialize","params":{
+        "clientInfo":{"name":"careerbrew","title":null,"version":"0"},
+        "capabilities":{"experimentalApi":true}
+    }});
+    writeln!(input, "{init}").ok()?;
+    reply(1)?;
+    writeln!(input, "{}", json!({"method":"initialized"})).ok()?;
+    let list = json!({"id":2,"method":"hooks/list","params":{"cwds":[cwd]}});
+    writeln!(input, "{list}").ok()?;
+    let mut count = 0;
+    for group in reply(2)?["data"].as_array()? {
+        for hook in group["hooks"].as_array()? {
+            if hook["enabled"].as_bool()? {
+                match hook["trustStatus"].as_str()? {
+                    "modified" | "untrusted" => count += 1,
+                    "trusted" | "managed" => {}
+                    _ => return None,
+                }
+            }
+        }
+    }
+    Some(count)
 }
 
 /// Validate the final two lines at the output boundary.
