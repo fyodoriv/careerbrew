@@ -696,6 +696,7 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
         previous: String,
         answer: String,
         original: Option<String>,
+        original_question: Option<String>,
     }
     let mut overrides: Vec<(String, Correction)> = match files.json("tutor/card-overrides.json")? {
         Canon::Null => Vec::new(),
@@ -712,6 +713,11 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
                         question: opt_text(&v, "question")?.to_owned(),
                         previous: opt_text(&v, "previous")?.to_owned(),
                         answer: opt_text(&v, "answer")?.to_owned(),
+                        original_question: match get(&v, "original_question") {
+                            None => None,
+                            Some(Canon::Str(s)) => Some(s.clone()),
+                            _ => return None,
+                        },
                         original: match get(&v, "original_answer") {
                             None => None,
                             Some(Canon::Str(s)) => Some(s.clone()),
@@ -765,7 +771,9 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
                 previous,
                 answer: fixed,
                 original,
+                original_question,
             } = &mut overrides[at].1;
+            let fixed_q = original_question.as_mut().unwrap_or(fixed_q);
             let previous = original.as_ref().unwrap_or(previous);
             if (*fixed_q == question
                 || *fixed_q == careerbrew_tutor::notion::previous_spelling(markup))
@@ -985,6 +993,9 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
                     ];
                     if let Some(original) = correction.original {
                         fields.push(("original_answer", s(&original)));
+                    }
+                    if let Some(question) = correction.original_question {
+                        fields.push(("original_question", s(&question)));
                     }
                     (s(&cid), map(fields))
                 })

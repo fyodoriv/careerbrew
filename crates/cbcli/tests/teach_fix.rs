@@ -283,6 +283,20 @@ fn check_refresh_fix(question: &str, fix_after_import: bool) {
         assert_eq!(answer(), fixed);
         assert_eq!(card(&home.deck("notion"), id)["question"], question);
         assert_eq!(schedule(), before);
+        if round == 0 && question != "What is FIFO?" {
+            fs::write(
+                &plan,
+                json!([{"deck":"private","action":"keep","id":id}]).to_string(),
+            )
+            .unwrap();
+            let (ok, report) = run(Request::Apply {
+                plan: &plan,
+                dry_run: false,
+                keep: false,
+            })
+            .unwrap();
+            assert!(ok, "{report}");
+        }
     }
     // Even a source edit to the intermediate rewrite is a real edit.
     source("B");
