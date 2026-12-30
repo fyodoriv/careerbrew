@@ -609,6 +609,168 @@ fn the_feed_reads_every_pagerduty_incident() {
     assert!(out.contains("2 new, 0 updated, 0 error(s)"), "{out}");
 }
 
+// Intentional difference from Python (#3333). A missing assignment needs
+// confirmation by ID, even inside the list's time window.
+fn pull_pages(home: &Home, now: &str) -> String {
+    let (code, out, err) = home.run_with(now, &[TOKEN], &["work", "feed", "pull"]);
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+#[test]
+fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
+    use serde_json::{json, Value};
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let (api, asked) = serve(move |line, _| {
+        let incident = |id: &str, status: &str| {
+            json!({
+                "id": id, "title": id, "created_at": PAGED_AT, "status": status
+            })
+        };
+        match line.split_whitespace().nth(1).unwrap() {
+            "/users/me" => ok(r#"{"user":{"id":"U1"}}"#),
+            path if path.starts_with("/log_entries") => ok(r#"{"log_entries":[]}"#),
+            path if path.starts_with("/incidents?") => {
+                let pages = if first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    vec![
+                        incident("P1", "triggered"),
+                        incident("P2", "triggered"),
+                        incident("P3", "triggered"),
+                    ]
+                } else {
+                    vec![]
+                };
+                ok(&json!({"incidents": pages}).to_string())
+            }
+            "/incidents/P1" => ok(&json!({"incident":incident("P1","resolved")}).to_string()),
+            "/incidents/P2" => ok(&json!({"incident":incident("P2","triggered")}).to_string()),
+            "/incidents/P3" => {
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into()
+            }
+            _ => panic!("{line}"),
+        }
+    });
+    let home = Home::new(&[
+        PLAIN,
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\nrun_pages: false\nnotify_events: true\n",
+        ),
+    ]);
+    feed(&home, "pagerduty", &api);
+    pull_pages(&home, NOW);
+    assert_eq!(asked.lock().unwrap().len(), 3);
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[("CAREERBREW_NOTIFY", "off")],
+        &["notify", "check", "--wait"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let get = |path| {
+        let (code, body) = home.get(NOW, path).unwrap();
+        assert_eq!(code, 200, "{body}");
+        body
+    };
+    assert_eq!(get("/api/feed/asks")["total"], 3);
+    assert_eq!(
+        get("/api/notifications")["items"].as_array().unwrap().len(),
+        3
+    );
+    let out = pull_pages(&home, "2026-10-23T09:00:00");
+    let rows = home
+        .read("work/feed/events.jsonl")
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(s).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(rows.len(), 3);
+    for row in rows {
+        assert_eq!(
+            row["status"],
+            if row["id"] == "pagerduty:P1" {
+                "resolved"
+            } else {
+                "triggered"
+            }
+        );
+    }
+    assert_eq!(asked.lock().unwrap().len(), 9);
+    assert_eq!(out.matches("note:").count(), 1, "{out}");
+    assert!(out.contains("state is unknown"), "{out}");
+    let today = get("/api/feed/asks");
+    assert_eq!(today["total"], 2);
+    assert!(today["asks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|a| a["id"] != "pagerduty:P1"));
+    let notices = get("/api/notifications");
+    let page = notices["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["title"] == "Page: P1")
+        .unwrap();
+    assert_eq!(page["status"], "done");
+    assert_eq!(page["headline"], "PagerDuty: Resolved");
+    assert_eq!(page["actions"], json!([]));
+}
+
+#[test]
+fn pagerduty_checks_only_the_twenty_newest_open_pages_once_per_pull() {
+    use serde_json::json;
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let (api, asked) = serve(move |line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            let count = if first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                21
+            } else {
+                0
+            };
+            let pages = (0..count)
+                .map(|i| {
+                    json!({
+                        "id": format!("P{:02}", 21-i), "status": "acknowledged",
+                        "created_at": format!("2026-10-20T08:{i:02}:00Z")
+                    })
+                })
+                .collect::<Vec<_>>();
+            ok(&json!({"incidents":pages}).to_string())
+        } else {
+            ok(r#"{"incident":{"id":"WRONG","status":"resolved"}}"#)
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    feed(&home, "pagerduty", &api);
+    pull_pages(&home, NOW);
+    let config = home.read("work/sources.yaml");
+    home.write(
+        "work/sources.yaml",
+        &format!("{config}{}", config.lines().nth(1).unwrap()),
+    );
+    let out = pull_pages(&home, NOW);
+    let requests = asked.lock().unwrap();
+    let details = requests
+        .iter()
+        .filter(|r| r.contains("/incidents/"))
+        .collect::<Vec<_>>();
+    assert_eq!(details.len(), 20, "{out}");
+    for i in 1..=20 {
+        assert!(details
+            .iter()
+            .any(|r| r.contains(&format!("/incidents/P{i:02} "))));
+    }
+    assert_eq!(
+        home.read("work/feed/events.jsonl")
+            .matches("acknowledged")
+            .count(),
+        21
+    );
+}
+
 /// `count` numbered rows, as `row` writes each one.
 fn numbered(count: usize, row: impl Fn(usize) -> String) -> String {
     (0..count).map(row).collect::<Vec<_>>().join(",")
