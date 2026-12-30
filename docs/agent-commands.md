@@ -10,7 +10,7 @@ Native commands that use the generated argument parser accept both
 
 | Task | Command |
 |---|---|
-| Start a work chat | `careerbrew work brief` reads `CAREERBREW_WORK_ARGS`. Set `CAREERBREW_WORK_LEGACY=1` in the host environment to restore the full start. Unset it to return to the brief. |
+| Start a work chat | `careerbrew work brief` reads `CAREERBREW_WORK_ARGS`. To resume a plan on plain personal starts, set `CAREERBREW_WORK_PLAN=owner/repo:label` in the host environment. Unset it to skip GitHub. Set `CAREERBREW_WORK_LEGACY=1` in the host environment to restore the full start. Unset it to return to the brief. |
 | Start everything (watcher, web app, refresh) | `careerbrew` (agents: `/careerbrew`) |
 | Check the native build version or its checkout | `target/release/careerbrew-native --version` or `target/release/careerbrew-native where` |
 | Check which commands, routes and watcher need Python (#1237) | `cargo xtask python-need` (add `--write` to record a reduction) |

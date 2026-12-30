@@ -81,6 +81,6 @@ Load `skills/careerbrew-learn-project/SKILL.md` and follow it. Start with `caree
 
 ## `plan`
 
-When: on a personal machine, the brief reports open `work-revamp` issues or the owner asks for `/work plan <plan page, plan file, or repo>`. The legacy start requires the explicit request.
+When: on a personal machine, the brief reports open issues for `CAREERBREW_WORK_PLAN=owner/repo:label` or the owner asks for `/work plan <plan page, plan file, or repo>`. The legacy start requires the explicit request.
 
 Load `skills/careerbrew-work-plan/SKILL.md` and follow it. This session is the coordinator: it picks ready tasks, and starts one Orca worker per agent host (Claude, Codex, Kimi). In careerbrew each worker merges its own PR after a fresh review and a green `local-gate`; `careerbrew config set work_plan_merge coordinator` gives that back to this session. In every other repo workers never merge: this session reviews and merges. careerbrew tasks come first while a job search is near. Report at the owner's report times (default 9 am and 6 pm).

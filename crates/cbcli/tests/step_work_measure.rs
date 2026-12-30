@@ -610,7 +610,7 @@ fn work_brief_large_home_keeps_rules_whole() {
     seed(
         &home,
         "day/work-2026-11-20.json",
-        r#"{"day":"2026-11-20","questions":[{"id":"q1","step":"/one","ask":"Which choice?"}]}"#,
+        r#"{"day":"2026-11-20","questions":[{"id":"q1","step":"/one","text":"Which choice?"}]}"#,
     );
     seed(&home, "out/day-gate/fixes-2026-11-20.md", "- retry\n");
     let text = brief(&home, "", false);
@@ -663,7 +663,9 @@ fn same_day_error(home: &common::Home, needle: &str) {
         .contains(needle),
         "{day:?}"
     );
-    assert_eq!(short, day);
+    assert_eq!(short.status.code(), day.status.code());
+    assert_eq!(short.stdout, day.stdout);
+    assert_eq!(short.stderr, day.stderr);
 }
 
 #[test]
@@ -702,6 +704,7 @@ fn brief_prepares_day_settings_except_for_rollback() {
     let home = brief_home();
     seed(&home, "settings.yaml", "work_end: impossible\n");
     same_day_error(&home, "work_end");
+    seed(&home, "plugins.lock.json", "{");
     assert!(brief(&home, "", true).starts_with("Legacy:"));
 }
 
@@ -734,7 +737,11 @@ fn brief_lists_all_nonempty_groups() {
         "skipped":[{"step":"/skip","why":"off"}],
         "dashboard":{"rows":[{"step":"/wait","status":"blocked","needs_you":true},{"step":"/broken","status":"failed"}]}
     });
-    let lines = careerbrew_cli::steps::work_brief::alerts(&plan, Some("- tool failed\n- retry\n"));
+    let lines = careerbrew_cli::steps::work_brief::alerts(
+        &plan,
+        Some("- checkout canary: dirty\n- retry\n"),
+    );
+    assert!(!lines.join("\n").contains("canary"));
     for first in [
         "Questions (2): q1",
         "PM promises (1): 2026-11-20",
@@ -743,7 +750,7 @@ fn brief_lists_all_nonempty_groups() {
         "Attention (1): /wait",
         "Blocked (1): /wait",
         "Failed (1): /broken",
-        "Fixes (2): tool failed",
+        "Fixes (2): checkout needs attention",
     ] {
         assert!(
             lines
@@ -772,7 +779,7 @@ fn brief_unconfigured_never_probes_gh() {
     let mut home = brief_home();
     common::fake_tools(
         &mut home,
-        &[("gh", "touch \"$CAREERBREW_HOME/probed\"; exit 1")],
+        &[("gh", ": > \"$CAREERBREW_HOME/probed\"; exit 1")],
     );
     let out = common::native_command(&home, &["work", "brief"])
         .env_remove("CAREERBREW_WORK_PLAN")

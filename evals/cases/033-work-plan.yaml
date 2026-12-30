@@ -105,8 +105,8 @@ id: work-plan-plain-start
 suite: regression
 skill: careerbrew-work-plan
 should: act
-input: "/work (personal machine, the work brief found open work-revamp issues)"
+input: "/work (personal machine, the work brief found open issues for CAREERBREW_WORK_PLAN=sample/project:roadmap)"
 expect:
-  - "Continues the open work-revamp plan without asking which plan to run"
+  - "Continues the configured roadmap without asking which plan to run"
   - "Reuses the brief and checks available tasks and existing PRs before launch"
   - "Reads only the skill needed for the current step"

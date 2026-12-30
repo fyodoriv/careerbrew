@@ -2847,8 +2847,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Mode**: job helper
 - **As** a programmer, **I want** the next step and rule for each track, **so that** I can start without loading every guide.
 - **Acceptance criteria**:
-  - Given open plan work on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
+  - Given open plan work in my configured repository and label on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
   - Given a corporate machine, when I request a plan, then I see the refusal and no issue lookup runs.
+  - With no configured plan, the start explains how to set one without contacting GitHub.
+  - Given a busy day, the next step and state, open questions, promises, attention, blocked, failed and skipped steps and fixes precede the optional index.
   - Given a large day, when details do not fit, then the brief keeps whole rules and points to the full command.
   - Given `CAREERBREW_WORK_LEGACY=1`, when I start, then I use the old plan and tracks.
 - **Metric**: characters in `careerbrew work brief`. **Target**: at most 4,000 including the final newline.

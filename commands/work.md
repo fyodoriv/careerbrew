@@ -13,7 +13,11 @@ Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Pass th
 
 ## Pick the tracks
 
-Legacy start (`CAREERBREW_WORK_LEGACY=1`, brief says `Legacy`): read all of `tracks.md` and use the full plan. Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. careerbrew decides it from this machine and your settings, so never pick tracks yourself:
+Legacy start (`CAREERBREW_WORK_LEGACY=1`, brief says `Legacy`): read all of `tracks.md` and use the full plan. Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. careerbrew decides it from this machine and your settings, so follow its selection.
+
+## Both starts
+
+For the brief and the full plan, never pick tracks yourself. Follow each track through its `done_when` condition. For a skipped track, get `mode.skipped` from the full plan when asked. On a plain personal start the brief can add a configured plan after study.
 
 - `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
 - `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.
@@ -40,7 +44,7 @@ Record one result with `careerbrew work measure --record-start RESULT`. Use `ope
 | `job-switch` | personal machine, a job search is active | `skills/careerbrew-switch-strategy/SKILL.md`, `skills/careerbrew-study-plan/SKILL.md`, `skills/careerbrew-interview-drill/SKILL.md` |
 | `indie` | personal machine | `skills/careerbrew-indie/SKILL.md` |
 | `learn` | only when asked: `/work learn <topic>` | `skills/careerbrew-learn-project/SKILL.md` |
-| `plan` | personal machine with open `work-revamp` issues or `/work plan <plan>` | `skills/careerbrew-work-plan/SKILL.md` |
+| `plan` | personal machine with open issues in the configured plan or `/work plan <plan>` | `skills/careerbrew-work-plan/SKILL.md` |
 
 At the start, do each safe setup repair without asking (a failed connector, a stopped local service), and start the start step and each ready step in the same turn that asks a question. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends.
 
