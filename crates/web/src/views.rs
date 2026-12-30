@@ -20,6 +20,7 @@
 //!   A shape a view does not serve keeps the Python view.
 use crate::json::J;
 use crate::setting_values::Checked;
+use careerbrew_feed::unread::Unread;
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -781,10 +782,83 @@ fn configured_health(ctx: &Context) -> Option<J> {
     Some(J::Obj(out))
 }
 
-/// `GET /api/feed/health` (rust-14, `health.snapshot`) with no live source
+/// The connector sources that the last pull could not read in full.
+pub(crate) fn unread_sources(ctx: &Context) -> Option<Vec<Unread>> {
+    let path = ctx.root.join(careerbrew_feed::unread::FILE);
+    let saved = ctx.store().read_json(&path, Canon::Null, false).ok()?;
+    Some(careerbrew_feed::unread::entries(
+        &careerbrew_setup::value::from_canon(&saved),
+    ))
+}
+
+/// Puts each unread connector source into the health list (#3332). With none,
+/// the answer is the same as without this step.
+fn name_unread(health: J, unread: &[Unread]) -> Option<J> {
+    if unread.is_empty() {
+        return Some(health);
+    }
+    let J::Obj(mut fields) = health else {
+        return None;
+    };
+    let text = |fields: &[(String, J)], name: &str| {
+        fields.iter().find_map(|(key, value)| match value {
+            J::Str(text) if key == name => Some(text.clone()),
+            _ => None,
+        })
+    };
+    let set = |fields: &mut Vec<(String, J)>, name: &str, value: J| match fields
+        .iter_mut()
+        .find(|(key, _)| key == name)
+    {
+        Some(field) => field.1 = value,
+        None => fields.push((name.to_owned(), value)),
+    };
+    let unused = text(&fields, "reason").as_deref() == Some("no-sources");
+    if unused || text(&fields, "status").as_deref() == Some("healthy") {
+        set(&mut fields, "status", J::Str("error".into()));
+        set(&mut fields, "reason", J::Str("direct-gap".into()));
+        let repairs = unread.iter().filter_map(Unread::repair);
+        let repairs = repairs.map(|fix| J::Str(fix.to_owned())).collect();
+        set(&mut fields, "commands", J::List(repairs));
+    }
+    let J::List(rows) = &mut fields.iter_mut().find(|(key, _)| key == "sources")?.1 else {
+        return None;
+    };
+    // The page shows the first rows, so these go first.
+    for (at, source) in unread.iter().enumerate() {
+        let name = source.name();
+        let listed = rows
+            .iter()
+            .position(|row| matches!(row, J::Obj(row) if text(row, "name") == Some(name.clone())));
+        let mut row = match listed.map(|index| rows.remove(index)) {
+            Some(J::Obj(row)) => row,
+            _ => vec![
+                ("name".into(), J::Str(name)),
+                ("required".into(), J::Bool(false)),
+                ("health".into(), J::Null),
+                ("acquired_at".into(), J::Null),
+                ("checked_at".into(), J::Null),
+                ("age_seconds".into(), J::Null),
+                ("max_age_minutes".into(), J::Int(0)),
+            ],
+        };
+        set(&mut row, "health", J::Str("error".into()));
+        set(&mut row, "note", J::Str(source.health_note()));
+        rows.insert(at.min(rows.len()), J::Obj(row));
+    }
+    Some(J::Obj(fields))
+}
+
+/// `GET /api/feed/health`: the work sources, and each connector source that
+/// the last pull could not read.
+pub fn feed_health_get(ctx: &Context) -> Option<J> {
+    name_unread(source_health(ctx)?, &unread_sources(ctx)?)
+}
+
+/// rust-14, `health.snapshot` with no live source
 /// file, plugin, live state or standup record: the feed tool sources from
 /// the settings and the direct receipt in `work/feed/direct-cycle.json`.
-pub fn feed_health_get(ctx: &Context) -> Option<J> {
+fn source_health(ctx: &Context) -> Option<J> {
     for rel in [
         "plugins.lock.json",
         "work/live-sources.yaml",

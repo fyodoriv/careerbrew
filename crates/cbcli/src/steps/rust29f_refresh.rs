@@ -1603,16 +1603,22 @@ impl Refresh {
                         .err()
                         .map(str::to_owned);
                 }
-                "feed" => emit_fields(
-                    root,
-                    "work.feed.pull",
-                    &[
-                        ("errors", canon_int(0)),
-                        ("new", canon_int(0)),
-                        ("sources", canon_int(0)),
-                        ("status", key("ok")),
-                    ],
-                ),
+                "feed" => {
+                    // A removed source takes its message with it (#3332).
+                    failed = careerbrew_feed::unread::clear(root)
+                        .err()
+                        .map(|error| error.class.to_owned());
+                    emit_fields(
+                        root,
+                        "work.feed.pull",
+                        &[
+                            ("errors", canon_int(0)),
+                            ("new", canon_int(0)),
+                            ("sources", canon_int(0)),
+                            ("status", key("ok")),
+                        ],
+                    )
+                }
                 "evidence" => {
                     if self.evidence.collects() {
                         // The step logs its own rows.

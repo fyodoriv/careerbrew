@@ -148,6 +148,12 @@ Today uses the summary for an open ask when `needs_user` is true. The next inbox
 Outlook mail and calendar and PagerDuty incidents and log entries read page by page, up to 10 pages for each list.
 A next link to another host is not followed.
 A `note:` line names a list that was cut, or whose later page failed; the rows read before it are stored.
+A `note:` line also says where Slack thread replies stopped (rate limit, sign-in or network).
+
+A source that the last pull could not read in full is named in the health list of Today and Standup, with the time of the first fault and the repair command.
+An ended sign-in also marks the source's row in Setup as not ready.
+The next good pull removes the message.
+`work/feed/source-errors.json` keeps the source, the error class and the command, never a token or an address.
 Later pages stop 15 seconds before the source's time limit.
 The feed's Slack search reads one page for each query.
 

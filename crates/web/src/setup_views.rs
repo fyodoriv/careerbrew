@@ -152,10 +152,20 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         allowed,
         missing: &missing,
     };
+    let unread = crate::views::unread_sources(ctx)?;
     let mut states = Vec::new();
     for source in sources(ctx, &repo)? {
         if source["kind"].as_str().is_some_and(connectors::is_kind) {
-            let state = connectors::status_with(&source, &secrets, reconnect).ok()?;
+            let mut state = connectors::status_with(&source, &secrets, reconnect).ok()?;
+            // The last pull could not read it (#3332).
+            let step = unread
+                .iter()
+                .find(|row| source["kind"] == row.kind && source["origin"] == row.origin)
+                .and_then(careerbrew_feed::unread::Unread::setup_step);
+            if let Some(step) = step {
+                state["ready"] = json!(false);
+                state["steps"].as_array_mut()?.push(json!(step));
+            }
             states.push(json::keys_first(to_j(&state)?, STATUS_KEYS));
         }
     }

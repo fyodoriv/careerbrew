@@ -1326,6 +1326,8 @@ mod no_sources {
 
     /// `work feed pull` when no source has a feed reader.
     pub(super) fn none_pulled(ctx: &Ctx) -> Option<Outcome> {
+        // A removed source takes its message with it (#3332).
+        careerbrew_feed::unread::clear(&ctx.root).ok()?;
         work::emit(
             ctx,
             "work.feed.pull",

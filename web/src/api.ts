@@ -16,7 +16,7 @@ export interface Plan { day: string; meetings: Meeting[]; free_minutes: number; 
 export interface NextStep extends TaskContext { kind: string; text: string; plain?: string; task?: string; title?: string; reason?: string; reason_label?: string }
 export interface ResultRow { kind_label?: string; source_label?: string; id: string; at: string; kind: string; title: string; source: string; feed_source?: string }
 export type SourceHealthStatus = "healthy" | "missing" | "stopped" | "stale" | "error" | "unknown";
-export interface SourceHealth { health_label?: string; name: string; required: boolean; health: SourceHealthStatus; acquired_at: string | null; checked_at: string | null; age_seconds: number | null; max_age_minutes: number }
+export interface SourceHealth { health_label?: string; name: string; required: boolean; health: SourceHealthStatus; acquired_at: string | null; checked_at: string | null; age_seconds: number | null; max_age_minutes: number; note?: string }
 export interface FeedHealth {
   version: 1; as_of: string; status: SourceHealthStatus;
   reason: "current" | "no-sources" | "direct-gap" | "adapters-stopped" | "required-gap" | "optional-gap" | "invalid-config";

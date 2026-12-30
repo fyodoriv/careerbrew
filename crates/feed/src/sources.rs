@@ -275,9 +275,20 @@ fn slack_replies(
     me: &str,
     roots: &BTreeMap<String, Value>,
     base: &str,
+    notes: &mut Vec<String>,
 ) -> Result<Vec<Value>> {
     let mut out = Vec::new();
     let mut skipped = 0usize;
+    let mut done = 0usize;
+    // The pull keeps what it has and says where the threads stop (#3332).
+    let stopped = |done: usize, code: &str| {
+        let next = if crate::unread::SLACK_SIGN_IN.contains(&code) {
+            "Run `careerbrew connect slack`."
+        } else {
+            "Run `careerbrew work feed pull` again later."
+        };
+        format!("slack: thread replies stopped after {done} threads ({code}). {next}")
+    };
     let mut ordered = roots.iter().collect::<Vec<_>>();
     ordered.sort_by(|(_, left), (_, right)| {
         text(field(right, "ts"))
@@ -296,6 +307,7 @@ fn slack_replies(
         }
         let ts = text(field(message, "ts"));
         let mut cursor = String::new();
+        let mut unreadable = false;
         for _ in 0..source_connectors::REPLY_PAGES {
             let mut url = format!(
                 "https://slack.com/api/conversations.replies?channel={}&ts={}&limit=100",
@@ -320,6 +332,7 @@ fn slack_replies(
             let data = match data {
                 Ok(data) => data,
                 Err(error) => {
+                    notes.push(stopped(done, error.class));
                     emit(
                         &crate::root()?,
                         "work.feed.replies",
@@ -345,6 +358,7 @@ fn slack_replies(
                 .contains(&code.as_str())
                     || (code == "missing_scope" && !truthy(field(channel, "is_private")))
                 {
+                    notes.push(stopped(done, &code));
                     emit(
                         &crate::root()?,
                         "work.feed.replies",
@@ -358,6 +372,7 @@ fn slack_replies(
                     return Ok(out);
                 }
                 skipped += 1;
+                unreadable = true;
                 break;
             }
             for reply in rows(&data, "messages") {
@@ -389,6 +404,7 @@ fn slack_replies(
                 break;
             }
         }
+        done += usize::from(!unreadable);
     }
     if !roots.is_empty() {
         emit(
@@ -435,7 +451,7 @@ fn slack_queries(cfg: &Value) -> Result<Vec<String>> {
     }
 }
 
-pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
+pub fn slack(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
     let auth = [bearer(&transport::secret(&text(field(cfg, "token")))?)];
     let who = get(transport, "https://slack.com/api/auth.test", &auth)?;
     if !truthy(field(&who, "ok")) {
@@ -776,7 +792,7 @@ pub fn read(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Resu
     // Rejects a literal token in the config.
     careerbrew_sources::secret_backend(&text(field(cfg, "token")))?;
     let items = match kind.as_str() {
-        "slack" => slack(transport, cfg),
+        "slack" => slack(transport, cfg, notes),
         "pagerduty" => pagerduty(transport, cfg, notes),
         "outlook" => outlook(transport, cfg, notes),
         _ => Err(FeedError::new(
@@ -1028,20 +1044,16 @@ fn pull_reading(
         })
         .collect();
     let mut not_stored: Vec<String> = Vec::new();
+    let mut faults = crate::unread::Pull::new();
     let mut stats =
         json!({"sources": selected.len(), "new": 0, "updated": 0, "errors": 0, "reasons": []});
     for (kind, cfg) in selected {
         let source = active.remove(kind).expect("one source read per kind");
         let (items, notes) = source.finish();
+        let origin = text(field(cfg, "origin")).pipe_empty("user");
+        let at = (origin.clone(), kind.to_owned());
         match items.and_then(|items| {
-            crate::feed::ingest(
-                root,
-                &items,
-                &text(field(cfg, "origin")).pipe_empty("user"),
-                kind,
-                &[kind.to_owned()],
-                components,
-            )
+            crate::feed::ingest(root, &items, &origin, kind, &[kind.to_owned()], components)
         }) {
             Ok(result) => {
                 stats["new"] = json!(
@@ -1053,7 +1065,13 @@ fn pull_reading(
                         + result["updated"].as_i64().unwrap_or_default()
                 );
                 for note in notes {
-                    let note = json!(redacted_reason(root, &note)?);
+                    let note = redacted_reason(root, &note)?;
+                    faults
+                        .entry(at.clone())
+                        .or_default()
+                        .notes
+                        .push(note.clone());
+                    let note = json!(note);
                     match stats["notes"].as_array_mut() {
                         Some(all) => all.push(note),
                         None => stats["notes"] = json!([note]),
@@ -1061,6 +1079,10 @@ fn pull_reading(
                 }
             }
             Err(error) => {
+                faults.entry(at).or_default().error = Some((
+                    error.class,
+                    crate::unread::fix(cfg, error.class, &error.message),
+                ));
                 if error.class == "TimeoutError" {
                     if !not_stored.iter().any(|name| name == kind) {
                         not_stored.push(kind.to_owned());
@@ -1095,6 +1117,7 @@ fn pull_reading(
     if !not_stored.is_empty() {
         stats["not_stored"] = json!(not_stored);
     }
+    crate::unread::record(root, faults)?;
     emit(
         root,
         "work.feed.pull",
