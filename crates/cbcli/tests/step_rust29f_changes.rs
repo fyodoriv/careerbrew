@@ -15,6 +15,7 @@ mod refresh;
 use careerbrew_vault::canon::Canon;
 use common::*;
 use refresh::*;
+use std::{net::TcpListener, time::Duration};
 
 const NOW: &str = "2026-11-30T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -4252,6 +4253,19 @@ fn a_work_turn_follows_a_pull_request_from_a_github_connector_like_python() {
         });
         std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
     }
+}
+
+#[test]
+fn a_connector_waits_for_a_busy_port_to_be_released() {
+    let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    let holder = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        drop(held);
+    });
+    let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    holder.join().unwrap();
+    assert_eq!(listener.local_addr().unwrap().port(), port);
 }
 
 /// A loopback server: it answers each request with `body`, or never.
