@@ -424,6 +424,40 @@ fn review_waits_two_days_unless_already_followed() {
 }
 
 #[test]
+fn review_matches_the_sender_domains_saved_by_mail_scan() {
+    // Keep the four fields written by rust10::interview_rows.
+    let inbox = r#"{"id":"m1","sender_domain":"mail.acme.co.uk","subject":"Interview","received":"2026-11-17T09:00:00Z"}
+{"id":"m2","sender_domain":"example-tools.com","subject":"Interview","received":"2026-11-17T09:00:00Z"}
+{"id":"m3","sender_domain":"example-shop.com","subject":"Interview","received":"2026-11-17T09:00:00Z"}"#;
+    let step = (
+        STEPS,
+        r#"{"company":"Acme Labs, Inc.","stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}"#,
+    );
+    check_review(
+        &[(MAIL, inbox), step],
+        "interview_followup",
+        "PIVOT",
+        "0.333",
+    );
+    let spelling = inbox.replace("mail.acme.co.uk", "acme-labs.com");
+    check_review(
+        &[(MAIL, &spelling), step],
+        "interview_followup",
+        "PIVOT",
+        "0.333",
+    );
+    for provider in ["mail.greenhouse.io", "jobs.ashbyhq.com", "gmail.com"] {
+        let shared = spelling.replace("example-shop.com", provider);
+        check_review(
+            &[(MAIL, &shared), step],
+            "interview_followup",
+            "WATCH",
+            "0.667",
+        );
+    }
+}
+
+#[test]
 fn review_matches_each_interview_to_its_company() {
     let inbox = r#"{"company":"Example Shop","received":"2026-11-17T09:00:00Z"}
 {"company":"Example Tools","received":"2026-11-17T09:00:00Z"}
