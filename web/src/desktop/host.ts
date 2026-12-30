@@ -1,10 +1,15 @@
 import { execFile } from "node:child_process";
+import { globSync, lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { destination, type Place, type Row } from "./sessions.ts";
 
 const run = promisify(execFile);
 export async function command(name: string, args: string[]) {
-  const reply = await run(name, args, { timeout: 5000, maxBuffer: 8 * 1024 * 1024 });
+  // Panel refreshes are background reads, never owner actions or telemetry.
+  const env = name === "careerbrew" && args[0] === "work"
+    ? { ...process.env, CAREERBREW_EVENTS: "off", DO_NOT_TRACK: "1" } : process.env;
+  const reply = await run(name, args, { env, timeout: 5000, maxBuffer: 8 * 1024 * 1024 });
   return JSON.parse(reply.stdout);
 }
 
@@ -12,6 +17,25 @@ export async function orca(...args: string[]) {
   const result = await command("orca", [...args, "--environment", "local", "--json"]);
   if (!result.ok) throw new Error("Orca is unavailable.");
   return result.result;
+}
+
+// Match the two identifiers in the desktop records as sessions::app::calling
+// does. Read only at startup. Ambiguous matches require explicit registration.
+export function claudeTarget(home: string, id: string) {
+  if (id.startsWith("local_")) return id;
+  const cwd = join(home, "Library/Application Support/Claude/claude-code-sessions");
+  const matches = new Set<string>();
+  for (const file of globSync("*/*/local_*.json", { cwd })) {
+    try {
+      const path = join(cwd, file);
+      const stat = lstatSync(path);
+      if (!stat.isFile() || stat.size > 4 * 1024 * 1024) continue;
+      const record = JSON.parse(readFileSync(path, "utf8"));
+      if (!record.isArchived && record.cliSessionId === id && typeof record.sessionId === "string"
+          && file.endsWith("/" + record.sessionId + ".json")) matches.add(record.sessionId);
+    } catch { /* A partial record cannot prove ownership. */ }
+  }
+  return matches.size === 1 ? [...matches][0] : undefined;
 }
 
 export async function workspace() {
@@ -23,10 +47,9 @@ export async function workspace() {
 }
 
 // Only return location and state. Never cache transcripts or terminal output.
-export async function locations(): Promise<Place[]> {
+export async function locations(): Promise<Pick<Place, "orcaSessionId" | "state">[]> {
   const { agents } = await orca("agent", "list");
-  return agents.map(({ orcaSessionId, state, worktreeId, terminalHandle, workspace, title }: Place) =>
-    ({ orcaSessionId, state, worktreeId, terminalHandle, workspace, title }));
+  return agents.map(({ orcaSessionId, state }: Place) => ({ orcaSessionId, state }));
 }
 
 // The browser supplies only a row key. Recheck the current destination on click.

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createServer, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { command, locations, navigate } from "./host.ts";
@@ -39,6 +39,8 @@ export function pairing() {
 
 export async function serve(socket: string) {
   const page = readFileSync(new URL("./panel.html", import.meta.url));
+  const body = page.toString().split("<script>")[1].split("</script>")[0];
+  const hash = createHash("sha256").update(body).digest("base64");
   const access = pairing();
   const links = new Map<string, Link>();
   const handles = new Map<string, string>();
@@ -61,7 +63,7 @@ export async function serve(socket: string) {
   // project name or session id. Only expose opaque keys for visible rows.
   const browser = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'sha256-" + hash + "'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Content-Type-Options", "nosniff");
     if ("http://" + req.headers.host !== origin) return send(res, 403, {});

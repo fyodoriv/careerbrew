@@ -38,7 +38,7 @@ b { min-width:0; flex:1; font-size:16px; font-weight:620; letter-spacing:-.25px 
 .now { color:var(--now) } .soon { color:var(--soon) } .working { color:var(--working) }
 .state { font-weight:600 }
 #pair { border-left:3px solid var(--accent); padding-left:12px }
-#pair strong { display:block; font:600 19px/1.6 ui-monospace,monospace; letter-spacing:1px }
+#pair { display:block; font:600 19px/1.6 ui-monospace,monospace; letter-spacing:1px }
 @media(prefers-reduced-motion: reduce) { button { transition:none } }
 </style>
 <header><h1>Work sessions</h1><small id="health">Connecting…</small></header>
@@ -77,7 +77,7 @@ function display(rows) {
   const current = document.activeElement?.dataset.key;
   const count = rows.filter(r => r.attention === "now").length;
   $("#summary").textContent = rows.length ? rows.length + (rows.length === 1 ? " session" : " sessions") +
-    (count ? " · " + count + " need your attention" : " · No decisions waiting") : "No active sessions yet. New workers appear here automatically.";
+    (count ? " · " + count + (count === 1 ? " needs your attention" : " need your attention") : " · No decisions waiting") : "No active sessions yet. New workers appear here automatically.";
   const groups = [];
   for (const row of rows) {
     if (!row.parent || !groups.length) groups.push([]);
@@ -122,7 +122,9 @@ async function refresh() {
       document.title = "Connect work · " + code;
       $("#health").textContent = "Connect";
       $("#summary").textContent = "Ask the /work chat in this app to connect this panel. Give it this number.";
-      $("main").replaceChildren(el("strong", code));
+      const number = el("strong", code);
+      number.id = "pair";
+      $("main").replaceChildren(number);
       last = null;
       delay = 1200;
     } else {

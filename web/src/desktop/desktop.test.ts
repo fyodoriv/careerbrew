@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exerciseFile, interviewProfile } from "./interview.ts";
+import { claudeTarget } from "./host.ts";
 import { pairing } from "./server.ts";
 import { destination, rows, track, type Link, type Place, type Project } from "./sessions.ts";
 
@@ -96,5 +97,22 @@ it("uses the Interview Vim profile, keeps edits and refuses paths outside practi
     expect(() => exerciseFile(home, "../private", "")).toThrow();
     symlinkSync(file, join(home, "interview-practice/link.py"));
     expect(() => exerciseFile(home, "link", "")).toThrow();
+  } finally { rmSync(home, { recursive:true, force:true }); }
+});
+
+
+it("resolves only one unarchived Claude desktop window for a CLI id", () => {
+  const home = mkdtempSync(join(tmpdir(), "window-"));
+  try {
+    const dir = join(home, "Library/Application Support/Claude/claude-code-sessions/account/group");
+    mkdirSync(dir, { recursive:true });
+    const save = (id: string, isArchived: boolean) =>
+      writeFileSync(join(dir, id + ".json"), JSON.stringify({ cliSessionId:a, sessionId:id, isArchived }));
+    save("local_" + b, false);
+    expect(claudeTarget(home, a)).toBe("local_" + b);
+    save("local_" + c, false);
+    expect(claudeTarget(home, a)).toBeUndefined();
+    save("local_" + c, true);
+    expect(claudeTarget(home, a)).toBe("local_" + b);
   } finally { rmSync(home, { recursive:true, force:true }); }
 });

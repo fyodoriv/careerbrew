@@ -51,14 +51,14 @@ export async function exercise(practice?: string) {
   if (process.env.ORCA_AGENT_SESSION_ID || process.env.ORCA_TERMINAL_HANDLE) {
     try {
       const tree = await workspace();
-      const title = "Interview Vim · " + id.replaceAll("-", " ").replaceAll("_", " ");
+      const title = "Interview Vim · " + id.replaceAll("-", " ");
       const list = await orca("terminal", "list", "--worktree", tree);
       const previous = list.terminals.find((t: {title: string}) => t.title === title);
       if (previous) {
         const reply = await orca("terminal", "switch", "--terminal", previous.handle);
-        if (reply.focus?.navigated) return "Reused Interview Vim.";
+        if (reply.focus?.navigated) return "Selected the existing practice terminal. If Vim has closed, run " + line;
       } else if (!list.truncated) {
-        const reply = await orca("terminal", "create", "--worktree", tree, "--title", title, "--command", line, "--focus");
+        const reply = await orca("terminal", "create", "--worktree", tree, "--title", title, "--command", "exec " + line, "--focus");
         if (reply.terminal?.handle) return "Requested Interview Vim in Orca.";
       }
     } catch { /* Stay in the same app if the terminal cannot be confirmed. */ }

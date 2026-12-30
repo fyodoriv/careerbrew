@@ -64,7 +64,7 @@ export function track(links: Map<string, Link>, link: Link) {
 }
 
 function attention(state: string, fallback: Activity): Activity {
-  if (state === "blocked" || state === "waiting") return "now";
+  if (fallback === "now" || state === "blocked" || state === "waiting") return "now";
   if (state === "working") return "working";
   if (state === "done") return "done";
   return fallback;
@@ -72,7 +72,7 @@ function attention(state: string, fallback: Activity): Activity {
 
 // A UUID alone never identifies the host. Use explicit links, Claude's
 // desktop prefix, or an exact match against the local Orca session list.
-export function rows(projects: Project[], links: Map<string, Link>, places: Place[]): Row[] {
+export function rows(projects: Project[], links: Map<string, Link>, places: Pick<Place, "orcaSessionId" | "state">[]): Row[] {
   const local = new Map(places.map(p => [p.orcaSessionId, p]));
   const active = new Map<string, Row>();
   const closed = new Set<string>();
@@ -86,7 +86,7 @@ export function rows(projects: Project[], links: Map<string, Link>, places: Plac
     }
     const link = links.get(id);
     const raw = id.replace(/^orca_session_id:/, "");
-    const place = local.get(link?.host === "orca" ? link.target : raw);
+    const place = link && link.host !== "orca" ? undefined : local.get(link?.target ?? raw);
     const host = link?.host ?? (place ? "orca" :
       id.startsWith("local_") && uuid.test(id.slice(6)) ? "claude" : undefined);
     // A restricted listing replaces the project with an eight-digit digest.
@@ -95,13 +95,13 @@ export function rows(projects: Project[], links: Map<string, Link>, places: Plac
     active.set(id, {
       id, label, host, target: link?.target ?? (place ? raw : id),
       parent: link?.parent,
-      attention: project.attention === "now" ? "now" : attention(place?.state ?? "", project.attention),
+      attention: project.attention === "now" ? "now" :
+        attention(place?.state ?? "", link?.attention ?? project.attention),
     });
   }
   for (const [id, link] of links) {
     if (active.has(id) || closed.has(id)) continue;
     const place = link.host === "orca" ? local.get(link.target) : undefined;
-    if (link.host === "orca" && place?.state === "done" && link.parent) continue;
     active.set(id, { ...link, attention: attention(place?.state ?? "", link.attention) });
   }
   // A worker can be registered before its project row. Prefer the project
@@ -112,8 +112,17 @@ export function rows(projects: Project[], links: Map<string, Link>, places: Plac
     if (!row.host) continue;
     const key = row.host + "/" + row.target;
     const first = ids.get(key);
-    if (first) aliases.set(row.id, first);
-    else ids.set(key, row.id);
+    if (!first) {
+      ids.set(key, row.id);
+      continue;
+    }
+    aliases.set(row.id, first);
+    const original = active.get(first)!;
+    original.parent ??= row.parent;
+    if (!links.has(first) && links.has(row.id)) original.label = row.label;
+    if (priorities.indexOf(row.attention) < priorities.indexOf(original.attention)) {
+      original.attention = row.attention;
+    }
   }
   const result: Row[] = [];
   const seen = new Set<string>();
