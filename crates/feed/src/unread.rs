@@ -194,3 +194,24 @@ pub fn entries(saved: &Value) -> Vec<Unread> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_keychain_name_goes_into_a_command_only_when_it_is_plain() {
+        let repair = |name: &str| {
+            let token = format!("keychain:{name}");
+            let cfg = json!({"kind": "slack", "origin": "acme", "token": token});
+            fix(&cfg, "MissingSecretError", "")
+        };
+        assert_eq!(
+            repair("acme.slack_token-1"),
+            "careerbrew secret set acme.slack_token-1"
+        );
+        for name in ["https://example.com/acme", "a b", "x;y", ""] {
+            assert_eq!(repair(name), "careerbrew connect slack", "{name}");
+        }
+    }
+}

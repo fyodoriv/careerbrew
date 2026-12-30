@@ -138,7 +138,12 @@ fn assert_named(home: &Home, now: &str, kind: &str, name: &str, class: &str) {
     assert_eq!(health["status"], "error", "{health}");
     let sources = health["sources"].as_array().unwrap();
     assert_eq!(sources.len(), 1, "one source, one message: {health}");
-    assert_eq!(sources[0]["name"], kind);
+    assert_eq!(health["reason"], "connector-gap");
+    assert_eq!(
+        health["commands"],
+        json!([format!("careerbrew connect {kind}")])
+    );
+    assert_eq!(sources[0]["name"], format!("{kind} connector"));
     assert_eq!(sources[0]["health"], "error");
     assert_eq!(
         sources[0]["note"],
@@ -265,8 +270,16 @@ fn a_rate_limit_on_the_fifth_thread_is_a_note() {
         health["sources"][0]["note"],
         format!("read only in part since 2026-10-20 09:00 UTC. {note}")
     );
-    // A part that is missing is no sign-in fault.
-    assert_eq!(setup(&home, NINE)["ready"], true);
+    assert_eq!(health["commands"], json!(["careerbrew work feed pull"]));
+    // A part that is missing is no sign-in fault, and Setup still shows it.
+    let row = setup(&home, NINE);
+    assert_eq!(row["ready"], true, "{row}");
+    assert_eq!(
+        row["steps"],
+        json!([format!(
+            "Slack was read only in part since 2026-10-20 09:00 UTC. {note}"
+        )])
+    );
     assert_holds_no_secret(&home);
 
     std::fs::remove_file(
@@ -296,8 +309,137 @@ fn a_removed_source_takes_its_message_with_it() {
     let (home, slack) = (slack_home(), Slack::new());
     slack.signed_out();
     slack.run(&home, NINE, &["work", "feed", "pull"]);
-    assert_eq!(today(&home, NINE)["sources"][0]["name"], "slack");
+    assert_eq!(today(&home, NINE)["sources"][0]["name"], "slack connector");
     home.write("work/connectors.yaml", "connectors: []\n");
     slack.run(&home, TEN, &["work", "feed", "pull"]);
     assert_eq!(today(&home, TEN)["sources"], json!([]));
+}
+
+/// What a pull prints when the list of unread sources cannot be written.
+const NOT_SAVED: &str = "  note: unread sources: the list could not be saved. \
+    Run `careerbrew work feed pull` again later.\n";
+
+#[test]
+fn a_damaged_list_is_one_row_and_a_pull_repairs_it() {
+    let (home, slack) = (slack_home(), Slack::new());
+    home.write(STATE, "{not json");
+    let health = today(&home, NINE);
+    assert_eq!(health["status"], "error", "{health}");
+    assert_eq!(health["reason"], "connector-gap");
+    assert_eq!(health["commands"], json!(["careerbrew work feed pull"]));
+    assert_eq!(health["sources"].as_array().unwrap().len(), 1, "{health}");
+    assert_eq!(health["sources"][0]["name"], "connector sources");
+    assert_eq!(
+        health["sources"][0]["note"],
+        "the list of unread sources could not be read. Run `careerbrew work feed pull`."
+    );
+    let row = setup(&home, NINE);
+    assert_eq!((&row["ready"], &row["steps"]), (&json!(true), &json!([])));
+
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+    assert_eq!(today(&home, NINE)["sources"], json!([]));
+}
+
+#[test]
+fn a_list_that_cannot_be_written_stops_no_pull() {
+    let (home, slack) = (slack_home(), Slack::new());
+    std::fs::create_dir_all(home.data.join(STATE)).unwrap();
+    let out = slack.run(&home, NINE, &["work", "feed", "pull"]);
+    assert!(out.starts_with("pulled 1 source(s): "), "{out}");
+    assert!(out.contains(NOT_SAVED), "{out}");
+    assert_eq!(pulls(&home), 1);
+    today(&home, NINE);
+    setup(&home, NINE);
+
+    home.write("work/connectors.yaml", "connectors: []\n");
+    let out = slack.run(&home, TEN, &["work", "feed", "pull"]);
+    assert!(out.contains(NOT_SAVED), "{out}");
+    assert_eq!(pulls(&home), 2);
+}
+
+#[test]
+fn a_connector_never_changes_the_row_of_a_direct_source() {
+    let settings =
+        "timezone: Etc/UTC\nrun_pages: false\nfeed_tool_sources:\n- mcp__chat__*=slack\n";
+    // The binding `health.declared` builds for these settings.
+    let receipt = r#"{"cycles": 2, "identity": "d15a82ec95d3a5f21edd8948d4a25b6237133fcacf3202503e4b540afb079403", "required": ["slack"], "stored": ["slack"], "status": "ok", "checked_at": "2026-10-20T08:59:00+00:00", "acquired": {"slack": "2026-10-20T08:58:00+00:00"}, "errors": false, "failed_sources": []}"#;
+    std::env::set_var("CB_TEST_TOKEN", TOKEN);
+    let home = Home::new(&[
+        ("settings.yaml", settings),
+        TASK,
+        (
+            "work/connectors.yaml",
+            "connectors:\n- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n",
+        ),
+        ("work/feed/direct-cycle.json", receipt),
+    ]);
+    let before = today(&home, NINE);
+    assert_eq!(before["status"], "healthy", "{before}");
+    let slack = Slack::new();
+    slack.signed_out();
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+
+    let health = today(&home, NINE);
+    let rows = health["sources"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{health}");
+    assert_eq!(rows[0]["name"], "slack connector");
+    assert_eq!(rows[0]["health"], "error");
+    assert_eq!(rows[1], before["sources"][0]);
+    assert_eq!(
+        (&health["required"], &health["healthy"]),
+        (&json!(1), &json!(1))
+    );
+    assert_eq!(health["reason"], "connector-gap");
+    assert_eq!(health["commands"], json!(["careerbrew connect slack"]));
+}
+
+#[test]
+fn a_second_slack_workspace_is_named_on_its_own() {
+    let home = home(
+        "{kind: slack, token: 'env:CB_TEST_TOKEN'}\n- {kind: slack, token: 'env:CB_SECOND_TOKEN'}",
+    );
+    let slack = Slack::new();
+    // The second token is missing.
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+    let health = today(&home, NINE);
+    assert_eq!(health["sources"].as_array().unwrap().len(), 1, "{health}");
+    assert_eq!(health["sources"][0]["name"], "slack connector 2");
+    let rows = answer(&home, NINE, "/api/setup")["connectors"].clone();
+    assert_eq!(
+        (&rows[0]["ready"], &rows[0]["steps"]),
+        (&json!(true), &json!([])),
+        "{rows}"
+    );
+    assert!(
+        rows[1]["steps"]
+            .to_string()
+            .contains("Slack could not be read since 2026-10-20 09:00 UTC"),
+        "{rows}"
+    );
+
+    let envs = [
+        ("CAREERBREW_HTTP_FIXTURES", slack.0.path().to_str().unwrap()),
+        ("CB_TEST_TOKEN", TOKEN),
+        ("CB_SECOND_TOKEN", TOKEN),
+    ];
+    let (code, out, err) = home.run_with(TEN, &envs, &["work", "feed", "pull"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(today(&home, TEN)["sources"], json!([]));
+}
+
+#[test]
+fn an_expired_token_stops_the_thread_replies() {
+    let (home, slack) = (slack_home(), Slack::new());
+    slack.put(
+        "api_search.messages",
+        &found(&["C1", "C2", "C3", "C4", "C5", "C6"]),
+    );
+    slack.put(
+        "api_conversations.replies@channel=C5",
+        &json!({"ok": false, "error": "token_expired"}),
+    );
+    let out = slack.run(&home, NINE, &["work", "feed", "pull"]);
+    let note = "  note: slack: thread replies stopped after 4 threads (token_expired). \
+        Run `careerbrew connect slack`.\n";
+    assert!(out.contains(note), "{out}");
 }
