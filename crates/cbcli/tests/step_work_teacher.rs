@@ -595,6 +595,10 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
     h.write("work/measure/starts.jsonl", "{broken\n");
     let partial = measure();
     assert_eq!(partial["study_days"], 2);
+    assert_eq!(
+        partial["study_days_reason"],
+        "could not read drill attempts"
+    );
     assert_eq!(partial["repeat_right_percent"], 0.0);
     assert_eq!(partial["days"], "no data");
     assert!(partial["days_reason"].as_str().unwrap().contains("read"));
@@ -646,8 +650,18 @@ fn terminal_grade(h: &Home, day: &str, agent: bool) {
         cmd.env("CLAUDECODE", "1");
     }
     let command = r#""$PROGRAM" drill answer ai-debug-rag-1 --seconds 300 --met scope,scoring,data,flow,numbers,failure"#;
-    let out = cmd.args(["-qec", command, "/dev/null"]).output().unwrap();
+    let out = with_terminal(cmd, command);
     assert!(out.status.success(), "{out:?}");
+}
+
+fn with_terminal(mut cmd: std::process::Command, command: &str) -> std::process::Output {
+    cmd.args(["-qec", command, "/dev/null"]).output().unwrap()
+}
+
+#[test]
+fn terminal_fixture_supplies_a_tty_and_preserves_exit_status() {
+    let out = with_terminal(std::process::Command::new("script"), "test -t 0 && exit 17");
+    assert_eq!(out.status.code(), Some(17), "{out:?}");
 }
 
 #[test]
@@ -856,5 +870,62 @@ fn indie_root_must_hold_a_matching_origin() {
             }),
             "{text}"
         );
+    }
+}
+
+#[test]
+fn a_partial_study_window_never_freezes_a_false_zero() {
+    let day = "2026-12-10";
+    for broken in [
+        "{bad\n",
+        "{\"kind\":\"lesson\",\"outcome\":\"confirmed\",\"at\":\"bad\"}\n",
+    ] {
+        for credited in [false, true] {
+            let h = Home::new(ON);
+            h.grow();
+            h.write(
+                "work/measure/merges.json",
+                r#"[{"step":3,"day":"2026-12-01","inside":true}]"#,
+            );
+            h.write("teach/steps.jsonl", broken);
+            terminal_grade(&h, day, !credited);
+            let report = || {
+                serde_json::from_str::<Value>(&h.run(
+                    day,
+                    "10:03",
+                    &["work", "measure", "--step", "3", "--json"],
+                ))
+                .unwrap()
+            };
+            let current = report();
+            let expected = if credited {
+                serde_json::json!(1)
+            } else {
+                serde_json::json!("no data")
+            };
+            assert_eq!(current["study_days"], expected);
+            let reason = &current["study_days_reason"];
+            assert!(
+                reason.as_str().is_some_and(|r| r.contains("read")),
+                "{current}"
+            );
+            let source = tempfile::tempdir().unwrap();
+            fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
+            let saved: Value = serde_json::from_str(&h.run(
+                day,
+                "10:05",
+                &[
+                    "work",
+                    "measure",
+                    "--save-baseline",
+                    source.path().to_str().unwrap(),
+                    "--json",
+                ],
+            ))
+            .unwrap();
+            assert_eq!(saved["baseline"]["metrics"]["study_days"], expected);
+            assert_eq!(&saved["study_days_reason"], reason);
+            assert_eq!(&report()["baseline"]["study_days_reason"], reason);
+        }
     }
 }

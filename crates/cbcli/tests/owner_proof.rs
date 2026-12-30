@@ -343,3 +343,28 @@ fn open_narrows_the_token_files_even_when_no_server_starts() {
     assert_eq!(mode(&token_file(&home)), 0o600);
     assert_eq!(mode(&state), 0o600);
 }
+
+#[test]
+fn a_web_drill_action_marks_the_owners_grade() {
+    let home = plain();
+    let checkout = home.home.join("checkout");
+    std::fs::create_dir_all(&checkout).unwrap();
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for folder in ["knowledge", "config"] {
+        std::os::unix::fs::symlink(repo.join(folder), checkout.join(folder)).unwrap();
+    }
+    let server = serve(&home, None);
+    let (status, body) = request(
+        &server,
+        "POST",
+        "/api/actions/drill.answer",
+        r#"{"values":{"item":"ai-debug-rag-1","seconds":300},"confirm":true}"#,
+    );
+    assert_eq!(status, "200", "{body}");
+    assert_eq!(body["exit"], 0, "{body}");
+    let row = std::fs::read_to_string(home.data.join("tutor/attempts.jsonl")).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&row).unwrap()["owner_grade"],
+        true
+    );
+}
