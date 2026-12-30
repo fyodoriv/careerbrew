@@ -1137,10 +1137,9 @@ fn linked_interview() {
     assert_eq!(prep("A", "[007](reports/007-b.md)"), "Prep for B onsite");
     for link in ["[007]", missing] {
         for company in ["?", ""] {
-            let text = prep(company, link);
-            assert!(
-                text.contains("007-a.md") && text.contains("007-b.md"),
-                "{text}"
+            assert_eq!(
+                prep(company, link),
+                "Prep for ambiguous reports 007-a.md, 007-b.md onsite"
             );
         }
         assert_eq!(prep("A", link), "Prep for A onsite");
@@ -1156,6 +1155,22 @@ fn linked_interview() {
             .collect();
         assert_eq!(suggested, ["B"], "{link}");
     }
+
+    report(&home, 10, "Synthetic Ten", "5/5");
+    for (link, expected) in [
+        ("—", "Prep for Alias onsite"),
+        ("[#011]", "Prep for Alias onsite"),
+        ("[#010]", "Prep for Synthetic Ten onsite"),
+        (
+            "[#010](reports/010-missing.md)",
+            "Prep for Synthetic Ten onsite",
+        ),
+    ] {
+        assert_eq!(prep("Alias", link), expected, "{link}");
+    }
+    let (code, out, _) = home.run(NOW, &["jobs", "choose", "10", "dream"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("used its interview loop this season"), "{out}");
 }
 
 fn tracker_only_pipeline() {
