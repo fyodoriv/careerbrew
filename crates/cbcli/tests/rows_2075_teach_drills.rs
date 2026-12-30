@@ -942,7 +942,7 @@ fn web_drill_credit(proved: bool) {
     }
     home.write(
         "work/measure/merges.json",
-        r#"[{"step":3,"day":"2027-01-03","inside":true}]"#,
+        r#"[{"step":3,"day":"2027-01-03","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1798977600}]"#,
     );
     let days =
         || home.json(MONDAY, &["work", "measure", "--step", "3", "--json"])["study_days"].clone();

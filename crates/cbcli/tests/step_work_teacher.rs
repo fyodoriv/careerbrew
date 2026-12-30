@@ -568,7 +568,7 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
     }
     h.write(
         "work/measure/merges.json",
-        r#"[{"step":3,"day":"2026-11-17","inside":true}]"#,
+        r#"[{"step":3,"day":"2026-11-17","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1794916800}]"#,
     );
     for date in ["2026-11-19", DAY, DAY] {
         h.run(
@@ -619,7 +619,7 @@ fn automated_drills_do_not_complete_a_lesson() {
     h.grow();
     h.write(
         "work/measure/merges.json",
-        r#"[{"step":3,"day":"2026-11-17","inside":true}]"#,
+        r#"[{"step":3,"day":"2026-11-17","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1794916800}]"#,
     );
     h.run(DAY, "09:00", DRILL);
     let attempts = h.1.join("tutor/attempts.jsonl");
@@ -890,7 +890,7 @@ fn a_partial_study_window_never_freezes_a_false_zero() {
             h.grow();
             h.write(
                 "work/measure/merges.json",
-                r#"[{"step":3,"day":"2026-12-01","inside":true}]"#,
+                r#"[{"step":3,"day":"2026-12-01","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1796126400}]"#,
             );
             h.write("teach/steps.jsonl", broken);
             terminal_grade(&h, day, !credited);
