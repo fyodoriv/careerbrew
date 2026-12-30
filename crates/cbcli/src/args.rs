@@ -843,6 +843,23 @@ mod tests {
     }
 
     #[test]
+    fn options_with_choices_use_the_choice_kind() {
+        for row in &reg().rows {
+            let name = row.get("name").unwrap().as_str().unwrap();
+            for arg in row.get("args").unwrap().as_array().unwrap() {
+                if matches!(arg.get("choices"), Some(Json::Array(_))) {
+                    let option = arg.get("name").unwrap().as_str().unwrap();
+                    assert_eq!(
+                        arg.get("kind").and_then(Json::as_str),
+                        Some("choice"),
+                        "{name} {option}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn attached_and_separate_values_agree_across_the_registry() {
         let r = reg();
         let mut commands = 0;

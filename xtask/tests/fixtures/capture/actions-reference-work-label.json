@@ -5892,7 +5892,7 @@
    {
     "name": "kind",
     "flag": "--kind",
-    "kind": "text",
+    "kind": "choice",
     "choices": [
      "goal",
      "upkeep"
@@ -5905,7 +5905,7 @@
    {
     "name": "worker",
     "flag": "--worker",
-    "kind": "text",
+    "kind": "choice",
     "choices": [
      "cheap",
      "strong"
