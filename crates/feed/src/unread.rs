@@ -8,7 +8,7 @@
 //! before the first fault.
 
 use crate::{now_utc_iso, read_json, write_json_if_changed, Result};
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -130,8 +130,8 @@ impl Unread {
     }
 
     fn since(&self) -> String {
-        DateTime::parse_from_rfc3339(&self.since).map_or_else(
-            |_| "an unknown time".into(),
+        careerbrew_vault::clock::aware_at(&self.since).map_or_else(
+            || "an unknown time".into(),
             |at| {
                 at.with_timezone(&Utc)
                     .format("%Y-%m-%d %H:%M UTC")
