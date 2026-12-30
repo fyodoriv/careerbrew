@@ -777,4 +777,34 @@ mod tests {
             "not an exec call: openat"
         );
     }
+
+    #[test]
+    fn a_path_that_leaves_the_checkout_prints_as_outside() {
+        let report = report(&[
+            exec("../../someone/tool.sh", &[]),
+            exec("/usr/bin/bash", &["bash", "../../someone/made-up.sh"]),
+        ]);
+        assert_eq!(keys(&report.unassigned), ["outside"]);
+        assert_eq!(keys(&report.unresolved), ["outside"]);
+    }
+
+    #[test]
+    fn each_open_point_fails_the_run_and_none_passes_it() {
+        assert!(Report::default().clean(0, 0));
+        assert!(!Report::default().clean(1, 0));
+        assert!(!Report::default().clean(0, 1));
+        assert!(!report(&[exec("/work/made-up.sh", &[])]).clean(0, 0));
+        let relative = |script| report(&[exec("/usr/bin/bash", &["bash", script])]);
+        assert!(!relative("made-up.sh").clean(0, 0));
+        // Written by a story's own test programs, in their temporary folder.
+        assert!(relative("collect.sh").clean(0, 0));
+    }
+
+    #[test]
+    fn no_story_named_is_refused_in_words() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for words in [&[][..], &["none".to_owned()][..]] {
+            assert_eq!(stories(&root, words).unwrap_err(), "name stories, or all");
+        }
+    }
 }
