@@ -599,7 +599,8 @@ fn current_cooldowns(
     plan: &Pairs,
     apps: Option<&ApplicationRows>,
 ) -> Option<bool> {
-    let saved = list(get(plan, "used_this_season"))?;
+    let cooldowns = get(plan, "used_this_season");
+    let saved = list(cooldowns)?;
     if reports.is_empty()
         || (saved.is_empty()
             && !crate::career_ops::tracker_paths(&source.root)
@@ -618,6 +619,20 @@ fn current_cooldowns(
         }
     };
     let spent = strategy::spent(rows, crate::clock::py_now_utc(&source.root)?)?;
+    // Older plans record no cooldown set. A spent company elsewhere in
+    // the history does not invalidate their unrelated suggestions.
+    if cooldowns.is_none() {
+        let suggested = or_map(get(plan, "suggested"))?;
+        for tier in TIERS {
+            for row in list(get(&suggested, tier))? {
+                let Canon::Map(fields) = row else { return None };
+                if spent.contains(&company_key(&text(get(fields, "company"))?)) {
+                    return Some(false);
+                }
+            }
+        }
+        return Some(true);
+    }
     let mut names = std::collections::BTreeSet::new();
     for report in reports {
         if spent.contains(&company_key(&report.company)) && report.score()?.is_some() {
