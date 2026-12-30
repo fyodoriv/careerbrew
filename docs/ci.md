@@ -2341,3 +2341,12 @@ S17 gives its subprocesses a scratch Git checkout, scratch home and per-step tim
 Dispatch CI with `-f part=restic` to run the synthetic backup story, legacy recovery cases, CLI route checks, and web backup action parity. The story downloads and checks the digest of restic 0.20.0 when the runner has no restic executable.
 The launcher signal checks use the same debug binary as the focused job.
 The story links it into a temporary checkout and leaves the installed release alone.
+
+## Checkout stability (#3428)
+
+The CLI suites, replay and end-to-end stories must finish at the event
+commit with no tracked changes. A newer command in the route tests can
+mean a test fetched and merged a newer main during the run.
+Count checkout changes over the next 20 completed full runs on main.
+The target is zero. If a newer command appears with a clean checkout at
+the event commit, inspect the restored build cache.
