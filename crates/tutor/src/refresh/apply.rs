@@ -274,7 +274,7 @@ impl Plan {
                 return Some(format!("({id}): {}", bad.join("; ")));
             }
             if matches!(action, "add" | "rewrite") {
-                for key in ["question", "answer", "tags"] {
+                for key in ["question", "answer", "topic", "tags"] {
                     if let Some(value) = card.get(key) {
                         entry[key] = value.clone();
                     }

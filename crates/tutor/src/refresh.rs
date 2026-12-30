@@ -100,7 +100,7 @@ fn review(
                 continue;
             }
             if entry["action"] == "rewrite"
-                && ["question", "answer"].iter().any(|&key| {
+                && ["question", "answer", "topic"].iter().any(|&key| {
                     entry.get(key).is_some_and(|saved| {
                         crate::cards::deck_text(Some(saved))
                             != crate::cards::deck_text(card.get(key))
@@ -374,7 +374,7 @@ fn reapply(dry_run: bool) -> Result<String> {
                         continue;
                     }
                     Some("rewrite") => {
-                        for key in ["question", "answer", "tags"] {
+                        for key in ["question", "answer", "topic", "tags"] {
                             if let Some(value) = entry.get(key) {
                                 next[key] = value.clone();
                             }
