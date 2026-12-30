@@ -1353,6 +1353,17 @@ fn jobs_strategy_phase_gates() {
         let args = ["jobs", "strategy"];
         same(&home, &args, phase);
         // Intentional difference #3344. The third screen is still pending.
+        if phase == "target" {
+            // A real third result opens target with two passes in three.
+            let completed = format!(
+                "{log}{{\"company\":\"C\",\"tier\":\"practice\",\"stage\":\"rejected\"}}\n"
+            );
+            std::fs::write(data.join("jobs/applications.jsonl"), completed).unwrap();
+            assert!(observe(&home, &args, &Side::Native)
+                .stdout
+                .starts_with("phase: target  readiness: 80%"));
+            std::fs::write(data.join("jobs/applications.jsonl"), &log).unwrap();
+        }
         let phase = if phase == "target" { "practice" } else { phase };
         assert!(observe(&home, &args, &Side::Native)
             .stdout

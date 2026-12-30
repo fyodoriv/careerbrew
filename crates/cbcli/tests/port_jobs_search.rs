@@ -1117,6 +1117,48 @@ fn pending_screens_do_not_tell_the_owner_to_stop() {
     assert_eq!(last["status"]["practice_pass_rate"], "KEEP");
 }
 
+#[test]
+fn a_second_application_keeps_the_open_screen_for_review_and_strategy() {
+    let home = Home::new(&[]);
+    apps(
+        &home,
+        &[
+            ("Fixture Shop", "screen", START),
+            ("Fixture Shop Inc.", "applied", "2026-12-01"),
+            ("Fixture Shop", "rejected", "2026-12-02"),
+        ],
+    );
+    let day = "2026-12-02";
+    home.ok(&at(day), &["review", "--html"]);
+    let row: Value = serde_json::from_str(home.read("review.jsonl").trim()).unwrap();
+    assert_eq!(row["values"]["practice_pass_rate"], 0.0);
+    assert_eq!(row["status"]["practice_pass_rate"], "PIVOT");
+    assert_eq!(
+        jobs(&home, day, &["strategy"])["pass_rates"]["practice"],
+        json!({"loops":1,"pass_rate":0.0})
+    );
+}
+
+#[test]
+fn a_six_week_break_also_delays_the_later_pivot() {
+    let home = Home::new(&[STARTED]);
+    switch_plan(&home, START, START, 17, json!(5));
+    let path = "out/reports/job-switch-2026-11-30.json";
+    home.write(path, &home.read(path).replace("2027-03-22", "2027-05-03"));
+    for (day, missed, pivot) in [
+        ("2027-05-03", false, false),
+        ("2027-05-10", true, false),
+        ("2027-05-26", true, false),
+        ("2027-05-27", true, true),
+    ] {
+        let week = jobs(&home, day, &["week"]);
+        assert_eq!(tripped(&week, "past-target")["tripped"], missed, "{day}");
+        let line = tripped(&week, "past-pivot");
+        assert_eq!(line["from_week"], 26);
+        assert_eq!(line["tripped"], pivot, "{day}");
+    }
+}
+
 // Python counted the break as week two.
 #[test]
 fn a_break_does_not_use_up_the_last_planned_week() {
@@ -1170,9 +1212,25 @@ fn funnel_uses_the_search_start_baseline() {
         );
         assert_eq!(result["focus_stage"], "screen-to-onsite");
         assert_eq!(result["baseline_source"], "search-start");
-        if both {
-            assert_eq!(result["jobs_last_funnel_rates"]["screen-to-onsite"], 0.4);
-        }
+        assert_eq!(result["baseline_rates"]["screen-to-onsite"], 0.1);
+        let plan = jobs(&home, day, &["plan"]);
+        assert!(plan["weeks"][0]["steps"]
+            .to_string()
+            .contains("screen-to-onsite: rehearse"));
+    }
+    home.write("settings.yaml", "jobs_last_funnel: [1,2]\n");
+    for args in [
+        &["jobs", "metric", "funnel", "--json"][..],
+        &["jobs", "plan", "--json"],
+    ] {
+        let (code, out, err) = home.run(&at(day), args);
+        assert_eq!(code, 0, "{err}");
+        assert!(out.contains("screen-to-onsite"));
+        assert_eq!(err.lines().count(), 1);
+        assert!(
+            err.contains("jobs_last_funnel") && err.contains("search-start"),
+            "{err}"
+        );
     }
 }
 
