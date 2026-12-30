@@ -1961,7 +1961,7 @@ fn no_ranking_file_names_the_first_edit() {
 fn git(root: &std::path::Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
         .args(args)
-        .env("GIT_COMMITTER_DATE", "2026-12-21T15:00:00Z")
+        .env("GIT_COMMITTER_DATE", "2026-12-22T02:00:00Z")
         .current_dir(root)
         .env("GIT_AUTHOR_NAME", "Fixture")
         .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
@@ -1996,6 +1996,7 @@ fn record(home: &common::Home, repo: &std::path::Path, step: &str) -> std::proce
 #[test]
 fn deployed_history_records_squashes_and_side_commits_once() {
     let home = fixture();
+    seed(&home, "settings.yaml", "timezone: America/Toronto\n");
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
     git(repo, &["init", "-q", "-b", "main"]);
@@ -2031,7 +2032,13 @@ fn deployed_history_records_squashes_and_side_commits_once() {
             "See #3158 for background. Also discussed (#3159).",
         ],
     );
+    // The deployed commit may be detached and older than the tracking ref.
+    git(
+        repo,
+        &["commit", "--allow-empty", "-m", "future (#3159) (#103)"],
+    );
     git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(repo, &["checkout", "-q", "--detach", "HEAD^"]);
     let folder = home.home.join(".local/state/revamp");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
@@ -2125,4 +2132,16 @@ echo '{"weeks":[{"start":"2026-12-21","complete":true,"owner_minutes_source":"me
     let report = measure(&home);
     assert!(!report.to_string().contains(root.to_str().unwrap()));
     assert_eq!(report["owner_minutes_week"].as_f64(), Some(37.0));
+    let output = common::native_command(&home, &["work", "measure", "--json"])
+        .env("CAREERBREW_AGENTBREW_CHECKOUT", root.join("missing"))
+        .output()
+        .unwrap();
+    let overridden: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(overridden["owner_minutes_week"], "no data");
+    seed(
+        &home,
+        "settings.yaml",
+        "indie_roots: ~/projects\nindie_repos: elsewhere\n",
+    );
+    assert_eq!(measure(&home)["owner_minutes_week"], "no data");
 }
