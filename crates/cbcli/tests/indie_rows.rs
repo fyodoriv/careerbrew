@@ -131,6 +131,9 @@ impl Indie {
 
     /// Fill in every field of a bet, with `measure` as its command.
     fn fill(&self, name: &str, kind: &str, measure: &str) {
+        self.fill_with_pivot(name, kind, measure, "3");
+    }
+    fn fill_with_pivot(&self, name: &str, kind: &str, measure: &str, pivot: &str) {
         let hypothesis = format!("{CANARY} people pay for {name}");
         self.ok(&[
             "indie",
@@ -145,7 +148,7 @@ impl Indie {
             "--success",
             "10",
             "--pivot",
-            "3",
+            pivot,
             "--measure",
             measure,
             "--yes",
@@ -633,6 +636,86 @@ fn tool_bets_get_at_most_one_session_a_day() {
         .as_str()
         .unwrap()
         .contains("at most 1 tool bet a day"));
+}
+
+// Intentional differences from Python (#3369).
+#[test]
+fn a_keep_reading_cannot_release_a_hold() {
+    let indie = Indie::new("held-after-keep");
+    indie.scan();
+    indie.fill_with_pivot("alpha", "product", FIVE, "5");
+    indie.decide("alpha", "activate");
+    indie.value("alpha", "1");
+    indie.value("alpha", "2");
+    let message = indie.value("alpha", "12");
+    let plan = indie.plan();
+    assert_eq!(row(&plan, "alpha")["next"]["kind"], "decide");
+    assert_eq!(plan["sessions"], json!([]));
+    assert!(message.contains("held until the owner decides"));
+}
+
+#[test]
+fn inactive_project_leaves_the_slot_for_the_next_bet() {
+    let indie = Indie::new("inactive-slot");
+    indie.ok(&["config", "set", "work_session_cap", "1"]);
+    indie.ok(&["config", "set", "indie_repos", "alpha, beta"]);
+    for subject in ["feat: one", "fix: two"] {
+        indie.git(
+            &indie.apps.join("beta"),
+            &["commit", "--allow-empty", "-m", subject],
+            NOW,
+        );
+    }
+    indie.scan();
+    indie.activate("alpha");
+    indie.activate("beta");
+    assert_eq!(indie.plan()["sessions"], json!(["alpha"]));
+    indie.ok(&[
+        "work",
+        "project",
+        "deactivate",
+        "alpha",
+        "--reason",
+        "On hold",
+    ]);
+    assert_eq!(indie.plan()["sessions"], json!(["beta"]));
+}
+
+#[test]
+fn an_unmerged_feature_is_not_an_outcome() {
+    let indie = Indie::new("remote-main");
+    let path = indie.apps.join("beta");
+    indie.git(
+        &path,
+        &["update-ref", "refs/remotes/origin/main", "HEAD"],
+        NOW,
+    );
+    indie.git(&path, &["checkout", "-b", "feature"], NOW);
+    indie.git(
+        &path,
+        &["commit", "--allow-empty", "-m", "feat: export"],
+        "2026-11-18T12:00:00+00:00",
+    );
+    indie.scan();
+    indie.activate("beta");
+    assert!(row(&indie.plan(), "beta")["reason"]
+        .as_str()
+        .unwrap()
+        .contains("(0 outcome(s)"));
+}
+
+#[test]
+fn a_removed_checkout_does_not_reopen_a_kill_decision() {
+    let indie = Indie::new("gone-killed");
+    indie.ok(&["config", "set", "indie_repos", "alpha"]);
+    indie.scan();
+    indie.activate("alpha");
+    indie.decide("alpha", "kill");
+    std::fs::remove_dir_all(indie.apps.join("alpha")).unwrap();
+    let plan = indie.plan();
+    assert_eq!(plan["questions"], json!([]));
+    assert_eq!(plan["sessions"], json!([]));
+    assert_eq!(row(&plan, "alpha")["state"], "killed");
 }
 
 #[test]

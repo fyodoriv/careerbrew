@@ -56,7 +56,7 @@ The native privacy scanner can check an explicit checkout or just its staged cha
 <a name="today"></a>
 ### Today, Dashboard and day planning
 
-**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. Week shows a repair for failed calendars. Free time is an upper bound after a partial read and unknown if all calendars fail. [Workflow guide](web.md).
+**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. Week and the morning notice show the calendar repair. Study times stay visible as unconfirmed. Week hides task limits if a workday has missing calendar data. Accepting a goal from a notification keeps the saved schedule and explains why. Free time is an upper bound after a partial read and unknown if all calendars fail. [Workflow guide](web.md).
 
 `day next` can suggest a higher-ranked task due today or overdue if it fits the free slot. It keeps the saved plan.
 
@@ -151,6 +151,12 @@ Native promise scan recognizes owner plans, team commitments and short replies. 
 
 <a name="pm"></a>
 ### PM update, ladder grade and promise outcomes
+
+Clear a saved PM update and leave the box to restore the generated draft after saving.
+If you change the message or destination while Slack replies, Today shows “Changes not sent”.
+Dashboard keeps the day visible while it refreshes and enables Copy update when fresh text arrives.
+Today can still copy unsaved edits.
+If you keep typing after you click Answer, only the submitted words are saved. Use Copy answer to keep the longer version.
 
 If saved PM records are unreadable, restore them before recording what you sent with `day pm-sent`. The native command checks the saved draft, receipt, and edit history before it replaces sent text or updates linked promises.
 

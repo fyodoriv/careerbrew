@@ -554,6 +554,17 @@ fn calendar_repair(error: &str) -> (String, &'static str) {
     (format!("Calendar {name} could not be read"), command)
 }
 
+/// Use fixed text for saved errors. Prefer a sign-in repair when only one fits.
+pub fn saved_calendar_repair<'a>(errors: impl Iterator<Item = &'a str>) -> Option<String> {
+    let note = errors.min_by_key(|note| *note != crate::meetings::RECONNECT)?;
+    Some(repair_message(note))
+}
+
+fn repair_message(note: &str) -> String {
+    let (label, command) = calendar_repair(note);
+    format!("{label}. Run `{command}` in your terminal.")
+}
+
 /// A failure repeated on several days needs only one repair in the week.
 pub fn week_repairs(calendar: &crate::meetings::Calendar, start: i64, days: i64) -> Vec<String> {
     let mut repairs = Vec::new();
@@ -562,8 +573,7 @@ pub fn week_repairs(calendar: &crate::meetings::Calendar, start: i64, days: i64)
             let message = if crate::meetings::damage::is_subscription_note(note) {
                 note.clone()
             } else {
-                let (label, command) = calendar_repair(note);
-                format!("{label}. Run `{command}` in your terminal.")
+                repair_message(note)
             };
             if !repairs.contains(&message) {
                 repairs.push(message);
