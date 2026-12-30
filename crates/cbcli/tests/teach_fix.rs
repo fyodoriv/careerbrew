@@ -10,6 +10,9 @@ const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 const NOW: &str = "2027-01-04T09:00:00+00:00";
 const FIX: &str = "Append at the end, then sift up.";
 
+// Only in-process library calls share the test process environment.
+static LIBRARY_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -209,8 +212,68 @@ fn a_saved_fix_updates_a_card_the_user_added() {
     assert_eq!(mine[0]["answer"], answer);
 }
 
+// Intentional difference from the recorded importer (#3380).
+#[test]
+fn teach_fix_after_refresh_tracks_the_source_answer() {
+    use careerbrew_tutor::refresh::{run, Request};
+    let _guard = LIBRARY_ENV.lock().unwrap();
+    let home = Home::new(true);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.root()),
+    );
+    std::env::set_var("CAREERBREW_NATIVE_REPO", repo());
+    std::env::set_var("CAREERBREW_PUBLIC_CARDS", home.0.path().join("empty"));
+    let source = |answer: &str| {
+        home.write(
+            "imports/notion/flashcards.json",
+            &json!([{"id":"f1","question":"What is FIFO?","answer":answer,"tags":[]}]).to_string(),
+        )
+    };
+    source("A");
+    let import = || home.run(&["import", "notion"]);
+    import();
+    let id = "notion-f1";
+    home.run(&["cards", "grade", id, "good"]);
+    let schedule = || fs::read(home.root().join("tutor/card-state.json")).unwrap();
+    let before = schedule();
+    let plan = home.0.path().join("plan.yaml");
+    fs::write(
+        &plan,
+        json!([{"deck":"private","action":"rewrite","id":id,"answer":"B"}]).to_string(),
+    )
+    .unwrap();
+    let (ok, report) = run(Request::Apply {
+        plan: &plan,
+        dry_run: false,
+        keep: false,
+    })
+    .unwrap();
+    assert!(ok, "{report}");
+    let answer = || card(&home.deck("notion"), id)["answer"].clone();
+    assert_eq!(answer(), "B");
+    let fixed = "First in, first out.";
+    assert_eq!(home.fix(id, fixed)["message"], "Fixed and validated.");
+    for _ in 0..2 {
+        import();
+        run(Request::Reapply { dry_run: false }).unwrap();
+        assert_eq!(answer(), fixed);
+        assert_eq!(schedule(), before);
+    }
+    // Even a source edit to the intermediate rewrite is a real edit.
+    source("B");
+    import();
+    assert_eq!(answer(), "B");
+    let saved: Value =
+        serde_json::from_slice(&fs::read(home.root().join("tutor/card-overrides.json")).unwrap())
+            .unwrap();
+    assert!(saved.get(id).is_none());
+    assert_eq!(schedule(), before);
+}
+
 #[test]
 fn a_card_update_refuses_bad_input_and_the_fix_is_sealed() {
+    let _guard = LIBRARY_ENV.lock().unwrap();
     let plain = Home::new(true);
     plain.run(&["import", "notion"]);
     // The library reads the data root from the environment.
