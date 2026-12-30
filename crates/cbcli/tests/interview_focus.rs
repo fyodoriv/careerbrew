@@ -1,4 +1,6 @@
 //! Compare the public guide and study focus for the same synthetic loops.
+#[path = "common/interview_text.rs"]
+mod interview_text;
 use careerbrew_teacher::{
     goals,
     interview::{self, KnowledgeLoops},
@@ -36,10 +38,12 @@ fn focus(ctx: &Ctx, id: &str) -> Value {
 fn shared_text_mentions(value: &Canon, names: &regex::Regex) -> bool {
     match value {
         Canon::Str(text) => names.is_match(text),
-        Canon::List(items) => items.iter().any(|item| shared_text_mentions(item,names)),
-        Canon::Map(fields) => fields.iter().any(|(key,value)| {
-            !matches!(key,Canon::Str(k) if matches!(k.as_str(),"id"|"sources"|"source"|"url"|"link"))
-              && shared_text_mentions(value,names)
+        Canon::List(items) => items.iter().any(|item| shared_text_mentions(item, names)),
+        Canon::Map(fields) => fields.iter().any(|(key, value)| {
+            let metadata = matches!(key, Canon::Str(k) if matches!(
+                k.as_str(), "id" | "sources" | "source" | "url" | "link"
+            ));
+            !metadata && shared_text_mentions(value, names)
         }),
         _ => false,
     }
@@ -52,14 +56,23 @@ fn check_catalog(vault: &Context, base: &Path) {
         let row = interview::yaml_map(vault, &file).unwrap();
         let name = interview::text_or(&row, "name", "").unwrap();
         assert!(!name.is_empty());
-        names.push(regex::escape(&name));
+        names.push(name);
         if let Some(steps) = interview::loop_steps(&row) {
             if !steps.is_empty() {
                 lengths.push(steps.len());
             }
         }
     }
-    let names = regex::Regex::new(&format!(r"(?i)\b(?:{})\b", names.join("|"))).unwrap();
+    let bad = format!("Ask {} about this round.", names[0]);
+    let names = regex::Regex::new(&format!(
+        r"(?i)\b(?:{})\b",
+        names
+            .iter()
+            .map(|s| regex::escape(s))
+            .collect::<Vec<_>>()
+            .join("|")
+    ))
+    .unwrap();
     let catalog = interview::yaml_map(vault, &base.join("interview/steps.yaml")).unwrap();
     let Some(Canon::Map(steps)) = interview::get(&catalog, "steps") else {
         panic!("missing shared steps")
@@ -68,7 +81,7 @@ fn check_catalog(vault: &Context, base: &Path) {
     // Positive control: the same check must catch a planted company in a nested tip.
     let planted = Canon::List(vec![Canon::Map(vec![(
         Canon::Str("text".into()),
-        Canon::Str("Ask Google about this round.".into()),
+        Canon::Str(bad),
     )])]);
     assert!(shared_text_mentions(&planted, &names));
     for (id, step) in steps {
@@ -79,11 +92,11 @@ fn check_catalog(vault: &Context, base: &Path) {
     }
     lengths.sort_unstable();
     let n = lengths.len();
-    let median = (lengths[(n - 1) / 2] + lengths[n / 2]) / 2;
+    let middle_sum = lengths[(n - 1) / 2] + lengths[n / 2];
     let patterns = interview::patterns(vault, base).unwrap();
     let default = interview::default_loop(&patterns, 3);
     assert!(
-        default.len() <= median,
+        2 * default.len() <= middle_sum,
         "{default:?} exceeds median of {lengths:?}"
     );
 }
@@ -192,9 +205,13 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
         Some("synthetic".into()),
         repo.join("web/dist"),
     );
+    let recorded_detail = |route: &str| -> Value {
+        let now = detail(&state, route);
+        serde_json::from_str(&interview_text::recorded(&now.to_string())).unwrap()
+    };
     let expected = include_str!("fixtures/web_interview_alias.json");
     assert_eq!(
-        detail(&state, "/api/interviews/Sample-Relay"),
+        recorded_detail("/api/interviews/Sample-Relay"),
         serde_json::from_str::<Value>(expected).unwrap()
     );
 
@@ -225,7 +242,7 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
             let order = body["patterns"]["typical_order"].as_array_mut().unwrap();
             order.retain(|step| share[step.as_str().unwrap()].as_f64().unwrap() > 0.5);
         }
-        assert_eq!(detail(&state, route), body, "{route}");
+        assert_eq!(recorded_detail(route), body, "{route}");
     }
     let case: Value =
         serde_json::from_str(include_str!("fixtures/web_interview_ambiguous.json")).unwrap();

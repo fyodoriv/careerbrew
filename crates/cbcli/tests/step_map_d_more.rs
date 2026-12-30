@@ -39,7 +39,9 @@ fn an_interview_guide_names_its_review_date_only_when_known() {
     for (name, checked) in [("Stripe", true), ("Nobody Inc", false)] {
         let args = ["interview", name, "--show"];
         if checked {
-            oracle::job_case(&home, &args, true, name);
+            oracle::job_case_undone(&home, &args, true, name, &[], &|got| {
+                before_784::sourced(&home, got)
+            });
         } else {
             // Intentional difference (#784): the default loop lost team matching.
             oracle::job_case_undone(&home, &args, true, name, &[], &|got| {

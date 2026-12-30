@@ -1,4 +1,6 @@
 //! Recorded prep and PM note cases for the Part D unit map (#2088).
+#[path = "common/before_784.rs"]
+mod before_784;
 mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
@@ -92,7 +94,14 @@ fn legal_names_and_aliases_share_prep_history_without_duplicate_gaps() {
     );
     let names = ["Orbit Test Inc", "Orbit Test, Inc.", "orbit.test LLC", "OT"];
     for name in names {
-        oracle::job_case(&h, &["interview", name, "--show"], true, name);
+        oracle::job_case_undone(
+            &h,
+            &["interview", name, "--show"],
+            true,
+            name,
+            &[],
+            &|got| before_784::sourced(&h, got),
+        );
     }
     let run = |side| {
         let args = [

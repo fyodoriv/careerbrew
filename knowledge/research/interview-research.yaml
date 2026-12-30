@@ -27,7 +27,7 @@ steps:
       - "Prepare a specific answer to 'Why this company?'."
       - "Do not give a salary number first. Deflect or ask for the role's range."
       - "Ask who you will meet and what technical exercises to expect."
-      - "Be on time. GitLab waits only 5 minutes before it marks a no-show."
+      - "Join on time. A short delay can count as a missed interview."
       - "Be honest about location, visa needs, and notice period."
     traps:
       - "Giving a specific salary number or your pay history early."
@@ -120,7 +120,7 @@ steps:
       - "Correct code that passes hidden test cases."
       - "Coverage of edge cases and detailed rules."
       - "Speed within a fixed time window."
-      - "Work style or values fit, in some OAs (for example Amazon's Work Style Survey)."
+      - "Some assessments also check work style or values."
     tips:
       - "Read the invitation for the exact format and time limit. Companies can customize it."
       - "Scan all questions first and choose an order that fits your strengths."
@@ -149,7 +149,7 @@ steps:
       - "Code quality, naming, and structure."
       - "Tests and handling of edge cases."
       - "Clear README and setup steps."
-      - "Clear written communication of decisions (for example GitLab's async merge request review)."
+      - "How clearly you explain your decisions in writing."
     tips:
       - "Read the brief carefully and ask about unclear requirements early."
       - "Plan first. List decisions, sketch the design, and break work into small tasks."
@@ -162,7 +162,7 @@ steps:
       - "Learning several new technologies at once."
       - "Making silent assumptions instead of asking or documenting them."
       - "Coding right away without a plan."
-    typical_minutes: "varies (GitLab suggests up to 60 minutes for its async review)"
+    typical_minutes: "varies (check the time limit in the brief)"
     sources:
       - title: "freeCodeCamp: The essential guide to take-home coding challenges"
         url: "https://www.freecodecamp.org/news/the-essential-guide-to-take-home-coding-challenges-a0e746220dd7/"
@@ -283,7 +283,7 @@ steps:
       - "Build the core feature first, then edge cases and optimizations."
       - "Test small pieces as you go."
       - "Structure code so new requirements can be added without a rewrite."
-      - "Ask the recruiter if AI tools are allowed. Some companies expect them; Stripe and Amazon forbid them."
+      - "Some companies forbid AI tools. Ask the recruiter which tools you may use."
     traps:
       - "Coding silently."
       - "Ignoring or dismissing your partner's input."
@@ -301,15 +301,14 @@ steps:
         url: "https://interviewing.io/amazon-interview-questions"
 
   bar-raiser:
-    name: "Bar Raiser interview (Amazon)"
+    name: "Bar Raiser interview"
     description: >-
-      An interview in the Amazon loop led by a trained interviewer from outside the hiring team. The Bar Raiser acts as
-      an objective third party and steward of the Leadership Principles. They help run a fair debrief.
+      A trained interviewer from outside the hiring team assesses your examples against the company's principles and helps lead a fair debrief.
     evaluated:
-      - "Long-term success at Amazon, not only fit for this one role."
+      - "Your potential to succeed beyond this role."
       - "Leadership Principles shown through real stories."
       - "Data-driven results and clear decision reasons."
-      - "Whether you raise the bar. Amazon's stated goal is that each hire beats 50 percent of people in similar roles."
+      - "How your skills compare with those of people in similar roles."
     tips:
       - "Prepare one or two stories for each Leadership Principle."
       - "Show the principles through your actions; do not just name them."
@@ -335,8 +334,7 @@ steps:
   team-match:
     name: "Team matching"
     description: >-
-      After you pass the loop, you talk with managers of teams that have openings. Both sides must opt in. At
-      Google this step can decide whether and when you get an offer.
+      After you pass the loop, you talk with managers of teams that have openings. Both sides must opt in. Ask how the match affects your offer and its timing.
     evaluated:
       - "Mutual fit between your skills and the team's needs."
       - "Your interest in the team's problems."
@@ -393,7 +391,7 @@ steps:
     name: "Reference check"
     description: >-
       The company contacts people who worked with you, usually late in the process. It confirms your story and how
-      you work. GitLab lists references as a formal stage before the offer.
+      you work. Ask when to provide references.
     evaluated:
       - "Consistency between your references and your resume."
       - "Your strengths and working style from people who saw your work."
@@ -457,7 +455,7 @@ companies:
           - {title: "Google Careers: Interview tips", url: "https://www.google.com/about/careers/applications/interview-tips/"}
           - {title: "interviewing.io: Google interview guide", url: "https://interviewing.io/google-interview-questions"}
       - step: team-match
-        notes: "Third-party: a hiring committee reviews your packet, then team matching; both you and the manager must opt in."
+        notes: "Third-party: a hiring committee reviews your packet, then team matching; both you and the manager must opt in. The match can determine whether and when you get an offer."
         sources:
           - {title: "interviewing.io: Google interview guide", url: "https://interviewing.io/google-interview-questions"}
     company_tips:
@@ -517,7 +515,7 @@ companies:
         sources:
           - {title: "Amazon: SDE II interview prep", url: "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep"}
       - step: bar-raiser
-        notes: "A trained Bar Raiser from outside the team joins the loop as an objective steward of the Leadership Principles (official). Third-party: can veto a hire."
+        notes: "A trained Bar Raiser from outside the team joins the loop as an objective steward of the Leadership Principles (official). The goal is to outperform 50 percent of people in similar roles. Third-party: can veto a hire."
         sources:
           - {title: "Amazon: Exploring Amazon's unique interview process", url: "https://www.aboutamazon.com/news/workplace/how-amazon-hires"}
           - {title: "interviewing.io: Amazon interview guide", url: "https://interviewing.io/amazon-interview-questions"}
@@ -633,7 +631,7 @@ companies:
           url: "https://handbook.gitlab.com/handbook/company/culture/all-remote/guide/"
     loop:
       - step: recruiter-screen
-        notes: "Screening call, 30-40 minutes. Covers why GitLab, past roles, location, visa, notice period, and the salary range. Offers use market pay, not pay history (official)."
+        notes: "Screening call, 30-40 minutes. Covers why GitLab, past roles, location, visa, notice period, and the salary range. Offers use market pay, not pay history. After 5 minutes, GitLab marks a no-show (official)."
         sources:
           - {title: "GitLab Candidate Handbook", url: "https://handbook.gitlab.com/handbook/hiring/candidate-faq/"}
       - step: online-assessment

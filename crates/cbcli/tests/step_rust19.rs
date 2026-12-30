@@ -39,7 +39,15 @@ use common::*;
 const NOW: &str = "2026-11-20T23:30:00-05:00";
 
 fn same(home: &Home, args: &[&str], label: &str) {
-    oracle::job_case(home, args, true, label);
+    if args.first() == Some(&"interview") {
+        shorter(home, args, label, &|got| {
+            if got.code == Some(0) {
+                before_784::sourced(home, got);
+            }
+        });
+    } else {
+        oracle::job_case(home, args, true, label);
+    }
 }
 
 fn refused(home: &Home, args: &[&str], label: &str) {
@@ -704,7 +712,7 @@ fn prep_check_matches_python() {
     ];
     // One done item of a shorter list scores a little more.
     shorter(&home, &args, "prep.check non-ASCII name", &|got| {
-        before_784::prep(&home, "", Some(("0.045", "0.043")), got)
+        before_784::prep(&home, "", Some(("0.048", "0.043")), got)
     });
     same(
         &home,

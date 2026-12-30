@@ -24,7 +24,7 @@ steps:
       sources: *id001
     - text: Ask who you will meet and what technical exercises to expect.
       sources: *id001
-    - text: Be on time. GitLab waits only 5 minutes before it marks a no-show.
+    - text: Join on time. A short delay can count as a missed interview.
       sources: *id001
     - text: Be honest about location, visa needs, and notice period.
       sources: *id001
@@ -123,7 +123,7 @@ steps:
     - Correct code that passes hidden test cases.
     - Coverage of edge cases and detailed rules.
     - Speed within a fixed time window.
-    - Work style or values fit, in some OAs (for example Amazon's Work Style Survey).
+    - Some assessments also check work style or values.
     typical_minutes: 70-120
     tips:
     - text: Read the invitation for the exact format and time limit. Companies can customize it.
@@ -159,8 +159,8 @@ steps:
     - Code quality, naming, and structure.
     - Tests and handling of edge cases.
     - Clear README and setup steps.
-    - Clear written communication of decisions (for example GitLab's async merge request review).
-    typical_minutes: varies (GitLab suggests up to 60 minutes for its async review)
+    - How clearly you explain your decisions in writing.
+    typical_minutes: varies (check the time limit in the brief)
     tips:
     - text: Read the brief carefully and ask about unclear requirements early.
       sources: &id005
@@ -328,7 +328,7 @@ steps:
       sources: *id009
     - text: Structure code so new requirements can be added without a rewrite.
       sources: *id009
-    - text: Ask the recruiter if AI tools are allowed. Some companies expect them; Stripe and Amazon forbid them.
+    - text: Some companies forbid AI tools. Ask the recruiter which tools you may use.
       sources: *id009
     traps:
     - text: Coding silently.
@@ -344,14 +344,13 @@ steps:
     - 'You practiced this: Think out loud so your partner can follow and help.'
     sources: *id009
   bar-raiser:
-    name: Bar Raiser interview (Amazon)
-    description: An interview in the Amazon loop led by a trained interviewer from outside the hiring team. The Bar Raiser acts as an objective third party and steward of the Leadership Principles. They
-      help run a fair debrief.
+    name: Bar Raiser interview
+    description: A trained interviewer from outside the hiring team assesses your examples against the company's principles and helps lead a fair debrief.
     evaluated:
-    - Long-term success at Amazon, not only fit for this one role.
+    - Your potential to succeed beyond this role.
     - Leadership Principles shown through real stories.
     - Data-driven results and clear decision reasons.
-    - Whether you raise the bar. Amazon's stated goal is that each hire beats 50 percent of people in similar roles.
+    - How your skills compare with those of people in similar roles.
     typical_minutes: '55'
     tips:
     - text: Prepare one or two stories for each Leadership Principle.
@@ -383,7 +382,7 @@ steps:
     sources: *id010
   team-match:
     name: Team matching
-    description: After you pass the loop, you talk with managers of teams that have openings. Both sides must opt in. At Google this step can decide whether and when you get an offer.
+    description: After you pass the loop, you talk with managers of teams that have openings. Both sides must opt in. Ask how the match affects your offer and its timing.
     evaluated:
     - Mutual fit between your skills and the team's needs.
     - Your interest in the team's problems.
@@ -452,7 +451,7 @@ steps:
     sources: *id012
   reference-check:
     name: Reference check
-    description: The company contacts people who worked with you, usually late in the process. It confirms your story and how you work. GitLab lists references as a formal stage before the offer.
+    description: The company contacts people who worked with you, usually late in the process. It confirms your story and how you work. Ask when to provide references.
     evaluated:
     - Consistency between your references and your resume.
     - Your strengths and working style from people who saw your work.

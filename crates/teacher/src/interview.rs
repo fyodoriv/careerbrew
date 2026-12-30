@@ -213,6 +213,7 @@ pub fn round2(k: usize, n: usize) -> Option<f64> {
 
 pub struct Patterns {
     pub companies: usize,
+    pub median_length: Option<usize>,
     pub share: Vec<(String, f64)>,
     pub typical: Vec<String>,
     pub transitions: Vec<(String, String, i64)>,
@@ -227,10 +228,20 @@ pub fn bump<K: PartialEq>(counts: &mut Vec<(K, i64)>, key: K) {
     }
 }
 
-/// A step belongs to the typical order, and so to the default loop, when more
+/// A step belongs to the typical order when more
 /// than half of the sourced companies use it (#784).
 pub fn used_by_most(count: usize, companies: usize) -> bool {
     count * 2 > companies
+}
+
+/// A whole number of rounds must fit below a fractional median.
+pub fn median_length(lengths: &mut [usize]) -> Option<usize> {
+    lengths.sort_unstable();
+    let n = lengths.len();
+    Some(usize::midpoint(
+        lengths[n.checked_sub(1)? / 2],
+        lengths[n / 2],
+    ))
 }
 
 /// The patterns of the sourced loops.
@@ -238,11 +249,13 @@ pub fn patterns(vault: &Context, base: &Path) -> Option<Patterns> {
     let cs = companies(vault, base)?;
     let n = cs.len().max(1);
     let mut freq: Vec<(String, i64)> = Vec::new();
+    let mut lengths = Vec::new();
     let mut positions: Vec<(String, Vec<f64>)> = Vec::new();
     let mut pairs_seen: Vec<((String, String), i64)> = Vec::new();
     let mut ai: Vec<(String, i64)> = Vec::new();
     for (_, c) in &cs {
         let steps: Vec<String> = loop_steps(c)?.into_iter().map(|(s, _)| s).collect();
+        lengths.push(steps.len());
         let denom = steps.len().saturating_sub(1).max(1) as f64;
         let mut unique: Vec<&String> = Vec::new();
         for step in &steps {
@@ -303,6 +316,7 @@ pub fn patterns(vault: &Context, base: &Path) -> Option<Patterns> {
         .unwrap_or(Canon::List(Vec::new()));
     Some(Patterns {
         companies: cs.len(),
+        median_length: median_length(&mut lengths),
         share,
         typical: typical.into_iter().map(|(s, _)| s).collect(),
         transitions,
@@ -371,6 +385,26 @@ pub fn default_loop(pt: &Patterns, seniority: i64) -> Vec<String> {
     if seniority >= 3 && !out.iter().any(|s| s == "system-design") {
         let at = out.len().saturating_sub(1);
         out.insert(at, "system-design".to_owned());
+    }
+    // Keep the most common rounds, preferring the earlier round on a tie.
+    // Reserve the last slot for the offer and keep senior design if it fits.
+    if let Some(limit) = pt.median_length {
+        let priority = |step: &String| {
+            if step == "system-design" {
+                return 2.0;
+            }
+            pt.share
+                .iter()
+                .find(|(id, _)| id == step)
+                .map_or(0.0, |(_, share)| *share)
+        };
+        while out.len() >= limit && !out.is_empty() {
+            let drop = (0..out.len())
+                .rev()
+                .min_by(|&i, &j| priority(&out[i]).total_cmp(&priority(&out[j])))
+                .unwrap();
+            out.remove(drop);
+        }
     }
     out.push("offer-negotiation".to_owned());
     out
