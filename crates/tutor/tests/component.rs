@@ -841,6 +841,51 @@ fn later_plain_tree_cannot_take_private_notes() {
 }
 
 #[test]
+fn shared_id_updates_the_saved_plus_question_in_place() {
+    check_shared_update("B+ tree");
+}
+
+#[test]
+fn shared_id_accepts_the_saved_rewording_again() {
+    check_shared_update("How do leaves connect?");
+}
+
+fn check_shared_update(question: &str) {
+    let _env = lock();
+    let d = deck_home();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for q in ["B tree", "B+ tree"] {
+        cards::add(&d.root, q, "Original", &[], "mine").unwrap();
+    }
+    let hash = public::qhash("B+ tree");
+    let id = format!("me-{hash}");
+    careerbrew_tutor::write_yaml(
+        &d.root,
+        "tutor/private-explanations.yaml",
+        &json!({"cards":[{
+            "id":id,"match":[hash],"question":question,"topic":"trees",
+            "answer":"Links connect adjacent leaves.","explanation":"Original notes"
+        }]}),
+    )
+    .unwrap();
+    let notes = public::SECTIONS
+        .iter()
+        .map(|section| format!("{section}\n{}", ["updated"; 40].join(" ")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let row = json!({"source_id":hash,"private":true,"question":question,"topic":"trees",
+        "answer":"Links connect adjacent leaves.","explanation":notes});
+    public::publish(&d.root, &d.public, &repo, &[row], false).unwrap();
+    let saved = public::private_cards(&d.root).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0]["id"], id);
+    let shown = public::explanation_for(&d.root, &d.public, "B+ tree")
+        .unwrap()
+        .unwrap();
+    assert_eq!(shown["explanation"], format!("{notes}\n"));
+}
+
+#[test]
 fn older_client_shared_id_follows_the_submitted_spelling() {
     let _env = lock();
     for (question, other) in [("B+ tree", "B tree"), ("B tree", "B+ tree")] {
