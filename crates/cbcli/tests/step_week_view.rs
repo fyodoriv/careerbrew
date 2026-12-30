@@ -653,6 +653,29 @@ fn check(case: &Case, paths: &[&str]) {
     let folders = || ["data/work", "data/day"].map(|dir| ours.join(dir).exists());
     let mut answered = false;
     for path in paths {
+        // Intentional difference #3342: week readers can now explain an
+        // unreadable file or missing token instead of forwarding the request.
+        if matches!(
+            name,
+            "missing-calendar" | "bare-missing-calendar" | "outlook-source" | "outlook-connector"
+        ) && matches!(*path, "/api/week" | "/api/focus/week" | "/api/focus")
+        {
+            let (_, body) = get(&state, path).expect("the week keeps the calendar error");
+            let view: Value = serde_json::from_str(&body).unwrap();
+            let row = match *path {
+                "/api/focus/week" => &view["horizon"],
+                "/api/focus" => &view["horizons"][2],
+                _ => &view,
+            };
+            let source = if name.starts_with("outlook") {
+                "graph"
+            } else {
+                "ics"
+            };
+            assert_eq!(row["calendar_errors"], json!([format!("Calendar {source} could not be read. Run `careerbrew data edit day/calendars.yaml` in your terminal.")]));
+            answered = true;
+            continue;
+        }
         if !native(path) {
             assert_eq!(get(&state, path), None, "{name} {path}");
             // A hand-over writes nothing. A case may hold a file under `day/`.
