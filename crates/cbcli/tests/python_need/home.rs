@@ -397,6 +397,10 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     let bin = Path::new(&h.path);
     let marker = bin.join("attempt");
     common::base(cmd, h);
+    // Even an empty batch sorts and rewrites the existing public deck (#3428).
+    if name == "cards.publish" {
+        cmd.env("CAREERBREW_PUBLIC_CARDS", h.home.join("public-cards"));
+    }
     // The browser server pins its clock to the minute (#2144).
     let now = if kind == "seeded" {
         "2026-10-19T09:00"

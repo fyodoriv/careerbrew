@@ -2358,3 +2358,7 @@ test real updates. The sign-in regression in `day_hand_over_writes` uses
 a local upstream one commit ahead and checks both marked and unmarked
 homes. After CLI and story jobs, `scripts/check-test-checkout.sh` reports
 the expected and actual commits and any staged or unstaged tracked files.
+
+The CLI census points `cards publish` at a deck in each temporary home.
+Even an empty batch sorts and rewrites existing cards. The used-home
+case checks that publishing succeeds and creates the temporary deck.

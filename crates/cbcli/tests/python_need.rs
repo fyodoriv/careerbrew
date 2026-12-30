@@ -317,7 +317,15 @@ fn measure(cases: &Cases, kind: &str) -> String {
     let commands: Vec<_> = cases.iter().collect();
     let reasons = parallel(&homes, &commands, |home, &(name, words)| {
         writers::restore(home);
-        home::run(home, Command::new(common::BIN).args(words), name, kind)
+        let reason = home::run(home, Command::new(common::BIN).args(words), name, kind);
+        if kind == "used" && name == "cards.publish" {
+            assert_eq!(reason, "ok", "publish the used home's empty batch");
+            assert!(
+                home.home.join("public-cards").is_dir(),
+                "publish outside the checkout"
+            );
+        }
+        reason
     });
     for ((name, words), reason) in commands.into_iter().zip(reasons) {
         // A refusal would count as native too: these must start (#1952).
