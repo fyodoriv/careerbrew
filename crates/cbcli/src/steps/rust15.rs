@@ -4312,7 +4312,12 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let flags = careerbrew_workexec::timing::flags(root, &rows, day).ok()?;
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
-    let run = work_day_run(day, &plan, &rows, &flags, &open)?;
+    let mut run = work_day_run(day, &plan, &rows, &flags, &open)?;
+    if super::rust28b::start::work_update::record(root)
+        .is_some_and(|row| row["old_day"] == day.to_string())
+    {
+        run.headline.insert_str(0, "This day runs on old parts. ");
+    }
     plan_locks_ready(root, &plan)?;
     if !pages {
         if plan_locks(root, &plan).is_none() {

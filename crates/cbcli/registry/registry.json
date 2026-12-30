@@ -152,7 +152,7 @@
    "day.update": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails; a step left out on purpose takes --skip with the reason",
    "day.question.add": "agents (/work): a step never asks the user mid-run; save each ask here with --option, --pick, and --recheck (a command that exits 0 while it is still open, or a link you check), then go on",
    "day.question.recheck": "agents (/work): run it after the last step, then ask every item it lists in one batched ask with its age; check each `agent` item's link and close a done one",
-   "day.start": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight",
+   "day.start": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight. Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent.",
    "day.check": "agents (/work): run before each stage and on each watch pass; run a step it set back for a retry again",
    "day.suggest": "plugins: pass a stable --ref from the feed; use this instead of adding a task the owner did not ask for",
    "work.feed.add": "plugins: one JSON object per line (id, at, title; source, kind, actor me|other|bot, to_me, text, personal) and --plugin <name>; keep your own store out",
@@ -9164,12 +9164,32 @@
      "many": false,
      "help": "the owner approved changing Claude connector settings for --fix",
      "default": null
+    },
+    {
+     "name": "loaded_stamp",
+     "flag": "--loaded-stamp",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "with --update-only --json, the command stamp and chat key as STAMP:KEY[:UNIX_SECONDS]",
+     "default": null
+    },
+    {
+     "name": "go_on",
+     "flag": "--go-on",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "accept this chat's pending restart warning after explicit consent",
+     "default": null
     }
    ],
    "ui": true,
    "terminal_only": null,
    "confirm": "fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.",
-   "agent_note": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight"
+   "agent_note": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight. Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent."
   },
   {
    "name": "day.history",
@@ -11446,7 +11466,7 @@
   "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             [--skip SKIP] [--goal GOAL]\n                             [--goal-line GOAL_LINE]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n  --skip SKIP           skip this step today and say why; pass no --status and\n                        no --summary\n  --goal GOAL           a goal of your projects, for its status line\n  --goal-line GOAL_LINE\n                        one line: where that goal stands today (empty clears\n                        it)\n",
   "day check": "usage: careerbrew day check [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the steps it set back for a retry or marked failed, for an agent\n",
   "day active": "usage: careerbrew day active [-h] [--window-hours N]\n\noptions:\n  -h, --help        show this help message and exit\n  --window-hours N  whole hours from today's latest day start (default 14)\n",
-  "day start": "usage: careerbrew day start [-h] [--json] [--force] [--update-only] [--fix]\n                            [--yes]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --force        with --update-only, refresh even after a recent success\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n",
+  "day start": "usage: careerbrew day start [-h] [--json] [--force] [--update-only] [--fix]\n                            [--yes] [--loaded-stamp STAMP:KEY[:UNIX_SECONDS]] [--go-on]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --force        with --update-only, refresh even after a recent success\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n  --loaded-stamp STAMP:KEY[:UNIX_SECONDS]  check the loaded chat before work\n  --go-on        accept this chat’s pending restart warning after consent\n",
   "day history": "usage: careerbrew day history [-h] [--days N] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --days N    how many days back, today included (1-120, default 7)\n  --json      the steps and days, for an agent (a plugin's step names hidden\n              unless business data may show)\n",
   "day render": "usage: careerbrew day render [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "day end": "usage: careerbrew day end [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      counts, ids, and the page path for an agent (never the draft\n              text)\n",

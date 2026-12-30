@@ -8988,12 +8988,32 @@
     "many": false,
     "help": "the owner approved changing Claude connector settings for --fix",
     "default": null
+   },
+   {
+    "name": "loaded_stamp",
+    "flag": "--loaded-stamp",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "with --update-only --json, the command stamp and chat key as STAMP:KEY[:UNIX_SECONDS]",
+    "default": null
+   },
+   {
+    "name": "go_on",
+    "flag": "--go-on",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "accept this chat's pending restart warning after explicit consent",
+    "default": null
    }
   ],
   "ui": true,
   "terminal_only": null,
   "confirm": "fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.",
-  "agent_note": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight"
+  "agent_note": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight. Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent."
  },
  {
   "name": "day.history",
