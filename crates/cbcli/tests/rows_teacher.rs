@@ -51,6 +51,37 @@ fn failing_a_retry_without_a_pass_restarts_the_three_day_wait() {
 }
 
 #[test]
+fn failing_the_due_retry_after_three_review_failures_restarts_the_wait() {
+    let (home, dir) = (home(PRACTICE), catalog());
+    std::fs::create_dir(home.base.join("empty-cards")).unwrap();
+    let id = "contains-duplicate";
+    let first = confirm_lesson(&home, &dir);
+    let passed = solve(&home, &dir, MONDAY, &first, GOOD);
+    assert_eq!(passed["result"]["grade"]["correct"], true);
+    let review = "2027-02-01T10:00+00:00";
+    for _ in 0..3 {
+        let step = work(&home, &dir, review);
+        assert_eq!(step["exercise"]["id"], id);
+        let done = solve(&home, &dir, review, &step, CRASH);
+        assert_eq!(done["result"]["grade"]["correct"], false);
+    }
+    let due = "2027-02-04T10:00+00:00";
+    let retry = work(&home, &dir, due);
+    assert_eq!(retry["exercise"]["id"], id);
+    assert_eq!(retry["exercise"]["hints"], json!([]));
+    let failed = solve(&home, &dir, due, &retry, CRASH);
+    assert_eq!(failed["result"]["grade"]["correct"], false);
+    let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
+    assert_eq!(state["retry_later"], json!([id]));
+    for now in [due, "2027-02-07T09:59+00:00"] {
+        assert_ne!(work(&home, &dir, now)["exercise"]["id"], id);
+    }
+    let back = work(&home, &dir, "2027-02-07T10:00+00:00");
+    assert_eq!(back["exercise"]["id"], id);
+    assert_eq!(back["exercise"]["hints"], json!([]));
+}
+
+#[test]
 fn importing_a_solve_keeps_the_three_day_retry() {
     let (home, dir) = pending_retry();
     let fixtures = repo().join("tests/fixtures/http");
