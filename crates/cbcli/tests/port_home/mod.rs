@@ -84,11 +84,17 @@ impl Home {
     }
     pub(super) fn command(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Command {
         // An empty `now` leaves the clock unset.
+        // A checkup on a Mac asks `sysctl` for the hardware, which is in `/usr/sbin`.
+        let path = if cfg!(target_os = "macos") && matches!(args, ["checkup", ..]) {
+            "/usr/bin:/bin:/usr/sbin"
+        } else {
+            "/usr/bin:/bin"
+        };
         let mut command = Command::new(BIN);
         command
             .args(args)
             .env_clear()
-            .env("PATH", "/usr/bin:/bin")
+            .env("PATH", path)
             .env("HOME", &self.base)
             .env("TZ", "UTC")
             .env(

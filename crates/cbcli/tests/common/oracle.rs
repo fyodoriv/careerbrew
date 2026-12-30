@@ -126,7 +126,7 @@ pub fn snapshot(
                 ])
             } else {
                 assert!(kind.is_file());
-                let raw = fs::read(path).unwrap();
+                let raw = common::as_linux_git_config(&name, fs::read(path).unwrap());
                 // Intentional difference (#3234). Omit only empty, regular
                 // coordination files in both setup and signed release snapshots.
                 if raw.is_empty() && common::PUBLICATION_LOCKS.contains(&name.as_str()) {
@@ -258,6 +258,14 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
                     r#""merge --ff-only --quiet @{u}"|"merge --ff-only --no-overwrite-ignore --quiet @{u}")"#,
                     r#""merge --ff-only --quiet @{u}")"#,
                 );
+            }
+            // A Mac on Apple silicon answers 1 and Linux records 0. Both mean that the
+            // hardware matches the program (`checkup_fixture`).
+            if cfg!(target_os = "macos")
+                && entry.file_name() == "sysctl"
+                && text == "#!/bin/sh\necho 1\n"
+            {
+                text = "#!/bin/sh\necho 0\n".to_owned();
             }
             scripts.insert(entry.file_name().into_string().unwrap(), (mode, text));
         }

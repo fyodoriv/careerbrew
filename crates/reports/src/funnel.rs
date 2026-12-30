@@ -46,7 +46,12 @@ pub fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
     let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
     for (_, row) in dated {
         // `strategy.company_key` joins every spelling of a company (issue 875).
-        let company = company_key(str_of(row, "company")?);
+        // An unnamed step can answer mail but cannot identify a practice loop.
+        let company = match get(row, "company") {
+            None | Some(Canon::Null) => continue,
+            Some(Canon::Str(name)) => company_key(name),
+            _ => return None,
+        };
         let stage = str_of(row, "stage")?.to_owned();
         let tier = match get(row, "tier") {
             Some(Canon::Null) => String::new(),

@@ -16,6 +16,7 @@
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_career::ranking::own_prep;
 use careerbrew_reports::review::{
     get, goals, iso, need_number, number, or_empty_map, plain_map, py_sum, round, str_of, Clock,
     Iso, Num, Pairs, Reader,
@@ -267,9 +268,7 @@ fn collect(
         };
         for item in &schedule {
             let task = str_of(plain_map(item)?, "task")?;
-            if !(task.starts_with("goal:") || task.starts_with("gate:"))
-                && !planned.iter().any(|p| p == task)
-            {
+            if !own_prep(task) && !planned.iter().any(|p| p == task) {
                 planned.push(task.to_owned());
             }
         }
