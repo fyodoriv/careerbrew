@@ -676,6 +676,17 @@ fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
         get("/api/notifications")["items"].as_array().unwrap().len(),
         3
     );
+    let events = "work/feed/events.jsonl";
+    let mut reviewed = String::new();
+    for line in home.read(events).lines() {
+        let mut row: Value = serde_json::from_str(line).unwrap();
+        if row["id"] == "pagerduty:P1" {
+            row["agent_analysis"] =
+                json!({"needs_user":true, "summary":"Check page", "project":""});
+        }
+        reviewed.push_str(&format!("{row}\n"));
+    }
+    home.write(events, &reviewed);
     let out = pull_pages(&home, "2026-10-23T09:00:00");
     let rows = home
         .read("work/feed/events.jsonl")
@@ -704,6 +715,7 @@ fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
         .iter()
         .all(|a| a["id"] != "pagerduty:P1"));
     let notices = get("/api/notifications");
+    assert_eq!(notices["status"]["open"], 2);
     let page = notices["items"]
         .as_array()
         .unwrap()
@@ -713,6 +725,12 @@ fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
     assert_eq!(page["status"], "done");
     assert_eq!(page["headline"], "PagerDuty: Resolved");
     assert_eq!(page["actions"], json!([]));
+    let (code, listed, err) = home.run(NOW, &["notify", "list", "--all"]);
+    assert_eq!(code, 0, "{listed}{err}");
+    assert!(
+        listed.contains("2 open") && listed.contains("PagerDuty: Resolved"),
+        "{listed}"
+    );
 }
 
 #[test]
@@ -739,8 +757,12 @@ fn pagerduty_checks_only_the_twenty_newest_open_pages_once_per_pull() {
                 })
                 .collect::<Vec<_>>();
             ok(&json!({"incidents":pages}).to_string())
+        } else if line.contains("/incidents/P01 ") {
+            redirect("/incidents/P02")
         } else {
-            ok(r#"{"incident":{"id":"WRONG","status":"resolved"}}"#)
+            ok(
+                r#"{"incident":{"id":"WRONG","status":"resolved","created_at":"2026-10-20T08:00:00Z"}}"#,
+            )
         }
     });
     let home = Home::new(&[SETTINGS, PLAIN]);

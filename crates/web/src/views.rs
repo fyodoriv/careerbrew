@@ -1178,6 +1178,7 @@ fn note_row(
         careerbrew_day::inbox::py_str(value, "").ok()
     };
     let suggestion = kind == "suggestion";
+    let mut resolved_page = false;
     let (live, title, url, link, accept) = if suggestion {
         let item = targets.inbox.get(string_field("item")?);
         let is_open = item.and_then(|item| cstr(item, "status")) == Some("open");
@@ -1219,6 +1220,10 @@ fn note_row(
             return None;
         };
         let event = targets.feed.get(last.as_str());
+        resolved_page = kind == "page"
+            && event.is_some_and(|e| {
+                cstr(e, "source") == Some("pagerduty") && cstr(e, "status") == Some("resolved")
+            });
         if event
             .and_then(|event| get(event, "personal"))
             .is_some_and(truthy)
@@ -1271,7 +1276,14 @@ fn note_row(
         "count",
         "at",
     ] {
-        fields.push((name.to_owned(), canon_to_j(mget(r, name)?)?));
+        let replacement = careerbrew_live::notify::RESOLVED_PAGE
+            .iter()
+            .find(|(key, _)| resolved_page && status == "done" && name == *key);
+        let value = match replacement {
+            Some((_, value)) => crate::json::s(*value),
+            None => canon_to_j(mget(r, name)?)?,
+        };
+        fields.push((name.to_owned(), value));
     }
     fields.push(("status".into(), J::Str(status.clone())));
     fields.push(("snooze_until".into(), canon_to_j(mget(r, "snooze_until")?)?));
@@ -1318,6 +1330,8 @@ pub(crate) fn notifications_in(
         }
     }
     let mut rows: Vec<NoteRow> = Vec::new();
+    let mut open_count = 0;
+    let mut unread = 0;
     if !items.is_empty() {
         let saved_feed;
         let feed = if let Some(feed) = changed_feed {
@@ -1361,7 +1375,18 @@ pub(crate) fn notifications_in(
             live,
         };
         for r in &items {
-            if let Some(row) = note_row(ctx, r, &unconfirmed, &targets)? {
+            let projected = note_row(ctx, r, &unconfirmed, &targets)?;
+            let Canon::Str(stored) = mget(r, "status")? else {
+                return None;
+            };
+            // Keep the stored counts for other kinds until the next notice check.
+            let status = match (mget(r, "kind"), projected.as_ref()) {
+                (Some(Canon::Str(kind)), Some(row)) if kind == "page" => &row.1,
+                _ => stored,
+            };
+            open_count += i64::from(OPEN.contains(&status.as_str()));
+            unread += i64::from(status == "new");
+            if let Some(row) = projected {
                 rows.push(row);
             }
         }
@@ -1369,17 +1394,6 @@ pub(crate) fn notifications_in(
     // Newest first, then open before closed, unread first, by priority (both stable).
     rows.sort_by_key(|a| std::cmp::Reverse(a.0));
     rows.sort_by_key(|r| (!OPEN.contains(&r.1.as_str()), r.1 != "new", -r.2));
-    let stored_status = |r: &[(Canon, Canon)]| match mget(r, "status") {
-        Some(Canon::Str(s)) => Some(s.clone()),
-        _ => None,
-    };
-    let mut open_count = 0;
-    let mut unread = 0;
-    for r in &items {
-        let s = stored_status(r)?;
-        open_count += i64::from(OPEN.contains(&s.as_str()));
-        unread += i64::from(s == "new");
-    }
     let today = crate::token::local_now(ctx).date_naive();
     let mut sent_today = 0;
     for p in &popups {

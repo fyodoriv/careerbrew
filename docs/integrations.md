@@ -146,6 +146,10 @@ Today uses the summary for an open ask when `needs_user` is true. The next inbox
 `careerbrew work feed` is one local store for the rest of the day: Slack asks, PagerDuty pages, and Outlook mail and meetings ([ADR 0008](decisions/0008-work-feed-keeps-originals.md)). The watcher pulls it every 15 minutes; `careerbrew work feed pull` pulls now. Slack, PagerDuty and Outlook read concurrently. The pull stores results in configuration order. Each read has 60 seconds. A timeout lists the connector kind in `not_stored` and the pull continues with the other results. A late result is discarded. Reads of the same kind run one at a time because configurations can share an account. Waiting for an earlier read of the same kind counts toward the 60 seconds.
 
 Outlook mail and calendar and PagerDuty incidents and log entries read page by page, up to 10 pages for each list.
+PagerDuty drops resolved incidents from the assigned list, even inside the time window.
+Each pull checks the 20 newest stored open pages and requests each missing incident by ID at most once.
+When PagerDuty confirms resolution, the page leaves Today and its notice says “Resolved”.
+A failed or unrecognized answer leaves the page open and adds a note to the pull.
 A next link to another host is not followed.
 A `note:` line names a list that was cut, or whose later page failed; the rows read before it are stored.
 Later pages stop 15 seconds before the source's time limit.

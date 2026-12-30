@@ -37,14 +37,7 @@ fn paged(
     mut next: impl FnMut(&Value) -> Option<String>,
     notes: &mut Vec<String>,
 ) -> Result<Vec<Value>> {
-    let sooner = match transport {
-        Transport::Network {
-            deadline: Some(end),
-        } => Transport::Network {
-            deadline: end.checked_sub(STORE_MARGIN),
-        },
-        other => other.clone(),
-    };
+    let sooner = with_store_margin(transport);
     let mut data = get(transport, &first, auth)?;
     let mut found = rows(&data, key).to_vec();
     for _ in 1..MAX_PAGES {
@@ -589,10 +582,54 @@ fn pagerduty_actions(
     Ok(out)
 }
 
+fn with_store_margin(transport: &Transport) -> Transport {
+    match transport {
+        Transport::Network {
+            deadline: Some(end),
+        } => Transport::Network {
+            deadline: end.checked_sub(STORE_MARGIN),
+        },
+        other => other.clone(),
+    }
+}
+
+/// Snapshot once per pull so repeated connectors cannot spend the budget twice.
+fn open_pages(root: &Path) -> Result<BTreeMap<String, Vec<String>>> {
+    let mut asks = crate::feed::open_asks(root, None, false)?;
+    asks.retain(|row| {
+        row["source"] == "pagerduty"
+            && row["kind"] == "page"
+            && matches!(row["status"].as_str(), Some("triggered" | "acknowledged"))
+    });
+    asks.sort_by_cached_key(|row| std::cmp::Reverse((text(row.get("at")), text(row.get("id")))));
+    let mut pages = BTreeMap::<String, Vec<String>>::new();
+    for row in asks.into_iter().take(20) {
+        if let Some(id) = row["id"]
+            .as_str()
+            .and_then(|s| s.strip_prefix("pagerduty:"))
+        {
+            pages
+                .entry(text(row.get("origin")).pipe_empty("user"))
+                .or_default()
+                .push(id.to_owned());
+        }
+    }
+    Ok(pages)
+}
+
 pub fn pagerduty(
     transport: &Transport,
     cfg: &Value,
     notes: &mut Vec<String>,
+) -> Result<Vec<Value>> {
+    pagerduty_with_pages(transport, cfg, notes, &[])
+}
+
+fn pagerduty_with_pages(
+    transport: &Transport,
+    cfg: &Value,
+    notes: &mut Vec<String>,
+    open: &[String],
 ) -> Result<Vec<Value>> {
     let token = transport::secret(&text(field(cfg, "token")))?;
     let auth = [
@@ -614,7 +651,7 @@ pub fn pagerduty(
         iso(start),
         iso(end)
     );
-    let incidents = paged(
+    let mut incidents = paged(
         transport,
         &auth,
         ("pagerduty: the list of incidents", "incidents"),
@@ -622,6 +659,41 @@ pub fn pagerduty(
         pagerduty_next(&base, "incidents"),
         notes,
     )?;
+    // Resolved incidents have no assignee, so even today's list can omit them.
+    let actions = pagerduty_actions(transport, &api, &auth, &me, start, end, notes)?;
+    if !open.is_empty() {
+        let allowed = careerbrew_sources::allowed_hosts()?;
+        let sooner = with_store_margin(transport);
+        for id in open {
+            if incidents
+                .iter()
+                .any(|row| row["id"].as_str() == Some(id.as_str()))
+            {
+                continue;
+            }
+            let detail = if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                let url = format!("{api}/incidents/{id}");
+                sooner.get_json_once(&url, &auth, allowed.as_deref()).ok()
+            } else {
+                None
+            };
+            match detail.as_ref().and_then(|d| d.get("incident")) {
+                Some(page)
+                    if page["id"].as_str() == Some(id.as_str())
+                        && matches!(
+                            page["status"].as_str(),
+                            Some("triggered" | "acknowledged" | "resolved")
+                        )
+                        && page["created_at"]
+                            .as_str()
+                            .is_some_and(|s| DateTime::parse_from_rfc3339(s).is_ok()) =>
+                {
+                    incidents.push(page.clone())
+                }
+                _ => notes.push("pagerduty: page state is unknown. Kept it open.".into()),
+            }
+        }
+    }
     let mut out = Vec::new();
     for incident in &incidents {
         let id = text(field(incident, "id"));
@@ -645,9 +717,7 @@ pub fn pagerduty(
             "tags": ["ownership"], "text": text(field(incident, "title")), "original": incident,
         }));
     }
-    out.extend(pagerduty_actions(
-        transport, &api, &auth, &me, start, end, notes,
-    )?);
+    out.extend(actions);
     Ok(out)
 }
 
@@ -747,6 +817,15 @@ pub fn outlook(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> R
 }
 
 pub fn read(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
+    read_with_pages(transport, cfg, notes, &[])
+}
+
+fn read_with_pages(
+    transport: &Transport,
+    cfg: &Value,
+    notes: &mut Vec<String>,
+    open: &[String],
+) -> Result<Vec<Value>> {
     let kind = text(field(cfg, "kind"));
     if let Ok(mode) = std::env::var("CAREERBREW_RUST13_SOURCE_FAILURE") {
         let marker = if mode == "root-only" {
@@ -777,7 +856,7 @@ pub fn read(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Resu
     careerbrew_sources::secret_backend(&text(field(cfg, "token")))?;
     let items = match kind.as_str() {
         "slack" => slack(transport, cfg),
-        "pagerduty" => pagerduty(transport, cfg, notes),
+        "pagerduty" => pagerduty_with_pages(transport, cfg, notes, open),
         "outlook" => outlook(transport, cfg, notes),
         _ => Err(FeedError::new(
             "KeyError",
@@ -964,9 +1043,25 @@ pub fn pull_configured(
     config: &[Value],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
-    let read: Reader = Arc::new(|transport, cfg, notes| {
+    let pages = std::sync::Mutex::new(if config.iter().any(|cfg| cfg["kind"] == "pagerduty") {
+        open_pages(root)
+    } else {
+        Ok(BTreeMap::new())
+    });
+    let read: Reader = Arc::new(move |transport, cfg, notes| {
         validate_fields(cfg)?;
-        read(transport, cfg, notes)
+        if cfg["kind"] != "pagerduty" {
+            return read(transport, cfg, notes);
+        }
+        let origin = text(cfg.get("origin")).pipe_empty("user");
+        let open = pages
+            .lock()
+            .expect("open pages")
+            .as_mut()
+            .map_err(|e| e.clone())?
+            .remove(&origin)
+            .unwrap_or_default();
+        read_with_pages(transport, cfg, notes, &open)
     });
     pull_reading(root, config, components, &read, PULL_TIMEOUT)
 }
