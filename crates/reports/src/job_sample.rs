@@ -818,6 +818,37 @@ mod tests {
     }
 
     #[test]
+    fn a_currency_code_before_the_dollar_sign_is_read() {
+        let read = |text: &str| -> Vec<(i64, i64, Option<String>)> {
+            pay_in_text(text)
+                .into_iter()
+                .map(|pay| (pay.low, pay.high, pay.currency))
+                .collect()
+        };
+        let cad = || Some("CAD".to_owned());
+        let usd = || Some("USD".to_owned());
+        let both = [(200_000, 240_000, usd()), (140_000, 160_000, cad())];
+        for text in [
+            "USD $200,000–$240,000. CAD $140,000–$160,000",
+            "USD $200,000–$240,000 CAD $140,000–$160,000",
+            "USD$200,000 to USD $240,000, CAD$140,000–CAD$160,000",
+        ] {
+            assert_eq!(read(text), both, "{text}");
+        }
+        let after = [(140_000, 160_000, cad())];
+        for text in [
+            "$140,000–$160,000 CAD",
+            "$140,000–$160,000 CAD $5,000 signing bonus",
+        ] {
+            assert_eq!(read(text), after, "{text}");
+        }
+        let rules = parse_rules(RULES).expect("the written rules parse");
+        let pay = pay_in_text("USD $200,000–$240,000. CAD $140,000–$160,000");
+        let toronto = pay_for(&rules, &rules.cities[0], &pay, true).expect("Toronto pay");
+        assert_eq!((toronto.low, toronto.high), (140_000, 160_000));
+    }
+
+    #[test]
     fn a_hand_row_and_a_board_row_of_one_company_count_once() {
         let board = "  - {kind: greenhouse, slug: exampleco, company: Example Labs}";
         for company in ["Example Labs", "ExampleCo"] {

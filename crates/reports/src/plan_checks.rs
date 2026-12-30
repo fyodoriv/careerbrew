@@ -782,6 +782,25 @@ mod tests {
     }
 
     #[test]
+    fn a_warm_up_employer_listed_twice_counts_once() {
+        let mut plan = sample();
+        let companies = plan["companies"].as_array_mut().unwrap();
+        companies.retain(|row| !["Woodgrove", "Lucerne"].contains(&row["company"].as_str().unwrap()));
+        let mut again = companies
+            .iter()
+            .find(|row| row["stage"] == "Warm-up")
+            .unwrap()
+            .clone();
+        // The Command center reads "ACME  Inc." and "Acme" as one employer.
+        let name = again["company"].as_str().unwrap().to_uppercase();
+        again["company"] = json!(format!(" {name}  Inc."));
+        companies.push(again);
+        let expected =
+            "measures[2].pivot counts 8 warm-ups and the plan lists 6; add the missing companies";
+        assert!(problems(&plan).contains(&expected.to_owned()));
+    }
+
+    #[test]
     fn a_drill_score_start_needs_a_dated_number_or_the_empty_sample_marker() {
         for baseline in [
             "0.4",
