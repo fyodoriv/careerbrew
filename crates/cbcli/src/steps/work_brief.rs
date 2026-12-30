@@ -388,9 +388,7 @@ pub(super) fn run(ctx: &Ctx) -> Option<Outcome> {
     if legacy() {
         let prefix = ctx
             .say_terms()
-            .map(|terms| {
-                careerbrew_policy::outputs::redact(&super::work_visit::start(ctx, &terms), &terms)
-            })
+            .map(|terms| careerbrew_policy::outputs::redact(&super::work_visit::start(ctx), &terms))
             .unwrap_or_default();
         return Some(super::rust16::out(
             format!("{prefix}Legacy: read tracks.md and run careerbrew day run --json.\n"),
@@ -428,7 +426,7 @@ pub(super) fn run(ctx: &Ctx) -> Option<Outcome> {
             "US-3160",
         ));
     };
-    let visit = super::work_visit::start(ctx, &terms);
+    let visit = super::work_visit::start(ctx);
     // Keep the machine rule first on a normal start, even without a screen.
     let brief = if super::work_visit::retired(&words) {
         format!("{visit}{text}")

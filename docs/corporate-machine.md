@@ -9,7 +9,7 @@ The `corporate-setup` skill runs these steps. The `corporate-plugin` skill runs 
 
 The normal brief opens with the machine privacy rule, even if no local screen is available. Run `/work` again after each missing input. It skips completed repairs. If a token is missing, run the one command shown in your own terminal. Type the token only at the hidden prompt.
 
-Once per local day, the work machine shows `careerbrew work tokens`, `careerbrew metrics field --handovers`, the count of Python forms in `careerbrew plugin list` (zero is good), and `careerbrew work measure`. A failed check names itself and the others continue. Only you decide if a result may leave this machine. Never copy results to logs, issues, chat or a message board.
+Once per local day, the work machine opens the brief without waiting for the checks. A separate process shows `careerbrew work tokens`, `careerbrew metrics field --handovers`, the count of Python forms in `careerbrew plugin list` (zero is good), and `careerbrew work measure`. A failed or timed out check names itself and the others continue. A partial plugin scan cannot confirm zero. If the screen is unavailable, the next start gives a terminal command and retries. Only you decide if a result may leave this machine. Never copy results to logs, issues, chat or a message board.
 
 ## Rules first
 

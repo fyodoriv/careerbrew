@@ -1,4 +1,4 @@
-//! First visit and daily local display for /work. Only the day survives the call.
+//! First visit and daily local display for /work. Only the date and retry flag persist.
 use super::{rust31, work_measure, Ctx};
 use careerbrew_workday as data;
 use serde_json::Value;
@@ -63,106 +63,219 @@ pub fn question(config: &Value, present: impl Fn(&str) -> Option<bool>) -> Optio
     None
 }
 
-fn claim(ctx: &Ctx) -> Option<bool> {
-    let today = Value::String(careerbrew_teacher::today(&ctx.root).to_string());
-    let path = ctx.root.join(DATE);
-    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    if !super::regular_or_missing(&path) {
-        return None;
+const LOCK: &str = "work/visit.lock";
+const PENDING: &str = "work/visit-pending.json";
+const RETRY: &str =
+    "The daily checks could not be shown. Run careerbrew work measure in your terminal.\n";
+const MODE: &str = "CAREERBREW_VISIT_WORKER";
+
+pub fn inventory(scan: &careerbrew_setup::plugins::PythonInventory) -> String {
+    let n = scan.uses.len();
+    if scan.status() == "not complete" {
+        format!(
+            "careerbrew plugin list: scan not complete, {n} parts found so far still need Python"
+        )
+    } else {
+        format!("careerbrew plugin list: {n} parts still need Python")
     }
-    if data::read_json(&ctx.root, DATE, Value::Null).ok()? == today {
-        return Some(false);
-    }
-    data::write_json(&ctx.root, DATE, &today).ok()?;
-    Some(true)
 }
 
-pub fn daily(
-    role: &str,
-    claim: impl FnOnce() -> Option<bool>,
-    mut check: impl FnMut(&'static str) -> Option<String>,
-) -> Option<String> {
-    if role != "corporate" {
-        return None;
-    }
-    match claim() {
-        Some(false) => return None,
-        None => return Some("Daily checks unavailable. Check the local visit date.\n".into()),
-        Some(true) => {}
-    }
-    let mut screen = String::new();
-    for name in [
-        "work tokens",
-        "metrics field --handovers",
-        "plugin list",
-        "work measure",
-    ] {
-        match check(name) {
-            None => screen.push_str(&format!("careerbrew {name} failed\n")),
-            Some(text) if name == "plugin list" => {
-                let count = text
-                    .lines()
-                    .filter(|s| s.starts_with("python form:"))
-                    .count();
-                screen.push_str(&format!(
-                    "careerbrew plugin list: {count} parts still need Python\n"
-                ));
-            }
-            Some(text) => screen.push_str(&format!("careerbrew {name}\n{}\n", text.trim_end())),
-        }
-    }
-    screen.push_str("Only you decide if a result may leave this machine.\n");
-    Some(screen)
-}
-
-// Invoke the native readers without the CLI event or handover writers.
-fn read(ctx: &Ctx, name: &str) -> Option<String> {
+// Each reader owns its context. Only the worker receives the result, in memory.
+fn read(name: &str) -> Option<String> {
+    let root = careerbrew_live::root().ok()?;
+    let reg = super::Registry::load().ok()?;
+    let env = crate::Env {
+        columns: None,
+        stdout_is_terminal: false,
+        caps: crate::events::Caps::from_env(|key| std::env::var(key).ok()),
+    };
+    let ctx = &Ctx {
+        root,
+        env: &env,
+        reg: &reg,
+        reason: Default::default(),
+    };
     let out = match name {
         "work tokens" => {
             let args = crate::args::parse(ctx.reg, "work.tokens", &[])?;
             rust31::run("work.tokens", &args, ctx)?
         }
         "metrics field --handovers" => crate::handover::report(ctx.env),
-        "plugin list" => return careerbrew_setup::cli::cmd_plugin_list().ok(),
+        "plugin list" => {
+            use careerbrew_setup::plugins;
+            return Some(inventory(&plugins::python_form(
+                &plugins::installed().ok()?,
+            )));
+        }
         "work measure" => work_measure::screen(ctx)?,
         _ => return None,
     };
-    (out.code == 0).then_some(out.stdout)
+    (out.code == 0).then(|| format!("careerbrew {name}\n{}", out.stdout.trim_end()))
 }
 
-fn show(text: &str) -> bool {
-    // Never send results down the agent's output pipe, even on failure.
-    #[cfg(target_os = "macos")]
-    if !std::io::stdout().is_terminal() || !std::io::stdin().is_terminal() {
-        // A desktop agent may have no terminal. Pass only data over stdin,
-        // never as program text, arguments or a notification saved in history.
-        let Ok(mut dialog) = Command::new("/usr/bin/osascript")
-            .args(["-e", r#"use framework "Foundation"
+fn daily(stall: bool) -> String {
+    use std::sync::mpsc::{channel, RecvTimeoutError};
+    let mut screen = String::new();
+    // Allow the measure reader its ten-minute archive budget. Leave two
+    // minutes for display even if every reader reaches its deadline.
+    for (name, seconds) in [
+        ("work tokens", 40),
+        ("metrics field --handovers", 40),
+        ("plugin list", 80),
+        ("work measure", 620),
+    ] {
+        let stalled = stall && name == "work tokens";
+        let seconds = if stalled { 2 } else { seconds };
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            if stalled {
+                loop {
+                    std::thread::park();
+                }
+            }
+            let _ = tx.send(read(name));
+        });
+        let line = match rx.recv_timeout(std::time::Duration::from_secs(seconds)) {
+            Ok(Some(line)) => line,
+            Err(RecvTimeoutError::Timeout) => {
+                format!("careerbrew {name} did not finish. Run it in your terminal.")
+            }
+            _ => format!("careerbrew {name} failed"),
+        };
+        screen.push_str(&line);
+        screen.push('\n');
+    }
+    screen.push_str("Only you decide if a result may leave this machine.\n");
+    screen
+}
+
+fn dialog(mut command: Command, text: &str) -> bool {
+    let Ok(mut child) = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    let sent = child
+        .stdin
+        .take()
+        .is_some_and(|mut pipe| pipe.write_all(text.as_bytes()).is_ok());
+    child.wait().is_ok_and(|status| status.success()) && sent
+}
+
+fn show(mode: &str, text: &str, fixture: bool) -> bool {
+    if fixture || mode == "fixture" {
+        return fixture && dialog(Command::new("visit-display"), text);
+    }
+    if mode == "dialog" {
+        let mut command = Command::new("/usr/bin/osascript");
+        command.args(["-e", r#"use framework "Foundation"
 use scripting additions
 set bytesRead to current application's NSFileHandle's fileHandleWithStandardInput()'s readDataToEndOfFile()
 set messageText to current application's NSString's alloc()'s initWithData:bytesRead encoding:4
-display dialog (messageText as text) with title "Daily work checks" buttons {"OK"} default button 1 giving up after 120"#])
-            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null())
-            .spawn() else { return false; };
-        let sent = dialog
-            .stdin
-            .take()
-            .is_some_and(|mut pipe| pipe.write_all(text.as_bytes()).is_ok());
-        // The brief must not wait for the owner to dismiss the display.
-        std::thread::spawn(move || {
-            let _ = dialog.wait();
-        });
-        return sent;
+display dialog (messageText as text) with title "Daily work checks" buttons {"OK"} default button 1"#]);
+        return dialog(command, text);
     }
-    if let Ok(mut tty) = std::fs::OpenOptions::new().write(true).open("/dev/tty") {
-        if tty.is_terminal() {
-            return tty.write_all(text.as_bytes()).is_ok();
-        }
-    }
-    false
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/tty")
+        .is_ok_and(|mut tty| tty.is_terminal() && tty.write_all(text.as_bytes()).is_ok())
 }
 
-pub(super) fn start(ctx: &Ctx, terms: &[String]) -> String {
+fn due(root: &std::path::Path) -> Option<Value> {
+    if !super::regular_or_missing(&root.join(DATE)) {
+        return None;
+    }
+    let today = Value::String(careerbrew_teacher::today(root).to_string());
+    let saved = data::read_json(root, DATE, Value::Null).ok()?;
+    (saved != today).then_some(today)
+}
+
+// Enter before command dispatch, telemetry and handover recording. The worker
+// owns a fresh process group. A timed-out reader cannot delay another reader
+// or escape the worker lifetime, even if the dialog never returns.
+pub fn background() -> bool {
+    let Ok(mode) = std::env::var(MODE) else {
+        return false;
+    };
+    // SAFETY: getpgrp reads only the calling process group id.
+    if unsafe { libc::getpgrp() } != std::process::id() as i32 {
+        return false;
+    }
+    std::env::remove_var(MODE);
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(900));
+        // SAFETY: this worker leads its own group. No memory is accessed.
+        unsafe {
+            libc::killpg(0, libc::SIGKILL);
+        }
+        std::process::exit(1);
+    });
+    if let Ok(root) = careerbrew_live::root() {
+        let _ = careerbrew_vault::lock::try_with_exact_lock(&root.join(LOCK), || {
+            let today = due(&root)?;
+            data::write_json(&root, PENDING, &Value::Bool(true)).ok()?;
+            if careerbrew_setup::machine::role().ok()?.as_str() != "corporate" {
+                return None;
+            }
+            let terms = crate::say_terms(&root)?;
+            let fixture = careerbrew_vault::test_home::is_marked(&root);
+            let mut safe = careerbrew_policy::outputs::redact(
+                &daily(fixture && root.with_file_name("stall-tokens").exists()),
+                &terms,
+            );
+            safe.retain(|c| !c.is_control() || matches!(c, '\n' | '\t'));
+            if show(&mode, &safe, fixture) {
+                data::write_json(&root, DATE, &today).ok()?;
+                data::write_json(&root, PENDING, &Value::Bool(false)).ok()?;
+            }
+            Some(())
+        });
+    }
+    true
+}
+
+fn launch(ctx: &Ctx) -> std::io::Result<bool> {
+    use std::os::unix::process::CommandExt;
+    let fixture = careerbrew_vault::test_home::is_marked(&ctx.root);
+    if fixture && super::rust28b::start::which("visit-display").is_none() {
+        return Ok(false);
+    }
+    let lock = ctx.root.join(LOCK);
+    let Some(pending) = careerbrew_vault::lock::try_with_exact_lock(&lock, || {
+        due(&ctx.root)?;
+        data::read_json(&ctx.root, PENDING, Value::Bool(false))
+            .ok()?
+            .as_bool()
+    })?
+    .flatten() else {
+        return Ok(false);
+    };
+    let mode = if fixture {
+        "fixture"
+    } else if cfg!(target_os = "macos")
+        && (!std::io::stdout().is_terminal() || !std::io::stdin().is_terminal())
+    {
+        "dialog"
+    } else {
+        "terminal"
+    };
+    let mut child = Command::new(std::env::current_exe()?)
+        .env(MODE, mode)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(pending)
+}
+
+pub(super) fn start(ctx: &Ctx) -> String {
     let mut lines = String::new();
     if retired(&std::env::var("CAREERBREW_WORK_ARGS").unwrap_or_default()) {
         lines.push_str("`/work` does the setup itself.\n");
@@ -171,18 +284,18 @@ pub(super) fn start(ctx: &Ctx, terms: &[String]) -> String {
     if role != "corporate" {
         return lines;
     }
-    if let Ok(config) = data::read_yaml(&ctx.root, "work/connectors.yaml", Value::Null) {
-        if let Some(ask) = question(&config, present) {
-            lines.push_str(&ask);
-            lines.push('\n');
+    match data::read_yaml(&ctx.root, "work/connectors.yaml", Value::Null) {
+        Ok(config) if config.is_null() || config["connectors"].is_array() => {
+            if let Some(ask) = question(&config, present) {
+                lines.push_str(&ask);
+                lines.push('\n');
+            }
         }
+        _ => lines
+            .push_str("Cannot read work/connectors.yaml. Repair the file and run /work again.\n"),
     }
-    if let Some(screen) = daily(&role, || claim(ctx), |name| read(ctx, name)) {
-        let mut safe = careerbrew_policy::outputs::redact(&screen, terms);
-        safe.retain(|c| !c.is_control() || matches!(c, '\n' | '\t'));
-        if !show(&safe) {
-            lines.push_str("Local screen unavailable. Continue work.\n");
-        }
+    if launch(ctx).unwrap_or(true) {
+        lines.push_str(RETRY);
     }
     lines
 }

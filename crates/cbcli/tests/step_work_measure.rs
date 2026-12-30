@@ -1973,52 +1973,158 @@ fn retired_word_explains_once_then_runs_the_plain_brief() {
     );
 }
 
+fn display_home(script: &str) -> common::Home {
+    let mut home = brief_home();
+    seed(&home, "machine.yaml", "role: corporate\n");
+    common::fake_tools(
+        &mut home,
+        &[("visit-display", script), ("security", "exit 0")],
+    );
+    home
+}
+
+fn wait_for(condition: impl Fn() -> bool) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !condition() {
+        assert!(
+            std::time::Instant::now() < end,
+            "daily worker did not reach the expected state"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 #[test]
-fn first_visit_keeps_going_after_failure_and_zero_is_a_count() {
-    use careerbrew_cli::steps::work_visit as visit;
-    let mut calls = Vec::new();
-    let mut date = String::new();
-    let mut visit = |role, day: &str| {
-        visit::daily(
-            role,
-            || {
-                if date == day {
-                    return Some(false);
-                }
-                date = day.to_owned();
-                Some(true)
-            },
-            |name| {
-                calls.push(name);
-                match name {
-                    "work tokens" => None,
-                    "metrics field --handovers" => Some("local counts".into()),
-                    "plugin list" => Some(
-                        if day == "first" {
-                            "no plugins installed"
-                        } else {
-                            "python form: a\npython form: b"
-                        }
-                        .into(),
-                    ),
-                    "work measure" => Some("last check".into()),
-                    _ => panic!("unexpected check"),
-                }
-            },
-        )
+fn stalled_check_leaves_the_brief_and_other_results_available() {
+    let home = display_home(
+        r#"
+report=$(/bin/cat)
+case "$report" in
+  *"careerbrew work tokens did not finish. Run it in your terminal."*"careerbrew metrics field --handovers"*"careerbrew plugin list: 0 parts"*"careerbrew work measure failed"*"Only you decide"*) exit 0;;
+  *) exit 1;;
+esac"#,
+    );
+    seed(&home, "work/measure/baseline.json", "{bad");
+    std::fs::write(home.data.with_file_name("stall-tokens"), "").unwrap();
+    let text = brief(&home, "", false);
+    assert!(text.starts_with("Corporate machine:"));
+    assert!(text.contains("work-day:"));
+    assert!(!text.contains("did not finish"));
+    let marker = home.data.join("work/visit-date.json");
+    assert!(!marker.exists());
+    wait_for(|| marker.exists());
+    assert!(!home.data.join("work/measure/daily.json").exists());
+}
+
+#[test]
+fn failed_display_retries_with_one_local_hint() {
+    let mut home = display_home(
+        r#"/bin/cat >/dev/null
+: > "$CAREERBREW_HOME/attempt"
+exit 1"#,
+    );
+    seed(&home, "work/measure/baseline.json", "{bad");
+    seed(&home, "work/connectors.yaml", "connectors: [");
+    let text = brief(&home, "", false);
+    assert!(text.contains("Cannot read work/connectors.yaml."));
+    wait_for(|| home.data.join("attempt").exists() && worker_idle(&home));
+    let marker = home.data.join("work/visit-date.json");
+    assert!(!marker.exists());
+    common::fake_tools(&mut home, &[("visit-display", "/bin/cat >/dev/null")]);
+    let retry = brief(&home, "", false);
+    assert_eq!(retry.matches("The daily checks could not be shown. Run careerbrew work measure in your terminal.").count(), 1);
+    wait_for(|| marker.exists());
+    assert!(!brief(&home, "", false).contains("could not be shown"));
+}
+
+fn worker_idle(home: &common::Home) -> bool {
+    std::fs::File::open(home.data.join("work/visit.lock")).is_ok_and(|file| file.try_lock().is_ok())
+}
+
+#[test]
+fn a_skipped_folder_is_not_a_clean_python_inventory() {
+    use careerbrew_setup::plugins::{python_form, Installed};
+    let home = brief_home();
+    let root = home.home.join("sample-plugin");
+    std::fs::create_dir_all(root.join("node_modules")).unwrap();
+    let scan = python_form(&[Installed {
+        root,
+        name: "sample".into(),
+        entry: json!({}),
+        manifest: json!({}),
+    }]);
+    assert_eq!(
+        careerbrew_cli::steps::work_visit::inventory(&scan),
+        "careerbrew plugin list: scan not complete, 0 parts found so far still need Python"
+    );
+}
+
+#[test]
+fn concurrent_starts_display_once_and_keep_results_off_both_streams() {
+    let mut home = display_home(
+        r#"
+report=$(/bin/cat)
+case "$report" in
+  *"careerbrew work tokens"*"careerbrew metrics field --handovers"*"careerbrew plugin list: 0"*"careerbrew work measure failed"*"Only you decide"*) ;;
+  *) exit 1;;
+esac
+echo x >> "$CAREERBREW_HOME/displays"
+while [ ! -e "$CAREERBREW_HOME/ok" ]; do
+  [ -d "$CAREERBREW_HOME" ] || exit 1
+  /bin/sleep 0.05
+done"#,
+    );
+    let marker = home.data.join("work/visit-date.json");
+    seed(&home, "machine.yaml", "role: personal\n");
+    brief(&home, "", false);
+    assert!(!home.data.join("work/visit.lock").exists());
+    seed(&home, "machine.yaml", "role: corporate\n");
+    seed(
+        &home,
+        "work/connectors.yaml",
+        "connectors:\n- kind: github\n  token: keychain:careerbrew.p-123456.example\n",
+    );
+    seed(&home, "work/measure/baseline.json", "{bad");
+    common::fake_tools(&mut home, &[("security", "exit 44")]);
+    let start = || {
+        let result = common::native_command(&home, &["work", "brief"])
+            .env("USER", "synthetic")
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(text.starts_with("Corporate machine:"));
+        assert!(text.contains("work-day:"));
+        for stream in [&text, &String::from_utf8(result.stderr).unwrap()] {
+            assert!(!stream.contains("Only you decide"));
+            assert!(!stream.contains("work measure failed"));
+        }
+        text
     };
-    assert_eq!(visit("personal", "first"), None);
-    let screen = visit("corporate", "first").unwrap();
-    assert!(screen.contains("work tokens failed\n"));
-    assert!(screen.contains("local counts"));
-    assert!(screen.contains("plugin list: 0"));
-    assert!(screen.contains("last check"));
-    assert!(screen.ends_with("Only you decide if a result may leave this machine.\n"));
-    assert_eq!(visit("corporate", "first"), None);
-    assert!(visit("corporate", "second")
-        .unwrap()
-        .contains("plugin list: 2"));
-    assert_eq!(calls.len(), 8);
+    let first = start();
+    assert_eq!(
+        first
+            .matches("careerbrew secret set careerbrew.p-123456.example")
+            .count(),
+        1
+    );
+    let displays = home.data.join("displays");
+    wait_for(|| displays.exists());
+    assert!(!marker.exists());
+    assert!(!worker_idle(&home));
+    assert!(!start().contains("could not be shown"));
+    seed(&home, "ok", "");
+    wait_for(|| worker_idle(&home));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&std::fs::read(marker).unwrap()).unwrap(),
+        "2026-11-20"
+    );
+    common::fake_tools(&mut home, &[("security", "exit 0")]);
+    assert!(!brief(&home, "", false).contains("careerbrew secret set"));
+    assert_eq!(std::fs::read_to_string(&displays).unwrap(), "x\n");
+    seed(&home, "work/visit-date.json", r#""2026-11-19""#);
+    brief(&home, "", false);
+    wait_for(|| std::fs::read_to_string(&displays).unwrap() == "x\nx\n" && worker_idle(&home));
 }
 
 #[test]
@@ -2034,69 +2140,4 @@ fn ask_once_for_the_first_missing_key_and_skip_completed_inputs() {
         "Can you run `careerbrew secret set demo.two` in your terminal and type the token there?"
     );
     assert!(question(&config, |_| Some(true)).is_none());
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn daily_results_go_only_to_the_controlling_terminal() {
-    use std::process::Command;
-    let mut home = brief_home();
-    let marker = home.data.join("work/visit-date.json");
-    brief(&home, "", false);
-    assert!(!marker.exists());
-    seed(&home, "machine.yaml", "role: corporate\n");
-    seed(
-        &home,
-        "work/connectors.yaml",
-        "connectors:\n- kind: github\n  token: keychain:careerbrew.p-123456.example\n",
-    );
-    common::fake_tools(&mut home, &[("security", "exit 44")]);
-    // A damaged baseline fails just the fourth reader. The brief must still run.
-    seed(&home, "work/measure/baseline.json", "{bad");
-    let start = |home: &common::Home| {
-        let (mut screen, tty) = common::terminal_pair();
-        let mut child = Command::new("/usr/bin/setsid");
-        common::base(&mut child, home);
-        let result = child
-            .args(["--ctty", common::BIN, "work", "brief"])
-            .env("USER", "synthetic")
-            .stdin(tty)
-            .output()
-            .unwrap();
-        drop(child);
-        assert!(result.status.success(), "{result:?}");
-        let text = String::from_utf8(result.stdout).unwrap();
-        assert!(text.contains("work-day:"));
-        for stream in [&text, &String::from_utf8(result.stderr).unwrap()] {
-            assert!(!stream.contains("Only you decide"));
-            assert!(!stream.contains("work measure failed"));
-        }
-        (text, common::read_terminal(&mut screen))
-    };
-    let (first, screen) = start(&home);
-    assert!(first.starts_with("Corporate machine:"));
-    assert_eq!(
-        first
-            .matches("careerbrew secret set careerbrew.p-123456.example")
-            .count(),
-        1
-    );
-    for label in [
-        "careerbrew work tokens",
-        "careerbrew metrics field --handovers",
-        "careerbrew plugin list: 0",
-        "careerbrew work measure failed",
-        "Only you decide",
-    ] {
-        assert!(screen.contains(label), "{label}");
-    }
-    assert_eq!(
-        serde_json::from_slice::<Value>(&std::fs::read(marker).unwrap()).unwrap(),
-        "2026-11-20"
-    );
-    assert!(!home.data.join("work/measure/daily.json").exists());
-    common::fake_tools(&mut home, &[("security", "exit 0")]);
-    let (second, screen) = start(&home);
-    assert!(screen.is_empty());
-    assert!(!second.contains("careerbrew secret set"));
 }
