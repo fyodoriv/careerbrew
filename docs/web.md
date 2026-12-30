@@ -492,6 +492,7 @@ The API returns 400 with an `error` message for bad input: a bad due date, hours
 ## Test resources
 
 When a web test controls a reply, wait for the request handler to install its callback (#3393). The grade alert can appear before the second card read starts.
+When checking the initial values of live and static views, start polling after both appear. The first successful poll immediately refreshes the live view (#3377).
 
 Web unit tests use one to two file workers, clamped to available CPU parallelism.
 The Node-only Vite config uses the development-only `@types/node` declarations

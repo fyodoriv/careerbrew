@@ -28,10 +28,11 @@ describe("live refresh (issue #55)", () => {
     let version = "a";
     let n = 0;
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(String(url).endsWith("/api/changes") ? { version } : { n: ++n }), { status: 200 }))));
-    const stop = startLiveRefresh(1000);
     render(<><Probe live /><div data-testid="static"><Probe live={false} /></div></>);
     expect(await screen.findByText("n=1")).toBeInTheDocument();
     expect(await screen.findByText("n=2")).toBeInTheDocument();
+    // The first poll refreshes immediately. Observe both initial reads before it can finish.
+    const stop = startLiveRefresh(1000);
     await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
     expect(await screen.findByText("n=3")).toBeInTheDocument();
     expect(screen.getByTestId("static").textContent).toBe("n=2");
