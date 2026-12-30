@@ -643,5 +643,119 @@ fn unreadable_snapshot_is_an_error_without_a_payload() {
             .unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
-    assert!(!String::from_utf8(output.stderr).unwrap().contains("canary"));
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(message.starts_with("work rank:") && message.contains("broken.json"));
+    assert!(!message.contains("canary"));
+}
+
+// #3163 intentional difference: the first edit offers a commented example.
+#[test]
+fn first_ranking_edit_can_cancel_or_save_an_example() {
+    let mut home = fixture();
+    let editor = home._dir.path().join("edit.sh");
+    common::with_env(
+        &mut home,
+        "EDITOR",
+        &format!("/bin/sh '{}'", editor.display()),
+    );
+    let file = "work/ranking.yaml";
+    let args = ["data", "edit", file];
+    std::fs::write(
+        &editor,
+        "grep -q '^# projects:' \"$1\" && grep -q 'kind: goal' \"$1\" || exit 1\n",
+    )
+    .unwrap();
+    let cancel = common::terminal_current(&home, &args);
+    assert_eq!(cancel.code, Some(0), "{cancel:?}");
+    assert!(!home.data.join(file).exists());
+    std::fs::write(
+        &editor,
+        "printf 'projects:\\n  alpha: {kind: goal, goal: canary}\\n' >> \"$1\"\n",
+    )
+    .unwrap();
+    let save = common::terminal_current(&home, &args);
+    assert_eq!(save.code, Some(0), "{save:?}");
+    assert!(home.data.join(file).is_file());
+    seed(&home, "settings.yaml", "project_priority: [alpha]\n");
+    let report = rank(
+        &home,
+        json!([{"project":"alpha","tasks":[{"number":1,"goal_link":"example"}]}]),
+        "5",
+        true,
+    );
+    assert_eq!(report["tasks"][0]["kind"], "goal");
+}
+
+#[test]
+fn invalid_settings_explain_caller_order_but_empty_membership_still_excludes_everything() {
+    let input = json!([
+        {"project":"beta","tasks":[{"number":2},{"number":3,"assigned":true}]},
+        {"project":"alpha","tasks":[{"number":1,"urgent":true}]}]);
+    for (file, text, key) in [
+        ("settings.yaml", "{}", "project_priority"),
+        ("settings.yaml", "project_priority: 42", "project_priority"),
+        ("settings.yaml", "[wrong]", "project_priority"),
+        ("settings.yaml", "project_priority: [", "project_priority"),
+        ("work/ranking.yaml", "projects: [alpha]", "projects"),
+        (
+            "work/ranking.yaml",
+            "projects: {alpha: {kind: Goal}}",
+            "kind",
+        ),
+        ("work/ranking.yaml", "enabled: maybe", "enabled"),
+        ("work/ranking.yaml", "projects: [", "projects"),
+    ] {
+        let home = ranked_home();
+        seed(&home, file, text);
+        let report = rank(&home, input.clone(), "5", false);
+        assert_eq!(numbers(&report), [2, 1], "{file} {key}");
+        let notice = report["notice"].as_str().unwrap();
+        for term in [file, key, "caller order"] {
+            assert!(notice.contains(term), "{notice}");
+        }
+        assert!(!notice.contains("empty"));
+        seed(&home, "settings.yaml", "project_priority: []\n");
+        assert!(numbers(&rank(&home, input.clone(), "5", true)).is_empty());
+    }
+}
+
+#[test]
+fn item_diagnostics_and_stronger_duplicates_keep_other_work() {
+    let home = ranked_home();
+    let input = json!([
+        {"tasks":[]},
+        {"project":"Alpha","tasks":[{"number":7}]},
+        {"project":"alpha","error":false,"tasks":[
+            {"number":1,"goal_link":"example"},{"number":2},{"number":"canary"},
+            {"number":3,"urgent":"true"},{"number":2,"urgent":true,"goal_link":"canary"},
+            {"number":4},{"number":4,"goal_link":"example"}]}]);
+    let report = rank(&home, input, "5", true);
+    assert_eq!(numbers(&report), [2, 3, 1, 4]);
+    assert_eq!(report["tasks"][0]["kind"], "goal");
+    assert_eq!(report["tasks"][3]["kind"], "goal");
+    assert_eq!(report["failed_projects"], json!([]));
+    let warnings = report["warnings"].to_string();
+    for term in ["batch 1", "Alpha", "alpha", "task 3", "number", "urgent"] {
+        assert!(warnings.contains(term), "{warnings}");
+    }
+}
+
+#[test]
+fn rank_rejects_zero_and_explains_where_to_supply_input() {
+    let home = ranked_home();
+    for (args, key) in [
+        (vec!["work", "rank", "--limit", "0"], "--limit"),
+        (vec!["work", "rank"], "--tasks"),
+        (
+            vec!["work", "rank", "--tasks", "missing.json"],
+            "missing.json",
+        ),
+    ] {
+        let result = common::terminal_current(&home, &args);
+        assert_eq!(result.code, Some(2), "{result:?}");
+        assert!(
+            result.stdout.contains("work rank:") && result.stdout.contains(key),
+            "{result:?}"
+        );
+    }
 }
