@@ -155,7 +155,7 @@ fn batch() -> Value {
 
 #[test]
 fn archive_note_neither_hides_success_nor_excuses_failure() {
-    for (exit, broken) in [(0, false), (0, true), (1, false)] {
+    for (exit, broken) in [(0, false), (0, true), (1, false), (69, false)] {
         let mut home = fixture();
         common::with_env(&mut home, common::UNMARKED, "1");
         let mut answer = batch();
@@ -170,12 +170,23 @@ fn archive_note_neither_hides_success_nor_excuses_failure() {
         let long_list = if broken { "{" } else { r#"{"sessions":[]}"# };
         let script = format!(
             r#"
+if [ {exit} -eq 69 ] && [ ! -f "$HOME/retried" ]; then
+  if [ ! -f "$HOME/first-call" ]; then
+    echo "$*" > "$HOME/first-call"
+    echo 'cannot reach server' >&2
+    exit 69
+  fi
+  read -r first < "$HOME/first-call"
+  [ "$first" = "$*" ] || {{ echo '{{}}'; exit 0; }}
+  : > "$HOME/retried"
+fi
 case "$*" in
   *--min-messages*) echo '{long_list}' ;;
   *--max-messages*) echo '{{"sessions":[{{"id":"fixture","message_count":2}}]}}' ;;
   *) echo '{answer}'; exit 0 ;;
 esac
 echo 'Excluded at least 1 child sessions by default. Use --include-children to include them.' >&2
+[ {exit} -eq 69 ] && exit 0
 exit {exit}"#
         );
         common::fake_tools(&mut home, &[("agentsview", &script)]);
@@ -202,7 +213,7 @@ exit {exit}"#
         }
         let saved: Value = serde_json::from_slice(&output.stdout).unwrap();
         let metrics = &saved["baseline"]["metrics"];
-        if exit == 0 && !broken {
+        if exit != 1 && !broken {
             assert_eq!(metrics["cost_per_merge"], 0.00004);
             assert_eq!(metrics["unpriced_chats"], 1);
             assert_eq!(metrics["unpriced_token_percent"], 100_000.0 / 301_001.0);
