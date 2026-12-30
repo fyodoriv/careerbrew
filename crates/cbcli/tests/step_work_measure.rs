@@ -652,6 +652,7 @@ fn unreadable_snapshot_is_an_error_without_a_payload() {
 #[test]
 fn first_ranking_edit_can_cancel_or_save_an_example() {
     let mut home = fixture();
+    seed(&home, "settings.yaml", "project_priority: [alpha]\n");
     let editor = home._dir.path().join("edit.sh");
     common::with_env(
         &mut home,
@@ -676,7 +677,6 @@ fn first_ranking_edit_can_cancel_or_save_an_example() {
     let save = common::terminal_current(&home, &args);
     assert_eq!(save.code, Some(0), "{save:?}");
     assert!(home.data.join(file).is_file());
-    seed(&home, "settings.yaml", "project_priority: [alpha]\n");
     let report = rank(
         &home,
         json!([{"project":"alpha","tasks":[{"number":1,"goal_link":"example"}]}]),

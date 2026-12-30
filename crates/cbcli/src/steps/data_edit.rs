@@ -96,6 +96,13 @@ pub(super) fn starting_text(name: &str) -> Option<&'static str> {
             "#      currency: CAD, low: 200000, mid: 200000, high: 200000,\n",
             "#      salary_only: true, basis: offer}\n",
         ),
+        super::work_rank::FILE => concat!(
+            "# Remove the leading # and space. Use a name from project_priority.\n",
+            "# Set kind to goal or upkeep. Describe your goal in your own words.\n",
+            "# enabled: true\n",
+            "# projects:\n",
+            "#   sample: {kind: goal, goal: Make imports more reliable}\n",
+        ),
         "work/feed-rules.yaml" => concat!(
             "# Your feed rules. They run before the built-in rules.\n",
             "# rules:\n",

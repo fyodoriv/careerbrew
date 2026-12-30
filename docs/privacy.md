@@ -545,6 +545,7 @@ The encrypted data folder keeps `work/measure/baseline.json` for the frozen star
 The existing `project_priority` setting owns membership and rank.
 In the encrypted data folder, `work/ranking.yaml` holds the ranking switch and optional metadata by exact project name.
 Use `careerbrew data edit work/ranking.yaml` to set `enabled` (default true) and a `projects` mapping.
+The first edit opens a commented example. Leave it unchanged to cancel without creating a file.
 For each project set `kind` to `goal` or `upkeep` and set `goal` to the owner's own words.
 Only a goal project with nonblank goal text can contribute goal tasks.
 Delete the entry to forget its goal or delete the file to clear all metadata and reset the switch.

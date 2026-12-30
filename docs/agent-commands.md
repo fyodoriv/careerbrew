@@ -145,3 +145,10 @@ Emergencies go first. Within a class, project rank comes first and ties keep inp
 Each five remaining places allow one upkeep task. A smaller batch allows one.
 Extra goals may fill an unused upkeep place. Never fill missing goal places with extra upkeep.
 Set `enabled: false` to keep caller order and the limit with all exclusions intact.
+
+Read `notice` and `warnings` before using a result. Invalid settings give repair instructions and restore caller order.
+A valid project list still excludes removed projects. An explicit `project_priority: []` excludes every project.
+With a missing or unreadable list, the preview uses the caller's projects. Verify membership before dispatch.
+Use exact project names. A missing name or bad task number skips only that item.
+Use `error: false` for a successful read. Quoted emergency flags produce a warning and `"true"` still gives priority.
+Duplicates keep the first position and combine goal links and urgency. An exclusion on any copy wins.
