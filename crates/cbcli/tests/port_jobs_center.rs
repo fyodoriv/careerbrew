@@ -63,6 +63,8 @@ fn stage(company: &str, stage: &str, day: &str) -> String {
 
 #[test]
 fn the_command_center_cases() {
+    oldest_application_still_gets_a_follow_up();
+    empty_steps_match_the_funnel_metric();
     empty_and_timeline();
     openings_and_follow_ups();
     scans();
@@ -75,6 +77,46 @@ fn the_command_center_cases() {
     page_rows();
     switch_rows();
     plan_rows();
+}
+
+// Intentional Python differences (#3343): the page limit cannot hide a due
+// action, and only stages with observations have a rate.
+fn oldest_application_still_gets_a_follow_up() {
+    let home = Home::new(&[("jobs/search.json", r#"{"started":"2027-01-04"}"#)]);
+    let mut rows = stage("Fabrikam", "applied", "2027-01-04");
+    for i in 1..=12 {
+        rows.push_str(&stage(&format!("Example {i}"), "applied", "2027-01-11"));
+    }
+    home.write("jobs/applications.jsonl", &rows);
+    let got = center(&home, "2027-01-11T18:00:00");
+    let pipeline = &got["pipeline"];
+    assert_eq!(pipeline["funnel"]["applied"], 13);
+    assert_eq!(pipeline["live"].as_array().unwrap().len(), 12);
+    assert_eq!(pipeline["live"][0]["company"], "Fabrikam");
+    assert_eq!(pipeline["live"][0]["quiet_days"], 7);
+    assert_eq!(
+        action(&got, "follow-up-fabrikam")["do"],
+        "Follow up with Fabrikam"
+    );
+    assert_eq!(column(&pipeline["lines"], "rule"),
+        ["1 more application. See the career-ops tracker and jobs/applications.jsonl for all entries."]);
+}
+
+fn empty_steps_match_the_funnel_metric() {
+    let now = "2027-01-11T18:00:00";
+    let home = Home::new(&[]);
+    home.write(
+        "jobs/applications.jsonl",
+        &stage("Fabrikam", "applied", "2027-01-11"),
+    );
+    let got = center(&home, now);
+    let rates = &got["pipeline"]["rates"];
+    let metric = home.json(now, &["jobs", "metric", "funnel", "--json"]);
+    assert_eq!(rates, &metric["current_rates"]);
+    assert_eq!(rates["applied-to-screen"], 0.0);
+    assert_eq!(rates.get("screen-to-onsite"), Some(&Value::Null));
+    assert_eq!(rates.get("onsite-to-offer"), Some(&Value::Null));
+    assert_eq!(got["pipeline"]["lines"], json!([]));
 }
 
 /// Rows of the Python file that the cases above do not assert.

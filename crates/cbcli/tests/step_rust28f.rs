@@ -536,6 +536,22 @@ fn check_practice_page(h: &Home, drill: &str, cards: &str) {
 }
 
 #[test]
+fn week_page_distinguishes_zero_from_an_unreached_stage() {
+    strict(NOW);
+    let h = home("five-applications", &[ZONE, PLAIN]);
+    let rows: String = (1..=5).map(|i| format!(
+        "{{\"company\":\"Example {i}\",\"tier\":\"target\",\"stage\":\"applied\",\"at\":\"2026-11-30T09:00:00+00:00\"}}\n"
+    )).collect();
+    std::fs::create_dir_all(h.data.join("jobs")).unwrap();
+    std::fs::write(h.data.join("jobs/applications.jsonl"), rows).unwrap();
+    let out = observe(&h, &["jobs", "week"], &Side::Native);
+    assert_eq!(out.code, Some(0));
+    // Intentional Python difference (#3343): no percentage without samples.
+    let page = std::fs::read_to_string(h.data.join("out/reports/latest.html")).unwrap();
+    assert!(page.contains("applied to screen 0%, screen to onsite –, onsite to offer –"));
+}
+
+#[test]
 fn empty_practice_has_no_score() {
     strict(NOW);
     let h = home("no-scores", &[ZONE, PLAIN]);
