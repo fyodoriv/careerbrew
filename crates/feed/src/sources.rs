@@ -686,7 +686,8 @@ fn pagerduty_with_pages(
                         )
                         && page["created_at"]
                             .as_str()
-                            .is_some_and(|s| DateTime::parse_from_rfc3339(s).is_ok()) =>
+                            .and_then(careerbrew_vault::clock::aware_at)
+                            .is_some() =>
                 {
                     incidents.push(page.clone())
                 }

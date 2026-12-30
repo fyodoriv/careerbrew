@@ -629,7 +629,7 @@ fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
         };
         match line.split_whitespace().nth(1).unwrap() {
             "/users/me" => ok(r#"{"user":{"id":"U1"}}"#),
-            path if path.starts_with("/log_entries") => ok(r#"{"log_entries":[]}"#),
+            path if path.starts_with("/users/U1/log_entries?") => ok(r#"{"log_entries":[]}"#),
             path if path.starts_with("/incidents?") => {
                 let pages = if first.swap(false, std::sync::atomic::Ordering::Relaxed) {
                     vec![
