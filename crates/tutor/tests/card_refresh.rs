@@ -919,3 +919,26 @@ fn refresh_names_the_question_holding_an_unrelated_id_and_the_next_step() {
         "{error}"
     );
 }
+
+// Intentional difference from the recorded behavior (#3380).
+#[test]
+fn keeping_an_approved_rewrite_retains_its_restore_decision() {
+    let c = Case::new();
+    let rows = json!([{"id":"notion-1","question":"What is FIFO?","answer":"Old.","topic":"general","tags":[]}]);
+    c.seed_private(NOTION, &rows);
+    c.cb(&["cards", "grade", "notion-1", "good"]);
+    let schedule = c.records("tutor/card-state.json");
+    assert!(schedule.get("notion-1").is_some());
+    c.apply(json!([{"deck":"private","action":"rewrite","id":"notion-1","answer":"First in, first out."}]));
+    let approved = c.records(NOTION);
+    assert_eq!(approved["cards"][0]["answer"], "First in, first out.");
+    c.apply(json!([{"deck":"private","action":"keep","id":"notion-1"}]));
+    c.seed_private(NOTION, &rows);
+    assert_eq!(
+        c.refresh(&["reapply"], 0).trim(),
+        "private cards removed again 0, rewritten again 1"
+    );
+    assert_eq!(c.records(NOTION), approved);
+    assert_eq!(c.records("tutor/card-state.json"), schedule);
+    assert_eq!(c.records(LEDGER)["cards"]["notion-1"]["rules"], rules());
+}
