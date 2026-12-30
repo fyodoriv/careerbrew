@@ -2364,6 +2364,11 @@ pub fn recorded_repair_help(text: &str) -> String {
 /// The recorded work-day contract is older than #50, which changed two phrases,
 /// and `work session open` now also prints the goal contract (#40).
 pub fn before_session_contract(text: &str) -> String {
+    // Intentional difference #3166. Only replay restores the two retired aliases.
+    let text = text.replace(
+        r#""arguments": {"work": "work-day""#,
+        r#""arguments": {"setup": "corporate-setup", "corporate": "corporate-setup", "work": "work-day""#,
+    );
     let goal = careerbrew_sessions::sessions::GOAL_CONTRACT;
     let key = format!(", \"goal_contract\": {}", serde_json::json!(goal));
     // #35 added the default work scope sentence.

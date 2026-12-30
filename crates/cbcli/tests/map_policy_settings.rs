@@ -788,7 +788,6 @@ fn a_work_word_runs_its_track_alone_and_other_words_keep_the_plan() {
         ("learn the payments repo", "learn"),
         ("STUDY", "job-switch"),
         ("plan the revamp", "plan"),
-        ("setup", "corporate-setup"),
         ("work", "work-day"),
         ("day", "work-day"),
     ] {
@@ -836,7 +835,8 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
             assert!(!["job-switch", "indie", "plan"].contains(&track.as_str().unwrap()));
         }
     }
-    for (argument, want) in [("setup", "corporate-setup"), ("learn onboarding", "learn")] {
+    {
+        let (argument, want) = ("learn onboarding", "learn");
         let got = mode(&home, argument);
         assert_eq!(names(&got["tracks"], "id"), [want]);
         assert_eq!(got["argument"], argument);
@@ -864,7 +864,7 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
 #[test]
 fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
     let home = Home::new(&[QUIET]);
-    for id in ["corporate-setup", "work-day", "job-switch"] {
+    for id in ["work-day", "job-switch"] {
         let forms = [id.to_owned(), format!("{id}."), format!("--force {id} now")];
         for word in &forms {
             let got = mode(&home, word);
@@ -878,7 +878,7 @@ fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
         assert_eq!(names(&got["tracks"], "id"), ["indie"], "{word}");
         assert_eq!(got["refused"], json!(""), "{word}");
     }
-    let every = "corporate-setup, work-day, job-switch, indie, learn, plan";
+    let every = "work-day, job-switch, indie, learn, plan";
     for (word, named) in [
         ("indei", "indei"),
         ("End the day", "end"),
@@ -899,7 +899,7 @@ fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
     assert_eq!(got["tracks"], json!([]));
     assert_eq!(
         got["refused"],
-        json!("I do not know `indei`; tracks: corporate-setup, work-day, learn")
+        json!("I do not know `indei`; tracks: work-day, learn")
     );
     let got = mode(&home, "job-switch");
     check(&got, &["corporate-setup", "work-day"], true, "job-switch");
@@ -913,7 +913,7 @@ fn each_track_names_files_that_exist_and_work_is_the_one_command() {
     let tracks = text(&repo().join("skills/careerbrew-work-day/tracks.md"));
     let mut arguments: Vec<String> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    for argument in ["setup", "work", "study", "indie", "learn", "plan"] {
+    for argument in ["work", "study", "indie", "learn", "plan"] {
         let got = mode(&home, argument);
         let track = &got["tracks"][0];
         let id = track["id"].as_str().unwrap().to_owned();
@@ -941,13 +941,14 @@ fn each_track_names_files_that_exist_and_work_is_the_one_command() {
     arguments.sort_unstable();
     arguments.dedup();
     seen.sort_unstable();
-    assert_eq!(arguments, seen, "every track can be asked for by name");
+    assert_eq!(arguments, seen, "every selectable track has a name");
 
     for old in ["indie.md", "careerbrew-corporate.md", "careerbrew-learn.md"] {
         assert!(!repo().join("commands").join(old).exists(), "{old}");
     }
     assert!(work.contains("careerbrew day run --json") && work.contains("`mode`"));
     assert!(work.contains("CAREERBREW_WORK_ARGS=") && work.contains("single quotes"));
+    assert!(text(&repo().join("docs/agent-hosts.md")).len() <= 7000);
     assert!(work.len() <= 7000, "/work uses {} bytes", work.len());
     assert!(work.contains("skills/careerbrew-work-day/tracks.md"));
 }
@@ -2275,4 +2276,15 @@ fn a_backup_leaves_out_the_copy_of_an_open_edit() {
         .output()
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&kept.stdout), "a record\n");
+}
+
+#[test]
+fn repairs_are_automatic_and_the_retired_word_keeps_the_normal_plan() {
+    for home in [Home::new(&[QUIET]), Home::new(&[QUIET, CORPORATE])] {
+        let normal = mode(&home, "");
+        for old in ["setup", "corporate", "corporate-setup"] {
+            assert!(normal["arguments"].get(old).is_none());
+            assert_eq!(mode(&home, old), normal);
+        }
+    }
 }

@@ -443,6 +443,11 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
     if !corporate {
         skipped.push(("plan", "runs only when asked: `/work plan <plan>`"));
     }
+    let argument = if crate::steps::work_visit::retired(argument) {
+        ""
+    } else {
+        argument
+    };
     let stripped = argument.trim_matches(py_space);
     let lower = stripped.to_lowercase();
     // `--force` belongs to the source refresh, so it never names a track.
@@ -463,11 +468,17 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
         first
     };
     // A word of `mode.arguments`, or a track's own id.
+    let selectable = || {
+        TRACKS
+            .iter()
+            .map(|t| t.0)
+            .filter(|id| *id != "corporate-setup")
+    };
     let asked = ARGUMENTS
         .iter()
         .find(|(word, _)| *word == first)
         .map(|p| p.1)
-        .or_else(|| TRACKS.iter().find(|t| t.0 == first).map(|t| t.0));
+        .or_else(|| selectable().find(|id| *id == first));
     let passed = PASS_THROUGH.iter().any(|phrase| {
         let phrase: Vec<&str> = phrase.split(' ').collect();
         words.starts_with(&phrase)
@@ -482,9 +493,7 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
         }
     } else if !named.is_empty() && !passed {
         // Nothing else starts in place of a word that names nothing.
-        let known: Vec<&str> = TRACKS
-            .iter()
-            .map(|t| t.0)
+        let known: Vec<&str> = selectable()
             .filter(|id| !(corporate && PERSONAL_ONLY.contains(id)))
             .collect();
         refused = format!("I do not know `{named}`; tracks: {}", known.join(", "));
@@ -1613,8 +1622,6 @@ type Track = (
 );
 const TRACKS: &[Track] = &[("corporate-setup", &["$(careerbrew where)/skills/careerbrew-corporate-setup/SKILL.md", "$(careerbrew where)/skills/careerbrew-corporate-plugin/SKILL.md"], "careerbrew machine ready", "the summary line of `careerbrew machine ready` says `corporate readiness: N/N`"), ("work-day", &["$(careerbrew where)/skills/careerbrew-work-day/SKILL.md"], "careerbrew day start", "`careerbrew day end` ran and `careerbrew day loop end` exits 0"), ("job-switch", &["$(careerbrew where)/skills/careerbrew-switch-strategy/SKILL.md", "$(careerbrew where)/skills/careerbrew-study-plan/SKILL.md", "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md"], "careerbrew jobs week", "one study block is taught and graded (a drill or card review, which careerbrew times itself); `careerbrew jobs hours <h>` logged only untimed work (reading, calls)"), ("indie", &["$(careerbrew where)/skills/careerbrew-indie/SKILL.md"], "careerbrew indie run --json", "`careerbrew indie end` ran and `careerbrew indie review` wrote its page"), ("learn", &["$(careerbrew where)/skills/careerbrew-learn-project/SKILL.md"], "careerbrew learn list", "`careerbrew learn status <project>` shows the session's known % and the next review"), ("plan", &["$(careerbrew where)/skills/careerbrew-work-plan/SKILL.md"], "careerbrew where", "each host has one worker on a ready task or a stated reason for none, and each green worker PR is merged or sent back with review notes")];
 const ARGUMENTS: &[(&str, &str)] = &[
-    ("setup", "corporate-setup"),
-    ("corporate", "corporate-setup"),
     ("work", "work-day"),
     ("day", "work-day"),
     ("job", "job-switch"),

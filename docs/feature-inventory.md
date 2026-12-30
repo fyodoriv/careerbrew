@@ -310,7 +310,7 @@ Inbox groups use saved or inherited project priorities. Group previews show sugg
 <a name="workday"></a>
 ### Role-aware runner and workday orchestration
 
-**Work · Rank 15.** `/work`, `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
+**Work · Rank 15.** `/work` repairs missing connections and shows four daily checks on the work machine. See `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 

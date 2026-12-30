@@ -945,7 +945,8 @@ fn work_brief_tracks_and_rollback() {
     assert!(!named.contains("Continue open issue") && !named.contains("indie:"));
     assert!(!brief(&home, "review", false).contains("Continue open issue"));
     let refusal = brief(&home, "unknown", false);
-    assert!(refusal.contains("I do not know `unknown`; tracks: corporate-setup, work-day, job-switch, indie, learn, plan"));
+    assert!(refusal
+        .contains("I do not know `unknown`; tracks: work-day, job-switch, indie, learn, plan"));
     assert!(refusal.contains("start nothing"));
     assert_eq!(
         brief(&home, "", true),
@@ -1704,4 +1705,142 @@ fn no_ranking_file_names_the_first_edit() {
         .as_str()
         .unwrap()
         .contains("careerbrew data edit work/ranking.yaml"));
+}
+
+#[test]
+fn retired_word_explains_once_then_runs_the_plain_brief() {
+    let home = brief_home();
+    let old = brief(&home, "setup", false);
+    assert_eq!(
+        old,
+        format!(
+            "`/work` does the setup itself.\n{}",
+            brief(&home, "", false)
+        )
+    );
+}
+
+#[test]
+fn first_visit_keeps_going_after_failure_and_zero_is_a_count() {
+    use careerbrew_cli::steps::work_visit as visit;
+    let mut calls = Vec::new();
+    let mut date = String::new();
+    let mut visit = |role, day: &str| {
+        visit::daily(
+            role,
+            || {
+                if date == day {
+                    return Some(false);
+                }
+                date = day.to_owned();
+                Some(true)
+            },
+            |name| {
+                calls.push(name);
+                match name {
+                    "work tokens" => None,
+                    "metrics field --handovers" => Some("local counts".into()),
+                    "plugin list" => Some(
+                        if day == "first" {
+                            "no plugins installed"
+                        } else {
+                            "python form: a\npython form: b"
+                        }
+                        .into(),
+                    ),
+                    "work measure" => Some("last check".into()),
+                    _ => panic!("unexpected check"),
+                }
+            },
+        )
+    };
+    assert_eq!(visit("personal", "first"), None);
+    let screen = visit("corporate", "first").unwrap();
+    assert!(screen.contains("work tokens failed\n"));
+    assert!(screen.contains("local counts"));
+    assert!(screen.contains("plugin list: 0"));
+    assert!(screen.contains("last check"));
+    assert!(screen.ends_with("Only you decide if a result may leave this machine.\n"));
+    assert_eq!(visit("corporate", "first"), None);
+    assert!(visit("corporate", "second")
+        .unwrap()
+        .contains("plugin list: 2"));
+    assert_eq!(calls.len(), 8);
+}
+
+#[test]
+fn ask_once_for_the_first_missing_key_and_skip_completed_inputs() {
+    use careerbrew_cli::steps::work_visit::question;
+    let config = serde_json::json!({"connectors":[
+        {"token":"keychain:careerbrew.p-123456.one"},
+        {"token":"keychain:careerbrew.p-123456.two"},
+        {"token":"keychain:careerbrew.p-123456.three"}
+    ]});
+    assert_eq!(question(&config, |key| Some(key.ends_with(".one"))).unwrap(),
+        "Can you run `careerbrew secret set careerbrew.p-123456.two` in your terminal and type the token there?");
+    assert!(question(&config, |_| Some(true)).is_none());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn daily_results_go_only_to_the_controlling_terminal() {
+    use std::process::Command;
+    let mut home = brief_home();
+    let marker = home.data.join("work/visit-date.json");
+    brief(&home, "", false);
+    assert!(!marker.exists());
+    seed(&home, "machine.yaml", "role: corporate\n");
+    seed(
+        &home,
+        "work/connectors.yaml",
+        "connectors:\n- kind: github\n  token: keychain:careerbrew.p-123456.example\n",
+    );
+    common::fake_tools(&mut home, &[("security", "exit 44")]);
+    // A damaged baseline fails just the fourth reader. The brief must still run.
+    seed(&home, "work/measure/baseline.json", "{bad");
+    let start = |home: &common::Home| {
+        let (mut screen, tty) = common::terminal_pair();
+        let mut child = Command::new("/usr/bin/setsid");
+        common::base(&mut child, home);
+        let result = child
+            .args(["--ctty", common::BIN, "work", "brief"])
+            .env("USER", "synthetic")
+            .stdin(tty)
+            .output()
+            .unwrap();
+        drop(child);
+        assert!(result.status.success(), "{result:?}");
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(text.contains("work-day:"));
+        for stream in [&text, &String::from_utf8(result.stderr).unwrap()] {
+            assert!(!stream.contains("Only you decide"));
+            assert!(!stream.contains("work measure failed"));
+        }
+        (text, common::read_terminal(&mut screen))
+    };
+    let (first, screen) = start(&home);
+    assert_eq!(
+        first
+            .matches("careerbrew secret set careerbrew.p-123456.example")
+            .count(),
+        1
+    );
+    for label in [
+        "careerbrew work tokens",
+        "careerbrew metrics field --handovers",
+        "careerbrew plugin list: 0",
+        "careerbrew work measure failed",
+        "Only you decide",
+    ] {
+        assert!(screen.contains(label), "{label}");
+    }
+    assert_eq!(
+        serde_json::from_slice::<Value>(&std::fs::read(marker).unwrap()).unwrap(),
+        "2026-11-20"
+    );
+    assert!(!home.data.join("work/measure/daily.json").exists());
+    common::fake_tools(&mut home, &[("security", "exit 0")]);
+    let (second, screen) = start(&home);
+    assert!(screen.is_empty());
+    assert!(!second.contains("careerbrew secret set"));
 }

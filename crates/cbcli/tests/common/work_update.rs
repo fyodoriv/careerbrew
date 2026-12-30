@@ -2,7 +2,7 @@
 use super::*;
 use serde_json::Value;
 
-const STAMP: &str = "1b46541826eb7685";
+const STAMP: &str = "f64dea1444066ff1";
 
 #[test]
 fn work_command_stamp_tracks_every_byte() {

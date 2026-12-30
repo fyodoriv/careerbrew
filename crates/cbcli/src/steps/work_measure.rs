@@ -1027,6 +1027,16 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "work.measure" {
         return None;
     }
+    measure(args, ctx, true)
+}
+
+// The local screen uses the same report without recording another daily row.
+pub(super) fn screen(ctx: &Ctx) -> Option<Outcome> {
+    let args = crate::args::parse(ctx.reg, "work.measure", &[])?;
+    measure(&args, ctx, false)
+}
+
+fn measure(args: &Parsed, ctx: &Ctx, record_daily: bool) -> Option<Outcome> {
     let today = careerbrew_teacher::today(&ctx.root);
     let repo = unowned::repo_root();
     let step = args.int("step");
@@ -1123,7 +1133,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         step.is_some(),
         baseline,
     );
-    if start.is_some() || step.is_none() {
+    if record_daily && (start.is_some() || step.is_none()) {
         let Some((_lock, saved)) = daily_row.or_else(locked_daily) else {
             return Some(damaged(DAILY));
         };
