@@ -349,13 +349,33 @@ fn next_step(
     Some((next, false))
 }
 
-/// Outer None means the read failed. Inner None means off or nothing due.
-fn daily_lesson(ctx: &Context, dist: &Path) -> Option<Option<J>> {
+/// Only personal lessons get a separate card. Its Practice link is personal-only.
+fn daily_lesson(ctx: &Context, dist: &Path, next: &mut J) -> Option<Option<J>> {
     let repo = crate::tutor_views::repo(dist)?;
     let public = crate::tutor_views::public_dir(dist)?;
     let Some(lesson) = crate::teach_view::daily_lesson(ctx, repo, public)? else {
         return Some(None);
     };
+    if lesson.get("work")?.as_bool()? {
+        let title = lesson.get("title")?.as_str()?;
+        let why = lesson.get("why")?.as_str()?;
+        let line = format!("Today's lesson: {title} {why} Run careerbrew teach next --daily");
+        // Today shows the plain detail only under a title. Keep the original
+        // instruction visible for both titled tasks and text-only advice.
+        let instruction = text(next, "text")?;
+        let (heading, detail) = if text(next, "title").is_some() {
+            let existing = text(next, "plain").unwrap_or(instruction);
+            (None, format!("{existing} {line}"))
+        } else {
+            (Some(json::s(instruction)), line)
+        };
+        let J::Obj(fields) = next else { return None };
+        if let Some(title) = heading {
+            put(fields, "title", title);
+        }
+        put(fields, "plain", json::s(detail));
+        return Some(None);
+    }
     let part = |key: &str| Some(json::s(lesson.get(key)?.as_str()?));
     Some(Some(json::obj(vec![
         ("kind", part("kind")?),
@@ -451,14 +471,16 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
             ("meetings", count(planner.inputs.calendar.day(day).len())),
         ],
     );
+    let mut next = json::obj(next);
+    let lesson = daily_lesson(ctx, dist, &mut next);
     let mut out = vec![
         ("plan", plan),
-        ("next", json::obj(next)),
+        ("next", next),
         ("results", J::List(shown)),
         ("summary", summary),
         ("feed_health", health),
     ];
-    match daily_lesson(ctx, dist) {
+    match lesson {
         Some(Some(lesson)) => out.push(("lesson", lesson)),
         Some(None) => {}
         None => out.push((

@@ -131,7 +131,7 @@ fn assert_no_job_talk(lesson: &Value) {
 
 // Intentional difference from Python (#3273): Today distinguishes a failed read from off.
 #[test]
-fn today_warns_only_when_an_enabled_lesson_cannot_be_read() {
+fn today_handles_work_lessons_and_failed_reads() {
     // The web front sets process environment variables. Keep its cases serial.
     today_on_a_work_machine();
     for enabled in [true, false] {
@@ -166,11 +166,9 @@ fn today_on_a_work_machine() {
     assert!(today.get("lesson").is_none(), "would render #/practice");
     let shown = today["next"]["plain"].as_str().unwrap();
     assert!(shown.contains("This card is due for review."), "{shown}");
-    let command = shown.strip_suffix("careerbrew teach next --daily").unwrap();
-    let args = shown[command.len()..]
-        .split_whitespace()
-        .skip(1)
-        .collect::<Vec<_>>();
+    let (_, command) = shown.rsplit_once("Run careerbrew ").unwrap();
+    assert_eq!(command, "teach next --daily");
+    let args = command.split_whitespace().collect::<Vec<_>>();
     let output = home.ok(now, &args);
     let title = output
         .lines()
