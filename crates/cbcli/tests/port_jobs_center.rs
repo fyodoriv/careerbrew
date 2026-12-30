@@ -72,8 +72,10 @@ fn the_command_center_cases() {
     ranking_and_weeks();
     job_switch_checks();
     tracker_only_pipeline();
+    linked_interview();
     follow_ups_and_spent_marks();
     stale_strategy_and_closed_postings();
+    tracker_invalidates_strategy();
     broken_switch_views();
     page_rows();
     switch_rows();
@@ -630,7 +632,27 @@ fn plan_rows() {
         assert_eq!(baseline(&home)["target_source"], "factor");
     }
     newer_and_older_files(&plan);
+    borrowed_shortlist_date();
     late_check_and_recheck(&plan);
+}
+
+// Intentional difference from Python (#3346): saving weeks does not check employers.
+fn borrowed_shortlist_date() {
+    let home = Home::new(&[GOAL, STARTED]);
+    let companies = json!({"version": 1, "companies": [row("Tailspin", fit(2, 2, 1, 1))]});
+    home.write(
+        "out/reports/job-switch-2026-12-15.json",
+        &companies.to_string(),
+    );
+    let weeks = json!({"version": 1, "weeks": [{"week": 1, "date": "2026-12-29", "main": "Review", "hours": 5}]});
+    home.write("out/reports/job-switch-2026-12-29.json", &weeks.to_string());
+    let got = center(&home, "2026-12-29T10:00:00");
+    assert_eq!(got["switch"]["date"], "2026-12-15"); // Checked Tue Dec 15.
+    assert_eq!(got["switch"]["days_old"], 14);
+    assert_eq!(
+        action(&got, "recheck")["do"],
+        "Re-check the shortlist: postings, ask-by dates and open questions"
+    );
 }
 
 fn late_check_and_recheck(plan: &Value) {
@@ -729,6 +751,8 @@ fn newer_and_older_files(plan: &Value) {
     let got = center(&home, NOW)["switch"].clone();
     assert_eq!(column(&got["ranked"], "company"), ["Tailspin"]);
     assert_eq!(got["weeks"], before["weeks"]);
+    assert_eq!(got["date"], "2026-12-05");
+    assert_eq!(got["days_old"], 2);
     let lent = "it has no companies, so they come from job-switch-2026-12-05.json: copy them into \
         this file";
     assert_eq!(got["problems"], json!([lent]));
@@ -1090,6 +1114,65 @@ fn job_switch_checks() {
     }
 }
 
+// Intentional difference from Python (#3346): a number alone cannot break a tie.
+fn linked_interview() {
+    let home = Home::new(&[STARTED]);
+    report(&home, 7, "B", "4.1/5");
+    let prep = |company: &str, link: &str| {
+        home.write("career-ops/data/applications.md", &format!(
+            "| # | Date | Company | Status | Report |\n| 7 | 2026-12-05 | {company} | Interview | {link} |\n"
+        ));
+        center(&home, NOW)["next"][0]["do"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let missing = "[007](reports/007-missing.md)";
+    assert_eq!(prep("?", "—"), "Prep for ? #7 onsite");
+    assert_eq!(prep("?", missing), "Prep for B onsite");
+
+    report(&home, 7, "A", "4.2/5");
+    assert_eq!(prep("?", "—"), "Prep for ? #7 onsite");
+    assert_eq!(prep("?", "[007](reports/007-a.md)"), "Prep for A onsite");
+    assert_eq!(prep("A", "[007](reports/007-b.md)"), "Prep for B onsite");
+    for link in ["[007]", missing] {
+        for company in ["?", ""] {
+            assert_eq!(
+                prep(company, link),
+                "Prep for ambiguous reports 007-a.md, 007-b.md onsite"
+            );
+        }
+        assert_eq!(prep("A", link), "Prep for A onsite");
+        let (status, jobs) = home.get(NOW, "/api/jobs").expect("native");
+        assert_eq!(status, 200);
+        let plan = &jobs["strategy"];
+        assert_eq!(plan["used_this_season"], json!(["A"]));
+        let suggested: Vec<_> = plan["suggested"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|rows| column(rows, "company"))
+            .collect();
+        assert_eq!(suggested, ["B"], "{link}");
+    }
+
+    report(&home, 10, "Synthetic Ten", "5/5");
+    for (link, expected) in [
+        ("—", "Prep for Alias onsite"),
+        ("[#011]", "Prep for Alias onsite"),
+        ("[#010]", "Prep for Synthetic Ten onsite"),
+        (
+            "[#010](reports/010-missing.md)",
+            "Prep for Synthetic Ten onsite",
+        ),
+    ] {
+        assert_eq!(prep("Alias", link), expected, "{link}");
+    }
+    let (code, out, _) = home.run(NOW, &["jobs", "choose", "10", "dream"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("used its interview loop this season"), "{out}");
+}
+
 fn tracker_only_pipeline() {
     let home = Home::new(&[STARTED]);
     report(&home, 1, "Northwind", "4.0/5");
@@ -1201,6 +1284,74 @@ fn files(home: &Home) -> Vec<(std::path::PathBuf, Vec<u8>)> {
     }
     found.sort();
     found
+}
+
+// Intentional difference from Python (#3346): tracker edits alone change eligibility.
+fn tracker_invalidates_strategy() {
+    let home = Home::new(&[(
+        "profile.yaml",
+        "name: Sam Example\nemployer: Example Corp\n",
+    )]);
+    report(&home, 7, "Example Shop", "4.6/5");
+    home.ok(NOW, &["jobs", "strategy"]);
+    for name in [
+        "career-ops/reports",
+        "career-ops/reports/007-example-shop.md",
+    ] {
+        age(&home, name, 1_699_999_940);
+    }
+    age(&home, "jobs/strategy.json", 1_700_000_000);
+    let jobs = || {
+        let (status, body) = home.get(NOW, "/api/jobs").expect("native");
+        assert_eq!(status, 200, "{body}");
+        body["strategy"].clone()
+    };
+    assert_eq!(jobs()["suggested"]["dream"][0]["posting_id"], "7");
+    let tracker = "career-ops/data/applications.md";
+    home.write(tracker, "| # | Date | Company | Status | Report |\n| 7 | 2026-12-05 | Example Shop | Responded | [007](reports/007-example-shop.md) |\n");
+    age(&home, tracker, 1_700_000_000);
+    let before = files(&home);
+    let plan = jobs();
+    assert!(
+        plan["suggested"]
+            .as_object()
+            .unwrap()
+            .values()
+            .all(|rows| rows == &json!([])),
+        "{plan}"
+    );
+    assert_eq!(plan["used_this_season"], json!(["Example Shop"]));
+    assert_eq!(center(&home, NOW)["openings"]["rows"][0]["spent"], true);
+    assert_eq!(files(&home), before);
+
+    // Older strategies have no cooldown list. Only a spent suggestion is stale.
+    let mut legacy = json!({"phase": "saved", "suggested": {"dream": [{"company": "Other Shop"}]}});
+    home.write("jobs/strategy.json", &legacy.to_string());
+    assert_eq!(jobs(), legacy);
+    assert_eq!(center(&home, NOW)["phase"], "saved");
+    legacy["suggested"]["dream"][0]["company"] = json!("Example Shop Inc.");
+    home.write("jobs/strategy.json", &legacy.to_string());
+    assert_eq!(jobs()["suggested"]["dream"], json!([]));
+
+    // A malformed suggestion neither forces a handoff nor hides a spent employer.
+    for suggested in [
+        json!("broken"),
+        json!({"dream": "broken"}),
+        json!({"dream": ["broken"]}),
+        json!({"dream": [{"company": 7}]}),
+    ] {
+        legacy["suggested"] = suggested;
+        home.write("jobs/strategy.json", &legacy.to_string());
+        assert_eq!(jobs(), legacy);
+    }
+    legacy["suggested"] = json!({
+        "dream": "broken",
+        "target": ["broken", {"company": 7}, {"company": "Example Shop"}]
+    });
+    home.write("jobs/strategy.json", &legacy.to_string());
+    let refreshed = jobs();
+    assert_eq!(refreshed["used_this_season"], json!(["Example Shop"]));
+    assert_eq!(refreshed["suggested"]["target"], json!([]));
 }
 
 fn stale_strategy_and_closed_postings() {
