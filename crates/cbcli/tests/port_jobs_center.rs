@@ -1117,25 +1117,44 @@ fn job_switch_checks() {
 // Intentional difference from Python (#3346): a number alone cannot break a tie.
 fn linked_interview() {
     let home = Home::new(&[STARTED]);
-    report(&home, 7, "A", "4.2/5");
     report(&home, 7, "B", "4.1/5");
-    let prep = |link: &str| {
+    let prep = |company: &str, link: &str| {
         home.write("career-ops/data/applications.md", &format!(
-            "| # | Date | Company | Status | Report |\n| 7 | 2026-12-05 | ? | Interview | {link} |\n"
+            "| # | Date | Company | Status | Report |\n| 7 | 2026-12-05 | {company} | Interview | {link} |\n"
         ));
         center(&home, NOW)["next"][0]["do"]
             .as_str()
             .unwrap()
             .to_owned()
     };
-    assert_eq!(prep("[007](reports/007-a.md)"), "Prep for A onsite");
-    assert_eq!(prep("[007](reports/007-b.md)"), "Prep for B onsite");
-    for link in ["[007]", "—", "[007](reports/007-missing.md)"] {
-        let text = prep(link);
-        assert!(
-            text.contains("007-a.md") && text.contains("007-b.md"),
-            "{text}"
-        );
+    let missing = "[007](reports/007-missing.md)";
+    assert_eq!(prep("?", "—"), "Prep for ? #7 onsite");
+    assert_eq!(prep("?", missing), "Prep for B onsite");
+
+    report(&home, 7, "A", "4.2/5");
+    assert_eq!(prep("?", "—"), "Prep for ? #7 onsite");
+    assert_eq!(prep("?", "[007](reports/007-a.md)"), "Prep for A onsite");
+    assert_eq!(prep("A", "[007](reports/007-b.md)"), "Prep for B onsite");
+    for link in ["[007]", missing] {
+        for company in ["?", ""] {
+            let text = prep(company, link);
+            assert!(
+                text.contains("007-a.md") && text.contains("007-b.md"),
+                "{text}"
+            );
+        }
+        assert_eq!(prep("A", link), "Prep for A onsite");
+        let (status, jobs) = home.get(NOW, "/api/jobs").expect("native");
+        assert_eq!(status, 200);
+        let plan = &jobs["strategy"];
+        assert_eq!(plan["used_this_season"], json!(["A"]));
+        let suggested: Vec<_> = plan["suggested"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|rows| column(rows, "company"))
+            .collect();
+        assert_eq!(suggested, ["B"], "{link}");
     }
 }
 
