@@ -45,8 +45,12 @@ done
 # A partial file list cannot rule out a registry edit.
 jq -e '(.files | length) == .changedFiles and all(.files[]; .path | type == "string")' <<<"$info" >/dev/null ||
   stop "Cannot read the complete list of changed files."
-if jq -e 'any(.files[]; .path == "crates/cbcli/registry/registry.json")' <<<"$info" >/dev/null; then
+registry_changed=$(jq 'any(.files[]; .path == "crates/cbcli/registry/registry.json")' <<<"$info") ||
+  stop "Cannot determine whether the registry changed."
+if [[ $registry_changed == true ]]; then
   gh api "repos/$repo/compare/main...$sha" | jq -e '.behind_by == 0' >/dev/null ||
     stop "Registry changes need the latest main in the reviewed commit."
+elif [[ $registry_changed != false ]]; then
+  stop "Missing a valid registry comparison."
 fi
 gh pr merge "$pr" --repo "$repo" --merge --match-head-commit "$sha"
