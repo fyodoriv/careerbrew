@@ -382,6 +382,12 @@ pub fn practice_runner(repo: &Path) -> Option<PythonPractice> {
     PythonPractice::find(repo)
 }
 
+/// Only a submitted solution needs an interpreter. The command also checks
+/// this before reading the solution from a file or standard input.
+pub fn needs_practice(step: &Value, result: &Value) -> bool {
+    step["kind"] == "exercise" && result["skip"] != true && result["code"].is_string()
+}
+
 /// A server-instance hook for a fixture runner. The route owns each runner
 /// for just one request.
 pub type PracticeRunnerFactory = fn() -> Box<dyn Runner>;
@@ -723,17 +729,30 @@ fn checked(
                 if teacher::first_id(sent) != teacher::first_id(&step) {
                     return Some(Err((400, STALE.into())));
                 }
+                if step["kind"] == "exercise"
+                    && result["skip"] == true
+                    && result.get("code").is_some()
+                {
+                    return Some(Err((
+                        400,
+                        "Skip the exercise or submit code, not both.".into(),
+                    )));
+                }
                 result.clone()
             }
         };
         let runner: Box<dyn Runner> = match practice {
+            _ if !needs_practice(&step, &result) => Box::new(ReadOnly),
             Some(make_runner) => make_runner(),
             None => match practice_runner(&repo) {
                 Some(runner) => Box::new(runner),
-                None if step["kind"] == "exercise" => {
-                    return Some(Err((400, format!("bad request: {NO_PRACTICE_PYTHON}"))));
+                None => {
+                    let message = match input {
+                        Input::Command(..) => NO_PRACTICE_PYTHON.to_owned(),
+                        Input::Web(..) => format!("bad request: {NO_PRACTICE_PYTHON}"),
+                    };
+                    return Some(Err((400, message)));
                 }
-                None => Box::new(ReadOnly),
             },
         };
         let writable = teacher_ctx(vault, repo.clone(), public.clone(), runner);
