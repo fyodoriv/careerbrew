@@ -632,7 +632,27 @@ fn plan_rows() {
         assert_eq!(baseline(&home)["target_source"], "factor");
     }
     newer_and_older_files(&plan);
+    borrowed_shortlist_date();
     late_check_and_recheck(&plan);
+}
+
+// Intentional difference from Python (#3346): saving weeks does not check employers.
+fn borrowed_shortlist_date() {
+    let home = Home::new(&[GOAL, STARTED]);
+    let companies = json!({"version": 1, "companies": [row("Tailspin", fit(2, 2, 1, 1))]});
+    home.write(
+        "out/reports/job-switch-2026-12-15.json",
+        &companies.to_string(),
+    );
+    let weeks = json!({"version": 1, "weeks": [{"week": 1, "date": "2026-12-29", "main": "Review", "hours": 5}]});
+    home.write("out/reports/job-switch-2026-12-29.json", &weeks.to_string());
+    let got = center(&home, "2026-12-29T10:00:00");
+    assert_eq!(got["switch"]["date"], "2026-12-15"); // Checked Tue Dec 15.
+    assert_eq!(got["switch"]["days_old"], 14);
+    assert_eq!(
+        action(&got, "recheck")["do"],
+        "Re-check the shortlist: postings, ask-by dates and open questions"
+    );
 }
 
 fn late_check_and_recheck(plan: &Value) {
@@ -731,6 +751,8 @@ fn newer_and_older_files(plan: &Value) {
     let got = center(&home, NOW)["switch"].clone();
     assert_eq!(column(&got["ranked"], "company"), ["Tailspin"]);
     assert_eq!(got["weeks"], before["weeks"]);
+    assert_eq!(got["date"], "2026-12-05");
+    assert_eq!(got["days_old"], 2);
     let lent = "it has no companies, so they come from job-switch-2026-12-05.json: copy them into \
         this file";
     assert_eq!(got["problems"], json!([lent]));
