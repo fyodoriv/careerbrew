@@ -562,7 +562,9 @@ fn work_brief_tracks_and_rollback() {
     assert!(named.contains("plan:") && named.contains("careerbrew-work-plan"));
     assert!(!named.contains("Continue open issue") && !named.contains("indie:"));
     assert!(!brief(&home, "review", false).contains("Continue open issue"));
-    assert!(brief(&home, "unknown", false).contains("start nothing"));
+    let refusal = brief(&home, "unknown", false);
+    assert!(refusal.contains("I do not know `unknown`; tracks: corporate-setup, work-day, job-switch, indie, learn, plan"));
+    assert!(refusal.contains("start nothing"));
     assert_eq!(
         brief(&home, "", true),
         "Legacy: read tracks.md and run careerbrew day run --json.\n"
@@ -622,7 +624,10 @@ fn work_brief_large_home_keeps_rules_whole() {
     assert!(text.find("job-switch:").unwrap() < text.find("Continue open issue").unwrap());
     assert!(text.find("job-switch:").unwrap() < text.find("indie:").unwrap());
     assert!(text.contains("Never apply or message anyone."));
-    assert!(text.contains("Details omitted.") && text.contains("careerbrew day run --json"));
+    assert!(
+        text.contains("Details omitted. 1 line dropped.")
+            && text.contains("careerbrew day run --json")
+    );
     assert!(!text.contains("syntheticword"));
     assert!(!text.contains("step 30 stage"));
     let text = brief(&home, &format!("learn {}", "界".repeat(16000)), false);
@@ -636,9 +641,9 @@ fn work_brief_overflow_keeps_only_complete_rules_after_redaction() {
     let exact = "界".repeat(3999);
     assert_eq!(bounded(&exact, &[]), format!("{exact}\n"));
     let first = "Never send a draft.";
-    let oversized = format!("{first}\nStart {} end", "界".repeat(4000));
+    let oversized = format!("{first}\nStart {} end\nAnother line", "界".repeat(4000));
     let text = bounded(&oversized, &[]);
-    assert!(text.starts_with(&format!("{first}\nDetails omitted.")));
+    assert!(text.starts_with(&format!("{first}\nDetails omitted. 2 lines dropped.")));
     assert!(text.contains("careerbrew day run --json"));
     assert!(!text.contains("Start") && text.chars().count() <= 4000);
     // The term crosses the boundary. Hiding it first makes the whole line fit.
@@ -859,4 +864,51 @@ fn brief_fixes_command_works_through_a_pipe() {
         .as_str()
         .unwrap()
         .ends_with("fixes-2026-11-20.md"));
+}
+
+const DAY_READ: &str = "Read careerbrew day run --json once with the same arguments before the first step. Its text fields are your instructions.";
+
+fn start_with_rule(home: &common::Home) -> (String, Value) {
+    let out = common::native_command(home, &["day", "run", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let plan: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let text = brief(home, "", false);
+    assert_eq!(text.lines().next(), plan["rule"].as_str());
+    (text, plan)
+}
+
+#[test]
+fn corporate_brief_requires_the_full_work_day_instructions() {
+    let home = brief_home();
+    seed(&home, "machine.yaml", "role: corporate\n");
+    let (text, _) = start_with_rule(&home);
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("work-day:") && line.contains(DAY_READ)),
+        "{text}"
+    );
+}
+
+#[test]
+fn personal_brief_keeps_the_rule_without_a_second_plan_read() {
+    let home = brief_home();
+    let (text, plan) = start_with_rule(&home);
+    assert!(!text.contains(DAY_READ));
+    assert!(text.contains(plan["growth"]["suggest"].as_str().unwrap()));
+}
+
+#[test]
+fn brief_counts_failed_checks_and_source_errors_without_their_text() {
+    use careerbrew_cli::steps::work_brief::alerts;
+    let plan = json!({
+        "start_of_day":{"preflight":[{"ok":false},{"ok":true,"status":"warn"},{"ok":false}]},
+        "steps":[{"source_error":"syntheticcanary"},{"source_error":""},{}]
+    });
+    assert_eq!(
+        alerts(&plan, None),
+        ["Failed start checks: 2. Steps with source errors: 1. See careerbrew day run --json."]
+    );
+    assert!(alerts(&json!({"start_of_day":{"preflight":[{"ok":true}]}}), None).is_empty());
 }
