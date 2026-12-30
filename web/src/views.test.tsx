@@ -7,7 +7,7 @@ import { clearCache } from "./cache";
 import { keepDates } from "./text";
 import { PmCopyBar, PmUpdate } from "./daylog";
 import { useDayLog } from "./useDayLog";
-import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReviewView, SetupView, State, TodayView, WeekView, WorkView } from "./views";
+import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReportProblem, ReviewView, SetupView, State, TodayView, WeekView, WorkView } from "./views";
 
 // The day log Today and Dashboard's Copy update bar (#145) load beside the view's own data.
 const EMPTY_LOG = { log: { day: "2026-10-19", tomorrow: "2026-10-20", done: {}, planned: [], blockers: [], questions: [], advice: [] }, markdown: "", pm: { subject: "Daily update", body: "", to: "" }, inbox: [], history: [] };
@@ -28,6 +28,51 @@ const TODAY = {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("views", () => {
+  function pendingSave() {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finish = resolve; });
+    const save = vi.fn(() => pending);
+    vi.stubGlobal("fetch", vi.fn((url: string, options?: RequestInit) =>
+      options?.method === "POST" ? save() : Promise.resolve(Response.json({ days: [] }))));
+    return { save, finish };
+  }
+
+  it.each([
+    [200, "Send notes", "Send notes"],
+    [200, "Write notes", ""],
+    [400, "Write notes", "Write notes"],
+    [400, "Send notes", "Send notes"],
+  ] as const)("Week after HTTP %i with %s in the field leaves %s", async (status, edited, expected) => {
+    const { save, finish } = pendingSave();
+    render(<WeekView />);
+    const title = screen.getByLabelText("New task");
+    fireEvent.change(title, { target: { value: "Write notes" } });
+    const add = screen.getByRole("button", { name: "Add task" });
+    fireEvent.click(add);
+    expect(add).toBeDisabled();
+    fireEvent.change(title, { target: { value: edited } });
+    await act(async () => finish(Response.json(status === 200 ? { task: {} } : { error: "Invalid task" }, { status })));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith("/api/tasks", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ title: "Write notes", hours: 1 }),
+    }));
+    expect(screen.getByLabelText("New task")).toHaveValue(expected);
+    if (status === 400) expect(screen.getByRole("alert")).toHaveTextContent("Invalid task");
+  });
+
+  it("keeps a newer explanation note editable when the previous report succeeds", async () => {
+    const { finish } = pendingSave();
+    render(<ReportProblem id="example" />);
+    fireEvent.click(screen.getByText("Report a problem with this explanation"));
+    const note = screen.getByLabelText("What is wrong");
+    fireEvent.change(note, { target: { value: "Wrong date" } });
+    fireEvent.click(screen.getByRole("button", { name: "Report" }));
+    fireEvent.change(note, { target: { value: "Missing example" } });
+    await act(async () => finish(Response.json({ flag: { note: "Wrong date" } })));
+    expect(screen.getByLabelText("What is wrong")).toHaveValue("Missing example");
+    expect(screen.getByRole("button", { name: "Report" })).toBeEnabled();
+  });
+
   it("Week accepts six minutes and enforces the server's hours range", async () => {
     mockApi({ days: [] });
     render(<WeekView />);

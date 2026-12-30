@@ -1603,16 +1603,21 @@ impl Refresh {
                         .err()
                         .map(str::to_owned);
                 }
-                "feed" => emit_fields(
-                    root,
-                    "work.feed.pull",
-                    &[
-                        ("errors", canon_int(0)),
-                        ("new", canon_int(0)),
-                        ("sources", canon_int(0)),
-                        ("status", key("ok")),
-                    ],
-                ),
+                "feed" => {
+                    // A removed source takes its message with it (#3332). A
+                    // list that cannot be written fails no turn.
+                    let _ = careerbrew_feed::unread::clear(root);
+                    emit_fields(
+                        root,
+                        "work.feed.pull",
+                        &[
+                            ("errors", canon_int(0)),
+                            ("new", canon_int(0)),
+                            ("sources", canon_int(0)),
+                            ("status", key("ok")),
+                        ],
+                    )
+                }
                 "evidence" => {
                     if self.evidence.collects() {
                         // The step logs its own rows.

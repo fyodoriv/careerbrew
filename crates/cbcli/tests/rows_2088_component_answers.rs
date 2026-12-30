@@ -1201,6 +1201,15 @@ fn a_team_home_view_answers_as_python() {
         }
         // Intentional difference #1562. The untagged task matches quality.
         let mut expected = want[*path].clone();
+        if *path == "/api/jobs/search" {
+            // Intentional difference #3343: no stage has a sample in this home.
+            let pipeline = &mut expected["body"]["pipeline"];
+            assert_eq!(pipeline["funnel"]["applied"], 0);
+            for key in ["applied-to-screen", "screen-to-onsite", "onsite-to-offer"] {
+                assert_eq!(pipeline["rates"][key], 0.0);
+                pipeline["rates"][key] = Value::Null;
+            }
+        }
         if *path == "/api/goals" {
             // Intentional difference #3203: the date picker uses the server day.
             expected["body"]["today"] = json!("2026-11-20");

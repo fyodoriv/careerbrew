@@ -1,5 +1,10 @@
 # Troubleshooting and past fixes
 
+Watcher stories (#3356). US-30 once exited with status 1 after three seconds.
+The empty story log cannot identify the command. A rerun passed on the same head.
+Check the failed step and the last 20 lines of the synthetic watcher's
+`logs/watcher.log` before changing the startup timeout.
+
 Proposal identity (#371): use the inbox id returned by `work task` for an owner
 decision. Restricted output may show only canonical ASCII task references.
 Explicit group review lists every member; retain the ordinary list budget.
