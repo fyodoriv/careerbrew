@@ -5871,6 +5871,50 @@
   "agent_note": null
  },
  {
+  "name": "work.teacher",
+  "command": "careerbrew work teacher",
+  "help": "open today's teaching chat beside the work",
+  "args": [
+   {
+    "name": "session",
+    "flag": "--session",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "today's teaching chat id",
+    "default": null
+   },
+   {
+    "name": "change",
+    "flag": "--change",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "change the topic or minutes in one sentence",
+    "default": null
+   },
+   {
+    "name": "grade",
+    "flag": "--grade",
+    "kind": "choice",
+    "choices": [
+     "confirmed",
+     "not-yet"
+    ],
+    "required": false,
+    "many": false,
+    "help": "confirmed or not-yet after the person answers",
+    "default": null
+   }
+  ],
+  "ui": false,
+  "terminal_only": "it opens a teaching chat in a terminal next to the work",
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "work.tokens",
   "command": "careerbrew work tokens",
   "help": "tokens each /work day used, counted from local agent chats: numbers and step names only",
@@ -9084,6 +9128,26 @@
     "required": false,
     "many": false,
     "help": "accept this chat's pending restart warning after explicit consent",
+    "default": null
+   },
+   {
+    "name": "go_back",
+    "flag": "--go-back",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "restore and hold the previous version on request",
+    "default": null
+   },
+   {
+    "name": "take_next_version",
+    "flag": "--take-next-version",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "release the hold and update on request",
     "default": null
    }
   ],

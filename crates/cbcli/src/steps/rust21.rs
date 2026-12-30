@@ -1066,7 +1066,7 @@ fn teaches_ai_goal(goal: &Canon) -> bool {
 }
 
 /// The card decks `teach` reads: the shipped ones, or the test override.
-fn public_cards(repo: &Path) -> Option<PathBuf> {
+pub(super) fn public_cards(repo: &Path) -> Option<PathBuf> {
     match std::env::var_os("CAREERBREW_PUBLIC_CARDS") {
         Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
         Some(_) => None,

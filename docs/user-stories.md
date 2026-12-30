@@ -2331,6 +2331,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 - **Mode**: job search
 - **As** an owner whose four tools (careerbrew, agentbrew, dotfiles, tasks-md) are career enablers for a remote staff+ job, **I want** to record each career gain with one evidence pointer and have three blind judges decide whether the tool caused it, **so that** each `/work indie` enabler bet measures real career gains, not effort.
 - **Acceptance criteria**:
+  - Given an `enabler` bet, when I record a gain for it, then no code change is needed and the judges read its role from its `VISION.md` as data, and `judge` shows that text. The four built-ins keep their built-in role. A missing or unreadable description or damaged data leaves that gain pending with a reason, and a batch judges and names every other gain. A name with no bet that is not built in is refused.
   - Given a stage, a tool, a one-line how, an evidence pointer that exists (a public PR or commit URL, an event id, or a drill score id) and the month's tool spend, when I run `careerbrew career gain add`, then the gain is saved encrypted under my private data, and output and events never hold my how text.
   - Given a pending gain and a model that answers, when I run `careerbrew career gain judge`, then three judges, each a fresh call that sees only the content-free record, answer caused, helped or no, and the gain is confirmed when 2 of 3 say caused or helped and cite the pointer.
   - Given a gain whose week passed the baseline job-search pace, or whose month's spend passed $100, when it is judged, then it is rejected before any model call.
@@ -2429,6 +2430,14 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
 | update timing, changed skill, consent, repeat fault and outgoing privacy check | `crates/cbcli/tests/common/work_update.rs` | `cli.run` |
 | the first work session of the week starts the weekly Mac pass | `crates/cbcli/tests/step_weekly_maintenance.rs` | none |
+
+### Hold one earlier version (#3166, part of US-124)
+
+- **As** a person whose update broke work, **I want** to return to the last working version until I choose to update.
+- **Acceptance criteria**:
+  - Given a successful update, when I say “go back”, then the previous program, commands and skills run together.
+  - Given a held version, when I start /work even with --force, then it names the version and stays there until I say “take the next version”.
+  - Given local edits or an unreadable record format, when I ask to go back, then the current installation stays in place.
 
 ### Update before work (#3166, part of US-124)
 
@@ -2902,3 +2911,24 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 | screening, private input, corrections and worker choice | `crates/cbcli/tests/step_work_label.rs` | `cli.run` |
 | urgent, unlinked, blocked, removed and empty | `tests/e2e/us-3163-work-rank.sh` | `cli.run` |
 | slot order, exclusions, project failures, file and stdin, disabled ranking | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+
+## US-3161: Answer one lesson beside my work
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer with a growth goal, **I want** one short question beside my work, **so that** I can practice when I have time.
+- **Acceptance criteria**:
+  - Given an open growth lane and no daily lesson setting, when I start work twice, then one teaching terminal opens. Outside Orca I get the start command. A failure leaves work running.
+  - Given no goal, when I start work, then I get one setup suggestion. With daily lessons off, no chat opens.
+  - Given a work machine, when I ask for Rust ownership or ten minutes, then the lesson changes and shows only general engineering material.
+  - Given a headless answer, an unmarked message or a tool result, when an agent requests a grade, then the question stays open and adds zero study days.
+  - Given my typed answer, when it is graded, then the day counts once. A mistake returns for review. Tomorrow starts a fresh chat.
+- **Metric**: study days in `careerbrew work measure --step 3 --json`. **Target**: 10 of the first 14 work days.
+- **Skill**: `skills/careerbrew-ai-lessons`
+- **Web views**: none (terminal only)
+
+| Case | Test | Log event |
+|---|---|---|
+| opt-in, fallback and duplicate start | `tests/e2e/us-3161-work-teacher.sh` | `cli.run` |
+| one terminal, human answer, subject change and review | `crates/cbcli/tests/step_work_teacher.rs` | `teach.step` |

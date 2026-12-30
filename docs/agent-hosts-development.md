@@ -106,6 +106,26 @@ Each chat compares the installed parts with its first snapshot, taken before its
 Two existing chats can each need a prompt for the same change.
 The [private record](privacy.md#where-data-lives) supplies `update_seconds` to `careerbrew work measure --step 8 --json`.
 
+Before a pull, each installation saves its working program, digest and commit in `target/work-version`.
+A failed build leaves that version available. A refresh that changes nothing keeps the earlier copy.
+Plain day start also saves the program before advancing the source. Untracked files block switching but allow capture.
+The hold check runs before the update cache and refresh. Cached starts still list kept tools and their reasons.
+Compare each kept tool by commit and report its saved refusal reason separately.
+The saved switch direction lets the next start finish an interrupted checkout or program install and repeat an interrupted agent sync.
+If a go-back sync fails, the program restores `main` and the prior program and clears the switch before syncing again.
+If that sync also fails, run `agentbrew sync` before asking to go back again. The next ordinary start updates normally.
+A missing program can be rebuilt from its saved commit. Release checks out `main` and runs the usual update without reading a saved program.
+A damaged JSON document moves to `state.json.bad-*` once edits and commits are safe. The start names the file and resumes updates.
+If the cache is gone and the checkout is detached, say “take the next version” to return to `main`.
+
+#### One version back on the work machine
+
+Say `/work go back` or run `careerbrew day start --go-back` in a clean installation.
+The saved program, commands and skills return together. The company plugin and shared tools stay put.
+Start a fresh `/work`. Even `--force` keeps the version it names.
+Say `/work take the next version` or run `careerbrew day start --take-next-version` to resume updates.
+Check `careerbrew work measure --step 8 --json` for `revert_tested` equal to 1 after that trial.
+
 ### Native deployment diagnostics (#303)
 
 Run `cargo run -p careerbrew-xtask --bin deployment-doctor -- command STATE MANIFEST SOURCE` with the state YAML, deployment manifest JSON and one source command. It checks copies and native prompt and skill wrappers without changing the files. For a full deployment check, use `check STATE MANIFEST REPO` after `--`. Rust selects the registered checkout by its shared Git directory, checks branch drift against the local origin/main ref and compares declared skill resources.

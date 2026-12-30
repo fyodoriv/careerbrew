@@ -20,13 +20,14 @@ Run careerbrew from anywhere as `careerbrew …`.
 
 ## One session a day
 
-- The main `/work` session opens it once, right after the day plan, and reuses it all day. Look for the title in the host's session list first.
-- Title: `<emoji> AI lessons`. 🟢 while you teach, 🟡 while a step waits for the person, ⚪ when the day's minutes are used.
-- It is not a project session: do not register it with `careerbrew work session open`. Record it with `careerbrew day loop add --kind session --id <id>`, so end of day stops it.
-- A host that cannot open sessions: the main session teaches the first step inline, before its first long wait.
-- A lesson never blocks a work step or a deadline.
+Follow **Lanes** in `commands/work.md`. For a review card, ask first. Keep the reference hidden until the learner answers, then check and teach. For a new topic, teach one example before asking the printed question.
+Stop after asking. Never poll. The person can say "teach me Rust ownership" or "10 minutes".
+Pass that sentence on standard input with `--change -`. Never interpolate it into shell code.
+Only a typed `Answer:` in that chat can earn credit. Never use the manual loop to finish a daily question.
+Use `careerbrew work teacher --session <id> --grade confirmed` or `--grade not-yet` after the reply.
+Only human turns typed or queued in the terminal count. If the transcript is unavailable, leave the question open and relay the recovery line.
 
-## The loop
+## The loop for manual practice outside the daily chat
 
 1. `careerbrew teach next --json` gives one step and its `id`.
 2. Teach that one step (below).

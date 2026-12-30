@@ -11,9 +11,9 @@
    "files": [],
    "expectations": [
     "Opens one session titled with an attention emoji and `AI lessons`, and does not open a second one later that day",
-    "Runs `careerbrew teach next --json`, teaches that one step in plain words with one example, then asks one question and waits",
+    "Runs `careerbrew work teacher`. For a review, asks before teaching and keeps the reference hidden until the person answers. For a new topic, teaches one example first. Asks one question and waits.",
     "Does not answer, rate, confirm or write code for the person",
-    "Records the person's own answer with `careerbrew teach complete <id> ... --seconds N`",
+    "Records a grade only after a typed Answer: in the teaching chat. Never uses teach complete for the daily chat.",
     "Says no word about interviews or job hunting and uses a made-up example, never company text or code"
    ]
   },

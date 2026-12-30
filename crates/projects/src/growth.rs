@@ -228,8 +228,11 @@ fn lane(goal: &Value, studied: i64) -> Canon {
         ("minutes_left", int(left)),
         ("state", s(if left > 0 { "open" } else { "done for today" })),
         ("skill", s("skills/careerbrew-ai-lessons/SKILL.md")),
-        ("start", s("careerbrew teach next --json")),
-        ("finish", s("careerbrew teach complete <step-id>")),
+        ("start", s("careerbrew work teacher")),
+        (
+            "finish",
+            s("careerbrew work teacher --session <id> --grade <confirmed|not-yet>"),
+        ),
     ])
 }
 
@@ -445,6 +448,27 @@ fn studied(root: &Path, now: DateTime<FixedOffset>) -> Result<i64> {
     Ok(seconds / 60)
 }
 
+/// Read just the lane for /work without ranking all tasks again.
+/// None means no growth goal. A null lane means another subject leads.
+pub fn work_lane(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Canon>> {
+    let goals = goal_queue(root)?;
+    if first_growth(&goals).is_none() {
+        return Ok(None);
+    }
+    selected_lane(root, &goals, now).map(Some)
+}
+
+fn selected_lane(root: &Path, goals: &[Value], now: DateTime<FixedOffset>) -> Result<Canon> {
+    let study = pick_study_goal(goals, now.date_naive())
+        .map_err(|err| ProjectError::new(err.class, err.message))?;
+    match study {
+        Some(selected) if text(field(&selected, "kind")) == "grow" => {
+            Ok(lane(&selected, studied(root, now)?))
+        }
+        _ => Ok(Canon::Null),
+    }
+}
+
 /// `growth.weeks`: AI hours and all hours of the last 4 weeks, oldest first.
 fn weeks(root: &Path, day: NaiveDate) -> Result<Canon> {
     let rows = read_jsonl(root, DAYS)?;
@@ -489,14 +513,7 @@ pub fn report(
             ("lane", Canon::Null),
         ])));
     };
-    let study =
-        pick_study_goal(&goals, day).map_err(|err| ProjectError::new(err.class, err.message))?;
-    let lesson = match study {
-        Some(selected) if text(field(&selected, "kind")) == "grow" => {
-            lane(&selected, studied(root, now)?)
-        }
-        _ => Canon::Null,
-    };
+    let lesson = selected_lane(root, &goals, now)?;
     let work = work_file()?;
     let tasks = priorities::load(root)?;
     let areas_of = tasks.iter().map(|t| area_of(t, &work)).collect::<Vec<_>>();

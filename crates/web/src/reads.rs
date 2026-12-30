@@ -309,13 +309,41 @@ fn get<'a>(items: &'a [(String, J)], key: &str) -> Option<&'a J> {
 
 // ---------- GET /api/actions ----------
 
-/// `GET /api/actions`: `{"actions": json.loads(registry)["rows"]}`.
-pub fn actions_get() -> Option<J> {
+/// `GET /api/actions`: `{"actions": json.loads(registry)["rows"]}`, with the
+/// career gain tools of this data root (#3325). Damaged bets keep the built-in
+/// names here; the command says what to fix.
+pub fn actions_get(root: &std::path::Path) -> Option<J> {
     let J::Obj(items) = parse(REGISTRY)? else {
         return None;
     };
-    let rows = get(&items, "rows")?.clone();
+    let mut rows = get(&items, "rows")?.clone();
+    if let Ok(names) = careerbrew_career::gain_tools::names(root) {
+        gain_tool_choices(&mut rows, &names);
+    }
     Some(J::Obj(vec![("actions".into(), rows)]))
+}
+
+fn gain_tool_choices(rows: &mut J, names: &[String]) {
+    let is = |fields: &[(String, J)], wanted: &[&str]| matches!(get(fields, "name"), Some(J::Str(name)) if wanted.contains(&name.as_str()));
+    let J::List(rows) = rows else { return };
+    for row in rows {
+        let J::Obj(fields) = row else { continue };
+        if !is(fields, &["career.gain.add", "career.gains"]) {
+            continue;
+        }
+        for (_, args) in fields.iter_mut().filter(|(key, _)| key == "args") {
+            let J::List(args) = args else { continue };
+            for arg in args {
+                let J::Obj(arg) = arg else { continue };
+                if !is(arg, &["tool"]) {
+                    continue;
+                }
+                for (_, choices) in arg.iter_mut().filter(|(key, _)| key == "choices") {
+                    *choices = J::List(names.iter().map(|n| J::Str(n.clone())).collect());
+                }
+            }
+        }
+    }
 }
 
 // ---------- GET /api/reports and /api/reports/<ref> ----------
@@ -612,9 +640,23 @@ mod tests {
     }
 
     #[test]
+    fn gain_tool_choices_reach_both_gain_actions_with_labels() {
+        let mut body = actions_get(std::path::Path::new("/nonexistent")).unwrap();
+        let J::Obj(fields) = &mut body else { panic!() };
+        let names = ["tasks-md".to_owned(), "synth-tool".to_owned()];
+        gain_tool_choices(&mut fields[0].1, &names);
+        crate::labels::add(&mut body);
+        let text = crate::json::dumps(&body);
+        let labels = r#""choices": ["tasks-md", "synth-tool"], "choices_labels": {"tasks-md": "TASKS.md", "synth-tool": "Synth tool"}"#;
+        assert_eq!(text.matches(labels).count(), 2);
+    }
+
+    #[test]
     fn the_registry_rows_are_the_actions() {
-        let body: serde_json::Value =
-            serde_json::from_str(&crate::json::dumps(&actions_get().unwrap())).unwrap();
+        let body: serde_json::Value = serde_json::from_str(&crate::json::dumps(
+            &actions_get(std::path::Path::new("/nonexistent")).unwrap(),
+        ))
+        .unwrap();
         let rows = body["actions"].as_array().unwrap();
         // The web catalog and the CLI's route list name the same actions, and
         // each one runs from the web or says why it cannot.

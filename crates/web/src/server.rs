@@ -1135,7 +1135,7 @@ impl State {
                 .map(Ok)
                 .or_else(|| stopped(crate::views::BAD_SETTINGS)),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
-            "/api/actions" => crate::reads::actions_get().map(Ok),
+            "/api/actions" => crate::reads::actions_get(&self.ctx.root).map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx)
                 .map(Ok)
                 .or_else(|| stopped(crate::reads::BAD_PAGES)),

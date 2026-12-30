@@ -1135,18 +1135,21 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
 const NEW_OPTIONS: &[(&str, &[&str])] = &[
     ("day.accept-all", &["review"]), // #3202
     ("day.dismiss-all", &["review"]),
-    ("day.handoff", &["skill"]),                    // #1205
-    ("day.send", &["sources"]),                     // #103
-    ("day.loop", &["archived"]),                    // #145
-    ("day.start", &["loaded_stamp", "go_on"]),      // #3166
+    ("day.handoff", &["skill"]), // #1205
+    ("day.send", &["sources"]),  // #103
+    ("day.loop", &["archived"]), // #145
+    (
+        "day.start",
+        &["loaded_stamp", "go_on", "go_back", "take_next_version"],
+    ), // #3166
     ("day.update", &["skip", "goal", "goal_line"]), // #1, #2
     (
         "work.project.set",
         &["focus", "window_before", "window_days", "goal"],
     ), // #20, #2
     ("work.project.source", &["crucial", "changed_at"]), // #33
-    ("work.promise.add", &["ask"]),                 // #119
-    ("work.session.open", &["always_on"]),          // #144
+    ("work.promise.add", &["ask"]), // #119
+    ("work.session.open", &["always_on"]), // #144
 ];
 
 /// Commands that only the native program has.
@@ -1158,6 +1161,7 @@ const NEW_COMMANDS: &[&str] = &[
     "work.brief",
     "work.rank",
     "work.label",
+    "work.teacher",
 ];
 
 /// The rows without the new commands, the new options and the judge help of

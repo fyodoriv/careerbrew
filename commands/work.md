@@ -5,9 +5,11 @@ allowed-tools: Bash(careerbrew:*)
 
 `/work` (US-124) includes the former indie, corporate and learn commands as tracks. `/careerbrew` starts the app. `/careerbrew-checkup` and `/careerbrew-grind` maintain it.
 
-Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp 6cc4d801507cfccb:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+Only on the person’s request, run `careerbrew day start --go-back` for “go back” or `careerbrew day start --take-next-version` for “take the next version”. Show the result, reread this file and track skills, then stop.
+
+Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp 1b46541826eb7685:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
 If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry the stamped call, then if still unknown say so, skip the brief and use the `Legacy` start below.
-Otherwise start nothing without `start_tasks: true`. If `start_tasks` is false, stop. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `kept` parts on their last version, `warning`, `fault` and `next_step`. On `updated: true` reread this file and track skills first.
+Otherwise start nothing without `start_tasks: true`. If `start_tasks` is false, stop. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `hold`, `kept` parts on their last version, `warning`, `fault` and `next_step`. On `updated: true` reread this file and track skills first.
 
 Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. Run each once when `/work` starts (refresh, then brief). Reuse the refresh and `careerbrew day run --json` in tracks and skills. Reread the plan only on `updated: true` or a reported plan change.
 
@@ -23,7 +25,7 @@ Read `growth` from the same plan each run (US-133). `error`: say it. No `goal`: 
 
 **Lanes.** A lane is a standing session beside the day's work. The only one is `growth.lane`, the day's AI lesson. Only this paragraph says how to launch it.
 
-- `state` is `open`: open it once, right after the day plan, with `lane.skill`, then go on without waiting for it. `$ARGUMENTS` with `teach` or `lesson` runs it now with `lane.start`.
+- When `state` is `open`, run `careerbrew work teacher` after the day plan. Use the same command for `teach` or `lesson`. It handles the one daily chat. Relay any manual start command or failure in one line and continue work. Never start a second chat, answer inline or watch for replies.
 - `lane` is `null`: there is no lesson. For `teach` or `lesson`, say so in one line.
 - `state` is `done for today`: the minutes are used up, so stop. The person can raise them with their own `careerbrew goals set` command.
 - It never blocks a step or a deadline. A deadline within 2 hours is one the person or the calendar step names: open the lane after that work. When nothing names one, open it now.

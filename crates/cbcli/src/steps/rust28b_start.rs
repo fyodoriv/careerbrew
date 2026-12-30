@@ -8,6 +8,8 @@
 //! Outside marked test homes every git call matches `start._git`: the same argv, time limit and
 //! environment, stripped stdout, and `(1, "")` when git cannot start or
 //! runs too long. Each refusal happens before the first git write.
+#[path = "work_hold.rs"]
+pub(crate) mod work_hold;
 #[path = "work_update.rs"]
 pub(crate) mod work_update;
 use crate::args::Parsed;
@@ -178,7 +180,7 @@ fn refresh_source(top: &str, guard: Option<&[String]>) -> Refresh {
     if rc != 0 || branch.is_empty() {
         return done(out, "detached");
     }
-    let shared = guard.is_some_and(work_update::shared);
+    let shared = guard.is_some_and(work_update::includes_tool);
     if shared && branch != default_branch(&where_) {
         return done(out, "not on default branch");
     }
@@ -713,9 +715,17 @@ fn script_current(argv: &[String], repo: &Path) -> bool {
 /// `self_update._clean_heads`: `(top, git status --porcelain=v2 --branch)`
 /// for every checkout, or None when any checkout is dirty, behind, ahead,
 /// detached, or git fails (then no stamp is written or reused).
-fn clean_heads(found: &[(String, Vec<String>)]) -> Option<Vec<(String, String)>> {
+fn clean_heads(found: &[(String, Vec<String>)], kept: &[String]) -> Option<Vec<(String, String)>> {
     let mut heads = Vec::new();
-    for (top, _) in found {
+    for (top, why) in found {
+        if work_update::shared(why) && kept.contains(top) {
+            let oid = commit(Path::new(top));
+            if oid.is_empty() {
+                return None;
+            }
+            heads.push((top.clone(), format!("# branch.oid {oid}\n# kept tool")));
+            continue;
+        }
         let (rc, status) = git(
             Path::new(top),
             &[
@@ -767,7 +777,7 @@ fn recent_success(
     own: &str,
     clients: &[(String, String)],
     found: &[(String, Vec<String>)],
-) -> Option<i64> {
+) -> Option<(i64, Vec<serde_json::Value>)> {
     let saved = store.read_json(stamp, Canon::Map(Vec::new()), false).ok()?;
     if get(&saved, "root") != Some(&Canon::Str(own.to_owned()))
         || canon_pairs(get(&saved, "clients"))? != sorted_map(clients)
@@ -781,12 +791,27 @@ fn recent_success(
     if !(now - FRESH_SECONDS < at && at <= now) {
         return None;
     }
-    let saved_heads = canon_pairs(get(&saved, "heads"))?;
+    let mut saved_heads = canon_pairs(get(&saved, "heads"))?;
     if saved_heads.is_empty() || !careerbrew_setup::preflight::launcher_ready() {
         return None;
     }
-    let current = sorted_map(&clean_heads(found)?);
-    (current == saved_heads).then(|| (now - at) / 60)
+    let mut kept = Vec::new();
+    let mut rows = Vec::new();
+    for (top, status) in &mut saved_heads {
+        if let Some((head, reason)) = status.split_once("\n# kept tool ") {
+            if !NOT_TOUCHED.contains(&reason) {
+                return None;
+            }
+            let (_, why) = found
+                .iter()
+                .find(|(path, why)| path == top.as_str() && work_update::shared(why))?;
+            rows.push(serde_json::json!({"for":why,"status":reason}));
+            kept.push(top.clone());
+            *status = format!("{head}\n# kept tool");
+        }
+    }
+    let current = sorted_map(&clean_heads(found, &kept)?);
+    (current == saved_heads).then_some(((now - at) / 60, rows))
 }
 
 fn write_stamp(
@@ -798,7 +823,13 @@ fn write_stamp(
     found: &[(String, Vec<String>)],
     refresh: &[(Refresh, Vec<String>)],
 ) -> Result<(), careerbrew_vault::atomic::StoreError> {
-    let Some(heads) = clean_heads(found) else {
+    let kept: Vec<_> = found
+        .iter()
+        .zip(refresh)
+        .filter(|(_, (r, _))| NOT_TOUCHED.contains(&r.status))
+        .map(|((top, _), _)| top.clone())
+        .collect();
+    let Some(mut heads) = clean_heads(found, &kept) else {
         return Ok(());
     };
     if heads.is_empty()
@@ -813,6 +844,12 @@ fn write_stamp(
         })
     {
         return Ok(());
+    }
+    for ((_, status), (result, _)) in heads.iter_mut().zip(refresh) {
+        if status.ends_with("# kept tool") {
+            status.push(' ');
+            status.push_str(result.status);
+        }
     }
     let map = |pairs: &[(String, String)]| {
         Canon::Map(
@@ -836,6 +873,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let start = Instant::now();
     let mut reason = "Cannot read installed plugins.";
     update_inner(args, ctx, start, &mut reason).or_else(|| {
+        if args.flag("go_back") || args.flag("take_next_version") {
+            return Some(work_hold::failure(args.flag("json"), reason));
+        }
         args.text("loaded_stamp")
             .map(|_| work_update::unavailable(start.elapsed().as_secs_f64(), reason))
     })
@@ -848,7 +888,8 @@ fn update_inner(
     reason: &mut &'static str,
 ) -> Option<Outcome> {
     let json = args.flag("json");
-    let force = args.flag("force");
+    let back = args.flag("go_back");
+    let next = args.flag("take_next_version");
     let consent = args.flag("go_on");
     let loaded = args.text("loaded_stamp").map(str::to_owned);
     let mut terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
@@ -911,6 +952,7 @@ fn update_inner(
     };
     *reason = "Cannot locate the checkout or agent configuration.";
     let repo = crate::steps::unowned::repo_root()?;
+    let installation = work_hold::lock(&repo);
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     if !home.is_absolute() {
         return None;
@@ -1032,9 +1074,31 @@ fn update_inner(
         .open(ctx.root.join(careerbrew_vault::lock::UPDATE_LOCK))
         .ok()?;
     update_lock.lock().ok()?;
+    let mut version =
+        match work_hold::Version::open(&repo, back, next, agents, installation.is_ok()) {
+            Ok(value) => value,
+            Err(message) => return Some(work_hold::failure(json, message)),
+        };
     let chat =
         loaded.map(|stamp| work_update::Chat::begin(start, stamp, &repo, &agent_clients, &home));
-    if consent {
+    if version.notice.is_some() {
+        let result = chat.map(|chat| {
+            if consent {
+                chat.accept(&ctx.root)
+            } else {
+                chat.finish(
+                    &ctx.root,
+                    r#"{"ok":true,"updated":false,"refresh":[],"repairs":[],"changed_files":[]}"#,
+                    &terms,
+                    false,
+                    false,
+                )
+            }
+        });
+        return Some(version.held(&repo, json, result));
+    }
+    let force = args.flag("force") || version.releasing;
+    if consent && !version.releasing {
         return Some(chat.as_ref()?.accept(&ctx.root));
     }
     let stamp = ctx.root.join("work").join("update-success.json");
@@ -1065,7 +1129,7 @@ fn update_inner(
     // runs before the branch return. The answer that decides it is kept, so no
     // installer runs before a hand-over.
     let before = (hands_over && !returning).then(recent).flatten();
-    if hands_over && before.is_none() && chat.is_none() {
+    if hands_over && before.is_none() && chat.is_none() && !version.releasing {
         return None;
     }
     *reason = "Cannot prepare plugin copies or locate the program.";
@@ -1073,13 +1137,22 @@ fn update_inner(
         std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
     }
     crate::steps::rust15::make_copies_dir(&ctx.root, &declared)?;
-    let program = std::env::current_exe().ok()?.display().to_string();
+    let program = if version.releasing {
+        repo.join("target/release/careerbrew-native")
+    } else {
+        std::env::current_exe().ok()?
+    }
+    .display()
+    .to_string();
     let mut notes = Notes::default();
+    if returning {
+        version.capture(&repo);
+    }
     // The checkouts that the return moved, each with the head it had.
     let mut switched: Vec<(&str, String)> = Vec::new();
     if returning {
         for (top, why) in &found {
-            if work_update::shared(why) {
+            if work_update::includes_tool(why) {
                 continue;
             }
             let before = commit(Path::new(top));
@@ -1131,7 +1204,7 @@ fn update_inner(
             *command = hide(command);
         }
     }
-    if let Some(age) = recent_age {
+    if let Some((age, kept)) = recent_age {
         let mut changed = Vec::new();
         for (top, before) in &switched {
             changed_markdown(top, before, &commit(Path::new(top)), &mut changed);
@@ -1149,9 +1222,20 @@ fn update_inner(
                 crate::render::py_string(name, &mut names);
             }
             let more = notes.json(&terms);
-            format!("{{\"ok\": true, \"updated\": {updated}, \"changed_files\": [{names}], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}{more}}}\n")
+            let ok = kept.is_empty();
+            let rows = serde_json::Value::Array(kept.clone());
+            format!("{{\"ok\": {ok}, \"updated\": {updated}, \"changed_files\": [{names}], \"refresh\": {rows}, \"repairs\": [], \"skipped_minutes_ago\": {age}{more}}}\n")
         } else {
             let mut text = say_union(&format!("refresh: skipped, passed {age} min ago"), &terms);
+            for row in &kept {
+                text.push_str(&say_union(
+                    &format!(
+                        "kept {}: {}. Retry /work --force.",
+                        row["for"][0], row["status"]
+                    ),
+                    &terms,
+                ));
+            }
             if updated {
                 text.push_str(&say_union("updated: yes", &terms));
             }
@@ -1164,14 +1248,20 @@ fn update_inner(
             text
         };
         if let Some(chat) = chat {
-            return Some(chat.finish(&ctx.root, &stdout, &terms, hands_over, false));
+            return Some(version.report(
+                json,
+                chat.finish(&ctx.root, &stdout, &terms, hands_over, false),
+            ));
         }
-        return Some(Outcome {
-            stdout,
-            stderr: String::new(),
-            code: 0,
-            emit_event: true,
-        });
+        return Some(version.report(
+            json,
+            Outcome {
+                stdout,
+                stderr: String::new(),
+                code: i32::from(!kept.is_empty()),
+                emit_event: true,
+            },
+        ));
     }
 
     match std::fs::remove_file(&stamp) {
@@ -1190,6 +1280,9 @@ fn update_inner(
         }
     }
 
+    if !returning {
+        version.capture(&repo);
+    }
     let mut refresh = Vec::new();
     let mut changed = Vec::new();
     let tops: Vec<&str> = found.iter().map(|(top, _)| top.as_str()).collect();
@@ -1294,8 +1387,14 @@ fn update_inner(
         }
     }
     let mut stamp_failed = false;
-    // A failed build is not a recent success: the next start tries again.
-    if ok && discovery_ok && repairs.iter().all(|(_, good, _)| *good) {
+    let built = !source_refused
+        && repairs
+            .iter()
+            .any(|(name, good, _)| name == "native program" && *good);
+    if let Err(message) = version.finish(&repo, built) {
+        return Some(work_hold::failure(json, message));
+    }
+    if !source_refused && discovery_ok && repairs.iter().all(|(_, good, _)| *good) {
         if let Err(error) = write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh) {
             use careerbrew_vault::atomic::StoreError;
             use std::io::ErrorKind;
@@ -1432,15 +1531,17 @@ fn update_inner(
         }
         stdout.push_str(&say_union("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
     }
-    if let Some(chat) = chat {
-        return Some(chat.finish(&ctx.root, &stdout, &terms, hands_over, stamp_failed));
-    }
-    Some(Outcome {
-        stdout,
-        stderr: String::new(),
-        code: if ok { 0 } else { 1 },
-        emit_event: true,
-    })
+    let result = if let Some(chat) = chat {
+        chat.finish(&ctx.root, &stdout, &terms, hands_over, stamp_failed)
+    } else {
+        Outcome {
+            stdout,
+            stderr: String::new(),
+            code: if ok { 0 } else { 1 },
+            emit_event: true,
+        }
+    };
+    Some(version.report(json, result))
 }
 
 #[cfg(test)]

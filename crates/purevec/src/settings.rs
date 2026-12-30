@@ -194,7 +194,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("review_skip_unless_asked", D::Strs(&[]), P::List, "repositories (owner/name) that `work review-ask waiting` leaves out unless a review request names you"),
     ("live_review_queue", D::Bool(false), P::Bool, "the live cycle reads the `work review-ask waiting` list, skips drafts and other teams' requests, and keeps one review session a day instead of one for each ask (off: one session for each ask)"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
-    ("daily_lesson", D::Bool(false), P::Bool, "one short lesson each day, on the Today page, in `careerbrew teach next --daily` and as a reminder (opt-in)"),
+    ("daily_lesson", D::Bool(false), P::Bool, "opt in to one short lesson on Today, in `careerbrew teach next --daily` and as a reminder. Set false to stop the growth lesson at /work"),
     (
         "one_to_one_predict",
         D::Bool(false),
