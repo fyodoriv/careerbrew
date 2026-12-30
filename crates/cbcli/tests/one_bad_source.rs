@@ -979,6 +979,40 @@ fn watcher_reports_unchecked_pages_once() {
     assert!(!out.contains("pagerduty:P"));
 }
 
+#[test]
+fn twenty_persistent_not_found_answers_do_not_starve_the_oldest_page() {
+    let (home, asked) = missing_pages(21);
+    for turn in 1..=2 {
+        asked.lock().unwrap().clear();
+        let out = watch_pages(&home);
+        let requests = asked.lock().unwrap();
+        let details = requests
+            .iter()
+            .filter(|line| line.contains("/incidents/"))
+            .collect::<Vec<_>>();
+        assert_eq!(details.len(), 20);
+        if turn == 1 {
+            assert!(out.contains("21 pages could not be checked"));
+            assert!(details[0].contains("/incidents/P20 "));
+            assert!(details.iter().all(|line| !line.contains("/incidents/P00 ")));
+        } else {
+            assert!(details[0].contains("/incidents/P00 "));
+            assert!(out.contains("20 pages could not be checked"));
+        }
+    }
+    let (_, asks) = home.get(NOW, "/api/feed/asks").unwrap();
+    assert_eq!(asks["total"], 20);
+    let ids = home.read("work/feed/unchecked.json");
+    assert!(!ids.contains("pagerduty:P00"));
+    for i in 1..=20 {
+        assert!(ids.contains(&format!("pagerduty:P{i:02}")));
+    }
+    assert!(home.read("work/feed/events.jsonl").lines().any(|line| {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        row["id"] == "pagerduty:P00" && row["status"] == "resolved"
+    }));
+}
+
 /// `count` numbered rows, as `row` writes each one.
 fn numbered(count: usize, row: impl Fn(usize) -> String) -> String {
     (0..count).map(row).collect::<Vec<_>>().join(",")
