@@ -273,6 +273,7 @@ impl Archive {
             |id: &str| recent == Some(window) || later.as_ref().is_ok_and(|list| list.contains(id));
         let mut chats = Vec::new();
         let mut coverage = Coverage::default();
+        let mut recent_coverage = Coverage::default();
         let eligible: Vec<_> = ids
             .iter()
             .filter(|id| all || recent.is_none() || in_recent(id))
@@ -284,7 +285,11 @@ impl Archive {
             });
             let shared = match recent {
                 Some(other) if other != window && in_recent(id) => {
-                    priced(session, other).map(|(_, total, _)| total > 0)
+                    priced(session, other).and_then(|(_, total, counts)| {
+                        // Count every overlapping chat toward the weekly limit, even without priced calls.
+                        recent_coverage.add(counts)?;
+                        Ok(total > 0)
+                    })
                 }
                 _ => Ok(recent == Some(window)),
             };
@@ -297,7 +302,7 @@ impl Archive {
             ));
             Ok(())
         })?;
-        // Short chats affect only cost. Preserve the completed group on any failure here.
+        // Preserve the long-chat group if short-chat cost and coverage are unavailable.
         let short_cost = if all {
             short_cost(window, &ids, &read).and_then(|(cost, counts)| {
                 coverage.add(counts)?;
@@ -308,7 +313,7 @@ impl Archive {
         };
         Ok(Self {
             chats,
-            comparison: later.map(|_| ()),
+            comparison: later.and_then(|_| recent_coverage.check()),
             short_cost,
             coverage,
         })

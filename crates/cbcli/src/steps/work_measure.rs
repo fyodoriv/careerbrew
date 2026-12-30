@@ -544,6 +544,12 @@ const START_FIELDS: &[&str] = &[
     "coordinator_percent",
 ];
 
+fn metric_text(value: &Value) -> String {
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
+}
+
 fn attach_baseline(report: &mut Value, baseline: Option<&Value>) {
     let open = START_FIELDS
         .iter()
@@ -1074,8 +1080,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 "baseline_saved {}\nbaseline_open {}\nunpriced_chats {}\nunpriced_token_percent {}\n{}",
                 status["baseline_saved"],
                 status["baseline_open"],
-                status["baseline"]["metrics"]["unpriced_chats"],
-                status["baseline"]["metrics"]["unpriced_token_percent"],
+                metric_text(&status["baseline"]["metrics"]["unpriced_chats"]),
+                metric_text(&status["baseline"]["metrics"]["unpriced_token_percent"]),
                 status
                     .as_object()?
                     .iter()
@@ -1156,12 +1162,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         _ => String::new(),
                     };
                 }
-                format!(
-                    "{key} {}\n",
-                    value
-                        .as_str()
-                        .map_or_else(|| value.to_string(), str::to_owned)
-                )
+                format!("{key} {}\n", metric_text(value))
             })
             .collect()
     };
