@@ -815,6 +815,7 @@ __pycache__/
 !/tests/oracles/record_readiness.py
 !/xtask/tests/gate_inputs.rs
 !/xtask/tests/gate_parts.rs
+!/xtask/tests/fixed_ports.rs
 
 !/crates/live/
 /crates/live/*

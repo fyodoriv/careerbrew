@@ -144,6 +144,9 @@ pub fn snapshot(
                     };
                 let bytes = plain.as_deref().unwrap_or(&raw);
                 let content = match std::str::from_utf8(bytes) {
+                    Ok(text) if name == "changes/snapshot.json" => {
+                        json!(mask(&name, normalize(&common::before_784_snapshot(text))))
+                    }
                     Ok(text) if common::run_page_summary(&name) => {
                         json!(mask(&name, normalize(&common::without_source_counts(text))))
                     }

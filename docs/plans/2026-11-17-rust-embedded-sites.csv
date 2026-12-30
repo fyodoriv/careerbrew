@@ -126,6 +126,7 @@ workflow-run,.github/workflows/ci.yml,run: | #7,rust-27
 workflow-run,.github/workflows/ci.yml,run: | #8,rust-27
 workflow-run,.github/workflows/ci.yml,run: | #9,rust-27
 workflow-run,.github/workflows/ci.yml,run: scripts/transport-repeat.sh,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: bash scripts/check-test-checkout.sh,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: sudo git config --system maintenance.auto false && sudo git config --system gc.auto 0,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: npx playwright install --with-deps chromium,rust-27
@@ -164,6 +165,7 @@ workflow-run,.github/workflows/gate-part.yml,run: | #12,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #13,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #14,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #15,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #16,rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: df -Pk . | awk 'END {print ""workspace-free-kib="" $4}'",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: df -Pk . | awk 'END {print ""workspace-free-kib="" $4}' #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,run: exit 1,rust-27
