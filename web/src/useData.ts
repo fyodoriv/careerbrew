@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { explain } from "./act";
 import { ApiError } from "./api";
 import { peek, restore, save } from "./cache";
@@ -29,6 +29,7 @@ export function useData<T>(load: Loader<T>, deps: unknown[] = [], opts: { live?:
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
+  const revision = useRef(0);
   // Switch the visible answer together with its key, before the browser paints the new selection.
   // A same-key retry keeps the old answer and its warning.
   const [selected, setSelected] = useState(key);
@@ -43,18 +44,16 @@ export function useData<T>(load: Loader<T>, deps: unknown[] = [], opts: { live?:
   // Loading at once: a Retry click replaces the error with "Loading …" in the same render.
   const reload = useCallback(() => {
     setLoading(true);
-    setTick((t) => t + 1);
+    // Reject pre-save answers even before React commits this reload.
+    setTick(++revision.current);
   }, []);
   const live = !!opts.live;
-  useEffect(() => {
-    if (!live) return;
-    window.addEventListener(CHANGED_EVENT, reload);
-    return () => window.removeEventListener(CHANGED_EVENT, reload);
-  }, [live, reload]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     let alive = true;
-    let fresh = false;
-    setLoading(true);
+    const current = () => alive && tick === revision.current;
+    // Only live reads for this selection and reload share an order (#3377).
+    let started = 0;
+    let shown = 0;
     if (key && shownKey.current !== key) {
       // A new endpoint (first mount, or new arguments): show its last answer while the fresh one loads.
       const show = (e: { data: T; at: number; stale: boolean }) => {
@@ -64,24 +63,36 @@ export function useData<T>(load: Loader<T>, deps: unknown[] = [], opts: { live?:
       };
       const hit = peek<T>(key);
       if (hit) show(hit);
-      else void restore<T>(key).then((e) => alive && e && !fresh && show(e));
+      else void restore<T>(key).then((e) => current() && e && !shown && show(e));
     }
-    load()
-      .then((d) => {
-        if (!alive) return;
-        fresh = true;
+    const read = async () => {
+      if (!current()) return;
+      const id = ++started;
+      setLoading(true);
+      try {
+        const d = await load();
+        if (!current() || id <= shown) return;
+        shown = id;
         shownKey.current = key;
         setData(d);
         setCached(null);
-        setError(null);
+        if (id === started) setError(null);
         if (key) save(key, d);
-      })
-      .catch((e: unknown) => alive && setError(e instanceof ApiError && e.status === 403 ? `This view is not available here: ${e.message}` : explain(e)))
-      .finally(() => alive && setLoading(false));
+      } catch (e) {
+        if (current() && id === started) {
+          setError(e instanceof ApiError && e.status === 403 ? `This view is not available here: ${e.message}` : explain(e));
+        }
+      } finally {
+        if (current() && id === started) setLoading(false);
+      }
+    };
+    void read();
+    if (live) window.addEventListener(CHANGED_EVENT, read);
     return () => {
       alive = false;
+      if (live) window.removeEventListener(CHANGED_EVENT, read);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick, key, ...deps]);
+  }, [tick, key, live, ...deps]);
   return { data, error, loading, reload, cached };
 }
