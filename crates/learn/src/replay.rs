@@ -667,6 +667,15 @@ mod tests {
     }
 
     #[test]
+    fn filesystem_root_preserves_relative_test_ids() {
+        let node = "tests/test_add.py::test_add";
+        assert_eq!(
+            passed_tests(Path::new("/"), &format!("PASSED {node}")),
+            vec![crate::digest(node)]
+        );
+    }
+
+    #[test]
     fn timeout_is_a_failed_result_not_a_spawn_error() {
         let cmd = ["/bin/sh".into(), "-c".into(), "exec /bin/sleep 2".into()];
         let result = run_with_limit(Path::new("."), &cmd, None, Duration::ZERO).unwrap();
