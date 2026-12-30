@@ -1134,6 +1134,7 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
     ("day.handoff", &["skill"]),                    // #1205
     ("day.send", &["sources"]),                     // #103
     ("day.loop", &["archived"]),                    // #145
+    ("day.start", &["loaded_stamp", "go_on"]),      // #3166
     ("day.update", &["skip", "goal", "goal_line"]), // #1, #2
     (
         "work.project.set",
@@ -1233,6 +1234,15 @@ fn a_team_home_view_answers_as_python() {
         }
         // Intentional differences: the draft judge (#223) and new options.
         if *path == "/api/actions" {
+            // Intentional difference #3166. Only native day.start checks the loaded chat.
+            for row in got["body"]["actions"].as_array_mut().unwrap() {
+                if row["name"] == "day.start" {
+                    let note = row["agent_note"].as_str().unwrap().strip_suffix(
+                        ". Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent.",
+                    ).unwrap();
+                    row["agent_note"] = json!(note);
+                }
+            }
             without_the_new_options(&mut got);
             without_the_new_options(&mut expected);
         }
