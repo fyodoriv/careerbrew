@@ -480,9 +480,9 @@ fn open_review_accepts_a_web_answer_after_submit() {
     let review = work(&home, &dir, now);
     assert_eq!(review["exercise"]["id"], "contains-duplicate", "{review}");
     // An approval arrives while the exercise is open in another tab.
-    home.write(
-        "approvals.json",
-        r#"[{"id":"pending","title":"Review request","status":"pending"}]"#,
+    home.ok(
+        "2027-02-04T10:00:00",
+        &["approvals", "request", "Review request"],
     );
     assert_eq!(next(&home, &dir, now)["kind"], "approve");
     std::env::set_var("CAREERBREW_EXERCISES", &dir);
