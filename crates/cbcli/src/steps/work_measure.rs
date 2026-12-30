@@ -604,9 +604,9 @@ fn save_baseline(
     if report["start_ok_percent"] == NO_DATA || report["work_starts_ok"] == NO_DATA {
         let _ = starts(&mut report, &ctx.root, first, last);
     }
-    if report["study_days"] == NO_DATA {
+    if report["study_days"] == NO_DATA || baseline.get("study_days_reason").is_some() {
         let study = work_study::read(&ctx.root, first, last);
-        set(&mut report, "study_days", study.days);
+        report["study_days"] = study.days.map(Value::from).unwrap_or_else(|| json!(NO_DATA));
         if let Some(reason) = study.problem {
             baseline["study_days_reason"] = json!(reason);
         } else {

@@ -916,21 +916,36 @@ fn a_partial_study_window_never_freezes_a_false_zero() {
             );
             let source = tempfile::tempdir().unwrap();
             fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
-            let saved: Value = serde_json::from_str(&h.run(
-                day,
-                "10:05",
-                &[
-                    "work",
-                    "measure",
-                    "--save-baseline",
-                    source.path().to_str().unwrap(),
-                    "--json",
-                ],
-            ))
-            .unwrap();
+            let save = || {
+                serde_json::from_str::<Value>(&h.run(
+                    day,
+                    "10:05",
+                    &[
+                        "work",
+                        "measure",
+                        "--save-baseline",
+                        source.path().to_str().unwrap(),
+                        "--json",
+                    ],
+                ))
+                .unwrap()
+            };
+            let saved = save();
             assert_eq!(saved["baseline"]["metrics"]["study_days"], expected);
             assert_eq!(&saved["study_days_reason"], reason);
             assert_eq!(&report()["baseline"]["study_days_reason"], reason);
+
+            h.write(
+                "teach/steps.jsonl",
+                r#"{"kind":"lesson","outcome":"confirmed","at":"2026-12-09T12:00:00Z"}"#,
+            );
+            let repaired = save();
+            let count = 1 + u64::from(credited);
+            assert_eq!(repaired["baseline"]["metrics"]["study_days"], count);
+            assert!(repaired.get("study_days_reason").is_none());
+            let current = report();
+            assert_eq!(current["baseline"]["metrics"]["study_days"], count);
+            assert!(current["baseline"].get("study_days_reason").is_none());
         }
     }
 }
