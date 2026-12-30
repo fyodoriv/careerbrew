@@ -165,6 +165,29 @@ fn discover(root: &Path) -> Option<BTreeMap<String, PathBuf>> {
 }
 
 impl Checkouts {
+    /// Match historical folders lexically, even if the workspace no longer exists.
+    pub(super) fn measured_paths(&self, primary: Option<&Path>) -> Vec<PathBuf> {
+        let config = checkouts_config();
+        if let Some(paths) = config.as_object() {
+            return paths
+                .values()
+                .filter_map(Value::as_str)
+                .map(PathBuf::from)
+                .collect();
+        }
+        self.found
+            .values()
+            .cloned()
+            .chain(primary.map(Path::to_path_buf))
+            .chain(
+                self.tooling
+                    .as_deref()
+                    .and_then(Path::parent)
+                    .map(Path::to_path_buf),
+            )
+            .collect()
+    }
+
     pub fn load(root: &Path) -> Self {
         let found = discover(root).unwrap_or_default();
         let override_path = std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT");
@@ -451,6 +474,20 @@ pub(super) fn pr_updates(
     Some((name, updates))
 }
 
+/// The upper date is exclusive. Step reports still start at deployment.
+pub(super) fn repair_window(
+    today: NaiveDate,
+    step: Option<NaiveDate>,
+) -> Option<(NaiveDate, NaiveDate)> {
+    match step {
+        Some(first) => Some((first, today)),
+        None => Some((
+            today.checked_sub_days(chrono::Days::new(14))?,
+            today.checked_sub_days(chrono::Days::new(7))?,
+        )),
+    }
+}
+
 /// Read first-parent integrations and their follow-ups in one local walk.
 pub(super) fn bad_merges(repo: &Path, since: NaiveDate, until: NaiveDate, now: i64) -> Option<f64> {
     let start = since.and_hms_opt(0, 0, 0)?.and_utc().timestamp();
@@ -553,6 +590,22 @@ fn exact_median(mut sizes: Vec<u64>) -> Option<f64> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn weekly_repairs_use_the_last_full_week_with_follow_up() {
+        let today = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let (first, end) = repair_window(today, None).unwrap();
+        assert_eq!(first.to_string(), "2026-01-01");
+        assert_eq!(end.to_string(), "2026-01-08");
+        assert_eq!(repair_window(today, Some(first)), Some((first, today)));
+        let midnight = |day: NaiveDate| day.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp();
+        let start = midnight(first);
+        let until = midnight(end);
+        let now = midnight(today);
+        let log = format!("dddddddd {}\nfeat: six days old (#14)\0cccccccc {}\nfix: repair (#2) (#13)\0bbbbbbbb {}\nfeat: second (#12)\0aaaaaaaa {start}\nfeat: first (#2) (#11)\0",now-6*86400,until,until-1);
+        assert_eq!(bad_share(&log, start, until, now), Some(50.0));
+        assert_eq!(bad_share(&log, now - 6 * 86400, now, now), None);
+    }
 
     #[test]
     fn repairs_need_a_link_and_seven_days_of_observation() {

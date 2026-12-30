@@ -3,6 +3,7 @@
 use chrono::{NaiveDate, Utc};
 use serde_json::Value;
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 pub type Reading<T> = Result<T, &'static str>;
 pub const BAD: &str = "unreadable chat answer. Check AgentsView and retry";
@@ -35,6 +36,7 @@ enum Role {
     Worker,
     Coordinator,
     Other,
+    Conflict,
 }
 
 fn recorded_role(row: &Value) -> Option<Role> {
@@ -55,27 +57,68 @@ fn recorded_role(row: &Value) -> Option<Role> {
             _ => continue,
         };
         if found.is_some_and(|r| r != role) {
-            return None;
+            return Some(Role::Conflict);
         }
         found = Some(role);
     }
     found
 }
 
+fn folder_role(row: &Value, paths: &[PathBuf]) -> Option<Role> {
+    let cwd = Path::new(row["cwd"].as_str()?);
+    if cwd.as_os_str().is_empty() {
+        return None;
+    }
+    if paths.iter().any(|path| path.parent() == Some(cwd)) {
+        return Some(Role::Coordinator);
+    }
+    for workspace in cwd.ancestors() {
+        let Some(repo) = workspace.parent() else {
+            continue;
+        };
+        if workspace.file_name().is_some()
+            && repo
+                .parent()
+                .is_some_and(|p| p.ends_with("orca/workspaces"))
+            && paths
+                .iter()
+                .any(|path| path.file_name() == repo.file_name())
+        {
+            return Some(Role::Worker);
+        }
+    }
+    Some(Role::Other)
+}
+
+fn stamp(value: &Value) -> Option<i64> {
+    Some(careerbrew_vault::clock::aware_at(value.as_str()?)?.timestamp())
+}
+
+struct Listed {
+    explicit: Option<Role>,
+    folder: Option<Role>,
+    count: u64,
+    span: Option<(i64, i64)>,
+}
+
 #[derive(Default)]
 struct Roles {
-    listed: std::collections::BTreeMap<String, (Option<Role>, u64)>,
+    listed: std::collections::BTreeMap<String, Listed>,
     known: u64,
     coordinator: u64,
-    workers: Vec<(String, u64)>,
+    workers: Vec<(String, Listed)>,
     unknown: bool,
     links: std::collections::BTreeMap<String, Vec<(String, u64)>>,
 }
 
 impl Roles {
     fn price(&mut self, id: &str, session: &Value, cost: u64) -> Reading<()> {
-        let (listed, count) = self.listed.remove(id).ok_or(BAD)?;
-        let role = listed.or_else(|| recorded_role(session));
+        let listed = self.listed.remove(id).ok_or(BAD)?;
+        let role = match (listed.explicit, recorded_role(session)) {
+            (Some(Role::Conflict), _) | (_, Some(Role::Conflict)) => None,
+            (Some(a), Some(b)) if a != b => None,
+            (a, b) => a.or(b).or(listed.folder),
+        };
         if role.is_some() {
             self.known = self.known.checked_add(cost).ok_or(BAD)?;
         }
@@ -83,7 +126,7 @@ impl Roles {
             Some(Role::Coordinator) => {
                 self.coordinator = self.coordinator.checked_add(cost).ok_or(BAD)?
             }
-            Some(Role::Worker) => self.workers.push((id.to_owned(), count)),
+            Some(Role::Worker) => self.workers.push((id.to_owned(), listed)),
             None => self.unknown = true,
             _ => {}
         }
@@ -95,6 +138,7 @@ fn sessions(
     since: NaiveDate,
     through: NaiveDate,
     group: Group,
+    paths: &[PathBuf],
     roles: &mut Roles,
     read: &impl Fn(&[&str]) -> Reading<Value>,
 ) -> Reading<BTreeSet<String>> {
@@ -136,17 +180,32 @@ fn sessions(
                 .filter(|id| !id.is_empty() && !id.starts_with('-'))
                 .ok_or(BAD)?;
             let messages = row["message_count"].as_u64().ok_or(BAD)?;
-            roles
-                .listed
-                .insert(id.to_owned(), (recorded_role(row), messages));
+            roles.listed.insert(
+                id.to_owned(),
+                Listed {
+                    explicit: recorded_role(row),
+                    folder: folder_role(row, paths),
+                    count: messages,
+                    span: stamp(&row["started_at"]).zip(stamp(&row["ended_at"])),
+                },
+            );
             if let Some(links) = row["pr_links"].as_array() {
                 for link in links {
-                    if link["host"] == "github.com" {
-                        roles.links.entry(id.to_owned()).or_default().push((
-                            link["repository"].as_str().ok_or(BAD)?.to_owned(),
-                            link["number"].as_u64().ok_or(BAD)?,
-                        ));
+                    if link["host"] != "github.com" {
+                        continue;
                     }
+                    let Some(repository) = link["repository"].as_str().filter(|s| !s.is_empty())
+                    else {
+                        continue;
+                    };
+                    let Some(number) = link["number"].as_u64().filter(|n| *n > 0) else {
+                        continue;
+                    };
+                    roles
+                        .links
+                        .entry(id.to_owned())
+                        .or_default()
+                        .push((repository.to_owned(), number));
                 }
             }
             if (messages >= 150) != matches!(group, Group::Long) || !ids.insert(id.to_owned()) {
@@ -332,10 +391,11 @@ fn usage(
 fn short_cost(
     window: Window,
     long: &BTreeSet<String>,
+    paths: &[PathBuf],
     roles: &mut Roles,
     read: &impl Fn(&[&str]) -> Reading<Value>,
 ) -> Reading<(u64, Coverage)> {
-    let ids = sessions(window.0, window.1, Group::Short, roles, read)?;
+    let ids = sessions(window.0, window.1, Group::Short, paths, roles, read)?;
     if !ids.is_disjoint(long) {
         return Err(BAD);
     }
@@ -354,6 +414,7 @@ fn short_cost(
 fn worker_gaps(
     id: &str,
     count: u64,
+    span: Option<(i64, i64)>,
     updates: &[i64],
     (first, last): Window,
     read: &impl Fn(&[&str]) -> Reading<Value>,
@@ -362,17 +423,32 @@ fn worker_gaps(
     if count == 0 {
         return Err(INCOMPLETE);
     }
-    let mut add = |value: &Value| -> Reading<()> {
-        let stamp = careerbrew_vault::clock::aware_at(value.as_str().ok_or(BAD)?)
-            .ok_or(BAD)?
-            .with_timezone(&Utc);
-        if (first..=last).contains(&stamp.date_naive()) {
-            times.insert(stamp.timestamp());
-        }
-        Ok(())
+    let in_window = |time: i64| {
+        chrono::DateTime::from_timestamp(time, 0)
+            .is_some_and(|at| (first..=last).contains(&at.date_naive()))
     };
-    let mut next = 0;
-    while next < count {
+    let activity = read(&["session", "commits", id, "--local", "--json"])?;
+    for commit in activity["commits"].as_array().ok_or(INCOMPLETE)? {
+        if commit["missing"] == true || commit["ambiguous"] == true {
+            return Err(INCOMPLETE);
+        }
+        let time = stamp(&commit["committed_at"]).ok_or(BAD)?;
+        if in_window(time) {
+            times.insert(time);
+        }
+    }
+    if let Some((start, end)) = span {
+        if (0..90 * 60).contains(&(end - start))
+            && times.iter().all(|at| (start..=end).contains(at))
+        {
+            return Ok(Vec::new());
+        }
+    }
+
+    // Ordinals are cursors, not row counts. Some providers omit intermediate numbers.
+    let mut next = 0u64;
+    let mut seen = 0;
+    while seen < count {
         let page = read(&[
             "session",
             "messages",
@@ -382,31 +458,28 @@ fn worker_gaps(
             "--from",
             &next.to_string(),
             "--limit",
-            "100",
+            "500",
         ])?;
         let messages = page["messages"]
             .as_array()
             .filter(|rows| !rows.is_empty())
             .ok_or(INCOMPLETE)?;
         for row in messages {
-            if row["ordinal"].as_u64() != Some(next) {
-                return Err(INCOMPLETE);
+            let ordinal = row["ordinal"]
+                .as_u64()
+                .filter(|n| *n >= next)
+                .ok_or(INCOMPLETE)?;
+            next = ordinal.checked_add(1).ok_or(INCOMPLETE)?;
+            let time = stamp(&row["timestamp"]).ok_or(BAD)?;
+            if in_window(time) {
+                times.insert(time);
             }
-            add(&row["timestamp"])?;
-            next += 1;
+            seen += 1;
         }
     }
-    if next != count {
+    if seen != count {
         return Err(INCOMPLETE);
     }
-    let activity = read(&["session", "commits", id, "--local", "--json"])?;
-    for commit in activity["commits"].as_array().ok_or(INCOMPLETE)? {
-        if commit["missing"] == true || commit["ambiguous"] == true {
-            return Err(INCOMPLETE);
-        }
-        add(&commit["committed_at"])?;
-    }
-
     Ok(times
         .iter()
         .zip(times.iter().skip(1))
@@ -422,12 +495,27 @@ impl Archive {
         all: bool,
         read: impl Fn(&[&str]) -> Reading<Value>,
     ) -> Reading<Self> {
+        Self::load_for(window, recent, all, &[], read)
+    }
+
+    pub(super) fn load_for(
+        window: Window,
+        recent: Option<Window>,
+        all: bool,
+        paths: &[PathBuf],
+        read: impl Fn(&[&str]) -> Reading<Value>,
+    ) -> Reading<Self> {
         let mut roles = Roles::default();
-        let ids = sessions(window.0, window.1, Group::Long, &mut roles, &read)?;
+        let ids = sessions(window.0, window.1, Group::Long, paths, &mut roles, &read)?;
         let later = match recent {
-            Some(other) if other != window => {
-                sessions(other.0, other.1, Group::Long, &mut Roles::default(), &read)
-            }
+            Some(other) if other != window => sessions(
+                other.0,
+                other.1,
+                Group::Long,
+                &[],
+                &mut Roles::default(),
+                &read,
+            ),
             _ => Ok(BTreeSet::new()),
         };
         let in_recent =
@@ -466,7 +554,7 @@ impl Archive {
         })?;
         // Preserve the long-chat group if short-chat cost and coverage are unavailable.
         let short_cost = if all {
-            short_cost(window, &ids, &mut roles, &read).and_then(|(cost, counts)| {
+            short_cost(window, &ids, paths, &mut roles, &read).and_then(|(cost, counts)| {
                 coverage.add(counts)?;
                 Ok(cost)
             })
@@ -528,13 +616,14 @@ impl Archive {
     pub(super) fn stuck(
         &self,
         window: Window,
-        repo: Option<&std::path::Path>,
-        read: &impl Fn(&[&str]) -> Reading<Value>,
+        repo: Option<&Path>,
+        read: &(impl Fn(&[&str]) -> Reading<Value> + Sync),
     ) -> Reading<f64> {
         self.short_cost?;
-        let mut gaps = Vec::new();
-        let updates = std::cell::OnceCell::new();
-        for (id, count) in &self.roles.workers {
+        let updates = std::sync::OnceLock::new();
+        let workers = &self.roles.workers;
+        let visit = |index: usize| {
+            let (id, chat) = &workers[index];
             let mut times = Vec::new();
             if let Some(links) = self.roles.links.get(id) {
                 let (origin, history) = updates
@@ -549,8 +638,35 @@ impl Archive {
                     }
                 }
             }
-            gaps.extend(worker_gaps(id, *count, &times, window, read)?);
-        }
+            worker_gaps(id, chat.count, chat.span, &times, window, read)
+        };
+        // One deadline and PR history per invocation. Give each reader one chat,
+        // then let the first available reader take the next one.
+        let width = workers.len().min(4);
+        let next = std::sync::atomic::AtomicUsize::new(width);
+        let take = || next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut gaps = std::thread::scope(|scope| -> Reading<Vec<i64>> {
+            let mut jobs = Vec::new();
+            for first in 0..width {
+                let visit = &visit;
+                jobs.push(scope.spawn(move || -> Reading<Vec<i64>> {
+                    let mut result = visit(first)?;
+                    loop {
+                        let index = take();
+                        if index >= workers.len() {
+                            break;
+                        }
+                        result.extend(visit(index)?);
+                    }
+                    Ok(result)
+                }));
+            }
+            let mut all = Vec::new();
+            for job in jobs {
+                all.extend(job.join().map_err(|_| BAD)??);
+            }
+            Ok(all)
+        })?;
         if !self.roles.listed.is_empty() || (gaps.is_empty() && self.roles.unknown) {
             return Err("worker activity or chat roles are incomplete");
         }
@@ -646,6 +762,198 @@ mod tests {
     }
 
     #[test]
+    fn recorded_folders_classify_cost_without_opening_workspaces() {
+        let mut coordinator = listed("a", "/sample/apps");
+        let worker = listed("b", "/sample/orca/workspaces/widget/task/sub");
+        let other = listed("c", "/sample/apps2");
+        let archive = fixture_archive(vec![coordinator.clone(), worker, other]).unwrap();
+        assert_eq!(archive.coordinator(), Ok(100.0 / 3.0));
+        assert_eq!(archive.roles.workers.len(), 1);
+        assert_eq!(archive.roles.workers[0].0, "b");
+        for path in [
+            "/sample/orca/workspaces/widget2/task",
+            "/sample/orca/workspaces/widget",
+            "/sample/orca2/workspaces/widget/task",
+        ] {
+            let archive = fixture_archive(vec![listed("a", path)]).unwrap();
+            assert!(archive.roles.workers.is_empty());
+            assert_eq!(archive.coordinator(), Ok(0.0));
+        }
+        coordinator["labels"] = json!(["worker"]);
+        let archive = fixture_archive(vec![coordinator.clone()]).unwrap();
+        assert_eq!(archive.roles.workers.len(), 1);
+        coordinator["role"] = json!("coordinator");
+        assert!(fixture_archive(vec![coordinator])
+            .unwrap()
+            .coordinator()
+            .is_err());
+        assert!(fixture_archive(vec![listed("d", "")])
+            .unwrap()
+            .coordinator()
+            .is_err());
+    }
+
+    fn listed(id: &str, cwd: &str) -> Value {
+        json!({"id":id,"message_count":2,"cwd":cwd,"labels":[],
+            "started_at":"2026-01-05T00:00:00Z","ended_at":"2026-01-05T00:45:00Z",
+            "pr_links":[],"entrypoint":"cli"})
+    }
+
+    fn fixture_archive(rows: Vec<Value>) -> Reading<Archive> {
+        let date = FIRST.parse().unwrap();
+        Archive::load_for(
+            (date, date),
+            None,
+            true,
+            &["/sample/apps/widget".into()],
+            |args| {
+                Ok(match args[1] {
+                    "list" => {
+                        let long = args.contains(&"--min-messages");
+                        let sessions: Vec<_> = rows
+                            .iter()
+                            .filter(|row| (row["message_count"].as_u64().unwrap() >= 150) == long)
+                            .collect();
+                        json!({"sessions":sessions})
+                    }
+                    "usage-batch" => json!({"results":args[6..].iter().map(|id| {
+                    json!({"requested_id":id,"exit_code":0,"usage":{"breakdown_count":1,
+                        "breakdown":[quote(10,2000,0,"2026-01-05T00:00:00Z")]}})
+                }).collect::<Vec<_>>()}),
+                    _ => return Err(BAD),
+                })
+            },
+        )
+    }
+
+    #[test]
+    fn broken_links_do_not_break_usage_or_activity() {
+        let mut row = listed("a", "/sample/orca/workspaces/widget/task");
+        row["message_count"] = json!(150);
+        row["pr_links"] = json!([
+            {"host":"github.com","number":8,"url":"https://example.com/a"},
+            {"host":"github.com","repository":"sample/widget","url":"https://example.com/b"}
+        ]);
+        let archive = fixture_archive(vec![row.clone()]).unwrap();
+        assert_eq!(archive.cost_per_merge(1), Ok(0.00001));
+        assert_eq!(
+            archive.current(&json!([fingerprint("a")])).unwrap().percent,
+            Ok(0.0)
+        );
+        let date = FIRST.parse().unwrap();
+        assert_eq!(
+            archive.stuck((date, date), None, &|args| {
+                assert_eq!(args[1], "commits");
+                Ok(json!({"commits":[]}))
+            }),
+            Ok(0.0)
+        );
+        row["pr_links"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"host":"github.com","number":9,
+            "repository":"sample/widget","url":"https://example.com/c"}));
+        let archive = fixture_archive(vec![row]).unwrap();
+        assert_eq!(
+            archive.roles.links["a"],
+            vec![("sample/widget".to_string(), 9)]
+        );
+    }
+
+    #[test]
+    fn sparse_messages_cross_a_full_page() {
+        let date = FIRST.parse().unwrap();
+        let mut worker = listed("b", "/sample/orca/workspaces/widget/task");
+        worker["message_count"] = json!(687);
+        worker["ended_at"] = json!("2026-01-05T02:00:00Z");
+        let archive = fixture_archive(vec![worker]).unwrap();
+        let result = archive.stuck((date, date), None, &|args| {
+            if args[1] == "commits" {
+                return Ok(json!({"commits":[]}));
+            }
+            assert_eq!(args[8], "500");
+            let page = match args[6] {
+                "0" => 0..500,
+                "645" => 500..687,
+                _ => panic!("unexpected cursor"),
+            };
+            let rows: Vec<_> = page.map(|i| json!({
+                "ordinal": if i < 250 { i } else { i + 145 },
+                "timestamp": if i < 500 {"2026-01-05T00:00:00Z"} else {"2026-01-05T02:00:00Z"}
+            })).collect();
+            Ok(json!({"messages":rows}))
+        });
+        assert_eq!(result, Ok(120.0));
+    }
+
+    #[test]
+    fn sparse_ordinals_advance_by_position_but_verify_row_count() {
+        let date = FIRST.parse().unwrap();
+        let mut worker = listed("b", "/sample/orca/workspaces/widget/task");
+        worker["ended_at"] = Value::Null;
+        let archive = fixture_archive(vec![worker]).unwrap();
+        for (ordinals, expected) in [
+            (vec![2, 831], Ok(120.0)),
+            (vec![2], Err(INCOMPLETE)),
+            (vec![2, 2], Err(INCOMPLETE)),
+            (vec![2, 1], Err(INCOMPLETE)),
+            (vec![2, 3, 4], Err(INCOMPLETE)),
+        ] {
+            let result = archive.stuck((date, date), None, &|args| {
+                if args[1] == "commits" {
+                    return Ok(json!({"commits":[]}));
+                }
+                assert_eq!(args[8], "500");
+                let offset = match args[6] {
+                    "0" => 0,
+                    "3" => 1,
+                    _ => panic!("unexpected cursor"),
+                };
+                let end = if offset == 0 { 1 } else { ordinals.len() };
+                let rows = (offset..end)
+                    .map(|i| {
+                        json!({"ordinal":ordinals[i],
+                    "timestamp":if i==0 {"2026-01-05T00:00:00Z"} else {"2026-01-05T02:00:00Z"}})
+                    })
+                    .collect::<Vec<_>>();
+                Ok(json!({"messages":rows}))
+            });
+            assert_eq!(result, expected);
+        }
+    }
+
+    #[test]
+    fn short_workers_skip_pages_unless_activity_extends_the_span() {
+        let date = FIRST.parse().unwrap();
+        let rows = (0..8)
+            .map(|i| listed(&i.to_string(), "/sample/orca/workspaces/widget/task"))
+            .collect();
+        let archive = fixture_archive(rows).unwrap();
+        let threads = std::sync::Mutex::new(std::collections::HashSet::new());
+        assert_eq!(
+            archive.stuck((date, date), None, &|args| {
+                assert_eq!(args[1], "commits");
+                threads.lock().unwrap().insert(std::thread::current().id());
+                Ok(json!({"commits":[]}))
+            }),
+            Ok(0.0)
+        );
+        assert!((2..=4).contains(&threads.lock().unwrap().len()));
+        assert_eq!(
+            archive.stuck((date, date), None, &|args| {
+                if args[1] == "commits" {
+                    return Ok(json!({"commits":[{"committed_at":"2026-01-05T03:00:00Z"}]}));
+                }
+                Ok(
+                    json!({"messages":[{"ordinal":0,"timestamp":"2026-01-05T00:00:00Z"},
+                {"ordinal":1,"timestamp":"2026-01-05T00:45:00Z"}]}),
+                )
+            }),
+            Ok(135.0)
+        );
+    }
+
+    #[test]
     fn labels_cover_cost_and_activity_breaks_worker_gaps() {
         let date = FIRST.parse().unwrap();
         for unknown in [10, 11] {
@@ -675,11 +983,18 @@ mod tests {
             let mut archive = Archive::load((date, date), None, true, read).unwrap();
             let update = date.and_hms_opt(3, 30, 0).unwrap().and_utc().timestamp();
             assert_eq!(
-                worker_gaps("b", 3, &[update], (date, date), &read),
+                worker_gaps("b", 3, None, &[update], (date, date), &read),
                 Ok(vec![5400, 5400])
             );
             assert_eq!(
-                worker_gaps("b", 3, &[update - 600, update + 600], (date, date), &read),
+                worker_gaps(
+                    "b",
+                    3,
+                    None,
+                    &[update - 600, update + 600],
+                    (date, date),
+                    &read
+                ),
                 Ok(vec![])
             );
             if unknown == 10 {

@@ -1094,7 +1094,8 @@ fn shared_readings(
     let (delivered, size, chats) = std::thread::scope(|scope| {
         let load = scope.spawn(|| {
             let read = chat_reader(root);
-            let chats = Archive::load(window, None, true, &read)?;
+            let paths = inventory.measured_paths(repo);
+            let chats = Archive::load_for(window, None, true, &paths, &read)?;
             let stuck = chats.stuck(window, repo, &read);
             Ok((chats, stuck))
         });
@@ -1264,14 +1265,17 @@ fn report(
                     .and_then(|text| runner_minutes(&text, cutoff, now));
                 set(&mut report, "runner_minutes_per_merge", runner);
 
-                if let Some(from) = from {
+                if let Some((first, until)) = work_measure_changes::repair_window(utc, cutoff) {
                     set(
                         &mut report,
                         "bad_merge_percent",
                         repo.and_then(|path| {
-                            work_measure_changes::bad_merges(path, from, utc, now.timestamp())
+                            work_measure_changes::bad_merges(path, first, until, now.timestamp())
                         }),
                     );
+                    if !step_window && report["bad_merge_percent"] == NO_DATA {
+                        report["bad_merge_percent_reason"] = json!("no merges or incomplete local main history for the week starting 14 days ago and ending before 7 days ago");
+                    }
                 }
                 let leaks = repo.zip(ctx.scan_terms()).and_then(|(repo, (terms, _))| {
                     let scan = careerbrew_setup::leak_check::scan_repo(repo, false, &terms);
@@ -1609,7 +1613,7 @@ mod tests {
                 shell,
                 &[
                     "-c",
-                    r#"(sleep 1; touch "$1") & wait"#,
+                    r#"(touch "$1.started"; sleep 0.5; touch "$1") & wait"#,
                     "sh",
                     marker.to_str().unwrap()
                 ],
@@ -1618,9 +1622,10 @@ mod tests {
             None
         );
         assert_eq!(
-            counter(shell, &["-c", "sleep 31; echo 42"]),
+            counter_with_timeout(shell, &["-c", "sleep 0.6; echo 42"], Duration::from_secs(1)),
             Some(json!(42))
         );
+        assert!(marker.with_extension("started").exists());
         assert!(!marker.exists());
     }
 
