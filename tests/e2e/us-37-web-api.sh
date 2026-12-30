@@ -28,11 +28,17 @@ out="$(cd "$ROOT" && scripts/native-suites.sh run "step_map_b::$card_case" 2>&1)
 expect_tests "$out" "$card_case"
 # Real servers on a free port from the OS (never 8765), each stopped in teardown.
 if command -v lsof >/dev/null 2>&1 && command -v ps >/dev/null 2>&1; then
-  out="$(cd "$ROOT" && scripts/native-suites.sh run step_map_c6_serve step_hangs::open_outlasts_a_ 2>&1)" || { echo "$out"; fail "untracked server on the port"; }
+  # The hung lookups put a stand-in lsof on PATH. A Mac asks only the system one.
+  hung_suite="" hung_cases=()
+  if [ "$(uname -s)" = Linux ]; then
+    hung_suite=step_hangs::open_outlasts_a_
+    hung_cases=(open_outlasts_a_listener_lookup_that_hangs open_outlasts_a_lookup_whose_child_keeps_the_pipe)
+  fi
+  out="$(cd "$ROOT" && scripts/native-suites.sh run step_map_c6_serve $hung_suite 2>&1)" || { echo "$out"; fail "untracked server on the port"; }
   # open stops and replaces an untracked web app server, never another program, and two starts share one server.
   expect_tests "$out" open_replaces_an_untracked_server_with_a_link_that_works open_replaces_a_server_with_another_token \
-    two_opens_at_once_leave_one_tracked_server open_outlasts_a_listener_lookup_that_hangs \
-    open_outlasts_a_lookup_whose_child_keeps_the_pipe open_never_stops_a_program_that_is_not_careerbrew
+    two_opens_at_once_leave_one_tracked_server \
+    ${hung_cases[@]+"${hung_cases[@]}"} open_never_stops_a_program_that_is_not_careerbrew
 else
   echo "skip: lsof or ps missing, so open cannot find the server on its port (scripts/doctor.sh says so)"
 fi
