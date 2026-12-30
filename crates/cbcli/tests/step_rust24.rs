@@ -4927,6 +4927,82 @@ fn live_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -
     home
 }
 
+// Intentional differences from Python (#3370). Run only the native command.
+fn weekly_sample(weeks: &str, hours: Option<&str>) -> Value {
+    strict("2026-11-20T12:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "weekly-sample",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "indie/bets.yaml",
+                "bets:\n  alpha:\n    path: /usr\n    state: active\n",
+            ),
+            (
+                "indie/days.jsonl",
+                r#"{"id":"2026-11-13:alpha","day":"2026-11-13","bet":"alpha","hours":2.0,"asks":0,"session":""}
+"#,
+            ),
+        ],
+    });
+    let git = if let Some(script) = hours {
+        std::fs::write(
+            home.data.join("settings.yaml"),
+            "timezone: Etc/UTC\nindie_agent_time_command: synthetic-hours {project} {days}\n",
+        )
+        .unwrap();
+        fake_tools(&mut home, &[("synthetic-hours", script)]);
+        "2026-11-19T18:00:00+00:00"
+    } else {
+        "2026-11-13T18:00:00+00:00"
+    };
+    let script = format!(
+        r#"case "$3" in
+symbolic-ref) echo origin/main ;;
+log) printf '{git}\tfeat: export\n' ;;
+*) exit 1 ;;
+esac"#
+    );
+    fake_tools(&mut home, &[("git", &script)]);
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &home);
+    let done = cmd
+        .args(["indie", "review", "--weeks", weeks, "--json"])
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    serde_json::from_slice(&done.stdout).unwrap()
+}
+
+#[test]
+fn failed_hours_are_unknown_even_when_the_command_prints_zero() {
+    for (script, want) in [
+        (r#"echo '{"toolMs":0}'; exit 1"#, Value::Null),
+        (r#"echo '{"toolMs":0}'"#, json!(0.0)),
+        (r#"echo '{}'"#, Value::Null),
+    ] {
+        let review = weekly_sample("1", Some(script));
+        let week = &review["weeks"][0];
+        assert_eq!(week["outcomes"], 1);
+        for key in ["agent_hours", "hours_per_outcome"] {
+            assert_eq!(week.get(key), Some(&want), "{review}");
+        }
+    }
+}
+
+#[test]
+fn a_delivery_on_the_last_afternoon_stays_with_its_hours() {
+    let review = weekly_sample("2", None);
+    let earlier = &review["weeks"][0];
+    assert_eq!(earlier["week_ending"], "2026-11-13");
+    assert_eq!(earlier["outcomes"], 1);
+    assert_eq!(earlier["agent_hours"], 2.0);
+    assert_eq!(earlier["hours_per_outcome"], 2.0);
+    assert_eq!(review["weeks"][1]["outcomes"], 0);
+}
+
 #[test]
 fn indie_review_of_live_bets_matches_python() {
     strict(NOW);
