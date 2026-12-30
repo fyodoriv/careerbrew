@@ -778,6 +778,48 @@ fn invalid_config_refuses_install() {
     assert!(result.stderr.to_lowercase().contains("hook"));
 }
 
+// Keep both children waitable by this test. Closing stdin releases each cat.
+// The peer stays in the original group after its leader has been reaped.
+fn peer_after_reap(release_early: bool) {
+    let spawn = |group| {
+        Command::new("cat")
+            .stdin(Stdio::piped())
+            .process_group(group)
+            .spawn()
+            .unwrap()
+    };
+    let mut leader = spawn(0);
+    let group = leader.id() as i32;
+    let mut peer = spawn(group);
+    assert!(leader.wait().unwrap().success());
+    let limit = if release_early { SETTLE } else { STEP * 3 };
+    let start = Instant::now();
+    let mut probes = 0;
+    let result = alive(group, true, limit, &mut |pid| {
+        probes += 1;
+        if release_early && probes == 2 {
+            assert!(peer.wait()?.success());
+        }
+        probe(pid)
+    });
+    assert!(peer.wait().unwrap().success());
+    assert_eq!(result.unwrap(), !release_early);
+    assert!(probes >= 2);
+    if !release_early {
+        assert!(start.elapsed() >= limit);
+    }
+}
+
+#[test]
+fn peer_leaves_during_settle() {
+    peer_after_reap(true);
+}
+
+#[test]
+fn peer_outlives_settle() {
+    peer_after_reap(false);
+}
+
 #[test]
 fn short_group_eperm_settles() {
     let mut f = Fixture::new("U08");
