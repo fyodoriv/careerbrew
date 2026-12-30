@@ -262,12 +262,8 @@ fn question(ctx: &Teacher, lesson: &Value, for_chat: bool) -> Option<String> {
         return None;
     }
     let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root).ok()?;
-    Some(
-        careerbrew_policy::outputs::redact(&text, &terms)
-            .chars()
-            .take(1500)
-            .collect(),
-    )
+    let safe = careerbrew_policy::outputs::redact(&text, &terms);
+    Some(careerbrew_policy::outputs::cut(&safe, 1500, &terms))
 }
 
 // Read only this session, once, when the teaching chat requests a grade.
