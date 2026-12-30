@@ -194,3 +194,20 @@ fn assert_linear_solution(ex: &Value, code: &str) {
     let decision = decide::complexity(ex.get("scale"), rows).unwrap();
     assert_eq!(decision["ok"], true, "{decision} {out}");
 }
+
+// Intentional difference: generator definitions cannot replace learner helpers.
+#[test]
+fn learner_helpers_keep_their_names_during_scaling() {
+    let mut ex = exercise("contains-duplicate");
+    assert_linear_solution(
+        &ex,
+        "def make(xs): return set(xs)\ndef contains_duplicate(nums): return len(make(nums)) != len(nums)",
+    );
+
+    ex["scale"]["generator"] =
+        json!("def build(n): return list(range(n))\ndef make(n): return [build(n)]");
+    assert_linear_solution(
+        &ex,
+        "def build(xs): return set(xs)\ndef contains_duplicate(nums): return len(build(nums)) != len(nums)",
+    );
+}
