@@ -36,6 +36,41 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 
 ## 3. Launch and check each worker
 
+Run each Bash block in its own call (US-3160).
+Replace the examples with the assigned values. Set unset choices to an empty string.
+
+```bash
+host=claude issue=42 model=sample-1 effort=low
+careerbrew work start --host "$host" --issue "$issue" \
+  ${model:+--model "$model"} ${effort:+--effort "$effort"} || exit 1
+```
+
+Check line 2 against step 4. Check the guide under `careerbrew where` and the target merge script when worker merging applies.
+On refusal, stop and report it. Keep all flags. Create one checkout without an agent.
+
+```bash
+host=claude issue=42 repo='/path/to/repo'
+orca worktree create --name "$host-$issue" --repo "path:$repo" --issue "$issue" --base-branch origin/main --json
+```
+
+Use the returned path for `folder` and the same choices as above. Line 1 includes the message.
+Match the host and checkout. A terminal appears only after its first report.
+If missing, wait up to one minute and list again before reporting it absent.
+Report `done` as such. Never launch a duplicate.
+
+```bash
+host=claude issue=42 model=sample-1 effort=low folder='/path/to/checkout'
+recipe=$(careerbrew work start --host "$host" --issue "$issue" \
+  ${model:+--model "$model"} ${effort:+--effort "$effort"}) || exit 1
+line="${recipe%%$'\n'*}"
+[[ -n "$line" ]] || exit 1
+orca terminal create --worktree "path:$folder" --command "$line" --json || exit 1
+orca agent list --worktree "path:$folder" --json
+```
+
+With `CAREERBREW_WORK_LEGACY=1`, use the original launch below instead.
+Kimi always uses this original launch.
+
 ```
 orca worktree create --name <host>-<issue> --repo path:<repo> --agent <host> \
   [--model <id> --effort <level>] --issue <N> --base-branch origin/main --prompt "<prompt>" --json

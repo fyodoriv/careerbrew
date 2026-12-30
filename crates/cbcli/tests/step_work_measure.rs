@@ -1,4 +1,4 @@
-//! Native command contract for "work.measure" (US-3159) and "work.brief" (US-3160).
+//! Native command contract for "work.measure" (US-3159) and "work.brief", "work.start" (US-3160).
 mod common;
 
 use careerbrew_cli::steps::{
@@ -1704,4 +1704,224 @@ fn no_ranking_file_names_the_first_edit() {
         .as_str()
         .unwrap()
         .contains("careerbrew data edit work/ranking.yaml"));
+}
+
+#[test]
+fn worker_start_prints_only_reviewed_launches() {
+    use careerbrew_cli::steps::work_start::checked;
+    let home = brief_home();
+    for host in ["codex", "claude"] {
+        let start = |issue: &str| {
+            common::native_command(&home, &["work", "start", "--host", host, "--issue", issue])
+                .output()
+                .unwrap()
+        };
+        let result = start("42");
+        assert!(result.status.success(), "{:?}", result.stderr);
+        let text = String::from_utf8(result.stdout).unwrap();
+        let (line, message) = text.split_once('\n').unwrap();
+        assert!(message.chars().count() <= 4000);
+        assert!(
+            message.contains("#42") && message.contains("skills/careerbrew-work-plan/SKILL.md")
+        );
+        assert!(message.contains("local-gate") && message.contains("fresh review"));
+        assert!(line.ends_with(&format!("'{}'", message.trim_end())));
+        let flags = line
+            .strip_suffix(&format!(" '{}'", message.trim_end()))
+            .unwrap();
+        assert!(checked(host, flags));
+        assert!(
+            !checked(host, host),
+            "old start loads all servers and skills"
+        );
+        for bad in [
+            "--disable hooks",
+            "--sandbox danger-full-access",
+            "--ask-for-approval never",
+            "--dangerously-skip-permissions",
+        ] {
+            assert!(!checked(host, &format!("{flags} {bad}")));
+        }
+        if host == "codex" {
+            assert!(flags.contains("skills.include_instructions=false"));
+            assert!(flags.contains("mcp_servers.$name.enabled=false"));
+            assert!(flags.contains("--disable apps"));
+        } else {
+            assert!(flags.contains("--disable-slash-commands"));
+            assert!(flags.contains("--strict-mcp-config"));
+            assert!(flags.contains("Bash,Read,Edit,Write"));
+        }
+        for bad in ["0", "-1", "2;echo", "--disable"] {
+            let result = start(bad);
+            assert!(!result.status.success() && result.stdout.is_empty());
+        }
+    }
+}
+
+#[test]
+fn worker_inventory_cannot_add_flags() {
+    // The builder and checker share INVENTORY. Inspect the printed shell instead.
+    let home = brief_home();
+    let out = common::native_command(
+        &home,
+        &["work", "start", "--host", "codex", "--issue", "42"],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    let (inventory, _) = text
+        .rsplit_once(r#"set -- "$@" -c "mcp_servers.$name.$transport""#)
+        .unwrap();
+    let (_, inventory) = inventory.split_once("mcp list --json | ").unwrap();
+    assert!(!inventory.contains("set --"));
+    // Only jq takes flags. The server name pattern also has literal dashes.
+    let body = inventory.strip_prefix("jq -er ").unwrap();
+    assert!(!body.replacen("^[A-Za-z0-9_-]+$", "", 1).contains('-'));
+}
+
+#[test]
+fn worker_output_refuses_inserted_switches_before_printing() {
+    use careerbrew_cli::steps::work_start::checked_output;
+    let home = brief_home();
+    for host in ["codex", "claude"] {
+        let run =
+            common::native_command(&home, &["work", "start", "--host", host, "--issue", "42"])
+                .output()
+                .unwrap();
+        assert!(run.status.success());
+        let printed = String::from_utf8(run.stdout).unwrap();
+        assert_eq!(checked_output(host, &printed).stdout, printed);
+        if host == "codex" {
+            for prefix in ["codex --disable apps mcp", r#"set -- "$@""#] {
+                let bad = printed.replacen(prefix, &format!("{prefix} -a never"), 1);
+                assert_eq!(checked_output(host, &bad).code, 2);
+            }
+        }
+        let start = if host == "codex" {
+            "exec codex "
+        } else {
+            "claude "
+        };
+        for switch in [
+            "-a never",
+            "--ask-for-approval=never",
+            "-s danger-full-access",
+            "--sandbox danger-full-access",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--disable hooks",
+            "-c features.hooks=false",
+            "-c approval_policy=never",
+            "-c sandbox_mode=danger-full-access",
+            "--ignore-user-config",
+            "--dangerously-skip-permissions",
+            "--allow-dangerously-skip-permissions",
+            "--permission-mode bypassPermissions",
+            "--settings {}",
+            "--bare",
+            "--no-hooks",
+            "--disable-hooks",
+            "--unknown",
+        ] {
+            let changed = printed.replacen(start, &format!("{start}{switch} "), 1);
+            assert_ne!(changed, printed);
+            let refused = checked_output(host, &changed);
+            assert_eq!(refused.code, 2, "{host} accepted {switch}");
+            assert!(refused.stdout.is_empty());
+        }
+    }
+}
+
+#[test]
+fn worker_model_and_effort_follow_each_host() {
+    use careerbrew_cli::steps::work_start::checked_output;
+    let home = brief_home();
+    for (host, model, effort) in [
+        ("codex", "-m a.B-2_3", "-c model_reasoning_effort=high"),
+        ("claude", "--model a.B-2_3", "--effort high"),
+    ] {
+        for options in [
+            &["--model", "a.B-2_3", "--effort", "high"][..],
+            &["--model", "a.B-2_3"],
+            &["--effort", "high"],
+        ] {
+            let out =
+                common::native_command(&home, &["work", "start", "--host", host, "--issue", "7"])
+                    .args(options)
+                    .output()
+                    .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            let text = String::from_utf8(out.stdout).unwrap();
+            let (line, message) = text.split_once('\n').unwrap();
+            assert_eq!(line.contains(model), options.contains(&"--model"));
+            assert_eq!(line.contains(effort), options.contains(&"--effort"));
+            assert!(
+                message.contains("Only in careerbrew with worker merging enabled")
+                    && message.contains("mark your own PR ready")
+            );
+            assert!(!message.contains("coordinator approval"));
+            assert_eq!(checked_output(host, &text).stdout, text);
+            let value = if options.contains(&"--model") {
+                "a.B-2_3"
+            } else {
+                "high"
+            };
+            let bad = text.replacen(value, &format!("{value} --disable hooks"), 1);
+            assert_eq!(checked_output(host, &bad).code, 2);
+        }
+    }
+}
+
+#[test]
+fn worker_refusals_explain_the_next_step_without_echoing_input() {
+    for (host, issue, options, reason) in [
+        ("claude", "0", &[][..], "positive issue"),
+        ("other", "7", &[], "unknown host"),
+        ("codex", "7", &["--model", "x;echo"], "invalid model"),
+        ("claude", "7", &["--model=-x"], "invalid model"),
+        ("claude", "7", &["--model", "x --bare"], "invalid model"),
+        ("codex", "7", &["--effort", "other"], "unknown effort"),
+        ("claude", "7", &["--effort", "ultra"], "unknown effort"),
+    ] {
+        let home = brief_home();
+        let out =
+            common::native_command(&home, &["work", "start", "--host", host, "--issue", issue])
+                .args(options)
+                .output()
+                .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(err.contains(reason), "{err}");
+        assert!(!err.contains("x;echo"));
+    }
+    for term in [Some("review"), Some("session"), Some("gate"), None] {
+        let home = brief_home();
+        let path = home.data.join("sensitive-terms.txt");
+        if let Some(word) = term {
+            std::fs::write(path, format!("{word}\n")).unwrap();
+        } else {
+            std::fs::create_dir(path).unwrap();
+        }
+        let out =
+            common::native_command(&home, &["work", "start", "--host", "codex", "--issue", "7"])
+                .output()
+                .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(err.lines().count(), 1);
+        if let Some(word) = term {
+            assert!(
+                err.contains("CAREERBREW_WORK_LEGACY=1") && !err.contains(word),
+                "{err}"
+            );
+        } else {
+            assert!(
+                err.contains("private term check unavailable")
+                    && err.contains("CAREERBREW_WORK_LEGACY=1"),
+                "{err}"
+            );
+        }
+    }
 }

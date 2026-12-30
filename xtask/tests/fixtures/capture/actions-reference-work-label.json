@@ -5702,6 +5702,57 @@
   "agent_note": null
  },
  {
+  "name": "work.start",
+  "command": "careerbrew work start",
+  "help": "print one worker launch and first message",
+  "args": [
+   {
+    "name": "host",
+    "flag": "--host",
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "codex or claude",
+    "default": null
+   },
+   {
+    "name": "issue",
+    "flag": "--issue",
+    "kind": "int",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "positive issue number",
+    "default": null
+   },
+   {
+    "name": "model",
+    "flag": "--model",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "model ID for this launch",
+    "default": null
+   },
+   {
+    "name": "effort",
+    "flag": "--effort",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "reasoning level for this host",
+    "default": null
+   }
+  ],
+  "ui": false,
+  "terminal_only": "only the plan agent can start a worker in its assigned terminal",
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "work.measure",
   "command": "careerbrew work measure",
   "help": "measure the /work change plan from local evidence",
