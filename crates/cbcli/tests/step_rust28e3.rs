@@ -218,6 +218,13 @@ fn as_recorded(text: &str) -> String {
     text.replace("\"retention\": null", "\"retention\": 0.8")
         .replace("\"retention\": \"no-data\"", "\"retention\": \"KEEP\"")
         .replace("\"keep_share\": 0.455", "\"keep_share\": 0.5")
+        // #3336 intentional difference. Only the recorded review counts
+        // the study block as a third task. The weekly export is unchanged.
+        .replace("\"plan_done_rate\": 0.5", "\"plan_done_rate\": 0.333")
+        .replace(
+            "\"plan_done_rate\": \"WATCH\"",
+            "\"plan_done_rate\": \"PIVOT\"",
+        )
 }
 
 fn same(home: &Home, args: &[&str], label: &str) {
@@ -230,6 +237,13 @@ fn same(home: &Home, args: &[&str], label: &str) {
     // A home with no answers never had a retention value.
     if home.data.join("tutor/attempts.jsonl").exists() {
         native.stdout = as_recorded(&native.stdout);
+        // #3336 The recorded plan was the only pivot in this fixture.
+        for event in &mut native.events {
+            if event.contains("review.run") {
+                assert!(event.contains("pivots\": 0;"), "{event}");
+                *event = event.replace("pivots\": 0;", "pivots\": 1;");
+            }
+        }
         for row in native.files.iter_mut() {
             let name = row.split(' ').next().unwrap().to_owned();
             if name != "review.jsonl" && !name.ends_with("metrics/weekly-2026-W47.json") {
@@ -337,7 +351,7 @@ fn review_excludes_study_blocks_and_gates() {
     let path = "day/plan-2026-11-19.json";
     check_review(
         &[
-            TASKS,
+            (TASKS.0, &TASKS.1.replace("11-18", "11-19")),
             (
                 path,
                 r#"{"schedule":[{"task":"t1"},{"task":"goal:exercise"},{"task":"goal:cards"},{"task":"goal:mistakes"}]}"#,
@@ -390,7 +404,10 @@ fn review_waits_two_days_unless_already_followed() {
     check_review(
         &[
             recent,
-            (STEPS, r#"{"company":"Demo","at":"2026-11-20T08:30:00Z"}"#),
+            (
+                STEPS,
+                r#"{"company":"Demo","stage":"screen","tier":"target","at":"2026-11-20T08:30:00Z"}"#,
+            ),
         ],
         "interview_followup",
         "KEEP",
@@ -411,7 +428,7 @@ fn review_matches_each_interview_to_its_company() {
 {"company":"Example Labs","received":"2026-11-17T09:00:00Z"}"#;
     let step = (
         STEPS,
-        r#"{"company":" example  SHOP ","at":"2026-11-18T09:00:00Z"}"#,
+        r#"{"company":" example  SHOP ","stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}"#,
     );
     check_review(
         &[(MAIL, inbox), step],
@@ -426,7 +443,13 @@ fn review_matches_each_interview_to_its_company() {
         "0.667",
     );
     check_review(
-        &[(MAIL, inbox), (STEPS, r#"{"at":"2026-11-18T09:00:00Z"}"#)],
+        &[
+            (MAIL, inbox),
+            (
+                STEPS,
+                r#"{"stage":"screen","tier":"target","at":"2026-11-18T09:00:00Z"}"#,
+            ),
+        ],
         "interview_followup",
         "KEEP",
         "1.0",
@@ -479,7 +502,8 @@ fn the_populated_review_row_has_values() {
         "\"interview_followup\": 1.0",
         "\"watcher_cpu_ms\": 300.0",
         "\"suggestion_follow_rate\": 0.5",
-        "\"plan_done_rate\": 0.333",
+        "\"plan_done_rate\": 0.5",
+        "\"plan_done_rate\": \"WATCH\"",
     ] {
         assert!(row.contains(value), "{value} in {row}");
     }

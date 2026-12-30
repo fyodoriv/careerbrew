@@ -5,6 +5,11 @@ use chrono::{DateTime, FixedOffset};
 use serde_json::Value;
 use std::path::Path;
 
+/// Study blocks and prep gates have no work task to mark done.
+pub fn own_prep(task: &str) -> bool {
+    task.starts_with("goal:") || task.starts_with("gate:")
+}
+
 /// Open task ids, best first. None when the ladder or the tasks cannot be read.
 pub fn open_ids(root: &Path, now: DateTime<FixedOffset>) -> Option<Vec<String>> {
     Some(

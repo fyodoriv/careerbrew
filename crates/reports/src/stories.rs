@@ -6,6 +6,7 @@ use crate::review::{
     get, need_number, or_empty_map, plain_map, py_sum, round, small_int, story_iso, str_of, Clock,
     Metrics, Num, Pairs, Reader,
 };
+use careerbrew_career::{career_ops::company_key, ranking::own_prep};
 use careerbrew_teacher::interview::{companies, find_company};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -189,32 +190,38 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
         Some(id) if !id.is_empty() => seen.insert(id.to_owned()),
         _ => true,
     });
+    let company = |row: &Pairs| company_key(str_of(row, "company").unwrap_or_default());
     let mut apps = Vec::new();
     for row in r.rows(&r.path("jobs/applications.jsonl"))? {
         if let Some(d) = story_iso(str_of(&row, "at")?).ok()? {
-            apps.push(d);
+            apps.push((d, company(&row)));
         }
+    }
+    let mut followed = 0_i64;
+    let mut eligible = 0_i64;
+    for message in &inbox {
+        let received = match get(message, "received") {
+            None => continue,
+            Some(Canon::Str(text)) => text,
+            Some(_) => return None,
+        };
+        let Some(start) = story_iso(received).ok()? else {
+            continue;
+        };
+        let deadline = start.checked_add_signed(Duration::days(2))?;
+        let sender = company(message);
+        let answered = apps.iter().any(|(step, name)| {
+            start <= *step
+                && *step <= deadline
+                && *step <= at
+                && (sender.is_empty() || name.is_empty() || sender == *name)
+        });
+        followed += i64::from(answered);
+        eligible += i64::from(answered || deadline <= at);
     }
     out.push((
         "interview_followup",
-        if inbox.is_empty() {
-            None
-        } else {
-            let mut followed = 0_i64;
-            for message in &inbox {
-                let received = match get(message, "received") {
-                    None => "",
-                    Some(Canon::Str(text)) => text.as_str(),
-                    Some(_) => return None,
-                };
-                if let Some(d) = story_iso(received).ok()? {
-                    if apps.iter().any(|a| d <= *a && *a <= d + Duration::days(2)) {
-                        followed += 1;
-                    }
-                }
-            }
-            Some(Num::Float(round(followed as f64 / inbox.len() as f64, 3)))
-        },
+        (eligible > 0).then(|| Num::Float(round(followed as f64 / eligible as f64, 3))),
     ));
     let plugins: Vec<_> = careerbrew_setup::plugins::installed_in(vault, true)
         .ok()?
@@ -260,10 +267,12 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
         },
     ));
 
+    // Match the planner's previous_workdays horizon, including weekends.
+    let oldest = (clock.date() - Duration::days(7)).to_string();
     let today = clock.date().to_string();
     let past: Vec<_> = plan_files(r)?
         .into_iter()
-        .filter(|(stem, _)| *stem < today)
+        .filter(|(stem, _)| oldest <= *stem && *stem < today)
         .collect();
     out.push((
         "plan_done_rate",
@@ -277,14 +286,18 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
                     Some(_) => return None,
                 };
                 let mut hits = 0_i64;
+                let mut planned = 0_i64;
                 for item in &schedule {
                     let task = str_of(plain_map(item)?, "task")?;
+                    if own_prep(task) {
+                        continue;
+                    }
+                    planned += 1;
                     if done.iter().any(|(id, _)| id == task) {
                         hits += 1;
                     }
                 }
-                (!schedule.is_empty())
-                    .then(|| Num::Float(round(hits as f64 / schedule.len() as f64, 3)))
+                (planned > 0).then(|| Num::Float(round(hits as f64 / planned as f64, 3)))
             }
         },
     ));
