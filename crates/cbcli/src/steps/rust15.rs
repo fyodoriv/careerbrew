@@ -228,8 +228,13 @@ pub(super) fn plan_plugins(ctx: &Ctx) -> Option<Vec<Installed>> {
         return Some(Vec::new());
     }
     let plugins = careerbrew_setup::redaction::installed()?;
-    // A link above the data folder is normal (a Mac's `/var`); one in it is not.
-    let folder = careerbrew_setup::resolved(&ctx.root).join("plugins");
+    // A link above the data folder is normal (a Mac's `/var`). The data folder
+    // itself, or anything in it, being a link is not.
+    let folder = match (ctx.root.parent(), ctx.root.file_name()) {
+        (Some(parent), Some(name)) => careerbrew_setup::resolved(parent).join(name),
+        _ => ctx.root.clone(),
+    }
+    .join("plugins");
     let odd = plugins.iter().any(|p| {
         let relative = match p.entry.get("local_path") {
             None | Some(Value::Null) => false,
