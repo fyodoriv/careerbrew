@@ -58,9 +58,12 @@ untouched section, then the weakest section's next concept whose prerequisites a
 - `status` lists as stale only sources that changed after they were taught, until the next
   `learn concepts` import. Re-importing concepts drops the retests of removed concepts.
 - Before you import lessons, `learn start --repo` checks the repository documents.
-  After import it compares only the files cited by each repository's concepts.
-  An edit to an uncited README leaves the lesson current.
-  Older lessons without a file baseline report a change once.
+  A file citation checks that file. A folder citation checks the files Git tracks in that folder.
+  An edit to an uncited README outside that folder leaves the lesson current.
+  A whole-repository citation checks the repository documents, as does a repository
+  with no citations of its own. A note citation alone does not narrow that check.
+  If `concepts.yaml` cannot be read, staging warns you and checks the documents.
+  Older lessons without a file baseline report a change once and explain why.
   Restaging keeps your answers, scores and review dates.
 
 ## Replay a PR
@@ -103,7 +106,8 @@ folder. A step whose concept you mastered asks you to predict instead of explain
 (fading worked examples, Renkl & Atkinson 2003). A maintainer runs `learn tour approve
 --by NAME`; once a toured file changes after that commit, the export says so on step 1.
 An untracked step makes the export stale even before an edit.
-Step 1 names the file because Git has no approved version to compare.
+Step 1 names the file and says Git cannot check for changes.
+It lists changes to tracked files separately.
 
 ## What it measures
 

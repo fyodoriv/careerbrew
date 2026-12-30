@@ -146,22 +146,71 @@ fn cited_leaf(path: &str) -> &str {
     path.split(['#', ':']).next().unwrap_or_default()
 }
 
+fn document_hash(repo: &Path) -> Result<(String, u64)> {
+    let docs = repo_docs(repo)?;
+    let mut hash = Sha256::new();
+    for path in &docs {
+        hash.update(
+            path.strip_prefix(repo)
+                .map_err(|_| error("ValueError", "repository document escaped"))?
+                .to_string_lossy()
+                .as_bytes(),
+        );
+        hash.update([0]);
+        hash.update(std::fs::read(path)?);
+    }
+    Ok((format!("{:x}", hash.finalize()), docs.len() as u64))
+}
+
+fn tracked_in(repo: &Path, folder: &str) -> Result<Vec<String>> {
+    let out = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .arg("-C")
+        .arg(repo)
+        .args(["--literal-pathspecs", "ls-files", "-z", "--", folder])
+        .output()?;
+    if !out.status.success() {
+        return Err(error("ValueError", "Git cannot list the cited folder"));
+    }
+    let paths = String::from_utf8(out.stdout)
+        .map_err(|_| error("ValueError", "Git listed a non-UTF-8 path"))?;
+    Ok(paths.split_terminator('\0').map(str::to_owned).collect())
+}
+
 // One baseline per staged repository. A missing file or a symlink that now
 // leaves the checkout must change the digest without reading outside it.
 fn cited_hash(repo: &Path, key: &str, rows: &[Value]) -> Result<Option<String>> {
     let prefix = format!("{key}/");
-    let mut files = BTreeSet::new();
+    let mut leaves = BTreeSet::new();
+    let mut whole = false;
     for row in rows {
         for cite in strings(field(row, "cites")) {
-            if let Some(path) = cite.strip_prefix(&prefix) {
-                files.insert(cited_leaf(path).to_owned());
+            if cite == key {
+                whole = true;
+            } else if let Some(path) = cite.strip_prefix(&prefix) {
+                leaves.insert(cited_leaf(path).to_owned());
             }
         }
     }
-    if rows.is_empty() {
+    if leaves.is_empty() {
         return Ok(None);
     }
+    let mut files = BTreeSet::new();
+    for leaf in leaves {
+        if repo
+            .join(&leaf)
+            .canonicalize()
+            .is_ok_and(|path| path.starts_with(repo) && path.is_dir())
+        {
+            files.extend(tracked_in(repo, &leaf)?);
+        } else {
+            files.insert(leaf);
+        }
+    }
     let mut hash = Sha256::new();
+    if whole {
+        hash.update(document_hash(repo)?.0);
+    }
     let mut paths = Vec::new();
     for file in files {
         hash.update(file.as_bytes());
@@ -215,11 +264,21 @@ pub fn baseline_citations(manifest: &mut Value, rows: &[Value]) -> Result<bool> 
         }
         let repo = PathBuf::from(text(field(source, "path")));
         let key = text(field(source, "key"));
-        if let Some(hash) = cited_hash(&repo, &key, rows)? {
-            if source["hash"] != hash {
-                source["hash"] = json!(hash);
-                updated = true;
+        let hash = match cited_hash(&repo, &key, rows)? {
+            Some(hash) => hash,
+            None if source["hash"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("cited:")) =>
+            {
+                let (hash, count) = document_hash(&repo)?;
+                source["docs"] = json!(count);
+                hash
             }
+            None => continue,
+        };
+        if source["hash"] != hash {
+            source["hash"] = json!(hash);
+            updated = true;
         }
     }
     Ok(updated)
@@ -259,19 +318,7 @@ fn source(kind: &str, spec: &str, rows: &[Value], old: &BTreeMap<String, Value>)
                 .unwrap_or_default();
             (hash, count)
         } else {
-            let docs = repo_docs(&repo)?;
-            let mut hash = Sha256::new();
-            for path in &docs {
-                hash.update(
-                    path.strip_prefix(&repo)
-                        .map_err(|_| error("ValueError", "repository document escaped"))?
-                        .to_string_lossy()
-                        .as_bytes(),
-                );
-                hash.update([0]);
-                hash.update(std::fs::read(path)?);
-            }
-            (format!("{:x}", hash.finalize()), docs.len() as u64)
+            document_hash(&repo)?
         };
         return Ok(Source {
             record: json!({"key": key, "kind": "repo", "label": name, "path": repo, "sha": git(&repo, &["rev-parse", "HEAD"]), "hash": digest, "docs": count}),
@@ -361,6 +408,16 @@ pub fn start(
     specs: &[(String, String)],
     consume: bool,
 ) -> Result<Value> {
+    Ok(start_with_notes(root, project, specs, consume)?.0)
+}
+
+/// Return notices for this invocation without saving them in the manifest.
+pub fn start_with_notes(
+    root: &Path,
+    project: &str,
+    specs: &[(String, String)],
+    consume: bool,
+) -> Result<(Value, Vec<String>)> {
     let old_manifest = manifest(root, project)?;
     if specs.is_empty() && old_manifest.as_object().is_none_or(|rows| rows.is_empty()) {
         return Err(error("ValueError", "name at least one source: --repo PATH, --doc LABEL:FILE, --web URL:FILE, --context LABEL:FILE, or --file LABEL:FILE"));
@@ -377,8 +434,14 @@ pub fn start(
     let mut changed = Vec::new();
     let mut unchanged = Vec::new();
     let mut inputs = Vec::new();
+    let mut notices = Vec::new();
     let rows = if specs.iter().any(|(kind, _)| kind == "repo") && !old.is_empty() {
-        concepts(root, project)?
+        read_concepts(root, project).unwrap_or_else(|_| {
+            notices.push(
+                "concepts.yaml cannot be read. Checking repository documents instead.".into(),
+            );
+            Vec::new()
+        })
     } else {
         Vec::new()
     };
@@ -399,6 +462,16 @@ pub fn start(
     let mut pending = Vec::new();
     for mut source in inputs {
         let key = text(field(&source.record, "key"));
+        let cited = |record: &Value| {
+            record["hash"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("cited:"))
+        };
+        if cited(&source.record) && old.get(&key).is_some_and(|saved| !cited(saved)) {
+            notices.push(format!(
+                "{key} has no baseline yet for cited files. Marked changed once."
+            ));
+        }
         let same =
             old.get(&key).and_then(|row| field(row, "hash")) == field(&source.record, "hash");
         if same {
@@ -446,7 +519,7 @@ pub fn start(
     for (origin, saved, data) in pending {
         consume_verified(&crate::context()?.store(), &origin, &saved, data.as_bytes())?;
     }
-    Ok(answer)
+    Ok((answer, notices))
 }
 
 pub fn note(root: &Path, project: &str, relative: &str, value: Option<&str>) -> Result<String> {
@@ -651,6 +724,10 @@ pub fn check_concepts(root: &Path, project: &str, concepts: &[Value]) -> Result<
 
 pub fn concepts(root: &Path, project: &str) -> Result<Vec<Value>> {
     ensure_folder(root, project)?;
+    read_concepts(root, project)
+}
+
+fn read_concepts(root: &Path, project: &str) -> Result<Vec<Value>> {
     let data = read_yaml(
         root,
         &format!("learn/{}/concepts.yaml", slug(project)),
