@@ -703,16 +703,36 @@ impl PageLists {
                 text(row.get("id")),
             ))
         });
+        // Start at the first skipped page still open. Only current asks
+        // supply request IDs. A stale or damaged queue cannot add requests.
+        if let Ok(previous) = crate::read_json(root, UNCHECKED, json!([])) {
+            let positions: BTreeMap<_, _> = asks
+                .iter()
+                .enumerate()
+                .map(|(i, row)| (text(row.get("id")), i))
+                .collect();
+            if let Some(start) = previous
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .find_map(|id| positions.get(id))
+            {
+                asks.rotate_left(*start);
+            }
+        }
         let allowed = careerbrew_sources::allowed_hosts()?;
         let mut remaining = 20;
         let mut updates = BTreeMap::<String, Vec<Value>>::new();
         let mut unchecked = Vec::new();
+        let mut attempted = Vec::new();
         let mut reasons = BTreeSet::new();
         'pages: for row in asks {
             let origin = text(row.get("origin")).pipe_empty("user");
             let Some(accounts) = self.accounts.get(&origin) else {
                 continue;
             };
+            let before = remaining;
             let mut reason = String::from("answer not understood");
             if let Some(id) = row["id"]
                 .as_str()
@@ -738,7 +758,11 @@ impl PageLists {
                     }
                 }
             }
-            unchecked.push(text(row.get("id")));
+            if remaining == before && matches!(reason.as_str(), "timeout" | "20-request limit") {
+                unchecked.push(text(row.get("id")));
+            } else {
+                attempted.push(text(row.get("id")));
+            }
             reasons.insert(reason);
         }
         for (origin, items) in updates {
@@ -750,6 +774,8 @@ impl PageLists {
                 );
             }
         }
+        // Retry the unvisited tail before any page that had its turn.
+        unchecked.extend(attempted);
         let unknown = unchecked.len();
         if unknown > 0 || root.join(UNCHECKED).exists() {
             crate::write_json_if_changed(root, UNCHECKED, &json!(unchecked))?;
