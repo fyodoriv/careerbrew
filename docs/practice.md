@@ -194,6 +194,8 @@ Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `ca
 Your private explanation takes priority even when a public card repeats your question exactly.
 If an old skip covers both “B tree” and “B+ tree”, both stay private and show no answer hint.
 Explaining one leaves the other in your private queue.
+Private notes stay with the original question even if you reword it and add the other spelling later.
+If an older link could mean either question, you see the notes on both. Both stay in the queue until you explain them separately.
 
 Every card can have a full explanation: the idea in plain words, how it works, an example, common mistakes, and what to say in the interview. Explanations live in `knowledge/cards/`, are public, and are shared by everyone who uses careerbrew; your own cards stay private and simply show the matching explanation. The link between your card and the public one is saved only in `private/`; the public files hold nothing from your cards. An older checkout held that link in the card files; careerbrew reads it once from the git history, so a card you learned does not return as new. A shallow clone has no such history, so there a linked public card can show as new. Questions that are personal (they name an employer or your own work) get an explanation too, but it is saved only in `private/` (encrypted) and never published. In the web app, open **Explanation** after you reveal the answer, or read a whole topic in **Library → Interview knowledge**.
 

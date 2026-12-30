@@ -1404,9 +1404,11 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
     let private_done: HashSet<String> = private
         .iter()
         .flat_map(|card| {
-            texts(card, "match")
-                .into_iter()
-                .map(move |hash| link_key(text(card, "question").unwrap_or(""), hash))
+            sources.private_links(
+                text(card, "question").unwrap_or(""),
+                texts(card, "match"),
+                text(card, "source_key"),
+            )
         })
         .collect();
     let mut items: Vec<Item> = Vec::new();

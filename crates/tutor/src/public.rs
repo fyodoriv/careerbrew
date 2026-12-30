@@ -105,23 +105,34 @@ pub fn best_match<T>(keys: &[String; 3], mut lookup: impl FnMut(&str) -> Option<
 
 /// One queue or publication batch owns this index. Keep existing assignments.
 /// Otherwise the smallest signed key keeps the legacy ID, independent of order.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct SourceIds {
     owners: BTreeMap<String, (u8, String)>,
     assigned: BTreeMap<String, String>,
+    ambiguous: BTreeSet<String>,
 }
 
 impl SourceIds {
     fn register(&mut self, question: &str, saved: Option<&str>) {
         let hash = qhash(question);
         let key = signed_key(question, hash.clone());
+        self.register_key(&hash, key, saved);
+    }
+
+    fn register_key(&mut self, hash: &str, key: String, saved: Option<&str>) {
         let extra = alternate(&key);
         if saved == Some(extra.as_str()) {
             self.assigned.insert(key, extra);
             return;
         }
-        let candidate = (u8::from(saved != Some(hash.as_str())), key);
-        let slot = self.owners.entry(hash).or_insert_with(|| candidate.clone());
+        let candidate = (u8::from(saved != Some(hash)), key);
+        let slot = self
+            .owners
+            .entry(hash.to_owned())
+            .or_insert_with(|| candidate.clone());
+        if candidate.1 != slot.1 {
+            self.ambiguous.insert(hash.to_owned());
+        }
         if candidate < *slot {
             *slot = candidate;
         }
@@ -148,10 +159,28 @@ impl SourceIds {
         (self.id(question), skipped(&qhash(question)))
     }
 
-    /// A plain skip protects every spelling. A reworded private explanation
-    /// linked by that same ID belongs only to the spelling that owns it.
+    /// The signed key identifies the original question even after a rewrite.
+    pub fn private_links(
+        &mut self,
+        question: &str,
+        links: Vec<String>,
+        source_key: Option<&str>,
+    ) -> Vec<String> {
+        let Some(key) = source_key else {
+            return links
+                .into_iter()
+                .map(|hash| link_key(question, hash))
+                .collect();
+        };
+        let hash = key.split(':').next().unwrap_or_default();
+        self.register_key(hash, key.to_owned(), links.first().map(String::as_str));
+        vec![key.to_owned()]
+    }
+
+    /// An ambiguous legacy link can show notes but cannot prove completion.
     pub fn private_keys<'a>(&self, question: &str, keys: &'a [String; 3]) -> &'a [String] {
-        if self.id(question) == qhash(question) {
+        let hash = qhash(question);
+        if !self.ambiguous.contains(&hash) && self.id(question) == hash {
             keys
         } else {
             &keys[..2]
@@ -206,16 +235,31 @@ impl<'a, T> Explanations<'a, T> {
     }
 
     pub fn add_private(&mut self, card: &'a T, id: &str, question: &str, links: Vec<String>) {
+        self.add_private_source(card, id, question, links, None);
+    }
+
+    pub fn add_private_source(
+        &mut self,
+        card: &'a T,
+        id: &str,
+        question: &str,
+        links: Vec<String>,
+        source_key: Option<&str>,
+    ) {
         self.sources.saved(id, question);
-        for hash in links {
-            self.private.entry(link_key(question, hash)).or_insert(card);
+        for key in self.sources.private_links(question, links, source_key) {
+            self.private.entry(key).or_insert(card);
         }
     }
 
     pub fn of(&self, question: &str) -> Option<&'a T> {
         let keys = lookup_keys(question);
-        self.sources
-            .private_keys(question, &keys)
+        let visible = if self.sources.ambiguous.contains(&qhash(question)) {
+            &keys[..]
+        } else {
+            self.sources.private_keys(question, &keys)
+        };
+        visible
             .iter()
             .find_map(|key| self.private.get(key))
             .or_else(|| best_match(&keys, |key| self.public.get(key)))
@@ -489,7 +533,16 @@ pub fn explain_queue(
     for card in public.iter().chain(&private) {
         sources.saved(&text(field(card, "id")), &text(field(card, "question")));
     }
-    let private_done = private.iter().flat_map(links_for).collect::<BTreeSet<_>>();
+    let private_done = private
+        .iter()
+        .flat_map(|card| {
+            sources.private_links(
+                &text(field(card, "question")),
+                strings(field(card, "match")),
+                card["source_key"].as_str(),
+            )
+        })
+        .collect::<BTreeSet<_>>();
     let mut items = Vec::new();
     let mut seen = BTreeSet::new();
     // Python walks `all_cards()` in deck-file order, so the first card of a
@@ -842,13 +895,41 @@ pub fn publish(
     let mut published = SourceIds::default();
     let mut personal = SourceIds::default();
     let mut saved_questions = BTreeMap::new();
+    let mut source_keys = BTreeMap::new();
     for (id, card) in &public {
         published.saved(id, &text(field(card, "question")));
     }
     for (id, card) in &mine {
         if let Some(Canon::Str(q)) = canon_field(card, "question") {
             personal.saved(id, q);
+            if let Some(Canon::Str(key)) = canon_field(card, "source_key") {
+                let hash = key.split(':').next().unwrap_or_default();
+                personal.register_key(hash, key.clone(), id.strip_prefix("me-"));
+                source_keys.insert(id.clone(), key.clone());
+            }
             saved_questions.insert(id.clone(), q.clone());
+        }
+    }
+    // Resolve queue IDs before the new wording can affect the assignments.
+    let mut deck_keys = BTreeMap::new();
+    if rows
+        .iter()
+        .any(|row| truthy(field(row, "private")) && !truthy(field(row, "skip")))
+    {
+        let cards = crate::cards::ordered_cards(root, public_dir)?;
+        let mut sources = personal.clone();
+        for (id, card) in &public {
+            sources.saved(id, &text(field(card, "question")));
+        }
+        for card in &cards {
+            sources.include(&text(field(card, "question")));
+        }
+        for card in cards {
+            let q = text(field(&card, "question"));
+            let key = comparison_key(&q);
+            deck_keys.insert(sources.id(&q), key.clone());
+            // A specific skip keeps its ID even when the other spelling goes away.
+            deck_keys.insert(alternate(&key), key);
         }
     }
     for row in rows {
@@ -967,6 +1048,12 @@ pub fn publish(
                 }
             }
             saved_questions.insert(private_id.clone(), question.clone());
+            if let Some(key) = source_keys
+                .get(&private_id)
+                .or_else(|| deck_keys.get(&source))
+            {
+                card["source_key"] = json!(key);
+            }
             card["id"] = json!(private_id);
             card["match"] = json!(if source.is_empty() {
                 Vec::<String>::new()
@@ -1104,6 +1191,7 @@ fn public_card(card: &Value) -> Value {
     let mut card = card.clone();
     if let Some(items) = card.as_object_mut() {
         items.remove("match");
+        items.remove("source_key");
         if let Some(version) = items.remove("prompt") {
             items.insert("explainer".into(), version);
         }

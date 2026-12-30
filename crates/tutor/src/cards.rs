@@ -469,11 +469,12 @@ fn study_index<'a>(
         );
     }
     for card in private {
-        index.add_private(
+        index.add_private_source(
             card,
             &text(field(card, "id")),
             &text(field(card, "question")),
             strings(field(card, "match")),
+            card["source_key"].as_str(),
         );
     }
     index
