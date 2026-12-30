@@ -235,6 +235,41 @@ exit 0"#
 }
 
 #[test]
+fn busy_viewer_can_recover_after_three_attempts() {
+    use std::time::Duration;
+    let mut home = fixture();
+    common::fake_tools(
+        &mut home,
+        &[(
+            "agentsview",
+            r#"
+echo call >> "$0.calls"
+if [ "$(wc -l < "$0.calls")" -le 3 ]; then exit 69; fi
+echo '{"sessions":[]}'"#,
+        )],
+    );
+    let program = home._dir.path().join("fake-bin/agentsview");
+    let read = archive_reader(
+        Some(program),
+        Duration::from_secs(3),
+        Duration::from_millis(20),
+    );
+    assert_eq!(read(&["session", "list"]), Ok(json!({"sessions":[]})));
+}
+
+#[test]
+fn viewer_that_cannot_start_returns_a_command_error() {
+    use std::time::Duration;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let read = archive_reader(
+        Some(file.path().to_owned()),
+        Duration::from_secs(3),
+        Duration::from_millis(20),
+    );
+    assert_eq!(read(&["session", "list"]), Err(BAD));
+}
+
+#[test]
 fn archive_limits_permanent_failures_and_stops_a_hanging_viewer() {
     use std::time::{Duration, Instant};
     for (action, expected_calls) in [
@@ -259,7 +294,7 @@ echo 'Excluded at least 1 child sessions by default. Use --include-children to i
         };
         let start = Instant::now();
         let calls = program.with_extension("calls");
-        let read = archive_reader(Some(program), limit);
+        let read = archive_reader(Some(program), limit, Duration::from_millis(20));
         let reason = read(&["session", "list"]).unwrap_err();
         if let Some(count) = expected_calls {
             assert_eq!(reason, BAD);

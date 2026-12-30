@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 pub type Reading<T> = Result<T, &'static str>;
 pub const BAD: &str = "unreadable chat answer. Check AgentsView and retry";
 pub const MISSING: &str = "chat program missing. Install AgentsView and retry";
-pub const TIMEOUT: &str = "chat archive did not answer. Wait a few minutes and retry";
+pub const TIMEOUT: &str = "chat archive did not finish in time. Wait a few minutes and retry";
 pub const NO_COST: &str = "no priced calls. Check the archive dates and retry";
 pub const NO_DELIVERY: &str = "no complete delivery list. Refresh the S29 receipt and retry";
 pub const ZERO_DELIVERIES: &str = "no deliveries in this period. Check again after a merge";

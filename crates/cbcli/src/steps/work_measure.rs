@@ -364,37 +364,52 @@ fn chat_reader(root: &Path) -> impl Fn(&[&str]) -> work_measure_chats::Reading<V
     } else {
         super::rust28b::start::which("agentsview")
     };
-    archive_reader(program, Duration::from_secs(600))
+    archive_reader(program, Duration::from_secs(600), Duration::from_secs(5))
 }
 
 /// All pages and batches in one archive scan share this deadline.
 pub fn archive_reader(
     program: Option<PathBuf>,
     budget: Duration,
+    retry_delay: Duration,
 ) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
+    use careerbrew_sources::transport::{read_tool_status, NoAnswer};
     use work_measure_chats::{BAD, MISSING, TIMEOUT};
     let deadline = Instant::now() + budget;
-    move |args| loop {
-        let program = program
-            .as_deref()
-            .filter(|path| path.is_file())
-            .ok_or(MISSING)?;
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err(TIMEOUT);
+    move |args| {
+        let mut failures = 0;
+        loop {
+            let program = program
+                .as_deref()
+                .filter(|path| path.is_file())
+                .ok_or(MISSING)?;
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(TIMEOUT);
+            }
+            let mut command = Command::new(program);
+            command
+                .args(args)
+                .env("AGENTSVIEW_NO_DAEMON", "1")
+                .env("TZ", "UTC");
+            let limit = remaining.min(Duration::from_secs(30));
+            let started = Instant::now();
+            match read_tool_status(command, limit) {
+                Ok((status, stdout)) if status.success() => {
+                    return serde_json::from_str(&stdout).map_err(|_| BAD);
+                }
+                Ok((status, _)) if status.code() == Some(69) => {}
+                Err(NoAnswer::Unfinished) if started.elapsed() >= limit => {}
+                _ => {
+                    failures += 1;
+                    if failures >= 3 {
+                        return Err(BAD);
+                    }
+                }
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            std::thread::sleep(left.min(retry_delay));
         }
-        let mut command = Command::new(program);
-        command
-            .args(args)
-            .env("AGENTSVIEW_NO_DAEMON", "1")
-            .env("TZ", "UTC");
-        let limit = remaining.min(Duration::from_secs(30));
-        // Discard stderr, including the normal notice about excluded child sessions.
-        if let Some(stdout) = careerbrew_sources::transport::read_tool(command, limit) {
-            return serde_json::from_str(&stdout).map_err(|_| BAD);
-        }
-        let left = deadline.saturating_duration_since(Instant::now());
-        std::thread::sleep(left.min(Duration::from_secs(5)));
     }
 }
 
