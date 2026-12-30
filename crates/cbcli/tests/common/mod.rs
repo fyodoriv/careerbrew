@@ -2368,3 +2368,18 @@ pub fn old_polls() -> String {
     )
     .repeat(4096)
 }
+
+/// Restore the old 09:00 plan for a three-activity, 30-minute goal (#3337).
+pub fn before_short_study(mut output: String) -> String {
+    for (now, was) in [
+        ("09:40", "09:45"),
+        ("09:30", "09:35"),
+        ("09:25", "09:30"),
+        ("09:15", "09:20"),
+        ("09:10", "09:15"),
+    ] {
+        assert!(output.contains(now), "{output}");
+        output = output.replace(now, was);
+    }
+    output
+}

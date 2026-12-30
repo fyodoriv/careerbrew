@@ -12,6 +12,69 @@ use common::{assert_refused, strict, Setup};
 use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
+
+#[test]
+fn browser_audio_only_suggests_missing_ffmpeg_after_speech_fails() {
+    strict(NOW);
+    for (suffix, speech, converter, expected) in [
+        ("webm", "exit 2", false, "brew install ffmpeg"),
+        ("ogg", "printf '[noise]'", false, "brew install ffmpeg"),
+        (
+            "m4a",
+            "printf 'The situation was synthetic'",
+            false,
+            "Transcript: The situation",
+        ),
+        ("WAV", "exit 2", false, "speech-to-text failed"),
+        ("wav", "exit 0", false, "transcript is empty"),
+        ("webm", "exit 2", true, "speech-to-text failed"),
+    ] {
+        let mut home = prepare_setup(&Setup {
+            id: "browser-speech",
+            cli: &[],
+            files: &[
+                PLAIN,
+                ("settings.yaml", "stt_command: fake-speech {audio}\n"),
+            ],
+        });
+        home.path = "/nonexistent".into();
+        common::fake_tools(&mut home, &[("fake-speech", speech)]);
+        if converter {
+            common::fake_tools(&mut home, &[("ffmpeg", "exit 1")]);
+        }
+        let audio = home._dir.path().join(format!("answer.{suffix}"));
+        std::fs::write(&audio, b"synthetic").unwrap();
+        let result = common::observe(
+            &home,
+            &[
+                "drill",
+                "speak",
+                "beh-impact-1",
+                "--audio",
+                audio.to_str().unwrap(),
+            ],
+            &common::Side::Native,
+        );
+        assert!(
+            result.stdout.contains(expected),
+            "{suffix}: {}",
+            result.stdout
+        );
+        assert_eq!(
+            result.stdout.contains("ffmpeg"),
+            expected.contains("ffmpeg")
+        );
+        if expected.contains("ffmpeg") {
+            let (reason, _) = result.stdout.split_once("brew install ffmpeg").unwrap();
+            let original = if suffix == "webm" {
+                "speech-to-text failed (exit 2); run the stt_command by hand to see why"
+            } else {
+                "the transcript is empty; speak closer to the microphone, or type your answer"
+            };
+            assert!(reason.contains(original), "{suffix}: {reason}");
+        }
+    }
+}
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
 /// A non-map profile stops Python's `say`. Preserve that result if served.
 const TERMS: (&str, &str) = ("profile.yaml", "- one\n- two\n");
