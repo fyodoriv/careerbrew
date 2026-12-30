@@ -2921,9 +2921,9 @@ mod learnw {
         context()?.store().prepare_write_key().ok()?;
         let consume = args.flag("consume");
         let manifest = pinned(root, || {
-            careerbrew_learn::project::start(root, project, &specs, consume)
+            lp::start_with_notes(root, project, &specs, consume)
         })?;
-        let manifest = match manifest {
+        let (manifest, notes) = match manifest {
             Ok(manifest) => manifest,
             Err(error) => return learn_fail(ctx, "learn.start", error),
         };
@@ -2949,7 +2949,11 @@ mod learnw {
             unchanged.len()
         );
         let next = format!("next: write notes (careerbrew learn note {project} <section>/<note>.md --set FILE), then careerbrew learn concepts {project} FILE");
-        done(say_text(&staged, terms) + &say_text(&next, terms))
+        let mut output = say_text(&staged, terms);
+        for note in notes {
+            output.push_str(&say_text(&note, terms));
+        }
+        done(output + &say_text(&next, terms))
     }
 
     /// `json.dumps(rows, indent=2)` of the replay candidates, in their key
