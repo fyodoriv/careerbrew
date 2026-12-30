@@ -912,10 +912,29 @@ fn maybe_plan(
         ],
     );
     update_state(store, root, vec![("last_plan_day", key(today))])?;
-    let ready = format!(
+    notify(root, &plan_notice(&saved, tasks, meetings))
+}
+
+fn plan_notice(saved: &[(Canon, Canon)], tasks: usize, meetings: usize) -> String {
+    if let Some(Canon::List(errors)) = get_pair(saved, "calendar_errors") {
+        let notes = errors.iter().filter_map(|error| match error {
+            Canon::Str(note) => Some(note.as_str()),
+            _ => None,
+        });
+        if let Some(repair) = careerbrew_day::page::saved_calendar_repair(notes) {
+            let known = match meetings {
+                0 => String::new(),
+                1 => ", 1 known meeting".into(),
+                n => format!(", {n} known meetings"),
+            };
+            return format!(
+                "{repair} Today's plan has {tasks} task(s){known}. Free time is unknown."
+            );
+        }
+    }
+    format!(
         "Today's plan is ready: {tasks} task(s) around {meetings} meeting(s). Run: careerbrew day plan"
-    );
-    notify(root, &ready)
+    )
 }
 
 /// The stamp and row count of the last cycle.
@@ -1526,6 +1545,29 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
 #[cfg(test)]
 mod popup_tests {
     use super::super::refresh::pop_up_through;
+
+    #[test]
+    fn morning_counts_only_complete_calendars() {
+        use super::{key, plan_notice, Canon};
+        let errors = key("calendar_errors");
+        let empty = [(errors.clone(), Canon::List(vec![]))];
+        let normal =
+            "Today's plan is ready: 2 task(s) around 0 meeting(s). Run: careerbrew day plan";
+        assert_eq!(plan_notice(&[], 2, 0), normal);
+        assert_eq!(plan_notice(&empty, 2, 0), normal);
+        let failed = [(
+            errors,
+            Canon::List(vec![key(careerbrew_day::meetings::RECONNECT)]),
+        )];
+        for meetings in [0, 1] {
+            let notice = plan_notice(&failed, 2, meetings);
+            assert!(notice.contains("Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal."));
+            assert!(!notice.contains("around") && !notice.contains("0 meeting"));
+            if meetings == 1 {
+                assert!(notice.contains("1 known meeting"));
+            }
+        }
+    }
 
     /// The employer of `profile.yaml` and the terms of
     /// `sensitive-terms.txt` leave a pop-up, and the message is one argument.
