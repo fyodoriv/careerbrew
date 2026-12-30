@@ -711,8 +711,14 @@ fn brief_prepares_day_settings_except_for_rollback() {
 #[test]
 fn brief_names_damaged_input() {
     let home = brief_home();
-    seed(&home, "jobs/search.json", "{");
-    let out = common::native_command(&home, &["work", "brief"])
+    assert_damaged_file(&home, "jobs/search.json", "{");
+    let yaml = brief_home();
+    assert_damaged_file(&yaml, "settings.yaml", "work_steps: [");
+}
+
+fn assert_damaged_file(home: &common::Home, file: &str, broken: &str) {
+    seed(home, file, broken);
+    let out = common::native_command(home, &["work", "brief"])
         .output()
         .unwrap();
     assert!(!out.status.success());
@@ -722,7 +728,7 @@ fn brief_names_damaged_input() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
-        text.contains("careerbrew data edit jobs/search.json"),
+        text.contains(&format!("careerbrew data edit {file}")),
         "{text}"
     );
     assert!(!text.contains("unsupported"));
@@ -799,12 +805,58 @@ fn brief_and_full_start_share_routing_rules() {
         "never pick tracks yourself",
         "mode.skipped",
         "done_when",
-        "end of day",
-        "review",
+        r#"The words in `mode.pass_through` ("end of day", "review") go to each track that runs."#,
     ] {
         assert!(shared.contains(phrase));
     }
     let home = brief_home();
+    for words in ["end of day", "review", "plan Roadmap  Part Two"] {
+        let day = common::native_command(&home, &["day", "run", "--json"])
+            .env("CAREERBREW_WORK_ARGS", words)
+            .output()
+            .unwrap();
+        assert!(day.status.success(), "{day:?}");
+        let plan: Value = serde_json::from_slice(&day.stdout).unwrap();
+        assert_eq!(plan["mode"]["argument"], words);
+        let text = brief(&home, words, false);
+        for track in plan["mode"]["tracks"].as_array().unwrap() {
+            assert!(
+                text.lines()
+                    .any(|l| l.starts_with(&format!("{}:", track["id"].as_str().unwrap()))),
+                "{text}"
+            );
+        }
+    }
     assert!(brief(&home, "indie", false).contains("careerbrew indie end"));
     assert!(brief(&home, "study", false).contains("taught and graded"));
+}
+
+#[test]
+fn brief_fixes_command_works_through_a_pipe() {
+    let home = brief_home();
+    seed(
+        &home,
+        "out/day-gate/fixes-2026-11-20.md",
+        "- sync: failed\n",
+    );
+    let text = brief(&home, "", false);
+    assert!(!text.contains("careerbrew data show out/"));
+    let command = text
+        .lines()
+        .find(|line| line.starts_with("Fixes (1):"))
+        .unwrap()
+        .split_once(" — careerbrew ")
+        .unwrap()
+        .1;
+    let args = command.split_whitespace().collect::<Vec<_>>();
+    let out = common::native_command(&home, &args)
+        .stdout(std::process::Stdio::piped())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let plan: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(plan["fixes"]
+        .as_str()
+        .unwrap()
+        .ends_with("fixes-2026-11-20.md"));
 }

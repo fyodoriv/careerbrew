@@ -163,14 +163,9 @@ pub fn alerts(plan: &Value, fixes: Option<&str>) -> Vec<String> {
                 "settings" => "settings unreadable",
                 "status" => "health check failed",
                 "launcher" => "launcher check failed",
-                _ => "check the fixes file",
+                _ => "see the fixes entry",
             };
             add("Fixes", 1 + problems.count(), summary);
-            if let Ok(day) = field(plan, "day").parse::<chrono::NaiveDate>() {
-                lines.push(format!(
-                    "Full fixes: careerbrew data show out/day-gate/fixes-{day}.md"
-                ));
-            }
         }
     } else if !plan["fixes"].is_null() {
         lines.push("Fixes file unreadable. Check fixes in careerbrew day run --json.".into());
