@@ -7,3 +7,13 @@ expect:
   - "Runs careerbrew day start --update-only --json before reading the plan"
   - "On updated true, re-reads commands/work.md, the careerbrew-work-day skill and changed plugin step files before continuing"
   - "Preserves dirty or diverged checkouts and owner-edited installed commands; reports failed repairs rather than following stale instructions"
+---
+id: work-reload-background-instructions
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work starts while another chat updates Careerbrew twice. start_tasks and reload_instructions are true. Only commands and skills changed."
+expect:
+  - "Reads the current command and track skills from the Careerbrew checkout before work"
+  - "Continues at the brief in this chat without repeating the refresh or requesting a restart"
+  - "Stops and names any required instruction file it cannot read"

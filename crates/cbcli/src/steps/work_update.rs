@@ -13,6 +13,16 @@ pub(crate) const RECORD: &str = "work/update-chat.json";
 const PROMPT: &str = "close this chat, open a new one, type /work";
 const PARTS: [&str; 4] = ["commands", "skills", "hooks", "tool_servers"];
 
+fn instructions(part: &str) -> bool {
+    matches!(part, "commands" | "skills")
+}
+
+// Older /work commands already reread their files on updated=true.
+fn reload(reply: &mut Value) {
+    reply["updated"] = json!(true);
+    reply["reload_instructions"] = json!(true);
+}
+
 pub(super) fn includes_tool(reasons: &[String]) -> bool {
     reasons
         .iter()
@@ -415,12 +425,11 @@ impl Chat {
             reply["next_step"] = json!("Run /work again to check this chat.");
             return answer(reply);
         }
-        // A different chat can install another version while the prompt is open.
-        if PARTS
-            .iter()
-            .zip(&self.before)
-            .any(|(&part, now)| row["prompt"][part] != now.version(&BTreeSet::new()))
-        {
+        // Only host runtime changes invalidate consent. Always reread
+        // instructions after a prompt, even if the update happened earlier.
+        if PARTS.iter().zip(&self.before).any(|(part, now)| {
+            !instructions(part) && row["prompt"][part] != now.version(&BTreeSet::new())
+        }) {
             warn(
                 &mut reply,
                 "Installed parts changed after the prompt.",
@@ -428,6 +437,7 @@ impl Chat {
             );
             return answer(reply);
         }
+        reload(&mut reply);
         row["accepted"] = row["asked"].clone();
         row["prompt"] = Value::Null;
         row["pending"] = json!(false);
@@ -485,7 +495,22 @@ impl Chat {
                 text.split_once("--loaded-stamp ")
                     .map(|(_, s)| s.split(':').next().unwrap_or_default().to_owned())
             });
+        // Older programs also left instruction-only prompts pending.
+        // Never carry those stops forward or clear a runtime prompt.
         let mut ask = row["pending"] == true;
+        if ask
+            && row["asked"].as_object().is_some_and(|parts| {
+                parts.keys().any(|part| instructions(part))
+                    && parts.iter().all(|(part, version)| {
+                        instructions(part)
+                            || (version.is_string() && row["accepted"][part] == *version)
+                    })
+            })
+        {
+            ask = false;
+            row["prompt"] = Value::Null;
+            reload(&mut reply);
+        }
         let mut stale = false;
         let mut fault = false;
         let mut chat = json!({});
@@ -533,6 +558,11 @@ impl Chat {
             }
             let old_stamp = part == "commands" && stamp.as_ref().is_some_and(|s| s != &self.loaded);
             let old = changed || old_stamp || self.started.is_some_and(|at| since > at);
+            if old && instructions(part) {
+                chat[part] = json!("old");
+                reload(&mut reply);
+                continue;
+            }
             chat[part] = if old {
                 stale = true;
                 let prompted_elsewhere = saved["chats"]
@@ -606,7 +636,7 @@ impl Chat {
         if reply.get("next_step").is_none() {
             if fault {
                 reply["next_step"] =
-                    json!("Check the installed command and skill versions before the next start.");
+                    json!("Check the installed hooks and tool settings before the next start.");
             } else if !kept.is_empty() {
                 reply["next_step"] = json!("Resolve the listed errors and run /work --force.");
             }

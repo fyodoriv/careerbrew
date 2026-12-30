@@ -2441,13 +2441,13 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 ### Update before work (#3166, part of US-124)
 
-- **As** a person starting work, **I want** to know if my chat loaded older instructions, **so that** I can restart before it takes a task.
+- **As** a person starting work, **I want** to keep working during background updates, **so that** new instructions do not interrupt my day.
 - **Acceptance criteria**:
-  - Given a skill that changes during the update, when I start work, then I see one restart line and no task starts.
-  - Given a pending restart warning, when I retry in that chat, then no task starts until I say “go on”. The day page then warns about old parts.
-  - Given the same stale version in a new chat, when I start, then the day continues with a recorded fault and a next step.
+  - Given changed commands or skills, when I start work, then the chat rereads the current instructions and continues, even after consecutive updates.
+  - Given a pending hook or tool restart warning, when I retry in that chat, then no task starts until I say “go on”. The day page then warns about old parts.
+  - Given the same stale runtime version in a new chat, when I start, then the day continues with a recorded fault and a next step.
   - Given a refused source checkout, when I start, then no repair builds or deploys it. A skipped tooling update still allows repairs and agent sync.
-  - Given two chats open before another chat updates a skill, when each runs /work, then each gets its own prompt. A pending prompt survives midnight. Consent applies only to that chat and those versions.
+  - Given two chats open before another chat updates a skill, when each runs /work, then each rereads the skill. A pending runtime prompt survives midnight. Consent applies only to that chat and those hook and tool versions.
   - Given a damaged decision record, when I start, then I see the backup name and a next step. If saving fails, I see the path and how to retry.
   - Given only a program change or a failed repair, when the update ends, then work continues. A failure names the part that kept its previous version.
   - Given no evidence for a part, when I check the answer, then it says “not known”.
