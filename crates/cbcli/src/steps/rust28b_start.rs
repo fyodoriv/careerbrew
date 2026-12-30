@@ -784,7 +784,7 @@ fn recent_success(
     let mut kept = Vec::new();
     let mut rows = Vec::new();
     for (top, status) in &mut saved_heads {
-        if let Some((_, reason)) = status.split_once("\n# kept tool ") {
+        if let Some((head, reason)) = status.split_once("\n# kept tool ") {
             if !NOT_TOUCHED.contains(&reason) {
                 return None;
             }
@@ -793,7 +793,7 @@ fn recent_success(
                 .find(|(path, why)| path == top.as_str() && work_update::shared(why))?;
             rows.push(serde_json::json!({"for":why,"status":reason}));
             kept.push(top.clone());
-            status.truncate(status.len() - reason.len() - 1);
+            *status = format!("{head}\n# kept tool");
         }
     }
     let current = sorted_map(&clean_heads(found, &kept)?);

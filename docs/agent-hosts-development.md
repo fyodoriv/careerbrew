@@ -110,6 +110,7 @@ Before a pull, each installation saves its working program, digest and commit in
 A failed build leaves that version available. A refresh that changes nothing keeps the earlier copy.
 Plain day start also saves the program before advancing the source. Untracked files block switching but allow capture.
 The hold check runs before the update cache and refresh. Cached starts still list kept tools and their reasons.
+Compare each kept tool by commit and report its saved refusal reason separately.
 The saved switch direction lets the next start finish an interrupted checkout or program install and repeat an interrupted agent sync.
 If a go-back sync fails, the program restores `main` and the prior program and clears the switch before syncing again.
 If that sync also fails, run `agentbrew sync` before asking to go back again. The next ordinary start updates normally.
