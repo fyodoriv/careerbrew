@@ -1910,9 +1910,17 @@ fn assert_clock_end(fixture: ClockEndHome) {
         measure(Side::Native);
         return;
     }
-    let want = python_side(&home, &["day", "loop", "pass", "--json"], || {
+    let mut want = python_side(&home, &["day", "loop", "pass", "--json"], || {
         json!(measure(Side::Python))
     });
+    if fixture == ClockEndHome::GrowGoal {
+        // Intentional difference #3337: the fourth item in the growth
+        // day's plan is now the first work task.
+        want[2] = json!(want[2].as_str().unwrap().replace(
+            "This week: Flashcards: due reviews, then new cards (system design, behavioural)",
+            "This week: Add vector search to the docs",
+        ));
+    }
     assert_eq!(json!(measure(Side::Native)), want);
 }
 
@@ -6035,7 +6043,25 @@ fn owner_goal_and_plan_stay_sealed() {
         (oracle::result(&seen), files)
     };
     let python = python_side(&home, &["goals-set"], || json!(run(&Side::Python)));
-    assert_eq!(json!(run(&Side::Native)), python);
+    // Intentional difference #3337: the sealed 30-minute plan drops
+    // mistake review. Compare every decrypted byte and both sealed sizes.
+    let mut expected = python.clone();
+    let bytes: Vec<u8> = serde_json::from_value(expected[1][1].clone()).unwrap();
+    let mut plan: Value = serde_json::from_slice(&bytes).unwrap();
+    let last = plan["schedule"].as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(last["task"], "goal:mistakes");
+    expected[1][1] = json!(serde_json::to_vec_pretty(&plan).unwrap());
+    let result = &mut expected[0];
+    result["events"][1] = json!(result["events"][1]
+        .as_str()
+        .unwrap()
+        .replace(r#"tasks": 4;"#, r#"tasks": 3;"#));
+    result["files"][0] = json!("day/plan-2026-11-20.json 1425");
+    result["stdout"] = json!(result["stdout"]
+        .as_str()
+        .unwrap()
+        .replace("4 study block(s)", "3 study block(s)"));
+    assert_eq!(json!(run(&Side::Native)), expected);
     if oracle::recording() {
         assert_eq!(json!(run(&Side::Console)), python);
     }

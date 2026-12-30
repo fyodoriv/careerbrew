@@ -2049,8 +2049,11 @@ pub fn open_asks_ranked(rows: &[Value], include_personal: bool, entries: &[Value
         .collect()
 }
 
-/// An agent's stored review decides; the triage decides only without one.
+/// A confirmed resolution supersedes any earlier review asking for action.
 fn needs_user(row: &Value) -> bool {
+    if row["source"] == "pagerduty" && row["kind"] == "page" && row["status"] == "resolved" {
+        return false;
+    }
     match field(row, "agent_analysis") {
         Some(review) => truthy(field(review, "needs_user")),
         None => text(field(row, "triage")) == "act",
