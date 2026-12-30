@@ -2304,6 +2304,14 @@ pub fn before_newer_options_json(text: &str) -> String {
         })
 }
 
+/// Intentional difference #3166. The recorded day.start note predates chat checks.
+pub fn before_loaded_stamp(text: &str) -> String {
+    text.replace(
+        ". Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent.",
+        "",
+    )
+}
+
 // Intentional Python difference #27. Restore only the exact changed wording
 // for checks against historical parser, catalog and web registry recordings.
 pub fn recorded_repair_help(text: &str) -> String {
