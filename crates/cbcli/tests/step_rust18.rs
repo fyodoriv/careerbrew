@@ -1067,9 +1067,11 @@ fn wrong_page((name, records, actions, titles): &Case) -> Option<String> {
     observe(&home, &["work", "standup", "--show"], &Side::Native);
     let html = std::fs::read_to_string(home.data.join("out/standup.html")).unwrap();
     let shown = html.matches("class=\"action\"").count();
+    // A joined action shows the title of one of its records, in any case.
+    let page = html.to_lowercase();
     let missing: Vec<_> = titles
         .iter()
-        .filter(|title| !html.contains(*title))
+        .filter(|title| !page.contains(&title.to_lowercase()))
         .collect();
     (shown != *actions || !missing.is_empty())
         .then(|| format!("{name}: {shown} actions, not {actions}; missing {missing:?}"))
