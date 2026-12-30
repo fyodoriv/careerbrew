@@ -62,6 +62,34 @@ fn runner_guard_is_red_above_twenty_five_percent() {
 }
 
 #[test]
+fn fractional_runner_minutes_respect_the_exact_quarter_boundary() {
+    let saved = json!({"runner_minutes_per_merge":1.2});
+    for (minutes, change, red) in [(1.5, 25.0, 0), (1.512, 26.0, 1)] {
+        let mut report = json!({"runner_minutes_per_merge":minutes});
+        guards(&mut report, &saved);
+        assert_eq!(report["runner_guard_red"], red);
+        assert!(
+            (report["runner_minutes_over_start_percent"]
+                .as_f64()
+                .unwrap()
+                - change)
+                .abs()
+                < 1e-10
+        );
+    }
+}
+
+#[test]
+fn invalid_cost_cannot_clear_the_size_guard() {
+    let mut report = json!({"cost_per_merge":-1,"lines_per_merge":80});
+    guards(
+        &mut report,
+        &json!({"cost_per_merge":10,"lines_per_merge":100}),
+    );
+    assert_eq!(report["cost_guard_red"], "no data");
+}
+
+#[test]
 fn lower_cost_fails_when_change_size_drops_twenty_one_percent() {
     let saved = json!({"cost_per_merge":10,"lines_per_merge":100});
     for (lines, red) in [(79, 1), (80, 0)] {
@@ -121,6 +149,27 @@ fn chats_present_in_only_one_window_do_not_change_the_share() {
         current((next, next), &cohort, |_| Some(json!({"sessions":[]}))),
         None
     );
+}
+
+#[test]
+fn a_listed_chat_without_calls_in_one_window_cannot_enter_the_baseline() {
+    let first = FIRST.parse().unwrap();
+    let last: chrono::NaiveDate = LAST.parse().unwrap();
+    let next = last.succ_opt().unwrap();
+    let read = |args: &[&str]| {
+        if args[1] == "list" {
+            return Some(json!({"sessions":[{"id":"fixture","message_count":150},
+                {"id":"second","message_count":150}]}));
+        }
+        let mut usage = batch();
+        let mut second = usage["results"][0].clone();
+        second["requested_id"] = json!("second");
+        second["usage"]["breakdown"].as_array_mut().unwrap().pop();
+        second["usage"]["breakdown_count"] = json!(2);
+        usage["results"].as_array_mut().unwrap().push(second);
+        Some(usage)
+    };
+    assert!(freeze((first, last), (next, next), read).is_none());
 }
 
 #[test]
