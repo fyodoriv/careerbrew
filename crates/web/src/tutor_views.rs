@@ -1564,6 +1564,7 @@ fn explanations<'a>(
             text(card, "id").unwrap_or(""),
             text(card, "question").unwrap_or(""),
             texts_or_absent(card, "match")?,
+            text(card, "source_key"),
         );
     }
     Some(index)
@@ -1624,8 +1625,11 @@ fn queue(ctx: &Context, d: &Deck, public: &[Canon], topics: &[String]) -> Option
     let mut sources = careerbrew_tutor::public::SourceIds::default();
     if !private.is_empty() {
         for card in d.cards.by_id.values() {
+            if matches!(get_pair(card,"deck"),Some(Canon::Str(deck)) if deck=="public") {
+                continue;
+            }
             if let Some(Canon::Str(q)) = get_pair(card, "question") {
-                sources.include(q);
+                sources.include_private(q);
             }
         }
     }
@@ -2177,6 +2181,79 @@ mod tests {
     use super::*;
 
     #[test]
+    fn queue_keeps_plus_notes_when_plain_tree_arrives() {
+        use careerbrew_tutor::public::{comparison_key, qhash};
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = crate::views::tests::context_at(dir.path());
+        let tutor = dir.path().join("tutor");
+        std::fs::create_dir_all(tutor.join("decks")).unwrap();
+        let [plain, plus] = ["B tree", "B+ tree"];
+        let hash = qhash(plus);
+        let file = tutor.join("private-explanations.yaml");
+        let mut notes = json!({"cards":[{
+            "id":format!("me-{hash}"),"question":"How do leaves connect?",
+            "match":[hash],"explanation":"My notes","source_key":comparison_key(plus)
+        }]});
+        let check = |order: &[&str], public: &[Canon], expected_plain: &str| {
+            let cards = order
+                .iter()
+                .map(|q| json!({"id":q,"question":q,"topic":"trees","answer":"Hidden"}))
+                .collect::<Vec<_>>();
+            std::fs::write(
+                tutor.join("decks/mine.yaml"),
+                json!({"cards":cards}).to_string(),
+            )
+            .unwrap();
+            let d = deck(&ctx, public).unwrap();
+            let result = queue(&ctx, &d, public, &[]).unwrap();
+            let rows: Value = serde_json::from_str(&json::dumps(&result)).unwrap();
+            let rows = rows.as_array().unwrap();
+            assert_eq!(rows.len(), order.len());
+            for q in order {
+                let row = rows.iter().find(|r| r["question"] == *q).unwrap();
+                let body = if *q == plus {
+                    "My notes"
+                } else {
+                    expected_plain
+                };
+                assert_eq!(row["explanation"], body);
+                assert_eq!(
+                    row["explanation_id"],
+                    if body.is_empty() {
+                        String::new()
+                    } else {
+                        format!("me-{hash}")
+                    }
+                );
+            }
+        };
+        std::fs::write(&file, notes.to_string()).unwrap();
+        check(&[plus], &[], "");
+        for order in [[plain, plus], [plus, plain]] {
+            check(&order, &[], "");
+        }
+
+        // Only the deck loop in queue knows about plus here. Without it the
+        // public plain ID hides the ambiguous old notes on the plus question.
+        notes["cards"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_key");
+        let old = notes.to_string();
+        std::fs::write(&file, &old).unwrap();
+        let public = [Canon::Map(vec![
+            (s("id"), s(&format!("kb-{hash}"))),
+            (s("question"), s(plain)),
+            (s("explanation"), s("Shared")),
+        ])];
+        for order in [[plain, plus], [plus, plain]] {
+            check(&order, &public, "My notes");
+        }
+        assert_eq!(std::fs::read_to_string(file).unwrap(), old);
+    }
+
+    #[test]
     fn private_rewording_beats_exact_public_links_for_only_one_tree() {
         use careerbrew_tutor::public::{qhash, SourceIds};
         let [plain, plus] = ["What is a B tree?", "What is a B+ tree?"];
@@ -2191,7 +2268,14 @@ mod tests {
         };
         for order in [[plain, plus], [plus, plain]] {
             let public = order.map(|q| card(q, q, "Shared"));
-            let private = [card("me-tree", "How does branching work?", "My notes")];
+            let mut private = [card("me-tree", "How does branching work?", "My notes")];
+            if let Canon::Map(fields) = &mut private[0] {
+                put(
+                    fields,
+                    "source_key",
+                    s(&careerbrew_tutor::public::comparison_key(plain)),
+                );
+            }
             let mut sources = SourceIds::default();
             for q in order {
                 sources.include(q);

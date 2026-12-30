@@ -1527,7 +1527,7 @@ pub(crate) fn notifications_in(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::json::dumps;
 
@@ -1550,7 +1550,7 @@ mod tests {
 
     /// A context on `root`. `from_env` reads `CAREERBREW_HOME`, so this sets
     /// it for that one call and puts the old value back.
-    fn context_at(root: &std::path::Path) -> Context {
+    pub(crate) fn context_at(root: &std::path::Path) -> Context {
         static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _held = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let old = std::env::var_os("CAREERBREW_HOME");
