@@ -1034,9 +1034,10 @@ between attempts (this covers HTTP 5xx such as 502). Restoring and checking the
 tarball takes about 1 to 3 seconds, well under the 20-second pivot in issue #315.
 
 The gate and visual-picture jobs give each Chromium install ten minutes and
-retry once. On Linux, a timed-out install can leave apt updating package lists.
-Before the retry, the job waits up to two minutes for apt to release its lock.
-If apt still holds it, the wait step fails. The macOS retry starts immediately.
+retry once. On Linux, a timed-out install can leave apt downloading packages
+or updating package lists. Before the retry, the job waits up to five minutes
+for all four apt and dpkg locks to be free together. If a lock is still held,
+the wait step fails and names the busy lock. The macOS retry starts immediately.
 
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
@@ -2171,12 +2172,18 @@ Run `cargo run --locked -p careerbrew-xtask --bin check-artifact-preflight`
 at the repo root to check the optional isolated parser installation.
 The check reads manifests and probes tool versions without importing packages.
 `cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
-Linux apt lists lock. Before a Chromium retry, both the gate part and
-visual pictures workflows build the binary as the runner user. They run
-only the lock wait under `sudo timeout 120s`. The gate part uses the same
-e2e condition as the retry. A skipped install needs no lock or build.
-Each process holds the shared POSIX lock until its file closes. A missing
-lock file means there is nothing to wait for.
+dpkg frontend and database locks and the apt archive and list locks (#3451).
+Arguments replace those defaults with the named files. Each pass takes
+shared POSIX locks on all existing files. If a writer blocks one, the
+helper releases the others and checks the whole set again after 250 ms.
+It skips missing files without creating them.
+
+Before a Chromium retry, the gate part and visual pictures workflows build
+the binary as the runner user. Only the wait runs under `sudo timeout 310s`.
+After 300 seconds the helper names the busy lock and tells you to rerun
+the failed job after apt finishes. The outer limit allows ten seconds for
+that diagnostic. The gate part uses the same e2e condition as the retry.
+A skipped install needs no lock or build.
 Since issue #452, `CAREERBREW_CHECK_ARTIFACT_PREFLIGHT=1 scripts/doctor.sh`
 runs the native checker, and `scripts/check-artifact-preflight.py`,
 `scripts/ci-minutes.py` and `scripts/watch-upstream.py` are deleted. Their

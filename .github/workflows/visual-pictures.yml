@@ -86,9 +86,9 @@ jobs:
         continue-on-error: true
         run: npx playwright install --with-deps chromium
 
-      - name: Wait for apt to release its package-list lock
+      - name: Wait for apt and dpkg to release their locks
         if: runner.os == 'Linux' && steps.browser.outcome != 'success'
-        run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt
+        run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 310s target/debug/wait-for-apt
 
       - name: Playwright browser (Chromium), as in the gate, second try
         if: steps.browser.outcome != 'success'
