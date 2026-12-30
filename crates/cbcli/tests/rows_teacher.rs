@@ -28,6 +28,29 @@ fn pending_retry() -> (Home, String) {
 }
 
 #[test]
+fn failing_a_retry_without_a_pass_restarts_the_three_day_wait() {
+    let (home, dir) = pending_retry();
+    let id = "contains-duplicate";
+    let retry = work(&home, &dir, LATER);
+    assert_eq!(retry["exercise"]["id"], id);
+    assert_eq!(retry["exercise"]["hints"], json!([]));
+    let done = solve(&home, &dir, LATER, &retry, CRASH);
+    assert_eq!(done["result"]["grade"]["correct"], false);
+
+    // As on main, the fourth failure keeps the only exercise out of the
+    // curriculum until the next retry. No hints carry over to that retry.
+    for now in [LATER, "2027-01-10T09:59+00:00"] {
+        let next = work(&home, &dir, now);
+        assert!(next["exercise"].is_null(), "{now}: {next}");
+        let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
+        assert_eq!(state["retry_later"], json!([id]));
+    }
+    let back = work(&home, &dir, "2027-01-10T10:00+00:00");
+    assert_eq!(back["exercise"]["id"], id);
+    assert_eq!(back["exercise"]["hints"], json!([]));
+}
+
+#[test]
 fn importing_a_solve_keeps_the_three_day_retry() {
     let (home, dir) = pending_retry();
     let fixtures = repo().join("tests/fixtures/http");
