@@ -15,6 +15,83 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 const TOOLS: &str = "evals/fixtures/artifact-proof/source-preflight-v3-tools";
 
 #[test]
+fn apt_skips_missing_locks_without_creating_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_wait-for-apt"))
+        .current_dir(dir.path())
+        .args(["lists", "frontend", "dpkg", "archives"])
+        .spawn()
+        .unwrap();
+    assert!(child
+        .wait_timeout(Duration::from_secs(2))
+        .unwrap()
+        .unwrap()
+        .success());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+fn hold_writer(path: &Path) -> fs::File {
+    use std::os::fd::AsRawFd;
+    let file = fs::File::create(path).unwrap();
+    // SAFETY: the file stays open until the caller drops it.
+    assert_eq!(
+        unsafe { libc::lockf(file.as_raw_fd(), libc::F_TLOCK, 0) },
+        0
+    );
+    file
+}
+
+#[test]
+fn apt_waits_for_the_second_lock_even_when_the_first_is_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = hold_writer(&dir.path().join("frontend"));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_wait-for-apt"))
+        .current_dir(dir.path())
+        .args(["lists", "frontend", "archives"])
+        .spawn()
+        .unwrap();
+    assert!(child
+        .wait_timeout(Duration::from_millis(250))
+        .unwrap()
+        .is_none());
+    drop(writer);
+    assert!(child
+        .wait_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap()
+        .success());
+}
+
+#[test]
+fn apt_rechecks_the_free_list_lock_after_waiting_for_the_last_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let lists = dir.path().join("lists");
+    fs::File::create(&lists).unwrap();
+    let archives = hold_writer(&dir.path().join("archives"));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_wait-for-apt"))
+        .current_dir(dir.path())
+        .args(["lists", "frontend", "dpkg", "archives"])
+        .spawn()
+        .unwrap();
+    assert!(child
+        .wait_timeout(Duration::from_millis(250))
+        .unwrap()
+        .is_none());
+    let writer = hold_writer(&lists);
+    drop(archives);
+    assert!(child
+        .wait_timeout(Duration::from_millis(250))
+        .unwrap()
+        .is_none());
+    drop(writer);
+    assert!(child
+        .wait_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap()
+        .success());
+}
+
+#[test]
 fn apt_waits_for_a_posix_writer_and_releases_the_lock() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("lock");
