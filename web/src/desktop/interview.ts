@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { command, orca, workspace } from "./host.ts";
@@ -27,7 +27,7 @@ export function interviewProfile(home: string) {
   if (existsSync(rc) && lstatSync(rc).isSymbolicLink()) {
     paths.unshift(join(dirname(realpathSync(rc)), "vimrc-interview"));
   }
-  return paths.find(p => existsSync(p) && lstatSync(p).isFile());
+  return paths.find(p => statSync(p, { throwIfNoEntry: false })?.isFile());
 }
 
 export function edit(id: string) {

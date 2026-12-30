@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exerciseFile, interviewProfile } from "./interview.ts";
@@ -84,6 +84,12 @@ it("uses the Interview Vim profile, keeps edits and refuses paths outside practi
   const home = mkdtempSync(join(tmpdir(), "interview-"));
   try {
     expect(interviewProfile(home)).toBeUndefined();
+    const profile = join(home, "profile");
+    const installed = join(home, ".vimrc-interview");
+    writeFileSync(profile, "set number");
+    symlinkSync(profile, installed);
+    expect(interviewProfile(home)).toBe(installed);
+    rmSync(installed);
     const dir = join(home, "apps/tooling/dotfiles/home");
     mkdirSync(dir, { recursive:true });
     const rc = join(dir, "vimrc-interview");
@@ -94,7 +100,7 @@ it("uses the Interview Vim profile, keeps edits and refuses paths outside practi
     writeFileSync(join(alt, "vimrc"), "");
     writeFileSync(join(alt, "vimrc-interview"), "set number");
     symlinkSync(join(alt, "vimrc"), join(home, ".vimrc"));
-    expect(interviewProfile(home)).toBe(join(alt, "vimrc-interview"));
+    expect(interviewProfile(home)).toBe(realpathSync(join(alt, "vimrc-interview")));
     const file = exerciseFile(home, "parse-log", "pass");
     expect(readFileSync(file, "utf8")).toBe("pass");
     writeFileSync(file, "my answer");
