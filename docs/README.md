@@ -4,6 +4,7 @@ One row per doc: the question it answers and who reads it.
 
 | Doc | Answers | Audience |
 |---|---|---|
+| [work-desktop.md](work-desktop.md) | How do I find a worker and open Interview Vim in the right app? | both |
 | [agent-commands.md](agent-commands.md) | Which command runs each development or release task? | agent |
 | [agent-change-map.md](agent-change-map.md) | Which source files, tests, and docs change together? | agent |
 | [agent-gotchas.md](agent-gotchas.md) | Which past failure or host constraint applies to this change? | agent |
