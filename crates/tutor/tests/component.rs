@@ -765,6 +765,67 @@ fn publishing_does_not_replace_the_other_tree() {
 }
 
 #[test]
+fn later_plain_tree_cannot_take_private_notes() {
+    let _env = lock();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let [plain, plus] = ["B tree", "B+ tree"];
+    let hash = public::qhash(plus);
+    let notes = public::SECTIONS
+        .iter()
+        .map(|section| format!("{section}\n{}", ["detail"; 40].join(" ")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    for order in [[plain, plus], [plus, plain]] {
+        let d = deck_home();
+        let deck = |questions: &[&str]| {
+            let rows = questions
+                .iter()
+                .map(|q| json!({"id":q,"question":q,"answer":"Hidden","topic":"trees"}))
+                .collect::<Vec<_>>();
+            cards::write_deck(&d.root, "mine", &rows).unwrap();
+        };
+        deck(&[plus]);
+        let publish = |row| public::publish(&d.root, &d.public, &repo, &[row], false).unwrap();
+        publish(json!({"source_id":hash,"skip":true}));
+        publish(
+            json!({"source_id":hash,"private":true,"question":"How do leaves connect?","topic":"trees","answer":"Links connect adjacent leaves.","explanation":notes}),
+        );
+        let mut saved = public::private_cards(&d.root).unwrap();
+        // Only source_key is new. Older readers still have id, match and the original content.
+        assert_eq!(saved[0]["source_key"], public::comparison_key(plus));
+        assert_eq!(saved[0]["id"], format!("me-{hash}"));
+        assert_eq!(saved[0]["match"], json!([hash]));
+        assert_eq!(saved[0]["question"], "How do leaves connect?");
+        assert_eq!(saved[0]["explanation"], notes);
+        deck(&order);
+        let pending = || public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        let shown = |q: &str| public::explanation_for(&d.root, &d.public, q).unwrap();
+        let rows = pending();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["question"], plain);
+        assert_ne!(rows[0]["source_id"], hash);
+        assert_eq!(rows[0]["hint"], "");
+        assert!(shown(plain).is_none());
+        assert_eq!(shown(plus).unwrap()["explanation"], notes);
+
+        // Intentional Python difference. Ambiguous old notes are visible but complete neither card.
+        saved[0].as_object_mut().unwrap().remove("source_key");
+        let file = "tutor/private-explanations.yaml";
+        careerbrew_tutor::write_yaml(&d.root, file, &json!({"cards":saved})).unwrap();
+        let bytes = || std::fs::read(d.root.join(file)).unwrap();
+        let before = bytes();
+        assert_eq!(pending().len(), 2);
+        for q in order {
+            assert_eq!(shown(q).unwrap()["explanation"], notes);
+        }
+        deck(&[plus]);
+        assert!(pending().is_empty());
+        assert_eq!(shown(plus).unwrap()["explanation"], notes);
+        assert_eq!(bytes(), before);
+    }
+}
+
+#[test]
 fn private_rewording_beats_exact_public_links_and_finishes_one_tree() {
     let _env = lock();
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -809,7 +870,7 @@ fn private_rewording_beats_exact_public_links_and_finishes_one_tree() {
             "tutor/private-explanations.yaml",
             &json!({"cards":[{
                 "id":"me-tree", "question":"How does branching work?", "match":[hash],
-                "topic":"trees", "explanation":"My notes"
+                "topic":"trees", "explanation":"My notes", "source_key":public::comparison_key(plain)
             }]}),
         )
         .unwrap();

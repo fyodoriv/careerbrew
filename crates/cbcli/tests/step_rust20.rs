@@ -2755,6 +2755,38 @@ fn private_trees_do_not_overwrite_each_other() {
 }
 
 #[test]
+fn private_plus_notes_survive_a_later_plain_tree_in_both_orders() {
+    let [plain, plus] = ["B tree", "B+ tree"];
+    let first = explanation_home(&[plus]);
+    let mut skip = explanations(&first);
+    skip[0]["skip"] = serde_json::json!(true);
+    publish_explanations(&first, &mut skip, false);
+    let mut private = explanations(&first);
+    assert_eq!(private[0]["private"], true);
+    let other = "How do leaves connect?";
+    private[0]["question"] = serde_json::json!(other);
+    publish_explanations(&first, &mut private, true);
+    for order in [[plain, plus], [plus, plain]] {
+        let h = explanation_home(&order);
+        for file in [
+            "tutor/public-skipped.json",
+            "tutor/private-explanations.yaml",
+        ] {
+            std::fs::copy(first.data.join(file), h.data.join(file)).unwrap();
+        }
+        // Intentional Python difference. The signed source survives a later collision.
+        assert!(reveal_explanation(&h, plus).contains(other));
+        assert_eq!(reveal_explanation(&h, plain), "Original\n");
+        let rows = explanations(&h);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["question"], plain);
+        assert_eq!(rows[0]["private"], true);
+        assert_eq!(rows[0]["hint"], "");
+        assert_ne!(rows[0]["source_id"], skip[0]["source_id"]);
+    }
+}
+
+#[test]
 fn private_rewording_wins_and_leaves_the_other_tree_private() {
     for order in [TREES, [TREES[1], TREES[0]]] {
         let h = explanation_home(&order);
@@ -2791,7 +2823,7 @@ fn private_rewording_wins_and_leaves_the_other_tree_private() {
             h.data.join("tutor/private-explanations.yaml"),
             serde_json::json!({"cards":[{
                 "id":"me-tree", "question":"How does branching work?", "topic":"trees",
-                "explanation":"My notes", "match":[hash]
+                "explanation":"My notes", "match":[hash], "source_key":careerbrew_tutor::public::comparison_key(TREES[0])
             }]})
             .to_string(),
         )
