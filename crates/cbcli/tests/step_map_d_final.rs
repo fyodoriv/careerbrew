@@ -180,7 +180,23 @@ fn six_complete_stories_close_the_gate_and_raise_the_saved_score() {
         oracle::start(&h, &["prep", "check", "Amazon"]),
         || both(Side::Python),
     );
-    assert_eq!(both(Side::Native), expected);
+    // Intentional difference (#784): the shared tip uses neutral wording.
+    let mut got = both(Side::Native);
+    let gap = got[0]["gaps"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|item| item["id"] == "bar-raiser:prep1")
+        .unwrap();
+    for key in ["text", "action"] {
+        assert_eq!(
+            gap[key],
+            "You practiced this: Prepare one or two stories for each company value."
+        );
+        gap[key] =
+            "You practiced this: Prepare one or two stories for each Leadership Principle.".into();
+    }
+    assert_eq!(got, expected);
     check_items(&h, "Amazon");
 }
 

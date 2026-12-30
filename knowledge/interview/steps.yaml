@@ -348,12 +348,12 @@ steps:
     description: A trained interviewer from outside the hiring team assesses your examples against the company's principles and helps lead a fair debrief.
     evaluated:
     - Your potential to succeed beyond this role.
-    - Leadership Principles shown through real stories.
+    - How your examples reflect the company's stated values.
     - Data-driven results and clear decision reasons.
     - How your skills compare with those of people in similar roles.
     typical_minutes: '55'
     tips:
-    - text: Prepare one or two stories for each Leadership Principle.
+    - text: Prepare one or two stories for each company value.
       sources: &id010
       - aboutamazon-amazon-exploring-amazon-s-un
       - aboutamazon-amazon-interview-tips-from-b
@@ -377,7 +377,7 @@ steps:
     - text: Oversharing or negative talk about past employers.
       sources: *id010
     prep:
-    - 'You practiced this: Prepare one or two stories for each Leadership Principle.'
+    - 'You practiced this: Prepare one or two stories for each company value.'
     - 'You practiced this: Show the principles through your actions; do not just name them.'
     sources: *id010
   team-match:
