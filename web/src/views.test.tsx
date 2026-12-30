@@ -74,6 +74,36 @@ describe("views", () => {
     expect(container.querySelector("[data-block=pm-update] [data-note-space]")).toBeNull();
   });
 
+  const repair = "Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal.";
+  const monday = { ...TODAY.plan, weekday: "Mon", workday: true, calendar_connected: true };
+
+  it("Week keeps work hours and the plan when Outlook refuses sign-in", async () => {
+    const schedule = [{ start: "2026-10-19T11:00", end: "2026-10-19T12:00", title: "Prepare demo", task: "t1" }];
+    mockApi({ days: [{ ...monday, schedule, work_hours: "09:00–17:30", free_minutes: null }], calendar_errors: [repair] });
+    render(<WeekView />);
+    expect(await screen.findByText(repair)).toBeVisible();
+    expect(screen.getByText("Prepare demo")).toBeVisible();
+    expect(screen.getByText(/09:00–17:30/)).toBeVisible();
+    expect(screen.queryByText(/\d+ meetings?|\bfree\b|Calendar not connected/i)).toBeNull();
+  });
+
+  it("Week keeps the readable calendar and bounds free time", async () => {
+    const meetings = [{ start: "2026-10-19T10:00", end: "2026-10-19T10:30", title: "Team sync" }];
+    mockApi({ days: [{ ...monday, meetings, free_minutes_at_most: true }], calendar_errors: [repair] });
+    render(<WeekView />);
+    expect(await screen.findByText(repair)).toBeVisible();
+    expect(screen.getByText("Team sync")).toBeVisible();
+    expect(screen.getByText("1 meeting")).toBeVisible();
+    expect(screen.getByText("at most 7h free")).toBeVisible();
+  });
+
+  it("Week keeps the existing setup prompt for an unconnected calendar", async () => {
+    mockApi({ days: [{ ...monday, calendar_connected: false }] });
+    render(<WeekView />);
+    expect(await screen.findByText("Calendar not connected")).toBeVisible();
+    expect(screen.queryByText(/could not be read|at most|0 meetings/)).toBeNull();
+  });
+
   it("Today and Week show one subscription repair beside the remaining meetings", async () => {
     const note = "item 2, line 2: invalid calendar component at key END. Subscribe again or remove item 2 from day/calendars.yaml.";
     const meetings = [{ start: "2026-10-19T09:30", end: "2026-10-19T09:45", title: "Team standup" }];

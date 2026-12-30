@@ -79,7 +79,11 @@ if [ "$2" = "-m" ] && [ "$3" = "ruff" ]; then
     echo '[]'
     exit 0
 fi
-exec python3 "$@"
+# The words of a syntax error follow the Python version. A Mac's own `python3` is older
+# than the recorded one, so take Homebrew's when the Mac has it.
+python=/opt/homebrew/bin/python3
+[ -x "$python" ] || python=python3
+exec "$python" "$@"
 "#,
     )
     .unwrap();
