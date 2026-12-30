@@ -19,6 +19,24 @@ pub(super) fn shared(reasons: &[String]) -> bool {
         .any(|s| matches!(s.as_str(), "agentbrew" | "dotfiles"))
 }
 
+pub(super) fn sync_refusal(refresh: &[(super::Refresh, Vec<String>)]) -> Option<RepairDetail> {
+    let (row, why) = refresh
+        .iter()
+        .find(|(r, why)| shared(why) && NOT_TOUCHED.contains(&r.status))?;
+    let name = why
+        .iter()
+        .find(|s| matches!(s.as_str(), "agentbrew" | "dotfiles"))?;
+    Some(RepairDetail::from(
+        format!("skipped because {name}: {}", row.status).as_str(),
+    ))
+}
+
+pub(super) fn unavailable(start: Instant, reason: &str) -> Outcome {
+    answer(json!({"ok":false,"start_tasks":false,"warning":reason,
+        "next_step":"Check the reported configuration or permissions and retry /work.",
+        "update_seconds":start.elapsed().as_secs_f64()}))
+}
+
 type Repair = (String, bool, RepairDetail);
 type Job = (&'static str, Vec<String>);
 
@@ -274,7 +292,8 @@ pub(crate) fn record(root: &Path) -> Option<Value> {
 }
 
 fn warn(reply: &mut Value, warning: &str, step: &str) {
-    reply["warning"] = json!(warning);
+    let previous = reply["warning"].as_str().unwrap_or_default();
+    reply["warning"] = json!(format!("{previous} {warning}").trim());
     reply["next_step"] = json!(step);
 }
 
@@ -372,6 +391,7 @@ impl Chat {
         stdout: &str,
         terms: &[String],
         missing_digest: bool,
+        stamp_failed: bool,
     ) -> Outcome {
         let mut reply = match serde_json::from_str::<Value>(stdout) {
             Ok(v) if v.is_object() => v,
@@ -386,6 +406,13 @@ impl Chat {
         } else {
             ""
         });
+        if stamp_failed {
+            warn(
+                &mut reply,
+                "could not record the source update in work/update-success.json",
+                "Check write access to work/update-success.json and retry /work.",
+            );
+        }
         let recovered = recover(root, &mut reply);
         let writable = recovered.is_some();
         let mut saved = recovered.unwrap_or_else(|| json!({}));
@@ -460,7 +487,12 @@ impl Chat {
                         Some(s) if s.starts_with("plugin:") => "plugin",
                         _ => "configured checkout",
                     };
-                    skipped.push(json!({"source":label,"reason":row["status"],"repairs":"all","next_step":"Resolve the checkout status and retry /work --force."}));
+                    let blocked = if matches!(label, "dotfiles" | "agentbrew") {
+                        "agent commands"
+                    } else {
+                        "all"
+                    };
+                    skipped.push(json!({"source":label,"reason":row["status"],"repairs":blocked,"next_step":"Resolve the checkout status and retry /work --force."}));
                     kept.push(label.to_owned());
                 }
             }

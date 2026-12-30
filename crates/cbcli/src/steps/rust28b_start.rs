@@ -193,7 +193,7 @@ fn refresh_source(top: &str, guard: Option<&[String]>) -> Refresh {
         return done(out, "local changes");
     }
     let dirty = !dirty.is_empty();
-    if dirty && guard.is_some() {
+    if dirty && shared {
         return done(out, "local changes");
     }
     // Fetch first: a dirty checkout still reports its real `behind`.
@@ -823,16 +823,32 @@ fn write_stamp(
 
 /// `day start --update-only` with or without `--json`.
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let start = Instant::now();
+    let mut reason = "Cannot read installed plugins.";
+    update_inner(args, ctx, start, &mut reason).or_else(|| {
+        args.text("loaded_stamp")
+            .map(|_| work_update::unavailable(start, reason))
+    })
+}
+
+fn update_inner(
+    args: &Parsed,
+    ctx: &Ctx,
+    start: Instant,
+    reason: &mut &'static str,
+) -> Option<Outcome> {
     let json = args.flag("json");
     let force = args.flag("force");
-    let start = Instant::now();
+    let consent = args.flag("go_on");
     let loaded = args.text("loaded_stamp").map(str::to_owned);
     let mut terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
         Ok(terms) => terms,
         Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
     };
     let plugins = careerbrew_setup::redaction::installed()?;
+    *reason = "Cannot read settings.yaml.";
     let settings = read_yaml(&ctx.root, "settings.yaml")?;
+    *reason = "settings.yaml work_checkouts must list checkout paths or careerbrew.";
     let wanted = match get(&settings, "work_checkouts") {
         None => vec!["careerbrew"],
         Some(Canon::List(items)) => items
@@ -845,6 +861,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => return None,
     };
     let wants_self = wanted.contains(&"careerbrew");
+    *reason = "Cannot read work_steps in settings.yaml.";
     let has_steps = get(&settings, "work_steps")
         .is_some_and(|value| !matches!(value, Canon::List(steps) if steps.is_empty()))
         || plugins.iter().any(|plugin| {
@@ -882,6 +899,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         Vec::new()
     };
+    *reason = "Cannot locate the checkout or agent configuration.";
     let repo = crate::steps::unowned::repo_root()?;
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     if !home.is_absolute() {
@@ -919,6 +937,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
+    *reason = "Invalid work_checkouts path in settings.yaml. Use an absolute path or ~/ prefix.";
     for path in wanted {
         if path == "careerbrew" {
             add(self_top.clone(), "careerbrew".into());
@@ -933,6 +952,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             add(toplevel(Path::new(path)), format!("plugin:{}", plugin.name));
         }
     }
+    *reason = "Cannot resolve the command or work step sources.";
     if declared.is_empty() {
         // Python names no step source when the declaration is stale.
         if let Some(file) = step_file.as_ref().filter(|_| discovery_ok) {
@@ -988,6 +1008,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         super::day::plugin_labels(&plugins, &mut labels);
     }
 
+    *reason = "Cannot open the data store or lock the update.";
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
@@ -1003,7 +1024,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     update_lock.lock().ok()?;
     let chat =
         loaded.map(|stamp| work_update::Chat::begin(start, stamp, &repo, &agent_clients, &home));
-    if args.flag("go_on") {
+    if consent {
         return Some(chat.as_ref()?.accept(&ctx.root));
     }
     let stamp = ctx.root.join("work").join("update-success.json");
@@ -1037,6 +1058,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if hands_over && before.is_none() && chat.is_none() {
         return None;
     }
+    *reason = "Cannot prepare plugin copies or locate the program.";
     if step_file.is_some() {
         std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
     }
@@ -1132,7 +1154,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             text
         };
         if let Some(chat) = chat {
-            return Some(chat.finish(&ctx.root, &stdout, &terms, hands_over));
+            return Some(chat.finish(&ctx.root, &stdout, &terms, hands_over, false));
         }
         return Some(Outcome {
             stdout,
@@ -1177,7 +1199,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let updated = !switched.is_empty() || refresh.iter().any(|(r, _)| moved(r.status));
     let mut ok = !refused;
     let mut repairs: Vec<(String, bool, RepairDetail)> = Vec::new();
-    if !refused {
+    let source_refused = refresh
+        .iter()
+        .any(|(r, why)| NOT_TOUCHED.contains(&r.status) && !work_update::shared(why));
+    if !source_refused {
         let python_project = repo.join("pyproject.toml").is_file();
         let launcher = vec!["bash".into(), "scripts/install-launcher.sh".into()];
         let mut commands: Vec<(&str, Vec<String>)> = vec![("launcher", launcher)];
@@ -1220,20 +1245,24 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let mut blocked = false;
         if agents && repo.join("Agentfile.yaml").is_file() {
-            match &agentbrew {
-                None => {
-                    ok = false;
-                    repairs.push((
-                        "agent commands: install agentbrew".into(),
-                        false,
-                        RepairDetail::default(),
-                    ));
-                    blocked = true;
+            if let Some(detail) = work_update::sync_refusal(&refresh) {
+                repairs.push(("agent commands".into(), false, detail));
+            } else {
+                match &agentbrew {
+                    None => {
+                        ok = false;
+                        repairs.push((
+                            "agent commands: install agentbrew".into(),
+                            false,
+                            RepairDetail::default(),
+                        ));
+                        blocked = true;
+                    }
+                    Some(path) => commands.push((
+                        "agent commands",
+                        vec![path.display().to_string(), "sync".into()],
+                    )),
                 }
-                Some(path) => commands.push((
-                    "agent commands",
-                    vec![path.display().to_string(), "sync".into()],
-                )),
             }
         }
         if !blocked || chat.is_some() {
@@ -1258,6 +1287,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
+    let mut stamp_failed = false;
     // A failed build is not a recent success: the next start tries again.
     if ok && discovery_ok && repairs.iter().all(|(_, good, _)| *good) {
         if let Err(error) = write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh) {
@@ -1291,6 +1321,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if chat.is_none() {
                 return Some(outcome);
             }
+            stamp_failed = true;
         }
     }
 
@@ -1396,7 +1427,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         stdout.push_str(&say_union("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
     }
     if let Some(chat) = chat {
-        return Some(chat.finish(&ctx.root, &stdout, &terms, hands_over));
+        return Some(chat.finish(&ctx.root, &stdout, &terms, hands_over, stamp_failed));
     }
     Some(Outcome {
         stdout,
