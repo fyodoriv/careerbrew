@@ -377,9 +377,7 @@ fn unreadable(ctx: &Ctx) -> Outcome {
     if ctx.say_terms().is_none() {
         return super::rust16::fail("Check sensitive-terms.txt, profile.yaml and installed plugin terms for unreadable or overlapping entries. Retry careerbrew day run --json.","US-3160");
     }
-    if super::closed_home(root) && !crate::handover::blamed() {
-        crate::handover::blame::<()>("cannot write to its data folder");
-    }
+    super::blame_closed_home(root);
     if crate::handover::blamed() {
         return crate::handover::refuse("day.run", "handler");
     }

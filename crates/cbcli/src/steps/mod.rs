@@ -695,8 +695,8 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
     let mut out = outcome.unwrap_or_else(|| {
         // The refusal keeps its exit code 64. Only its sentence gets exact.
-        if name.starts_with("day.") && !crate::handover::blamed() && closed_home(&ctx.root) {
-            crate::handover::blame::<()>("cannot write to its data folder");
+        if name.starts_with("day.") {
+            blame_closed_home(&ctx.root);
         }
         let mut refusal = refuse(name, ctx.reason.get().unwrap_or("handler"));
         if matches!(name, "day.check" | "day.plan")
@@ -725,6 +725,12 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         out.stdout = format!("{{\"{key}\": {}}}\n", out.stdout.trim_end());
     }
     Some(out)
+}
+
+fn blame_closed_home(root: &std::path::Path) {
+    if !crate::handover::blamed() && closed_home(root) {
+        crate::handover::blame::<()>("cannot write to its data folder");
+    }
 }
 
 /// True when the data folder refuses a write, as in an agent sandbox (#3158).
