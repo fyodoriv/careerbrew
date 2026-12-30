@@ -66,7 +66,7 @@ fn recorded_role(row: &Value) -> Option<Role> {
 
 fn folder_role(row: &Value, paths: &[PathBuf]) -> Option<Role> {
     let cwd = Path::new(row["cwd"].as_str()?);
-    if cwd.as_os_str().is_empty() {
+    if paths.is_empty() || cwd.as_os_str().is_empty() {
         return None;
     }
     if paths.iter().any(|path| path.parent() == Some(cwd)) {
@@ -108,6 +108,7 @@ struct Roles {
     coordinator: u64,
     workers: Vec<(String, Listed)>,
     unknown: bool,
+    no_checkouts: bool,
     links: std::collections::BTreeMap<String, Vec<(String, u64)>>,
 }
 
@@ -414,41 +415,19 @@ fn short_cost(
 fn worker_gaps(
     id: &str,
     count: u64,
-    span: Option<(i64, i64)>,
     updates: &[i64],
     (first, last): Window,
     read: &impl Fn(&[&str]) -> Reading<Value>,
 ) -> Reading<Vec<i64>> {
-    let mut times: BTreeSet<_> = updates.iter().copied().collect();
-    if count == 0 {
-        return Err(INCOMPLETE);
-    }
+    let mut times = BTreeSet::new();
     let in_window = |time: i64| {
         chrono::DateTime::from_timestamp(time, 0)
             .is_some_and(|at| (first..=last).contains(&at.date_naive()))
     };
-    let activity = read(&["session", "commits", id, "--local", "--json"])?;
-    for commit in activity["commits"].as_array().ok_or(INCOMPLETE)? {
-        if commit["missing"] == true || commit["ambiguous"] == true {
-            return Err(INCOMPLETE);
-        }
-        let time = stamp(&commit["committed_at"]).ok_or(BAD)?;
-        if in_window(time) {
-            times.insert(time);
-        }
-    }
-    if let Some((start, end)) = span {
-        if (0..90 * 60).contains(&(end - start))
-            && times.iter().all(|at| (start..=end).contains(at))
-        {
-            return Ok(Vec::new());
-        }
-    }
-
     // Ordinals are cursors, not row counts. Some providers omit intermediate numbers.
     let mut next = 0u64;
     let mut seen = 0;
-    while seen < count {
+    loop {
         let page = read(&[
             "session",
             "messages",
@@ -460,10 +439,10 @@ fn worker_gaps(
             "--limit",
             "500",
         ])?;
-        let messages = page["messages"]
-            .as_array()
-            .filter(|rows| !rows.is_empty())
-            .ok_or(INCOMPLETE)?;
+        let messages = page["messages"].as_array().ok_or(INCOMPLETE)?;
+        if messages.is_empty() {
+            break;
+        }
         for row in messages {
             let ordinal = row["ordinal"]
                 .as_u64()
@@ -476,9 +455,28 @@ fn worker_gaps(
             }
             seen += 1;
         }
+        if seen >= count && messages.len() < 500 {
+            break;
+        }
     }
-    if seen != count {
+    if seen < count {
         return Err(INCOMPLETE);
+    }
+    let (Some(&start), Some(&end)) = (times.first(), times.last()) else {
+        return Ok(Vec::new());
+    };
+    // A later merge cannot resume a chat. Only events inside its messages split pauses.
+    let span = start..=end;
+    times.extend(updates.iter().copied().filter(|at| span.contains(at)));
+    let activity = read(&["session", "commits", id, "--local", "--json"])?;
+    for commit in activity["commits"].as_array().ok_or(INCOMPLETE)? {
+        if commit["missing"] == true || commit["ambiguous"] == true {
+            return Err(INCOMPLETE);
+        }
+        let time = stamp(&commit["committed_at"]).ok_or(BAD)?;
+        if span.contains(&time) {
+            times.insert(time);
+        }
     }
     Ok(times
         .iter()
@@ -505,7 +503,10 @@ impl Archive {
         paths: &[PathBuf],
         read: impl Fn(&[&str]) -> Reading<Value>,
     ) -> Reading<Self> {
-        let mut roles = Roles::default();
+        let mut roles = Roles {
+            no_checkouts: paths.is_empty(),
+            ..Roles::default()
+        };
         let ids = sessions(window.0, window.1, Group::Long, paths, &mut roles, &read)?;
         let later = match recent {
             Some(other) if other != window => sessions(
@@ -606,8 +607,13 @@ impl Archive {
         let roles = &self.roles;
         if u128::from(roles.known) * 10 < u128::from(total) * 9 {
             return Err(format!(
-                "known roles cover {:.1}% of cost, below 90%",
-                100.0 * roles.known as f64 / total as f64
+                "known roles cover {:.1}% of cost, below 90%{}",
+                100.0 * roles.known as f64 / total as f64,
+                if roles.no_checkouts {
+                    " (no measured checkout)"
+                } else {
+                    ""
+                }
             ));
         }
         Ok(100.0 * roles.coordinator as f64 / total as f64)
@@ -624,6 +630,13 @@ impl Archive {
         let workers = &self.roles.workers;
         let visit = |index: usize| {
             let (id, chat) = &workers[index];
+            if chat.count == 0
+                || chat
+                    .span
+                    .is_some_and(|(start, end)| (0..90 * 60).contains(&(end - start)))
+            {
+                return Ok(Vec::new());
+            }
             let mut times = Vec::new();
             if let Some(links) = self.roles.links.get(id) {
                 let (origin, history) = updates
@@ -638,7 +651,7 @@ impl Archive {
                     }
                 }
             }
-            worker_gaps(id, chat.count, chat.span, &times, window, read)
+            worker_gaps(id, chat.count, &times, window, read)
         };
         // One deadline and PR history per invocation. Give each reader one chat,
         // then let the first available reader take the next one.
@@ -667,6 +680,9 @@ impl Archive {
             }
             Ok(all)
         })?;
+        if self.roles.no_checkouts && self.roles.unknown && gaps.is_empty() {
+            return Err("no measured checkout for chat roles");
+        }
         if !self.roles.listed.is_empty() || (gaps.is_empty() && self.roles.unknown) {
             return Err("worker activity or chat roles are incomplete");
         }
@@ -800,30 +816,28 @@ mod tests {
     }
 
     fn fixture_archive(rows: Vec<Value>) -> Reading<Archive> {
+        fixture_with_paths(rows, &["/sample/apps/widget".into()])
+    }
+
+    fn fixture_with_paths(rows: Vec<Value>, paths: &[PathBuf]) -> Reading<Archive> {
         let date = FIRST.parse().unwrap();
-        Archive::load_for(
-            (date, date),
-            None,
-            true,
-            &["/sample/apps/widget".into()],
-            |args| {
-                Ok(match args[1] {
-                    "list" => {
-                        let long = args.contains(&"--min-messages");
-                        let sessions: Vec<_> = rows
-                            .iter()
-                            .filter(|row| (row["message_count"].as_u64().unwrap() >= 150) == long)
-                            .collect();
-                        json!({"sessions":sessions})
-                    }
-                    "usage-batch" => json!({"results":args[6..].iter().map(|id| {
+        Archive::load_for((date, date), None, true, paths, |args| {
+            Ok(match args[1] {
+                "list" => {
+                    let long = args.contains(&"--min-messages");
+                    let sessions: Vec<_> = rows
+                        .iter()
+                        .filter(|row| (row["message_count"].as_u64().unwrap() >= 150) == long)
+                        .collect();
+                    json!({"sessions":sessions})
+                }
+                "usage-batch" => json!({"results":args[6..].iter().map(|id| {
                     json!({"requested_id":id,"exit_code":0,"usage":{"breakdown_count":1,
                         "breakdown":[quote(10,2000,0,"2026-01-05T00:00:00Z")]}})
                 }).collect::<Vec<_>>()}),
-                    _ => return Err(BAD),
-                })
-            },
-        )
+                _ => return Err(BAD),
+            })
+        })
     }
 
     #[test]
@@ -897,7 +911,7 @@ mod tests {
             (vec![2], Err(INCOMPLETE)),
             (vec![2, 2], Err(INCOMPLETE)),
             (vec![2, 1], Err(INCOMPLETE)),
-            (vec![2, 3, 4], Err(INCOMPLETE)),
+            (vec![2, 3, 4], Ok(120.0)),
         ] {
             let result = archive.stuck((date, date), None, &|args| {
                 if args[1] == "commits" {
@@ -923,34 +937,119 @@ mod tests {
     }
 
     #[test]
-    fn short_workers_skip_pages_unless_activity_extends_the_span() {
+    fn short_workers_skip_all_reads_even_with_a_later_commit() {
+        let date = FIRST.parse().unwrap();
+        let archive =
+            fixture_archive(vec![listed("a", "/sample/orca/workspaces/widget/task")]).unwrap();
+        assert_eq!(
+            archive.stuck((date, date), None, &|_| panic!("short chat read")),
+            Ok(0.0)
+        );
+        assert_eq!(
+            archive.stuck((date, date), None, &|_| Ok(
+                json!({"commits":[{"committed_at":"2026-01-05T03:00:00Z"}]})
+            )),
+            Ok(0.0)
+        );
+    }
+
+    #[test]
+    fn worker_that_grows_after_listing_includes_the_new_pause() {
+        let date = FIRST.parse().unwrap();
+        let mut row = listed("a", "/sample/orca/workspaces/widget/task");
+        row["ended_at"] = Value::Null;
+        let archive = fixture_archive(vec![row]).unwrap();
+        let result = archive.stuck((date, date), None, &|args| {
+            if args[1] == "commits" {
+                return Ok(json!({"commits":[]}));
+            }
+            Ok(json!({"messages":[
+                {"ordinal":0,"timestamp":"2026-01-05T00:00:00Z"},
+                {"ordinal":1,"timestamp":"2026-01-05T00:45:00Z"},
+                {"ordinal":2,"timestamp":"2026-01-05T03:15:00Z"}
+            ]}))
+        });
+        assert_eq!(result, Ok(150.0));
+    }
+
+    #[test]
+    fn empty_worker_needs_no_activity() {
+        let date = FIRST.parse().unwrap();
+        let mut row = listed("a", "/sample/orca/workspaces/widget/task");
+        row["message_count"] = json!(0);
+        row["started_at"] = Value::Null;
+        let archive = fixture_archive(vec![row]).unwrap();
+        assert_eq!(archive.stuck((date, date), None, &|_| Err(BAD)), Ok(0.0));
+    }
+
+    #[test]
+    fn worker_reads_use_a_bounded_group() {
         let date = FIRST.parse().unwrap();
         let rows = (0..8)
-            .map(|i| listed(&i.to_string(), "/sample/orca/workspaces/widget/task"))
+            .map(|i| {
+                let mut row = listed(&i.to_string(), "/sample/orca/workspaces/widget/task");
+                row["ended_at"] = Value::Null;
+                row
+            })
             .collect();
         let archive = fixture_archive(rows).unwrap();
         let threads = std::sync::Mutex::new(std::collections::HashSet::new());
         assert_eq!(
             archive.stuck((date, date), None, &|args| {
-                assert_eq!(args[1], "commits");
                 threads.lock().unwrap().insert(std::thread::current().id());
-                Ok(json!({"commits":[]}))
-            }),
-            Ok(0.0)
-        );
-        assert!((2..=4).contains(&threads.lock().unwrap().len()));
-        assert_eq!(
-            archive.stuck((date, date), None, &|args| {
                 if args[1] == "commits" {
-                    return Ok(json!({"commits":[{"committed_at":"2026-01-05T03:00:00Z"}]}));
+                    return Ok(json!({"commits":[]}));
                 }
                 Ok(
                     json!({"messages":[{"ordinal":0,"timestamp":"2026-01-05T00:00:00Z"},
                 {"ordinal":1,"timestamp":"2026-01-05T00:45:00Z"}]}),
                 )
             }),
-            Ok(135.0)
+            Ok(0.0)
         );
+        assert!((2..=4).contains(&threads.lock().unwrap().len()));
+    }
+
+    #[test]
+    fn folder_roles_require_a_measured_checkout() {
+        let date = FIRST.parse().unwrap();
+        let mut row = listed("a", "/sample/apps");
+        let archive = fixture_with_paths(vec![row.clone()], &[]).unwrap();
+        assert!(archive.coordinator().unwrap_err().contains("checkout"));
+        assert!(archive
+            .stuck((date, date), None, &|_| Err(BAD))
+            .unwrap_err()
+            .contains("checkout"));
+        row["labels"] = json!(["coordinator"]);
+        let archive = fixture_with_paths(vec![row], &[]).unwrap();
+        assert_eq!(archive.coordinator(), Ok(100.0));
+        assert_eq!(archive.stuck((date, date), None, &|_| Err(BAD)), Ok(0.0));
+    }
+
+    #[test]
+    fn only_activity_between_messages_can_split_a_pause() {
+        let date: NaiveDate = FIRST.parse().unwrap();
+        let start = date.and_hms_opt(10, 0, 0).unwrap().and_utc().timestamp();
+        for (end, updates, expected) in [
+            ("10:30", vec![start + 330 * 60], vec![]),
+            ("10:30", vec![start - 300 * 60], vec![]),
+            ("12:30", vec![start + 75 * 60], vec![]),
+            ("12:30", vec![], vec![150 * 60]),
+        ] {
+            let read = |args: &[&str]| {
+                if args[1] == "commits" {
+                    return Ok(json!({"commits":[{"committed_at":"2026-01-05T18:00:00Z"}]}));
+                }
+                Ok(
+                    json!({"messages":[{"ordinal":0,"timestamp":"2026-01-05T10:00:00Z"},
+                    {"ordinal":1,"timestamp":format!("2026-01-05T{end}:00Z")}]}),
+                )
+            };
+            assert_eq!(
+                worker_gaps("b", 2, &updates, (date, date), &read),
+                Ok(expected)
+            );
+        }
     }
 
     #[test]
@@ -983,18 +1082,11 @@ mod tests {
             let mut archive = Archive::load((date, date), None, true, read).unwrap();
             let update = date.and_hms_opt(3, 30, 0).unwrap().and_utc().timestamp();
             assert_eq!(
-                worker_gaps("b", 3, None, &[update], (date, date), &read),
+                worker_gaps("b", 3, &[update], (date, date), &read),
                 Ok(vec![5400, 5400])
             );
             assert_eq!(
-                worker_gaps(
-                    "b",
-                    3,
-                    None,
-                    &[update - 600, update + 600],
-                    (date, date),
-                    &read
-                ),
+                worker_gaps("b", 3, &[update - 600, update + 600], (date, date), &read),
                 Ok(vec![])
             );
             if unknown == 10 {
