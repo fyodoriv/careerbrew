@@ -168,6 +168,33 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
         assert!(setting.contains(valid));
     }
     dashboard(&out);
+    open_pr_total(&data);
+}
+
+/// The saved total wins: the list of next steps is cut when it is long (#3345).
+fn open_pr_total(data: &Path) {
+    let next: Vec<Value> = (1..=11)
+        .map(|n| json!({"id": format!("pr-{n}")}))
+        .chain([json!({"id": "more"})])
+        .collect();
+    let path = data.join("out/reports/repo-checkup-20261025-100000.json");
+    for (saved, shown) in [
+        (json!(13), 13),
+        (json!(0), 0),
+        (Value::Null, 11),
+        (json!(-1), 11),
+        (json!(13.5), 11),
+        (json!("13"), 11),
+        (json!(true), 11),
+    ] {
+        let summary = json!({
+            "run": "repo-checkup", "status": "blocked", "at": "2026-10-25T10:00:00-04:00",
+            "seq": 2, "next": next, "counts": {"open_prs": saved},
+        });
+        fs::write(&path, summary.to_string()).unwrap();
+        let payload = repo_health::collect(28).unwrap();
+        assert_eq!(payload["summary"]["open_prs"], shown, "saved total {saved}");
+    }
 }
 
 fn dashboard(out: &Path) {
