@@ -92,10 +92,13 @@ fn call(record: &str) -> Result<Option<Exec>, String> {
     let (name, rest) = record.split_once('(').ok_or("not a call")?;
     // A process that ends before `strace` reads its call has no name, written
     // `???` or `????`. Such a call that succeeded still refuses the trace.
-    let result = rest.rsplit_once(" = ").map(|(_, result)| result);
-    if matches!(name, "???" | "????")
-        && result.is_some_and(|r| r.starts_with('?') || r.starts_with("-1 "))
-    {
+    // `strace` writes `<detached ...>` when it lets go of a process inside a
+    // call: that call never reported a result.
+    let failed = match rest.rsplit_once(" = ") {
+        Some((_, result)) => result.starts_with('?') || result.starts_with("-1 "),
+        None => rest.trim() == "<detached ...>",
+    };
+    if matches!(name, "???" | "????") && failed {
         return Ok(None);
     }
     let skip = match name {
@@ -877,6 +880,7 @@ mod tests {
                 format!("13  {name}()                             = ?\n"),
                 format!("14  {name}( <unfinished ...>\n"),
                 format!("14  <... {name} resumed>) = -1 ENOSYS (Function not implemented)\n"),
+                format!("15  {name}( <detached ...>\n"),
             ]
             .concat();
             assert_eq!(
@@ -890,6 +894,7 @@ mod tests {
             );
         }
         assert!(read("10  execveat(3) x\n").is_err());
+        assert!(read("10  execveat( <detached ...>\n").is_err());
     }
 
     #[test]
