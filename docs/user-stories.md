@@ -2926,4 +2926,4 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 | Case | Test | Log event |
 |---|---|---|
 | opt-in, fallback and duplicate start | `tests/e2e/us-3161-work-teacher.sh` | `cli.run` |
-| one terminal, human answer, subject change and review | `crates/cbcli/tests/daily_lesson.rs` | `teach.step` |
+| one terminal, human answer, subject change and review | `crates/cbcli/tests/step_work_teacher.rs` | `teach.step` |
