@@ -118,6 +118,14 @@ A missing program can be rebuilt from its saved commit. Release checks out `main
 A damaged JSON document moves to `state.json.bad-*` once edits and commits are safe. The start names the file and resumes updates.
 If the cache is gone and the checkout is detached, say “take the next version” to return to `main`.
 
+#### Consecutive updates on restart (#3166)
+
+- **Hypothesis** — A fresh chat that loads the last prompted versions can reread new commands and skills if its own refresh changes them again. The current check treats each new version as a first warning.
+- **Measurement** — Run `cargo test -p careerbrew-cli --test step_rust28b work_update::` on hosted CI. Count stops across two successive updates and check the next start in the same chat.
+- **Success** — Exactly 1 stop for 2 consecutive instruction updates, 0 repeat stops on an unchanged retry and 0 missed first warnings or runtime changes.
+- **Pivot** — If any count differs, keep the restart check and narrow the conditions for rereading instructions.
+- **Anchor** — [Update before work](https://github.com/fyodoriv/careerbrew/issues/3166) requires one warning and records a repeated stale start as a fault.
+
 #### One version back on the work machine
 
 Say `/work go back` or run `careerbrew day start --go-back` in a clean installation.
