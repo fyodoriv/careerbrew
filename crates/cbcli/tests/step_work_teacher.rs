@@ -786,9 +786,18 @@ fn work_machine_never_looks_up_changes() {
         let other = checkout(&h, "agentbrew", DAY, "Fix prompt template");
         let tool = h.0.path().join("bin/git");
         fs::create_dir_all(tool.parent().unwrap()).unwrap();
+        // The card reader can also run Git to recover old card links.
         fs::write(
             &tool,
-            "#!/bin/sh\ntouch \"$HOME/git-called\"\nexec /usr/bin/git \"$@\"\n",
+            r#"#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        remote.origin.url) touch "$HOME/origin-called" ;;
+        refs/remotes/origin/main) touch "$HOME/history-called" ;;
+    esac
+done
+exec /usr/bin/git "$@"
+"#,
         )
         .unwrap();
         fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
@@ -799,7 +808,9 @@ fn work_machine_never_looks_up_changes() {
             .output()
             .unwrap();
         let text = String::from_utf8(out.stdout).unwrap();
-        assert_eq!(h.1.join("git-called").exists(), !work, "{text}");
+        for marker in ["origin-called", "history-called"] {
+            assert_eq!(h.1.join(marker).exists(), !work, "{marker}: {text}");
+        }
         assert!(
             text.contains(if work { "(15 minutes)" } else { "(5 minutes)" }),
             "{text}"
