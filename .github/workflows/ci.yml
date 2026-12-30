@@ -519,7 +519,7 @@ jobs:
       os: ubuntu-24.04
       steps: e2e
       stories: us-35-web-app
-      trace: ${{ inputs.suites }}
+      trace: ${{ inputs.suites || 'none' }}
       gitleaks_asset: linux_x64
       rust_cache: true
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb

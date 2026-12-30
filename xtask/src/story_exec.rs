@@ -7,7 +7,10 @@
 //!
 //! Limits: a script in a copy of the checkout is outside it, and the kernel
 //! reads a `#!` line with no system call, so a removed script of that kind
-//! shows only by its own name.
+//! shows only by its own name. A file read with `source` or `.` starts no
+//! program, so the trace does not see it; the stories read `lib.sh` that way.
+//! `calibrate.mjs` and `collect.sh` are no open point: a story's own test
+//! programs write them in a temporary folder and run them from there.
 
 use crate::inventory;
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,6 +21,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
+
+/// Relative scripts that a story's own test programs write (see above).
+const OWN_FOLDER: [&str; 2] = ["calibrate.mjs", "collect.sh"];
 
 /// One program that started: the `execve` path and its arguments.
 #[derive(Debug, PartialEq, Eq)]
@@ -209,6 +215,15 @@ fn normal(path: &str) -> String {
     format!("/{}", parts.join("/"))
 }
 
+/// A relative path as printed: nothing of a folder outside the checkout.
+fn shown(path: &str) -> &str {
+    if path.starts_with("../../") {
+        "outside"
+    } else {
+        path
+    }
+}
+
 /// The row a relative path names. The trace does not say from which folder.
 fn row_of<'a>(inventory: &'a BTreeSet<String>, mut path: &str) -> Option<&'a String> {
     while let Some(rest) = path.strip_prefix("./").or_else(|| path.strip_prefix("../")) {
@@ -312,11 +327,24 @@ impl Report {
                 self.assigned.insert(row.clone());
             } else if !is_built(script) {
                 self.unresolved
-                    .entry(script.into())
+                    .entry(shown(script).into())
                     .or_default()
                     .insert(story.into());
             }
         }
+    }
+
+    /// Whether the run passes: no open point, refused trace or failed story.
+    fn clean(&self, refused: usize, failed: usize) -> bool {
+        self.unassigned.is_empty() && self.open_scripts() == 0 && refused == 0 && failed == 0
+    }
+
+    /// Relative scripts with no row that no story test program writes.
+    fn open_scripts(&self) -> usize {
+        let scripts = self.unresolved.keys();
+        scripts
+            .filter(|script| !OWN_FOLDER.contains(&script.as_str()))
+            .count()
     }
 
     fn target(
@@ -333,7 +361,7 @@ impl Report {
             } else if let Some(row) = row_of(inventory, path) {
                 self.assigned.insert(row.clone());
             } else {
-                let by = self.unassigned.entry(path.into()).or_default();
+                let by = self.unassigned.entry(shown(path).into()).or_default();
                 by.insert(story.into());
             }
             return;
@@ -376,7 +404,9 @@ fn stories(root: &Path, names: &[String]) -> Result<Vec<String>, String> {
                 .ok_or("a share is i/n")?;
             Ok(all.into_iter().skip(at - 1).step_by(of).collect())
         }
+        // The workflow sends `none` for an empty input.
         [] => Err("name stories, or all".into()),
+        [word] if word == "none" => Err("name stories, or all".into()),
         names => match names.iter().find(|name| !all.contains(name)) {
             Some(_) => Err("not a story file of tests/e2e".into()),
             None => Ok(names.to_vec()),
@@ -526,11 +556,13 @@ fn run(words: &[String]) -> Result<bool, String> {
         println!("story-exec: trace refused: {story}: {reason}");
     }
     println!(
-        "story-exec: targets: assigned {}, build outputs {}, outside {}, unassigned {}",
+        "story-exec: targets: assigned {}, build outputs {}, outside {}, unassigned {}, \
+         relative scripts with no row {}",
         report.assigned.len(),
         report.built.len(),
         report.external.len(),
-        report.unassigned.len()
+        report.unassigned.len(),
+        report.open_scripts()
     );
     for (target, by) in &report.unassigned {
         println!("unassigned exec target: {target} (stories: {})", names(by));
@@ -556,11 +588,13 @@ fn run(words: &[String]) -> Result<bool, String> {
         traced_time.as_secs_f64() / 60.0,
         traced_time.as_secs_f64() / plain_time.as_secs_f64().max(0.001)
     );
-    Ok(report.unassigned.is_empty() && refused.is_empty())
+    let failed = plain_failed.union(&traced_failed).count();
+    Ok(report.clean(refused.len(), failed))
 }
 
-/// Exit 0: every started file of the checkout has a row; 1: an unassigned
-/// target or a refused trace; 2: the run could not be made.
+/// Exit 0: every started file of the checkout has a row and every story passed;
+/// 1: an unassigned target, a relative script with no row, a refused trace or a
+/// failed story; 2: the run could not be made.
 pub fn command(words: &[std::ffi::OsString]) -> ExitCode {
     let words: Vec<String> = words
         .iter()
