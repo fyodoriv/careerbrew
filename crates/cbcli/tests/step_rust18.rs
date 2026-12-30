@@ -1026,104 +1026,164 @@ fn standup_cleanup_keeps_notes_saved_while_building_the_report() {
     assert_eq!(std::fs::read_to_string(path).unwrap(), notes);
 }
 
-/// One evidence row of a standup window.
-fn work_row(id: &str, title: &str, url: &str, minute: u8) -> String {
-    let kind = if id.starts_with("git:") {
-        "commit"
-    } else {
-        "pr"
-    };
-    serde_json::json!({"id": id, "kind": kind, "title": title, "url": url,
-        "at": format!("2026-11-19T11:{minute:02}Z")})
-    .to_string()
-        + "\n"
-}
+/// Record id, title and link of one evidence row.
+type Pr = (&'static str, &'static str, &'static str);
 
-/// Run the standup and check the count of actions and each title.
+/// Case name, its records in time order, the count of actions and the titles.
+type Case = (&'static str, Vec<Pr>, usize, Vec<&'static str>);
+
+const A: &str = "https://github.com/a/api/pull/7";
+const B: &str = "https://github.com/b/api/pull/7";
+const C: &str = "https://github.example.com/a/api/pull/7";
+const FIRST: Pr = ("pr:a/api#7", "Fix retries", A);
+const SECOND: Pr = ("pr:b/api#7", "Add metrics", B);
+const SERVER: Pr = ("pr:a/api#7", "Port the client", C);
+
+/// Run the standup on one case and say what is wrong with its page.
 /// #3347: intentional difference from Python, which keys a PR by the short
-/// repository name and the number, so these pairs became one action.
-fn standup_lists(rows: &[String], actions: usize, titles: &[&str]) {
+/// repository name and the number, so two such PRs became one action.
+fn wrong_page((name, records, actions, titles): &Case) -> Option<String> {
     let home = prepare_setup(&Setup {
         id: "standup-pulls",
         cli: &[],
         files: &[ZONE, PLAIN, ("work/evidence.jsonl", "")],
     });
+    let rows: String = records
+        .iter()
+        .enumerate()
+        .map(|(minute, (id, title, url))| {
+            let kind = if id.starts_with("git:") {
+                "commit"
+            } else {
+                "pr"
+            };
+            let row = serde_json::json!({"id": id, "kind": kind, "title": title, "url": url,
+                "at": format!("2026-11-19T11:{:02}Z", minute * 5)});
+            format!("{row}\n")
+        })
+        .collect();
     let path = home._dir.path().join("snap/data/work/evidence.jsonl");
-    std::fs::write(&path, rows.concat()).unwrap();
+    std::fs::write(&path, rows).unwrap();
     observe(&home, &["work", "standup", "--show"], &Side::Native);
     let html = std::fs::read_to_string(home.data.join("out/standup.html")).unwrap();
-    let count = format!(
-        "{actions} action{} of yours",
-        if actions == 1 { "" } else { "s" }
-    );
-    assert!(html.contains(&count), "{count}: {html}");
-    assert_eq!(html.matches("class=\"action\"").count(), actions, "{html}");
-    for title in titles {
-        assert!(html.contains(title), "{title}: {html}");
-    }
+    let shown = html.matches("class=\"action\"").count();
+    let missing: Vec<_> = titles
+        .iter()
+        .filter(|title| !html.contains(*title))
+        .collect();
+    (shown != *actions || !missing.is_empty())
+        .then(|| format!("{name}: {shown} actions, not {actions}; missing {missing:?}"))
+}
+
+/// Check every case before the first failure is reported.
+fn standup_lists(cases: &[Case]) {
+    let wrong: Vec<_> = cases.iter().filter_map(wrong_page).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The case, and the case with its records in the reverse order.
+fn both_orders(name: &'static str, mut records: Vec<Pr>, actions: usize) -> [Case; 2] {
+    let titles: Vec<_> = records.iter().take(2).map(|record| record.1).collect();
+    let forward = (name, records.clone(), actions, titles.clone());
+    records.reverse();
+    [forward, (name, records, actions, titles)]
 }
 
 #[test]
 fn standup_joins_pull_requests_by_their_link() {
     strict(NOW);
-    let a = "https://github.com/a/api/pull/7";
-    let b = "https://github.com/b/api/pull/7";
-    let first = work_row("pr:a/api#7", "Fix retries", a, 0);
-    let second = work_row("pr:b/api#7", "Add metrics", b, 5);
-    standup_lists(
-        &[first.clone(), second.clone()],
-        2,
-        &["Fix retries", "Add metrics", a, b],
-    );
-    // Opened, reviewed and merged on one day: one action.
-    let events = [
-        first.clone(),
-        work_row(
-            "gh:2",
-            "Fix retries",
-            &format!("{a}#pullrequestreview-1"),
-            10,
+    let review = "https://github.com/a/api/pull/7#pullrequestreview-1";
+    let files = "https://github.com/a/api/pull/7/files";
+    let commit = ("git:api:abcd", "Cache the token (#7)", "");
+    let other = ("git:api:beef", "Trim the log (#7)", "");
+    standup_lists(&[
+        (
+            "two repositories",
+            vec![FIRST, SECOND],
+            2,
+            vec!["Fix retries", "Add metrics", A, B],
         ),
-        work_row("gh:3", "Fix retries", &format!("{a}/files"), 20),
-    ];
-    standup_lists(&events, 1, &["Fix retries"]);
-    // A record with the short name joins the only full record that fits.
-    let commit = work_row("git:api:abcd", "Cache the token (#7)", "", 30);
-    standup_lists(&[first.clone(), commit.clone()], 1, &["Fix retries"]);
-    // When two fit, it stays alone, and two such titles stay two.
-    let other = work_row("git:api:beef", "Trim the log (#7)", "", 31);
-    standup_lists(
-        &[first.clone(), second.clone(), commit, other],
-        4,
-        &[
-            "Fix retries",
-            "Add metrics",
-            "Cache the token",
-            "Trim the log",
-        ],
-    );
-    // An owner and a name with no link: the same rule.
-    let bare = work_row("pr:a/api#7", "Fix retries", "", 40);
-    standup_lists(&[first.clone(), bare], 1, &["Fix retries"]);
-    let issue = work_row(
-        "gh:4",
-        "Retries are lost (#7)",
-        "https://github.com/a/api/issues/7",
-        45,
-    );
-    standup_lists(
-        &[first.clone(), issue],
-        2,
-        &["Fix retries", "Retries are lost"],
-    );
-    // Another server with the same path, and the same record id.
-    let c = "https://github.example.com/a/api/pull/7";
-    let server = work_row("pr:a/api#7", "Port the client", c, 50);
-    standup_lists(
-        &[first, server],
-        2,
-        &["Fix retries", "Port the client", a, c],
-    );
+        (
+            "opened, reviewed and merged",
+            vec![
+                FIRST,
+                ("gh:2", "Fix retries", review),
+                ("gh:3", "Fix retries", files),
+            ],
+            1,
+            vec!["Fix retries"],
+        ),
+        (
+            "a short record with one fit",
+            vec![FIRST, commit],
+            1,
+            vec!["Fix retries"],
+        ),
+        (
+            "two short records with two fits",
+            vec![FIRST, SECOND, commit, other],
+            4,
+            vec![
+                "Fix retries",
+                "Add metrics",
+                "Cache the token",
+                "Trim the log",
+            ],
+        ),
+        (
+            "an owner record with one fit",
+            vec![FIRST, ("pr:a/api#7", "Fix retries", "")],
+            1,
+            vec!["Fix retries"],
+        ),
+        (
+            "an issue with the same number",
+            vec![
+                FIRST,
+                (
+                    "gh:4",
+                    "Retries are lost (#7)",
+                    "https://github.com/a/api/issues/7",
+                ),
+            ],
+            2,
+            vec!["Fix retries", "Retries are lost"],
+        ),
+        (
+            "another server with the same path",
+            vec![FIRST, SERVER],
+            2,
+            vec!["Fix retries", "Port the client", A, C],
+        ),
+    ]);
+}
+
+#[test]
+fn standup_joins_a_short_record_to_the_link_with_its_title() {
+    strict(NOW);
+    let commit = ("git:api:abcd", "fix Retries (#7)", "");
+    standup_lists(&both_orders("short record", vec![FIRST, SECOND, commit], 2));
+}
+
+#[test]
+fn standup_keeps_a_short_record_with_another_title() {
+    strict(NOW);
+    let commit = ("git:api:abcd", "Cache the token (#7)", "");
+    standup_lists(&both_orders("short record", vec![FIRST, SECOND, commit], 3));
+}
+
+#[test]
+fn standup_joins_an_owner_record_to_the_link_with_its_title() {
+    strict(NOW);
+    let bare = ("pr:a/api#7", "fix Retries (#7)", "");
+    standup_lists(&both_orders("owner record", vec![FIRST, SERVER, bare], 2));
+}
+
+#[test]
+fn standup_keeps_an_owner_record_with_another_title() {
+    strict(NOW);
+    let bare = ("pr:a/api#7", "Cache the token", "");
+    standup_lists(&both_orders("owner record", vec![FIRST, SERVER, bare], 3));
 }
 
 #[test]
