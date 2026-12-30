@@ -924,22 +924,22 @@ fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
     assert_eq!(by_command, by_web);
     assert_eq!(by_command.2, Some(0.5));
     // Keep all in-process web calls in this one environment-writing test.
-    web_drill_credit();
+    web_drill_credit(false);
+    web_drill_credit(true);
 }
 
-fn web_drill_credit() {
+fn web_drill_credit(proved: bool) {
     let home = Home::ai(600);
     home.plan("ai-sd-evals-1");
-    home.confirm(&patterns()[..1]);
-    let mut step = home.next(MONDAY);
-    for _ in 0..12 {
-        if step["kind"] == "drill" {
-            break;
-        }
-        home.finish(MONDAY, &step, 60);
-        step = home.next(MONDAY);
+    // A passed exercise makes the drill due without an earlier lesson credit.
+    let exercise = json!({"at":"2027-01-04T08:55:00Z","kind":"exercise","ref":"synthetic","outcome":"pass","seconds":60});
+    home.write(LOG, &format!("{exercise}\n"));
+    let step = home.next(MONDAY);
+    assert_eq!(step["kind"], "drill", "{step}");
+    if !proved {
+        // The pinned sign-in still works, but cannot store an owner proof.
+        fs::create_dir_all(home.path("day/web-token.json")).unwrap();
     }
-    assert_eq!(step["kind"], "drill");
     home.write(
         "work/measure/merges.json",
         r#"[{"step":3,"day":"2027-01-03","inside":true}]"#,
@@ -949,11 +949,16 @@ fn web_drill_credit() {
     let (status, body) = post_as(&home, MONDAY, step.clone(), 60, false);
     assert_eq!(status, 401, "{body}");
     assert!(home.rows("tutor/attempts.jsonl").is_empty());
-    assert_ne!(days(), 1);
+    assert_eq!(days(), 0);
     let (status, body) = post(&home, MONDAY, step, 60);
     assert_eq!(status, 200, "{body}");
-    assert_eq!(home.rows("tutor/attempts.jsonl")[0]["owner_grade"], true);
-    assert_eq!(days(), 1);
+    let rows = home.rows("tutor/attempts.jsonl");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].get("owner_grade").and_then(Value::as_bool),
+        proved.then_some(true)
+    );
+    assert_eq!(days(), u64::from(proved));
 }
 
 #[test]

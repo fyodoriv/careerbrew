@@ -638,7 +638,7 @@ fn automated_drills_do_not_complete_a_lesson() {
 
 const DRILL: &[&str] = &["drill", "answer", "ai-debug-rag-1", "--seconds", "300"];
 
-// Linux script gives the real command a terminal even in hosted CI.
+// Give the real command a terminal even in headless CI.
 fn terminal_grade(h: &Home, day: &str, agent: bool) {
     let base = h.command(day, "10:01", DRILL);
     let mut cmd = std::process::Command::new("script");
@@ -655,7 +655,12 @@ fn terminal_grade(h: &Home, day: &str, agent: bool) {
 }
 
 fn with_terminal(mut cmd: std::process::Command, command: &str) -> std::process::Output {
-    cmd.args(["-qec", command, "/dev/null"]).output().unwrap()
+    if cfg!(target_os = "macos") {
+        cmd.args(["-q", "/dev/null", "sh", "-c", command]);
+    } else {
+        cmd.args(["-qec", command, "/dev/null"]);
+    }
+    cmd.output().unwrap()
 }
 
 #[test]

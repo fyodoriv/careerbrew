@@ -580,6 +580,9 @@ fn attach_baseline(report: &mut Value, baseline: Option<&Value>) {
             metrics[key] = saved["metrics"][key].clone();
         }
         report["baseline"] = json!({"from":FIRST,"through":LAST,"metrics":metrics});
+        if let Some(reason) = work_study::saved_problem(saved) {
+            report["baseline"]["study_days_reason"] = json!(reason);
+        }
     }
 }
 
@@ -594,16 +597,19 @@ fn save_baseline(
     );
     let first: NaiveDate = FIRST.parse().ok()?;
     let last: NaiveDate = LAST.parse().ok()?;
+    let previous_problem = baseline["study_days_reason"].clone();
     let mut report = baseline["metrics"].clone();
     if report["start_ok_percent"] == NO_DATA || report["work_starts_ok"] == NO_DATA {
         let _ = starts(&mut report, &ctx.root, first, last);
     }
     if report["study_days"] == NO_DATA {
-        set(
-            &mut report,
-            "study_days",
-            work_study::read(&ctx.root, first, last).days,
-        );
+        let study = work_study::read(&ctx.root, first, last);
+        set(&mut report, "study_days", study.days);
+        if let Some(reason) = study.problem {
+            baseline["study_days_reason"] = json!(reason);
+        } else {
+            baseline.as_object_mut()?.remove("study_days_reason");
+        }
     }
     if report["start_tokens"] == NO_DATA {
         set(
@@ -623,6 +629,9 @@ fn save_baseline(
         .then(|| delivery_receipt(Some(&source.join("delivered-changes.json")), first, last))
         .flatten();
     let mut reasons = json!({});
+    if let Some(reason) = work_study::saved_problem(&baseline) {
+        reasons["study_days_reason"] = json!(reason);
+    }
     let delivered = delivery_count(receipt.as_ref(), first, last);
     let need_cost = report["cost_per_merge"] == NO_DATA;
     let need_share = report["long_chat_percent"] == NO_DATA;
@@ -710,7 +719,7 @@ fn save_baseline(
         });
         set(&mut report, "runner_minutes_per_merge", runner);
     }
-    if report != baseline["metrics"] {
+    if report != baseline["metrics"] || previous_problem != baseline["study_days_reason"] {
         baseline["metrics"] = report;
         data::write_json(&ctx.root, BASELINE, &baseline).ok()?;
     }
@@ -922,9 +931,7 @@ fn report(
         set(&mut report, "repeat_right_percent", study.repeat_right);
         if let Some(problem) = study.problem {
             for field in ["study_days", "repeat_right_percent"] {
-                if report[field] == NO_DATA {
-                    report[format!("{field}_reason")] = json!(problem);
-                }
+                report[format!("{field}_reason")] = json!(problem);
             }
         }
         set(
@@ -1125,7 +1132,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .iter()
                     .filter_map(|(key, value)| {
                         let name = key.strip_suffix("_reason")?;
-                        Some(format!("{name} no data ({})\n", value.as_str()?))
+                        let reading = if name == "study_days" {
+                            metric_text(&saved["metrics"][name])
+                        } else {
+                            NO_DATA.to_owned()
+                        };
+                        Some(format!("{name} {reading} ({})\n", value.as_str()?))
                     })
                     .collect::<String>()
             )

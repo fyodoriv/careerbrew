@@ -136,6 +136,7 @@ pub fn complete(ctx: &Ctx, lesson: &Value, confirmed: bool, seconds: i64) -> Res
             &step,
             &json!({"confirmed":confirmed}),
             Some(seconds),
+            false,
         )?;
     }
     Ok(())

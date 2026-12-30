@@ -32,6 +32,16 @@ pub(super) fn graded_today(root: &Path) -> data::Result<bool> {
     }))
 }
 
+const DRILLS: &str = "could not read drill attempts";
+const LESSONS: &str = "could not read lesson steps";
+const DATE: &str = "could not read a study date";
+
+pub(super) fn saved_problem(saved: &Value) -> Option<&str> {
+    saved["study_days_reason"]
+        .as_str()
+        .filter(|s| matches!(*s, DRILLS | LESSONS | DATE))
+}
+
 pub(super) struct Reading {
     pub days: Option<usize>,
     pub problem: Option<&'static str>,
@@ -46,15 +56,11 @@ pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Reading
     let mut problem = None;
     let mut readable = false;
     for (drill, record) in [(false, path), (true, "tutor/attempts.jsonl")] {
-        if !root.join(record).exists() {
+        if matches!(root.join(record).try_exists(), Ok(false)) {
             continue;
         }
         let Ok(rows) = data::read_jsonl(root, record) else {
-            problem = Some(if drill {
-                "could not read drill attempts"
-            } else {
-                "could not read lesson steps"
-            });
+            problem = Some(if drill { DRILLS } else { LESSONS });
             continue;
         };
         readable = true;
@@ -78,7 +84,7 @@ pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Reading
                 .as_str()
                 .and_then(careerbrew_vault::clock::aware_at)
             else {
-                problem = Some("could not read a study date");
+                problem = Some(DATE);
                 continue;
             };
             let date = at.with_timezone(&zone).date_naive();
@@ -102,7 +108,7 @@ pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Reading
     }
     Reading {
         problem,
-        days: readable.then_some(days.len()),
+        days: (readable && (problem.is_none() || !days.is_empty())).then_some(days.len()),
         repeat_right: (repeats > 0).then(|| 100.0 * f64::from(correct) / f64::from(repeats)),
     }
 }
