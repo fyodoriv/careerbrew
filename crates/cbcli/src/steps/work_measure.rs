@@ -747,9 +747,25 @@ const PLAN_ISSUES: [u32; 14] = [
     3159, 3158, 3160, 3161, 3162, 3163, 3164, 3165, 3166, 3167, 3168, 3169, 3170, 3171,
 ];
 
-fn merge_rows(root: &Path) -> Option<Value> {
-    let rows = data::read_json(root, MERGES, json!([])).ok()?;
-    rows.as_array()?
+const DAMAGED_MERGES: &str =
+    "merges.json is damaged and was left unchanged. Restore it from a backup and retry.";
+
+fn merge_rows(root: &Path) -> Result<Value, &'static str> {
+    use careerbrew_vault::{atomic::StoreError, canon::Canon};
+    const READ: &str =
+        "cannot read merges.json. It was left unchanged. Check the data key and read permissions, then retry.";
+    // The tutor helper erases the difference between storage and JSON errors.
+    let saved = data::context()
+        .map_err(|_| READ)?
+        .store()
+        .read_json(&root.join(MERGES), Canon::List(Vec::new()), false)
+        .map_err(|error| match error {
+            StoreError::Codec("json") | StoreError::Utf8 => DAMAGED_MERGES,
+            _ => READ,
+        })?;
+    let rows = careerbrew_setup::value::from_canon(&saved);
+    rows.as_array()
+        .ok_or(DAMAGED_MERGES)?
         .iter()
         .all(|row| {
             row["step"].as_u64().is_some_and(|n| n < 14)
@@ -759,6 +775,7 @@ fn merge_rows(root: &Path) -> Option<Value> {
                 && matches!(row.get("inside"), Some(Value::Bool(_) | Value::Null))
         })
         .then_some(rows)
+        .ok_or(DAMAGED_MERGES)
 }
 
 struct HistoryEntry<'a> {
@@ -789,6 +806,11 @@ fn deployed_merges(repo: &Path, issue: u32) -> Result<Vec<(String, i64)>, &'stat
     let log = git(repo, &args).ok_or(MAIN)?;
     let reference = format!("Refs #{issue}");
     let tag = format!("(#{issue})");
+    let title = regex::Regex::new(concat!(
+        r"^(?:test|docs|fix|feat|chore|perf|ci|refactor|build|style|security)",
+        r"(?:\([^()]+\))?: \S.*?((?: \(#[0-9]+\))+)$"
+    ))
+    .map_err(|_| HISTORY)?;
     let mut graph = std::collections::HashMap::new();
     let mut tip = None;
     for record in log.split_terminator('\0') {
@@ -799,9 +821,19 @@ fn deployed_merges(repo: &Path, issue: u32) -> Result<Vec<(String, i64)>, &'stat
         let timestamp = fields.next().and_then(|n| n.parse().ok()).ok_or(HISTORY)?;
         let matches = message.lines().enumerate().any(|(i, line)| {
             let line = line.trim();
-            line == reference
-                || ((i == 0 || line.starts_with("* ") || line.starts_with("- "))
-                    && line.contains(&tag))
+            if line == reference {
+                return true;
+            }
+            let subject = if i == 0 {
+                line
+            } else if let Some(item) = line.strip_prefix("* ").or_else(|| line.strip_prefix("- ")) {
+                item
+            } else {
+                return false;
+            };
+            title
+                .captures(subject)
+                .is_some_and(|parts| parts[1].contains(&tag))
         });
         graph.insert(
             sha,
@@ -841,7 +873,7 @@ fn deployed_merges(repo: &Path, issue: u32) -> Result<Vec<(String, i64)>, &'stat
         }
     }
     if found.is_empty() {
-        return Err("no merge names this step in the last 300 main commits. Check the step number and deploy the merged version.");
+        return Err("no merge names this step in the last 300 main commits. The merge may be older or the checkout may be shallow. Check the step number and the available local history.");
     }
     Ok(found)
 }
@@ -880,11 +912,9 @@ fn record_merge(
         });
     let zone = data::local_zone(root);
     const WRITE: &str = "cannot save merges.json. Check write permissions and retry.";
-    const DAMAGED: &str =
-        "merges.json is damaged and was left unchanged. Restore it from a backup and retry.";
     let _lock = careerbrew_vault::lock::acquire_parent(&root.join(MERGES)).map_err(|_| WRITE)?;
-    let mut rows = merge_rows(root).ok_or(DAMAGED)?;
-    let list = rows.as_array_mut().ok_or(DAMAGED)?;
+    let mut rows = merge_rows(root)?;
+    let list = rows.as_array_mut().ok_or(DAMAGED_MERGES)?;
     let before = list.len();
     for (commit, timestamp) in found {
         if list
@@ -912,7 +942,8 @@ fn record_merge(
 fn first_day(root: &Path, step: Option<i64>, today: NaiveDate) -> Option<NaiveDate> {
     match step {
         None => today.checked_sub_days(Days::new(7)),
-        Some(step) => merge_rows(root)?
+        Some(step) => merge_rows(root)
+            .ok()?
             .as_array()?
             .iter()
             .filter(|row| row["step"].as_i64() == Some(step))
@@ -922,7 +953,7 @@ fn first_day(root: &Path, step: Option<i64>, today: NaiveDate) -> Option<NaiveDa
 }
 
 fn inside(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<f64> {
-    let rows = merge_rows(root)?;
+    let rows = merge_rows(root).ok()?;
     let mut taken = 0;
     let mut all = 0;
     for row in rows.as_array()? {
