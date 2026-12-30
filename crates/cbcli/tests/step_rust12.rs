@@ -1780,3 +1780,47 @@ fn unreadable_concepts_warn_once_and_stage_documents() {
     assert!(!toy_cli(&home, START_TOY).contains("no baseline yet"));
     assert_eq!(study_records(&home), before);
 }
+
+#[test]
+fn folder_cites_without_a_git_file_list_check_repository_documents() {
+    for (name, suffix, use_git) in [
+        ("slash", "/", true),
+        ("plain", "/src", false),
+        ("untracked", "/src", true),
+    ] {
+        let home = retry_lesson();
+        let repo = home.home.join(name);
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("src/local.rs"), "local").unwrap();
+        let readme = repo.join("README.md");
+        std::fs::write(&readme, "before").unwrap();
+        if use_git {
+            assert!(std::process::Command::new("git")
+                .args(["init", "-q"])
+                .arg(&repo)
+                .status()
+                .unwrap()
+                .success());
+        }
+        let start = ["learn", "start", "toy", "--repo", name];
+        toy_cli(&home, &start);
+        let lesson = home.home.join("lesson.yaml");
+        let original = std::fs::read_to_string(&lesson).unwrap();
+        std::fs::write(
+            &lesson,
+            original.replace("repo:toyrepo/src/retry.py", &format!("repo:{name}{suffix}")),
+        )
+        .unwrap();
+        toy_cli(&home, &["learn", "concepts", "toy", "lesson.yaml"]);
+        let before = study_records(&home);
+        let out = toy_cli(&home, &start);
+        assert!(out.contains("changed: none"), "{name}: {out}");
+        std::fs::write(&readme, "after").unwrap();
+        let out = toy_cli(&home, &start);
+        assert!(
+            out.contains(&format!("changed: repo:{name}")),
+            "{name}: {out}"
+        );
+        assert_eq!(study_records(&home), before);
+    }
+}
