@@ -434,3 +434,124 @@ esac
     assert!(!h.home.join("switched").exists(), "{reply}");
     assert_eq!(reply["kept"], serde_json::json!(["agentbrew", "dotfiles"]));
 }
+
+#[test]
+fn tracked_edit_survives_a_safe_careerbrew_fast_forward() {
+    strict(NOW);
+    let h = update_home("work-update-safe-edit", &[ZONE, PLAIN], "dirty", "0", false);
+    restore(&h);
+    let edit = h._dir.path().join("checkout/notes.md");
+    assert!(!edit.is_symlink());
+    std::fs::write(&edit, "draft").unwrap();
+    let answer = update(&h, STAMP, false);
+    let row = &answer["refresh"][0];
+    assert_eq!(row["behind"], 2, "{answer}");
+    assert_eq!(row["status"], "fast-forwarded (local changes kept)");
+    assert_eq!(row["after"], "222222222222");
+    assert_eq!(std::fs::read_to_string(edit).unwrap(), "draft");
+}
+
+#[test]
+fn refused_dotfiles_skips_only_agent_sync() {
+    strict(NOW);
+    let mut h = update_home(
+        "work-update-tool-refusal",
+        &[ZONE, PLAIN],
+        "current",
+        "0",
+        true,
+    );
+    with_claude_folder(&mut h);
+    let git = format!(
+        r#"case "$2" in
+*/tooling/dotfiles)
+  FAKE_TOP="$2"
+  case "$3" in
+    status) echo '?? draft'; exit 0 ;;
+    fetch|merge) : > "$HOME/fetched"; exit 1 ;;
+  esac ;;
+esac
+{START_GIT}"#
+    );
+    fake_tools(
+        &mut h,
+        &[
+            ("git", &git),
+            ("agentbrew", r#": > "$HOME/synced""#),
+            ("uv", r#"echo "$1" >> "$HOME/repairs""#),
+        ],
+    );
+    restore(&h);
+    std::fs::create_dir_all(h.home.join("apps/tooling/dotfiles/.git")).unwrap();
+    let reply = update(&h, STAMP, false);
+    assert!(
+        !h.home.join("fetched").exists() && !h.home.join("synced").exists(),
+        "{reply}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.home.join("repairs")).unwrap(),
+        "sync\nrun\n"
+    );
+    let rows = reply["repairs"].as_array().unwrap();
+    for name in ["native program", "launcher", "plugins"] {
+        assert!(
+            rows.iter()
+                .any(|row| row["check"] == name && row["ok"] == true),
+            "{reply}"
+        );
+    }
+    let sync = rows
+        .iter()
+        .find(|r| r["check"] == "agent commands")
+        .unwrap();
+    assert_eq!(sync["ok"], false);
+    assert!(sync["detail"]
+        .as_str()
+        .unwrap()
+        .contains("dotfiles: local changes"));
+    assert_eq!(reply["skipped_repairs"][0]["repairs"], "agent commands");
+}
+
+#[test]
+fn stamped_start_reports_a_failed_success_stamp() {
+    strict(NOW);
+    let h = update_home(
+        "work-update-no-stamp",
+        &[ZONE, PLAIN],
+        "current",
+        "0",
+        false,
+    );
+    restore(&h);
+    std::fs::create_dir_all(h.data.join("work/update-success.json")).unwrap();
+    let reply = update(&h, STAMP, false);
+    assert!(
+        reply["warning"]
+            .as_str()
+            .unwrap()
+            .contains("could not record the source update"),
+        "{reply}"
+    );
+    assert!(reply["next_step"].is_string());
+    assert_eq!(reply["start_tasks"], true);
+}
+
+#[test]
+fn bad_work_checkouts_returns_a_native_reason() {
+    strict(NOW);
+    let h = update_home(
+        "work-update-invalid",
+        &[PLAIN, ("settings.yaml", "work_checkouts: invalid\n")],
+        "current",
+        "0",
+        false,
+    );
+    restore(&h);
+    let reply = update(&h, STAMP, false);
+    assert_eq!(reply["start_tasks"], false);
+    assert!(reply["warning"]
+        .as_str()
+        .unwrap()
+        .contains("work_checkouts"));
+    assert!(reply["update_seconds"].is_number());
+}
