@@ -1759,26 +1759,54 @@ fn folder_whole_repo_and_note_citations_keep_their_scope() {
 }
 
 #[test]
-fn unreadable_concepts_warn_once_and_stage_documents() {
+fn unreadable_concepts_keep_the_cited_baseline_until_repair() {
     let home = retry_lesson();
     let before = study_records(&home);
     let file = home.data.join("learn/toy/concepts.yaml");
     let saved = std::fs::read(&file).unwrap();
+    let source = || {
+        let manifest: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(home.data.join("learn/toy/manifest.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(manifest["stale"], serde_json::json!([]));
+        manifest["sources"][0].clone()
+    };
+    let original = source();
+    assert!(original["hash"].as_str().unwrap().starts_with("cited:"));
     std::fs::write(&file, "concepts: [").unwrap();
     let out = toy_cli(&home, START_TOY);
     assert_eq!(
-        out.matches("concepts.yaml cannot be read").count(),
+        out.matches("learn/toy/concepts.yaml cannot be read")
+            .count(),
         1,
         "{out}"
     );
-    assert!(toy_cli(&home, START_TOY).contains("changed: none"));
-    std::fs::write(home.home.join("toyrepo/README.md"), "edited").unwrap();
-    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    assert!(out.contains("changes were not checked"), "{out}");
+    assert!(out.contains("import the deck again"), "{out}");
+    assert!(out.contains("changed: none"), "{out}");
+    assert_eq!(source(), original);
     std::fs::write(&file, saved).unwrap();
+    let out = toy_cli(&home, START_TOY);
+    assert!(out.contains("changed: none"), "{out}");
+    assert!(!out.contains("no baseline yet"), "{out}");
+    assert_eq!(source()["hash"], original["hash"]);
+    std::fs::write(home.home.join("toyrepo/src/retry.py"), "RETRIES = 5\n").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    assert_eq!(study_records(&home), before);
+}
+
+#[test]
+fn legacy_lesson_explains_missing_baseline_once() {
+    let home = retry_lesson();
+    let path = home.data.join("learn/toy/manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    manifest["sources"][0]["hash"] = serde_json::json!("legacy-document-digest");
+    std::fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
     let out = toy_cli(&home, START_TOY);
     assert!(out.contains("no baseline yet"), "{out}");
     assert!(!toy_cli(&home, START_TOY).contains("no baseline yet"));
-    assert_eq!(study_records(&home), before);
 }
 
 #[test]
