@@ -340,24 +340,6 @@ impl Report {
             if let Some(row) = row_of(inventory, script) {
                 self.assigned.insert(row.clone());
             } else if !is_built(script) {
-                if script == "node" {
-                    println!("story-exec: node launcher: {}", file_name(&exec.path));
-                    // Only fixed option names and placeholders, never argument values.
-                    let shape = exec
-                        .args
-                        .iter()
-                        .skip(1)
-                        .map(|arg| match arg.as_str() {
-                            "--conditions" => "--conditions",
-                            "-C" => "-C",
-                            "--" => "--",
-                            _ if std::ptr::eq(arg.as_str(), script) => "<script>",
-                            _ if arg.starts_with('-') => "<option>",
-                            _ => "<value>",
-                        })
-                        .collect::<Vec<_>>();
-                    println!("story-exec: start shape: {}", shape.join(" "));
-                }
                 self.unresolved
                     .entry(shown(script).into())
                     .or_default()
@@ -806,6 +788,42 @@ mod tests {
         assert!(report.unassigned.is_empty());
         assert_eq!(keys(&report.unresolved), ["made-up.sh"]);
         assert_eq!(report.assigned.len(), 2);
+    }
+
+    #[test]
+    fn node_conditions_precede_the_script() {
+        // Run 52721075421, with a synthetic second condition and worker path.
+        let trace = line(
+            42,
+            "/usr/bin/node",
+            &[
+                "node",
+                "--conditions",
+                "node",
+                "--conditions",
+                "development",
+                "/work/web/node_modules/example/worker.js",
+            ],
+        );
+        let starts = read(&trace).unwrap();
+        let report = report(&starts);
+        assert!(report.unresolved.is_empty(), "{:?}", report.unresolved);
+        assert!(report.built.contains("web/node_modules/example/worker.js"));
+        assert!(report.clean(0, 0));
+    }
+
+    #[test]
+    fn unknown_node_scripts_still_fail() {
+        for args in [
+            &["node", "--conditions", "node", "unknown.js"][..],
+            &["node", "-C", "development", "unknown.js"],
+            &["node", "--conditions=node", "unknown.js"],
+            &["node", "node"],
+        ] {
+            let report = report(&[exec("/usr/bin/node", args)]);
+            assert_eq!(keys(&report.unresolved), [*args.last().unwrap()]);
+            assert!(!report.clean(0, 0));
+        }
     }
 
     #[test]
