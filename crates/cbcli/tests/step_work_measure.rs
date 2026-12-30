@@ -1,4 +1,4 @@
-//! Native command contract for "work.measure" (US-3159).
+//! Native command contract for "work.measure" (US-3159) and "work.brief" (US-3160).
 mod common;
 
 use careerbrew_cli::steps::{
@@ -897,4 +897,811 @@ fn only_missing_sessions_inside_the_window_withhold_a_start() {
         seed(&home,"work/sessions.json",&json!({"sessions":[{"id":"absent","project":"sample","day":day,"started":format!("{day}T12:00:00Z"),"ended":""}]}).to_string());
         assert_eq!(measure(&home)["start_tokens"], expected);
     }
+}
+
+#[path = "common/day_home.rs"]
+mod day_home;
+
+fn brief_home() -> common::Home {
+    strict("2026-11-20T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "work-brief",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    day_home::day_tools(&mut home);
+    common::fake_tools(
+        &mut home,
+        &[(
+            "gh",
+            r#"test "$*" = "issue list --repo sample/project --state open --label roadmap --limit 1 --json number" || exit 1
+echo '[{"number":42}]'"#,
+        )],
+    );
+    home
+}
+
+fn brief(home: &common::Home, words: &str, legacy: bool) -> String {
+    let out = common::native_command(home, &["work", "brief"])
+        .env("CAREERBREW_WORK_PLAN", "sample/project:roadmap")
+        .env("CAREERBREW_WORK_ARGS", words)
+        .env("CAREERBREW_WORK_LEGACY", if legacy { "1" } else { "0" })
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.chars().count() <= 4000);
+    text
+}
+
+#[test]
+fn work_brief_tracks_and_rollback() {
+    let home = brief_home();
+    let plain = brief(&home, "", false);
+    assert!(plain.contains("Continue open issue #42"));
+    assert!(plain.contains("indie: careerbrew indie run --json"));
+    let named = brief(&home, "plan second roadmap", false);
+    assert!(named.contains("plan:") && named.contains("careerbrew-work-plan"));
+    assert!(!named.contains("Continue open issue") && !named.contains("indie:"));
+    assert!(!brief(&home, "review", false).contains("Continue open issue"));
+    let refusal = brief(&home, "unknown", false);
+    assert!(refusal.contains("I do not know `unknown`; tracks: corporate-setup, work-day, job-switch, indie, learn, plan"));
+    assert!(refusal.contains("start nothing"));
+    assert_eq!(
+        brief(&home, "", true),
+        "Legacy: read tracks.md and run careerbrew day run --json.\n"
+    );
+    let old = common::native_command(&home, &["day", "run", "--json"])
+        .env("CAREERBREW_WORK_LEGACY", "1")
+        .env("CAREERBREW_WORK_ARGS", "")
+        .output()
+        .unwrap();
+    assert!(old.status.success());
+    let plan: Value = serde_json::from_slice(&old.stdout).unwrap();
+    assert_eq!(plan["mode"]["tracks"][0]["id"], "indie");
+    assert_eq!(plan["mode"]["tracks"].as_array().unwrap().len(), 1);
+    let mut home = home;
+    common::fake_tools(&mut home, &[("gh", "echo '[]'")]);
+    assert!(!brief(&home, "", false).contains("plan:"));
+    common::fake_tools(&mut home, &[("gh", "exit 1")]);
+    assert!(brief(&home, "", false).contains("Plan lookup unavailable"));
+    seed(&home, "machine.yaml", "role: corporate\n");
+    let refused = brief(&home, "plan", false);
+    assert!(refused.contains("personal-only"));
+    assert!(!refused.contains("Continue open issue") && !refused.contains("plan:"));
+    let corporate = brief(&home, "", false);
+    assert!(corporate.contains("corporate-setup: careerbrew machine ready"));
+    assert!(corporate.contains("work-day: careerbrew day start"));
+    assert!(!corporate.contains("Continue open issue"));
+}
+
+#[test]
+fn work_brief_large_home_keeps_rules_whole() {
+    let home = brief_home();
+    seed(&home, "jobs/search.json", r#"{"started":"2026-10-01"}"#);
+    // Fill one source to the planner's limit. Use large descriptions so the
+    // input is bigger than the six files the old start read.
+    let about = "syntheticword".repeat(240);
+    let steps = (0..careerbrew_workday::steps::MAX_STEPS)
+        .map(|i| format!("- step: /synthetic-{i:052}\n  about: {about}\n"))
+        .collect::<String>();
+    assert!(steps.len() > 88_356);
+    seed(
+        &home,
+        "settings.yaml",
+        &format!("timezone: Etc/UTC\nwork_steps:\n{steps}"),
+    );
+    seed(
+        &home,
+        "day/work-2026-11-20.json",
+        r#"{"day":"2026-11-20","questions":[{"id":"q1","step":"/one","text":"Which choice?"}]}"#,
+    );
+    seed(&home, "out/day-gate/fixes-2026-11-20.md", "- retry\n");
+    let (text, _) = start_with_rule(&home);
+    assert!(
+        text.contains("Questions (1): q1") && text.contains("Fixes (1):"),
+        "{text}"
+    );
+    assert!(text.contains("$(careerbrew where)"));
+    assert!(text.find("job-switch:").unwrap() < text.find("Continue open issue").unwrap());
+    assert!(text.find("job-switch:").unwrap() < text.find("indie:").unwrap());
+    assert!(text.contains("Never apply or message anyone."));
+    assert!(
+        text.contains("Details omitted. 1 line dropped.")
+            && text.contains("careerbrew day run --json")
+    );
+    assert!(!text.contains("syntheticword"));
+    assert!(!text.contains("step 30 stage"));
+    let text = brief(&home, &format!("learn {}", "界".repeat(16000)), false);
+    assert!(text.contains("learn: careerbrew learn list"));
+    assert!(!text.contains('界'));
+}
+
+#[test]
+fn work_brief_overflow_keeps_only_complete_rules_after_redaction() {
+    use careerbrew_cli::steps::work_brief::bounded;
+    let exact = "界".repeat(3999);
+    assert_eq!(bounded(&exact, &[]), format!("{exact}\n"));
+    let first = "Never send a draft.";
+    let oversized = format!("{first}\nStart {} end\nAnother line", "界".repeat(4000));
+    let text = bounded(&oversized, &[]);
+    assert!(text.starts_with(&format!("{first}\nDetails omitted. 2 lines dropped.")));
+    assert!(text.contains("careerbrew day run --json"));
+    assert!(!text.contains("Start") && text.chars().count() <= 4000);
+    // The term crosses the boundary. Hiding it first makes the whole line fit.
+    let term = "syntheticcanary".repeat(8);
+    let input = format!("{} {term} end", "x".repeat(3950));
+    let text = bounded(&input, &[term]);
+    assert!(!text.contains("syntheticcanary"));
+    assert!(text.ends_with(" end\n") && text.chars().count() <= 4000);
+}
+
+fn same_day_error(home: &common::Home, needle: &str) -> i32 {
+    let invoke = |args: &[&str]| common::native_command(home, args).output().unwrap();
+    let day = invoke(&["day", "run", "--json"]);
+    let short = invoke(&["work", "brief"]);
+    assert!(!day.status.success(), "{day:?}");
+    assert!(
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&day.stdout),
+            String::from_utf8_lossy(&day.stderr)
+        )
+        .contains(needle),
+        "{day:?}"
+    );
+    assert_eq!(short.status.code(), day.status.code());
+    assert_eq!(short.stdout, day.stdout);
+    assert_eq!(short.stderr, day.stderr);
+    short.status.code().unwrap()
+}
+
+#[test]
+fn brief_keeps_day_failures() {
+    let home = brief_home();
+    seed(&home, "settings.yaml", "work_steps: invalid\n");
+    same_day_error(&home, "work_steps");
+    seed(&home, "settings.yaml", "timezone: Etc/UTC\n");
+    seed(
+        &home,
+        "plugins.lock.json",
+        r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+    );
+    seed(
+        &home,
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: '1'\nwork_steps:\n  - step: /a\n    after:\n",
+    );
+    same_day_error(&home, "invalid manifest");
+}
+
+#[test]
+fn brief_keeps_write_failure() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = brief_home();
+    seed(&home, "settings.yaml", "work_steps: [/one]\n");
+    let folder = home.data.join("day");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    assert_eq!(same_day_error(&home, "cannot write to its data folder"), 2);
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+fn brief_prepares_day_settings_except_for_rollback() {
+    let home = brief_home();
+    seed(&home, "settings.yaml", "work_end: impossible\n");
+    same_day_error(&home, "work_end");
+    seed(&home, "plugins.lock.json", "{");
+    assert!(brief(&home, "", true).starts_with("Legacy:"));
+}
+
+#[test]
+fn brief_names_damaged_input() {
+    let home = brief_home();
+    assert_damaged_file(&home, "jobs/search.json", "{");
+    let yaml = brief_home();
+    assert_damaged_file(&yaml, "settings.yaml", "work_steps: [");
+}
+
+fn assert_damaged_file(home: &common::Home, file: &str, broken: &str) {
+    seed(home, file, broken);
+    let out = common::native_command(home, &["work", "brief"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.contains(&format!("careerbrew data edit {file}")),
+        "{text}"
+    );
+    assert!(!text.contains("unsupported"));
+}
+
+#[test]
+fn brief_lists_all_nonempty_groups() {
+    let plan = json!({
+        "question_records":[{"id":"q1"},{"id":"q2"}],
+        "pm_promises":{"items":[{"due":"2026-11-20"}]},
+        "chat_promises":{"items":[{"due":"2026-11-19"}]},
+        "skipped":[{"step":"/skip","why":"off"}],
+        "dashboard":{"rows":[{"step":"/wait","status":"blocked","needs_you":true},{"step":"/broken","status":"failed"}]}
+    });
+    let lines = careerbrew_cli::steps::work_brief::alerts(
+        &plan,
+        Some("- checkout canary: dirty\n- retry\n"),
+    );
+    assert!(!lines.join("\n").contains("canary"));
+    for first in [
+        "Questions (2): q1",
+        "PM promises (1): 2026-11-20",
+        "Chat promises (1): 2026-11-19",
+        "Skipped (1): /skip",
+        "Attention (1): /wait",
+        "Blocked (1): /wait",
+        "Failed (1): /broken",
+        "Fixes (2): checkout needs attention",
+    ] {
+        assert!(
+            lines
+                .iter()
+                .any(|s| s.contains(first) && s.contains("careerbrew day run --json")),
+            "{first}: {lines:?}"
+        );
+    }
+}
+
+#[test]
+fn brief_next_step_follows_live_status() {
+    let home = brief_home();
+    seed(&home, "settings.yaml", "work_steps: [/one, /two]\n");
+    seed(
+        &home,
+        "day/work-2026-11-20.json",
+        r#"{"day":"2026-11-20","rows":[{"step":"/one","status":"done"},{"step":"/two","status":"running"}]}"#,
+    );
+    let text = brief(&home, "work", false);
+    assert!(text.contains("Next /two (running)"), "{text}");
+}
+
+#[test]
+fn brief_unconfigured_never_probes_gh() {
+    let mut home = brief_home();
+    common::fake_tools(
+        &mut home,
+        &[("gh", ": > \"$CAREERBREW_HOME/probed\"; exit 1")],
+    );
+    let out = common::native_command(&home, &["work", "brief"])
+        .env_remove("CAREERBREW_WORK_PLAN")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("CAREERBREW_WORK_PLAN=") && !text.contains("lookup unavailable"));
+    assert!(!home.data.join("probed").exists());
+}
+
+#[test]
+fn brief_and_full_start_share_routing_rules() {
+    let command = include_str!("../../../commands/work.md");
+    let shared = command.split_once("## Both starts").unwrap().1;
+    for phrase in [
+        "never pick tracks yourself",
+        "mode.skipped",
+        "done_when",
+        r#"The words in `mode.pass_through` ("end of day", "review") go to each track that runs."#,
+    ] {
+        assert!(shared.contains(phrase));
+    }
+    let home = brief_home();
+    for words in ["end of day", "review", "plan Roadmap  Part Two"] {
+        let day = common::native_command(&home, &["day", "run", "--json"])
+            .env("CAREERBREW_WORK_ARGS", words)
+            .output()
+            .unwrap();
+        assert!(day.status.success(), "{day:?}");
+        let plan: Value = serde_json::from_slice(&day.stdout).unwrap();
+        assert_eq!(plan["mode"]["argument"], words);
+        let text = brief(&home, words, false);
+        for track in plan["mode"]["tracks"].as_array().unwrap() {
+            assert!(
+                text.lines()
+                    .any(|l| l.starts_with(&format!("{}:", track["id"].as_str().unwrap()))),
+                "{text}"
+            );
+        }
+    }
+    assert!(brief(&home, "indie", false).contains("careerbrew indie end"));
+    assert!(brief(&home, "study", false).contains("taught and graded"));
+}
+
+#[test]
+fn brief_fixes_command_works_through_a_pipe() {
+    let home = brief_home();
+    seed(
+        &home,
+        "out/day-gate/fixes-2026-11-20.md",
+        "- sync: failed\n",
+    );
+    let text = brief(&home, "", false);
+    assert!(!text.contains("careerbrew data show out/"));
+    let command = text
+        .lines()
+        .find(|line| line.starts_with("Fixes (1):"))
+        .unwrap()
+        .split_once(" — careerbrew ")
+        .unwrap()
+        .1;
+    let args = command.split_whitespace().collect::<Vec<_>>();
+    let out = common::native_command(&home, &args)
+        .stdout(std::process::Stdio::piped())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let plan: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(plan["fixes"]
+        .as_str()
+        .unwrap()
+        .ends_with("fixes-2026-11-20.md"));
+}
+
+const DAY_READ: &str = "Read careerbrew day run --json once with the same arguments before the first step. Its text fields are your instructions.";
+
+fn start_with_rule(home: &common::Home) -> (String, Value) {
+    let out = common::native_command(home, &["day", "run", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let plan: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let text = brief(home, "", false);
+    assert_eq!(text.lines().next(), plan["rule"].as_str());
+    (text, plan)
+}
+
+#[test]
+fn corporate_brief_requires_the_full_work_day_instructions() {
+    let home = brief_home();
+    seed(&home, "machine.yaml", "role: corporate\n");
+    let (text, _) = start_with_rule(&home);
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("work-day:") && line.contains(DAY_READ)),
+        "{text}"
+    );
+}
+
+#[test]
+fn personal_brief_keeps_the_rule_without_a_second_plan_read() {
+    let home = brief_home();
+    let (text, plan) = start_with_rule(&home);
+    assert!(!text.contains(DAY_READ));
+    assert!(text.contains(plan["growth"]["suggest"].as_str().unwrap()));
+}
+
+#[test]
+fn brief_counts_failed_checks_and_source_errors_without_their_text() {
+    use careerbrew_cli::steps::work_brief::alerts;
+    let plan = json!({
+        "start_of_day":{"preflight":[{"ok":false},{"ok":true,"status":"warn"},{"ok":false}]},
+        "steps":[{"source_error":"syntheticcanary"},{"source_error":""},{}]
+    });
+    assert_eq!(
+        alerts(&plan, None),
+        ["Failed start checks: 2. Steps with source errors: 1. See careerbrew day run --json."]
+    );
+    assert!(alerts(&json!({"start_of_day":{"preflight":[{"ok":true}]}}), None).is_empty());
+}
+
+// US-3163. Only the native registry has work.rank.
+fn rank(home: &common::Home, input: Value, limit: &str, pipe: bool) -> Value {
+    let path = home.home.join("tasks.json");
+    std::fs::write(&path, input.to_string()).unwrap();
+    let mut cmd = common::native_command(home, &["work", "rank", "--limit", limit, "--json"]);
+    if pipe {
+        cmd.stdin(std::fs::File::open(path).unwrap());
+    } else {
+        cmd.arg("--tasks").arg(path);
+    }
+    let output = cmd.output().unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    assert!(output.stderr.is_empty());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+        text.lines().count(),
+        1,
+        "--json gives one compact decision report"
+    );
+    assert!(!text.contains("canary"));
+    serde_json::from_str(&text).unwrap()
+}
+
+fn ranked_home() -> common::Home {
+    let home = fixture();
+    seed(
+        &home,
+        "settings.yaml",
+        "project_priority: [alpha, beta, gamma, delta]\n",
+    );
+    seed(&home, "work/ranking.yaml", "projects:\n  alpha: {kind: goal, goal: canary}\n  beta: {kind: goal, goal: canary}\n  gamma: {kind: upkeep}\n");
+    home
+}
+
+fn numbers(report: &Value) -> Vec<u64> {
+    report["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            assert!(!t["reason"].as_str().unwrap().is_empty());
+            t["number"].as_u64().unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn urgent_and_four_to_one_keep_project_order_and_skip_taken_work() {
+    let home = ranked_home();
+    let data = json!([
+        {"project":"beta","tasks":[{"number":9,"goal_link":"canary"},{"number":10,"urgent":true}]},
+        {"project":"alpha","tasks":[
+            {"number":1,"assigned":true,"urgent":true},{"number":2,"blocked":true},
+            {"number":3,"open_pr":true},{"number":4},{"number":5,"goal_link":"canary"},
+            {"number":6,"goal_link":"canary"},{"number":7,"goal_link":"canary"},
+            {"number":8,"goal_link":"canary"},{"number":8,"goal_link":"canary"}]},
+        {"project":"gamma","tasks":[{"number":11,"goal_link":"canary"}]}
+    ]);
+    let report = rank(&home, data.clone(), "7", true);
+    assert_eq!(numbers(&report), [10, 5, 6, 7, 8, 4, 9]);
+    assert_eq!(report["tasks"][5]["kind"], "upkeep");
+    seed(&home, "work/ranking.yaml", "enabled: false\n");
+    assert_eq!(numbers(&rank(&home, data, "4", false)), [9, 10, 4, 5]);
+}
+
+#[test]
+fn removing_a_project_overrides_saved_goals_and_emergencies() {
+    let home = ranked_home();
+    let data = json!([
+        {"project":"alpha","tasks":[{"number":1,"urgent":true},{"number":2,"goal_link":"canary"}]},
+        {"project":"beta","error":"canary"},
+        {"project":"delta","tasks":"canary"},
+        {"project":"gamma","tasks":[{"number":3,"goal_link":"canary"},{"number":4},{"number":5,"security":true},{"number":6,"broken_main":true}]}
+    ]);
+    assert_eq!(
+        numbers(&rank(&home, data.clone(), "5", false)),
+        [1, 5, 6, 2, 3]
+    );
+    seed(
+        &home,
+        "settings.yaml",
+        "project_priority: [beta, gamma, delta]\n",
+    );
+    let report = rank(&home, data.clone(), "5", false);
+    assert_eq!(numbers(&report), [5, 6, 3]);
+    assert_eq!(report["tasks"][2]["kind"], "upkeep");
+    assert_eq!(report["failed_projects"], json!(["beta", "delta"]));
+    let notice = report["notice"].as_str().unwrap();
+    assert!(
+        notice.contains("beta") && notice.contains("read it again"),
+        "{notice}"
+    );
+    assert!(!notice.contains("Goal queue empty"));
+    seed(&home, "work/ranking.yaml", "enabled: false\n");
+    assert_eq!(numbers(&rank(&home, data, "5", true)), [3, 4, 5, 6]);
+}
+
+#[test]
+fn disabled_ranking_still_explains_when_all_reads_fail() {
+    let home = ranked_home();
+    seed(&home, "work/ranking.yaml", "enabled: false\n");
+    let batches =
+        ["alpha", "beta", "gamma", "delta"].map(|project| json!({"project":project,"error":true}));
+    let report = rank(&home, json!(batches), "5", true);
+    assert!(numbers(&report).is_empty());
+    assert_eq!(report["notice"], "Check warnings before retrying the plan.");
+}
+
+#[test]
+fn duplicate_rows_cannot_override_a_block_and_upkeep_has_a_ceiling() {
+    let home = ranked_home();
+    let data = json!([{"project":"alpha","tasks":[
+        {"number":1,"urgent":true},{"number":1,"blocked":true},
+        {"number":2,"assignees":["owner"]},{"number":3,"state":"closed"},
+        {"number":4,"goal_link":"  "},{"number":5},{"number":6}]}]);
+    assert_eq!(numbers(&rank(&home, data.clone(), "6", true)), [4]);
+    assert_eq!(numbers(&rank(&home, data, "10", false)), [4, 5]);
+    let goals: Vec<_> = (1..=6)
+        .map(|number| json!({"number":number,"goal_link":"canary"}))
+        .collect();
+    assert_eq!(
+        numbers(&rank(
+            &home,
+            json!([{"project":"alpha","tasks":goals}]),
+            "5",
+            false
+        )),
+        [1, 2, 3, 4, 5]
+    );
+}
+
+#[test]
+fn unreadable_snapshot_is_an_error_without_a_payload() {
+    let home = ranked_home();
+    seed(&home, "broken.json", "canary");
+    let path = home.data.join("broken.json");
+    let output =
+        common::native_command(&home, &["work", "rank", "--tasks", path.to_str().unwrap()])
+            .output()
+            .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(message.starts_with("work rank:") && message.contains("broken.json"));
+    assert!(!message.contains("canary"));
+}
+
+// #3163 intentional difference: the first edit offers a commented example.
+#[test]
+fn first_ranking_edit_can_cancel_or_save_an_example() {
+    let mut home = fixture();
+    seed(&home, "settings.yaml", "project_priority: [alpha]\n");
+    let editor = home._dir.path().join("edit.sh");
+    common::with_env(
+        &mut home,
+        "EDITOR",
+        &format!("/bin/sh '{}'", editor.display()),
+    );
+    let file = "work/ranking.yaml";
+    let args = ["data", "edit", file];
+    std::fs::write(
+        &editor,
+        "grep -q '^# projects:' \"$1\" && grep -q 'kind: goal' \"$1\" || exit 1\n",
+    )
+    .unwrap();
+    let cancel = common::terminal_current(&home, &args);
+    assert_eq!(cancel.code, Some(0), "{cancel:?}");
+    assert!(!home.data.join(file).exists());
+    std::fs::write(
+        &editor,
+        "printf 'projects:\\n  alpha: {kind: goal, goal: canary}\\n' >> \"$1\"\n",
+    )
+    .unwrap();
+    let save = common::terminal_current(&home, &args);
+    assert_eq!(save.code, Some(0), "{save:?}");
+    assert!(home.data.join(file).is_file());
+    let report = rank(
+        &home,
+        json!([{"project":"alpha","tasks":[{"number":1,"goal_link":"example"}]}]),
+        "5",
+        true,
+    );
+    assert_eq!(report["tasks"][0]["kind"], "goal");
+}
+
+#[test]
+fn invalid_settings_explain_caller_order_but_empty_membership_still_excludes_everything() {
+    let input = json!([
+        {"project":"beta","tasks":[{"number":2},{"number":3,"assigned":true}]},
+        {"project":"alpha","tasks":[{"number":1,"urgent":true}]}]);
+    for (file, text, key) in [
+        ("settings.yaml", "{}", "project_priority"),
+        ("settings.yaml", "project_priority: 42", "project_priority"),
+        ("settings.yaml", "[wrong]", "project_priority"),
+        ("work/ranking.yaml", "projects: [alpha]", "projects"),
+        (
+            "work/ranking.yaml",
+            "projects: {alpha: {kind: Goal}}",
+            "kind",
+        ),
+        ("work/ranking.yaml", "enabled: maybe", "enabled"),
+    ] {
+        let home = ranked_home();
+        seed(&home, file, text);
+        let report = rank(&home, input.clone(), "5", false);
+        assert_eq!(numbers(&report), [2, 1], "{file} {key}");
+        let notice = report["notice"].as_str().unwrap();
+        for term in [file, key, "caller order"] {
+            assert!(notice.contains(term), "{notice}");
+        }
+        assert!(!notice.contains("empty"));
+        assert!(!notice.contains("could not be read"));
+        seed(&home, "settings.yaml", "project_priority: []\n");
+        assert!(numbers(&rank(&home, input.clone(), "5", true)).is_empty());
+    }
+}
+
+#[test]
+fn item_diagnostics_and_stronger_duplicates_keep_other_work() {
+    let home = ranked_home();
+    let input = json!([
+        {"tasks":[]},
+        {"project":"Alpha","tasks":[{"number":7}]},
+        {"project":"alpha","error":false,"tasks":[
+            {"number":1,"goal_link":"example"},{"number":2},{"number":"canary"},
+            {"number":3,"urgent":"true"},{"number":2,"urgent":true,"goal_link":"canary"},
+            {"number":4},{"number":4,"goal_link":"example"}]}]);
+    let report = rank(&home, input, "5", true);
+    assert_eq!(numbers(&report), [2, 3, 1, 4]);
+    assert_eq!(report["tasks"][0]["kind"], "goal");
+    assert_eq!(report["tasks"][3]["kind"], "goal");
+    assert_eq!(report["failed_projects"], json!([]));
+    let warnings = report["warnings"].to_string();
+    for term in ["batch 1", "Alpha", "alpha", "task 3", "number", "urgent"] {
+        assert!(warnings.contains(term), "{warnings}");
+    }
+}
+
+#[test]
+fn rank_rejects_zero_and_explains_where_to_supply_input() {
+    let home = ranked_home();
+    for (args, key) in [
+        (vec!["work", "rank", "--limit", "0"], "--limit"),
+        (vec!["work", "rank"], "--tasks"),
+        (
+            vec!["work", "rank", "--tasks", "missing.json"],
+            "missing.json",
+        ),
+    ] {
+        let result = common::terminal_current(&home, &args);
+        assert_eq!(result.code, Some(2), "{result:?}");
+        assert!(
+            result.stdout.contains("work rank:") && result.stdout.contains(key),
+            "{result:?}"
+        );
+    }
+}
+
+#[test]
+fn empty_priority_explains_all_exclusions_once() {
+    let home = ranked_home();
+    seed(&home, "settings.yaml", "project_priority: []\n");
+    let report = rank(
+        &home,
+        json!([
+            {"project":"alpha","tasks":[{"number":1}]},
+            {"project":"beta","tasks":[{"number":2}]}
+        ]),
+        "5",
+        true,
+    );
+    assert!(numbers(&report).is_empty());
+    assert_eq!(
+        report["notice"],
+        "project_priority is empty: every project is excluded"
+    );
+    assert_eq!(report["warnings"], json!([]));
+}
+
+#[test]
+fn misspelled_metadata_warns_once_per_key_or_project() {
+    let home = ranked_home();
+    for (text, bad_name) in [
+        ("projets: {alpha: {kind: upkeep}}", "projets"),
+        ("projects: {Alpha: {kind: goal, goal: canary}}", "Alpha"),
+    ] {
+        seed(&home, "work/ranking.yaml", text);
+        let report = rank(
+            &home,
+            json!([{"project":"alpha","tasks":[
+            {"number":1,"goal_link":"canary"},{"number":2}]}]),
+            "5",
+            false,
+        );
+        let warnings = report["warnings"].as_array().unwrap();
+        assert_eq!(warnings.len(), 1);
+        let warning = warnings[0].as_str().unwrap();
+        assert!(
+            warning.contains("work/ranking.yaml") && warning.contains(bad_name),
+            "{warning}"
+        );
+        assert_eq!(report["tasks"][0]["kind"], "upkeep");
+    }
+}
+
+#[test]
+fn only_a_complete_goal_read_can_report_an_empty_queue() {
+    let home = ranked_home();
+    let mut batches = json!([
+        {"project":"gamma","tasks":[{"number":7}]},
+        {"project":"beta","tasks":[]},
+        {"project":"alpha","tasks":[{"number":8,"blocked":true,"goal_link":"example"}]}
+    ]);
+    let report = rank(&home, batches.clone(), "5", true);
+    assert_eq!(
+        report["notice"],
+        "Goal queue empty. Unused goal slots stay open."
+    );
+    batches[2]["tasks"][0]["number"] = json!("canary");
+    let bad = rank(&home, batches.clone(), "5", true);
+    assert_eq!(numbers(&bad), [7]);
+    let notice = bad["notice"].as_str().unwrap();
+    for term in ["alpha", "task 1", "could not be read", "read it again"] {
+        assert!(notice.contains(term), "{notice}");
+    }
+    batches[2] = json!({"project":"alpha","error":true});
+    let failed = rank(&home, batches.clone(), "5", true);
+    assert_eq!(numbers(&failed), [7]);
+    let notice = failed["notice"].as_str().unwrap();
+    assert!(notice.contains("alpha") && notice.contains("read it again"));
+    batches.as_array_mut().unwrap().pop();
+    let missing = rank(&home, batches, "5", true);
+    assert!(missing["notice"].as_str().unwrap().contains("alpha"));
+}
+
+fn check_damaged_yaml(file: &str) {
+    let home = ranked_home();
+    seed(&home, file, "broken: [");
+    let report = rank(
+        &home,
+        json!([{"project":"alpha","tasks":[{"number":2},{"number":1,"urgent":true}]}]),
+        "5",
+        true,
+    );
+    assert_eq!(numbers(&report), [2, 1]);
+    let notice = report["notice"].as_str().unwrap();
+    assert!(notice.contains("could not be read"), "{notice}");
+    assert!(
+        notice.contains(&format!("careerbrew data show {file} --keys")),
+        "{notice}"
+    );
+    assert!(!notice.contains("set project_priority") && !notice.contains("write projects"));
+}
+
+#[test]
+fn unreadable_project_settings_name_the_read_check() {
+    check_damaged_yaml("settings.yaml");
+}
+
+#[test]
+fn unreadable_ranking_names_the_read_check() {
+    check_damaged_yaml("work/ranking.yaml");
+}
+
+#[test]
+fn malformed_availability_warns_by_number_and_stays_excluded() {
+    let home = ranked_home();
+    let report = rank(
+        &home,
+        json!([{"project":"alpha","tasks":[
+            {"number":21,"blocked":"false"},{"number":22,"assigned":null},
+            {"number":23,"assignees":null},{"number":24,"state":null},
+            {"number":25,"open_pr":"false"},{"number":26,"blocked":true},
+            {"number":27,"state":"CLOSED"},{"number":28,"goal_link":"example"}
+        ]}]),
+        "5",
+        true,
+    );
+    assert_eq!(numbers(&report), [28]);
+    let warnings = report["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 5);
+    for (i, key) in ["blocked", "assigned", "assignees", "state", "open_pr"]
+        .iter()
+        .enumerate()
+    {
+        let warning = warnings[i].as_str().unwrap();
+        assert!(
+            warning.contains(*key) && warning.contains(&(i + 21).to_string()),
+            "{warning}"
+        );
+    }
+}
+
+#[test]
+fn no_ranking_file_names_the_first_edit() {
+    let home = fixture();
+    seed(&home, "settings.yaml", "project_priority: [alpha]\n");
+    let report = rank(
+        &home,
+        json!([{"project":"alpha","tasks":[{"number":1},{"number":2}]}]),
+        "5",
+        true,
+    );
+    assert_eq!(numbers(&report), [1]);
+    assert!(report["notice"]
+        .as_str()
+        .unwrap()
+        .contains("careerbrew data edit work/ranking.yaml"));
 }

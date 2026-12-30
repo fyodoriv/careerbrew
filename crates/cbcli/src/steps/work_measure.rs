@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub const COMMANDS: &[&str] = &["work.measure"];
+pub const COMMANDS: &[&str] = &["work.measure", "work.brief"];
 pub const STEP: super::Step = super::Step {
     id: "work-measure",
     commands: COMMANDS,
@@ -856,6 +856,11 @@ fn report(
 ) -> Value {
     let mut report = measure_slots();
     attach_baseline(&mut report, baseline.as_ref());
+    if let Some(row) = super::rust28b::start::work_update::record(&ctx.root) {
+        if day(&row["day"]).is_some_and(|at| at <= today && since.is_none_or(|s| at >= s)) {
+            set(&mut report, "update_seconds", row["seconds"].as_f64());
+        }
+    }
     set(
         &mut report,
         "surface",
@@ -1013,6 +1018,9 @@ fn read_saved(root: &Path) -> Result<Option<Value>, Outcome> {
 }
 
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name == "work.brief" {
+        return super::work_brief::run(ctx);
+    }
     if name != "work.measure" {
         return None;
     }

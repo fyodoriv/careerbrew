@@ -2262,6 +2262,9 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n",
         "",
     ),
+    // #3166 adds options to day start, without a new command.
+    (" [--loaded-stamp STAMP:KEY[:UNIX_SECONDS]] [--go-on]", ""),
+    ("  --loaded-stamp STAMP:KEY[:UNIX_SECONDS]  check the loaded chat before work\n  --go-on        accept this chat’s pending restart warning after consent\n",""),
     (" [--sources]", ""),
     (
         "  --sources            print what to write the update from; sends nothing\n",
@@ -2295,13 +2298,26 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
         "",
     ),
+    // Intentional difference #3160: remove brief before replaying the measure change.
+    (",check,brief,measure,", ",check,measure,"),
+    (", check, brief, measure,", ", check, measure,"),
+    ("    brief               show the tracks and next steps for this /work chat\n", ""),
+    (",check,measure,rank,tokens,", ",check,measure,tokens,"),
+    (", check, measure, rank, tokens,", ", check, measure, tokens,"),
+    ("    rank                rank open tasks for the work plan\n", ""),
     (",check,measure,tokens,", ",check,tokens,"),
     (", check, measure, tokens,", ", check, tokens,"),
     ("    measure             measure the /work change plan from local evidence\n", ""),
 ];
 
 /// Pages of commands that only the native program has.
-pub const NEWER_PAGES: &[&str] = &["day budget", "jobs levels-sign-in", "work measure"];
+pub const NEWER_PAGES: &[&str] = &[
+    "day budget",
+    "jobs levels-sign-in",
+    "work measure",
+    "work brief",
+    "work rank",
+];
 
 /// A help page or usage error without the newer options and commands, as
 /// Python recorded it.
@@ -2320,6 +2336,14 @@ pub fn before_newer_options_json(text: &str) -> String {
         .fold(text.to_owned(), |text, (new, old)| {
             text.replace(&line(new), &line(old))
         })
+}
+
+/// Intentional difference #3166. The recorded day.start note predates chat checks.
+pub fn before_loaded_stamp(text: &str) -> String {
+    text.replace(
+        ". Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent.",
+        "",
+    )
 }
 
 // Intentional Python difference #27. Restore only the exact changed wording
