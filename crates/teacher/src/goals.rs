@@ -5,6 +5,8 @@
 
 use crate::seams::{self, PATTERNS};
 use crate::{err, field, or, py_str, round_even, text, today, truthy, Ctx, Result};
+pub use careerbrew_projects::goals::current;
+use careerbrew_projects::goals::{date_of, pick_study_goal};
 use careerbrew_vault::canon::Canon;
 use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Value};
@@ -43,24 +45,6 @@ fn goal_error(message: impl Into<String>) -> crate::TutorError {
     err("GoalError", message)
 }
 
-fn date_of(goal: &Value) -> Option<String> {
-    or(field(goal, "date")).map(|value| text(Some(value)))
-}
-
-/// `_current(queue, today)`.
-pub fn current(queue: &[Value], today: NaiveDate) -> Option<Value> {
-    let t = today.format("%Y-%m-%d").to_string();
-    let mut ahead = queue
-        .iter()
-        .filter(|goal| date_of(goal).is_some_and(|date| date >= t))
-        .collect::<Vec<_>>();
-    ahead.sort_by_key(|goal| date_of(goal));
-    ahead
-        .first()
-        .map(|goal| (*goal).clone())
-        .or_else(|| queue.iter().find(|goal| date_of(goal).is_none()).cloned())
-}
-
 fn list(value: Option<&Value>) -> Vec<Value> {
     value.and_then(Value::as_array).cloned().unwrap_or_default()
 }
@@ -85,22 +69,10 @@ pub fn wrong_queue(ctx: &Ctx) -> Result<Option<String>> {
 /// promotion or custom goal (US-133).
 pub fn study_goal(ctx: &Ctx, on: Option<NaiveDate>) -> Result<Option<Value>> {
     let queue = list(field(&load(ctx)?, "queue"));
-    pick_study_goal(&queue, on.unwrap_or_else(|| today(&ctx.root)))
-}
-
-/// The goal that drives study: on a corporate machine a `grow` goal wins
-/// over no goal, a promotion goal or a custom one.
-fn pick_study_goal(queue: &[Value], on: NaiveDate) -> Result<Option<Value>> {
-    // `not goal`: Python counts an empty goal as none.
-    let goal = current(queue, on).filter(|g| g.as_object().is_none_or(|g| !g.is_empty()));
-    let weak = goal
-        .as_ref()
-        .is_none_or(|g| ["promotion", "custom"].contains(&text(field(g, "kind")).as_str()));
-    if weak && careerbrew_setup::machine::role()? == "corporate" {
-        let grow = queue.iter().find(|g| text(field(g, "kind")) == "grow");
-        return Ok(grow.cloned().or(goal));
-    }
-    Ok(goal)
+    Ok(pick_study_goal(
+        &queue,
+        on.unwrap_or_else(|| today(&ctx.root)),
+    )?)
 }
 
 /// `goals.load`.

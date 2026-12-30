@@ -714,20 +714,17 @@ fn known_cards(io: &Io, public: &Path) -> Option<Vec<String>> {
                 return None;
             };
             known.push(id.clone());
-            mine.push(careerbrew_tutor::public::qhash(question));
+            mine.extend(careerbrew_tutor::public::lookup_keys(question));
         }
     }
     for card in careerbrew_tutor::public::load_linked(&io.root, public).ok()? {
         let question = card.get("question")?.as_str()?;
-        let shared = mine.contains(&careerbrew_tutor::public::qhash(question))
-            || card
-                .get("match")
-                .and_then(|m| m.as_array())
-                .is_some_and(|m| {
-                    m.iter()
-                        .filter_map(|h| h.as_str())
-                        .any(|h| mine.iter().any(|own| own == h))
-                });
+        let shared = careerbrew_tutor::public::comparison_keys(
+            question,
+            careerbrew_tutor::strings(card.get("match")),
+        )
+        .iter()
+        .any(|key| mine.contains(key));
         if !shared {
             known.push(card.get("id")?.as_str()?.to_owned());
         }

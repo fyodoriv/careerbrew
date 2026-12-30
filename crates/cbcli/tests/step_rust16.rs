@@ -1792,7 +1792,7 @@ fn assert_clock_end(fixture: ClockEndHome) {
             with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
             std::fs::write(
                 home._dir.path().join("snap/data/settings.yaml"),
-                "timezone: Etc/UTC\nrun_pages: false\nwork_end: '09:00'\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
+                "timezone: Etc/UTC\nrun_pages: false\nwork_end: '09:00'\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /usr/bin/true\n",
             )
             .unwrap();
         }

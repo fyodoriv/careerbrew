@@ -125,7 +125,14 @@ pub fn from_exercise(
                 .and_then(|tests| tests.get(index))
                 .map(|test| text(field(test, "note")))
                 .unwrap_or_default();
-            if crate::truthy(field(result, "error")) {
+            if source == "rotate-image" && result["kind"] == "in-place" {
+                // The web table shows this grader message. Use it for the CLI and card too.
+                found.push(record(
+                    root, public_dir, &source, &pattern, "in-place",
+                    "returned the rotation without changing the input matrix",
+                    result["error"].as_str(),
+                )?);
+            } else if crate::truthy(field(result, "error")) {
                 let suffix = if note.is_empty() { String::new() } else { format!(": {note}") };
                 found.push(record(root, public_dir, &source, &pattern, "exception", &format!("{} (test {}{})", text(field(result, "error")), index + 1, suffix), custom("exception"))?);
             } else if Regex::new(r"(?i)empty|single|one element|duplicate|negative|zero|large|overflow|edge|null|none")

@@ -142,12 +142,18 @@ impl Plan {
         item: &Value,
         action: &str,
         mut id: String,
+        ids: &public::SourceIds,
     ) -> Result<Option<String>> {
         self.public_changed = true;
         let mut card = if action == "add" {
-            id = format!("kb-{}", public::qhash(&text(item.get("question"))));
-            if self.public.contains_key(&id) {
-                return Ok(Some("a public card already asks this question".into()));
+            let question = text(item.get("question"));
+            id = format!("kb-{}", ids.id(&question));
+            if let Some(other) = self.public.get(&id) {
+                let old = text(other.get("question"));
+                if public::comparison_key(&question) == public::comparison_key(&old) {
+                    return Ok(Some("a public card already asks this question".into()));
+                }
+                return Ok(Some(public::occupied_message(root, &old)?));
             }
             json!({"id":id,"question":"","answer":"","topic":"general","tags":[],"explanation":"","match":[],"prompt":self.prompt})
         } else if let Some(card) = self.public.get(&id) {
@@ -359,6 +365,15 @@ pub(super) fn run(path: &Path, dry_run: bool, keep: bool) -> Result<(bool, Strin
     let plan = from_canon(&plan);
     let items = plan.as_array().ok_or_else(invalid)?;
     let mut state = Plan::load(root, &repo, &dir, &store)?;
+    let mut ids = public::SourceIds::default();
+    for (id, card) in &state.public {
+        ids.saved(id, &text(card.get("question")));
+    }
+    for item in items {
+        if item["deck"] == "public" && item["action"] == "add" {
+            ids.include(&text(item.get("question")));
+        }
+    }
     let mut counts = BTreeMap::new();
     let mut problems = Vec::new();
     for (i, item) in items.iter().enumerate() {
@@ -373,7 +388,7 @@ pub(super) fn run(path: &Path, dry_run: bool, keep: bool) -> Result<(bool, Strin
         }
         let id = text(item.get("id"));
         let problem = if deck == "public" {
-            state.edit_public(root, item, action, id)?
+            state.edit_public(root, item, action, id, &ids)?
         } else {
             state.edit_private(item, action, id)
         };

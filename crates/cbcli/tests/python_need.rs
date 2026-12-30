@@ -326,6 +326,13 @@ fn measure(cases: &Cases, kind: &str) -> String {
         {
             assert_eq!(reason, "ok", "{name} must start natively in {kind}");
         }
+        if kind == "seeded" && name == "cards.explain-queue" {
+            // The seeded deck is valid. A native error is also a regression.
+            assert_eq!(
+                reason, "ok",
+                "seeded cards explain-queue must succeed in Rust"
+            );
+        }
         match reason {
             "exit-2" => usage.push(name.as_str()),
             "native-error" => errors.push(name.as_str()),
