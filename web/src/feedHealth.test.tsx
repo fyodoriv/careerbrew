@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { api, ApiError } from "./api";
 import type { FeedHealth } from "./api";
@@ -28,6 +28,7 @@ it("855-1 initial load says it is checking, not unknown, and asks for no repair"
   expect(region).toHaveTextContent("Checking work source freshness…");
   expect(region).not.toHaveTextContent("freshness is unknown");
   expect(region).not.toHaveTextContent("Ask Claude");
+  await waitFor(() => expect(answer).toBeDefined());
   await act(async () => { answer(current); });
   expect(region).toHaveTextContent("Work sources are current.");
 });
@@ -48,6 +49,7 @@ it("855-2 a failed health check shows the explained error and Retry, never the u
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(screen.getByRole("alert")).toBe(alert);
   expect(screen.getByRole("button", { name: "Retrying…" })).toHaveAttribute("aria-disabled", "true");
+  await waitFor(() => expect(answer).toBeDefined());
   await act(async () => { answer(current); });
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(region).toHaveTextContent("Work sources are current.");

@@ -665,6 +665,63 @@ fn a_review_falling_due_does_not_cancel_an_open_validation() {
 }
 
 #[test]
+fn skipping_the_current_exercise_needs_no_python() {
+    let home = Home::goal("interview", 600);
+    home.confirm(&["arrays and hashing".into()]);
+    // #3381: isolate both PATH and the checkout's optional interpreter.
+    let checkout = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(repo().join("knowledge"), checkout.path().join("knowledge"))
+        .unwrap();
+    let run = |id: &str, flags: &[&str]| {
+        let out = home
+            .command(MONDAY, &["teach", "complete", id])
+            .args(flags)
+            .args(["--seconds", "0"])
+            .env("CAREERBREW_NATIVE_REPO", checkout.path())
+            .env("PATH", checkout.path())
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8([out.stdout, out.stderr].concat()).unwrap(),
+        )
+    };
+    let id = "exercise:contains-duplicate";
+    let file = home.path("solution.txt");
+    home.write(
+        "solution.txt",
+        &solution(&json!({"exercise":{"id":"contains-duplicate"}})),
+    );
+    let path = file.to_str().unwrap();
+    let (code, said) = run(id, &["--code-file", path]);
+    assert_eq!(code, Some(2), "{said}");
+    assert_eq!(
+        said.trim(),
+        format!(
+            "error: {}",
+            careerbrew_exercises::runner::NO_PRACTICE_PYTHON
+        )
+    );
+    let (code, said) = run("exercise:other", &["--skip"]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("not the current step"), "{said}");
+    let (code, said) = run(id, &["--skip", "--code-file", path]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("--skip alone"), "{said}");
+    assert!(home.rows(LOG).is_empty());
+
+    let (code, said) = run(id, &["--skip"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(said.lines().next(), Some("Skipped for now."));
+    let rows = home.rows(LOG);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["ref"], "contains-duplicate");
+    assert_eq!(rows[0]["outcome"], "skipped");
+    assert_eq!(rows[0]["seconds"], 0);
+    assert!(!home.path("tutor/exercise-attempts.jsonl").exists());
+}
+
+#[test]
 fn completing_by_id_cannot_bypass_the_retry_delay() {
     let home = Home::goal("interview", 600);
     home.write(
