@@ -894,7 +894,7 @@ fn batch(home: &mut Home, json: bool) -> (Option<i32>, String) {
 #[test]
 fn a_damaged_gain_in_a_batch_is_named_and_the_others_are_judged() {
     type Damage = fn(&Home);
-    let cases: [(Damage, &str); 4] = [
+    let cases: [(Damage, &str); 12] = [
         (
             |home| {
                 edit(home, 1, |row| {
@@ -922,15 +922,58 @@ fn a_damaged_gain_in_a_batch_is_named_and_the_others_are_judged() {
             },
             "bad `rounds`",
         ),
+        (
+            |home| edit(home, 1, |row| row["tool"] = 7.into()),
+            "bad `tool`",
+        ),
+        (
+            |home| {
+                edit(home, 1, |row| {
+                    row.as_object_mut().unwrap().remove("stage");
+                });
+            },
+            "bad `stage`",
+        ),
+        (
+            |home| edit(home, 1, |row| row["evidence"] = "none".into()),
+            "bad `evidence`",
+        ),
+        (
+            |home| {
+                edit(home, 1, |row| {
+                    row.as_object_mut().unwrap().remove("state");
+                });
+            },
+            "bad `state`",
+        ),
+        (
+            |home| edit(home, 1, |row| row["state"] = 7.into()),
+            "bad `state`",
+        ),
+        (
+            |home| edit(home, 1, |row| row["state"] = Value::Null),
+            "bad `state`",
+        ),
+        (
+            |home| edit(home, 1, |row| row["state"] = "Pending".into()),
+            "bad `state`",
+        ),
+        (
+            |home| edit(home, 1, |row| row["state"] = "pendng".into()),
+            "bad `state`",
+        ),
     ];
     for (damage, why) in cases {
         for json in [false, true] {
             let mut home = pending_for(&["agentbrew"; 4]);
             damage(&home);
+            let damaged = gain(&home, 1);
             let (code, text) = batch(&mut home, json);
             assert_eq!(code, Some(2), "{why}: {text}");
-            let want = ["confirmed", "pending", "confirmed", "confirmed"];
-            assert_eq!(states(&home), want, "{why}: {text}");
+            assert_eq!(gain(&home, 1), damaged, "{why}: {text}");
+            for at in [0, 2, 3] {
+                assert_eq!(gain(&home, at)["state"], "confirmed", "{why}: {text}");
+            }
             assert!(!text.contains("jobs/"), "{why}: {text}");
             if json {
                 let reply: Value = serde_json::from_str(&text).unwrap();
@@ -997,5 +1040,23 @@ fn an_unfilled_template_paragraph_is_refused() {
     let text = stdout(&out);
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert!(text.contains("template text (FILL:)"), "{text}");
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+/// One saved gain.
+fn gain(home: &Home, at: usize) -> Value {
+    let text = fs::read_to_string(home.data().join(LEDGER)).unwrap();
+    serde_json::from_str(text.lines().nth(at).unwrap()).unwrap()
+}
+
+#[test]
+fn a_named_gain_with_a_bad_state_is_refused() {
+    let mut home = pending_for(&["agentbrew"]);
+    edit(&home, 0, |row| row["state"] = "Pending".into());
+    let seen = home.model(&[]);
+    let out = home.run(&["career", "gain", "judge", "g001"]);
+    let text = stdout(&out) + &String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains("bad `state`"), "{text}");
     assert!(seen.lock().unwrap().is_empty());
 }
