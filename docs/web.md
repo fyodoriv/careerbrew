@@ -397,6 +397,10 @@ Issue #142 (US-58, US-64). A page is a stack of blocks, and each block loads, fa
 - **Sidebar navigation** (issue #311): an unmodified click on a sidebar link sets the hash and notifies the route store (`followLink` in `web/src/router.ts`) inside the click itself. `useRoute` reads the URL with `useSyncExternalStore` (subscribed to `hashchange` and `careerbrew:route`), so React commits the destination and its loading label in the click's own task before paint, instead of waiting for the browser's queued `hashchange` event and then scheduling a yieldable concurrent render. Modified clicks (Cmd, Ctrl, Shift, Alt, middle button) and Back/Forward still go through the browser and `hashchange`.
 - **Loading-label timing**: the original macOS run recorded 118.2 ms from click to label. It did not record when the browser delivered the hash change. The hosted e2e job records click-to-hash-change, click-to-visible-label, a same-page layout probe, and how many API reads started before the label for each view while its reads are held (`CAREERBREW_US58_RECORD`, printed in the job log and summary). Goals opens 20 times from a cold cache and checks each open against the 100 ms product target; the other views keep the 300 ms CI hang guard. The label sample measures visible text in the DOM, not physical screen paint. The target is zero misses of 100 ms in 20 hosted macOS runs. If two or more runs miss, compare with the same-page layout probe.
 
+Week clears **New task** only if the saved title still matches the field.
+If the save fails, the title stays available for retry.
+The explanation report form also keeps edits made while a report is sending (#3378).
+
 ## Block order and paging
 
 Today’s Show all stays available while open asks refresh. A response for the older, shorter list cannot replace the expanded result.
