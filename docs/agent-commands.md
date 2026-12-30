@@ -157,4 +157,5 @@ Include every goal project, even one with an empty tasks array. A failed or miss
 Read the item named in the notice again before concluding the queue is empty.
 Malformed availability fields exclude the task and add its number to the warnings.
 Without ranking metadata, only upkeep is available. Run `careerbrew data edit work/ranking.yaml` to add goals.
+If every project read fails, check the warnings and retry even when ranking is off.
 For YAML or decryption errors, run `careerbrew data show settings.yaml --keys` or `careerbrew data show work/ranking.yaml --keys` for the named file.

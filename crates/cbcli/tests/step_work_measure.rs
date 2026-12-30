@@ -615,6 +615,17 @@ fn removing_a_project_overrides_saved_goals_and_emergencies() {
 }
 
 #[test]
+fn disabled_ranking_still_explains_when_all_reads_fail() {
+    let home = ranked_home();
+    seed(&home, "work/ranking.yaml", "enabled: false\n");
+    let batches =
+        ["alpha", "beta", "gamma", "delta"].map(|project| json!({"project":project,"error":true}));
+    let report = rank(&home, json!(batches), "5", true);
+    assert!(numbers(&report).is_empty());
+    assert_eq!(report["notice"], "Check warnings before retrying the plan.");
+}
+
+#[test]
 fn duplicate_rows_cannot_override_a_block_and_upkeep_has_a_ceiling() {
     let home = ranked_home();
     let data = json!([{"project":"alpha","tasks":[
