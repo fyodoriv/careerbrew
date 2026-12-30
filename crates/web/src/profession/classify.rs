@@ -1233,6 +1233,99 @@ mod tests {
     }
 
     #[test]
+    fn pay_period_review_cases() {
+        let mut failures = Vec::new();
+        let yearly = Some((150000, 190000));
+        let monthly = Some((144000, 180000));
+        let hourly = Some((156000, 197600));
+        let modest = Some((25000, 29000));
+        for (text, expected) in [
+            ("Monthly base salary: CAD 12,000 - 15,000", monthly),
+            ("$75 - $95 (day shift)", None),
+            ("$75 - $95. Join our weekly demo day.", None),
+            (
+                "Salary: $28,000 - $29,500. We hold weekly team meetings.",
+                Some((28000, 29500)),
+            ),
+            ("$12,000 - $15,000 monthly, plus annual bonus", monthly),
+            ("CAD 30,000 - 40,000 monthly", Some((360000, 480000))),
+            (
+                "We offer semi-monthly pay and a base salary of $150,000 - $190,000",
+                yearly,
+            ),
+            ("Salary: €25,000 - €29,000", modest),
+            ("$150,000 - $190,000, an equal opportunity employer", yearly),
+            ("$150,000 - $190,000, a competitive package", yearly),
+            ("$150,000 - $190,000 - a great chance", yearly),
+            ("$150,000 - $190,000, a weekly team lunch", yearly),
+            ("$150,000 - $190,000 / OTE", yearly),
+            ("$150,000 - $190,000 per location", yearly),
+            ("$12,000 - $15,000 monthly plus bonus", monthly),
+            ("$12,000 - $15,000 monthly base", monthly),
+            ("$12,000 - $15,000 monthly depending on experience", monthly),
+            ("$75 - $95 hourly DOE", hourly),
+            ("$75 - $95 hr", hourly),
+            ("$75 - $95 hour", hourly),
+            ("$75 - $95/hrs", hourly),
+            (
+                "We run a monthly compensation review, the range is $150,000 - $190,000",
+                yearly,
+            ),
+            (
+                "Our weekly pay cycle applies to the range $150,000 - $190,000",
+                yearly,
+            ),
+            (
+                "We run a monthly compensation review, the range is $25,000 - $29,000",
+                modest,
+            ),
+            (
+                "Our weekly pay cycle applies to the range $25,000 - $29,000",
+                modest,
+            ),
+            (
+                "We offer semi-monthly pay and a base salary of $25,000 - $29,000",
+                modest,
+            ),
+            ("Hourly rate: $75 - $95", hourly),
+            ("Weekly pay: $2,500 - $3,500", Some((130000, 182000))),
+            ("Daily rate: €400 - €600", Some((104000, 156000))),
+            ("$400 - $600 per day", Some((104000, 156000))),
+            ("$2,500 - $3,500 weekly", Some((130000, 182000))),
+            ("$2,500 - $3,500 / week", Some((130000, 182000))),
+            ("$12,000 - $15,000 per project", None),
+            ("Annual salary: $25,000 - $29,000", modest),
+            ("$25,000 - $29,000 per year", modest),
+            ("$1,000 - $1,500 weekly wellness allowance", None),
+            (
+                "Monthly salary range (gross): €4,000 - €5,500",
+                Some((48000, 66000)),
+            ),
+            ("$25,000 - $29,000 / OTE", modest),
+            (
+                "$28,000 - $29,500, a weekly team lunch",
+                Some((28000, 29500)),
+            ),
+            (
+                "$28,000 - $29,500 Weekly team lunches",
+                Some((28000, 29500)),
+            ),
+            ("Bi-weekly pay: $4,000 - $5,000", None),
+            ("Weekly hours: 40. Salary: $25,000 - $29,000", modest),
+            ("Monthly bonus, salary $25,000 - $29,000", modest),
+        ] {
+            let actual: Vec<_> = text_pay(text)
+                .iter()
+                .map(|p| (p["low"].as_i64().unwrap(), p["high"].as_i64().unwrap()))
+                .collect();
+            if actual.as_slice() != expected.as_slice() {
+                failures.push(format!("{text:?}: expected {expected:?}, got {actual:?}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
     fn yearly_ranges_and_punctuated_periods_keep_their_amounts() {
         let yearly = json!([[150000, 190000]]);
         let monthly = json!([[144000, 180000]]);
