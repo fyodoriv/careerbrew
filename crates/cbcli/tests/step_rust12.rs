@@ -1576,3 +1576,97 @@ fn learn_missing_file_names_print_as_python_prints_them() {
         assert_same(&home, &["learn", "concepts", "alpha", file], true, label);
     }
 }
+
+// Native-only differences from the recorded answers (#3411).
+fn recovery_home() -> Home {
+    prepare_step(
+        &Setup {
+            id: "learn-recovery",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    )
+}
+
+fn replay_fixture(body: &str) -> (Home, std::process::Command) {
+    let mut home = recovery_home();
+    let repo = home.home.join("sample");
+    std::fs::create_dir_all(repo.join("tests")).unwrap();
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("git")
+            .current_dir(&repo)
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success())
+    };
+    git(&["init", "-q"]);
+    for (file, subject) in [("README.md", "initial"), ("answer.txt", "exercise (#7)")] {
+        std::fs::write(repo.join(file), "sample").unwrap();
+        if file == "answer.txt" {
+            std::fs::write(repo.join("tests/test_sample.py"), "").unwrap();
+        }
+        git(&["add", "."]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            subject,
+        ]);
+    }
+    fake_tools(&mut home, &[("runner", body)]);
+    let runner = home._dir.path().join("fake-bin/runner");
+    let command = native_command(
+        &home,
+        &[
+            "learn",
+            "replay",
+            "start",
+            "alpha",
+            "7",
+            "--repo",
+            repo.to_str().unwrap(),
+            "--python",
+            runner.to_str().unwrap(),
+        ],
+    );
+    (home, command)
+}
+
+#[test]
+fn replay_reports_each_stage_before_the_slow_runner_starts() {
+    let (home, mut start) = replay_fixture(
+        r#"
+stage=before
+if [ -f answer.txt ]; then stage=with; fi
+/usr/bin/grep -Fx "Running tests $stage the change." "$HOME/progress" || exit 1
+/bin/sleep 0.1
+if [ "$stage" = before ]; then
+    echo 'ERROR collecting tests/test_sample.py'
+    touch "$HOME/collected"
+    exit 2
+fi
+echo 'PASSED tests/test_sample.py::test_sample'
+"#,
+    );
+    let progress = home.home.join("progress");
+    let out = start
+        .stderr(std::fs::File::create(&progress).unwrap())
+        .output()
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(progress).unwrap(),
+        "Running tests before the change.\nRunning tests with the change.\n"
+    );
+    assert!(home.home.join("collected").exists());
+    assert!(out.status.success(), "{out:?}");
+    assert!(!String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("Running tests"));
+}
