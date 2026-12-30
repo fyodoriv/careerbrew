@@ -235,32 +235,42 @@ exit 0"#
 }
 
 #[test]
-fn archive_outage_uses_one_deadline_but_malformed_json_ends_immediately() {
+fn archive_limits_permanent_failures_and_stops_a_hanging_viewer() {
     use std::time::{Duration, Instant};
-    for exit in [69, 1, 0] {
+    for (action, expected_calls) in [
+        ("exit 1", Some(3)),
+        ("echo '{'", Some(1)),
+        ("exit 69", None),
+        ("exec /bin/sleep 10", None),
+    ] {
         let mut home = fixture();
         let script = format!(
             r#"
+echo call >> "$0.calls"
 echo 'Excluded at least 1 child sessions by default. Use --include-children to include them.' >&2
-if [ {exit} -eq 0 ]; then echo '{{'; else echo '{{"sessions":[]}}'; fi
-exit {exit}"#
+{action}"#
         );
         common::fake_tools(&mut home, &[("agentsview", &script)]);
         let program = home._dir.path().join("fake-bin/agentsview");
-        let limit = if exit == 0 {
+        let limit = if expected_calls.is_some() {
             Duration::from_secs(4)
         } else {
             Duration::from_millis(250)
         };
         let start = Instant::now();
+        let calls = program.with_extension("calls");
         let read = archive_reader(Some(program), limit);
         let reason = read(&["session", "list"]).unwrap_err();
-        if exit == 0 {
+        if let Some(count) = expected_calls {
             assert_eq!(reason, BAD);
+            assert_eq!(
+                std::fs::read_to_string(calls).unwrap().lines().count(),
+                count
+            );
         } else {
             assert_eq!(
                 reason,
-                "chat archive did not answer. Wait a few minutes and retry"
+                "chat archive did not finish in time. Wait a few minutes and retry"
             );
             assert!(start.elapsed() >= limit);
             assert_eq!(read(&["session", "list"]).unwrap_err(), reason);
