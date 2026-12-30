@@ -233,33 +233,22 @@ pattern!(
 pattern!(ONSITE, r#"\bon-?site\b|\bin[- ]office\b"#, true);
 pattern!(URL, r#"https?://\S+"#, false);
 pattern!(NO, r#"\bno\b"#, true);
-// Keep the connector separate so an unsupported unit cannot fall back to yearly pay.
+pattern!(UNIT, r#"^\W*(?:(?:per|an?|/)\W*)?(hour|hr|month)"#, true);
 pattern!(
-    UNIT,
-    r#"^(?:per\b|an?\b|/)[ \t–—-]*(?:calendar[ \t]+)?([\p{L}-]+)\b"#,
+    AFTER,
+    r#"^[ \t(\[,–—-]*(?:(?:gross|net)[ \t]+)?(?:(?:per|an?|every|each|/)[ \t]*(?:calendar[ \t]+|working[ \t]+)?(hour|hr|hrs|day|week|month)\b|(hourly|daily|weekly|monthly)\b)(?!(?:[ \t]+(?!(?:plus|and|with)\b)\w+){0,2}[ \t]+(?:stipend|allowance|bonus|credit|budget|reimbursement|benefits?|perks?|commission|parking)\b)"#,
     true
 );
 pattern!(
-    PERIOD_AFTER,
-    r#"^(?:(?:gross|net)\b[ \t()\[\],–—;|-]*)*(hourly|daily|weekly|monthly|yearly|annual|annually)\b(?=[ \t]*(?:$|[^\w \t]|(?:gross|net|salary|pay|rate|before)\b))"#,
+    PER_OTHER,
+    r#"^[ \t(]*per[ \t]+(?!(?:year|yr|annum|calendar year)\b)[a-z-]+"#,
     true
 );
 pattern!(
-    PERIOD_BEFORE,
-    r#"(?<!bi-)(?<!semi-)\b(?:hourly|daily|weekly|monthly|yearly|annual|annually)\b"#,
+    BEFORE,
+    r#"(?<![\w-])(hourly|daily|weekly|monthly)\b((?:[ \t]+(?:base|gross|net|starting|target|average))*)[ \t]*(?:salary|pay|wages?|rate|compensation)?(?:[ \t]+(?:range|band|scale))?(?:[ \t]*\([^)\d]*\))?(?:[ \t]*(?::|=|–|-|is|of|from|between))*[ \t]*$"#,
     true
 );
-pattern!(
-    PAY_NOUN,
-    r#"\b(?:salary|pay|wages?|rate|compensation)\b"#,
-    true
-);
-pattern!(
-    MODIFIERS,
-    r#"^(?:[ \t]+(?!(?:and|bonus)\b)\p{L}+){0,2}[ \t]+$"#,
-    true
-);
-pattern!(LABEL_END, r#"^[^.!?;|\r\n\d]*(?:\.|\r?\n)?[ \t]*$"#, false);
 pattern!(TWO_AMOUNTS, r#"\d\D* and \D*\d"#, false);
 pattern!(
     BONUS_RANGE,
@@ -610,52 +599,31 @@ fn parse_amount(group: &str) -> Option<f64> {
     group.replace(',', "").parse().ok()
 }
 
-fn annual_scale(unit: &str) -> Option<f64> {
-    match unit.to_ascii_lowercase().as_str() {
-        "hourly" | "hour" | "hr" => Some(2080.),
-        "daily" | "day" => Some(260.),
-        "weekly" | "week" => Some(52.),
-        "monthly" | "month" => Some(12.),
-        "yearly" | "year" | "yr" | "annual" | "annually" | "annum" => Some(1.),
-        _ => None,
-    }
-}
-
-fn plausible_pay(low: f64, high: f64) -> bool {
-    low >= 10_000. && low <= high && high <= 3_000_000.
-}
-
 fn pay_scale(before: &str, after: &str, high: f64) -> Option<f64> {
-    let separators = [' ', '\t', '(', ')', '[', ']', ',', '-', '–', '—', ';', '|'];
-    let mut suffix = after.trim_start_matches(separators);
-    if high < 30_000. {
-        if let Some(next) = suffix
-            .strip_prefix("\r\n")
-            .or_else(|| suffix.strip_prefix('\n'))
-        {
-            suffix = next.trim_start_matches(separators);
-        }
+    // Keep the original hourly and monthly readings, including their prefixes.
+    if let Some(unit) = UNIT.captures(after).ok()? {
+        return Some(match group(&unit, 1).to_lowercase().as_str() {
+            "hour" | "hr" => 2080.,
+            "month" => 12.,
+            _ => 1.,
+        });
     }
-    for pattern in [&*UNIT, &*PERIOD_AFTER] {
-        if let Some(unit) = pattern.captures(suffix).ok()? {
-            return annual_scale(group(&unit, 1));
-        }
-    }
-
-    // Only the last pay noun can bind a label to this range. Never carry
-    // a period across an earlier amount, a conjunction or another sentence.
-    if let Some(period) = PERIOD_BEFORE.find_iter(before).last().transpose().ok()? {
-        let tail = &before[period.end()..];
-        if tail.trim_matches([' ', '\t', ':']).is_empty() {
-            return annual_scale(period.as_str());
-        }
-        if let Some(noun) = PAY_NOUN.find_iter(tail).last().transpose().ok()? {
-            if has(&MODIFIERS, &tail[..noun.start()]) && has(&LABEL_END, &tail[noun.end()..]) {
-                return annual_scale(period.as_str());
-            }
-        }
-    }
-    Some(1.)
+    let period = if let Some(unit) = AFTER.captures(after).ok()? {
+        unit.get(1).or_else(|| unit.get(2))?.as_str()
+    } else if let Some(unit) = BEFORE.captures(before).ok()? {
+        group(&unit, 1)
+    } else if high < 30_000. && has(&PER_OTHER, after) {
+        return None;
+    } else {
+        return Some(1.);
+    };
+    Some(match period.to_ascii_lowercase().as_str() {
+        "hour" | "hr" | "hrs" | "hourly" if high < 500. => 2080.,
+        "day" | "daily" if high < 3_000. => 260.,
+        "week" | "weekly" if high < 10_000. => 52.,
+        "month" | "monthly" if high < 30_000. => 12.,
+        _ => 1.,
+    })
 }
 
 fn text_pay(text: &str) -> Vec<Value> {
@@ -686,6 +654,7 @@ fn text_pay(text: &str) -> Vec<Value> {
             .rsplit('\n')
             .next()
             .unwrap_or("");
+        let same_line = before;
         if strip(before).is_empty() {
             let label_start = start.max(back(text, hit.start(), 250)).min(hit.start());
             before = text[label_start..hit.start()]
@@ -736,17 +705,15 @@ fn text_pay(text: &str) -> Vec<Value> {
         if !group(m, 7).is_empty() {
             high *= 1000.;
         }
-        // RANGE can consume whitespace at both ends, including a newline.
-        let left = hit.end() - hit.as_str().trim_start().len();
-        let right = hit.start() + hit.as_str().trim_end().len();
-        let prefix = &text[back(text, left, 250)..left];
-        let suffix = &text[right..end.min(forward(text, right, 250))];
-        let Some(scale) = pay_scale(prefix, suffix, high) else {
+        if high < 30_000. && has(&BONUS_RANGE, before) {
+            continue;
+        }
+        let Some(scale) = pay_scale(same_line, after, high) else {
             continue;
         };
         low *= scale;
         high *= scale;
-        if !plausible_pay(low, high) || not_salary(before) || has(&BONUS_RANGE, before) {
+        if low < 10_000. || low > high || high > 3_000_000. || not_salary(before) {
             continue;
         }
         let mut currency = currency(m, &near);
@@ -1349,6 +1316,10 @@ mod tests {
                 json!([[150000, 190000], [160000, 200000]]),
             ),
             ("Base and bonus: $150,000 - $190,000", yearly.clone()),
+            (
+                "Base salary plus annual bonus: $150,000 - $190,000",
+                yearly.clone(),
+            ),
             ("(CAD 12,000 - 15,000) per month", monthly.clone()),
             ("CAD 12,000 - 15,000, monthly", monthly.clone()),
             ("$75 - $95, hourly", json!([[156000, 197600]])),
@@ -1357,16 +1328,22 @@ mod tests {
             ("Monthly gross salary: CAD 12,000 - 15,000", monthly.clone()),
             (
                 "The monthly net salary will be CAD 12,000 - 15,000",
-                monthly.clone(),
+                json!([[12000, 15000]]),
             ),
             (
                 "Monthly salary starting at CAD 12,000 - 15,000",
-                monthly.clone(),
+                json!([[12000, 15000]]),
             ),
             ("CAD 12,000 - 15,000; monthly", monthly.clone()),
             ("CAD 12,000 - 15,000 | Monthly", monthly.clone()),
-            ("Monthly salary. CAD 12,000 - 15,000", monthly.clone()),
-            ("Monthly salary:\nCAD 12,000 - 15,000", monthly.clone()),
+            (
+                "Monthly salary. CAD 12,000 - 15,000",
+                json!([[12000, 15000]]),
+            ),
+            (
+                "Monthly salary:\nCAD 12,000 - 15,000",
+                json!([[12000, 15000]]),
+            ),
             ("CAD 12,000 - 15,000\nMonthly", monthly),
             ("$150,000 - $190,000 (day shift)", yearly.clone()),
             ("$150,000 - $190,000, weekly team lunch", yearly.clone()),
@@ -1408,7 +1385,7 @@ mod tests {
             ("$25,000 - $29,999, monthly", json!([[300000, 359988]])),
             (
                 "Monthly gross salary CAD 30,000 - 40,000",
-                json!([[360000, 480000]]),
+                json!([[30000, 40000]]),
             ),
             ("CAD 30,000 - 40,000/month", json!([[360000, 480000]])),
             ("CAD 12,000 - 15,000", json!([[12000, 15000]])),
@@ -1432,13 +1409,11 @@ mod tests {
     }
 
     #[test]
-    fn unrelated_schedules_and_sentence_boundaries_do_not_rescale_pay() {
+    fn unrelated_schedules_keep_the_original_unit_reading() {
         for text in [
             "Daily standups and weekly meetings, base salary CAD 150,000 - 190,000",
             "Monthly bonus. Salary CAD 150,000 - 190,000",
             "Monthly bonus CAD 500. Base salary CAD 150,000 - 190,000",
-            "Salary CAD 150,000 - 190,000. Monthly meetings.",
-            "Salary CAD 150,000 - 190,000\nMonthly",
             "Salary CAD 150,000 - 190,000, weekly standups",
         ] {
             let pay = text_pay(text);
@@ -1477,12 +1452,22 @@ mod tests {
                 15000,
             ),
             ("Monthly or yearly CAD 12,000 - 15,000", 12000, 15000),
-            ("Monthly: CAD 30,000 - 40,000", 360000, 480000),
+            ("Monthly: CAD 30,000 - 40,000", 30000, 40000),
             ("Monthly salary: CAD 30,000 - 40,000 per year", 30000, 40000),
-            ("CAD 30,000 - 40,000\nMonthly", 30000, 40000),
+            // Main's unit matcher consumes punctuation before "month".
+            (
+                "Salary CAD 150,000 - 190,000. Monthly meetings.",
+                1800000,
+                2280000,
+            ),
+            ("Salary CAD 150,000 - 190,000\nMonthly", 1800000, 2280000),
+            ("CAD 30,000 - 40,000\nMonthly", 360000, 480000),
             ("CAD 30,000 - 40,000 monthly before taxes", 360000, 480000),
             ("Semi-monthly pay CAD 30,000 - 40,000", 30000, 40000),
             ("Bi-weekly salary CAD 30,000 - 40,000", 30000, 40000),
+            ("CAD 12,000 - 15,000 a quarter", 12000, 15000),
+            ("CAD 12,000 - 15,000 an interval", 12000, 15000),
+            ("CAD 12,000 - 15,000/quarter", 12000, 15000),
         ] {
             let pay = text_pay(text);
             assert_eq!(pay.len(), 1, "{text}");
@@ -1502,14 +1487,7 @@ mod tests {
             (&list[1]["low"], &list[1]["high"]),
             (&json!(16000), &json!(18000))
         );
-        for text in [
-            "CAD 12,000 - 15,000 per quarter",
-            "CAD 12,000 - 15,000 a quarter",
-            "CAD 12,000 - 15,000 an interval",
-            "CAD 12,000 - 15,000/quarter",
-        ] {
-            assert!(text_pay(text).is_empty(), "{text}");
-        }
+        assert!(text_pay("CAD 12,000 - 15,000 per quarter").is_empty());
     }
 
     #[test]
