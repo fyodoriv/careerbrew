@@ -274,7 +274,7 @@ fn collection_error_is_allowed_only_when_the_pr_passes() {
         &[(
             "collect",
             r#"
-if grep -q cleanup src/queue.py; then echo 'PASSED tests/test_queue.py::test_queue'; exit 0; fi
+if /usr/bin/grep -q cleanup src/queue.py; then echo 'PASSED tests/test_queue.py::test_queue'; exit 0; fi
 echo 'ERROR collecting tests/test_queue.py'; exit 2"#,
         )],
     );
@@ -308,6 +308,8 @@ echo 'ERROR collecting tests/test_queue.py'; exit 2"#,
 
 fn replay_toy(id: &'static str) -> Toy {
     let toy = Toy::bare(id);
+    std::fs::create_dir_all(&toy.home.data).unwrap();
+    std::fs::write(toy.home.data.join(".plaintext"), "").unwrap();
     toy.start_repo();
     let commit = |subject: &str| {
         for args in [
@@ -337,18 +339,110 @@ fn replay_toy(id: &'static str) -> Toy {
         "def test_queue(): assert True\n",
     );
     toy.file("toyrepo/src/queue.py", "class Queue: ...  # cleanup\n");
+    toy.file("toyrepo/solution-marker", "merged");
     commit("refactor: tidy queue (#7)");
     toy
 }
 
 #[test]
+fn replay_start_runs_path_and_checkout_venv_interpreters() {
+    let mut toy = replay_toy("learn-interpreters");
+    let home = &mut toy.home;
+    let project_bin = toy.repo.join(".venv/bin");
+    std::fs::create_dir_all(&project_bin).unwrap();
+    let checkout = home._dir.path().join("checkout");
+    std::fs::create_dir(&checkout).unwrap();
+    with_env(home, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    let path_bin = home._dir.path().join("bin");
+    std::fs::create_dir(&path_bin).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/git", path_bin.join("git")).unwrap();
+    // PATH may include the learned environment through a directory alias.
+    let alias = home._dir.path().join("project-bin");
+    std::os::unix::fs::symlink(&project_bin, &alias).unwrap();
+    let selected = home._dir.path().join("selected");
+    std::fs::create_dir(&selected).unwrap();
+    let path_python = selected.join("python3");
+    {
+        // Model pytest installed with pip --user. Isolated mode and -s hide it.
+        let user_base = home._dir.path().join("user-site");
+        std::fs::create_dir(&user_base).unwrap();
+        std::fs::write(user_base.join("pytest"), "").unwrap();
+        with_env(home, "PYTHONUSERBASE", user_base.to_str().unwrap());
+        common::fake_tools(
+            home,
+            &[
+                ("forbidden", r#"echo ran > "$HOME/project-ran""#),
+                ("unsuitable", r#"echo checked > "$HOME/probed"; exit 1"#),
+                (
+                    "usable",
+                    r#"
+if [ "$*" != "-m pytest --version" ]; then
+    if [ -f solution-marker ]; then echo 'PASSED tests/test_queue.py::test_queue'; exit 0; fi
+    echo 'FAILED tests/test_queue.py::test_queue'; exit 1
+fi
+[ "$PWD" = / ] && [ -z "$CAREERBREW_HOME$CAREERBREW_KEY_FILE$PYTHONHOME$PYTHONPATH" ] || exit 1
+[ -z "$PYTHONNOUSERSITE" ] && [ -f "$PYTHONUSERBASE/pytest" ] || exit 1
+[ "$*" = "-m pytest --version" ]"#,
+                ),
+            ],
+        );
+        let bin = home._dir.path().join("fake-bin");
+        for (tool, dir) in [
+            ("forbidden", &project_bin),
+            ("unsuitable", &path_bin),
+            ("usable", &selected),
+        ] {
+            std::os::unix::fs::symlink(bin.join(tool), dir.join("python3")).unwrap();
+        }
+        home.path = std::env::join_paths([&alias, &path_bin, &selected])
+            .unwrap()
+            .into_string()
+            .unwrap();
+    }
+
+    let folder = home.data.join("learn/toy/replay");
+    let check = |python: &std::path::Path| {
+        toy.ok(T0, &["learn", "replay", "start", "toy", "7"]);
+        let task: Value =
+            serde_json::from_slice(&std::fs::read(folder.join("7.json")).unwrap()).unwrap();
+        assert_eq!(task["cmd"][0], python.to_str().unwrap());
+    };
+    check(&path_python);
+    assert!(!toy.home.home.join("project-ran").exists());
+    assert!(toy.home.home.join("probed").exists());
+    for name in ["7", "7.json"] {
+        std::fs::rename(folder.join(name), folder.join(format!("path-{name}"))).unwrap();
+    }
+    let venv = checkout.join(".venv/bin");
+    std::fs::create_dir_all(&venv).unwrap();
+    let checkout_python = venv.join("python");
+    std::os::unix::fs::symlink(&path_python, &checkout_python).unwrap();
+    check(&checkout_python);
+}
+
+#[test]
 fn replay_needs_a_real_failure_before_work() {
     let mut toy = replay_toy("learn-before");
-    fake_tools(&mut toy.home, &[
-        ("green", "echo 'PASSED tests/test_queue.py::test_queue'"),
-        ("broken", "echo 'ERROR collecting tests/test_queue.py'; exit 1"),
-        ("red", "if test -e solved || grep -q cleanup src/queue.py; then echo 'PASSED tests/test_queue.py::test_queue'; elif test -e skipped; then echo 'PASSED tests/test_queue.py::other'; else echo 'FAILED tests/test_queue.py::test_queue - assertion'; exit 1; fi"),
-    ]);
+    fake_tools(
+        &mut toy.home,
+        &[
+            ("green", "echo 'PASSED tests/test_queue.py::test_queue'"),
+            (
+                "broken",
+                "echo 'ERROR collecting tests/test_queue.py'; exit 1",
+            ),
+            (
+                "red",
+                "echo 'PASSED tests/test_queue.py::other'
+if test -e solved || test -e solution-marker; then
+    echo 'PASSED tests/test_queue.py::test_queue'
+elif ! test -e skipped; then
+    echo 'FAILED tests/test_queue.py::test_queue - assertion'
+    exit 1
+fi",
+            ),
+        ],
+    );
     let folder = toy.home.data.join("learn/toy/replay");
     let start = |tool: &str| {
         let path = toy.home._dir.path().join("fake-bin").join(tool);
@@ -383,6 +477,29 @@ fn replay_needs_a_real_failure_before_work() {
         assert!(!folder.join("7.json").exists() && !folder.join("7").exists());
         assert_ne!(check().0, 0);
     }
+    let measure = |tool: &str| {
+        let path = toy.home._dir.path().join("fake-bin").join(tool);
+        let text = toy.ok(
+            T0,
+            &[
+                "learn",
+                "replay",
+                "measure",
+                "--repo",
+                toy.repo.to_str().unwrap(),
+                "--python",
+                path.to_str().unwrap(),
+                "--json",
+            ],
+        );
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    assert_eq!(measure("green")["runnable"], 0);
+    assert_eq!(
+        measure("broken")["rows"][0]["why"],
+        "the tests fail on the PR itself: ERROR collecting tests/test_queue.py"
+    );
+    assert_eq!(measure("red")["runnable"], 1);
     let (code, out) = start("red");
     assert_eq!(code, 0, "{out}");
     std::fs::write(folder.join("7/skipped"), "").unwrap();

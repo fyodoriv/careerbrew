@@ -1141,6 +1141,12 @@ fn status_json(st: &Value, order: &[String]) -> Option<String> {
 fn step_json(root: &Path, slug: &str, step: &Value) -> Option<String> {
     let plain = |key: &str| Some((key.to_owned(), json_of(step.get(key)?)?));
     let mut fields = vec![plain("mode")?, plain("why")?];
+    if let Some(skipped) = step.get("skipped") {
+        fields.push((
+            "skipped".into(),
+            json_of_canon(&careerbrew_setup::value::to_canon(skipped))?,
+        ));
+    }
     if let Some(id) = str_of(step, "concept") {
         for key in ["concept", "section", "title", "level"] {
             fields.push(plain(key)?);
@@ -2335,6 +2341,7 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let file = super::rust28b2_indie::py_path(given);
     let file = file.as_str();
     let check = args.flag("check");
+    let json = args.flag("json");
     let consume = args.flag("consume");
     let root = &ctx.root;
     // A sealed folder needs the key (Python could make one); a plaintext
@@ -2481,7 +2488,11 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         ));
         return Some(Outcome {
-            stdout: out,
+            stdout: if json {
+                format!("{}\n", serde_json::json!({"problems":problems}))
+            } else {
+                out
+            },
             stderr: String::new(),
             code: i32::from(!problems.is_empty()),
             emit_event: true,
@@ -2510,6 +2521,7 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let manifest = manifest_ok(root, &slug)?;
     let plan = import_plan(root, &slug, &rows, &manifest)?;
+    let changed = lp::changed_titles(root, project, &values).ok()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     store
@@ -2543,10 +2555,16 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             sections.push(section);
         }
     }
-    done(format!(
-        "imported {} concept(s) in {} section(s); each is a card with spaced reviews\n",
+    if json {
+        return done(format!(
+            "{}\n",
+            serde_json::json!({"concepts":rows.len(),"sections":sections.len(),"changed_titles":changed})
+        ));
+    }
+    done(careerbrew_learn::cli::import_summary(
         rows.len(),
-        sections.len()
+        sections.len(),
+        &changed,
     ))
 }
 

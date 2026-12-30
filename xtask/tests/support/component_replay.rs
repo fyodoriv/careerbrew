@@ -3,20 +3,16 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::{env, fs};
 
-// Intentional differences (#3349). The grading fixture imports inside the
-// test. Start adds one run. Check the exact Rust inputs before mapping the
-// six results back to the five recorded Python calls.
+// Intentional differences (#3349). Verify the original collection error
+// and a separate in-test failure. Both must pass on the PR commit.
 fn grading_calls() -> Value {
     let base = "def add(a, b):\n    return a + b\n";
     let solution = format!("{base}\n\ndef double(n):\n    return 2 * n\n");
     let merged = format!("{base}\n\ndef double(n):\n    return add(n, n)\n");
-    let test = "def test_double():\n    from toy import double\n    assert double(4) == 8\n";
-    let call = |source: &str, code: i32, grade: bool| {
-        let mut args =
-            "-m pytest -q -x -p no:cacheprovider -p no:xdist tests/test_double.py".to_owned();
-        if grade {
-            args.push_str(" -rA --color=no --no-header");
-        }
+    let original = "from toy import double\n\n\ndef test_double():\n    assert double(4) == 8\n";
+    let inside = "def test_double():\n    from toy import double\n    assert double(4) == 8\n";
+    let call = |source: &str, code: i32, test: &str| {
+        let args = "-m pytest -q -rA --color=no --no-header -p no:cacheprovider -p no:xdist tests/test_double.py";
         let argv = args.replace(' ', "\0") + "\0";
         let inputs = format!(
             "{}  -\n{}  src/toy/__init__.py\n{}  tests/test_double.py\n",
@@ -27,12 +23,15 @@ fn grading_calls() -> Value {
         json!({"input": super::digest(&inputs), "code": code})
     };
     json!([
-        call(base, 1, true),
-        call(base, 1, true),
-        call(&solution, 0, true),
-        call(base, 1, false),
-        call(&merged, 0, false),
-        call(&solution, 0, true)
+        call(base, 2, original),
+        call(&merged, 0, original),
+        call(base, 2, original),
+        call(&solution, 0, original),
+        call(base, 2, original),
+        call(&merged, 0, original),
+        call(&solution, 0, original),
+        call(base, 1, inside),
+        call(&merged, 0, inside)
     ])
 }
 

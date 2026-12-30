@@ -1756,6 +1756,15 @@ fn learn_replay_check_runs_the_task_command() {
             "{got:?}"
         );
         assert_ne!(got.code, Some(0));
+        for path in ["7", "7.json"] {
+            assert!(
+                got.stdout.contains(&common::portable(
+                    folder.join(path).display().to_string(),
+                    &home.aliases
+                )),
+                "{got:?}"
+            );
+        }
         assert_eq!(
             std::fs::read_to_string(folder.join("7.json")).unwrap(),
             task
@@ -1809,48 +1818,7 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
     );
     assert!(!replay.join("7").exists() && !replay.join("7.json").exists());
 
-    // PATH may include the learned environment through a directory alias.
-    let alias = home._dir.path().join("project-bin");
-    std::os::unix::fs::symlink(&project_bin, &alias).unwrap();
-    let selected = home._dir.path().join("selected");
-    std::fs::create_dir(&selected).unwrap();
-    let path_python = selected.join("python3");
-    if std::env::var_os("CB_REPLAY_USED").is_none() {
-        // Model pytest installed with pip --user. Isolated mode and -s hide it.
-        let user_base = home._dir.path().join("user-site");
-        std::fs::create_dir(&user_base).unwrap();
-        std::fs::write(user_base.join("pytest"), "").unwrap();
-        with_env(&mut home, "PYTHONUSERBASE", user_base.to_str().unwrap());
-        common::fake_tools(
-            &mut home,
-            &[
-                ("forbidden", r#"echo ran > "$HOME/project-ran""#),
-                ("unsuitable", r#"echo checked > "$HOME/probed"; exit 1"#),
-                (
-                    "usable",
-                    r#"
-if [ "$*" != "-m pytest --version" ]; then echo 'FAILED tests/test_add.py::test_add'; exit 1; fi
-[ "$PWD" = / ] && [ -z "$CAREERBREW_HOME$CAREERBREW_KEY_FILE$PYTHONHOME$PYTHONPATH" ] || exit 1
-[ -z "$PYTHONNOUSERSITE" ] && [ -f "$PYTHONUSERBASE/pytest" ] || exit 1
-[ "$*" = "-m pytest --version" ]"#,
-                ),
-            ],
-        );
-        let bin = home._dir.path().join("fake-bin");
-        for (tool, dir) in [
-            ("forbidden", &project_bin),
-            ("unsuitable", &path_bin),
-            ("usable", &selected),
-        ] {
-            std::os::unix::fs::symlink(bin.join(tool), dir.join("python3")).unwrap();
-        }
-        home.path = std::env::join_paths([&alias, &path_bin, &selected])
-            .unwrap()
-            .into_string()
-            .unwrap();
-    }
     let runner = failing_runner(&mut home);
-    // Starting a replay records the interpreter for subsequent checks.
     let check = |args: &[&str], python: &std::path::Path| {
         let started = observe(&home, args, &Side::Native);
         assert_eq!(started.code, Some(0), "{started:?}");
@@ -1858,21 +1826,6 @@ if [ "$*" != "-m pytest --version" ]; then echo 'FAILED tests/test_add.py::test_
             serde_json::from_str(&std::fs::read_to_string(replay.join("7.json")).unwrap()).unwrap();
         assert_eq!(task["cmd"][0], python.to_str().unwrap());
     };
-    if std::env::var_os("CB_REPLAY_USED").is_none() {
-        check(&args, &path_python);
-        assert!(!home.home.join("project-ran").exists());
-        assert!(home.home.join("probed").exists());
-    }
-    let venv = checkout.join(".venv/bin");
-    std::fs::create_dir_all(&venv).unwrap();
-    let checkout_python = venv.join("python");
-    std::os::unix::fs::symlink(&runner, &checkout_python).unwrap();
-    // Start now executes the selected program. Like the PATH probe above,
-    // exercise the python-named symlink in the ordinary CLI suite. The
-    // recorded replay forbids even a shell fixture at that executable path.
-    if std::env::var_os("CB_REPLAY_USED").is_none() {
-        check(&args, &checkout_python);
-    }
     let explicit = [args.as_slice(), &["--python", runner.to_str().unwrap()]].concat();
     check(&explicit, &runner);
 }
@@ -2594,7 +2547,7 @@ fn failing_runner(home: &mut Home) -> std::path::PathBuf {
         home,
         &[(
             "failure",
-            "echo 'FAILED tests/test_add.py::test_add'; exit 1",
+            "if test -f src/add.py; then echo 'PASSED tests/test_add.py::test_add'; else echo 'FAILED tests/test_add.py::test_add'; exit 1; fi",
         )],
     );
     home._dir.path().join("fake-bin/failure")

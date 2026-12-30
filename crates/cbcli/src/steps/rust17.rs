@@ -3071,7 +3071,13 @@ mod learnw {
             );
             let tests = careerbrew_learn::strings(task.get("tests")).join(", ");
             if task["resumed"] == true {
-                return ran(say(vec![format!("Kept your work in {}. To restart, move that folder aside and run start again.", task["dir"].as_str()?)]), 0);
+                return ran(
+                    say(vec![format!(
+                        "Kept your work. {}",
+                        replay::restart(root, project, pr)
+                    )]),
+                    0,
+                );
             }
             return ran(
                 say(vec![

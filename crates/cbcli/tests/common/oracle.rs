@@ -259,6 +259,14 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
                     r#""merge --ff-only --quiet @{u}")"#,
                 );
             }
+            // Intentional difference (#3349). The successful measure fixture
+            // names its passing test for the shared replay check.
+            if entry.file_name() == "py" && text.contains("parent-of-gggg") {
+                text = text.replace(
+                    "echo 'PASSED tests/test_a.py::test_x'; echo '1 passed'",
+                    "echo '1 passed'",
+                );
+            }
             // A Mac on Apple silicon answers 1 and Linux records 0. Both mean that the
             // hardware matches the program (`checkup_fixture`).
             if cfg!(target_os = "macos")

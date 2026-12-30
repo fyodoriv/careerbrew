@@ -592,12 +592,7 @@ fn replay_case(base: &Path) -> Result<Value> {
         false,
     )?;
     let rows = replay::candidates(&repo, 50)?;
-    // Intentional difference (#3349). Keep the original commit ids for the
-    // list. For grading, fail inside the test instead of during collection.
-    let repo = replay_fixture(
-        &ws.base.join("grading"),
-        "def test_double():\n    from toy import double\n    assert double(4) == 8\n",
-    )?;
+
     let before = git(&repo, &["status", "--porcelain", "--ignored"])?;
     let refs = std::fs::read_dir(repo.join(".git"))?
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -618,6 +613,14 @@ fn replay_case(base: &Path) -> Result<Value> {
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect::<BTreeSet<_>>();
     let cli_check = cli::caught(cli::replay_check(&ws.root, "Toy", 7));
+    // #3349: the original test fails during collection. Also exercise an
+    // import failure inside a collected test, with a separate task.
+    let inside = replay_fixture(
+        &ws.base.join("grading"),
+        "def test_double():\n    from toy import double\n    assert double(4) == 8\n",
+    )?;
+    let second = replay::start(&ws.root, "Inside", 7, inside.to_str(), Some(&python))?;
+    assert_eq!(second["failed_test"], task["failed_test"]);
     Ok(json!({
         "candidates": rows,
         "task": {"pr": task["pr"], "title": task["title"], "tests": task["tests"], "inside_data": work.starts_with(&ws.root), "parent_has_no_double": parent_has_no_double},

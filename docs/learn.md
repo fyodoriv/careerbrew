@@ -41,10 +41,14 @@ careerbrew learn list
 untouched section, then the weakest section's next concept whose prerequisites are mastered.
 
 - Use the level shown by `learn next`. A missing level earns no extra credit.
-  Add the missing question to the deck and run `careerbrew learn concepts <project> concepts.yaml`.
-  A saved mastery mark stays in place. A due review needs a real question at the saved level.
+  Teach and quiz use the lowest question at or above the target, then fall back to the highest at apply or above.
+  Mastery needs two correct answers including one at apply or higher.
+  See `skipped` for open concepts and missing levels. When none can proceed, `build` asks for more questions.
+  Add them and run `careerbrew learn concepts <project> concepts.yaml`.
+  Existing mastery stays in place. Reviews and retests use the nearest question and credit its actual level.
 - Keep the concept ID and title when rewording a prompt or adding a question.
   Case and spacing in the title do not matter. Change the title or ID for a new subject.
+  Import lists affected concepts in `changed_titles` with `--json`. Restore the old title to count those answers again.
   Old answers stay in the log. Entries made before subject tracking still count by ID.
   A saved review or retest stays due when its answer history is missing.
 - A missed retest or review takes mastery away. Only answers after the miss count again, and
@@ -67,7 +71,11 @@ location and run the same start command again.
 `learn replay list <project>` lists the newest small squash-merged PRs (at most 12 files
 and 500 changed lines) in the project's staged repo. `learn replay start <project> <pr>`
 makes a shared clone at the PR's parent with only the PR's tests brought in; you make them
-pass, and `learn replay check` grades it. The PR title is the brief; the diff stays hidden.
+pass, and `learn replay check` grades it.
+Start and measure require a failing run before the PR and a passing run on the PR in a separate temporary clone.
+A missing import can qualify. Check needs a passing suite including the test that first passed on the PR.
+A 300-second timeout counts as a failed check. Measure reports the timeout and continues.
+To restart an older task without this evidence, move both paths in the message aside and run start again. The PR title is the brief; the diff stays hidden.
 Replay uses the Careerbrew checkout's interpreter when available, then tries each `python3` on PATH until one can run pytest.
 Automatic selection skips the learned project's `.venv` and recognizes pytest installed with `pip install --user`.
 If no interpreter qualifies, replay stops before cloning and shows an example path.
