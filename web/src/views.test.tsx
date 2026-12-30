@@ -1135,6 +1135,7 @@ it.each([0, 409, 500, 502])("checks the queue before grading again after an unce
   fireEvent.keyDown(document.body, { key: " " });
   fireEvent.keyDown(document.body, { key: "3" });
   expect(posts).toBe(1);
+  await waitFor(() => expect(reads).toBe(2));
   await act(async () => finish());
   expect(await screen.findByText("All done for now")).toBeVisible();
   const message = status === 409

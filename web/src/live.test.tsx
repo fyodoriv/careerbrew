@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHANGED_EVENT, startLiveRefresh, useLiveStatus } from "./live";
 import { useData } from "./useData";
@@ -58,7 +58,7 @@ describe("live refresh (issue #55)", () => {
     render(<Probe live />);
     expect(await screen.findByText("n=0")).toBeInTheDocument();
     n = 1;
-    expect(releaseFirst).toBeDefined();
+    await waitFor(() => expect(releaseFirst).toBeDefined());
     await act(async () => {
       releaseFirst?.(new Response(JSON.stringify({ version: "after" }), { status: 200 }));
       await vi.advanceTimersByTimeAsync(2100);
@@ -73,6 +73,7 @@ describe("live refresh (issue #55)", () => {
     window.addEventListener("careerbrew:changed", listener);
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { release = resolve; })));
     const stop = startLiveRefresh(1000);
+    await waitFor(() => expect(release).toBeDefined());
     stop();
     await act(async () => { release?.(new Response(JSON.stringify({ version: "after" }), { status: 200 })); });
     expect(listener).not.toHaveBeenCalled();
@@ -91,6 +92,8 @@ describe("live refresh (issue #55)", () => {
     }));
     const stop = startLiveRefresh(1000);
     render(<Probe live />);
+    await waitFor(() => expect(releaseVersion).toBeDefined());
+    await waitFor(() => expect(releaseOld).toBeDefined());
     await act(async () => { releaseVersion?.(new Response(JSON.stringify({ version: "after" }), { status: 200 })); });
     expect(await screen.findByText("n=1")).toBeInTheDocument();
     await act(async () => { releaseOld?.(new Response(JSON.stringify({ n: 0 }), { status: 200 })); });
