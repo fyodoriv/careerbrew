@@ -448,33 +448,45 @@ fn attach_explanation(mut card: Value, explanation: Option<&Value>) -> Value {
     card
 }
 
-/// Preserve explanation_for's tie rules in file order. A question is a
-/// fallback. The last public match beats it and the first private match wins.
-fn explain_queue(root: &Path, public: &[Value], rows: Vec<Value>) -> Result<Vec<Value>> {
-    if rows.is_empty() {
-        return Ok(rows);
-    }
-    let private = crate::public::private_cards(root)?;
-    let mut index = BTreeMap::new();
-    for card in public {
-        let hash = crate::public::comparison_key(&text(field(card, "question")));
-        index.entry(hash).or_insert(card);
-    }
-    let mut links = BTreeMap::new();
-    for card in public.iter().chain(private.iter().rev()) {
-        for hash in crate::public::links_for(card) {
-            links.insert(hash, card);
+fn study_index<'a>(
+    cards: &BTreeMap<String, Value>,
+    public: &'a [Value],
+    private: &'a [Value],
+) -> crate::public::Explanations<'a, Value> {
+    let mut sources = crate::public::SourceIds::default();
+    if !private.is_empty() {
+        for card in cards.values() {
+            sources.include(&text(field(card, "question")));
         }
     }
-    Ok(rows
-        .into_iter()
-        .map(|card| {
-            let keys = crate::public::lookup_keys(&text(field(&card, "question")));
-            let found = crate::public::best_match(&keys, |key| links.get(key).copied())
-                .or_else(|| index.get(&keys[0]).copied());
-            attach_explanation(card, found)
-        })
-        .collect())
+    let mut index = crate::public::Explanations::new(sources);
+    for card in public {
+        index.add_public(
+            card,
+            &text(field(card, "id")),
+            &text(field(card, "question")),
+            strings(field(card, "match")),
+        );
+    }
+    for card in private {
+        index.add_private(
+            card,
+            &text(field(card, "id")),
+            &text(field(card, "question")),
+            strings(field(card, "match")),
+        );
+    }
+    index
+}
+
+pub(crate) fn study_explanation(
+    root: &Path,
+    public_dir: &Path,
+    question: &str,
+) -> Result<Option<Value>> {
+    let Decks { cards, public } = load_cards(root, public_dir, |_| {})?;
+    let private = crate::public::private_cards(root)?;
+    Ok(study_index(&cards, &public, &private).of(question).cloned())
 }
 
 pub fn states(root: &Path) -> Result<BTreeMap<String, CardState>> {
@@ -706,18 +718,18 @@ pub fn queue_tagged(
         Some(cap) => cap,
         None => new_per_day(root)?,
     };
-    let Decks { mut cards, public } = load_cards(root, public_dir, |_| {})?;
-    if let Some(tags) = tags {
-        cards.retain(|_, card| {
+    let Decks { cards, public } = load_cards(root, public_dir, |_| {})?;
+    let eligible = cards.iter().filter(|(_, card)| {
+        tags.is_none_or(|tags| {
             strings(field(card, "tags"))
                 .iter()
                 .any(|t| tags.contains(t))
-        });
-    }
+        })
+    });
     let states = states(root)?;
     let suspended = suspended(root)?;
-    let mut due = cards
-        .iter()
+    let mut due = eligible
+        .clone()
         .filter(|(id, _)| {
             !suspended.contains(*id) && states.get(*id).is_some_and(|state| state.due <= at)
         })
@@ -738,8 +750,7 @@ pub fn queue_tagged(
         .map(|row| text(field(row, "card")))
         .collect::<BTreeSet<_>>();
     let slots = (cap - introduced.len() as i64).max(0) as usize;
-    let fresh = cards
-        .iter()
+    let fresh = eligible
         .filter(|(id, _)| !states.contains_key(*id) && !suspended.contains(*id))
         .map(|(_, card)| {
             let mut card = card.clone();
@@ -756,8 +767,18 @@ pub fn queue_tagged(
     )
     .into_iter()
     .take(slots);
-    let rows = due_rows.into_iter().chain(new_rows).take(limit).collect();
-    explain_queue(root, &public, rows)
+    let mut rows = due_rows.into_iter().chain(new_rows).take(limit).peekable();
+    if rows.peek().is_none() {
+        return Ok(Vec::new());
+    }
+    let private = crate::public::private_cards(root)?;
+    let index = study_index(&cards, &public, &private);
+    Ok(rows
+        .map(|card| {
+            let found = index.of(&text(field(&card, "question")));
+            attach_explanation(card, found)
+        })
+        .collect())
 }
 
 /// `cards.next_new`: the first unseen card with one of `tags`, in the order of
