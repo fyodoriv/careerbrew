@@ -52,6 +52,11 @@ def plain(r, like):
         return list(r)
     return r
 
+def matrix_rows(value):
+    if not isinstance(value, list):
+        return value
+    return [list(row) if isinstance(row, tuple) else row for row in value]
+
 def same(got, exp, mode):
     if mode == "sorted" and isinstance(got, list) and isinstance(exp, list):
         key = lambda x: json.dumps(x, sort_keys=True)  # outer order free, inner order exact
@@ -91,9 +96,13 @@ for i, t in enumerate(payload["tests"]):
         else:
             args = [build(a) for a in t["args"]]
             got = plain(target(*args), t.get("expected"))
+            if payload.get("rotate_in_place"):
+                got = matrix_rows(got)
             ok = same(got, t["expected"], payload.get("compare", "exact"))
-            if ok and payload.get("rotate_in_place") and args[0] != t["expected"]:
-                results.append({"i": i, "ok": False, "error": "Rotate the input matrix in place.", "ms": round((time.perf_counter() - t0) * 1000, 2)})
+            if ok and payload.get("rotate_in_place") and matrix_rows(args[0]) != t["expected"]:
+                results.append({"i": i, "ok": False, "kind": "in-place",
+                                "error": "Rotate the input matrix in place.",
+                                "ms": round((time.perf_counter() - t0) * 1000, 2)})
                 continue
         results.append({"i": i, "ok": ok, "got": repr(got)[:300], "ms": round((time.perf_counter() - t0) * 1000, 2)})
     except Exception as e:
