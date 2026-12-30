@@ -84,28 +84,18 @@ checks the published skill name and preserves that section-order rule.
 
 ## Update before work
 
-Use `day start --update-only --json --loaded-stamp STAMP:KEY` with a fresh random key per chat.
-Reuse that key for retries and explicit consent (`--go-on`). Append `:UNIX_SECONDS` only for a known chat start time.
-After editing commands/work.md, replace its stamp with the first 16 hex digits of the file's SHA-256 with the stamp replaced by literal STAMP. Update the matching constant in the work_update test.
-Hosts can also pass `CAREERBREW_CHAT_STARTED` in Unix seconds.
-Never use the time of a later shell call as the creation time.
+Use `careerbrew day start --update-only --json --loaded-stamp STAMP:KEY` with the loaded stamp and one fresh random key per chat.
+Reuse the key for retries and consent. For a known chat start time, append `:UNIX_SECONDS` or set `CAREERBREW_CHAT_STARTED` in Unix seconds. Never use a later shell time.
+If an old program rejects the option, force one unstamped update and retry. If it still rejects it, report that and continue with `careerbrew day run`.
 
-The update lock covers the comparison, including a cached start. Independent Git checkouts refresh together.
-These include local plugins, configured sources and installed agentbrew and dotfiles checkouts under the tooling folder.
-Tooling stays on its branch. It can advance on the default branch named by origin/HEAD (main if absent) when it tracks that branch on origin.
-A tracked edit prevents a tooling update. Git protects untracked files that an update would overwrite.
-A tracked edit in careerbrew can stay through a safe fast-forward. A refused source checkout skips repairs.
-If a tooling checkout stays on its last version, `kept_details` gives the reason and next step. Repairs and agent sync still run. A failed success stamp warns and leaves the update eligible for retry.
-Invalid checkout settings stop the stamped start with a native explanation. If validation rejects the checkout list before the update starts, the JSON includes the repair command and zero elapsed seconds. The program, dependencies, launcher and web repairs run together.
-Plugin refresh waits for the native program and its environment. Agent sync follows plugin deployment.
-The JSON keeps the redacted checkout and repair details, names failed parts in `kept` and gives a next step.
-An update does not signal another worker.
+Otherwise require `start_tasks: true`. For invalid checkout settings, show the repair command.
+Report `kept` parts, reasons and next steps from `kept_details`, warnings and faults.
+The update does not signal other workers. Never interrupt them.
+A program change alone lets work continue. A matching stamp proves nothing about other parts. Missing evidence reads `not known`.
 
-A changed instruction, skill, hook or tool configuration asks for a fresh chat before any task.
-A matching command stamp alone cannot prove what other files a chat loaded.
-Missing evidence reads `not known`. A program change alone lets work continue.
-Each chat compares the installed parts with its first snapshot, taken before its first update.
-An unanswered prompt stays with that chat across midnight. “Go on” covers only the versions named by that prompt.
-Two existing chats can each need a prompt for the same change. A fresh chat still stale by stamp or start time after a prompt for that version records a fault and continues.
-Consent and repeat faults mark the day report. If an older program rejects the stamp option, force one unstamped update and retry. If it still rejects the option, report that and continue with `careerbrew day run`. The [private record](privacy.md#where-data-lives) supplies
-`update_seconds` to `careerbrew work measure --step 8 --json`.
+For stale instructions, skills, hooks or tool settings, start no task. Say only “close this chat, open a new one, type /work”.
+The question stays with that chat across midnight. Retry with `--go-on` only after “go on” and only for the prompted versions.
+A fresh chat still stale by stamp or start time after a prompt for that version records a fault and continues.
+Consent and repeat faults mark the day report.
+
+See [update internals](agent-hosts-development.md#update-before-work).

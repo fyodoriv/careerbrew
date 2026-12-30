@@ -9,7 +9,8 @@ remote_policy:
   - handbook-gitlab-handbook-guide-to-all-re
 loop:
 - step: recruiter-screen
-  notes: Screening call, 30-40 minutes. Covers why GitLab, past roles, location, visa, notice period, and the salary range. Offers use market pay, not pay history (official).
+  notes: Screening call, 30-40 minutes. Covers why GitLab, past roles, location, visa, notice period, and the salary range. Offers use market pay, not pay history. After 5 minutes, GitLab marks a no-show
+    (official).
   sources:
   - handbook-gitlab-candidate-handbook-scree
 - step: online-assessment
