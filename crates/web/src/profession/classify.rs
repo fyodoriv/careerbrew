@@ -1208,6 +1208,49 @@ mod tests {
     }
 
     #[test]
+    fn yearly_ranges_and_punctuated_periods_keep_their_amounts() {
+        let yearly = json!([[150000, 190000]]);
+        let monthly = json!([[144000, 180000]]);
+        let mut failures = Vec::new();
+        for (text, expected) in [
+            (
+                "The annual salary range in the U.S. is $150,000 - $190,000",
+                yearly.clone(),
+            ),
+            ("Annual salary range:\n$150,000 - $190,000", yearly.clone()),
+            (
+                "We hold daily standups. Salary: $150,000 - $190,000",
+                yearly.clone(),
+            ),
+            (
+                "Annual bonus. Base salary: CAD 150,000 - 190,000",
+                yearly.clone(),
+            ),
+            (
+                "Yearly: CAD 150,000 - 190,000, USD 160,000 - 200,000",
+                json!([[150000, 190000], [160000, 200000]]),
+            ),
+            ("Base and bonus: $150,000 - $190,000", yearly.clone()),
+            ("(CAD 12,000 - 15,000) per month", monthly.clone()),
+            ("CAD 12,000 - 15,000, monthly", monthly),
+            ("$75 - $95, hourly", json!([[156000, 197600]])),
+            ("$150,000 - $190,000 per calendar year", yearly.clone()),
+            ("$150,000 - $190,000 per-year", yearly),
+        ] {
+            let actual = Value::Array(
+                text_pay(text)
+                    .iter()
+                    .map(|p| json!([p["low"], p["high"]]))
+                    .collect(),
+            );
+            if actual != expected {
+                failures.push(format!("{text:?}: expected {expected}, got {actual}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
     fn salary_period_belongs_to_one_range() {
         for (text, low, high) in [
             ("Monthly base salary: CAD 12,000 - 15,000", 144000, 180000),
