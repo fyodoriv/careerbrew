@@ -340,6 +340,24 @@ impl Report {
             if let Some(row) = row_of(inventory, script) {
                 self.assigned.insert(row.clone());
             } else if !is_built(script) {
+                if script == "node" {
+                    println!("story-exec: node launcher: {}", file_name(&exec.path));
+                    // Only fixed option names and placeholders, never argument values.
+                    let shape = exec
+                        .args
+                        .iter()
+                        .skip(1)
+                        .map(|arg| match arg.as_str() {
+                            "--conditions" => "--conditions",
+                            "-C" => "-C",
+                            "--" => "--",
+                            _ if std::ptr::eq(arg.as_str(), script) => "<script>",
+                            _ if arg.starts_with('-') => "<option>",
+                            _ => "<value>",
+                        })
+                        .collect::<Vec<_>>();
+                    println!("story-exec: start shape: {}", shape.join(" "));
+                }
                 self.unresolved
                     .entry(shown(script).into())
                     .or_default()
