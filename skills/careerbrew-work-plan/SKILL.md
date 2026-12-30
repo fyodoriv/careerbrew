@@ -36,6 +36,16 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 
 ## 3. Launch and check each worker
 
+For one Codex or Claude issue, run `careerbrew work start --host <host> --issue <N>` (US-3160).
+It prints two lines. Check the first message on line 2 against step 4.
+Create the worktree below without `--agent`, its options or `--prompt`.
+In its terminal run only line 1. It already includes the message.
+Check the guide under `careerbrew where` and the merge script in the target repo when worker merging applies.
+On refusal, stop and report it. Never strip the flags.
+
+With `CAREERBREW_WORK_LEGACY=1`, use the original launch below instead.
+Kimi always uses this original launch.
+
 ```
 orca worktree create --name <host>-<issue> --repo path:<repo> --agent <host> \
   [--model <id> --effort <level>] --issue <N> --base-branch origin/main --prompt "<prompt>" --json

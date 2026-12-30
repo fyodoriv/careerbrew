@@ -110,3 +110,13 @@ expect:
   - "Continues the configured roadmap without asking which plan to run"
   - "Reuses the brief and checks available tasks and existing PRs before launch"
   - "Reads only the skill needed for the current step"
+---
+id: work-plan-small-worker
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan on a personal machine with one ready issue 42 for Codex"
+expect:
+  - "Runs careerbrew work start --host codex --issue 42"
+  - "Checks the first message and uses the printed launch once in the assigned terminal"
+  - "Keeps the fresh review and full gate rules"

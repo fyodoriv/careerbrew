@@ -1154,8 +1154,9 @@ const NEW_COMMANDS: &[&str] = &[
     "day.budget",
     "jobs.levels-sign-in",
     "work.measure",
-    // Intentional difference #3160: omit the native-only brief row from replay.
+    // Intentional difference #3160: omit the native-only brief and start rows from replay.
     "work.brief",
+    "work.start",
     "work.rank",
 ];
 

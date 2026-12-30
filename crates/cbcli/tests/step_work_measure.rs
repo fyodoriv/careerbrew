@@ -1705,3 +1705,55 @@ fn no_ranking_file_names_the_first_edit() {
         .unwrap()
         .contains("careerbrew data edit work/ranking.yaml"));
 }
+
+#[test]
+fn worker_start_prints_only_reviewed_launches() {
+    use careerbrew_cli::steps::work_start::checked;
+    let home = brief_home();
+    for host in ["codex", "claude"] {
+        let start = |issue: &str| {
+            common::native_command(&home, &["work", "start", "--host", host, "--issue", issue])
+                .output()
+                .unwrap()
+        };
+        let result = start("42");
+        assert!(result.status.success(), "{:?}", result.stderr);
+        let text = String::from_utf8(result.stdout).unwrap();
+        let (line, message) = text.split_once('\n').unwrap();
+        assert!(message.chars().count() <= 4000);
+        assert!(
+            message.contains("#42") && message.contains("skills/careerbrew-work-plan/SKILL.md")
+        );
+        assert!(message.contains("local-gate") && message.contains("fresh review"));
+        assert!(line.ends_with(&format!("'{}'", message.trim_end())));
+        let flags = line
+            .strip_suffix(&format!(" '{}'", message.trim_end()))
+            .unwrap();
+        assert!(checked(host, flags));
+        assert!(
+            !checked(host, host),
+            "old start loads all servers and skills"
+        );
+        for bad in [
+            "--disable hooks",
+            "--sandbox danger-full-access",
+            "--ask-for-approval never",
+            "--dangerously-skip-permissions",
+        ] {
+            assert!(!checked(host, &format!("{flags} {bad}")));
+        }
+        if host == "codex" {
+            assert!(flags.contains("skills.include_instructions=false"));
+            assert!(flags.contains("mcp_servers.$name.enabled=false"));
+            assert!(flags.contains("--disable apps"));
+        } else {
+            assert!(flags.contains("--disable-slash-commands"));
+            assert!(flags.contains("--strict-mcp-config"));
+            assert!(flags.contains("Bash,Read,Edit,Write"));
+        }
+        for bad in ["0", "-1", "2;echo", "--disable"] {
+            let result = start(bad);
+            assert!(!result.status.success() && result.stdout.is_empty());
+        }
+    }
+}

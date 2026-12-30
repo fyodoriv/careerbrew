@@ -161,6 +161,7 @@ work.check.add native
 work.check.done native
 work.check.list native
 work.brief native
+work.start native
 work.measure native
 work.rank native
 work.tokens native

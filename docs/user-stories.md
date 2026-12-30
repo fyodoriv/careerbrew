@@ -2862,6 +2862,8 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Mode**: job helper
 - **As** a programmer, **I want** the next step and rule for each track, **so that** I can start without loading every guide.
 - **Acceptance criteria**:
+  - Given one eligible issue, when the agent runs `work start` for Codex or Claude, then it gets a launch line and a complete first message of at most 4,000 characters. No worker starts.
+  - Given a bare worker launch or an option that weakens safety, when the agent checks the line, then the check rejects it.
   - Given open plan work in my configured repository and label on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
   - Given a corporate machine, when I request a plan, then I see the refusal and no issue lookup runs.
   - With no configured plan, the start explains how to set one without contacting GitHub.
@@ -2874,7 +2876,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 | Case | Test | Log event |
 |---|---|---|
-| routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+| worker launches, safety, routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 | plain, explicit, legacy and corporate starts | `tests/e2e/us-3160-work-brief.sh` | `cli.run` |
 
 ## US-3163: Choose the next goal tasks

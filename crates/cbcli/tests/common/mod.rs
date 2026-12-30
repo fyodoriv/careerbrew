@@ -2298,7 +2298,10 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
         "",
     ),
-    // Intentional difference #3160: remove brief before replaying the measure change.
+    // Intentional difference #3160: remove start and brief before replaying the measure change.
+    (",brief,start,measure,", ",brief,measure,"),
+    (", brief, start, measure,", ", brief, measure,"),
+    ("    start               print one worker launch and first message\n", ""),
     (",check,brief,measure,", ",check,measure,"),
     (", check, brief, measure,", ", check, measure,"),
     ("    brief               show the tracks and next steps for this /work chat\n", ""),
@@ -2316,6 +2319,7 @@ pub const NEWER_PAGES: &[&str] = &[
     "jobs levels-sign-in",
     "work measure",
     "work brief",
+    "work start",
     "work rank",
 ];
 

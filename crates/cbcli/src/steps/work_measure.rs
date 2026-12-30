@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub const COMMANDS: &[&str] = &["work.measure", "work.brief"];
+pub const COMMANDS: &[&str] = &["work.measure", "work.brief", "work.start"];
 pub const STEP: super::Step = super::Step {
     id: "work-measure",
     commands: COMMANDS,
@@ -1018,6 +1018,9 @@ fn read_saved(root: &Path) -> Result<Option<Value>, Outcome> {
 }
 
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name == "work.start" {
+        return super::work_start::run(args, ctx);
+    }
     if name == "work.brief" {
         return super::work_brief::run(ctx);
     }
