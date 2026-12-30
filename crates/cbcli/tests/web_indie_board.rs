@@ -5,13 +5,18 @@ use careerbrew_web::server::{Outcome, State};
 use std::{path::Path, process::Command};
 
 fn git(repo: &Path, home: &Path, args: &[&str]) {
+    let date = if args.last() == Some(&"feat: export") {
+        "2026-11-19T14:00:00+02:00"
+    } else {
+        "2026-11-18T14:00:00+02:00"
+    };
     let output = Command::new("git")
         .current_dir(repo)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
         .env("HOME", home)
-        .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
-        .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
+        .env("GIT_AUTHOR_DATE", date)
+        .env("GIT_COMMITTER_DATE", date)
         .args([
             "-c",
             "user.name=Synthetic",
@@ -134,8 +139,31 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
         git(
             &path,
             temp.path(),
-            &["commit", "--allow-empty", "-m", "feat: sample"],
+            &[
+                "commit",
+                "--allow-empty",
+                "-m",
+                if name == "beta" {
+                    "chore: base"
+                } else {
+                    "feat: sample"
+                },
+            ],
         );
+        // Intentional difference from Python (#3369). Only origin/main shipped.
+        if name == "beta" {
+            git(
+                &path,
+                temp.path(),
+                &["update-ref", "refs/remotes/origin/main", "HEAD"],
+            );
+            git(&path, temp.path(), &["checkout", "-b", "feature"]);
+            git(
+                &path,
+                temp.path(),
+                &["commit", "--allow-empty", "-m", "feat: export"],
+            );
+        }
         bets["bets"][name] =
             json!({"path":path,"origin":format!("https://github.com/synthetic-owner/{name}.git")});
     }
@@ -218,6 +246,7 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
             Some("now" | "soon" | "ok")
         ));
     }
+    assert_eq!(project(&first, "beta")["outcomes"]["value"], 0);
     let alpha = project(&first, "alpha");
     for (field, expected) in [
         ("open_source", json!(true)),
