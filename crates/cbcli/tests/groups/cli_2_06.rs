@@ -34,12 +34,12 @@ mod step_rust32;
 mod step_rust33;
 #[path = "../step_task_links.rs"]
 mod step_task_links;
+#[path = "../step_work_label.rs"]
+mod step_work_label;
 #[path = "../step_work_measure.rs"]
 mod step_work_measure;
 #[path = "../step_work_rank.rs"]
 mod step_work_rank;
-#[path = "../step_work_label.rs"]
-mod step_work_label;
 #[path = "../story_outcomes.rs"]
 mod story_outcomes;
 #[path = "../waiting_reviews.rs"]
