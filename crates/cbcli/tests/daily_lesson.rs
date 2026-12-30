@@ -260,6 +260,15 @@ fn teacher_respects_the_off_switch() {
     let h = Home::new("timezone: UTC\n");
     h.grow();
     assert!(h.run(DAY, "10:00", TEACH).contains("daily_lesson"));
+    let retry = [
+        "work",
+        "teacher",
+        "--session",
+        "expired",
+        "--grade",
+        "confirmed",
+    ];
+    assert!(h.run(DAY, "10:01", &retry).contains("daily_lesson"));
     assert!(h.kept().is_none());
 }
 

@@ -40,6 +40,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn session(ctx: &Ctx, args: &Parsed) -> Option<String> {
+    let session_id = args.text("session");
+    let grade = args.text("grade");
+    let request = args.text("change");
+    if grade.is_some() && request.is_some() {
+        return Some("Change the lesson or grade an answer in separate calls.".into());
+    }
     let repo = rust21::repo()?;
     let growth = careerbrew_setup::value::from_canon(&rust30::report(ctx, &repo, false)?);
     if growth["goal"].is_null() {
@@ -73,14 +79,14 @@ fn session(ctx: &Ctx, args: &Parsed) -> Option<String> {
         return Some(DONE.into());
     }
     let current = lesson["session"].as_str();
-    if let Some(id) = args.text("session") {
+    if let Some(id) = session_id {
         if current != Some(id) {
             return Some("Use today's teaching chat.".into());
         }
-        if let Some(grade) = args.text("grade") {
+        if let Some(grade) = grade {
             return finish(&teacher, &mut lesson, grade, left);
         }
-        if let Some(words) = args.text("change") {
+        if let Some(words) = request {
             if !change(&mut lesson, words, left) {
                 return Some("Choose a general engineering topic like Rust ownership or a duration like 10 minutes.".into());
             }
@@ -89,7 +95,7 @@ fn session(ctx: &Ctx, args: &Parsed) -> Option<String> {
         }
         return question(&teacher, &lesson);
     }
-    if args.text("grade").is_some() || args.text("change").is_some() {
+    if grade.is_some() || request.is_some() {
         return Some(ANSWER.into());
     }
     if let Some(id) = current {
