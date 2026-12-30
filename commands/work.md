@@ -7,21 +7,15 @@ allowed-tools: Bash(careerbrew:*)
 
 Run the work-day source refresh (`careerbrew day start --update-only --json`) before any plan. For `/work --force`, add `--force` to the update-only command. When that refresh returns `updated: true`, re-read this file before going on.
 
-Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. Follow its tracks in order. Pass the remaining words unchanged to an explicit track. Read only the indicated section of `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and the skill needed for the current step. The brief counts as the plan read for every track except `work-day`. For `work-day`, read `careerbrew day run --json` once with the same `CAREERBREW_WORK_ARGS` before the first step. Its text fields are your instructions. Other tracks fetch the full plan only for missing details. Use the growth and Lanes rules below with the growth report when indicated.
+Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. Run each once when `/work` starts (refresh, then brief).
 
-**One read each.** The source refresh and the brief may appear in several instructions. Run each once when `/work` starts. Reuse the full day plan if already read for this start with the same arguments. Read the plan again only after a refresh returns `updated: true`, or when a step says the plan changed.
+Follow Start in `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and load each section as needed. Only `work-day` requires `careerbrew day run --json` once with the same arguments before its first step. Its text fields are your instructions.
 
-## Pick the tracks
-
-Legacy start (`CAREERBREW_WORK_LEGACY=1`, brief says `Legacy`): read all of `tracks.md` and use the full plan. Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. careerbrew decides it from this machine and your settings, so follow its selection.
+For `Legacy`, read all of tracks.md, run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field.
 
 ## Both starts
 
-For the brief and the full plan, never pick tracks yourself. Follow each track through its `done_when` condition. For a skipped track, get `mode.skipped` from the full plan when asked. On a plain personal start the brief can add a configured plan after study.
-
-- `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
-- `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.
-- `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`setup`, `work`, `job`, `study`, `interview`, `indie`, `learn`, `plan`, and the others listed) or a track id, run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. Any track can be asked for by name on any machine, except that a corporate machine refuses `job-switch`, `indie` and `plan`. When `mode.refused` is set, say it in one line and run `mode.tracks`, which is empty for an unknown word: then start nothing. A corporate machine never runs `job-switch`, `indie` or `plan`.
+In both modes, never pick tracks yourself. Follow the ordered tracks through `done_when`. Explain `mode.skipped` when asked. Pass remaining words unchanged to an explicit track. The words in `mode.pass_through` ("end of day", "review") go to each track that runs.
 
 Read `growth` from the same plan each run (US-133). `error`: say it. No `goal`: offer its `suggest` command once a day, in one line. With a goal, open the morning summary with three lines: `share.now` against `share.target`, the first of `tasks`, today's idea. A task or idea with no `title` is hidden from you: say its `id` and `area`. Empty `tasks`: say no AI task is open. For the idea, run `careerbrew work growth --json` after `careerbrew day start` and read `idea.state`: `proposed today`, `already proposed today`, `three are waiting` or `none`. Work the open tasks in `order`, first one first. Only the owner sets a goal or accepts a proposal.
 

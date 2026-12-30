@@ -1050,6 +1050,9 @@ fn separator_before_action_values_matches_python() {
             // Intentional difference (#27): the new `day start` confirm text.
             let case = oracle::replay_case(&home, args, "positional separator");
             let mut got = common::observe(&home, args, &Side::Native);
+            // Intentional difference #3160: the native-only work brief is
+            // outside the day prefix. It must already be absent before replay.
+            assert!(!got.stdout.contains("careerbrew work brief"));
             got.stdout = recorded_repair_help(&got.stdout)
                 // #1 intentional difference: the note names `day update --skip`.
                 .replace("; a step left out on purpose takes --skip with the reason", "")

@@ -21,6 +21,7 @@ const BUDGET: &str = "day.budget";
 const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
+/// Intentional difference #3160: omit the brief row, help and policy note.
 const NEW_COMMANDS: [&str; 4] = [BUDGET, SIGN_IN, "work.measure", "work.brief"];
 
 fn without_work_measure(mut text: String) -> String {
