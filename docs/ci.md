@@ -2337,8 +2337,10 @@ any check fails. The input checks apply to every revision.
 `scripts/public-readiness.sh` runs the native `release-tree` command and still checks the committed tree.
 It builds the tool for the host before loading the owner pattern and keeps the pattern off command lines and out of child environments.
 S10 checks every external crate in `Cargo.lock` against local Cargo sources and runtime packages in `web/package-lock.json` against their locked licences.
-While `uv.lock` exists, S10 also follows its runtime dependencies and requested extras. Run `uv sync --locked` to supply the installed licence metadata.
-Run `cargo fetch --locked` if a crate is missing. The check rejects missing licences and stale exceptions.
+While `uv.lock` exists, S10 also follows its runtime dependencies and requested extras.
+S10 counts missing package data under `not-fetched`. Run `uv sync --locked` to install the locked Python packages or `cargo fetch --locked` to fetch missing crates.
+An installed package with no licence counts under `unknown`. Missing package data blocks release even with `unknown=0` or an exception for an unknown licence.
+The check also rejects stale exceptions.
 S16 and S20 use `scripts/native.sh` for owner checks.
 The export accepts a parent alias such as the system temporary directory. It rejects a symlink destination and a parent alias into the checkout.
 S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.

@@ -288,11 +288,8 @@ fn python(tree: &Tree) -> Option<Licences> {
             .and_then(|p| p.get("version"))
             .and_then(Toml::as_str)
             .map(|v| (n.clone(), v.into()));
-        let meta = key
-            .and_then(|k| installed.get(&k))
-            .cloned()
-            .unwrap_or_default();
-        out.insert(n.clone(), Some(meta));
+        // A present but empty licence is unknown. An absent record cannot be waived.
+        out.insert(n.clone(), key.and_then(|k| installed.get(&k)).cloned());
     }
     Some(out)
 }
@@ -491,6 +488,7 @@ pub(super) fn check(tree: &Tree) -> Finding {
         }
     }
     let (mut unknown, mut denied, mut unfetched, mut waived, mut used) = (0, 0, 0, 0, 0);
+    let mut missing_python = 0;
     for (key, licence) in found {
         match licence.as_deref().map_or(Verdict::Unfetched, verdict) {
             Verdict::Allowed => continue,
@@ -511,6 +509,7 @@ pub(super) fn check(tree: &Tree) -> Finding {
             Verdict::Unfetched => {
                 used += usize::from(allowed.contains_key(key.as_str()));
                 unfetched += 1;
+                missing_python += usize::from(key.starts_with("python:"));
             }
         }
     }
@@ -528,9 +527,14 @@ pub(super) fn check(tree: &Tree) -> Finding {
         totals.join(" ")
     );
     if unfetched != 0 {
-        note.push_str(&format!(
-            " not-fetched={unfetched} (run `cargo fetch --locked`)"
-        ));
+        let hint = if missing_python == 0 {
+            "run `cargo fetch --locked`"
+        } else if missing_python == unfetched {
+            "run `uv sync --locked` to install Python packages"
+        } else {
+            "run `uv sync --locked` to install Python packages and `cargo fetch --locked` for crates"
+        };
+        note.push_str(&format!(" not-fetched={unfetched} ({hint})"));
     }
     (if hits == 0 { "pass" } else { "fail" }, hits, note)
 }
