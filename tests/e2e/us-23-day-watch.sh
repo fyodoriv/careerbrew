@@ -1,27 +1,34 @@
 #!/usr/bin/env bash
 # US-23: a light background watcher fills my results-of-the-day list; I can pause and resume it any time.
 source "$(dirname "$0")/lib.sh"
-cb init >/dev/null
+watcher_diagnostics
+cb init >/dev/null || fail "cb init"
 export CAREERBREW_NOTIFY=off
-cb work note "feat: shipped search" --tags delivery >/dev/null
-expect "$(cb day watch on --interval 1)" "day watcher on" "toggle on"
+cb work note "feat: shipped search" --tags delivery >/dev/null || fail "work note before start"
+out="$(cb day watch on --interval 1)" || fail "day watch on --interval 1: $out"
+expect "$out" "day watcher on" "toggle on"
 # The cycle saves the note first and its CPU and memory last: wait for both.
-for _ in $(seq 1 50); do st="$(cb day watch status)"; grep -q note= <<<"$st" && grep -qE 'cpu [0-9]+ ms' <<<"$st" && break; sleep 0.2; done
-st="$(cb day watch status)"
+wait_for_watcher 50 "cpu [0-9]+ ms" "note="
 expect "$st" "running: True" "running"
 expect "$st" "today: note=1" "result appended"
 cpu="$(sed -n 's/.*cpu \([0-9][0-9]*\) ms.*/\1/p' <<<"$st" | head -1)"
 mem="$(sed -n 's/.*memory \([0-9.][0-9.]*\) MB.*/\1/p' <<<"$st" | head -1)"
 [ -n "$cpu" ] && [ -n "$mem" ] && awk -v c="$cpu" -v m="$mem" 'BEGIN { exit !(c < 500 && m < 120) }' ||
   fail "cycle stays under 500 ms CPU and 120 MB"
-expect "$(cb day watch pause)" "paused" "pause"
-cb work note "feat: while paused" --tags delivery >/dev/null; sleep 2
-expect "$(cb day watch status)" "today: note=1" "nothing appended while paused"
-expect "$(cb day watch resume)" "resumed" "resume"
-for _ in $(seq 1 50); do grep -q note=2 <<<"$(cb day watch status)" && break; sleep 0.2; done
-expect "$(cb day watch status)" "today: note=2" "resumed from checkpoint"
-expect "$(cb day watch off)" "still running: False" "toggle off"
-expect "$(cb day results)" "2 item(s)" "results list"
+out="$(cb day watch pause)" || fail "day watch pause: $out"
+expect "$out" "paused" "pause"
+cb work note "feat: while paused" --tags delivery >/dev/null || fail "work note while paused"
+sleep 2 || fail "sleep while paused"
+out="$(cb day watch status)" || fail "day watch status: $out"
+expect "$out" "today: note=1" "nothing appended while paused"
+out="$(cb day watch resume)" || fail "day watch resume: $out"
+expect "$out" "resumed" "resume"
+wait_for_watcher 50 "note=2"
+expect "$st" "today: note=2" "resumed from checkpoint"
+out="$(cb day watch off)" || fail "day watch off: $out"
+expect "$out" "still running: False" "toggle off"
+out="$(cb day results)" || fail "day results: $out"
+expect "$out" "2 item(s)" "results list"
 # The same results command shows remote and local timestamps on one local clock (#334).
 cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-results"
 manifest="$SCRATCH/plugin-results/careerbrew-plugin.yaml"
