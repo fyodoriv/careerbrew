@@ -821,10 +821,10 @@ fn description(vision: &str) -> String {
 
 #[test]
 fn the_template_opening_paragraph_is_skipped() {
-    let vision = "# Vision\n\nKeep this to one screen. A change is accepted or rejected by reading only this page.\n\n## Problem\n\nPeople taking a synthetic test track dates and documents.\nThe practice tools below do not seal that paperwork.\n\n## User\n\nThe owner first.\n";
+    let vision = "# Vision\n\nKeep this to one screen. A change is accepted or rejected by reading only this page.\n\n## Problem\n\nGardeners on a made-up allotment lose track of watering turns.\nThe paper rota does not say who watered last.\n\n## User\n\nThe owner first.\n";
     assert_eq!(
         description(vision),
-        "People taking a synthetic test track dates and documents. The practice tools below do not seal that paperwork."
+        "Gardeners on a made-up allotment lose track of watering turns. The paper rota does not say who watered last."
     );
 }
 
@@ -862,5 +862,140 @@ fn a_vision_link_that_leads_out_of_the_repo_is_refused() {
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert!(text.contains("leads out of its repo"), "{text}");
     assert!(!text.contains("OUTSIDE-CANARY"), "{text}");
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+const EVENT: &str = "event:cli.run@2026-11-02T10:00:00Z";
+
+/// Changes one saved gain.
+fn edit(home: &Home, at: usize, change: impl Fn(&mut Value)) {
+    let mut rows: Vec<Value> = fs::read_to_string(home.data().join(LEDGER))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    change(&mut rows[at]);
+    let text: String = rows.iter().map(|row| format!("{row}\n")).collect();
+    home.write(LEDGER, &text);
+}
+
+fn batch(home: &mut Home, json: bool) -> (Option<i32>, String) {
+    let reply = said("caused", PR);
+    home.model(&[reply.as_str(); 12]);
+    let mut args = vec!["career", "gain", "judge"];
+    if json {
+        args.push("--json");
+    }
+    let out = home.run(&args);
+    let all = stdout(&out) + &String::from_utf8_lossy(&out.stderr);
+    (out.status.code(), all)
+}
+
+#[test]
+fn a_damaged_gain_in_a_batch_is_named_and_the_others_are_judged() {
+    type Damage = fn(&Home);
+    let cases: [(Damage, &str); 4] = [
+        (
+            |home| {
+                edit(home, 1, |row| {
+                    row["evidence"] = EVENT.into();
+                    row["evidence_kind"] = "event".into();
+                });
+                fs::create_dir_all(home.data().join("logs")).unwrap();
+                fs::write(home.data().join("logs/events.jsonl"), b"\xff\xfe\n").unwrap();
+            },
+            "logs/events.jsonl",
+        ),
+        (
+            |home| edit(home, 1, |row| row["day"] = "someday".into()),
+            "bad `day`",
+        ),
+        (
+            |home| edit(home, 1, |row| row["spend_usd"] = "much".into()),
+            "bad `spend_usd`",
+        ),
+        (
+            |home| {
+                edit(home, 1, |row| {
+                    row.as_object_mut().unwrap().remove("rounds");
+                });
+            },
+            "bad `rounds`",
+        ),
+    ];
+    for (damage, why) in cases {
+        for json in [false, true] {
+            let mut home = pending_for(&["agentbrew"; 4]);
+            damage(&home);
+            let (code, text) = batch(&mut home, json);
+            assert_eq!(code, Some(2), "{why}: {text}");
+            let want = ["confirmed", "pending", "confirmed", "confirmed"];
+            assert_eq!(states(&home), want, "{why}: {text}");
+            assert!(!text.contains("jobs/"), "{why}: {text}");
+            if json {
+                let reply: Value = serde_json::from_str(&text).unwrap();
+                let results = reply["results"].as_array().unwrap();
+                assert_eq!(results.len(), 4, "{text}");
+                assert_eq!(results[1]["result"], "error", "{text}");
+                assert_eq!(results[1]["gain"], "g002", "{text}");
+                let error = results[1]["error"].as_str().unwrap();
+                assert!(error.contains(why), "{text}");
+            } else {
+                let last = "judged: 3 gain(s), 3 confirmed; 1 not judged";
+                for part in ["gain g002: not judged: ", why, last] {
+                    assert!(text.contains(part), "{part}: {text}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_batch_where_every_gain_is_damaged_exits_one_and_names_each() {
+    for json in [false, true] {
+        let mut home = pending_for(&["agentbrew"; 2]);
+        for at in [0, 1] {
+            edit(&home, at, |row| row["day"] = "someday".into());
+        }
+        let (code, text) = batch(&mut home, json);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(text.contains("g001") && text.contains("g002"), "{text}");
+        if !json {
+            let last = "judged: 0 gain(s), 0 confirmed; 2 not judged";
+            assert!(text.contains(last), "{text}");
+        }
+    }
+}
+
+#[test]
+fn tags_and_images_leave_the_text_of_their_line() {
+    let after = "\n\nThe licence is below.\n";
+    for (vision, want) in [
+        ("<p align=\"center\">Tool X does Y.</p>", "Tool X does Y."),
+        ("<b>Tool X</b> does Y.", "Tool X does Y."),
+        (
+            "<https://example.com/x> is tool X, which does Y.",
+            "<https://example.com/x> is tool X, which does Y.",
+        ),
+        ("![logo](x.png) Tool X does Y.", "Tool X does Y."),
+        (
+            "Tool X maps\n<name> to a file and\nsends it.",
+            "Tool X maps <name> to a file and sends it.",
+        ),
+    ] {
+        assert_eq!(description(&format!("{vision}{after}")), want, "{vision}");
+    }
+}
+
+#[test]
+fn an_unfilled_template_paragraph_is_refused() {
+    let vision = "# Vision\n\n## Problem\n\nFILL: the problem, for whom, in two sentences.\n\nMade-up later text.\n";
+    let mut home = pending_for(&[TOOL]);
+    bets(&home, &[(TOOL, "enabler", Some(vision))]);
+    let seen = home.model(&[]);
+    let out = home.run(&["career", "gain", "judge", "g001"]);
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(text.contains("template text (FILL:)"), "{text}");
     assert!(seen.lock().unwrap().is_empty());
 }
