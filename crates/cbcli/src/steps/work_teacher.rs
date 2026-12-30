@@ -199,7 +199,7 @@ fn answer_seconds(lesson: &Value) -> Option<i64> {
         .parse::<Uuid>()
         .ok()?
         .to_string();
-    let since = chrono::DateTime::parse_from_rfc3339(lesson["opened"].as_str()?).ok()?;
+    let since = careerbrew_vault::clock::aware_at(lesson["opened"].as_str()?)?;
     let projects = rust31::host("CLAUDE_CONFIG_DIR", ".claude", "projects");
     for entry in fs::read_dir(projects).ok()? {
         let entry = entry.ok()?;
@@ -227,7 +227,7 @@ fn answer_seconds(lesson: &Value) -> Option<i64> {
             let Some(text) = row["message"]["content"].as_str() else {
                 continue;
             };
-            let at = chrono::DateTime::parse_from_rfc3339(row["timestamp"].as_str()?).ok()?;
+            let at = careerbrew_vault::clock::aware_at(row["timestamp"].as_str()?)?;
             found = text
                 .trim()
                 .strip_prefix("Answer:")
