@@ -8,6 +8,8 @@
 //! Every git call matches `start._git`: the same argv, time limit and
 //! environment, stripped stdout, and `(1, "")` when git cannot start or
 //! runs too long. Each refusal happens before the first git write.
+#[path = "work_update.rs"]
+pub(crate) mod work_update;
 use crate::args::Parsed;
 use crate::steps::rust14::{get, read_yaml};
 use crate::steps::{say_union, Ctx};
@@ -795,6 +797,8 @@ fn write_stamp(
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let force = args.flag("force");
+    let start = Instant::now();
+    let loaded = std::env::var("CAREERBREW_WORK_STAMP").ok().filter(|_| json);
     let mut terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
         Ok(terms) => terms,
         Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
@@ -879,6 +883,14 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             None => found.push((top, vec![reason])),
         }
     };
+    if loaded.is_some() {
+        for name in ["agentbrew", "dotfiles"] {
+            let path = home.join("apps/tooling").join(name);
+            if path.join(".git").exists() {
+                add(toplevel(&path), name.into());
+            }
+        }
+    }
     for path in wanted {
         if path == "careerbrew" {
             add(self_top.clone(), "careerbrew".into());
@@ -961,6 +973,11 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .open(ctx.root.join(careerbrew_vault::lock::UPDATE_LOCK))
         .ok()?;
     update_lock.lock().ok()?;
+    if loaded.is_some() && std::env::var("CAREERBREW_WORK_REPLY").as_deref() == Ok("go on") {
+        return Some(work_update::Chat::accept(&ctx.root));
+    }
+    let chat =
+        loaded.map(|stamp| work_update::Chat::begin(start, stamp, &repo, &agent_clients, &home));
     let stamp = ctx.root.join("work").join("update-success.json");
     let now = || careerbrew_teacher::now_local(&ctx.root).timestamp();
     // A success is not reused while the web pages are gone or cut.
@@ -1082,6 +1099,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             text
         };
+        if let Some(chat) = chat {
+            return Some(chat.finish(&ctx.root, &stdout));
+        }
         return Some(Outcome {
             stdout,
             stderr: String::new(),
@@ -1121,7 +1141,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let updated = !switched.is_empty() || refresh.iter().any(|(r, _)| moved(r.status));
     let mut ok = !refused;
     let mut repairs: Vec<(String, bool, RepairDetail)> = Vec::new();
-    if !refused {
+    if !refused || chat.is_some() {
         let python_project = repo.join("pyproject.toml").is_file();
         let launcher = vec!["bash".into(), "scripts/install-launcher.sh".into()];
         let mut commands: Vec<(&str, Vec<String>)> = vec![("launcher", launcher)];
@@ -1180,26 +1200,14 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 )),
             }
         }
-        if !blocked {
-            for (name, argv) in commands {
-                if optional(name) && !script_current(&argv, &repo) {
-                    eprintln!("{name}: building; this can take several minutes");
-                }
-                let (mut good, mut detail) = repair_output(&argv, &repo);
-                if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
-                    (good, detail) = (false, "exit code 0\nlauncher not ready".into());
-                }
-                // 64: the program hands this refresh to Python (#2482).
-                if !good
-                    && name == "plugins"
-                    && python_project
-                    && (program_only || local_refresh)
-                    && detail.status == "exit code 64"
-                    && which("uv").is_some()
-                {
-                    let python = ["uv", "run", "careerbrew", "plugin", "refresh"];
-                    (good, detail) = repair_output(&python.map(String::from), &repo);
-                }
+        if !blocked || chat.is_some() {
+            let rows = work_update::run(
+                commands,
+                &repo,
+                chat.is_some(),
+                python_project && (program_only || local_refresh),
+            );
+            for (name, good, detail) in rows {
                 if name == "plugins" {
                     // Later repairs can mention both old and newly installed terms.
                     match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
@@ -1207,12 +1215,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
                     }
                 }
-                repairs.push((name.to_owned(), good, detail));
-                // The day runs without a new program or new pages.
-                if !good && !optional(name) {
+                if !good && !optional(&name) {
                     ok = false;
-                    break;
                 }
+                repairs.push((name, good, detail));
             }
         }
     }
@@ -1350,6 +1356,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             stdout.push_str(&say_union(&format!("  {line}"), &terms));
         }
         stdout.push_str(&say_union("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
+    }
+    if let Some(chat) = chat {
+        return Some(chat.finish(&ctx.root, &stdout));
     }
     Some(Outcome {
         stdout,

@@ -5,7 +5,8 @@ allowed-tools: Bash(careerbrew:*)
 
 `/work` is careerbrew's one main command (US-124). It replaced the older indie, corporate and learn entry commands: each is now a track of `/work`. `/careerbrew` still starts the app; `/careerbrew-checkup` and `/careerbrew-grind` are for working on careerbrew itself.
 
-Read `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and follow it: what each track does, starting with the work-day source refresh (`careerbrew day start --update-only --json`) before any plan. For `/work --force`, add `--force` to the update-only command. When that refresh returns `updated: true`, re-read this file, `tracks.md` and each track's skill before going on.
+Before reading any plan or starting any task, run `CAREERBREW_WORK_STAMP=3166-v1 careerbrew day start --update-only --json` with the stamp from this loaded command. If the host supplies this chat's start time, also pass it as `CAREERBREW_CHAT_STARTED` in Unix seconds. Never guess it. For `/work --force`, add `--force`.
+If `start_tasks` is false, say only “close this chat, open a new one, type /work” and stop. Only for the answer “go on”, repeat the call with `CAREERBREW_WORK_REPLY='go on'` to accept the saved warning. Start nothing without `start_tasks: true`. Name each part in `kept` that stayed on its last version. Report a repeat fault. Then read `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and follow it. After `updated: true`, re-read this file and the track skills before going on.
 
 **One read each.** `tracks.md` and the track skills name the source refresh and `careerbrew day run --json` again: those are the same two reads, not new ones. Run each once when `/work` starts and use the answer you have. Read the plan again only after a refresh returns `updated: true`, or when a step says the plan changed.
 

@@ -74,7 +74,8 @@ fn independent_builds_overlap_and_a_failed_build_keeps_the_program() {
             r#"
 [ "$2" != --check ] || exit 1
 case "$1" in
-scripts/native-program.sh) self=native; other=web ;;
+scripts/native-program.sh) self=native; other=web
+  /bin/mv target/release/careerbrew-native target/release/careerbrew-native.old || exit 3 ;;
 scripts/build-web.sh) self=web; other=native ;;
 *) exit 0 ;;
 esac
@@ -89,8 +90,18 @@ done
         )],
     );
     restore(&h);
+    let program = h
+        ._dir
+        .path()
+        .join("checkout/target/release/careerbrew-native");
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    std::fs::write(&program, "last good version").unwrap();
     let reply = update(&h, "3166-v1", false);
     assert_eq!(reply["start_tasks"], true);
+    assert_eq!(
+        std::fs::read_to_string(program).unwrap(),
+        "last good version"
+    );
     assert_eq!(reply["kept"], serde_json::json!(["native program"]));
     assert!(!h.data.join("work/update-success.json").exists());
 }
@@ -117,4 +128,48 @@ fn outbound_update_record_with_employer_is_refused() {
         .unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(!String::from_utf8_lossy(&out.stdout).contains("CANARY-EMPLOYER"));
+}
+
+#[test]
+fn a_program_only_update_starts_without_a_restart_or_an_invented_version() {
+    strict(NOW);
+    let mut h = update_home("work-program-only", &[ZONE, PLAIN], "current", "0", false);
+    fake_tools(
+        &mut h,
+        &[(
+            "bash",
+            r#"
+if [ "$1" = scripts/native-program.sh ]; then
+    [ "$2" != --check ] || exit 1
+    echo new > target/release/careerbrew-native
+fi
+"#,
+        )],
+    );
+    restore(&h);
+    let release = h._dir.path().join("checkout/target/release");
+    std::fs::create_dir_all(&release).unwrap();
+    let answer = update(&h, "3166-v1", false);
+    assert_eq!(
+        std::fs::read_to_string(release.join("careerbrew-native")).unwrap(),
+        "new\n"
+    );
+    assert_eq!(answer["start_tasks"], true);
+    assert_eq!(answer["chat"]["skills"], "not known");
+    assert_eq!(answer["chat"]["tool_servers"], "not known");
+}
+
+#[test]
+fn a_chat_that_predates_an_installed_hook_stops_even_on_a_cache_hit() {
+    strict(NOW);
+    let mut h = update_home("work-update-hooks", &[ZONE, PLAIN], "current", "0", true);
+    with_claude_folder(&mut h);
+    restore(&h);
+    std::fs::write(h.home.join(".claude/hooks.json"), "{}").unwrap();
+    assert_eq!(update(&h, "3166-v1", false)["start_tasks"], true);
+    with_env(&mut h, "CAREERBREW_CHAT_STARTED", "1");
+    let reply = update(&h, "3166-v1", false);
+    assert!(reply["skipped_minutes_ago"].is_number());
+    assert_eq!(reply["chat"]["hooks"], "old");
+    assert_eq!(reply["start_tasks"], false);
 }

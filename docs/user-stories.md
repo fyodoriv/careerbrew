@@ -2427,7 +2427,18 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+| update timing, changed skill, consent, repeat fault and outgoing privacy check | `crates/cbcli/tests/common/work_update.rs` | `cli.run` |
 | the first work session of the week starts the weekly Mac pass | `crates/cbcli/tests/step_weekly_maintenance.rs` | none |
+
+### Update before work (#3166, part of US-124)
+
+- **As** a person starting work, **I want** to know if my chat loaded older instructions, **so that** I can restart before it takes a task.
+- **Acceptance criteria**:
+  - Given a skill that changes during the update, when I start work, then I see one restart line and no task starts.
+  - Given the same stale version again, when I start, then the day continues with a recorded fault. When I say “go on”, the day page warns about old parts.
+  - Given only a program change or a failed repair, when the update ends, then work continues. A failure names the part that kept its previous version.
+  - Given no evidence for a part, when I check the answer, then it says “not known”.
+- **Metric**: update_seconds in `work measure --step 8 --json`. **Target**: at most 60 seconds.
 
 ## US-125: Keep every flashcard small, current and free of duplicates, with one re-runnable skill
 

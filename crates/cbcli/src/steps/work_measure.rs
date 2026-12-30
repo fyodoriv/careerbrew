@@ -738,6 +738,11 @@ fn report(
 ) -> Value {
     let mut report = measure_slots();
     attach_baseline(&mut report, baseline.as_ref());
+    if let Some(row) = super::rust28b::start::work_update::record(&ctx.root) {
+        if day(&row["day"]).is_some_and(|at| at <= today && since.is_none_or(|s| at >= s)) {
+            set(&mut report, "update_seconds", row["seconds"].as_f64());
+        }
+    }
     set(
         &mut report,
         "surface",
