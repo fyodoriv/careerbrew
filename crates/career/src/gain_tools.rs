@@ -285,7 +285,7 @@ fn underline(line: &str) -> bool {
 }
 
 /// The opening paragraph of the `VISION.md` template, which describes no tool.
-fn template(words: &[&str]) -> bool {
+fn template(words: &[String]) -> bool {
     words
         .join(" ")
         .trim_start_matches(['_', '*'])
