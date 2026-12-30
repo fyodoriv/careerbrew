@@ -101,6 +101,52 @@ fn check_catalog(vault: &Context, base: &Path) {
     );
 }
 
+// A short catalog must not cost a candidate a whole kind of practice (#784).
+fn check_short_loops(vault: &Context, base: &Path) {
+    let companies = base.join("companies");
+    fs::create_dir_all(&companies).unwrap();
+    fs::write(base.join("strategy.yaml"), "{}\n").unwrap();
+    for (i, extra) in [
+        "",
+        "",
+        "",
+        "  - step: recruiter-screen\n",
+        "  - step: system-design\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        fs::write(
+            companies.join(format!("sample-{i}.yaml")),
+            format!("id: sample-{i}\ncomplete: true\nloop:\n  - step: coding-onsite\n  - step: behavioral\n{extra}"),
+        ).unwrap();
+    }
+    let pt = interview::patterns(vault, base).unwrap();
+    assert_eq!(pt.median_length, Some(2));
+    assert_eq!(
+        interview::default_loop(&pt, 3),
+        [
+            "coding-onsite",
+            "system-design",
+            "behavioral",
+            "offer-negotiation"
+        ]
+    );
+    assert_eq!(
+        interview::default_loop(&pt, 2),
+        ["coding-onsite", "behavioral", "offer-negotiation"]
+    );
+    let partial = ["recruiter-screen".to_owned(), "system-design".to_owned()];
+    assert_eq!(
+        interview::uncovered(&pt, &partial, 3),
+        ["coding-onsite", "behavioral"]
+    );
+    assert_eq!(
+        interview::uncovered(&pt, &["pair-programming".to_owned()], 3),
+        ["system-design", "behavioral"]
+    );
+}
+
 // One test owns this binary's environment for the plugin and goal readers.
 #[test]
 fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
@@ -135,6 +181,7 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
     let ctx = Ctx::from_env(&repo, seams).unwrap();
     let vault = Context::from_env().unwrap();
     check_catalog(&vault, &base);
+    check_short_loops(&vault, &home.join("short-loops"));
     let partial = "sample-partial";
     install(partial, partial, "");
     let sourced = ["recruiter-screen", "system-design"];
