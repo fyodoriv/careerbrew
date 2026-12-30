@@ -420,20 +420,16 @@ fn explain_queue(root: &Path, public: &[Value], rows: Vec<Value>) -> Result<Vec<
         index.entry(hash).or_insert(card);
     }
     let mut links = BTreeMap::new();
-    for (rank, card) in public.iter().chain(private.iter().rev()).enumerate() {
+    for card in public.iter().chain(private.iter().rev()) {
         for hash in crate::public::links_for(card) {
-            links.insert(hash, (rank, card));
+            links.insert(hash, card);
         }
     }
     Ok(rows
         .into_iter()
         .map(|card| {
             let keys = crate::public::lookup_keys(&text(field(&card, "question")));
-            let found = keys
-                .iter()
-                .filter_map(|k| links.get(k))
-                .max_by_key(|(rank, _)| *rank)
-                .map(|(_, c)| *c)
+            let found = crate::public::best_match(&keys, |key| links.get(key).copied())
                 .or_else(|| index.get(&keys[0]).copied());
             attach_explanation(card, found)
         })

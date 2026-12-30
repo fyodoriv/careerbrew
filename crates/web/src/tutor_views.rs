@@ -1576,19 +1576,22 @@ impl<'a> Explanations<'a> {
 
     fn of(&self, question: &str) -> Option<Option<(Canon, Canon)>> {
         let keys = careerbrew_tutor::public::lookup_keys(question);
-        let mine = self.private.iter().find(|p| {
-            texts_or_absent(p, "match").is_some_and(|m| {
-                m.into_iter().any(|hash| {
-                    keys.contains(&careerbrew_tutor::public::link_key(
-                        text(p, "question").unwrap_or(""),
-                        hash,
-                    ))
+        let found = careerbrew_tutor::public::best_match(&keys, |key| {
+            self.private
+                .iter()
+                .find(|p| {
+                    texts_or_absent(p, "match").is_some_and(|m| {
+                        m.into_iter().any(|hash| {
+                            careerbrew_tutor::public::link_key(
+                                text(p, "question").unwrap_or(""),
+                                hash,
+                            ) == key
+                        })
+                    })
                 })
-            })
-        });
-        let found = mine
-            .or_else(|| keys.iter().find_map(|k| self.by_match.get(k).copied()))
-            .or_else(|| self.by_question.get(&keys[0]).copied());
+                .or_else(|| self.by_match.get(key).copied())
+        })
+        .or_else(|| self.by_question.get(&keys[0]).copied());
         let Some(card) = found else {
             return Some(None);
         };

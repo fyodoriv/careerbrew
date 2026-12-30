@@ -94,7 +94,13 @@ pub fn lookup_keys(question: &str) -> [String; 3] {
     let hash = qhash(question);
     let key = signed_key(question, hash.clone());
     let other = alternate(&key);
-    [key, format!("link:{hash}"), format!("link:{other}")]
+    [key, format!("link:{other}"), format!("link:{hash}")]
+}
+
+/// Exact wording, then a link specific to these signs, then a legacy link.
+/// File order can break ties only within a single key.
+pub fn best_match<T>(keys: &[String; 3], mut lookup: impl FnMut(&str) -> Option<T>) -> Option<T> {
+    keys.iter().find_map(|key| lookup(key))
 }
 
 /// One queue or publication batch owns this index. Keep existing assignments.
@@ -130,6 +136,16 @@ impl SourceIds {
             question,
             id.strip_prefix("kb-").or_else(|| id.strip_prefix("me-")),
         );
+    }
+
+    /// A legacy skip cannot identify which spelling was private. Cover
+    /// every spelling even if the deck now assigns it a different ID.
+    pub fn queue_source(&self, question: &str, skipped: impl Fn(&str) -> bool) -> (String, bool) {
+        let specific = alternate(&comparison_key(question));
+        if skipped(&specific) {
+            return (specific, true);
+        }
+        (self.id(question), skipped(&qhash(question)))
     }
 
     pub fn id(&self, question: &str) -> String {
@@ -240,14 +256,14 @@ fn by_match(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
 
 pub fn explanation_for(root: &Path, public_dir: &Path, question: &str) -> Result<Option<Value>> {
     let keys = lookup_keys(question);
-    if let Some(card) = private_cards(root)?
-        .into_iter()
-        .find(|card| links_for(card).iter().any(|k| keys.contains(k)))
-    {
-        return Ok(Some(card));
-    }
+    let private = private_cards(root)?;
     let linked = by_match(root, public_dir)?;
-    if let Some(card) = keys.iter().find_map(|k| linked.get(k)) {
+    if let Some(card) = best_match(&keys, |key| {
+        private
+            .iter()
+            .find(|card| links_for(card).iter().any(|k| k == key))
+            .or_else(|| linked.get(key))
+    }) {
         return Ok(Some(card.clone()));
     }
     Ok(load(public_dir)?
@@ -438,12 +454,12 @@ pub fn explain_queue(
             continue;
         }
         let question = text(field(card, "question"));
-        let hash = sources.id(&question);
+        let (hash, personal_skip) = sources.queue_source(&question, |id| skip.get(id).is_some());
         let keys = lookup_keys(&question);
         if !seen.insert(keys[0].clone()) {
             continue;
         }
-        if skip.get(&hash).is_some() {
+        if personal_skip {
             if !keys.iter().any(|key| private_done.contains(key)) {
                 items.push(json!({
                     "source_id": hash,
@@ -456,7 +472,7 @@ pub fn explain_queue(
             }
             continue;
         }
-        match keys.iter().find_map(|key| covered.get(key)) {
+        match best_match(&keys, |key| covered.get(key)) {
             None => {
                 let personal =
                     PERSONAL_TOPICS.contains(&casefold(&text(field(card, "topic"))).as_str());

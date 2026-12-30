@@ -42,7 +42,7 @@ use crate::interrupt::{Prompts, Reply};
 use crate::Outcome;
 use careerbrew_tutor::{
     fsrs,
-    public::{comparison_key, comparison_keys, link_key, lookup_keys, SourceIds},
+    public::{best_match, comparison_key, comparison_keys, link_key, lookup_keys, SourceIds},
 };
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
@@ -1426,12 +1426,12 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
         }
         let question = text(card, "question")?;
         let topic = text(card, "topic")?;
-        let hash = sources.id(question);
+        let (hash, personal_skip) = sources.queue_source(question, |id| has_key(&skip, id));
         let keys = lookup_keys(question);
         if !seen.insert(keys[0].clone()) {
             continue;
         }
-        if has_key(&skip, &hash) {
+        if personal_skip {
             if !keys.iter().any(|key| private_done.contains(key)) {
                 items.push(Item {
                     source_id: hash,
@@ -1445,7 +1445,7 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
             }
             continue;
         }
-        match keys.iter().find_map(|key| covered.get(key)) {
+        match best_match(&keys, |key| covered.get(key)) {
             None => {
                 let personal =
                     PERSONAL_TOPICS.contains(&careerbrew_tutor::casefold(topic).as_str());
