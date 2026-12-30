@@ -426,3 +426,15 @@ fn distinguishes_disabled_models_from_no_allowed_route() {
     assert!(run(&h, SCREEN, batch("same")).contains("CAREERBREW_LLM=off"));
     assert!(server.seen().is_empty());
 }
+
+#[test]
+fn screen_reserves_two_minutes_for_tool_completion() {
+    use careerbrew_cli::steps::work_label::screen_deadline;
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let deadline = screen_deadline(start);
+    assert_eq!(deadline.duration_since(start), Duration::from_secs(480));
+    assert!(deadline
+        .saturating_duration_since(start + Duration::from_secs(481))
+        .is_zero());
+}
