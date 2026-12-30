@@ -216,7 +216,13 @@ impl Plan {
     }
 
     fn edit_private(&mut self, item: &Value, action: &str, mut id: String) -> Option<String> {
-        let mut entry = json!({"action":action,"rules":self.version});
+        let mut entry = if action == "keep" && self.saved[&id]["action"] == "rewrite" {
+            let mut approved = self.saved[&id].clone();
+            approved["rules"] = json!(self.version);
+            approved
+        } else {
+            json!({"action":action,"rules":self.version})
+        };
         if truthy(item.get("personal")) {
             entry["personal"] = json!(true);
         }
