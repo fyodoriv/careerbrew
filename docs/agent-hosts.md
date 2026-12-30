@@ -96,7 +96,7 @@ Tooling stays on its branch. It can advance on the default branch named by origi
 A tracked edit prevents a tooling update. Git protects untracked files that an update would overwrite.
 A tracked edit in careerbrew can stay through a safe fast-forward. A refused source checkout skips repairs.
 If a tooling checkout stays on its last version, `kept_details` gives the reason and next step. Repairs and agent sync still run. A failed success stamp warns and leaves the update eligible for retry.
-Invalid checkout settings stop the stamped start with a native explanation. The program, dependencies, launcher and web repairs run together.
+Invalid checkout settings stop the stamped start with a native explanation. If validation rejects the checkout list before the update starts, the JSON includes the repair command and zero elapsed seconds. The program, dependencies, launcher and web repairs run together.
 Plugin refresh waits for the native program and its environment. Agent sync follows plugin deployment.
 The JSON keeps the redacted checkout and repair details, names failed parts in `kept` and gives a next step.
 An update does not signal another worker.

@@ -1134,6 +1134,7 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
     ("day.handoff", &["skill"]),                    // #1205
     ("day.send", &["sources"]),                     // #103
     ("day.loop", &["archived"]),                    // #145
+    ("day.start", &["loaded_stamp", "go_on"]),      // #3166
     ("day.update", &["skip", "goal", "goal_line"]), // #1, #2
     (
         "work.project.set",
@@ -1198,10 +1199,12 @@ fn a_team_home_view_answers_as_python() {
         if *path == "/api/actions" {
             // Intentional difference #27. The current confirmation covers stale headers.
             // #1 intentional difference: the note names `day update --skip`.
-            let text = common::recorded_repair_help(&got.to_string()).replace(
-                "; a step left out on purpose takes --skip with the reason",
-                "",
-            );
+            // Intentional difference #3166: the native day.start consent note and options.
+            let text = common::before_loaded_stamp(&common::recorded_repair_help(&got.to_string()))
+                .replace(
+                    "; a step left out on purpose takes --skip with the reason",
+                    "",
+                );
             got = serde_json::from_str(&text).unwrap();
         }
         // Intentional difference #1562. The untagged task matches quality.

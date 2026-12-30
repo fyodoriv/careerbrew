@@ -823,7 +823,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut reason = "Cannot read installed plugins.";
     update_inner(args, ctx, start, &mut reason).or_else(|| {
         args.text("loaded_stamp")
-            .map(|_| work_update::unavailable(start, reason))
+            .map(|_| work_update::unavailable(start.elapsed().as_secs_f64(), reason))
     })
 }
 

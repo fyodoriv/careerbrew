@@ -2,7 +2,7 @@
 use super::*;
 use serde_json::Value;
 
-const STAMP: &str = "0b47f94cd6bf2d61";
+const STAMP: &str = "b5e7d8185a9fd1d9";
 
 #[test]
 fn work_command_stamp_tracks_every_byte() {
@@ -575,8 +575,16 @@ fn bad_work_checkouts_returns_a_native_reason() {
     assert!(reply["warning"]
         .as_str()
         .unwrap()
-        .contains("work_checkouts"));
-    assert!(reply["update_seconds"].is_number());
+        .contains("careerbrew config set work_checkouts careerbrew"));
+    assert_eq!(reply["update_seconds"], 0.0);
+    let plain = native_command(&h, &["day", "start", "--update-only", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(plain.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&plain.stderr).trim(),
+        reply["warning"].as_str().unwrap()
+    );
 }
 
 #[test]

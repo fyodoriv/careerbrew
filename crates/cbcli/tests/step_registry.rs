@@ -103,8 +103,7 @@ fn with_the_old_count(text: String) -> String {
 /// else differs.
 fn python_registry() -> &'static str {
     static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let mut text = common::before_newer_options_json(REGISTRY)
-            .replace(". Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent.", "")
+        let mut text = common::before_loaded_stamp(&common::before_newer_options_json(REGISTRY))
             .replace(NOTE_223, NOTE_BEFORE_223)
             .replace(
                 "; a step left out on purpose takes --skip with the reason",
