@@ -13,6 +13,7 @@ struct Plan {
     public: BTreeMap<String, Value>,
     private: BTreeMap<String, Vec<Value>>,
     saved: Value,
+    overrides: Value,
     history: BTreeSet<String>,
     version: String,
     prompt: String,
@@ -115,7 +116,7 @@ impl Plan {
         if !saved.is_object() {
             return Err(invalid());
         }
-        load_json(cards::overrides_path())?;
+        let overrides = load_json(cards::overrides_path())?;
         let samples = public::sample_companies(&repo.join("knowledge/companies"))?;
         let applied = applied_names(store, root, &samples)?;
         Ok(Self {
@@ -123,6 +124,7 @@ impl Plan {
             private,
             history,
             saved,
+            overrides,
             samples,
             applied,
             version: digest(&std::fs::read_to_string(
@@ -217,9 +219,6 @@ impl Plan {
 
     fn edit_private(&mut self, item: &Value, action: &str, mut id: String) -> Option<String> {
         let mut entry = json!({"action":action,"rules":self.version});
-        if truthy(item.get("personal")) {
-            entry["personal"] = json!(true);
-        }
         let (name, index, mut card) = if action == "add" {
             let question = text(item.get("question"));
             id = format!("mine-{}", &digest(question.trim())[..10]);
@@ -251,7 +250,23 @@ impl Plan {
                 .unwrap()
                 .retain(|c| c["id"] != id);
         } else {
+            let old = &self.saved[&id];
+            let fix = &self.overrides[&id];
+            if action == "rewrite" {
+                let approved = cards::holds_rewrite(old, &card, fix);
+                for (field, source) in [
+                    ("question", "original_question"),
+                    ("answer", "original_answer"),
+                ] {
+                    let original = old.get(source).filter(|_| approved).unwrap_or(&card[field]);
+                    entry[source] = json!(cards::deck_text(Some(original)).trim());
+                }
+            }
             edit_fields(item, &mut card, false);
+            if action == "keep" && cards::holds_rewrite(old, &card, fix) {
+                entry = old.clone();
+                entry["rules"] = json!(self.version);
+            }
             if text(card.get("answer")).trim().is_empty() {
                 return Some(format!("({id}): missing answer"));
             }
@@ -260,7 +275,7 @@ impl Plan {
                 return Some(format!("({id}): {}", bad.join("; ")));
             }
             if matches!(action, "add" | "rewrite") {
-                for key in ["question", "answer", "tags"] {
+                for key in ["question", "answer", "topic", "tags"] {
                     if let Some(value) = card.get(key) {
                         entry[key] = value.clone();
                     }
@@ -272,6 +287,9 @@ impl Plan {
             } else {
                 rows.push(card);
             }
+        }
+        if truthy(item.get("personal")) {
+            entry["personal"] = json!(true);
         }
         self.saved[id] = entry;
         None

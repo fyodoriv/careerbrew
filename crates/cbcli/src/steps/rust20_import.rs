@@ -691,28 +691,44 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
     jsonl_text(&apps_rows)?;
 
     // ---- the notion deck ----
-    let mut overrides: Vec<(String, (String, String, String))> =
-        match files.json("tutor/card-overrides.json")? {
-            Canon::Null => Vec::new(),
-            Canon::Map(pairs) => pairs
-                .into_iter()
-                .map(|(k, v)| {
-                    let Canon::Str(cid) = k else { return None };
-                    if !plain_map(&v) {
-                        return None;
-                    }
-                    Some((
-                        cid,
-                        (
-                            opt_text(&v, "question")?.to_owned(),
-                            opt_text(&v, "previous")?.to_owned(),
-                            opt_text(&v, "answer")?.to_owned(),
-                        ),
-                    ))
-                })
-                .collect::<Option<_>>()?,
-            _ => return None,
-        };
+    struct Correction {
+        question: String,
+        previous: String,
+        answer: String,
+        original: Option<String>,
+        original_question: Option<String>,
+    }
+    let mut overrides: Vec<(String, Correction)> = match files.json("tutor/card-overrides.json")? {
+        Canon::Null => Vec::new(),
+        Canon::Map(pairs) => pairs
+            .into_iter()
+            .map(|(k, v)| {
+                let Canon::Str(cid) = k else { return None };
+                if !plain_map(&v) {
+                    return None;
+                }
+                Some((
+                    cid,
+                    Correction {
+                        question: opt_text(&v, "question")?.to_owned(),
+                        previous: opt_text(&v, "previous")?.to_owned(),
+                        answer: opt_text(&v, "answer")?.to_owned(),
+                        original_question: match get(&v, "original_question") {
+                            None => None,
+                            Some(Canon::Str(s)) => Some(s.clone()),
+                            _ => return None,
+                        },
+                        original: match get(&v, "original_answer") {
+                            None => None,
+                            Some(Canon::Str(s)) => Some(s.clone()),
+                            _ => return None,
+                        },
+                    },
+                ))
+            })
+            .collect::<Option<_>>()?,
+        _ => return None,
+    };
     let mut overrides_changed = false;
     let mut skipped = 0usize;
     let mut deck = Vec::new();
@@ -750,7 +766,15 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
         }
         let cid = format!("notion-{}", text(card, "id")?);
         if let Some(at) = overrides.iter().position(|(id, _)| id == &cid) {
-            let (fixed_q, previous, fixed) = &mut overrides[at].1;
+            let Correction {
+                question: fixed_q,
+                previous,
+                answer: fixed,
+                original,
+                original_question,
+            } = &mut overrides[at].1;
+            let fixed_q = original_question.as_mut().unwrap_or(fixed_q);
+            let previous = original.as_ref().unwrap_or(previous);
             if (*fixed_q == question
                 || *fixed_q == careerbrew_tutor::notion::previous_spelling(markup))
                 && (answer == *previous || answer == *fixed)
@@ -961,15 +985,19 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
         if overrides_changed {
             let pairs = overrides
                 .into_iter()
-                .map(|(cid, (question, previous, answer))| {
-                    (
-                        s(&cid),
-                        map(vec![
-                            ("question", s(&question)),
-                            ("previous", s(&previous)),
-                            ("answer", s(&answer)),
-                        ]),
-                    )
+                .map(|(cid, correction)| {
+                    let mut fields = vec![
+                        ("question", s(&correction.question)),
+                        ("previous", s(&correction.previous)),
+                        ("answer", s(&correction.answer)),
+                    ];
+                    if let Some(original) = correction.original {
+                        fields.push(("original_answer", s(&original)));
+                    }
+                    if let Some(question) = correction.original_question {
+                        fields.push(("original_question", s(&question)));
+                    }
+                    (s(&cid), map(fields))
                 })
                 .collect();
             store

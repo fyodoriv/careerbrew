@@ -398,6 +398,22 @@ set uses the same slot. Help and `scripts/check.sh inputs`
 run outside the queue. Without `heavy-run`, both scripts run directly.
 The hosted xtask suite checks these counts in `xtask/tests/gate_queue.rs`.
 
+### Hosted timing regressions (#3327, #3417)
+
+After reaping a hook command, the fixture checks its process group every 20 ms for up to 60 seconds.
+A successful probe can still see an exiting child. On macOS an unreaped child can also give EPERM.
+Only ESRCH proves the group is gone. The fixture stops waiting on that result and never signals a reaped leader's group.
+The final evidence check does not restart the wait. A group still present at the deadline fails the test.
+
+The report test waits for the Report 11 link after each Next click and the first page count after Previous.
+It still checks that the open report and the address agree with the list.
+
+- Hypothesis: A hook child can still be visible when the runner reaps the leader (#3327). The report test can query the list before it changes (#3417).
+- Measurement: Track group-outlived-reaped-leader in hosted portable_hooks results for 14 days and the Report 11 case in the next 30 full runs on main and pull requests.
+- Success: Reproduce the group race first, reject every persistent group, then see 0 hook recurrences in 14 days and 0 pager failures in 30 runs.
+- Pivot: If the group disappears on probe 2, the first check was too early. Investigate any group still present at the deadline or 1 more pager failure for a lost click or event.
+- Anchor: Luo et al. (2014), An Empirical Analysis of Flaky Tests, FSE.
+
 ### Load-sensitive tests on a shared Mac (#794)
 
 A full local gate on a loaded Mac once stopped on six tests that no change had touched.
