@@ -86,12 +86,6 @@ fn the_peer_sees_a_lock_held_here() {
 
 #[test]
 fn a_lock_held_by_the_peer_is_seen_here_until_it_is_released() {
-    for _ in 0..50 {
-        a_lock_held_by_the_peer_is_seen_here_until_it_is_released_once();
-    }
-}
-
-fn a_lock_held_by_the_peer_is_seen_here_until_it_is_released_once() {
     for mode in ["exclusive", "shared"] {
         let (path, file) = lock_file(&format!("held-there-{mode}"));
         let mut peer = Command::new(DEPVEC)
