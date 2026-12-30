@@ -3,7 +3,7 @@ mod common;
 
 use careerbrew_cli::steps::{
     work_measure::guards,
-    work_measure_chats::{cost_per_merge, current, freeze},
+    work_measure_chats::{Archive, Window, BAD},
 };
 use common::{observe, prepare_setup, strict, Setup, Side};
 use serde_json::{json, Value};
@@ -99,6 +99,38 @@ fn lower_cost_fails_when_change_size_drops_twenty_one_percent() {
     }
 }
 
+fn cost_per_merge(
+    window: Window,
+    count: u64,
+    read: impl Fn(&[&str]) -> Option<Value>,
+) -> Option<f64> {
+    if count == 0 {
+        return None;
+    }
+    Archive::load(window, None, true, |args| read(args).ok_or(BAD))
+        .ok()?
+        .cost_per_merge(count)
+        .ok()
+}
+
+fn freeze(
+    window: Window,
+    recent: Window,
+    read: impl Fn(&[&str]) -> Option<Value>,
+) -> Option<(f64, Value)> {
+    Archive::load(window, Some(recent), false, |args| read(args).ok_or(BAD))
+        .ok()?
+        .freeze()
+        .ok()
+}
+
+fn current(window: Window, cohort: &Value, read: impl Fn(&[&str]) -> Option<Value>) -> Option<f64> {
+    Archive::load(window, None, false, |args| read(args).ok_or(BAD))
+        .ok()?
+        .current(cohort)
+        .ok()
+}
+
 const FIRST: &str = "2026-01-05";
 const LAST: &str = "2026-01-06";
 
@@ -155,14 +187,44 @@ fn cost_uses_short_chats_too_and_only_calls_in_the_delivery_window() {
 }
 
 #[test]
+fn an_empty_chat_adds_zero_but_unpriced_or_broken_usage_stops_cost() {
+    let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
+    let read = |args: &[&str]| {
+        if args[1] == "list" {
+            return Some(json!({"sessions":[{"id":"fixture","message_count":3},
+                {"id":"quiet","message_count":0}]}));
+        }
+        let mut usage = batch();
+        usage["results"].as_array_mut().unwrap().push(json!({
+            "requested_id":"quiet","exit_code":0,"usage":{"breakdown_count":0,"breakdown":[]}
+        }));
+        Some(usage)
+    };
+    assert_eq!(cost_per_merge(window, 2, read), Some(0.00002));
+    for bad in ["unpriced", "broken", "incomplete"] {
+        let damaged = |args: &[&str]| {
+            let mut value = read(args)?;
+            if args[1] == "usage-batch" {
+                let usage = &mut value["results"][0]["usage"];
+                match bad {
+                    "unpriced" => usage["breakdown"][0]["has_cost"] = json!(false),
+                    "broken" => usage["breakdown"][1]["timestamp"] = json!("cut"),
+                    _ => usage["refresh_incomplete"] = json!(true),
+                }
+            }
+            Some(value)
+        };
+        assert_eq!(cost_per_merge(window, 2, damaged), None);
+    }
+}
+
+#[test]
 fn chats_present_in_only_one_window_do_not_change_the_share() {
     let first = FIRST.parse().unwrap();
     let last: chrono::NaiveDate = LAST.parse().unwrap();
     let read = |args: &[&str]| {
         Some(if args[1] == "list" {
-            assert!(args
-                .windows(2)
-                .any(|pair| pair == ["--min-messages", "150"]));
+            assert!(args.windows(2).any(|pair| pair == ["--min-messages", "0"]));
             assert!(!args.contains(&"--include-children"));
             let extra = if args[5] == FIRST {
                 "only-start"
@@ -172,8 +234,14 @@ fn chats_present_in_only_one_window_do_not_change_the_share() {
             json!({"sessions":[{"id":"fixture", "message_count":150},
                     {"id":extra,"message_count":151}]})
         } else {
-            assert!(args.ends_with(&["--", "fixture"]));
-            batch()
+            let mut usage = batch();
+            if args.last() == Some(&"only-current") {
+                let mut extra = usage["results"][0].clone();
+                extra["requested_id"] = json!("only-current");
+                extra["usage"]["breakdown"][2]["input_tokens"] = json!(10);
+                usage["results"].as_array_mut().unwrap().push(extra);
+            }
+            usage
         })
     };
     let next = last.succ_opt().unwrap();
@@ -204,7 +272,38 @@ fn a_listed_chat_without_calls_in_one_window_cannot_enter_the_baseline() {
         usage["results"].as_array_mut().unwrap().push(second);
         Some(usage)
     };
-    assert!(freeze((first, last), (next, next), read).is_none());
+    let (start, cohort) = freeze((first, last), (next, next), read).unwrap();
+    assert_eq!(start, 25.0);
+    assert_eq!(cohort.as_array().unwrap().len(), 1);
+    let (_, both) = freeze((first, last), (first, last), read).unwrap();
+    assert_eq!(current((next, next), &both, read), Some(100.0));
+    let beyond = next.succ_opt().unwrap();
+    let archive = Archive::load((first, last), Some((beyond, beyond)), true, |args| {
+        read(args).ok_or(BAD)
+    })
+    .unwrap();
+    assert!(archive.freeze().unwrap_err().contains("no shared chats"));
+}
+
+#[test]
+fn one_list_and_one_batch_supply_both_live_readings() {
+    let first = FIRST.parse().unwrap();
+    let last = LAST.parse().unwrap();
+    let calls = std::cell::Cell::new(0);
+    let archive = Archive::load((first, last), Some((first, last)), true, |args| {
+        calls.set(calls.get() + 1);
+        Ok(if args[1] == "list" {
+            json!({"sessions":[{"id":"fixture","message_count":150}]})
+        } else {
+            batch()
+        })
+    })
+    .unwrap();
+    let (start, cohort) = archive.freeze().unwrap();
+    assert_eq!(start, 25.0);
+    assert_eq!(archive.current(&cohort), Ok(25.0));
+    assert_eq!(archive.cost_per_merge(2), Ok(0.00002));
+    assert_eq!(calls.get(), 2);
 }
 
 #[test]
@@ -264,6 +363,11 @@ fn partial_baseline_fills_a_gap_once_without_the_plan_export() {
     };
     std::fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
     let initial = save(1);
+    assert!(initial["cost_per_merge_reason"]
+        .as_str()
+        .unwrap()
+        .contains("delivery"));
+    assert!(initial["long_chat_percent_reason"].is_string());
     assert_eq!(initial["baseline_saved"], 1);
     assert_eq!(initial["baseline"]["metrics"]["study_days"], "no data");
     assert_eq!(initial["baseline"]["metrics"]["lines_per_merge"], "no data");
@@ -407,6 +511,46 @@ fn older_and_newer_baselines_keep_saved_numbers() {
 }
 
 #[test]
+fn a_file_baseline_is_preserved_but_not_compared_to_viewer_cost() {
+    let home = fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path();
+    std::fs::write(
+        source.join("cost-by-session.json"),
+        r#"{"fixture":{"cost":12}}"#,
+    )
+    .unwrap();
+    let receipt = json!({"counter":"s29","from":"2026-11-30","through":"2026-12-27",
+        "repos":["example/tool"],"complete":true,"merged":1,
+        "changes":[{"repo":"example/tool","pr":1,"parent":"a".repeat(40),"commit":"b".repeat(40)}]});
+    std::fs::write(source.join("delivered-changes.json"), receipt.to_string()).unwrap();
+    let saved = common::native_command(
+        &home,
+        &[
+            "work",
+            "measure",
+            "--save-baseline",
+            source.to_str().unwrap(),
+            "--json",
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(saved.status.success());
+    let result: Value = serde_json::from_slice(&saved.stdout).unwrap();
+    assert_eq!(
+        result["baseline"]["metrics"]["cost_per_merge"].as_f64(),
+        Some(12.0)
+    );
+    let report = measure(&home);
+    assert_eq!(report["cost_guard_red"], "no data");
+    assert!(report["cost_guard_reason"]
+        .as_str()
+        .unwrap()
+        .contains("source"));
+}
+
+#[test]
 fn measurement_writes_require_web_confirmation() {
     let registry: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
     let row = registry["rows"]
@@ -542,6 +686,8 @@ fn delivered_changes_follow_settings_and_require_matching_origins() {
     .unwrap();
     let read = || {
         let output = common::native_command(&home, &["work", "measure", "--json"])
+            // Locally it can still be Dec 29. The seven complete UTC dates end on Dec 29.
+            .env("CAREERBREW_NOW", "2026-12-29T20:00:00-05:00")
             .env("CAREERBREW_NATIVE_REPO", app.path())
             .env("REVAMP_DELIVERED_CHANGES", &receipt)
             .env(
@@ -555,7 +701,12 @@ fn delivered_changes_follow_settings_and_require_matching_origins() {
         assert!(!value.to_string().contains("example/"));
         value
     };
-    assert_eq!(read()["lines_per_merge"].as_f64(), Some(3.0));
+    let reading = read();
+    assert_eq!(reading["lines_per_merge"].as_f64(), Some(3.0));
+    assert!(reading["cost_per_merge_reason"]
+        .as_str()
+        .unwrap()
+        .contains("program missing"));
     git(tool.path(), &["remote", "remove", "origin"]);
     let missing = read();
     assert_eq!(missing["lines_per_merge"], "no data");

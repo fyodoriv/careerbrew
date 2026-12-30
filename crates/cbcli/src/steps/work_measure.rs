@@ -358,12 +358,26 @@ fn baseline_read(root: &Path) -> Option<Value> {
     Some(value)
 }
 
-fn chat_reader() -> impl Fn(&[&str]) -> Option<Value> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+fn chat_reader(root: &Path) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
+    use std::time::{Duration, Instant};
+    use work_measure_chats::{BAD, MISSING, TIMEOUT};
+    let deadline = Instant::now() + Duration::from_secs(180);
+    let available = !careerbrew_vault::test_home::is_marked(root)
+        && super::rust28b::start::which("agentsview").is_some();
     move |args| {
-        (std::time::Instant::now() < deadline)
-            .then(|| counter(Path::new("agentsview"), args))
-            .flatten()
+        if !available {
+            return Err(MISSING);
+        }
+        let now = Instant::now();
+        let remaining = deadline.checked_duration_since(now).ok_or(TIMEOUT)?;
+        let limit = remaining.min(Duration::from_secs(30));
+        counter_with_timeout(Path::new("agentsview"), args, limit).ok_or_else(|| {
+            if now.elapsed() >= limit {
+                TIMEOUT
+            } else {
+                BAD
+            }
+        })
     }
 }
 
@@ -531,7 +545,7 @@ fn save_baseline(
     source: &Path,
     repo: Option<&Path>,
     saved: Option<Value>,
-) -> Option<(Value, Option<&'static str>)> {
+) -> Option<(Value, Value)> {
     let mut baseline = saved.unwrap_or_else(
         || json!({"from":FIRST,"through":LAST,"metrics":measure_slots(),"cohort":null}),
     );
@@ -565,13 +579,67 @@ fn save_baseline(
     let receipt = (report["lines_per_merge"] == NO_DATA || report["cost_per_merge"] == NO_DATA)
         .then(|| delivery_receipt(Some(&source.join("delivered-changes.json")), first, last))
         .flatten();
-    if report["cost_per_merge"] == NO_DATA || report["coordinator_percent"] == NO_DATA {
-        let delivered = receipt
+    let mut reasons = json!({});
+    let delivered = receipt
+        .as_ref()
+        .and_then(|r| work_measure_changes::delivered(r, first, last))
+        .filter(|count| *count > 0);
+    let need_cost = report["cost_per_merge"] == NO_DATA;
+    let need_share = report["long_chat_percent"] == NO_DATA;
+    let today = careerbrew_teacher::now_utc(&ctx.root).date_naive();
+    let recent = (today.checked_sub_days(Days::new(7))?, today.pred_opt()?);
+    let archive = (need_share || (need_cost && delivered.is_some())).then(|| {
+        work_measure_chats::Archive::load(
+            (first, last),
+            need_share.then_some(recent),
+            need_cost && delivered.is_some(),
+            chat_reader(&ctx.root),
+        )
+    });
+    let viewer = || {
+        archive
             .as_ref()
-            .and_then(|r| work_measure_changes::delivered(r, first, last));
-        let _ = cost_report(source, delivered, &mut report);
+            .ok_or(work_measure_chats::NO_DELIVERY)?
+            .as_ref()
+            .map_err(|e| *e)
+    };
+    let mut fallback = None;
+    if need_cost {
+        let cost = delivered
+            .ok_or(work_measure_chats::NO_DELIVERY)
+            .and_then(|count| viewer()?.cost_per_merge(count));
+        match cost {
+            Ok(value) => {
+                report["cost_per_merge"] = json!(value);
+                baseline["cost_source"] = json!("agentsview");
+            }
+            Err(reason) => {
+                reasons["cost_per_merge_reason"] = json!(reason);
+                if matches!(
+                    reason,
+                    work_measure_chats::MISSING | work_measure_chats::NO_COST
+                ) {
+                    fallback = delivered;
+                }
+            }
+        }
     }
-    let mut size_reason = None;
+    if fallback.is_some() || report["coordinator_percent"] == NO_DATA {
+        let _ = cost_report(source, fallback, &mut report);
+        if fallback.is_some() && report["cost_per_merge"].is_number() {
+            baseline["cost_source"] = json!("file");
+            reasons.as_object_mut()?.remove("cost_per_merge_reason");
+        }
+    }
+    if need_share {
+        match viewer().and_then(work_measure_chats::Archive::freeze) {
+            Ok((value, cohort)) => {
+                report["long_chat_percent"] = json!(value);
+                baseline["cohort"] = cohort;
+            }
+            Err(reason) => reasons["long_chat_percent_reason"] = json!(reason),
+        }
+    }
     if report["lines_per_merge"] == NO_DATA {
         let size = repo
             .zip(receipt.as_ref())
@@ -579,18 +647,7 @@ fn save_baseline(
             .and_then(|(repo, r)| work_measure_changes::median(repo, r, first, last));
         match size {
             Ok(lines) => report["lines_per_merge"] = json!(lines),
-            Err(reason) => size_reason = Some(reason),
-        }
-    }
-    if report["long_chat_percent"] == NO_DATA && !careerbrew_vault::test_home::is_marked(&ctx.root)
-    {
-        let today = careerbrew_teacher::now_utc(&ctx.root).date_naive();
-        let recent = (today.checked_sub_days(Days::new(7))?, today.pred_opt()?);
-        if let Some((value, cohort)) =
-            work_measure_chats::freeze((first, last), recent, chat_reader())
-        {
-            report["long_chat_percent"] = json!(value);
-            baseline["cohort"] = cohort;
+            Err(reason) => reasons["lines_per_merge_reason"] = json!(reason),
         }
     }
     if report["owner_minutes_week"] == NO_DATA {
@@ -618,10 +675,10 @@ fn save_baseline(
         .iter()
         .all(|key| baseline["metrics"][key] == NO_DATA)
     {
-        return Some((baseline, size_reason));
+        return Some((baseline, reasons));
     }
     let saved = baseline_read(&ctx.root)?;
-    (saved == baseline).then_some((saved, size_reason))
+    (saved == baseline).then_some((saved, reasons))
 }
 
 fn merge_rows(root: &Path) -> Option<Value> {
@@ -729,6 +786,57 @@ fn inside(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<f64> {
     percent(taken as f64, f64::from(all))
 }
 
+fn shared_readings(
+    report: &mut Value,
+    root: &Path,
+    repo: Option<&Path>,
+    window: work_measure_chats::Window,
+    baseline: Option<&Value>,
+) {
+    use work_measure_chats::{Archive, NO_BASELINE, NO_DELIVERY};
+    let (since, through) = window;
+    let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")));
+    let receipt = delivery_receipt(archive.as_deref(), since, through);
+    let delivered = receipt
+        .as_ref()
+        .and_then(|r| work_measure_changes::delivered(r, since, through))
+        .filter(|count| *count > 0);
+    let size = repo
+        .ok_or(work_measure_changes::NO_ORIGIN)
+        .and_then(|repo| {
+            work_measure_changes::median(repo, receipt.as_ref().ok_or(NO_DELIVERY)?, since, through)
+        });
+    match size {
+        Ok(lines) => report["lines_per_merge"] = json!(lines),
+        Err(reason) => report["lines_per_merge_reason"] = json!(reason),
+    }
+    let group = baseline
+        .and_then(|b| b.get("cohort"))
+        .filter(|v| v.is_array());
+    let chats = if delivered.is_some() || group.is_some() {
+        Archive::load(window, None, delivered.is_some(), chat_reader(root))
+    } else {
+        Err(NO_DELIVERY)
+    };
+    match delivered
+        .ok_or(NO_DELIVERY)
+        .and_then(|count| chats.as_ref().map_err(|e| *e)?.cost_per_merge(count))
+    {
+        Ok(cost) => report["cost_per_merge"] = json!(cost),
+        Err(reason) => report["cost_per_merge_reason"] = json!(reason),
+    }
+    match group
+        .ok_or(NO_BASELINE)
+        .and_then(|ids| chats.as_ref().map_err(|e| *e)?.current(ids))
+    {
+        Ok(share) => report["long_chat_percent"] = json!(share),
+        Err(reason) => report["long_chat_percent_reason"] = json!(reason),
+    }
+}
+
 fn report(
     ctx: &Ctx,
     repo: Option<&Path>,
@@ -766,48 +874,14 @@ fn report(
             let now = careerbrew_teacher::now_utc(&ctx.root);
             let cutoff = step_window.then_some(since);
             tooling_numbers(&mut report, cutoff, now);
-            if let Some(through) = now.date_naive().pred_opt() {
-                if let Some(repo) = repo {
-                    let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
-                        .filter(|path| !path.is_empty())
-                        .map(PathBuf::from)
-                        .or_else(|| {
-                            runner_receipt()
-                                .map(|path| path.with_file_name("delivered-changes.json"))
-                        });
-                    if let Some(receipt) = delivery_receipt(archive.as_deref(), since, through) {
-                        if !careerbrew_vault::test_home::is_marked(&ctx.root) {
-                            let cost = work_measure_changes::delivered(&receipt, since, through)
-                                .and_then(|count| {
-                                    work_measure_chats::cost_per_merge(
-                                        (since, through),
-                                        count,
-                                        chat_reader(),
-                                    )
-                                });
-                            set(&mut report, "cost_per_merge", cost);
-                        }
-                        match work_measure_changes::median(repo, &receipt, since, through) {
-                            Ok(lines) => report["lines_per_merge"] = json!(lines),
-                            Err(reason) => report["lines_per_merge_reason"] = json!(reason),
-                        }
-                    }
-                } else {
-                    report["lines_per_merge_reason"] = json!(work_measure_changes::NO_ORIGIN);
-                }
-                if !careerbrew_vault::test_home::is_marked(&ctx.root) {
-                    set(
-                        &mut report,
-                        "long_chat_percent",
-                        baseline.as_ref().and_then(|saved| {
-                            work_measure_chats::current(
-                                (since, through),
-                                &saved["cohort"],
-                                chat_reader(),
-                            )
-                        }),
-                    );
-                }
+            let utc = now.date_naive();
+            let from = if step_window {
+                Some(since)
+            } else {
+                utc.checked_sub_days(Days::new(7))
+            };
+            if let Some(window) = from.zip(utc.pred_opt()) {
+                shared_readings(&mut report, &ctx.root, repo, window, baseline.as_ref());
             }
             let runner = runner_receipt()
                 .and_then(|path| std::fs::read_to_string(path).ok())
@@ -843,10 +917,16 @@ fn report(
             start_tokens(&ctx.root, since, today),
         );
     }
-    guards(
-        &mut report,
-        &baseline.as_ref().unwrap_or(&Value::Null)["metrics"],
-    );
+    let saved = baseline.as_ref().unwrap_or(&Value::Null);
+    guards(&mut report, &saved["metrics"]);
+    if saved["metrics"]["cost_per_merge"].is_number() && saved["cost_source"] != "agentsview" {
+        report["cost_guard_red"] = json!(NO_DATA);
+        report["cost_guard_reason"] = json!("saved cost uses a different or unknown source. Compare only start and live costs from AgentsView");
+    }
+    if read_shared && since.is_none() {
+        report["cost_per_merge_reason"] = json!("no deployment date. Record the step merge first");
+        report["long_chat_percent_reason"] = report["cost_per_merge_reason"].clone();
+    }
     report
 }
 
@@ -953,7 +1033,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Ok(value) => value,
             Err(error) => return Some(error),
         };
-        let Some((saved, size_reason)) =
+        let Some((saved, reasons)) =
             save_baseline(ctx, Path::new(source), repo.as_deref(), previous)
         else {
             let message = format!(
@@ -961,9 +1041,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             );
             return Some(outcome(message, 2));
         };
-        let mut status = json!({});
+        let mut status = reasons;
         attach_baseline(&mut status, Some(&saved));
-        set(&mut status, "lines_per_merge_reason", size_reason);
+
         let text = if json {
             format!("{status}\n")
         } else {
@@ -971,9 +1051,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 "baseline_saved {}\nbaseline_open {}\n{}",
                 status["baseline_saved"],
                 status["baseline_open"],
-                size_reason
-                    .map(|reason| format!("lines_per_merge no data ({reason})\n"))
-                    .unwrap_or_default()
+                status
+                    .as_object()?
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        let name = key.strip_suffix("_reason")?;
+                        Some(format!("{name} no data ({})\n", value.as_str()?))
+                    })
+                    .collect::<String>()
             )
         };
         return Some(outcome(text, 0));
