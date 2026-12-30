@@ -96,6 +96,13 @@ fn same(home: &Home, args: &[&str], label: &str) {
             let text = std::fs::read_to_string(home.data.join(path)).unwrap();
             // #769: a missing practice value was a zero on the recorded page.
             let text = text
+                // Intentional difference #3343: Python printed zero for empty steps.
+                .replace("applied to screen –", "applied to screen 0%")
+                .replace("screen to onsite –", "screen to onsite 0%")
+                .replace("onsite to offer –", "onsite to offer 0%")
+                .replace("to screen \\u2013", "to screen 0%")
+                .replace("to onsite \\u2013", "to onsite 0%")
+                .replace("to offer \\u2013", "to offer 0%")
                 .replace(
                     "drill score no data yet (14 days)",
                     "drill score 0% (14 days)",
@@ -131,12 +138,19 @@ fn every_metric(h: &Home, label: &str) {
     for &name in METRICS {
         let text = ["jobs", "metric", name];
         let json = ["jobs", "metric", name, "--json"];
-        if !matches!(name, "drill-score" | "card-retention") {
+        if !matches!(
+            name,
+            "drill-score"
+                | "card-retention"
+                | "applied-to-screen"
+                | "screen-to-onsite"
+                | "onsite-to-offer"
+        ) {
             same(h, &text, label);
             same(h, &json, label);
             continue;
         }
-        // #769: Keep all recorded fields and events. Only the empty value differs.
+        // #769 and #3343: Keep all recorded fields and events. Only the empty value differs.
         let mut plain = oracle::replay_case(h, &text, label);
         let mut structured = oracle::replay_case(h, &json, label);
         let saved = structured["python"]["stdout"].as_str().unwrap();
@@ -539,9 +553,15 @@ fn check_practice_page(h: &Home, drill: &str, cards: &str) {
 fn week_page_distinguishes_zero_from_an_unreached_stage() {
     strict(NOW);
     let h = home("five-applications", &[ZONE, PLAIN]);
-    let rows: String = (1..=5).map(|i| format!(
-        "{{\"company\":\"Example {i}\",\"tier\":\"target\",\"stage\":\"applied\",\"at\":\"2026-11-30T09:00:00+00:00\"}}\n"
-    )).collect();
+    let mut rows = String::new();
+    for i in 1..=5 {
+        let row = serde_json::json!({
+            "company": format!("Example {i}"), "tier": "target",
+            "stage": "applied", "at": "2026-11-30T09:00:00+00:00"
+        });
+        rows.push_str(&row.to_string());
+        rows.push('\n');
+    }
     std::fs::create_dir_all(h.data.join("jobs")).unwrap();
     std::fs::write(h.data.join("jobs/applications.jsonl"), rows).unwrap();
     let out = observe(&h, &["jobs", "week"], &Side::Native);

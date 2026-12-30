@@ -855,6 +855,7 @@ fn openings(
 
 // ---------- pipeline and hours ----------
 
+#[derive(Clone)]
 struct Live {
     company: String,
     stage: String,
@@ -866,7 +867,8 @@ struct Live {
 }
 
 struct Pipeline {
-    live: Vec<Live>,
+    prep: Option<Live>,
+    follow_ups: Vec<Live>,
     /// The id and rule of the first crossed pivot line.
     crossed: Option<(String, String)>,
     json: J,
@@ -916,11 +918,32 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
             .then(a.quiet.unwrap_or(9999).cmp(&b.quiet.unwrap_or(9999)))
             .then_with(|| a.company.cmp(&b.company))
     });
-    live.truncate(12);
+    // Select actions from the whole pipeline before limiting the table.
+    let prep = live
+        .iter()
+        .find(|(job, _)| {
+            matches!(job.stage.as_str(), "screen" | "onsite") && job.quiet.is_some_and(|q| q <= 14)
+        })
+        .map(|(job, _)| job.clone());
+    const LIMIT: usize = 12;
+    let omitted = live.len().saturating_sub(LIMIT);
+    if omitted > 0 {
+        // Keep the usual stage order for ties and for rows without a next step.
+        live.sort_by_key(|(job, _)| std::cmp::Reverse(job.quiet.filter(|_| job.follow_up)));
+    }
+    let follow_ups = live
+        .iter()
+        .filter(|(job, _)| job.follow_up)
+        .take(2)
+        .map(|(job, _)| job.clone())
+        .collect();
+    if omitted > 0 {
+        live.sort_by_key(|(job, _)| prep.as_ref().is_none_or(|p| p.company != job.company));
+    }
     let J::List(lines) = data.get("lines")? else {
         return None;
     };
-    let tripped: Vec<J> = lines
+    let mut tripped: Vec<J> = lines
         .iter()
         .filter(|line| matches!(line.get("tripped"), Some(J::Bool(true))))
         .cloned()
@@ -932,8 +955,15 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
         )),
         None => None,
     };
-    let values = data.get("values")?;
-    let (live, rows): (Vec<Live>, Vec<J>) = live.into_iter().unzip();
+    // The page renders notices here. Only actual pivot lines can trigger a review.
+    if omitted > 0 {
+        let plural = if omitted == 1 { "" } else { "s" };
+        tripped.push(J::map(vec![
+            ("id", J::str("more-applications")),
+            ("rule", J::Str(format!("{omitted} more application{plural}. See the career-ops tracker and jobs/applications.jsonl for all entries."))),
+        ]));
+    }
+    let rows = live.into_iter().take(LIMIT).map(|(_, row)| row).collect();
     let json = J::map(vec![
         ("funnel", data.get("funnel")?.clone()),
         (
@@ -941,8 +971,15 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
             J::map(
                 ["applied-to-screen", "screen-to-onsite", "onsite-to-offer"]
                     .into_iter()
-                    .map(|key| Some((key, values.get(key)?.clone())))
-                    .collect::<Option<_>>()?,
+                    .map(|key| {
+                        (
+                            key,
+                            search::observed_value(data, key)
+                                .cloned()
+                                .unwrap_or(J::Null),
+                        )
+                    })
+                    .collect(),
             ),
         ),
         ("status", data.get("status")?.clone()),
@@ -950,7 +987,8 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
         ("live", J::List(rows)),
     ]);
     Some(Pipeline {
-        live,
+        prep,
+        follow_ups,
         crossed,
         json,
     })
@@ -1234,11 +1272,7 @@ fn next_actions(
     switch: Option<&switch::Switch>,
 ) -> Option<Vec<J>> {
     let mut out = Vec::new();
-    let prep = pipeline.live.iter().find(|live_job| {
-        matches!(live_job.stage.as_str(), "screen" | "onsite")
-            && live_job.quiet.is_some_and(|q| q <= 14)
-    });
-    if let Some(live_job) = prep {
+    if let Some(live_job) = &pipeline.prep {
         let (stage, quiet) = (&live_job.stage, live_job.quiet?);
         let mut row = action(
             &format!("prep-{}", careerbrew_tutor::casefold(&live_job.company)),
@@ -1311,12 +1345,7 @@ fn next_actions(
         row.push(("date".into(), J::Str(civil(due.day))));
         out.push(J::Map(row));
     }
-    for live_job in pipeline
-        .live
-        .iter()
-        .filter(|live_job| live_job.follow_up)
-        .take(2)
-    {
+    for live_job in &pipeline.follow_ups {
         let command = if live_job.origin == "career-ops" {
             "careerbrew ops mode followup".to_owned()
         } else {
