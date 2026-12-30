@@ -37,8 +37,8 @@ if command -v lsof >/dev/null 2>&1 && command -v ps >/dev/null 2>&1; then
   out="$(cd "$ROOT" && scripts/native-suites.sh run step_map_c6_serve $hung_suite 2>&1)" || { echo "$out"; fail "untracked server on the port"; }
   # open stops and replaces an untracked web app server, never another program, and two starts share one server.
   expect_tests "$out" open_replaces_an_untracked_server_with_a_link_that_works open_replaces_a_server_with_another_token \
-    two_opens_at_once_leave_one_tracked_server open_never_stops_a_program_that_is_not_careerbrew \
-    ${hung_cases[@]+"${hung_cases[@]}"}
+    two_opens_at_once_leave_one_tracked_server \
+    ${hung_cases[@]+"${hung_cases[@]}"} open_never_stops_a_program_that_is_not_careerbrew
 else
   echo "skip: lsof or ps missing, so open cannot find the server on its port (scripts/doctor.sh says so)"
 fi
