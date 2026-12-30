@@ -882,3 +882,40 @@ fn apply_keeps_boolean_decisions_and_saves_python_text_in_the_deck() {
         assert_eq!(c.records(MINE)["cards"][0]["answer"], answer);
     }
 }
+
+#[test]
+fn refresh_adds_a_distinct_tree_beside_a_saved_plus_tree() {
+    let c = Case::new();
+    let plus = card("What is a B+ tree?");
+    c.seed(std::slice::from_ref(&plus));
+    c.apply(
+        json!([{"deck":"public","action":"add","question":"What is a B tree?",
+        "answer":"A balanced search tree with multiple children.","topic":"computer science",
+        "explanation":explanation()}]),
+    );
+    let deck = c.deck("computer-science");
+    let rows = deck.as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0]["id"], rows[1]["id"]);
+    assert!(rows
+        .iter()
+        .any(|row| row["question"] == plus["question"] && row["id"] == plus["id"]));
+}
+
+#[test]
+fn refresh_names_the_question_holding_an_unrelated_id_and_the_next_step() {
+    let c = Case::new();
+    let mut old = card("What is a B+ tree?");
+    let q = "How do heaps work?";
+    old["id"] = json!(format!("kb-{}", public::qhash(q)));
+    c.seed(&[old]);
+    let error = c.plan(
+        json!([{"deck":"public","action":"add","question":q}]),
+        false,
+        1,
+    );
+    assert!(
+        error.contains("What is a B+ tree?") && error.contains("rewrite"),
+        "{error}"
+    );
+}

@@ -2485,3 +2485,393 @@ fn import_notion_check_uses_the_private_links() {
     public_deck(&mut home, "with", &[("notion-f1", LINKED_QUESTION), other]);
     assert_eq!(said(&home, &["import", "notion", "--check"]), without);
 }
+
+// Intentional differences from Python (#3350). Check the real native commands.
+#[test]
+fn duplicate_flashcards_refuse_the_whole_bundle() {
+    strict(NOW);
+    for second in ["Another?", "First?"] {
+        let mut files = with(&[]);
+        files.push(PLAIN);
+        let h = prepare_setup(&Setup {
+            id: "duplicate-cards",
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        let rows = serde_json::json!([
+            {"id":"f1","question":"First?","answer":"Yes"},
+            {"id":"f1","question":second,"answer":"Yes"}
+        ]);
+        std::fs::write(
+            h.data.join("imports/notion/flashcards.json"),
+            rows.to_string(),
+        )
+        .unwrap();
+        for args in [&["import", "notion"][..], &["import", "notion", "--check"]] {
+            let out = common::observe_current(&h, args, &common::Side::Native);
+            assert!(
+                out.stdout
+                    .contains("Duplicate flashcard ID f1 in rows 1 and 2. Nothing imported."),
+                "{out:?}"
+            );
+            assert_ne!(out.code, Some(0));
+            for path in [
+                "tutor/decks/notion.yaml",
+                "library/notion/index.json",
+                "jobs/notion-board.json",
+                "profile.yaml",
+            ] {
+                assert!(!h.data.join(path).exists(), "{path}");
+            }
+        }
+    }
+}
+
+#[test]
+fn flashcard_code_keeps_operators() {
+    strict(NOW);
+    let mut files = with(&[(
+        "imports/notion/flashcards.json",
+        r#"[{"id":"f1","question":"What does `2 ** 3` return in Python?","answer":"8"},{"id":"f2","question":"*one* **two** ***three*** `* ** ***`\n```\n* ** *** __x__\n```","answer":"Stars"}]"#,
+    )]);
+    files.push(PLAIN);
+    let h = prepare_setup(&Setup {
+        id: "code-cards",
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    said(&h, &["import", "notion"]);
+    let deck = std::fs::read_to_string(h.data.join("tutor/decks/notion.yaml")).unwrap();
+    assert!(
+        deck.contains("What does 2 ** 3 return in Python?"),
+        "{deck}"
+    );
+    assert!(deck.contains("*one* two *three* * ** ***"), "{deck}");
+    assert!(deck.contains("* ** *** __x__"), "{deck}");
+}
+
+#[test]
+fn a_b_tree_keeps_its_own_answer_and_the_public_plus_card() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "plus-tree",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    said(&h, &["cards", "add", "What is a B tree?", "My B tree"]);
+    // Intentional difference from Python: no B+ explanation or hidden public card.
+    assert_eq!(
+        said(&h, &["cards", "next", "--answer", "mine-e43779a2ec"]),
+        "My B tree\n"
+    );
+    let plus = said(&h, &["cards", "next", "--answer", "kb-50c67ccba5d9"]);
+    assert!(plus.starts_with("A B+ tree"), "{plus}");
+}
+
+#[test]
+fn a_saved_deck_keeps_its_ids_due_dates_and_reviews() {
+    strict(NOW);
+    let old = [
+        PLAIN,
+        ("tutor/decks/mine.yaml", "cards:\n- {id: mine-e43779a2ec, question: 'What is a B tree?', topic: trees, answer: Mine}\n"),
+        ("tutor/card-state.json", r#"{"mine-e43779a2ec":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-11-19T10:00:00+00:00","last_review":"2026-11-17T10:00:00+00:00"},"kb-50c67ccba5d9":{"card_id":2,"state":2,"step":null,"stability":4.5,"difficulty":4.0,"due":"2026-11-18T10:00:00+00:00","last_review":"2026-11-16T10:00:00+00:00"}}"#),
+        ("tutor/card-reviews.jsonl",r#"{"at":"2026-11-17T10:00:00+00:00","card":"mine-e43779a2ec","rating":"good","topic":"trees"}
+{"at":"2026-11-16T10:00:00+00:00","card":"kb-50c67ccba5d9","rating":"hard","topic":"trees"}
+"#),
+    ];
+    let mut h = prepare_setup(&Setup {
+        id: "saved-trees",
+        cli: &[],
+        files: Box::leak(Box::new(old)),
+    });
+    public_deck(
+        &mut h,
+        "trees",
+        &[("kb-50c67ccba5d9", "What is a B+ tree?")],
+    );
+    link(&h, "kb-50c67ccba5d9", "What is a B tree?");
+    assert_eq!(
+        careerbrew_tutor::public::qhash("What is a B+ tree?"),
+        "50c67ccba5d9"
+    );
+    let queue = said(&h, &["cards", "next", "--json", "--count", "10"]);
+    for id in ["mine-e43779a2ec", "kb-50c67ccba5d9"] {
+        assert!(queue.contains(id), "{queue}");
+    }
+    assert!(said(&h, &["cards", "stats"]).starts_with("cards 2  "));
+    for (path, contents) in &old[1..] {
+        assert_eq!(
+            std::fs::read_to_string(h.data.join(path)).unwrap(),
+            *contents
+        );
+    }
+}
+
+// Intentional difference from Python (#3350). Even an old link must not
+// hide a different language or operator from the study queue.
+#[test]
+fn signs_distinguish_questions_in_the_study_queue() {
+    strict(NOW);
+    for (mine, other) in [
+        ("C", "C++"),
+        ("C", "C#"),
+        ("C++", "C#"),
+        ("NET", ".NET"),
+        ("a b", "a * b"),
+    ] {
+        let mut h = prepare_setup(&Setup {
+            id: "symbols",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        public_deck(&mut h, "symbols", &[("kb-000000000001", other)]);
+        link(&h, "kb-000000000001", mine);
+        said(&h, &["cards", "add", mine, "Personal"]);
+        let out = said(&h, &["cards", "next", "--json", "--count", "10"]);
+        let queue: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let rows = queue["cards"].as_array().unwrap();
+        assert_eq!(rows.len(), 2, "{out}");
+        for question in [mine, other] {
+            assert!(rows.iter().any(|row| row["question"] == question), "{out}");
+        }
+    }
+}
+
+// Review regressions for #3350. Use the actual queue as the publish input.
+fn explanation_home(questions: &[&str]) -> common::Home {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "explanation-links",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let dir = h.home.join("published");
+    std::fs::create_dir_all(&dir).unwrap();
+    common::with_env(&mut h, "CAREERBREW_PUBLIC_CARDS", dir.to_str().unwrap());
+    for q in questions {
+        said(&h, &["cards", "add", q, "Original"]);
+    }
+    h
+}
+
+fn explanations(h: &common::Home) -> Vec<serde_json::Value> {
+    let output: serde_json::Value =
+        serde_json::from_str(&said(h, &["cards", "explain-queue", "--json"])).unwrap();
+    output["cards"].as_array().unwrap().clone()
+}
+
+fn publish_explanations(h: &common::Home, rows: &mut [serde_json::Value], private: bool) {
+    for row in rows.iter_mut() {
+        let q = row["question"].as_str().unwrap().to_owned();
+        let explanation = careerbrew_tutor::public::SECTIONS
+            .iter()
+            .map(|heading| format!("{heading}\n{q} {}", ["detail"; 35].join(" ")))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        row["answer"] = serde_json::json!("A synthetic answer long enough to publish.");
+        row["topic"] = serde_json::json!("trees");
+        row["private"] = serde_json::json!(private);
+        row["explanation"] = serde_json::json!(explanation);
+    }
+    let path = h.home.join("batch.json");
+    std::fs::write(&path, serde_json::to_vec(rows).unwrap()).unwrap();
+    said(h, &["cards", "publish", path.to_str().unwrap()]);
+}
+
+fn reveal_explanation(h: &common::Home, q: &str) -> String {
+    let id = format!("mine-{}", &careerbrew_tutor::digest(q)[..10]);
+    said(h, &["cards", "next", "--answer", &id])
+}
+
+#[test]
+fn a_saved_link_survives_public_rewording() {
+    let pairs = [
+        ("Explain Promise.all", "How does Promise.all work?"),
+        (
+            "How to use multiple cores in node?",
+            "How does Node.js use multiple cores?",
+        ),
+    ];
+    let h = explanation_home(&[pairs[0].0, pairs[1].0]);
+    let mut rows = explanations(&h);
+    for row in &mut rows {
+        let (_, other) = pairs.iter().find(|(q, _)| row["question"] == *q).unwrap();
+        row["question"] = serde_json::json!(other);
+    }
+    publish_explanations(&h, &mut rows, false);
+    let stats = said(&h, &["cards", "stats"]);
+    assert!(stats.starts_with("cards 2  "), "{stats}");
+    for (mine, other) in pairs {
+        assert!(reveal_explanation(&h, mine).contains(other), "{mine}");
+    }
+    assert!(explanations(&h).is_empty());
+}
+
+const TREES: [&str; 2] = ["What is a B tree?", "What is a B+ tree?"];
+
+fn publish_both_trees(private: bool) {
+    let mut previous = None;
+    for order in [TREES, [TREES[1], TREES[0]]] {
+        let h = explanation_home(&order);
+        let mut rows = explanations(&h);
+        assert_eq!(rows.len(), 2);
+        if order != TREES {
+            rows.reverse();
+        }
+        publish_explanations(&h, &mut rows, private);
+        let path = if private {
+            h.data.join("tutor/private-explanations.yaml")
+        } else {
+            h.home.join("published/trees.yaml")
+        };
+        let saved = std::fs::read_to_string(path).unwrap();
+        let prefix = if private { "id: me-" } else { "id: kb-" };
+        let ids = saved
+            .lines()
+            .filter_map(|line| line.split_once(prefix).map(|(_, id)| id))
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(ids.len(), 2, "two different stored IDs required");
+        assert_ne!(rows[0]["source_id"], rows[1]["source_id"]);
+        for q in TREES {
+            assert!(reveal_explanation(&h, q).contains(q), "{q}");
+        }
+        rows.sort_by_key(|row| row["question"].to_string());
+        let keys = (rows[0]["source_id"].clone(), rows[1]["source_id"].clone());
+        if let Some(expected) = previous {
+            assert_eq!(keys, expected);
+        }
+        previous = Some(keys);
+    }
+}
+
+#[test]
+fn public_trees_publish_together() {
+    publish_both_trees(false);
+}
+
+#[test]
+fn private_trees_do_not_overwrite_each_other() {
+    publish_both_trees(true);
+}
+
+#[test]
+fn an_old_plain_hash_skip_keeps_both_trees_private() {
+    let h = explanation_home(&TREES);
+    let path = h.data.join("tutor/public-skipped.json");
+    std::fs::write(&path, r#"{"50c67ccba5d9":"personal"}"#).unwrap();
+    let rows = explanations(&h);
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter().all(|r| r["private"] == true && r["hint"] == ""),
+        "{rows:?}"
+    );
+    assert_ne!(rows[0]["source_id"], rows[1]["source_id"]);
+}
+
+#[test]
+fn an_alternate_skip_is_specific_even_after_the_other_question_is_removed() {
+    let h = explanation_home(&TREES);
+    let mut plus = explanations(&h)
+        .into_iter()
+        .find(|r| r["question"] == TREES[1])
+        .unwrap();
+    assert_ne!(plus["source_id"], "50c67ccba5d9");
+    plus["skip"] = serde_json::json!(true);
+    publish_explanations(&h, &mut [plus], false);
+    let rows = explanations(&h);
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        let private = row["question"] == TREES[1];
+        assert_eq!(row["private"] == true, private);
+        assert_eq!(row["hint"] == "", private);
+    }
+    let single = explanation_home(&[TREES[1]]);
+    let skip = "tutor/public-skipped.json";
+    std::fs::copy(h.data.join(skip), single.data.join(skip)).unwrap();
+    let rows = explanations(&single);
+    assert_eq!(rows[0]["private"], true);
+    assert_eq!(rows[0]["hint"], "");
+}
+
+#[test]
+fn reworded_trees_reveal_and_rewrite_the_right_explanations_in_either_order() {
+    let names = [
+        "How do internal records work?",
+        "Where are leaf records linked?",
+    ];
+    for wording in [names, [names[1], names[0]]] {
+        let h = explanation_home(&TREES);
+        let mut rows = explanations(&h);
+        for row in &mut rows {
+            let i = usize::from(row["question"] == TREES[1]);
+            row["question"] = serde_json::json!(wording[i]);
+        }
+        publish_explanations(&h, &mut rows, false);
+        for (question, expected) in TREES.iter().zip(wording) {
+            assert!(
+                reveal_explanation(&h, question).contains(expected),
+                "{question} needs {expected}"
+            );
+        }
+        let id = format!("mine-{}", &careerbrew_tutor::digest(TREES[1])[..10]);
+        let lapse = serde_json::json!({"card":id,"rating":"again"});
+        std::fs::write(
+            h.data.join("tutor/card-reviews.jsonl"),
+            format!("{lapse}\n").repeat(3),
+        )
+        .unwrap();
+        let rewrites = explanations(&h);
+        assert_eq!(rewrites.len(), 1, "{rewrites:?}");
+        assert_eq!(rewrites[0]["question"], wording[1]);
+    }
+}
+
+#[test]
+fn reimport_keeps_the_answer_corrected_under_the_old_code_spelling() {
+    strict(NOW);
+    let mut files = with(&[(
+        "imports/notion/flashcards.json",
+        r#"[{"id":"f1","question":"What does `__init__` do?","answer":"Original"},{"id":"f2","question":" "}]"#,
+    )]);
+    files.push(PLAIN);
+    files.push(("tutor/card-overrides.json",r#"{"notion-f1":{"question":"What does init do?","previous":"Original","answer":"Corrected"}}"#));
+    let h = prepare_setup(&Setup {
+        id: "code-correction",
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    for _ in 0..2 {
+        said(&h, &["import", "notion"]);
+        assert_eq!(
+            said(&h, &["cards", "next", "--answer", "notion-f1"]),
+            "Corrected\n"
+        );
+        let saved: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(h.data.join("tutor/card-overrides.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved["notion-f1"]["question"], "What does __init__ do?");
+    }
+}
+
+#[test]
+fn a_saved_private_plus_tree_keeps_its_plain_hash() {
+    let h = explanation_home(&[TREES[1]]);
+    let mut initial = explanations(&h);
+    assert_eq!(initial[0]["source_id"], "50c67ccba5d9");
+    publish_explanations(&h, &mut initial, true);
+    std::fs::write(
+        h.data.join("tutor/public-skipped.json"),
+        r#"{"50c67ccba5d9":"personal"}"#,
+    )
+    .unwrap();
+    said(&h, &["cards", "add", TREES[0], "Original"]);
+    let rows = explanations(&h);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["question"], TREES[0]);
+    assert_ne!(rows[0]["source_id"], "50c67ccba5d9");
+    assert_eq!(rows[0]["private"], true);
+    assert_eq!(rows[0]["hint"], "");
+    assert!(reveal_explanation(&h, TREES[1]).contains(TREES[1]));
+    assert_eq!(reveal_explanation(&h, TREES[0]), "Original\n");
+}

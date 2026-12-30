@@ -2515,19 +2515,19 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ))
 }
 
+pub(super) const CHANGED_INPUT: &str =
+    "The input changed during import. Kept the source. Check it and retry the import.";
 const UNREADABLE_INPUT: &str =
     "cannot read the input. Check the source path and permissions, then retry the import.";
 
 fn check_input(file: &str, input: &str) -> Result<(), &'static str> {
     if std::fs::read_to_string(file).map_err(|_| UNREADABLE_INPUT)? != input {
-        return Err(
-            "The input changed during import. Kept the source. Check it and retry the import.",
-        );
+        return Err(CHANGED_INPUT);
     }
     Ok(())
 }
 
-fn consume_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
+pub(super) fn consume_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
     emit_error(ctx, command, "oserror");
     Outcome {
         stdout: String::new(),
@@ -2538,7 +2538,7 @@ fn consume_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
 }
 
 // Resolve aliases after saving, then compare the original bytes before removal.
-fn consume_input(file: &str, input: &str, saved: &[&Path]) -> Result<(), &'static str> {
+pub(super) fn consume_input(file: &str, input: &str, saved: &[&Path]) -> Result<(), &'static str> {
     let source = Path::new(file)
         .canonicalize()
         .map_err(|_| UNREADABLE_INPUT)?;
