@@ -5,15 +5,15 @@ allowed-tools: Bash(careerbrew:*)
 
 `/work` (US-124) includes the former indie, corporate and learn commands as tracks. `/careerbrew` starts the app. `/careerbrew-checkup` and `/careerbrew-grind` maintain it.
 
-Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp fa715559e0106db9:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
-If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry the stamped call, then if still unknown say so, skip the brief and use the Legacy start below.
+Before any plan or task run `careerbrew day start --update-only --json --loaded-stamp 6cc4d801507cfccb:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry the stamped call, then if still unknown say so, skip the brief and use the `Legacy` start below.
 Otherwise start nothing without `start_tasks: true`. If `start_tasks` is false, stop. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `kept` parts on their last version, `warning`, `fault` and `next_step`. On `updated: true` reread this file and track skills first.
 
 Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. Run each once when `/work` starts (refresh, then brief). Reuse the refresh and `careerbrew day run --json` in tracks and skills. Reread the plan only on `updated: true` or a reported plan change.
 
 Follow Start in `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and load each section as needed. Only `work-day` requires `careerbrew day run --json` once with the same arguments before its first step. Its text fields are your instructions.
 
-For `Legacy`, read all of tracks.md, run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field.
+For the `Legacy` start, read all of tracks.md, run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field.
 
 ## Both starts
 
