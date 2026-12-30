@@ -582,7 +582,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Learning · Rank 36.** Goals, Teach me, `careerbrew teach next`. [Workflow guide](practice.md).
 Teach me shows the current step when another tab already saved the answer.
-An exercise solved after three failed tries returns for review, including after a terminal submission or a LeetCode sync.
+An exercise solved after three failed tries returns for review, including after a passing terminal submission.
 Daily plans rotate activities by date when ten minutes per activity would exceed the goal budget.
 With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one lesson a day](practice.md#one-short-lesson-a-day).
 

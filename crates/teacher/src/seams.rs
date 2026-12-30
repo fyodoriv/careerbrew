@@ -302,39 +302,6 @@ pub fn numbered_prompt(dir: &Path, number: &str) -> Option<String> {
     ))
 }
 
-/// The sync file holds one import time, not a local grade. Only use it
-/// to resolve a pending retry when it is newer than the last failed try.
-/// Never write these rows to the learner's attempt log.
-pub(crate) fn review_attempts(ctx: &Ctx, retries: &[String]) -> Result<Vec<Value>> {
-    let mut rows = attempts(ctx, None)?;
-    if retries.is_empty() {
-        return Ok(rows);
-    }
-    let sync = crate::read_json(&ctx.root, "tutor/synced-solved.json", json!({}))?;
-    let instant = |row: &Value| {
-        row["at"]
-            .as_str()
-            .and_then(careerbrew_vault::clock::aware_at)
-    };
-    if let Some(at) = instant(&sync) {
-        for id in careerbrew_tutor::strings(field(&sync, "exercises")) {
-            if retries.contains(&id)
-                && rows
-                    .iter()
-                    .rev()
-                    .find(|row| row["exercise"] == id)
-                    .is_some_and(|last| {
-                        !truthy(field(last, "correct"))
-                            && instant(last).is_some_and(|failed| failed < at)
-                    })
-            {
-                rows.push(json!({"exercise":id,"correct":true,"at":sync["at"]}));
-            }
-        }
-    }
-    Ok(rows)
-}
-
 /// Replay successful attempts through the card scheduler without random
 /// jitter. A full solve graduates immediately, with a four-week first gap.
 pub fn review_due(

@@ -16,8 +16,8 @@ Both show the prompt and starter without a saved answer or solution.
 Use the exercise ID with `careerbrew exercises submit` to check your attempt.
 
 Teach me brings a solved exercise back after four weeks.
-After three failed attempts, you can solve it in Teach me, submit a passing solution with `exercises submit`, or sync a solve from LeetCode.
-The wait starts at the pass or, for an imported solve, the sync time.
+After three failed attempts, solve it in Teach me or submit a passing solution with `exercises submit`.
+The wait starts when your solution passes.
 A later failed attempt on a pending retry starts the three-day retry wait again.
 Each local day, it offers at most one solved exercise, the hardest one due on your goal's track.
 If a try fails, you can keep working on the same exercise with a new hint.

@@ -476,14 +476,8 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let only_ai = study::corporate(ctx)? && study::teaches_ai(&goal);
     let allowed =
         |ex: &Value| !only_ai || seams::AI_PATTERNS.contains(&text(field(ex, "pattern")).as_str());
-    let retries = list_of(&s, "retry_later");
-    let history = seams::review_attempts(ctx, &retries)?;
-    // A submission outside Teach me leaves the saved list unchanged.
-    // Only unresolved entries should suppress a review. A later failure
-    // puts the exercise back on the short retry clock.
-    let mut retry_later = retries.clone();
-    retry_later
-        .retain(|id| last_try(&history, id).is_none_or(|last| !truthy(field(last, "correct"))));
+    let history = seams::attempts(ctx, None)?;
+    let mut retry_later = pending_retries(&s, &history);
     if let Some(back) = retry_due(ctx, &retry_later, &history, allowed)? {
         return Ok(back);
     }
@@ -527,11 +521,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
         let patterns = list_of(&focus, "patterns");
         if let Some(back) = seams::review_due(ctx, &history, &patterns, &retry_later, allowed)? {
-            let (tries, hints) = if retries.contains(&text(field(&back, "id"))) {
-                (0, vec![])
-            } else {
-                unlocked_hints(ctx, &back)?
-            };
+            let (tries, hints) = unlocked_hints(&history, &back);
             let mut public = public_exercise(ctx, &back)?;
             // Unfinished work of this review survives a reload.
             if tries == 0 && !draft_since_pass(ctx, &text(field(&back, "id")))? {
@@ -604,7 +594,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
                 data,
             ));
         }
-        let (tries, hints) = unlocked_hints(ctx, ex)?;
+        let (tries, hints) = unlocked_hints(&history, ex);
         let mut public = public_exercise(ctx, ex)?;
         public["hints"] = json!(hints);
         if tries >= 2 {
@@ -715,20 +705,29 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     ))
 }
 
-fn unlocked_hints(ctx: &Ctx, ex: &Value) -> Result<(usize, Vec<Value>)> {
+fn unlocked_hints(history: &[Value], ex: &Value) -> (usize, Vec<Value>) {
     let id = text(field(ex, "id"));
-    let tries = seams::attempts(ctx, Some(&id))?
+    let tries = history
         .iter()
         .rev()
+        .filter(|row| row["exercise"] == id)
         .take_while(|a| !truthy(field(a, "correct")))
         .count();
     let mut hints = ex["hints"].as_array().cloned().unwrap_or_default();
     hints.truncate(tries);
-    Ok((tries, hints))
+    (tries, hints)
 }
 
 fn last_try<'a>(history: &'a [Value], id: &str) -> Option<&'a Value> {
     history.iter().rev().find(|row| row["exercise"] == id)
+}
+
+/// A passing terminal submission leaves the saved retry list unchanged.
+/// Only a later failed attempt puts that exercise back on the retry clock.
+fn pending_retries(saved: &Value, history: &[Value]) -> Vec<String> {
+    let mut pending = list_of(saved, "retry_later");
+    pending.retain(|id| last_try(history, id).is_none_or(|last| !truthy(field(last, "correct"))));
+    pending
 }
 
 fn retry_ready(ctx: &Ctx, history: &[Value], id: &str) -> bool {
@@ -1224,15 +1223,15 @@ pub fn opened_item(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>
         }
         if kind == "exercise" {
             let id = text(field(&ex, "id"));
-            let retry = list_of(&state(ctx)?, "retry_later").contains(&id);
+            let history = seams::attempts(ctx, None)?;
+            let retry = pending_retries(&state(ctx)?, &history).contains(&id);
             let hints = if retry {
-                let history = seams::review_attempts(ctx, std::slice::from_ref(&id))?;
                 if !retry_ready(ctx, &history, &id) {
                     return Ok(None);
                 }
                 vec![]
             } else {
-                unlocked_hints(ctx, &ex)?.1
+                unlocked_hints(&history, &ex).1
             };
             step["exercise"]["hints"] = json!(hints);
             step["retry"] = json!(retry);

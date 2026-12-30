@@ -391,20 +391,22 @@ pub fn transcribe_with(audio: &Path, command: &str) -> Result<String> {
     };
     tmp.close()?;
     let (code, stdout) = done;
-    let bracket = regex::Regex::new(r"\[[^\]]*\]").expect("valid pattern");
-    let joined = text::split(&bracket.replace_all(&stdout, " ")).join(" ");
-    if missing_converter && (code != 0 || joined.is_empty()) {
-        return Err(voice_error("Speech-to-text returned no usable answer. Install ffmpeg (brew install ffmpeg) to convert the recording to WAV, or type your answer."));
-    }
+    let advice = if missing_converter {
+        ". Install ffmpeg (brew install ffmpeg) to convert the recording to WAV."
+    } else {
+        ""
+    };
     if code != 0 {
         return Err(voice_error(format!(
-            "speech-to-text failed (exit {code}); run the stt_command by hand to see why"
+            "speech-to-text failed (exit {code}); run the stt_command by hand to see why{advice}"
         )));
     }
+    let bracket = regex::Regex::new(r"\[[^\]]*\]").expect("valid pattern");
+    let joined = text::split(&bracket.replace_all(&stdout, " ")).join(" ");
     if joined.is_empty() {
-        return Err(voice_error(
-            "the transcript is empty; speak closer to the microphone, or type your answer",
-        ));
+        return Err(voice_error(format!(
+            "the transcript is empty; speak closer to the microphone, or type your answer{advice}"
+        )));
     }
     Ok(joined)
 }
