@@ -1374,19 +1374,22 @@ pub(crate) fn notifications_in(
             inbox: index(inbox)?,
             live,
         };
-        for r in &items {
-            let projected = note_row(ctx, r, &unconfirmed, &targets)?;
-            let Canon::Str(stored) = mget(r, "status")? else {
+        let notices = items.iter().filter_map(|r| {
+            let Canon::Str(status) = mget(r, "status")? else {
                 return None;
             };
-            // Keep the stored counts for other kinds until the next notice check.
-            let status = match (mget(r, "kind"), projected.as_ref()) {
-                (Some(Canon::Str(kind)), Some(row)) if kind == "page" => &row.1,
-                _ => stored,
+            let last = match mget(r, "refs") {
+                Some(Canon::List(refs)) => match refs.last() {
+                    Some(Canon::Str(id)) => Some(id.as_str()),
+                    _ => None,
+                },
+                _ => None,
             };
-            open_count += i64::from(OPEN.contains(&status.as_str()));
-            unread += i64::from(status == "new");
-            if let Some(row) = projected {
+            Some((status.as_str(), last))
+        });
+        (open_count, unread) = careerbrew_live::notify::notice_counts(notices, &feed_values);
+        for r in &items {
+            if let Some(row) = note_row(ctx, r, &unconfirmed, &targets)? {
                 rows.push(row);
             }
         }

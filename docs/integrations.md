@@ -147,9 +147,15 @@ Today uses the summary for an open ask when `needs_user` is true. The next inbox
 
 Outlook mail and calendar and PagerDuty incidents and log entries read page by page, up to 10 pages for each list.
 PagerDuty drops resolved incidents from the assigned list, even inside the time window.
-Each pull checks the 20 newest stored open pages and requests each missing incident by ID at most once.
+After reading all assigned lists, the pull checks missing open pages by ID, newest first.
+It tries accounts from the same origin in order until one confirms the state.
+The pull makes at most 20 detail requests in total, including retries with another account.
 When PagerDuty confirms resolution, the page leaves Today and its notice says “Resolved”.
-A failed or unrecognized answer leaves the page open and adds a note to the pull.
+One note counts pages left open because the check failed or reached the limit.
+If you know a page is resolved, use `careerbrew work feed mark <id> done`.
+Notifications and `careerbrew notify list` subtract confirmed resolutions from open and unread counts immediately.
+Manual marks affect those counts at the next notification check.
+`careerbrew notify status` reports the saved counts from that check.
 A next link to another host is not followed.
 A `note:` line names a list that was cut, or whose later page failed; the rows read before it are stored.
 Later pages stop 15 seconds before the source's time limit.

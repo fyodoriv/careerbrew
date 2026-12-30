@@ -7,7 +7,7 @@ use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Datelike, TimeDelta, Utc};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
@@ -593,28 +593,125 @@ fn with_store_margin(transport: &Transport) -> Transport {
     }
 }
 
-/// Snapshot once per pull so repeated connectors cannot spend the budget twice.
-fn open_pages(root: &Path) -> Result<BTreeMap<String, Vec<String>>> {
-    let mut asks = crate::feed::open_asks(root, None, false)?;
-    asks.retain(|row| {
-        row["source"] == "pagerduty"
-            && row["kind"] == "page"
-            && matches!(row["status"].as_str(), Some("triggered" | "acknowledged"))
-    });
-    asks.sort_by_cached_key(|row| std::cmp::Reverse((text(row.get("at")), text(row.get("id")))));
-    let mut pages = BTreeMap::<String, Vec<String>>::new();
-    for row in asks.into_iter().take(20) {
-        if let Some(id) = row["id"]
-            .as_str()
-            .and_then(|s| s.strip_prefix("pagerduty:"))
+/// Credentials and listed IDs live only for this pull. A second connector
+/// can share an origin without sharing an account.
+struct PageAccount {
+    api: String,
+    auth: [(&'static str, String); 2],
+    transport: Transport,
+}
+
+#[derive(Default)]
+struct PageLists {
+    listed: BTreeSet<String>,
+    accounts: BTreeMap<String, Vec<PageAccount>>,
+}
+
+impl PageAccount {
+    fn lookup(&self, id: &str, allowed: Option<&[String]>) -> std::result::Result<Value, String> {
+        let url = format!("{}/incidents/{id}", self.api);
+        let answer = self
+            .transport
+            .get_json_once(&url, &self.auth, allowed)
+            .map_err(|error| match error.status {
+                Some(code) => format!("HTTP {code}"),
+                None if error.class == "TimeoutError" => "timeout".into(),
+                None => "answer not understood".into(),
+            })?;
+        let page = &answer["incident"];
+        if page["id"].as_str() != Some(id)
+            || !matches!(
+                page["status"].as_str(),
+                Some("triggered" | "acknowledged" | "resolved")
+            )
+            || page["created_at"]
+                .as_str()
+                .and_then(careerbrew_vault::clock::aware_at)
+                .is_none()
         {
-            pages
-                .entry(text(row.get("origin")).pipe_empty("user"))
-                .or_default()
-                .push(id.to_owned());
+            return Err("answer not understood".into());
         }
+        Ok(page_event(page))
     }
-    Ok(pages)
+}
+
+impl PageLists {
+    fn check_missing(
+        self,
+        root: &Path,
+        components: &dyn ComponentProvider,
+        stats: &mut Value,
+    ) -> Result<()> {
+        let mut asks = crate::feed::open_asks(root, None, false)?;
+        asks.retain(|row| {
+            row["source"] == "pagerduty"
+                && row["kind"] == "page"
+                && matches!(row["status"].as_str(), Some("triggered" | "acknowledged"))
+                && !self.listed.contains(&text(row.get("id")))
+        });
+        asks.sort_by_cached_key(|row| {
+            std::cmp::Reverse((
+                row["at"]
+                    .as_str()
+                    .and_then(careerbrew_vault::clock::aware_at),
+                text(row.get("id")),
+            ))
+        });
+        let allowed = careerbrew_sources::allowed_hosts()?;
+        let mut remaining = 20;
+        let mut updates = BTreeMap::<String, Vec<Value>>::new();
+        let mut unknown = 0;
+        let mut reasons = BTreeSet::new();
+        'pages: for row in asks {
+            let origin = text(row.get("origin")).pipe_empty("user");
+            let Some(accounts) = self.accounts.get(&origin) else {
+                continue;
+            };
+            let mut reason = String::from("answer not understood");
+            if let Some(id) = row["id"]
+                .as_str()
+                .and_then(|s| s.strip_prefix("pagerduty:"))
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+            {
+                for account in accounts {
+                    if remaining == 0 {
+                        reason = "20-request limit".into();
+                        break;
+                    }
+                    remaining -= 1;
+                    match account.lookup(id, allowed.as_deref()) {
+                        Ok(page) => {
+                            updates.entry(origin).or_default().push(page);
+                            continue 'pages;
+                        }
+                        Err(error) => reason = error,
+                    }
+                }
+            }
+            unknown += 1;
+            reasons.insert(reason);
+        }
+        for (origin, items) in updates {
+            let result = crate::feed::ingest(root, &items, &origin, "pagerduty", &[], components)?;
+            for key in ["new", "updated"] {
+                stats[key] = json!(
+                    stats[key].as_u64().unwrap_or_default()
+                        + result[key].as_u64().unwrap_or_default()
+                );
+            }
+        }
+        if unknown > 0 {
+            let pages = if unknown == 1 { "page" } else { "pages" };
+            let reasons = reasons.into_iter().take(3).collect::<Vec<_>>().join(", ");
+            let note = format!("pagerduty: {unknown} {pages} could not be checked ({reasons}). Kept open. If resolved, use careerbrew work feed mark <id> done.");
+            let note = json!(redacted_reason(root, &note)?);
+            match stats["notes"].as_array_mut() {
+                Some(all) => all.push(note),
+                None => stats["notes"] = json!([note]),
+            }
+        }
+        Ok(())
+    }
 }
 
 pub fn pagerduty(
@@ -622,14 +719,14 @@ pub fn pagerduty(
     cfg: &Value,
     notes: &mut Vec<String>,
 ) -> Result<Vec<Value>> {
-    pagerduty_with_pages(transport, cfg, notes, &[])
+    pagerduty_with_pages(transport, cfg, notes, None)
 }
 
 fn pagerduty_with_pages(
     transport: &Transport,
     cfg: &Value,
     notes: &mut Vec<String>,
-    open: &[String],
+    lists: Option<&std::sync::Mutex<PageLists>>,
 ) -> Result<Vec<Value>> {
     let token = transport::secret(&text(field(cfg, "token")))?;
     let auth = [
@@ -651,7 +748,7 @@ fn pagerduty_with_pages(
         iso(start),
         iso(end)
     );
-    let mut incidents = paged(
+    let incidents = paged(
         transport,
         &auth,
         ("pagerduty: the list of incidents", "incidents"),
@@ -659,67 +756,49 @@ fn pagerduty_with_pages(
         pagerduty_next(&base, "incidents"),
         notes,
     )?;
-    // Resolved incidents have no assignee, so even today's list can omit them.
-    let actions = pagerduty_actions(transport, &api, &auth, &me, start, end, notes)?;
-    if !open.is_empty() {
-        let allowed = careerbrew_sources::allowed_hosts()?;
-        let sooner = with_store_margin(transport);
-        for id in open {
-            if incidents
-                .iter()
-                .any(|row| row["id"].as_str() == Some(id.as_str()))
-            {
-                continue;
-            }
-            let detail = if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
-                let url = format!("{api}/incidents/{id}");
-                sooner.get_json_once(&url, &auth, allowed.as_deref()).ok()
-            } else {
-                None
-            };
-            match detail.as_ref().and_then(|d| d.get("incident")) {
-                Some(page)
-                    if page["id"].as_str() == Some(id.as_str())
-                        && matches!(
-                            page["status"].as_str(),
-                            Some("triggered" | "acknowledged" | "resolved")
-                        )
-                        && page["created_at"]
-                            .as_str()
-                            .and_then(careerbrew_vault::clock::aware_at)
-                            .is_some() =>
-                {
-                    incidents.push(page.clone())
-                }
-                _ => notes.push("pagerduty: page state is unknown. Kept it open.".into()),
-            }
+    let mut out = incidents.iter().map(page_event).collect::<Vec<_>>();
+    if let Some(lists) = lists {
+        let mut lists = lists.lock().expect("PagerDuty lists");
+        lists
+            .listed
+            .extend(out.iter().map(|row| text(row.get("id"))));
+        let origin = text(cfg.get("origin")).pipe_empty("user");
+        let accounts = lists.accounts.entry(origin).or_default();
+        if !accounts.iter().any(|a| a.api == api && a.auth == auth) {
+            accounts.push(PageAccount {
+                api: api.clone(),
+                auth: auth.clone(),
+                transport: with_store_margin(transport),
+            });
         }
     }
-    let mut out = Vec::new();
-    for incident in &incidents {
-        let id = text(field(incident, "id"));
-        let title = {
-            let title = text(field(incident, "title"));
-            let summary = text(field(incident, "summary"));
-            if !title.is_empty() {
-                title
-            } else if !summary.is_empty() {
-                summary
-            } else {
-                "an incident".into()
-            }
-        };
-        out.push(json!({
-            "id": format!("pagerduty:{id}"), "source": "pagerduty", "kind": "page",
-            "at": text(field(incident, "created_at")), "title": format!("Page: {title}"),
-            "actor": "other", "to_me": true, "channel": text(field(object(incident, "service"), "summary")),
-            "status": text(field(incident, "status")), "importance": text(field(incident, "urgency")),
-            "url": text(field(incident, "html_url")), "thread": format!("pagerduty:{id}"),
-            "tags": ["ownership"], "text": text(field(incident, "title")), "original": incident,
-        }));
-    }
-    out.extend(actions);
+    out.extend(pagerduty_actions(
+        transport, &api, &auth, &me, start, end, notes,
+    )?);
     Ok(out)
+}
+
+fn page_event(incident: &Value) -> Value {
+    let id = text(field(incident, "id"));
+    let title = {
+        let title = text(field(incident, "title"));
+        let summary = text(field(incident, "summary"));
+        if !title.is_empty() {
+            title
+        } else if !summary.is_empty() {
+            summary
+        } else {
+            "an incident".into()
+        }
+    };
+    json!({
+        "id": format!("pagerduty:{id}"), "source": "pagerduty", "kind": "page",
+        "at": text(field(incident, "created_at")), "title": format!("Page: {title}"),
+        "actor": "other", "to_me": true, "channel": text(field(object(incident, "service"), "summary")),
+        "status": text(field(incident, "status")), "importance": text(field(incident, "urgency")),
+        "url": text(field(incident, "html_url")), "thread": format!("pagerduty:{id}"),
+        "tags": ["ownership"], "text": text(field(incident, "title")), "original": incident,
+    })
 }
 
 pub fn outlook(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
@@ -818,14 +897,14 @@ pub fn outlook(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> R
 }
 
 pub fn read(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
-    read_with_pages(transport, cfg, notes, &[])
+    read_with_pages(transport, cfg, notes, None)
 }
 
 fn read_with_pages(
     transport: &Transport,
     cfg: &Value,
     notes: &mut Vec<String>,
-    open: &[String],
+    lists: Option<&std::sync::Mutex<PageLists>>,
 ) -> Result<Vec<Value>> {
     let kind = text(field(cfg, "kind"));
     if let Ok(mode) = std::env::var("CAREERBREW_RUST13_SOURCE_FAILURE") {
@@ -857,7 +936,7 @@ fn read_with_pages(
     careerbrew_sources::secret_backend(&text(field(cfg, "token")))?;
     let items = match kind.as_str() {
         "slack" => slack(transport, cfg),
-        "pagerduty" => pagerduty_with_pages(transport, cfg, notes, open),
+        "pagerduty" => pagerduty_with_pages(transport, cfg, notes, lists),
         "outlook" => outlook(transport, cfg, notes),
         _ => Err(FeedError::new(
             "KeyError",
@@ -1044,27 +1123,18 @@ pub fn pull_configured(
     config: &[Value],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
-    let pages = std::sync::Mutex::new(if config.iter().any(|cfg| cfg["kind"] == "pagerduty") {
-        open_pages(root)
-    } else {
-        Ok(BTreeMap::new())
-    });
+    let lists = Arc::new(std::sync::Mutex::new(PageLists::default()));
+    let collecting = lists.clone();
     let read: Reader = Arc::new(move |transport, cfg, notes| {
         validate_fields(cfg)?;
-        if cfg["kind"] != "pagerduty" {
-            return read(transport, cfg, notes);
-        }
-        let origin = text(cfg.get("origin")).pipe_empty("user");
-        let open = pages
-            .lock()
-            .expect("open pages")
-            .as_mut()
-            .map_err(|e| e.clone())?
-            .remove(&origin)
-            .unwrap_or_default();
-        read_with_pages(transport, cfg, notes, &open)
+        read_with_pages(transport, cfg, notes, Some(&collecting))
     });
-    pull_reading(root, config, components, &read, PULL_TIMEOUT)
+    let mut stats = pull_reading(root, config, components, &read, PULL_TIMEOUT)?;
+    let lists = std::mem::take(&mut *lists.lock().expect("PagerDuty lists"));
+    if !lists.accounts.is_empty() {
+        lists.check_missing(root, components, &mut stats)?;
+    }
+    Ok(stats)
 }
 
 /// Check the fields before this connector can look up credentials or send a request.
