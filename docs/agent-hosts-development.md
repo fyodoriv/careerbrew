@@ -110,9 +110,12 @@ Before a pull, each installation saves its working program, digest and commit in
 A failed build leaves that version available. A refresh that changes nothing keeps the earlier copy.
 Plain day start also saves the program before advancing the source. Untracked files block switching but allow capture.
 The hold check runs before the update cache and refresh. Cached starts still list kept tools and their reasons.
-The saved switch direction lets the next start finish an interrupted checkout, program install or command sync.
+The saved switch direction lets the next start finish an interrupted checkout or program install and repeat an interrupted agent sync.
+If a go-back sync fails, the program restores `main` and the prior program and clears the switch before syncing again.
+If that sync also fails, run `agentbrew sync` before asking to go back again. The next ordinary start updates normally.
 A missing program can be rebuilt from its saved commit. Release checks out `main` and runs the usual update without reading a saved program.
-An unreadable JSON document moves to `state.json.bad-*`. The start names the file and resumes updates when safe.
+A damaged JSON document moves to `state.json.bad-*` once edits and commits are safe. The start names the file and resumes updates.
+If the cache is gone and the checkout is detached, say “take the next version” to return to `main`.
 
 #### One version back on the work machine
 

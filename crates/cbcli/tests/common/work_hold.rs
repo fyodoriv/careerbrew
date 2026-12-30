@@ -106,6 +106,7 @@ exit 0"#,
                 "agentbrew",
                 r#"
 /bin/cp skills/example/SKILL.md "$HOME/deployed"
+[ ! -f "$HOME/always-fail" ] || exit 1
 [ ! -f "$HOME/fail" ] || [ "$(/bin/cat "$HOME/deployed")" = new ]"#,
             ),
         ],
@@ -217,7 +218,7 @@ fn simultaneous_requests_have_one_winner() {
 fn newer_work_record_format_refuses_without_changing_the_install() {
     let (h, top) = versions(2);
     run(&h, "--update-only", true);
-    assert!(run(&h, "--go-back", false).contains("work update"));
+    assert!(run(&h, "--go-back", false).contains("Stay on the current version"));
     installed(&h, &top, "new");
 }
 
@@ -327,4 +328,104 @@ fn damaged_state_is_preserved_and_named_during_update() {
         .flatten()
         .any(|f| fs::read(f.path()).is_ok_and(|b| b == b"broken")));
     installed(&h, &top, "new");
+}
+
+fn branch_git(h: &Home, top: &std::path::Path, args: &[&str]) -> String {
+    let out = Command::new("/usr/bin/git")
+        .current_dir(top)
+        .env_clear()
+        .env("HOME", &h.home)
+        .env("PATH", "/usr/bin:/bin")
+        .args(["-c", "user.name=Test", "-c", "user.email=test@example.org"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn undo_sync_failure_clears_the_goal_before_retrying() {
+    let (h, top) = fixture();
+    run(&h, "--update-only", true);
+    fs::write(h.home.join("always-fail"), "").unwrap();
+    let reply = run(&h, "--go-back", false);
+    assert!(
+        reply.contains("The agent sync failed. Run `agentbrew sync`"),
+        "{reply}"
+    );
+    assert_eq!(branch_git(&h, &top, &["branch", "--show-current"]), "main");
+    let state: Value =
+        serde_json::from_slice(&fs::read(top.join("target/work-version/state.json")).unwrap())
+            .unwrap();
+    assert_eq!(state["held"], false);
+    assert!(state["goal"].is_null());
+    let retry = run(&h, "--update-only", false);
+    assert!(retry.contains("agent commands"), "{retry}");
+    installed(&h, &top, "new");
+}
+
+#[test]
+fn damage_and_edits_keep_the_evidence_until_safe() {
+    let (h, top) = fixture();
+    run(&h, "--update-only", true);
+    run(&h, "--go-back", true);
+    let path = top.join("target/work-version/state.json");
+    fs::write(&path, "broken").unwrap();
+    fs::write(top.join("skills/example/SKILL.md"), "local").unwrap();
+    assert!(run(&h, "--update-only", false).contains("edits"));
+    assert_eq!(fs::read_to_string(path).unwrap(), "broken");
+    fs::write(top.join("skills/example/SKILL.md"), "old").unwrap();
+    run(&h, "--update-only", true);
+    installed(&h, &top, "new");
+}
+
+#[test]
+fn detached_without_a_cache_needs_an_explicit_release() {
+    let (h, top) = fixture();
+    run(&h, "--update-only", true);
+    run(&h, "--go-back", true);
+    fs::remove_dir_all(top.join("target/work-version")).unwrap();
+    assert!(run(&h, "--update-only", false).contains("take the next version"));
+    installed(&h, &top, "old");
+    run(&h, "--take-next-version", true);
+    installed(&h, &top, "new");
+}
+
+#[test]
+fn local_commit_needs_a_ref_before_leaving_the_hold() {
+    let (h, top) = fixture();
+    run(&h, "--update-only", true);
+    run(&h, "--go-back", true);
+    branch_git(&h, &top, &["commit", "--allow-empty", "-m", "local"]);
+    let local = branch_git(&h, &top, &["rev-parse", "HEAD"]);
+    for arg in ["--update-only", "--go-back", "--take-next-version"] {
+        assert!(run(&h, arg, false).contains("git switch -c my-work"));
+    }
+    branch_git(&h, &top, &["switch", "-c", "my-work"]);
+    run(&h, "--take-next-version", true);
+    assert_eq!(branch_git(&h, &top, &["rev-parse", "my-work"]), local);
+    installed(&h, &top, "new");
+}
+
+#[test]
+fn unavailable_version_store_only_warns_on_an_ordinary_update() {
+    const WARNING: &str =
+        "No previous version saved. Check disk space and permissions of target/work-version.";
+    for linked in [false, true] {
+        let (h, top) = fixture();
+        let cache = top.join("target/work-version");
+        let outside = h._dir.path().join("outside");
+        if linked {
+            fs::create_dir(&outside).unwrap();
+            std::os::unix::fs::symlink(&outside, &cache).unwrap();
+        } else {
+            fs::write(cache, "unavailable").unwrap();
+        }
+        let reply = run(&h, "--update-only", true);
+        assert_eq!(reply.matches(WARNING).count(), 1);
+        assert!(!reply.contains("Version not switched"));
+        assert!(!outside.join("state.json").exists());
+        installed(&h, &top, "new");
+    }
 }

@@ -14,9 +14,15 @@ const BIN: &str = "target/release/careerbrew-native";
 const FILES: [&str; 5] = ["release", "key", "commit", "scan", ""];
 const SAVE: &str = "Cannot save the work version. Check disk space and permissions.";
 const BAD: &str = "Cannot verify the work version. Check the installation and retry.";
-const NONE: &str = "No previous version saved. Run /work --force to update first.";
+const NONE: &str =
+    "No previous version is saved yet. The next update that brings something new saves one.";
+const WARNING: &str =
+    "No previous version saved. Check disk space and permissions of target/work-version.";
+const DETACHED: &str = "The checkout is detached. Say take the next version to return to main.";
+const LOCAL: &str = "The held checkout has its own commit. Keep it on a branch of its own (git switch -c my-work), then say take the next version.";
 const EDITS: &str = "Local edits or untracked files prevent switching versions. Save them outside the checkout and retry.";
-const SWITCH: &str = "Version switch failed. Check agent sync and retry.";
+const SWITCH: &str =
+    "Version switch failed. Check agent sync and retry or say take the next version.";
 const DAMAGED: &str =
     "Moved damaged target/work-version/state.json aside. Continuing without a hold.";
 const MISMATCH: &str =
@@ -32,7 +38,7 @@ pub(super) fn lock(repo: &Path) -> Check<Option<fs::File>> {
     if !dir.try_exists().map_err(|_| BAD)? {
         return Ok(None);
     }
-    if repo.join(CACHE).is_symlink() || dir.is_symlink() {
+    if dir.is_symlink() {
         return Err(BAD);
     }
     let file = fs::File::open(dir).map_err(|_| BAD)?;
@@ -60,6 +66,32 @@ fn current(repo: &Path) -> Check<String> {
     command(repo, &["rev-parse", "--verify", "HEAD"])
 }
 
+fn detached(repo: &Path) -> bool {
+    git(repo, &["symbolic-ref", "--quiet", "HEAD"], 10).0 == 1
+        && current(repo).is_ok_and(|head| head.len() == 40)
+}
+
+fn safe_to_leave(repo: &Path) -> Check<()> {
+    clean(repo)?;
+    if command(
+        repo,
+        &[
+            "for-each-ref",
+            "--contains",
+            "HEAD",
+            "--count=1",
+            "refs/heads",
+            "refs/remotes",
+            "refs/tags",
+        ],
+    )?
+    .is_empty()
+    {
+        return Err(LOCAL);
+    }
+    Ok(())
+}
+
 fn digest(file: &Path) -> Check<String> {
     let mut sha = Sha256::new();
     std::io::copy(&mut fs::File::open(file).map_err(|_| BAD)?, &mut sha).map_err(|_| BAD)?;
@@ -67,6 +99,9 @@ fn digest(file: &Path) -> Check<String> {
 }
 
 fn read(repo: &Path) -> Check<Value> {
+    if repo.join(CACHE).is_symlink() {
+        return Err(SAVE);
+    }
     match fs::read(repo.join(CACHE).join("state.json")) {
         Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
             .ok()
@@ -88,6 +123,10 @@ pub(crate) fn tested(repo: &Path) -> bool {
 
 fn save(repo: &Path, state: &Value) -> Check<()> {
     let dir = repo.join(CACHE);
+    if dir.is_symlink() {
+        return Err(SAVE);
+    }
+    fs::create_dir_all(&dir).map_err(|_| SAVE)?;
     let mut temp = NamedTempFile::new_in(&dir).map_err(|_| SAVE)?;
     serde_json::to_writer(&mut temp, state).map_err(|_| SAVE)?;
     temp.as_file().sync_all().map_err(|_| SAVE)?;
@@ -126,16 +165,9 @@ fn formats(repo: &Path, head: &str) -> Check<Value> {
 fn compatible(old: &Value, new: &Value) -> Check<()> {
     for (kind, level) in new.as_object().ok_or(BAD)? {
         if old[kind].as_u64() < Some(level.as_u64().ok_or(BAD)?) {
-            return Err(match kind.as_str() {
-                "work update" => {
-                    "Cannot read the newer work update record. Update the work update reader first."
-                }
-                "settings" => {
-                    "Cannot read the newer settings file. Update the settings reader first."
-                }
-                "day" => "Cannot read the newer day record. Update the day reader first.",
-                _ => "Cannot read the newer private store format. Update the store reader first.",
-            });
+            return Err(
+                "The older version cannot read your newer records. Stay on the current version.",
+            );
         }
     }
     Ok(())
@@ -331,7 +363,7 @@ fn checkout_main(repo: &Path) -> Check<()> {
 }
 
 fn restore(repo: &Path, state: &mut Value, agents: bool) -> Check<()> {
-    clean(repo)?;
+    safe_to_leave(repo)?;
     let prev = &state["previous"];
     let old = slot(repo, prev)?.join("program");
     let head = prev["commit"].as_str().ok_or(BAD)?.to_owned();
@@ -342,10 +374,6 @@ fn restore(repo: &Path, state: &mut Value, agents: bool) -> Check<()> {
         }
     }
     let main = command(repo, &["rev-parse", "refs/heads/main"])?;
-    let original = current(repo)?;
-    if original != main && original != head {
-        return Err(MISMATCH);
-    }
     command(repo, &["merge-base", "--is-ancestor", &head, &main])?;
     compatible(&prev["formats"], &formats(repo, &main)?)?;
     if prev["formats"] != formats(repo, build)? {
@@ -391,12 +419,12 @@ fn restore(repo: &Path, state: &mut Value, agents: bool) -> Check<()> {
         if backup.exists() {
             copy_set(&backup, &repo.join(BIN))?;
         }
-        if agents && !repair_output(&["agentbrew".into(), "sync".into()], repo).0 {
-            return Err(MISMATCH);
-        }
         state["held"] = json!(false);
         state["goal"] = Value::Null;
         save(repo, state)?;
+        if agents && !repair_output(&["agentbrew".into(), "sync".into()], repo).0 {
+            return Err("The agent sync failed. Run `agentbrew sync`, then say go back again.");
+        }
     }
     result
 }
@@ -418,6 +446,9 @@ fn output(json: bool, ok: bool, message: &str) -> Outcome {
 }
 
 pub(in super::super) fn failure(json: bool, message: &str) -> Outcome {
+    if matches!(message, DETACHED | LOCAL) {
+        return output(json, false, message);
+    }
     output(json, false, &format!("Version not switched. {message}"))
 }
 
@@ -429,50 +460,87 @@ pub(super) struct Version {
 }
 
 impl Version {
-    pub(super) fn open(repo: &Path, back: bool, next: bool, agents: bool) -> Check<Self> {
+    fn unavailable() -> Self {
+        Self {
+            state: Value::Null,
+            notice: None,
+            releasing: false,
+            warning: Some(WARNING),
+        }
+    }
+
+    pub(super) fn open(
+        repo: &Path,
+        back: bool,
+        next: bool,
+        agents: bool,
+        locked: bool,
+    ) -> Check<Self> {
         let mut warning = None;
+        let detached = detached(repo);
+        let ordinary = !back && !next && !detached;
         let mut state = match read(repo) {
-            Err(DAMAGED) => {
-                let dir = repo.join(CACHE);
-                let temp = tempfile::Builder::new()
-                    .prefix("state.json.bad-")
-                    .tempfile_in(&dir)
-                    .map_err(|_| SAVE)?;
-                fs::rename(dir.join("state.json"), temp.path()).map_err(|_| SAVE)?;
-                temp.keep().map_err(|_| SAVE)?;
+            Err(DAMAGED) if locked => {
+                let quarantine = || -> Check<()> {
+                    safe_to_leave(repo)?;
+                    let dir = repo.join(CACHE);
+                    let temp = tempfile::Builder::new()
+                        .prefix("state.json.bad-")
+                        .tempfile_in(&dir)
+                        .map_err(|_| SAVE)?;
+                    fs::rename(dir.join("state.json"), temp.path()).map_err(|_| SAVE)?;
+                    temp.keep().map_err(|_| SAVE)?;
+                    Ok(())
+                };
+                if let Err(reason) = quarantine() {
+                    if ordinary {
+                        return Ok(Self::unavailable());
+                    }
+                    return Err(reason);
+                }
                 warning = Some(DAMAGED);
-                read(repo)?
+                json!({"version":1,"held":false})
             }
+            Err(_) if ordinary => return Ok(Self::unavailable()),
             other => other?,
         };
-        let releasing = next
-            || state["goal"] == false
-            || (warning.is_some() && git(repo, &["symbolic-ref", "--quiet", "HEAD"], 10).0 == 1);
+        let idle = state["held"] != true && state["goal"].is_null();
+        if !locked {
+            return if ordinary && idle {
+                Ok(Self::unavailable())
+            } else {
+                Err(SAVE)
+            };
+        }
+        let releasing = next || state["goal"] == false || (warning.is_some() && detached);
         if releasing {
-            if state["held"] != true && state["goal"].is_null() && warning.is_none() {
+            if idle && !detached {
                 return Err("No version is held. Run /work to update.");
             }
-            clean(repo)?;
-            // Never abandon a detached commit that only this checkout names.
-            let here = current(repo)?;
-            if state["previous"]["commit"] != here {
-                command(
-                    repo,
-                    &["merge-base", "--is-ancestor", &here, "refs/heads/main"],
-                )?;
-            }
+            safe_to_leave(repo)?;
             state["goal"] = json!(false);
             save(repo, &state)?;
             checkout_main(repo)?;
             state["held"] = json!(false);
         } else {
-            settle(repo, &mut state, false)?;
+            if detached && idle {
+                safe_to_leave(repo)?;
+                return Err(DETACHED);
+            }
+            if let Err(reason) = settle(repo, &mut state, false) {
+                if ordinary && idle {
+                    return Ok(Self::unavailable());
+                }
+                return Err(reason);
+            }
             if state["goal"] == true || state["held"] == true {
                 let checkout = state["previous"]["commit"] != current(repo)?
                     || git(repo, &["symbolic-ref", "--quiet", "HEAD"], 10).0 == 0;
                 if state["goal"] == true || checkout || verify(repo, &state["previous"]).is_err() {
-                    restore(repo, &mut state, agents).map_err(|_| {
-                        if checkout {
+                    restore(repo, &mut state, agents).map_err(|reason| {
+                        if reason != BAD {
+                            reason
+                        } else if checkout {
                             MISMATCH
                         } else {
                             PROGRAM
@@ -498,14 +566,23 @@ impl Version {
         })
     }
 
-    pub(super) fn capture(&mut self, repo: &Path) -> Check<()> {
-        if self.releasing || self.state["unbuilt"] == true || !repo.join(BIN).is_file() {
-            return Ok(());
+    pub(super) fn capture(&mut self, repo: &Path) {
+        if self.releasing
+            || self.state.is_null()
+            || self.state["unbuilt"] == true
+            || !repo.join(BIN).is_file()
+        {
+            return;
         }
-        if let Ok(candidate) = Capture::before(repo) {
-            candidate.publish(repo, &mut self.state)?;
+        match Capture::before(repo) {
+            Ok(candidate) => {
+                if candidate.publish(repo, &mut self.state).is_err() {
+                    *self = Self::unavailable();
+                }
+            }
+            Err(SAVE) => *self = Self::unavailable(),
+            Err(_) => {}
         }
-        Ok(())
     }
 
     pub(super) fn finish(&mut self, repo: &Path, built: bool) -> Check<()> {
@@ -519,7 +596,25 @@ impl Version {
             self.state["unbuilt"] = json!(!ready);
             return save(repo, &self.state);
         }
-        settle(repo, &mut self.state, built)
+        if !self.state.is_null() && settle(repo, &mut self.state, built).is_err() {
+            *self = Self::unavailable();
+        }
+        Ok(())
+    }
+
+    pub(super) fn report(&self, json: bool, mut result: Outcome) -> Outcome {
+        if let Some(message) = self.warning {
+            if json {
+                if let Ok(mut row) = serde_json::from_str::<Value>(&result.stdout) {
+                    let prior = row["warning"].as_str().unwrap_or_default();
+                    row["warning"] = json!(format!("{message} {prior}").trim());
+                    result.stdout = format!("{row}\n");
+                }
+            } else {
+                result.stdout.insert_str(0, &format!("{message}\n"));
+            }
+        }
+        result
     }
 
     pub(super) fn held(&mut self, repo: &Path, json: bool, chat: Option<Outcome>) -> Outcome {
@@ -545,25 +640,37 @@ impl Version {
 // Plain day start also fast-forwards the source but runs no build.
 pub(in super::super) fn refresh_installation(top: &str) -> Check<super::Refresh> {
     let repo = Path::new(top);
-    let _lock = lock(repo)?;
-    let mut state = read(repo).map_err(|_| "Check target/work-version/state.json with /work.")?;
-    if !state["goal"].is_null()
-        || (state["held"] == true
-            && (verify(repo, &state["previous"]).is_err()
-                || git(repo, &["symbolic-ref", "--quiet", "HEAD"], 10).0 != 1))
-    {
-        return Err("Run /work to check the held version or finish the switch.");
-    }
-    if state["held"] == true {
-        return Ok(super::refresh_one(top));
-    }
-    settle(repo, &mut state, false)?;
-    if state["unbuilt"] != true && repo.join(BIN).is_file() {
-        if let Ok(capture) = Capture::before(repo) {
-            capture.publish(repo, &mut state)?;
+    let lock = lock(repo);
+    let state = read(repo);
+    if let Ok(state) = &state {
+        if !state["goal"].is_null() || state["held"] == true {
+            safe_to_leave(repo)?;
+            if state["goal"].is_null() && detached(repo) && verify(repo, &state["previous"]).is_ok()
+            {
+                return Ok(super::refresh_one(top));
+            }
+            return Err("Run /work to check the held version or finish the switch.");
         }
     }
+    if detached(repo) {
+        safe_to_leave(repo)?;
+        return Err(DETACHED);
+    }
+    let mut version = match state {
+        Ok(state) if lock.is_ok() => Version {
+            state,
+            notice: None,
+            releasing: false,
+            warning: None,
+        },
+        _ => Version::unavailable(),
+    };
+    version.finish(repo, false)?;
+    version.capture(repo);
     let row = super::refresh_one(top);
-    settle(repo, &mut state, false)?;
+    version.finish(repo, false)?;
+    if let Some(warning) = version.warning {
+        eprintln!("{warning}");
+    }
     Ok(row)
 }

@@ -938,10 +938,7 @@ fn update_inner(
     };
     *reason = "Cannot locate the checkout or agent configuration.";
     let repo = crate::steps::unowned::repo_root()?;
-    let _installation = match work_hold::lock(&repo) {
-        Ok(lock) => lock,
-        Err(message) => return Some(work_hold::failure(json, message)),
-    };
+    let installation = work_hold::lock(&repo);
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     if !home.is_absolute() {
         return None;
@@ -1063,10 +1060,11 @@ fn update_inner(
         .open(ctx.root.join(careerbrew_vault::lock::UPDATE_LOCK))
         .ok()?;
     update_lock.lock().ok()?;
-    let mut version = match work_hold::Version::open(&repo, back, next, agents) {
-        Ok(value) => value,
-        Err(message) => return Some(work_hold::failure(json, message)),
-    };
+    let mut version =
+        match work_hold::Version::open(&repo, back, next, agents, installation.is_ok()) {
+            Ok(value) => value,
+            Err(message) => return Some(work_hold::failure(json, message)),
+        };
     let chat =
         loaded.map(|stamp| work_update::Chat::begin(start, stamp, &repo, &agent_clients, &home));
     if version.notice.is_some() {
@@ -1085,7 +1083,7 @@ fn update_inner(
         });
         return Some(version.held(&repo, json, result));
     }
-    let force = args.flag("force") || version.releasing || version.warning.is_some();
+    let force = args.flag("force") || version.releasing;
     if consent && !version.releasing {
         return Some(chat.as_ref()?.accept(&ctx.root));
     }
@@ -1134,9 +1132,7 @@ fn update_inner(
     .to_string();
     let mut notes = Notes::default();
     if returning {
-        if let Err(message) = version.capture(&repo) {
-            return Some(work_hold::failure(json, message));
-        }
+        version.capture(&repo);
     }
     // The checkouts that the return moved, each with the head it had.
     let mut switched: Vec<(&str, String)> = Vec::new();
@@ -1238,14 +1234,20 @@ fn update_inner(
             text
         };
         if let Some(chat) = chat {
-            return Some(chat.finish(&ctx.root, &stdout, &terms, hands_over, false));
+            return Some(version.report(
+                json,
+                chat.finish(&ctx.root, &stdout, &terms, hands_over, false),
+            ));
         }
-        return Some(Outcome {
-            stdout,
-            stderr: String::new(),
-            code: i32::from(!kept.is_empty()),
-            emit_event: true,
-        });
+        return Some(version.report(
+            json,
+            Outcome {
+                stdout,
+                stderr: String::new(),
+                code: i32::from(!kept.is_empty()),
+                emit_event: true,
+            },
+        ));
     }
 
     match std::fs::remove_file(&stamp) {
@@ -1265,9 +1267,7 @@ fn update_inner(
     }
 
     if !returning {
-        if let Err(message) = version.capture(&repo) {
-            return Some(work_hold::failure(json, message));
-        }
+        version.capture(&repo);
     }
     let mut refresh = Vec::new();
     let mut changed = Vec::new();
@@ -1517,29 +1517,17 @@ fn update_inner(
         }
         stdout.push_str(&say_union("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
     }
-    let mut reply =
-        chat.map(|chat| chat.finish(&ctx.root, &stdout, &terms, hands_over, stamp_failed));
-    if let Some(message) = version.warning {
-        if json {
-            let text = reply.as_mut().map_or(&mut stdout, |r| &mut r.stdout);
-            if let Ok(mut row) = serde_json::from_str::<serde_json::Value>(text) {
-                let prior = row["warning"].as_str().unwrap_or_default();
-                row["warning"] = serde_json::json!(format!("{message} {prior}").trim());
-                *text = format!("{row}\n");
-            }
-        } else {
-            stdout.insert_str(0, &format!("{message}\n"));
+    let result = if let Some(chat) = chat {
+        chat.finish(&ctx.root, &stdout, &terms, hands_over, stamp_failed)
+    } else {
+        Outcome {
+            stdout,
+            stderr: String::new(),
+            code: if ok { 0 } else { 1 },
+            emit_event: true,
         }
-    }
-    if reply.is_some() {
-        return reply;
-    }
-    Some(Outcome {
-        stdout,
-        stderr: String::new(),
-        code: if ok { 0 } else { 1 },
-        emit_event: true,
-    })
+    };
+    Some(version.report(json, result))
 }
 
 #[cfg(test)]
