@@ -996,9 +996,8 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
         .enumerate()
         .filter_map(|(i, (job, _))| job.follow_up.then_some(i))
         .collect();
-    if omitted > 0 {
-        due.sort_by_key(|&i| std::cmp::Reverse(live[i].0.quiet));
-    }
+    // A stable sort keeps table order for equal waits.
+    due.sort_by_key(|&i| std::cmp::Reverse(live[i].0.quiet));
     due.truncate(2);
     let prep = prep_index.map(|i| live[i].0.clone());
     let follow_ups = due.iter().map(|&i| live[i].0.clone()).collect();
