@@ -81,7 +81,7 @@ open_work_skill() {
   echo "(wrap-up skill not installed; showed git status; open PRs are listed above)"
 }
 
-health() { scripts/doctor.sh; }
+health() { scripts/doctor.sh --contributor; }
 
 gate() {
   if [ "${CHECKUP_LOCAL_GATE:-0}" = 1 ]; then scripts/check.sh; else scripts/hosted-gate.sh; fi
@@ -144,7 +144,7 @@ audit() {
 section last-run "Last checkup on this machine" "cargo run --quiet --locked -p careerbrew-cli --bin checkup-runs -- last careerbrew" last_run || true
 section open-prs "Open pull requests (finish these first)" "scripts/open-prs.sh" open_prs || rc=1
 section open-work-skill "Open work (unmerged branches, uncommitted files)" "wrap-up skill: scripts/open-work.sh" open_work_skill || rc=1
-section health "Health" "scripts/doctor.sh" health || rc=1
+section health "Health" "scripts/doctor.sh --contributor" health || rc=1
 if [ "${CHECKUP_LOCAL_GATE:-0}" = 1 ]; then
   section gate "Gate on this machine (cached by input hash; NO_CACHE=1 forces a full run)" "scripts/check.sh" gate || rc=1
 else
