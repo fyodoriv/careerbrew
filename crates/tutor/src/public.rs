@@ -148,6 +148,16 @@ impl SourceIds {
         (self.id(question), skipped(&qhash(question)))
     }
 
+    /// A plain skip protects every spelling. A reworded private explanation
+    /// linked by that same ID belongs only to the spelling that owns it.
+    pub fn private_keys<'a>(&self, question: &str, keys: &'a [String; 3]) -> &'a [String] {
+        if self.id(question) == qhash(question) {
+            keys
+        } else {
+            &keys[..2]
+        }
+    }
+
     pub fn id(&self, question: &str) -> String {
         let hash = qhash(question);
         let key = signed_key(question, hash.clone());
@@ -163,6 +173,54 @@ impl SourceIds {
         } else {
             hash
         }
+    }
+}
+
+/// One study request owns the index. Search all private links before
+/// public links. Within a key keep the first private and last public link.
+pub struct Explanations<'a, T> {
+    sources: SourceIds,
+    private: BTreeMap<String, &'a T>,
+    public: BTreeMap<String, &'a T>,
+    questions: BTreeMap<String, &'a T>,
+}
+
+impl<'a, T> Explanations<'a, T> {
+    pub fn new(sources: SourceIds) -> Self {
+        Self {
+            sources,
+            private: BTreeMap::new(),
+            public: BTreeMap::new(),
+            questions: BTreeMap::new(),
+        }
+    }
+
+    pub fn add_public(&mut self, card: &'a T, id: &str, question: &str, links: Vec<String>) {
+        self.sources.saved(id, question);
+        self.questions
+            .entry(comparison_key(question))
+            .or_insert(card);
+        for hash in links {
+            self.public.insert(link_key(question, hash), card);
+        }
+    }
+
+    pub fn add_private(&mut self, card: &'a T, id: &str, question: &str, links: Vec<String>) {
+        self.sources.saved(id, question);
+        for hash in links {
+            self.private.entry(link_key(question, hash)).or_insert(card);
+        }
+    }
+
+    pub fn of(&self, question: &str) -> Option<&'a T> {
+        let keys = lookup_keys(question);
+        self.sources
+            .private_keys(question, &keys)
+            .iter()
+            .find_map(|key| self.private.get(key))
+            .or_else(|| best_match(&keys, |key| self.public.get(key)))
+            .or_else(|| self.questions.get(&keys[0]))
+            .copied()
     }
 }
 
@@ -255,20 +313,7 @@ fn by_match(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
 }
 
 pub fn explanation_for(root: &Path, public_dir: &Path, question: &str) -> Result<Option<Value>> {
-    let keys = lookup_keys(question);
-    let private = private_cards(root)?;
-    let linked = by_match(root, public_dir)?;
-    if let Some(card) = best_match(&keys, |key| {
-        private
-            .iter()
-            .find(|card| links_for(card).iter().any(|k| k == key))
-            .or_else(|| linked.get(key))
-    }) {
-        return Ok(Some(card.clone()));
-    }
-    Ok(load(public_dir)?
-        .into_iter()
-        .find(|card| comparison_key(&text(field(card, "question"))) == keys[0]))
+    crate::cards::study_explanation(root, public_dir, question)
 }
 
 pub fn lint(card: &Value) -> Vec<String> {
@@ -460,7 +505,11 @@ pub fn explain_queue(
             continue;
         }
         if personal_skip {
-            if !keys.iter().any(|key| private_done.contains(key)) {
+            if !sources
+                .private_keys(&question, &keys)
+                .iter()
+                .any(|key| private_done.contains(key))
+            {
                 items.push(json!({
                     "source_id": hash,
                     "question": question,
