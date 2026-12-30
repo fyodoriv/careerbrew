@@ -2541,6 +2541,39 @@ mod metadata_tests {
     use std::{fs, io, os::unix::fs::symlink};
 
     #[test]
+    fn probe_lock_release_during_spawn() {
+        use std::{process::Command, sync::Barrier, thread};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("probe");
+        fs::File::create(&path).unwrap();
+        let probe = fs::File::open(&path).unwrap();
+        let start = Barrier::new(5);
+        thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    start.wait();
+                    for _ in 0..256 {
+                        assert!(Command::new("/bin/true").status().unwrap().success());
+                    }
+                });
+            }
+            start.wait();
+            for round in 1..=100_000 {
+                let owner = fs::File::open(&path).unwrap();
+                owner.lock().unwrap();
+                thread::yield_now();
+                drop(owner);
+                if let Err(error) = probe.try_lock() {
+                    let retry = probe.lock();
+                    panic!("round {round}: {error:?} after drop, blocking retry: {retry:?}");
+                }
+                probe.unlock().unwrap();
+            }
+        });
+    }
+
+    #[test]
     fn failed_identity_leaves_an_unverified_path() {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path();
