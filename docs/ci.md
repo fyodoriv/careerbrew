@@ -12,6 +12,11 @@ paths first. Public readiness and both selected matrices can then run in
 parallel. The summary fails if readiness fails, is cancelled or is skipped,
 even when all selected parts pass.
 
+After checkout, Linux gate jobs add the ports in [the test port list](../.github/test-ports.txt)
+to `net.ipv4.ip_local_reserved_ports` so outgoing connections skip them (#3432).
+The log shows the value read back or a warning if the runner refuses the change.
+The connector still waits up to 30 seconds for a busy port (#3396).
+
 For a PR that only changes Markdown under `docs/` or the root README,
 CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
 documentation, source, story, leak, secret, task and merge checks. Both
