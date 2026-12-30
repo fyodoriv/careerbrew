@@ -59,6 +59,8 @@ untouched section, then the weakest section's next concept whose prerequisites a
   `learn concepts` import. Re-importing concepts drops the retests of removed concepts.
 - Before you import lessons, `learn start --repo` checks the repository documents.
   A file citation checks that file. A folder citation checks the files Git tracks in that folder.
+  If Git cannot list any tracked files there, staging checks the repository documents.
+  A trailing slash on the repository name alone also means the whole repository.
   An edit to an uncited README outside that folder leaves the lesson current.
   A whole-repository citation checks the repository documents, as does a repository
   with no citations of its own. A note citation alone does not narrow that check.

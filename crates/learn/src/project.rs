@@ -162,19 +162,19 @@ fn document_hash(repo: &Path) -> Result<(String, u64)> {
     Ok((format!("{:x}", hash.finalize()), docs.len() as u64))
 }
 
-fn tracked_in(repo: &Path, folder: &str) -> Result<Vec<String>> {
+fn tracked_in(repo: &Path, folder: &str) -> Option<Vec<String>> {
     let out = Command::new("git")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(["--literal-pathspecs", "ls-files", "-z", "--", folder])
-        .output()?;
-    if !out.status.success() {
-        return Err(error("ValueError", "Git cannot list the cited folder"));
+        .output()
+        .ok()?;
+    if !out.status.success() || out.stdout.is_empty() {
+        return None;
     }
-    let paths = String::from_utf8(out.stdout)
-        .map_err(|_| error("ValueError", "Git listed a non-UTF-8 path"))?;
-    Ok(paths.split_terminator('\0').map(str::to_owned).collect())
+    let paths = String::from_utf8(out.stdout).ok()?;
+    Some(paths.split_terminator('\0').map(str::to_owned).collect())
 }
 
 // One baseline per staged repository. A missing file or a symlink that now
@@ -188,7 +188,12 @@ fn cited_hash(repo: &Path, key: &str, rows: &[Value]) -> Result<Option<String>> 
             if cite == key {
                 whole = true;
             } else if let Some(path) = cite.strip_prefix(&prefix) {
-                leaves.insert(cited_leaf(path).to_owned());
+                let leaf = cited_leaf(path);
+                if leaf.is_empty() {
+                    whole = true;
+                } else {
+                    leaves.insert(leaf.to_owned());
+                }
             }
         }
     }
@@ -202,10 +207,18 @@ fn cited_hash(repo: &Path, key: &str, rows: &[Value]) -> Result<Option<String>> 
             .canonicalize()
             .is_ok_and(|path| path.starts_with(repo) && path.is_dir())
         {
-            files.extend(tracked_in(repo, &leaf)?);
+            // Keep checking documents if Git cannot supply any paths.
+            // Other explicit file citations still count in a mixed lesson.
+            match tracked_in(repo, &leaf) {
+                Some(paths) => files.extend(paths),
+                None => whole = true,
+            }
         } else {
             files.insert(leaf);
         }
+    }
+    if files.is_empty() {
+        return Ok(None);
     }
     let mut hash = Sha256::new();
     if whole {
