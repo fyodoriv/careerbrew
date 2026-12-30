@@ -1370,14 +1370,14 @@ fn all_cards(ctx: &Context, public: &[Canon]) -> Option<Cards> {
         .by_id
         .values()
         .filter_map(|card| match get_pair(card, "question") {
-            Some(Canon::Str(q)) => Some(careerbrew_tutor::public::qhash(q)),
+            Some(Canon::Str(q)) => Some(careerbrew_tutor::public::comparison_key(q)),
             _ => None,
         })
         .collect();
     for card in public {
         let question = text(card, "question")?;
-        let mut hashes = texts_or_absent(card, "match")?;
-        hashes.push(careerbrew_tutor::public::qhash(question));
+        let hashes =
+            careerbrew_tutor::public::comparison_keys(question, texts_or_absent(card, "match")?);
         if hashes.iter().any(|h| mine.contains(h)) {
             continue;
         }
@@ -1555,10 +1555,15 @@ impl<'a> Explanations<'a> {
         let mut by_question = HashMap::new();
         for card in public {
             for h in texts_or_absent(card, "match")? {
-                by_match.insert(h, card);
+                by_match.insert(
+                    careerbrew_tutor::public::link_key(text(card, "question")?, h),
+                    card,
+                );
             }
             by_question
-                .entry(careerbrew_tutor::public::qhash(text(card, "question")?))
+                .entry(careerbrew_tutor::public::comparison_key(text(
+                    card, "question",
+                )?))
                 .or_insert(card);
         }
         Some(Self {
@@ -1569,11 +1574,14 @@ impl<'a> Explanations<'a> {
     }
 
     fn of(&self, question: &str) -> Option<Option<(Canon, Canon)>> {
-        let h = careerbrew_tutor::public::qhash(question);
-        let mine = self
-            .private
-            .iter()
-            .find(|p| texts_or_absent(p, "match").is_some_and(|m| m.contains(&h)));
+        let h = careerbrew_tutor::public::comparison_key(question);
+        let mine = self.private.iter().find(|p| {
+            texts_or_absent(p, "match").is_some_and(|m| {
+                m.into_iter().any(|hash| {
+                    careerbrew_tutor::public::link_key(text(p, "question").unwrap_or(""), hash) == h
+                })
+            })
+        });
         let found = mine
             .or_else(|| self.by_match.get(&h).copied())
             .or_else(|| self.by_question.get(&h).copied());

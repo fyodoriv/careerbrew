@@ -349,12 +349,14 @@ fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Re
     }
     let mine = out
         .values()
-        .map(|card| crate::public::qhash(&text(field(card, "question"))))
+        .map(|card| crate::public::comparison_key(&text(field(card, "question"))))
         .collect::<BTreeSet<_>>();
     let public = crate::public::load_linked(root, public_dir)?;
     for card in &public {
-        let mut matches = strings(field(card, "match"));
-        matches.push(crate::public::qhash(&text(field(card, "question"))));
+        let mut matches = crate::public::links_for(card);
+        matches.push(crate::public::comparison_key(&text(field(
+            card, "question",
+        ))));
         if matches.iter().all(|hash| !mine.contains(hash)) {
             let id = text(field(card, "id"));
             if !out.contains_key(&id) {
@@ -401,18 +403,18 @@ fn explain_queue(root: &Path, public: &[Value], rows: Vec<Value>) -> Result<Vec<
     let private = crate::public::private_cards(root)?;
     let mut index = BTreeMap::new();
     for card in public {
-        let hash = crate::public::qhash(&text(field(card, "question")));
+        let hash = crate::public::comparison_key(&text(field(card, "question")));
         index.entry(hash).or_insert(card);
     }
     for card in public.iter().chain(private.iter().rev()) {
-        for hash in strings(field(card, "match")) {
+        for hash in crate::public::links_for(card) {
             index.insert(hash, card);
         }
     }
     Ok(rows
         .into_iter()
         .map(|card| {
-            let hash = crate::public::qhash(&text(field(&card, "question")));
+            let hash = crate::public::comparison_key(&text(field(&card, "question")));
             attach_explanation(card, index.get(&hash).copied())
         })
         .collect())

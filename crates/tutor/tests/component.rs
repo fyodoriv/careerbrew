@@ -636,3 +636,130 @@ fn a_notion_job_with_a_broken_date_is_imported_with_no_date() {
         .unwrap();
     assert_eq!(job["at"], "");
 }
+
+// Intentional differences from Python (#3350). A legacy question hash alone
+// cannot identify a programming language or an operator.
+#[test]
+fn legacy_links_cannot_join_distinct_signs() {
+    let _env = lock();
+    let d = deck_home();
+    for (mine, other) in [
+        ("C", "C++"),
+        ("C", "C#"),
+        ("C++", "C#"),
+        ("NET", ".NET"),
+        ("a b", "a * b"),
+        ("a * b", "a ** b"),
+        ("B tree", "B+ tree"),
+    ] {
+        let hash = public::qhash(mine);
+        assert_eq!(hash, public::qhash(other));
+        let row = json!({"id":"other","question":other,"answer":"Other","topic":"cs","match":[hash],"explanation":"Other explanation"});
+        std::fs::write(
+            d.public.join("cs.yaml"),
+            serde_json::to_string(&json!({"cards":[row]})).unwrap(),
+        )
+        .unwrap();
+        cards::write_deck(
+            &d.root,
+            "mine",
+            &[json!({"id":"mine","question":mine,"answer":"Mine","topic":"cs"})],
+        )
+        .unwrap();
+        assert!(
+            public::explanation_for(&d.root, &d.public, mine)
+                .unwrap()
+                .is_none(),
+            "{mine} vs {other}"
+        );
+        let rows = queue(&d, t0(), None);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        let own = rows.iter().find(|c| c["id"] == "mine").unwrap();
+        assert_eq!(own["explanation_id"], "");
+        assert!(
+            public::explanation_for(&d.root, &d.public, &format!("{}?", other.to_lowercase()))
+                .unwrap()
+                .is_some()
+        );
+    }
+}
+
+#[test]
+fn measure_splits_in_the_committed_public_deck() {
+    let _env = lock();
+    let _home = deck_home();
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/cards");
+    let deck = public::load(&dir).unwrap();
+    let mut groups = std::collections::BTreeMap::new();
+    for card in &deck {
+        let question = card["question"].as_str().unwrap();
+        groups
+            .entry(public::qhash(question))
+            .or_insert_with(Vec::new)
+            .push(question);
+    }
+    let splits: Vec<_> = groups
+        .values()
+        .filter(|group| {
+            group
+                .iter()
+                .any(|q| public::comparison_key(q) != public::comparison_key(group[0]))
+        })
+        .collect();
+    let count: usize = splits.iter().map(|group| group.len()).sum();
+    assert!(
+        count * 100 <= deck.len(),
+        "{count}/{} split: {splits:?}",
+        deck.len()
+    );
+}
+
+#[test]
+fn notion_rejects_repeated_card_ids_before_writing() {
+    let _env = lock();
+    let _home = deck_home();
+    let bundle = tempfile::tempdir().unwrap();
+    notion_bundle(bundle.path(), "flashcards.json", |rows| {
+        rows[0]["id"] = json!("f1");
+        rows[2]["id"] = json!("f1");
+    });
+    let error = notion::load(bundle.path()).unwrap_err();
+    assert_eq!(
+        error.message,
+        "Duplicate flashcard ID f1 in rows 1 and 3. Nothing imported."
+    );
+    assert_eq!(
+        notion::plain("**Use** `2 ** 3` and `__name__`"),
+        "Use 2 ** 3 and __name__"
+    );
+    assert_eq!(
+        notion::plain("**Use**\n```\n* ** ***\n```"),
+        "Use\n\n* ** ***"
+    );
+}
+
+#[test]
+fn publishing_does_not_replace_the_other_tree() {
+    let _env = lock();
+    let d = deck_home();
+    let file = d.public.join("trees.yaml");
+    let old = "cards:\n- {id: kb-50c67ccba5d9, question: 'What is a B+ tree?', answer: Plus, topic: trees}\n";
+    std::fs::write(&file, old).unwrap();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let error = public::publish(
+        &d.root,
+        &d.public,
+        &repo,
+        &[json!({"question":"What is a B tree?"})],
+        false,
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("another question already uses this ID"),
+        "{}",
+        error.message
+    );
+    assert_eq!(std::fs::read_to_string(file).unwrap(), old);
+}

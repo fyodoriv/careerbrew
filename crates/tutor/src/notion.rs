@@ -110,7 +110,27 @@ pub fn load(folder: &Path) -> Result<BTreeMap<String, Vec<Value>>> {
         }
         data.insert((*kind).to_owned(), rows.clone());
     }
+    check_flashcard_ids(
+        data["flashcards"]
+            .iter()
+            .map(|card| text(field(card, "id"))),
+    )?;
     Ok(data)
+}
+
+/// A repeated ID would make two rows share one history, even for identical rows.
+pub fn check_flashcard_ids(ids: impl IntoIterator<Item = impl AsRef<str>>) -> Result<()> {
+    let mut seen = BTreeMap::new();
+    for (index, id) in ids.into_iter().enumerate() {
+        let row = index + 1;
+        let id = id.as_ref();
+        if let Some(first) = seen.insert(id.to_owned(), row) {
+            return Err(TutorError::import(format!(
+                "Duplicate flashcard ID {id} in rows {first} and {row}. Nothing imported."
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn years_to_rating(value: &Value) -> u64 {
@@ -151,13 +171,65 @@ fn iso(value: &Value) -> String {
         .unwrap_or_default()
 }
 
+/// Strip prose markup while leaving code contents literal. Only a matching
+/// backtick run closes inline code. A fence can also use tildes.
 pub fn plain(value: &str) -> String {
-    let markers = Regex::new(r"(\*\*|__|`)").expect("Notion marker regex");
-    let escaped = Regex::new(r"\\([\\`*_{}\[\]()#+\-.!^~|>])").expect("Notion escape regex");
-    escaped
-        .replace_all(&markers.replace_all(value, ""), "$1")
-        .trim()
-        .to_owned()
+    let mut out = String::new();
+    let mut fence = None;
+    let mut inline = 0;
+    for line in value.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if let Some((marker, width)) = fence {
+            let rest = trimmed.trim_start_matches(marker);
+            if trimmed.len() - rest.len() >= width && rest.trim().is_empty() {
+                fence = None;
+                if line.ends_with('\n') {
+                    out.push('\n');
+                }
+            } else {
+                out.push_str(line);
+            }
+            continue;
+        }
+        if inline == 0 && (trimmed.starts_with("```") || trimmed.starts_with("~~~")) {
+            let marker = trimmed.as_bytes()[0] as char;
+            let rest = trimmed.trim_start_matches(marker);
+            if marker == '~' || !rest.contains('`') {
+                fence = Some((marker, trimmed.len() - rest.len()));
+                if line.ends_with('\n') {
+                    out.push('\n');
+                }
+                continue;
+            }
+        }
+        let mut chars = line.chars().peekable();
+        while let Some(ch) = chars.next() {
+            if ch == '`' {
+                let mut width = 1;
+                while chars.next_if_eq(&ch).is_some() {
+                    width += 1;
+                }
+                if inline == 0 {
+                    inline = width;
+                } else if inline == width {
+                    inline = 0;
+                } else {
+                    out.extend(std::iter::repeat_n(ch, width));
+                }
+            } else if inline != 0 {
+                out.push(ch);
+            } else if ch == '\\' {
+                out.push(
+                    chars
+                        .next_if(|c| "\\`*_{}[]()#+-.!^~|>".contains(*c))
+                        .unwrap_or(ch),
+                );
+            } else if !matches!(ch, '*' | '_') || chars.next_if_eq(&ch).is_none() {
+                out.push(ch);
+            }
+        }
+    }
+    out.trim().to_owned()
 }
 
 fn slug(value: &str) -> String {

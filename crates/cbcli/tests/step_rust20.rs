@@ -2606,3 +2606,33 @@ fn a_saved_deck_keeps_its_ids_due_dates_and_reviews() {
         );
     }
 }
+
+// Intentional difference from Python (#3350). Even an old link must not
+// hide a different language or operator from the study queue.
+#[test]
+fn signs_distinguish_questions_in_the_study_queue() {
+    strict(NOW);
+    for (mine, other) in [
+        ("C", "C++"),
+        ("C", "C#"),
+        ("C++", "C#"),
+        ("NET", ".NET"),
+        ("a b", "a * b"),
+    ] {
+        let mut h = prepare_setup(&Setup {
+            id: "symbols",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        public_deck(&mut h, "symbols", &[("kb-000000000001", other)]);
+        link(&h, "kb-000000000001", mine);
+        said(&h, &["cards", "add", mine, "Personal"]);
+        let out = said(&h, &["cards", "next", "--json", "--count", "10"]);
+        let queue: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let rows = queue["cards"].as_array().unwrap();
+        assert_eq!(rows.len(), 2, "{out}");
+        for question in [mine, other] {
+            assert!(rows.iter().any(|row| row["question"] == question), "{out}");
+        }
+    }
+}

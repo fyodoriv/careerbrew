@@ -2,7 +2,7 @@
 //! a duplicate in a different topic still counts.
 mod apply;
 
-use crate::{casefold, context, digest, public, pyyaml, strings, truthy, Result, TutorError};
+use crate::{casefold, context, digest, public, pyyaml, truthy, Result, TutorError};
 use careerbrew_setup::value::{from_canon, to_canon};
 use careerbrew_vault::{canon::Canon, store::Store};
 use regex::Regex;
@@ -113,13 +113,14 @@ fn review(
             if entry["rules"] != version {
                 why.push("not-reviewed");
             }
-            if covered.contains(&public::qhash(question)) && !truthy(entry.get("personal")) {
+            if covered.contains(&public::comparison_key(question)) && !truthy(entry.get("personal"))
+            {
                 why.push("H4-repeats-public");
             }
         } else if card["refreshed"] != version {
             why.push("not-reviewed");
         }
-        if !seen.insert(public::normalize(question)) {
+        if !seen.insert(public::comparison_key(question)) {
             why.push("H4-duplicate");
         }
         if !why.is_empty() {
@@ -244,8 +245,8 @@ fn load_decks() -> Result<(Deck, Deck, String)> {
     };
     let mut covered = BTreeSet::new();
     for card in &public.cards {
-        covered.extend(strings(card.get("match")));
-        covered.insert(public::qhash(card["question"].as_str().unwrap()));
+        covered.extend(public::links_for(card));
+        covered.insert(public::comparison_key(card["question"].as_str().unwrap()));
     }
     let ledger = from_canon(&store.read_json(
         &ctx.root.join("tutor/card-refresh.json"),

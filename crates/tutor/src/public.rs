@@ -40,8 +40,53 @@ pub fn normalize(question: &str) -> String {
         .to_owned()
 }
 
+/// Stored IDs and link hashes must keep the original spelling rules.
 pub fn qhash(question: &str) -> String {
     digest(&normalize(question))[..12].to_owned()
+}
+
+/// A comparison key lives only in the caller's deck index. Qualify even
+/// explicit legacy links: their hashes discarded operators too.
+pub fn link_key(question: &str, mut hash: String) -> String {
+    use std::fmt::Write;
+    let folded = casefold(question);
+    let mut chars = folded.chars().peekable();
+    let mut words = 0;
+    let mut in_word = false;
+    while let Some(ch) = chars.next() {
+        if ch.is_ascii_alphanumeric() {
+            if !in_word {
+                words += 1;
+            }
+            in_word = true;
+        } else {
+            if matches!(ch, '+' | '#' | '*')
+                || (ch == '.' && chars.peek().is_some_and(char::is_ascii_alphanumeric))
+            {
+                write!(hash, ":{words}{ch}").expect("write to string");
+            }
+            in_word = false;
+        }
+    }
+    hash
+}
+
+pub fn comparison_key(question: &str) -> String {
+    link_key(question, qhash(question))
+}
+
+pub fn comparison_keys(question: &str, links: Vec<String>) -> Vec<String> {
+    let mut keys = vec![comparison_key(question)];
+    keys.extend(links.into_iter().map(|hash| link_key(question, hash)));
+    keys
+}
+
+pub(crate) fn links_for(card: &Value) -> Vec<String> {
+    let question = text(field(card, "question"));
+    strings(field(card, "match"))
+        .into_iter()
+        .map(|hash| link_key(&question, hash))
+        .collect()
 }
 
 pub(crate) fn topic_file(public_dir: &Path, topic: &str) -> PathBuf {
@@ -111,7 +156,7 @@ pub fn load_linked(root: &Path, public_dir: &Path) -> Result<Vec<Value>> {
 fn by_match(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
     let mut out = BTreeMap::new();
     for card in load_linked(root, public_dir)? {
-        for hash in strings(field(&card, "match")) {
+        for hash in links_for(&card) {
             out.insert(hash, card.clone());
         }
     }
@@ -119,10 +164,10 @@ fn by_match(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
 }
 
 pub fn explanation_for(root: &Path, public_dir: &Path, question: &str) -> Result<Option<Value>> {
-    let hash = qhash(question);
+    let hash = comparison_key(question);
     if let Some(card) = private_cards(root)?
         .into_iter()
-        .find(|card| strings(field(card, "match")).contains(&hash))
+        .find(|card| links_for(card).contains(&hash))
     {
         return Ok(Some(card));
     }
@@ -131,7 +176,7 @@ pub fn explanation_for(root: &Path, public_dir: &Path, question: &str) -> Result
     }
     Ok(load(public_dir)?
         .into_iter()
-        .find(|card| qhash(&text(field(card, "question"))) == hash))
+        .find(|card| comparison_key(&text(field(card, "question"))) == hash))
 }
 
 pub fn lint(card: &Value) -> Vec<String> {
@@ -293,16 +338,13 @@ pub fn explain_queue(
         careerbrew_setup::redaction::terms_for_print(root).map_err(crate::TutorError::value)?;
     let mut covered = by_match(root, public_dir)?;
     for card in &public {
-        covered.insert(qhash(&text(field(card, "question"))), card.clone());
+        covered.insert(comparison_key(&text(field(card, "question"))), card.clone());
     }
     let skip = skipped(root)?;
     let version = prompt_version(repo_root)?;
     let lapses = lapses(root)?;
     let private = private_cards(root)?;
-    let private_done = private
-        .iter()
-        .flat_map(|card| strings(field(card, "match")))
-        .collect::<BTreeSet<_>>();
+    let private_done = private.iter().flat_map(links_for).collect::<BTreeSet<_>>();
     let mut items = Vec::new();
     let mut seen = BTreeSet::new();
     // Python walks `all_cards()` in deck-file order, so the first card of a
@@ -313,11 +355,12 @@ pub fn explain_queue(
         }
         let question = text(field(card, "question"));
         let hash = qhash(&question);
-        if !seen.insert(hash.clone()) {
+        let key = link_key(&question, hash.clone());
+        if !seen.insert(key.clone()) {
             continue;
         }
         if skip.get(&hash).is_some() {
-            if !private_done.contains(&hash) {
+            if !private_done.contains(&key) {
                 items.push(json!({
                     "source_id": hash,
                     "question": question,
@@ -329,7 +372,7 @@ pub fn explain_queue(
             }
             continue;
         }
-        match covered.get(&hash) {
+        match covered.get(&key) {
             None => {
                 let personal =
                     PERSONAL_TOPICS.contains(&casefold(&text(field(card, "topic"))).as_str());
@@ -631,7 +674,7 @@ pub fn publish(
         .iter()
         .map(|(_, card)| {
             (
-                qhash(&text(field(card, "question"))),
+                comparison_key(&text(field(card, "question"))),
                 text(field(card, "id")),
             )
         })
@@ -664,10 +707,26 @@ pub fn publish(
         let id = if !rewrite.is_empty() {
             rewrite.clone()
         } else {
-            by_q.get(&hash)
+            by_q.get(&link_key(&question, hash.clone()))
                 .cloned()
                 .unwrap_or_else(|| format!("kb-{hash}"))
         };
+        // A new question can have an occupied legacy ID. Never silently
+        // rewrite that card or another row of the same batch.
+        if rewrite.is_empty()
+            && !truthy(field(row, "private"))
+            && find(&new, &id)
+                .or_else(|| find(&public, &id))
+                .is_some_and(|previous| {
+                    comparison_key(&text(field(previous, "question"))) != comparison_key(&question)
+                })
+        {
+            problems.push(format!(
+                "card {}: another question already uses this ID",
+                index + 1
+            ));
+            continue;
+        }
         let mut matches = strings(find(&public, &id).and_then(|card| field(card, "match")));
         matches.extend(strings(
             find(&new, &id).and_then(|card| field(card, "match")),

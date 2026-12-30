@@ -40,7 +40,10 @@ use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::interrupt::{Prompts, Reply};
 use crate::Outcome;
-use careerbrew_tutor::fsrs;
+use careerbrew_tutor::{
+    fsrs,
+    public::{comparison_key, comparison_keys, link_key},
+};
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
@@ -994,7 +997,7 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
     }
     let mine: std::collections::BTreeSet<String> = cards
         .values()
-        .map(|(_, question)| careerbrew_tutor::public::qhash(question))
+        .map(|(_, question)| comparison_key(question))
         .collect();
     let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
     let mut public_cards = Vec::new();
@@ -1004,8 +1007,7 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
     for mut card in public_cards {
         careerbrew_tutor::links::overlay_canon(&mut card, &links);
         let question = text(&card, "question")?;
-        let mut hashes = texts(&card, "match");
-        hashes.push(careerbrew_tutor::public::qhash(question));
+        let hashes = comparison_keys(question, texts(&card, "match"));
         if hashes.iter().all(|hash| !mine.contains(hash)) {
             put(
                 &mut ids,
@@ -1377,11 +1379,10 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
     }
     let mine: HashSet<String> = all
         .iter()
-        .map(|(_, card, _)| qhash(text(card, "question").unwrap_or("")))
+        .map(|(_, card, _)| comparison_key(text(card, "question").unwrap_or("")))
         .collect();
     for card in &public {
-        let mut hashes = texts(card, "match");
-        hashes.push(qhash(text(card, "question")?));
+        let hashes = comparison_keys(text(card, "question")?, texts(card, "match"));
         if hashes.iter().all(|hash| !mine.contains(hash)) {
             let id = text(card, "id")?.to_owned();
             match all.iter_mut().find(|(known, _, _)| *known == id) {
@@ -1397,15 +1398,19 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
     let mut covered: HashMap<String, usize> = HashMap::new();
     for (at, card) in public.iter().enumerate() {
         for hash in texts(card, "match") {
-            covered.insert(hash, at);
+            covered.insert(link_key(text(card, "question")?, hash), at);
         }
     }
     for (at, card) in public.iter().enumerate() {
-        covered.insert(qhash(text(card, "question")?), at);
+        covered.insert(comparison_key(text(card, "question")?), at);
     }
     let private_done: HashSet<String> = private
         .iter()
-        .flat_map(|card| texts(card, "match"))
+        .flat_map(|card| {
+            texts(card, "match")
+                .into_iter()
+                .map(move |hash| link_key(text(card, "question").unwrap_or(""), hash))
+        })
         .collect();
     let mut items: Vec<Item> = Vec::new();
     let mut seen = HashSet::new();
@@ -1416,11 +1421,12 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
         let question = text(card, "question")?;
         let topic = text(card, "topic")?;
         let hash = qhash(question);
-        if !seen.insert(hash.clone()) {
+        let key = link_key(question, hash.clone());
+        if !seen.insert(key.clone()) {
             continue;
         }
         if has_key(&skip, &hash) {
-            if !private_done.contains(&hash) {
+            if !private_done.contains(&key) {
                 items.push(Item {
                     source_id: hash,
                     question: question.to_owned(),
@@ -1433,7 +1439,7 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
             }
             continue;
         }
-        match covered.get(&hash) {
+        match covered.get(&key) {
             None => {
                 let personal =
                     PERSONAL_TOPICS.contains(&careerbrew_tutor::casefold(topic).as_str());
@@ -2318,6 +2324,13 @@ fn notion_bundle(files: &Files, folder: &Path) -> Option<Result<Vec<Vec<Canon>>,
     for row in out.iter().flatten() {
         text(row, "id")?;
     }
+    let ids = out[import::FLASHCARDS]
+        .iter()
+        .map(|row| text(row, "id"))
+        .collect::<Option<Vec<_>>>()?;
+    if let Err(error) = careerbrew_tutor::notion::check_flashcard_ids(ids) {
+        return Some(Err(error.message));
+    }
     Some(Ok(out))
 }
 
@@ -2356,15 +2369,14 @@ fn notion_deck_ids(files: &Files) -> Option<std::collections::BTreeSet<String>> 
     }
     let mine: std::collections::BTreeSet<String> = deck
         .values()
-        .map(|(_, question)| careerbrew_tutor::public::qhash(question))
+        .map(|(_, question)| comparison_key(question))
         .collect();
     let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
     for path in yaml_files(&public)? {
         for mut card in rows_of(&repo_yaml(&path)?, "cards")? {
             careerbrew_tutor::links::overlay_canon(&mut card, &links);
             let question = text(&card, "question")?;
-            let mut hashes = texts(&card, "match");
-            hashes.push(careerbrew_tutor::public::qhash(question));
+            let hashes = comparison_keys(question, texts(&card, "match"));
             if hashes.iter().all(|hash| !mine.contains(hash)) {
                 deck.insert(
                     text(&card, "id")?.to_owned(),
