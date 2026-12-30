@@ -320,7 +320,9 @@ fn metrics_weekly_matches_python() {
 // #3336 exercises the command and its saved row with the same pinned clock.
 fn check_review(files: &[(&str, &str)], metric: &str, status: &str, value: &str) {
     strict(NOW);
-    let h = home("daily-review", &[PLAIN, SETTINGS], false);
+    // With pages enabled the command prints only a page path and summary.
+    let settings = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    let h = home("daily-review", &[PLAIN, settings], false);
     for (path, text) in files {
         plant(&h, path, text);
     }
@@ -331,7 +333,7 @@ fn check_review(files: &[(&str, &str)], metric: &str, status: &str, value: &str)
         .stdout
         .lines()
         .find(|line| line.contains(&key))
-        .unwrap();
+        .unwrap_or_else(|| panic!("missing {key} in {}", result.stdout));
     assert_eq!(line.split_whitespace().next(), Some(status), "{line}");
     assert_eq!(
         line.split_once(&key).unwrap().1.split_whitespace().next(),
