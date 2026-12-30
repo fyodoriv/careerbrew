@@ -285,16 +285,25 @@ fn a_test_start_cannot_move_the_checkout_running_it() {
         }
         let out = start.output().unwrap();
         assert!(out.status.success(), "{out:?}");
-        let check = Command::new("bash")
-            .arg(repo().join("scripts/check-test-checkout.sh"))
-            .current_dir(&clone)
-            .env("GITHUB_SHA", &event)
-            .output()
-            .unwrap();
-        let message = String::from_utf8(check.stderr).unwrap();
-        assert_eq!(check.status.success(), marked, "{message}");
+        let check = |clean| {
+            let result = Command::new("bash")
+                .arg(repo().join("scripts/check-test-checkout.sh"))
+                .current_dir(&clone)
+                .env("GITHUB_SHA", &event)
+                .output()
+                .unwrap();
+            let message = String::from_utf8(result.stderr).unwrap();
+            assert_eq!(result.status.success(), clean, "{message}");
+            message
+        };
+        let message = check(marked);
         if marked {
             assert_eq!(git(&clone, &["rev-parse", "HEAD"]), event);
+            assert_eq!(git(&clone, &["rev-parse", "origin/main"]), event);
+            std::fs::write(clone.join("revision"), "dirty").unwrap();
+            assert!(check(false).contains("revision"));
+            git(&clone, &["add", "revision"]);
+            assert!(check(false).contains("revision"));
         } else {
             assert_eq!(git(&clone, &["rev-parse", "HEAD"]), newer);
             assert!(

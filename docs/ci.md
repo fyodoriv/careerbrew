@@ -2350,3 +2350,11 @@ mean a test fetched and merged a newer main during the run.
 Count checkout changes over the next 20 completed full runs on main.
 The target is zero. If a newer command appears with a clean checkout at
 the event commit, inspect the restored build cache.
+
+In a marked test home, Git cannot fetch into the checkout that supplies
+the running program. Plain `day start`, `--update-only` and `--gate` all
+require a successful fetch before merging. Use a separate checkout to
+test real updates. The sign-in regression in `day_hand_over_writes` uses
+a local upstream one commit ahead and checks both marked and unmarked
+homes. After CLI and story jobs, `scripts/check-test-checkout.sh` reports
+the expected and actual commits and any staged or unstaged tracked files.
