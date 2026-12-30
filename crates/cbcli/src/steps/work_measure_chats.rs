@@ -10,10 +10,12 @@ const SESSION_LIMIT: usize = 4_000;
 fn sessions(
     since: NaiveDate,
     through: NaiveDate,
+    minimum: u64,
     read: &impl Fn(&[&str]) -> Option<Value>,
 ) -> Option<BTreeSet<String>> {
     let first = since.to_string();
     let last = through.to_string();
+    let min_messages = minimum.to_string();
     let flags = [
         "session",
         "list",
@@ -26,7 +28,7 @@ fn sessions(
         "--include-automated",
         "--include-one-shot",
         "--min-messages",
-        "150",
+        &min_messages,
         "--limit",
         "500",
     ];
@@ -43,7 +45,7 @@ fn sessions(
             let id = row["id"]
                 .as_str()
                 .filter(|id| !id.is_empty() && !id.starts_with('-'))?;
-            if row["message_count"].as_u64()? < 150 || !ids.insert(id.to_owned()) {
+            if row["message_count"].as_u64()? < minimum || !ids.insert(id.to_owned()) {
                 return None;
             }
         }
@@ -98,6 +100,7 @@ fn batch_costs(
         if usage["breakdown_count"].as_u64()? != rows.len() as u64 {
             return None;
         }
+        let mut in_window = false;
         for row in rows {
             let timestamp = careerbrew_vault::clock::aware_at(row["timestamp"].as_str()?)?;
             let day = timestamp.with_timezone(&Utc).date_naive();
@@ -115,10 +118,14 @@ fn batch_costs(
                 .checked_add(row["cache_creation_input_tokens"].as_u64()?)?
                 .checked_add(row["cache_read_input_tokens"].as_u64()?)?;
             let cost = row["cost"]["microdollars"].as_u64()?;
+            in_window = true;
             total = total.checked_add(cost)?;
             if context > CONTEXT_LIMIT {
                 long = long.checked_add(cost)?;
             }
+        }
+        if !in_window {
+            return None;
         }
     }
     Some((long, total))
@@ -137,12 +144,16 @@ pub fn freeze(
     recent: Window,
     read: impl Fn(&[&str]) -> Option<Value>,
 ) -> Option<(f64, Value)> {
-    let first = sessions(start.0, start.1, &read)?;
-    let later = sessions(recent.0, recent.1, &read)?;
+    let first = sessions(start.0, start.1, 150, &read)?;
+    let later = sessions(recent.0, recent.1, 150, &read)?;
     let ids: BTreeSet<_> = first.intersection(&later).cloned().collect();
-    let share = share(start, &ids, read)?;
+    // A listing proves activity, but only priced calls contribute to the share.
+    let (long, total) = costs(start, &ids, Some(recent), read)?;
     let cohort: BTreeSet<_> = ids.iter().map(|id| fingerprint(id)).collect();
-    Some((share, serde_json::to_value(cohort).ok()?))
+    Some((
+        long as f64 / total as f64 * 100.0,
+        serde_json::to_value(cohort).ok()?,
+    ))
 }
 
 pub fn current(
@@ -154,19 +165,35 @@ pub fn current(
     if saved.is_empty() {
         return None;
     }
-    let mut ids = sessions(recent.0, recent.1, &read)?;
+    let mut ids = sessions(recent.0, recent.1, 150, &read)?;
     ids.retain(|id| saved.contains(&fingerprint(id)));
     if ids.len() != saved.len() {
         return None;
     }
-    share(recent, &ids, read)
+    let (long, total) = costs(recent, &ids, None, read)?;
+    Some(long as f64 / total as f64 * 100.0)
 }
 
-fn share(
-    (since, through): Window,
-    ids: &BTreeSet<String>,
+pub fn cost_per_merge(
+    window: Window,
+    delivered: u64,
     read: impl Fn(&[&str]) -> Option<Value>,
 ) -> Option<f64> {
+    if delivered == 0 {
+        return None;
+    }
+    // Count all root chats, including short ones. Usage includes children once.
+    let ids = sessions(window.0, window.1, 0, &read)?;
+    let (_, total) = costs(window, &ids, None, read)?;
+    Some(total as f64 / 1_000_000.0 / delivered as f64)
+}
+
+fn costs(
+    (since, through): Window,
+    ids: &BTreeSet<String>,
+    also_require: Option<Window>,
+    read: impl Fn(&[&str]) -> Option<Value>,
+) -> Option<(u64, u64)> {
     let ids: Vec<_> = ids.iter().map(String::as_str).collect();
     let (mut long, mut total) = (0u64, 0u64);
     for ids in ids.chunks(16) {
@@ -179,11 +206,15 @@ fn share(
             "--",
         ];
         args.extend_from_slice(ids);
-        let (batch_long, batch_total) = batch_costs(&read(&args)?, ids, since, through)?;
+        let usage = read(&args)?;
+        if let Some((first, last)) = also_require {
+            batch_costs(&usage, ids, first, last)?;
+        }
+        let (batch_long, batch_total) = batch_costs(&usage, ids, since, through)?;
         long = long.checked_add(batch_long)?;
         total = total.checked_add(batch_total)?;
     }
-    (total > 0).then(|| long as f64 / total as f64 * 100.0)
+    (total > 0).then_some((long, total))
 }
 
 #[cfg(test)]

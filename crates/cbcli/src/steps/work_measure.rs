@@ -242,8 +242,9 @@ fn runner_minutes(text: &str, since: Option<NaiveDate>, now: DateTime<FixedOffse
 
 fn runner_change(current: Option<f64>, baseline: Option<f64>) -> Option<f64> {
     let start = baseline.filter(|start| *start > 0.0)?;
-    let current = current?;
-    Some((current - start) * 100.0 / start)
+    let current = current.filter(|v| *v >= 0.0)?;
+    let change = current / start * 100.0 - 100.0;
+    change.is_finite().then_some(change)
 }
 
 pub fn guards(report: &mut Value, saved: &Value) {
@@ -258,7 +259,8 @@ pub fn guards(report: &mut Value, saved: &Value) {
         .zip(saved["lines_per_merge"].as_f64().filter(|v| *v > 0.0));
     let cost = report["cost_per_merge"]
         .as_f64()
-        .zip(saved["cost_per_merge"].as_f64());
+        .zip(saved["cost_per_merge"].as_f64())
+        .filter(|&(now, start)| now >= 0.0 && start > 0.0);
     report["cost_guard_red"] = match (size, cost) {
         (Some((now, start)), _) if now * 100.0 < start * 80.0 => json!(1),
         (Some(_), Some((now, start))) => json!(u8::from(now >= start)),
@@ -774,6 +776,17 @@ fn report(
                                 .map(|path| path.with_file_name("delivered-changes.json"))
                         });
                     if let Some(receipt) = delivery_receipt(archive.as_deref(), since, through) {
+                        if !careerbrew_vault::test_home::is_marked(&ctx.root) {
+                            let cost = work_measure_changes::delivered(&receipt, since, through)
+                                .and_then(|count| {
+                                    work_measure_chats::cost_per_merge(
+                                        (since, through),
+                                        count,
+                                        chat_reader(),
+                                    )
+                                });
+                            set(&mut report, "cost_per_merge", cost);
+                        }
                         match work_measure_changes::median(repo, &receipt, since, through) {
                             Ok(lines) => report["lines_per_merge"] = json!(lines),
                             Err(reason) => report["lines_per_merge_reason"] = json!(reason),

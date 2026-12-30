@@ -3,7 +3,7 @@ mod common;
 
 use careerbrew_cli::steps::{
     work_measure::guards,
-    work_measure_chats::{current, freeze},
+    work_measure_chats::{cost_per_merge, current, freeze},
 };
 use common::{observe, prepare_setup, strict, Setup, Side};
 use serde_json::{json, Value};
@@ -117,6 +117,41 @@ fn batch() -> Value {
             quote(400, 200_000, 3, "2026-01-07T01:00:00Z")
         ]
     }}]})
+}
+
+#[test]
+fn cost_uses_short_chats_too_and_only_calls_in_the_delivery_window() {
+    let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
+    let read = |args: &[&str]| {
+        if args[1] == "list" {
+            assert!(args.windows(2).any(|pair| pair == ["--min-messages", "0"]));
+            assert!(!args.contains(&"--include-children"));
+            return Some(json!({"sessions":[{"id":"fixture","message_count":3}]}));
+        }
+        assert!(args.ends_with(&["--", "fixture"]));
+        Some(batch())
+    };
+    // 40 microdollars for two deliveries. The next day's 400 do not count.
+    let cost = cost_per_merge(window, 2, read).unwrap();
+    assert_eq!(cost, 0.00002);
+    let mut report = json!({"cost_per_merge":cost,"lines_per_merge":80});
+    let start = json!({"cost_per_merge":0.00003,"lines_per_merge":100});
+    guards(&mut report, &start);
+    assert_eq!(report["cost_guard_red"], 0);
+    report["lines_per_merge"] = json!(79);
+    guards(&mut report, &start);
+    assert_eq!(report["cost_guard_red"], 1);
+    assert_eq!(cost_per_merge(window, 0, |_| panic!("no deliveries")), None);
+    assert_eq!(
+        cost_per_merge(window, 2, |args| {
+            let mut value = read(args)?;
+            if args[1] == "usage-batch" {
+                value["results"][0]["usage"]["breakdown_count"] = json!(4);
+            }
+            Some(value)
+        }),
+        None
+    );
 }
 
 #[test]
