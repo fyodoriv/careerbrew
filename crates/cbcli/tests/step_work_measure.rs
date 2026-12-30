@@ -516,3 +516,66 @@ fn only_missing_sessions_inside_the_window_withhold_a_start() {
         assert_eq!(measure(&home)["start_tokens"], expected);
     }
 }
+
+#[path = "common/day_home.rs"]
+mod day_home;
+
+fn brief_home() -> common::Home {
+    strict("2026-11-20T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "work-brief",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    day_home::day_tools(&mut home);
+    home
+}
+
+fn brief(home: &common::Home, words: &str, legacy: bool) -> String {
+    let out = common::native_command(home, &["work", "brief"])
+        .env("CAREERBREW_WORK_ARGS", words)
+        .env("CAREERBREW_WORK_LEGACY", if legacy { "1" } else { "0" })
+        .output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.chars().count() <= 4000);
+    text
+}
+
+#[test]
+fn work_brief_tracks_and_rollback() {
+    let home = brief_home();
+    let plain = brief(&home, "", false);
+    assert!(plain.contains("work-revamp"));
+    assert!(plain.contains("indie: careerbrew indie run --json"));
+    let named = brief(&home, "plan second roadmap", false);
+    assert!(named.contains("plan:") && named.contains("careerbrew-work-plan"));
+    assert!(!named.contains("work-revamp") && !named.contains("indie:"));
+    assert!(!brief(&home, "review", false).contains("work-revamp"));
+    assert!(brief(&home, "unknown", false).contains("start nothing"));
+    assert_eq!(brief(&home, "", true), "Legacy: read tracks.md and run careerbrew day run --json.\n");
+    seed(&home, "machine.yaml", "role: corporate\n");
+    let refused = brief(&home, "plan", false);
+    assert!(refused.contains("personal-only"));
+    assert!(!refused.contains("work-revamp") && !refused.contains("plan:"));
+    let corporate = brief(&home, "", false);
+    assert!(corporate.contains("corporate-setup: careerbrew machine ready"));
+    assert!(corporate.contains("work-day: careerbrew day start"));
+    assert!(!corporate.contains("work-revamp"));
+}
+
+#[test]
+fn work_brief_large_home_keeps_rules_whole() {
+    let home = brief_home();
+    seed(&home, "jobs/search.json", r#"{"started":"2026-10-01"}"#);
+    let steps = (0..500).map(|i| format!("- /synthetic-{i}\n")).collect::<String>();
+    seed(&home, "settings.yaml", &format!("timezone: Etc/UTC\nwork_steps:\n{steps}"));
+    let text = brief(&home, "", false);
+    assert!(text.find("job-switch:").unwrap() < text.find("indie:").unwrap());
+    assert!(text.contains("Never apply or message anyone."));
+    assert!(text.contains("omitted") && text.contains("careerbrew day run --json"));
+    assert!(!text.contains("synthetic-"));
+    let text = brief(&home, &format!("learn {}", "界".repeat(16000)), false);
+    assert!(text.contains("learn: careerbrew learn list"));
+    assert!(!text.contains('界'));
+}
