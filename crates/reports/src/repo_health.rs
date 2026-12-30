@@ -270,7 +270,14 @@ fn checkup() -> Result<Map<String, Value>> {
         .get("status")
         .and_then(Value::as_str)
         .filter(|s| STATUSES.contains(s));
-    let open_prs = next
+    // The saved total wins: the list of next steps is cut when it is long.
+    // A checkup without one (an older one) counts the list.
+    let saved = summary
+        .get("counts")
+        .and_then(|counts| counts.get("open_prs"))
+        .filter(|total| count(total))
+        .and_then(Value::as_i64);
+    let listed = next
         .iter()
         .filter(|item| {
             item.as_object().is_some_and(|item| {
@@ -283,6 +290,7 @@ fn checkup() -> Result<Map<String, Value>> {
             })
         })
         .count() as i64;
+    let open_prs = saved.unwrap_or(listed);
     let mut out = Map::new();
     out.insert("checkup_status".into(), json!(status.unwrap_or("none")));
     out.insert(
