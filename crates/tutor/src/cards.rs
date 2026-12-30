@@ -61,7 +61,7 @@ fn apply_override(
     let Some(ov) = overrides.get_mut(id) else {
         return false;
     };
-    let previous = text(field(ov, "previous"));
+    let previous = text(ov.get("original_answer").or_else(|| field(ov, "previous")));
     let fixed = text(field(ov, "answer"));
     let saved = text(field(ov, "question"));
     let migrate = saved != question
@@ -247,19 +247,31 @@ pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
         put_rows(&mut data, rows);
         // Both files are checked before the first write.
         crate::check_entries(root, overrides_path())?;
-        write_stored_deck(root, &relative, data)?;
+        let ledger = read_json(root, "tutor/card-refresh.json", Value::Null)?;
+        let decision = &ledger["cards"][card_id];
         let mut overrides = read_json(root, overrides_path(), json!({}))?
             .as_object()
             .cloned()
             .unwrap_or_default();
-        overrides.insert(
-            card_id.to_owned(),
-            json!({
-                "question": text(field(&card, "question")).trim(),
-                "previous": previous,
-                "answer": answer.trim(),
-            }),
-        );
+        let mut correction = json!({
+            "question": text(field(&card, "question")).trim(),
+            "previous": previous,
+            "answer": answer.trim(),
+        });
+        // Import compares the source, while refresh sees the intermediate rewrite.
+        if decision["action"] == "rewrite"
+            && decision["question"] == correction["question"]
+            && decision["original_answer"].is_string()
+            && (deck_text(decision.get("answer")).trim() == previous
+                || overrides.get(card_id).is_some_and(|old| {
+                    old["answer"] == previous
+                        && old["original_answer"] == decision["original_answer"]
+                }))
+        {
+            correction["original_answer"] = decision["original_answer"].clone();
+        }
+        overrides.insert(card_id.to_owned(), correction);
+        write_stored_deck(root, &relative, data)?;
         write_json(root, overrides_path(), &Value::Object(overrides))?;
         let deck = path
             .file_stem()

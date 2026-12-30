@@ -251,6 +251,14 @@ impl Plan {
                 .unwrap()
                 .retain(|c| c["id"] != id);
         } else {
+            if action == "rewrite" {
+                let old = &self.saved[&id];
+                let original = old
+                    .get("original_answer")
+                    .filter(|_| old["answer"] == card["answer"])
+                    .unwrap_or(&card["answer"]);
+                entry["original_answer"] = json!(cards::deck_text(Some(original)).trim());
+            }
             edit_fields(item, &mut card, false);
             if text(card.get("answer")).trim().is_empty() {
                 return Some(format!("({id}): missing answer"));

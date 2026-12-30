@@ -232,6 +232,31 @@ fn locations() -> (PathBuf, PathBuf) {
     (repo, public_dir)
 }
 
+// Use the same effective rewrite for drift checks and restores. Never copy
+// a correction into the ledger. An import can retire it independently.
+fn decisions(store: &Store<'_>, root: &Path) -> Result<Value> {
+    let path = root.join("tutor/card-refresh.json");
+    regular(&path, false)?;
+    let mut saved = from_canon(&store.read_json(&path, Canon::Null, false)?);
+    let path = root.join(crate::cards::overrides_path());
+    regular(&path, false)?;
+    let overrides = from_canon(&store.read_json(&path, Canon::Null, false)?);
+    if let Some(entries) = saved.get_mut("cards").and_then(Value::as_object_mut) {
+        for (id, entry) in entries {
+            let fix = &overrides[id.as_str()];
+            if entry["action"] == "rewrite"
+                && entry["question"] == fix["question"]
+                && fix["answer"].is_string()
+                && entry["original_answer"].is_string()
+                && entry["original_answer"] == fix["original_answer"]
+            {
+                entry["answer"] = fix["answer"].clone();
+            }
+        }
+    }
+    Ok(saved)
+}
+
 fn load_decks() -> Result<(Deck, Deck, String)> {
     let (repo, public_dir) = locations();
     let hash = digest(&std::fs::read_to_string(
@@ -251,11 +276,7 @@ fn load_decks() -> Result<(Deck, Deck, String)> {
         covered.extend(public::links_for(card));
         covered.insert(public::comparison_key(card["question"].as_str().unwrap()));
     }
-    let ledger = from_canon(&store.read_json(
-        &ctx.root.join("tutor/card-refresh.json"),
-        Canon::Null,
-        false,
-    )?);
+    let ledger = decisions(&store, &ctx.root)?;
     let cards = read_cards(&store, &ctx.root.join("tutor/decks"))?;
     let personal = Deck {
         need: review(&cards, version, Some((&ledger, &covered)))?,
@@ -328,9 +349,7 @@ fn reapply(dry_run: bool) -> Result<String> {
         // Lock the existing directory so a dry run needs no side file.
         let guard = std::fs::File::open(&tutor)?;
         guard.lock()?;
-        let ledger = tutor.join("card-refresh.json");
-        regular(&ledger, false)?;
-        let saved = from_canon(&store.read_json(&ledger, Canon::Null, false)?);
+        let saved = decisions(&store, root)?;
         let mut updates = Vec::new();
         for path in deck_paths(&folder)? {
             let name = path
@@ -384,9 +403,6 @@ fn reapply(dry_run: bool) -> Result<String> {
             }
         }
         if !dry_run && !updates.is_empty() {
-            let overrides = root.join(crate::cards::overrides_path());
-            regular(&overrides, false)?;
-            store.read_json(&overrides, Canon::Null, false)?;
             for (name, rows) in updates {
                 crate::cards::write_deck(root, &name, &rows)?;
             }
