@@ -517,3 +517,170 @@ fn a_daily_card_uses_the_existing_schedule_and_lesson_log() {
         assert_eq!(serde_json::from_str::<Value>(&text).unwrap()[key], expected);
     }
 }
+
+#[test]
+fn work_instructions_fit_the_reading_budget() {
+    for text in [
+        include_str!("../../../commands/work.md"),
+        include_str!("../../../docs/agent-hosts.md"),
+    ] {
+        assert!(text.len() <= 7_000, "{} bytes", text.len());
+    }
+}
+
+#[test]
+fn one_sentence_changes_the_next_question_or_asks_for_clarification() {
+    let h = Home::corporate(ON);
+    h.grow();
+    h.run(DAY, "10:00", TEACH);
+    let id = h.session();
+    let change = |sentence| {
+        h.run(
+            DAY,
+            "10:01",
+            &["work", "teacher", "--session", &id, "--change", sentence],
+        )
+    };
+    assert!(change("Can we study SQL indexes?").contains("SQL indexes"));
+    assert!(change("I have 8 minutes.").contains("8 minutes"));
+    let before = h.kept();
+    let reply = change("Make it different");
+    assert_eq!(reply.matches('?').count(), 1);
+    assert_eq!(before, h.kept());
+    let next = h.run(DAY, "10:02", &["work", "teacher", "--session", &id]);
+    assert!(next.contains("SQL indexes") && next.contains("8 minutes"));
+}
+
+#[test]
+fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
+    let h = Home::new(ON);
+    h.grow();
+    let measure = || {
+        let out = h.run(DAY, "10:05", &["work", "measure", "--step", "3", "--json"]);
+        serde_json::from_str::<Value>(&out).unwrap()
+    };
+    let empty = measure();
+    for key in ["days", "study_days", "repeat_right_percent"] {
+        assert_eq!(empty[key], "no data");
+        assert!(empty[format!("{key}_reason")]
+            .as_str()
+            .is_some_and(|s| !s.is_empty()));
+    }
+    h.write(
+        "work/measure/merges.json",
+        r#"[{"step":3,"day":"2026-11-17","inside":true}]"#,
+    );
+    for date in ["2026-11-19", DAY, DAY] {
+        h.run(
+            date,
+            "08:00",
+            &["work", "measure", "--record-start", "opened"],
+        );
+    }
+    let attempt = |date, who, rating| {
+        serde_json::json!({
+            "at":format!("{date}T09:00:00Z"), "item":"example", "topic":"ai debugging",
+            "seconds":300, "graded_by":who, "rating":rating
+        })
+    };
+    let agent = attempt(DAY, "agent", "good");
+    h.write("tutor/attempts.jsonl", &format!("{agent}\n"));
+    assert!(h.run(DAY, "10:00", TEACH).contains("claude --session-id"));
+    let first = attempt("2026-11-19", "self", "again");
+    let second = attempt(DAY, "self", "good");
+    h.write(
+        "tutor/attempts.jsonl",
+        &format!("{first}\n{agent}\n{second}\n"),
+    );
+    assert!(h.run(DAY, "10:03", TEACH).contains("done for today"));
+    h.write("teach/steps.jsonl",concat!(
+        "{\"at\":\"2026-11-19T10:00:00Z\",\"kind\":\"lesson\",\"ref\":\"evals\",\"outcome\":\"not-yet\"}\n",
+        "{\"at\":\"2026-11-20T10:00:00Z\",\"kind\":\"lesson\",\"ref\":\"evals\",\"outcome\":\"not-yet\"}\n"));
+    let report = measure();
+    assert_eq!(report["days"], 2);
+    assert_eq!(report["study_days"], 2);
+    assert_eq!(report["repeat_right_percent"], 50.0);
+}
+
+#[test]
+fn only_public_ai_changes_become_short_lessons_even_with_a_broken_local_choice() {
+    for (message, eligible) in [
+        ("Adjust spacing", false),
+        ("Test prompt injection with a synthetic-canary", true),
+    ] {
+        let h = Home::new(ON);
+        h.grow();
+        let repo = h.0.path().join("checkout");
+        fs::create_dir(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .current_dir(&repo)
+                .args(args)
+                .env("GIT_AUTHOR_NAME", "Fixture")
+                .env("GIT_AUTHOR_EMAIL", "test@example.com")
+                .env("GIT_COMMITTER_NAME", "Fixture")
+                .env("GIT_COMMITTER_EMAIL", "test@example.com")
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        };
+        git(&["init", "-q"]);
+        git(&[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/example/tool.git",
+        ]);
+        git(&["commit", "--allow-empty", "-qm", "Base"]);
+        let parent = git(&["rev-parse", "HEAD"]);
+        git(&["commit", "--allow-empty", "-qm", message]);
+        let commit = git(&["rev-parse", "HEAD"]);
+        let receipt = h.0.path().join("receipt.json");
+        let run = |date| {
+            let row = serde_json::json!({"repo":"example/tool","pr":1,"commit":commit,
+                "parent":parent,"ollama_response":"{broken"});
+            fs::write(
+                &receipt,
+                serde_json::json!({"counter":"s29","complete":true,
+                "from":date,"through":date,"merged":1,"repos":["example/tool"],"changes":[row]})
+                .to_string(),
+            )
+            .unwrap();
+            let out = h
+                .command(date, "10:00", TEACH)
+                .env("REVAMP_DELIVERED_CHANGES", &receipt)
+                .env(
+                    "CAREERBREW_MEASURE_CHECKOUTS",
+                    serde_json::json!({"example/tool":repo}).to_string(),
+                )
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let open = run(DAY);
+        assert!(
+            open.contains(if eligible {
+                "(5 minutes)"
+            } else {
+                "(15 minutes)"
+            }),
+            "{open}"
+        );
+        assert!(!open.contains("synthetic-canary"));
+        let saved = h.kept().unwrap();
+        assert!(!saved.to_string().contains("synthetic-canary"));
+        if eligible {
+            assert_eq!(saved["ref"], "safety");
+            let question = h.run(
+                DAY,
+                "10:01",
+                &["work", "teacher", "--session", &h.session()],
+            );
+            assert_eq!(question.matches('?').count(), 1, "{question}");
+            assert!(run(DAY).contains("already open"));
+            assert!(run("2026-11-21").contains("(15 minutes)"));
+        }
+    }
+}
