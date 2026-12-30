@@ -500,7 +500,11 @@ impl Chat {
         let mut ask = row["pending"] == true;
         if ask
             && row["asked"].as_object().is_some_and(|parts| {
-                !parts.is_empty() && parts.keys().all(|part| instructions(part))
+                parts.keys().any(|part| instructions(part))
+                    && parts.iter().all(|(part, version)| {
+                        instructions(part)
+                            || (version.is_string() && row["accepted"][part] == *version)
+                    })
             })
         {
             ask = false;
@@ -632,7 +636,7 @@ impl Chat {
         if reply.get("next_step").is_none() {
             if fault {
                 reply["next_step"] =
-                    json!("Check the installed command and skill versions before the next start.");
+                    json!("Check the installed hooks and tool settings before the next start.");
             } else if !kept.is_empty() {
                 reply["next_step"] = json!("Resolve the listed errors and run /work --force.");
             }

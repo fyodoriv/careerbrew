@@ -203,6 +203,39 @@ fn a_chat_that_predates_an_installed_hook_stops_even_on_a_cache_hit() {
     assert!(reply["skipped_minutes_ago"].is_number());
     assert_eq!(reply["chat"]["hooks"], "old");
     assert_eq!(reply["start_tasks"], false);
+    let repeated = update(&h, &format!("{STAMP}:second"), false);
+    assert_eq!(repeated["start_tasks"], true);
+    assert_eq!(repeated["fault"], true);
+    assert!(repeated["next_step"].as_str().unwrap().contains("hook"));
+}
+
+#[test]
+fn legacy_instruction_prompt_respects_prior_hook_decisions() {
+    strict(NOW);
+    let h = update_home("work-legacy-prompt", &[ZONE, PLAIN], "current", "0", false);
+    restore(&h);
+    assert_eq!(update(&h, STAMP, false)["start_tasks"], true);
+    let file = h.data.join("work/update-chat.json");
+    let mut record: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    for accepted in [false, true] {
+        let row = record["chats"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+            .next()
+            .unwrap();
+        row["pending"] = true.into();
+        row["asked"] = serde_json::json!({"hooks":"earlier","skills":"changed"});
+        if accepted {
+            row["accepted"] = serde_json::json!({"hooks":"earlier"});
+        }
+        std::fs::write(&file, record.to_string()).unwrap();
+        let reply = update(&h, STAMP, false);
+        assert_eq!(reply["start_tasks"], accepted);
+        if accepted {
+            assert_eq!(reply["reload_instructions"], true);
+        }
+    }
 }
 
 #[test]
