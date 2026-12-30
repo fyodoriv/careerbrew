@@ -306,6 +306,48 @@ echo 'ERROR collecting tests/test_queue.py'; exit 2"#,
     toy.ok(T0, &args);
 }
 
+#[test]
+fn replay_saves_a_grade_with_non_utf8_test_output() {
+    let mut toy = replay_toy("learn-output-bytes");
+    fake_tools(
+        &mut toy.home,
+        &[(
+            "bytes",
+            r#"
+if test -f solved; then
+    printf '\377\rPASSED tests/test_queue.py::test_queue\r\n'
+    printf '\377\r\n' >&2
+elif test -f solution-marker; then
+    echo 'PASSED tests/test_queue.py::test_queue'
+else
+    echo 'FAILED tests/test_queue.py::test_queue'
+    exit 1
+fi"#,
+        )],
+    );
+    let runner = toy.home._dir.path().join("fake-bin/bytes");
+    toy.ok(
+        T0,
+        &[
+            "learn",
+            "replay",
+            "start",
+            "toy",
+            "7",
+            "--python",
+            runner.to_str().unwrap(),
+        ],
+    );
+    let project = toy.home.data.join("learn/toy");
+    std::fs::write(project.join("replay/7/solved"), "").unwrap();
+    let out = toy.ok(T0, &["learn", "replay", "check", "toy", "7"]);
+    assert!(out.contains("PR #7: pass"), "{out}");
+    let row: Value =
+        serde_json::from_slice(&std::fs::read(project.join("replay.jsonl")).unwrap()).unwrap();
+    assert_eq!(row["pr"], 7);
+    assert_eq!(row["passed"], true);
+}
+
 fn replay_toy(id: &'static str) -> Toy {
     let toy = Toy::bare(id);
     std::fs::create_dir_all(&toy.home.data).unwrap();

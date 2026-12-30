@@ -11,6 +11,15 @@ fn grading_calls() -> Value {
     let merged = format!("{base}\n\ndef double(n):\n    return add(n, n)\n");
     let original = "from toy import double\n\n\ndef test_double():\n    assert double(4) == 8\n";
     let inside = "def test_double():\n    from toy import double\n    assert double(4) == 8\n";
+    let paths = r#"from pathlib import Path
+import pytest
+
+@pytest.mark.parametrize("p", [str(Path(__file__).resolve())])
+def test_double(p):
+    from toy import double
+    assert Path(p).is_file()
+    assert double(4) == 8
+"#;
     let call = |source: &str, code: i32, test: &str| {
         let args = "-m pytest -q -rA --color=no --no-header -p no:cacheprovider -p no:xdist tests/test_double.py";
         let argv = args.replace(' ', "\0") + "\0";
@@ -31,7 +40,10 @@ fn grading_calls() -> Value {
         call(&merged, 0, original),
         call(&solution, 0, original),
         call(base, 1, inside),
-        call(&merged, 0, inside)
+        call(&merged, 0, inside),
+        call(base, 1, paths),
+        call(&merged, 0, paths),
+        call(&solution, 0, paths)
     ])
 }
 
@@ -48,7 +60,10 @@ pub fn prepare(home: &Path, python: &Path, replay: bool) {
             r#"
 case "$code" in
     1) echo 'FAILED tests/test_double.py::test_double' ;;
-    0) echo 'PASSED tests/test_double.py::test_double' ;;
+    0) case "$n" in
+        10|11) echo "PASSED tests/test_double.py::test_double[$PWD/tests/test_double.py]" ;;
+        *) echo 'PASSED tests/test_double.py::test_double' ;;
+    esac ;;
 esac
 exit "$code""#,
         );

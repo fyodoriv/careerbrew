@@ -621,6 +621,27 @@ fn replay_case(base: &Path) -> Result<Value> {
     )?;
     let second = replay::start(&ws.root, "Inside", 7, inside.to_str(), Some(&python))?;
     assert_eq!(second["failed_test"], task["failed_test"]);
+
+    // A parameter can contain the absolute path of this clone's test file.
+    let paths = replay_fixture(
+        &ws.base.join("paths"),
+        r#"from pathlib import Path
+import pytest
+
+@pytest.mark.parametrize("p", [str(Path(__file__).resolve())])
+def test_double(p):
+    from toy import double
+    assert Path(p).is_file()
+    assert double(4) == 8
+"#,
+    )?;
+    let parameterized = replay::start(&ws.root, "Paths", 7, paths.to_str(), Some(&python))?;
+    let checkout = PathBuf::from(text(field(&parameterized, "dir")));
+    std::fs::copy(
+        work.join("src/toy/__init__.py"),
+        checkout.join("src/toy/__init__.py"),
+    )?;
+    assert_eq!(replay::check(&ws.root, "Paths", 7)?["passed"], true);
     Ok(json!({
         "candidates": rows,
         "task": {"pr": task["pr"], "title": task["title"], "tests": task["tests"], "inside_data": work.starts_with(&ws.root), "parent_has_no_double": parent_has_no_double},
