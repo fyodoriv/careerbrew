@@ -464,6 +464,7 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
     }
     let file = at("log.jsonl");
     let mut answers = BTreeMap::<String, Vec<serde_json::Value>>::new();
+    let mut replaced = BTreeSet::new();
     for (line, row) in rows(store, root, &file)? {
         let missing = |key: &str| row.get(key).is_none();
         if missing("concept") || missing("mode") || (row["mode"] != "pretest" && missing("result"))
@@ -484,8 +485,13 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         }
         if row
             .get("subject")
-            .is_none_or(|key| subjects.get(&concept).is_some_and(|s| key == s))
+            .zip(subjects.get(&concept))
+            .is_some_and(|(key, current)| key != current)
         {
+            if let Some(id) = row["concept"].as_str() {
+                replaced.insert(id.to_owned());
+            }
+        } else {
             answers.entry(concept).or_default().push(row);
         }
     }
@@ -636,16 +642,19 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
     let card_ids = cards
         .into_keys()
         .filter(|id| {
-            answers
-                .get(&format!("s{id}"))
-                .is_some_and(|rows| rows.iter().any(|row| row["mode"] != "pretest"))
+            !replaced.contains(id)
+                || answers
+                    .get(&format!("s{id}"))
+                    .is_some_and(|rows| rows.iter().any(|row| row["mode"] != "pretest"))
         })
         .collect();
     let (mut due, now) =
         careerbrew_learn::cards::due_now(root, &folder, &card_ids).map_err(|_| Stop::HandOver)?;
     due += pending
         .iter()
-        .filter(|(id, due)| mastered_ids.contains(id.as_str()) && *due <= now)
+        .filter(|(id, due)| {
+            (!replaced.contains(id) || mastered_ids.contains(id.as_str())) && *due <= now
+        })
         .count() as u64;
     Ok(format!(
         "{name}: {mastered}/{} mastered, {due} due",

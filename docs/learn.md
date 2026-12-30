@@ -46,6 +46,7 @@ untouched section, then the weakest section's next concept whose prerequisites a
 - Keep the concept ID and title when rewording a prompt or adding a question.
   Case and spacing in the title do not matter. Change the title or ID for a new subject.
   Old answers stay in the log. Entries made before subject tracking still count by ID.
+  A saved review or retest stays due when its answer history is missing.
 - A missed retest or review takes mastery away. Only answers after the miss count again, and
   re-mastery schedules new retests.
 - A card forgotten 8 times (a leech) is not suspended here: answering it again is the re-teach,

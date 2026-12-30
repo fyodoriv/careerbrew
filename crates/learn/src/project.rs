@@ -694,14 +694,29 @@ pub fn subject(concept: &Value) -> String {
 }
 
 pub fn current_rows(concepts: &[Value], log: &[Value]) -> BTreeMap<String, Vec<Value>> {
+    study_history(concepts, log).0
+}
+
+// A saved schedule can predate the log. Ignore it only when a stored
+// subject actually conflicts with the current one.
+fn study_history(
+    concepts: &[Value],
+    log: &[Value],
+) -> (BTreeMap<String, Vec<Value>>, BTreeSet<String>) {
     let mut rows = by_concept(log);
+    let mut replaced = BTreeSet::new();
     for concept in concepts {
-        if let Some(history) = rows.get_mut(&text(field(concept, "id"))) {
+        let id = text(field(concept, "id"));
+        if let Some(history) = rows.get_mut(&id) {
             let key = subject(concept);
+            let before = history.len();
             history.retain(|row| row.get("subject").is_none_or(|value| value == &key));
+            if history.len() != before {
+                replaced.insert(id);
+            }
         }
     }
-    rows
+    (rows, replaced)
 }
 
 pub fn by_concept(log: &[Value]) -> BTreeMap<String, Vec<Value>> {
@@ -950,7 +965,7 @@ pub fn status(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) -> 
     if manifest.as_object().is_none_or(|rows| rows.is_empty()) {
         return Err(error("KeyError", format!("no learn project {project:?}; start with `careerbrew learn start {project} --repo PATH`")));
     }
-    let rows = current_rows(&concepts, &log);
+    let (rows, replaced) = study_history(&concepts, &log);
     let mut sections = Map::new();
     for concept in &concepts {
         let section = text(field(concept, "section"));
@@ -981,7 +996,9 @@ pub fn status(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) -> 
         root,
         &cards_root,
         at,
-        cards.keys().filter(|id| has_grade(rows.get(*id))),
+        cards
+            .keys()
+            .filter(|id| !replaced.contains(*id) || has_grade(rows.get(*id))),
     )?;
     let scheduled = cards::scheduled(root, &cards_root)?;
     let taught = rows
@@ -1000,7 +1017,9 @@ pub fn status(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) -> 
         .into_iter()
         .flatten()
         .filter(|(id, _)| {
-            ids.contains(*id) && rows.get(*id).is_some_and(|history| mastered(history))
+            ids.contains(*id)
+                && (!replaced.contains(*id)
+                    || rows.get(*id).is_some_and(|history| mastered(history)))
         })
         .flat_map(|(_, rows)| rows.as_array().into_iter().flatten())
         .cloned()
@@ -1088,7 +1107,7 @@ pub fn next_step(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) 
         .iter()
         .map(|row| (text(field(row, "id")), row.clone()))
         .collect::<BTreeMap<_, _>>();
-    let rows = current_rows(&concepts, &log);
+    let (rows, replaced) = study_history(&concepts, &log);
     let mut retests = model
         .get("retests")
         .and_then(Value::as_object)
@@ -1100,7 +1119,7 @@ pub fn next_step(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) 
         let Some(concept) = by_id.get(id) else {
             continue;
         };
-        if !rows.get(id).is_some_and(|history| mastered(history)) {
+        if replaced.contains(id) && !rows.get(id).is_some_and(|history| mastered(history)) {
             continue;
         }
         for retest in schedule.as_array().into_iter().flatten() {
@@ -1118,10 +1137,10 @@ pub fn next_step(root: &Path, project: &str, at: Option<DateTime<FixedOffset>>) 
         }
     }
     let due = cards::review_queue(root, &folder(root, project), at)?;
-    if let Some(card) = due
-        .iter()
-        .find(|card| has_grade(rows.get(&text(field(card, "id")))))
-    {
+    if let Some(card) = due.iter().find(|card| {
+        let id = text(field(card, "id"));
+        !replaced.contains(&id) || has_grade(rows.get(&id))
+    }) {
         return Ok(step(
             &by_id[&text(field(card, "id"))],
             "review",
