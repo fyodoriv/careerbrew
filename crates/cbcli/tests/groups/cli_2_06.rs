@@ -36,6 +36,8 @@ mod step_rust33;
 mod step_task_links;
 #[path = "../step_work_measure.rs"]
 mod step_work_measure;
+#[path = "../step_work_rank.rs"]
+mod step_work_rank;
 #[path = "../story_outcomes.rs"]
 mod story_outcomes;
 #[path = "../waiting_reviews.rs"]

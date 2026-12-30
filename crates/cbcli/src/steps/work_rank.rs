@@ -361,14 +361,14 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     let (tasks, empty) = select(queue, limit, ranked);
     let notice = match (repair, empty) {
         (Some(message), _) => Some(message),
-        (_, Some(_)) if config.is_null() => Some(
-            "Only upkeep is configured. Run careerbrew data edit work/ranking.yaml to add project goals.".to_owned()
-        ),
         (_, Some(_)) if incomplete.is_some() => incomplete,
         (_, Some(_)) if !unread.is_empty() => unread.first().map(|name|
             format!("Project {name} was missing from the input. Please read it again.")),
         _ if tasks.is_empty() && !warnings.is_empty() =>
             Some("Check warnings before retrying the plan.".to_owned()),
+        (_, Some(_)) if config.is_null() => Some(
+            "Only upkeep is configured. Run careerbrew data edit work/ranking.yaml to add project goals.".to_owned()
+        ),
         (_, None) => None,
         (_, Some(message)) => Some(message.to_owned()),
     };
