@@ -299,6 +299,9 @@ fn twenty_turns_with_work_need_no_python() {
     // Intentional difference #3337: on December 3 the graphs goal rotates
     // to lesson, cards and mistakes. Coding comes first on the weekly list.
     let goals = &mut record["work_turns"]["goals"];
+    let suggestion = &mut goals["state"]["last_suggestion"];
+    assert_eq!(*suggestion, "study:goal:exercise");
+    *suggestion = "study:goal:lesson".into();
     let saved = &mut goals["saved"];
     let plan = &mut saved["day/plan-2026-12-03.json"];
     let mut data: Value = serde_json::from_str(plan.as_str().unwrap()).unwrap();
