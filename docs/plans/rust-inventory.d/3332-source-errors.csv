@@ -1,0 +1,2 @@
+crates/feed/src/unread.rs,keep-native,rust-00,Connector sources the last pull could not read and since when (#3332)
+crates/cbcli/tests/feed_source_errors.rs,keep-native,rust-00,Unreadable Slack and PagerDuty are named in Today and Setup (#3332)
