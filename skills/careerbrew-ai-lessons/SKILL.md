@@ -15,7 +15,7 @@ Run careerbrew from anywhere as `careerbrew …`.
 
 1. Read `growth` from `careerbrew day run --json`.
 2. `growth.goal` is null: offer `growth.suggest` in one line and stop. Only the person sets a goal, in their own terminal.
-3. `growth.lane` is null: the goal does not teach AI engineering. Say so in one line and stop.
+3. If `growth.lane` is null, there is no AI lesson now. The growth goal does not teach AI engineering or another study goal comes first. Give the reason in one line and name the leading goal if the output identifies it. If the reason is unclear, say only that no AI lesson is available now. Stop without starting a lesson.
 4. `lane.state` is `done for today`: say so and stop. The person can raise the minutes with their own `careerbrew goals set` command.
 
 ## One session a day

@@ -41,7 +41,7 @@ const KINDS: [&str; 7] = [
 ];
 const PAGES: usize = 0;
 const JOBS: usize = 1;
-const FLASHCARDS: usize = 2;
+pub(super) const FLASHCARDS: usize = 2;
 const PLAN: usize = 3;
 const SKILLS: usize = 4;
 const STORIES: usize = 5;
@@ -161,41 +161,6 @@ fn page_slug(value: &str) -> String {
     } else {
         cut
     }
-}
-
-/// `notion_import.plain`: no `**`, `__` or backtick, Markdown escapes
-/// undone, stripped.
-fn plain(value: &str) -> Option<String> {
-    let chars: Vec<char> = value.chars().collect();
-    let mut first = Vec::new();
-    let mut at = 0;
-    while at < chars.len() {
-        let pair = chars.get(at + 1).copied();
-        if (chars[at] == '*' && pair == Some('*')) || (chars[at] == '_' && pair == Some('_')) {
-            at += 2;
-        } else if chars[at] == '`' {
-            at += 1;
-        } else {
-            first.push(chars[at]);
-            at += 1;
-        }
-    }
-    let escaped = |ch: char| "\\`*_{}[]()#+-.!^~|>".contains(ch);
-    let mut out = String::new();
-    let mut at = 0;
-    while at < first.len() {
-        match first.get(at + 1) {
-            Some(&next) if first[at] == '\\' && escaped(next) => {
-                out.push(next);
-                at += 2;
-            }
-            _ => {
-                out.push(first[at]);
-                at += 1;
-            }
-        }
-    }
-    (!odd_space(&out)).then(|| out.trim().to_owned())
 }
 
 /// `str(value)` for the value of `s.get('years') or 0` in the skills page.
@@ -771,7 +736,11 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
                 .collect::<Option<_>>()?,
             Some(_) => return None,
         };
-        let question = plain(question)?;
+        let markup = question;
+        let question = careerbrew_tutor::notion::plain(markup);
+        if odd_space(&question) {
+            return None;
+        }
         if odd_space(answer) {
             return None;
         }
@@ -781,9 +750,16 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
         }
         let cid = format!("notion-{}", text(card, "id")?);
         if let Some(at) = overrides.iter().position(|(id, _)| id == &cid) {
-            let (fixed_q, previous, fixed) = &overrides[at].1;
-            if *fixed_q == question && (&answer == previous || &answer == fixed) {
-                answer = fixed.clone();
+            let (fixed_q, previous, fixed) = &mut overrides[at].1;
+            if (*fixed_q == question
+                || *fixed_q == careerbrew_tutor::notion::previous_spelling(markup))
+                && (answer == *previous || answer == *fixed)
+            {
+                answer.clone_from(fixed);
+                if *fixed_q != question {
+                    fixed_q.clone_from(&question);
+                    overrides_changed = true;
+                }
             } else {
                 overrides.remove(at);
                 overrides_changed = true;

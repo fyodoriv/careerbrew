@@ -5,6 +5,7 @@
 //! ranking bonus every Rust ranking adds. The promotion bonus lives in the
 //! career crate, so [`report`] takes the ranked order from its caller.
 
+use crate::goals::{first_growth, pick_study_goal};
 use crate::{field, float, priorities, python_round, read_jsonl, read_yaml, text, truthy};
 use crate::{ProjectError, Result};
 use careerbrew_vault::canon::Canon;
@@ -308,10 +309,12 @@ pub fn area_of(task: &Value, work: &Value) -> Option<String> {
 
 /// The first `grow` goal in the queue.
 pub fn grow_goal(root: &Path) -> Result<Option<Value>> {
+    Ok(first_growth(&goal_queue(root)?).cloned())
+}
+
+fn goal_queue(root: &Path) -> Result<Vec<Value>> {
     let data = read_yaml(root, "goals.yaml", json!({}))?;
-    Ok(list(field(&data, "queue"))
-        .into_iter()
-        .find(|goal| text(field(goal, "kind")) == "grow"))
+    Ok(list(field(&data, "queue")))
 }
 
 fn start_day(since: &str) -> Option<NaiveDate> {
@@ -478,12 +481,21 @@ pub fn report(
     ranked: Ranked,
 ) -> Result<Option<Canon>> {
     let day = now.date_naive();
-    let Some(goal) = grow_goal(root)? else {
+    let goals = goal_queue(root)?;
+    let Some(goal) = first_growth(&goals) else {
         return Ok(Some(map(vec![
             ("goal", Canon::Null),
             ("suggest", s(SUGGEST)),
             ("lane", Canon::Null),
         ])));
+    };
+    let study =
+        pick_study_goal(&goals, day).map_err(|err| ProjectError::new(err.class, err.message))?;
+    let lesson = match study {
+        Some(selected) if text(field(&selected, "kind")) == "grow" => {
+            lane(&selected, studied(root, now)?)
+        }
+        _ => Canon::Null,
     };
     let work = work_file()?;
     let tasks = priorities::load(root)?;
@@ -529,9 +541,9 @@ pub fn report(
         .take(5)
         .map(|(t, _)| task_row(t, None))
         .collect();
-    let since = text(field(&goal, "set_at"));
+    let since = text(field(goal, "set_at"));
     let zone = crate::zone::local_zone(root);
-    let target = target(root, &work, &goal, day, &tasks, zone)?;
+    let target = target(root, &work, goal, day, &tasks, zone)?;
     let (done_share, open) = (share_now(&tasks, &work, day, zone), share(&waiting));
     let amount = bonus(done_share, target);
     let (areas, state) = areas(root, repo, &tasks, &areas_of)?;
@@ -540,15 +552,15 @@ pub fn report(
         crate::python_g(amount),
         done_share.map_or_else(|| "unknown".to_owned(), |n| format!("{n}%")),
     );
-    let minutes = field(&goal, "minutes_per_day").and_then(Value::as_i64);
+    let minutes = field(goal, "minutes_per_day").and_then(Value::as_i64);
     // The goal's title and topics are the owner's words: shown as task titles are.
     let mut about = Vec::new();
     if show {
-        let topics = list(field(&goal, "topics"))
+        let topics = list(field(goal, "topics"))
             .iter()
             .map(|t| s(text(Some(t))))
             .collect();
-        about.push(("title", s(text(field(&goal, "title")))));
+        about.push(("title", s(text(field(goal, "title")))));
         about.push(("topics", Canon::List(topics)));
     }
     about.push(("minutes_per_day", optional(minutes)));
@@ -583,7 +595,7 @@ pub fn report(
             "push",
             map(vec![("bonus", Canon::Float(amount)), ("why", s(why))]),
         ),
-        ("lane", lane(&goal, studied(root, now)?)),
+        ("lane", lesson),
         ("weeks", weeks(root, day)?),
     ])))
 }

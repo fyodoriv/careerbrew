@@ -2691,9 +2691,9 @@ mod learnw {
             }
             _ => return None,
         }
-        let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
+        let input = std::fs::read_to_string(&file).ok()?;
         // `read_text` reads universal newlines.
-        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let text = input.replace("\r\n", "\n").replace('\r', "\n");
         if text.starts_with('\u{feff}') {
             return ctx.python_error(
                 "learn.tour",
@@ -2775,8 +2775,15 @@ mod learnw {
             "learn.tour",
             &[("action", F::S("add")), ("steps", F::I(steps as i64))],
         );
-        if consume && !saved_input && std::fs::remove_file(&file).is_err() {
-            return fail(ctx, "learn.tour", "oserror", "could not remove the source");
+        if consume && !saved_input {
+            use super::super::rust12::{consume_error, consume_input, CHANGED_INPUT};
+            if let Err(error) = consume_input(&file, &input, &[&path]) {
+                let message = match error {
+                    CHANGED_INPUT => "The input changed during the import. Kept the source. The earlier version is saved. Check it and retry the import.",
+                    other => other,
+                };
+                return Some(consume_error(ctx, "learn.tour", message));
+            }
         }
         let kept = if consume && saved_input {
             "The input is the saved tour. Kept it.\n"

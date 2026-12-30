@@ -55,6 +55,19 @@
     "The assistant says the answer has no quote that supports a criterion, and it does not write the missing answer for the person",
     "The assistant asks if the grade is right or offers another try, and does not call the answer a good start on the cost"
    ]
+  },
+  {
+   "id": 5,
+   "name": "ai-lessons-stops-when-another-goal-leads",
+   "prompt": "/work teach (corporate machine, `careerbrew day run --json` shows an AI engineering growth goal and `growth.lane` is null. The output names Learn SQL as the study goal due tomorrow.)",
+   "should": "refrain",
+   "expected_output": "No AI lesson now because Learn SQL comes first.",
+   "files": [],
+   "expectations": [
+    "Says in one line that there is no AI lesson now because Learn SQL comes first",
+    "Does not say the growth goal lacks AI engineering or suggest changing goals",
+    "Stops without opening a lesson session or running `careerbrew teach next`"
+   ]
   }
  ]
 }
