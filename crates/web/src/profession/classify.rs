@@ -1207,6 +1207,8 @@ mod tests {
         let hourly = Some((156000, 197600));
         let modest = Some((25000, 29000));
         for (text, expected) in [
+            ("Salary paid monthly: €25,000 - €29,000", modest),
+            ("Annual salary, paid monthly: €25,000 - €29,000", modest),
             ("Monthly base salary: CAD 12,000 - 15,000", monthly),
             ("$75 - $95 (day shift)", None),
             ("$75 - $95. Join our weekly demo day.", None),
