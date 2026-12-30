@@ -109,9 +109,9 @@ jobs:
           native=false checks=false cli=false
           for name in "${names[@]}"; do
             case "$name" in
-              native) [[ $native == false ]] || exit 1; native=true ;;
-              checks) [[ $checks == false ]] || exit 1; checks=true ;;
-              native-cli) [[ $cli == false ]] || exit 1; cli=true ;;
+              native) [[ $native == false ]] || { echo "Name each part once"; exit 1; }; native=true ;;
+              checks) [[ $checks == false ]] || { echo "Name each part once"; exit 1; }; checks=true ;;
+              native-cli) [[ $cli == false ]] || { echo "Name each part once"; exit 1; }; cli=true ;;
               *) echo "Choose native, checks or native-cli"; exit 1 ;;
             esac
           done

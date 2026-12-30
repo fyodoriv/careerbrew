@@ -1134,6 +1134,45 @@ pub fn without_source_counts(text: &str) -> String {
     out
 }
 
+/// A Mac has `osascript` in `/usr/bin` and a Linux recording machine has no notifier. On a
+/// Mac, the tool path of this test then holds each system tool but that one. Call it before
+/// the first home is prepared: one test runs in one process.
+pub fn tools_without_popups() {
+    if !cfg!(target_os = "macos") || std::env::var_os("CAREERBREW_TEST_TOOL_PATH").is_some() {
+        return;
+    }
+    let tools = std::env::temp_dir().join("careerbrew-tools-without-popups");
+    std::fs::create_dir_all(&tools).unwrap();
+    for folder in ["/usr/bin", "/bin"] {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() == "osascript" {
+                continue;
+            }
+            let linked = std::os::unix::fs::symlink(entry.path(), tools.join(entry.file_name()));
+            if let Err(error) = linked {
+                assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+            }
+        }
+    }
+    std::env::set_var("CAREERBREW_TEST_TOOL_PATH", tools);
+}
+
+/// `git init` on a Mac adds two settings for its file system. Recorded answers come from
+/// Linux, where Git writes neither.
+pub fn as_linux_git_config(name: &str, bytes: Vec<u8>) -> Vec<u8> {
+    if !cfg!(target_os = "macos") || !name.ends_with(".git/config") {
+        return bytes;
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => text
+            .replace("\tignorecase = true\n", "")
+            .replace("\tprecomposeunicode = true\n", "")
+            .into_bytes(),
+        Err(binary) => binary.into_bytes(),
+    }
+}
+
 pub fn walk_with(
     root: &Path,
     dir: &Path,
@@ -1148,8 +1187,8 @@ pub fn walk_with(
         if path.is_dir() {
             walk_with(root, &path, out, aliases);
         } else {
-            let bytes = std::fs::read(&path).unwrap_or_default();
             let rel = path.strip_prefix(root).unwrap().display().to_string();
+            let bytes = as_linux_git_config(&rel, std::fs::read(&path).unwrap_or_default());
             // Intentional difference #3: only Rust keeps the private links of
             // the public cards.
             // Intentional difference (#3138). Only the empty local end lock is new.
