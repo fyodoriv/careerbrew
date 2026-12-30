@@ -1060,3 +1060,153 @@ fn a_named_gain_with_a_bad_state_is_refused() {
     assert!(text.contains("bad `state`"), "{text}");
     assert!(seen.lock().unwrap().is_empty());
 }
+
+// #3399 intentionally differs from Python. Keep the recorded answers unchanged.
+fn judge_fixture(count: usize) -> Home {
+    let home = pending_for(&vec![TOOL; count]);
+    bets(&home, &[(TOOL, "enabler", Some("Tool X copies files."))]);
+    home
+}
+
+#[test]
+fn missing_gain_id() {
+    let mut home = judge_fixture(2);
+    edit(&home, 0, |row| {
+        row.as_object_mut().unwrap().remove("id");
+    });
+    check_ids(&mut home, 1);
+}
+
+#[test]
+fn numeric_gain_id() {
+    let mut home = judge_fixture(2);
+    edit(&home, 0, |row| row["id"] = 7.into());
+    check_ids(&mut home, 1);
+}
+
+#[test]
+fn duplicate_gain_id() {
+    let mut home = judge_fixture(3);
+    edit(&home, 1, |row| row["id"] = "g001".into());
+    check_ids(&mut home, 2);
+}
+
+fn check_ids(home: &mut Home, bad: usize) {
+    let (code, text) = batch(home, false);
+    assert_eq!(code, Some(2), "{text}");
+    for row in 1..=bad {
+        assert!(
+            text.lines().any(|line| line.contains(&format!("row {row}"))
+                && line.contains("not judged")
+                && line.contains("id")),
+            "{text}"
+        );
+        assert_eq!(gain(home, row - 1)["state"], "pending");
+    }
+    assert!(
+        text.contains(&format!("judged: 1 gain(s), 1 confirmed; {bad} not judged")),
+        "{text}"
+    );
+    assert_eq!(gain(home, bad)["state"], "confirmed");
+}
+
+#[test]
+fn angle_placeholders() {
+    let sentence = "Tool X copies <source> to <target>.";
+    assert_eq!(description(sentence), sentence);
+}
+
+#[test]
+fn code_placeholders() {
+    let sentence = "Run `sync <source> <target>` or `<b>`.";
+    assert_eq!(description(sentence), sentence);
+}
+
+#[test]
+fn quoted_tag_delimiter() {
+    assert_eq!(
+        description(r#"<p title="a > b">Tool X copies files.</p>"#),
+        "Tool X copies files."
+    );
+}
+
+#[test]
+fn image_parentheses() {
+    assert_eq!(
+        description("![icon](logo(2).png) Tool X copies files."),
+        "Tool X copies files."
+    );
+}
+
+#[test]
+fn centered_links() {
+    assert_eq!(description("<p align=\"center\">\n<a href=\"a\">Guide</a> · <a href=\"b\">Help</a>\n</p>\n\nTool X copies files."), "Tool X copies files.");
+}
+
+fn refuses_marker(marker: &str) {
+    let mut home = pending_for(&[TOOL]);
+    bets(
+        &home,
+        &[(TOOL, "enabler", Some(&format!("{marker} describe it.")))],
+    );
+    let seen = home.model(&[]);
+    let out = home.run(&["career", "gain", "judge", "g001"]);
+    assert!(seen.lock().unwrap().is_empty(), "{marker}");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stdout(&out).contains("template text (FILL:)"));
+}
+
+#[test]
+fn lower_marker() {
+    refuses_marker("fill:");
+}
+#[test]
+fn bold_marker() {
+    refuses_marker("**FILL**:");
+}
+#[test]
+fn spaced_marker() {
+    refuses_marker("FILL :");
+}
+#[test]
+fn code_marker() {
+    refuses_marker("`FILL:`");
+}
+#[test]
+fn quoted_marker() {
+    refuses_marker("\"FILL:\"");
+}
+#[test]
+fn fill_is_also_a_verb() {
+    assert_eq!(
+        description("Fill forms with tool X."),
+        "Fill forms with tool X."
+    );
+}
+
+fn no_calls(mut home: Home, file: &str) {
+    let reply = said("caused", PR);
+    let seen = home.model(&[reply.as_str(); 6]);
+    let out = home.run(&["career", "gain", "judge"]);
+    assert_eq!(seen.lock().unwrap().len(), 0, "{file}");
+    let text = stdout(&out) + &String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains(file), "{text}");
+    assert_eq!(states(&home), ["pending", "pending"]);
+}
+
+#[test]
+fn damaged_tasks_stop_before_judging() {
+    let home = judge_fixture(2);
+    home.write("work/tasks.yaml", "tasks: [");
+    no_calls(home, "work/tasks.yaml");
+}
+
+#[test]
+fn unwritable_results_stop_before_judging() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = judge_fixture(2);
+    let dir = home.data().join("career");
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).unwrap();
+    no_calls(home, LEDGER);
+}
