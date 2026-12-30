@@ -5856,6 +5856,7 @@ fn nonblocking_terminal_keeps_output_across_would_block() {
     struct DelayedWriter {
         reader: File,
         writer: Option<File>,
+        text: Option<&'static str>,
     }
     impl AsRawFd for DelayedWriter {
         fn as_raw_fd(&self) -> RawFd {
@@ -5866,8 +5867,12 @@ fn nonblocking_terminal_keeps_output_across_would_block() {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
             let result = self.reader.read(buf);
             if matches!(&result, Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
-                if let Some(mut writer) = self.writer.take() {
-                    writer.write_all("café".as_bytes())?;
+                // Close only on the next empty read: a Mac drops output
+                // that is unread at the close.
+                if let Some(text) = self.text.take() {
+                    self.writer.as_mut().unwrap().write_all(text.as_bytes())?;
+                } else {
+                    self.writer = None;
                 }
             }
             result
@@ -5886,6 +5891,7 @@ fn nonblocking_terminal_keeps_output_across_would_block() {
     let mut terminal = DelayedWriter {
         reader,
         writer: Some(writer),
+        text: Some("café"),
     };
     assert_eq!(read_terminal(&mut terminal), "before: café");
 }

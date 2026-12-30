@@ -128,12 +128,13 @@ impl Talk {
     }
 
     fn echo(&self) -> bool {
+        self.echo_of(&self.slave)
+    }
+
+    fn echo_of(&self, side: &File) -> bool {
         // SAFETY: tcgetattr initializes the termios of the open terminal.
         let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
-        assert_eq!(
-            unsafe { libc::tcgetattr(self.slave.as_raw_fd(), &mut attrs) },
-            0
-        );
+        assert_eq!(unsafe { libc::tcgetattr(side.as_raw_fd(), &mut attrs) }, 0);
         attrs.c_lflag & libc::ECHO != 0
     }
 
@@ -151,7 +152,13 @@ impl Talk {
     fn end(mut self) -> (ExitStatus, String, bool) {
         self.until("end", |talk| talk.reader.is_finished() || talk.exited());
         let status = self.child.wait().unwrap();
-        let echo = self.echo();
+        // A Mac takes the slave handle away when the session leader ends; the
+        // master still shows what the command left.
+        let echo = self.echo_of(if cfg!(target_os = "macos") {
+            &self.master
+        } else {
+            &self.slave
+        });
         let out_of = self.seen.clone();
         drop(self.slave);
         self.reader.join().unwrap();
@@ -407,6 +414,17 @@ fn a_new_plain_http_address_is_refused_before_the_token() {
             nothing_saved(&home);
         }
     }
+}
+
+/// The end state shows an echo that a command left off, so the tests that
+/// expect it back can fail.
+#[test]
+fn an_echo_left_off_is_seen_at_the_end() {
+    let home = Home::new(&[]);
+    let off = ["-c", "stty -echo"];
+    let (status, out, echo) = Talk::start(&home, Path::new("/bin/sh"), &off).end();
+    assert_eq!(status.code(), Some(0), "{out}");
+    assert!(!echo, "{out}");
 }
 
 #[test]
