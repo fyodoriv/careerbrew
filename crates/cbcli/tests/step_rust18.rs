@@ -1026,6 +1026,106 @@ fn standup_cleanup_keeps_notes_saved_while_building_the_report() {
     assert_eq!(std::fs::read_to_string(path).unwrap(), notes);
 }
 
+/// One evidence row of a standup window.
+fn work_row(id: &str, title: &str, url: &str, minute: u8) -> String {
+    let kind = if id.starts_with("git:") {
+        "commit"
+    } else {
+        "pr"
+    };
+    serde_json::json!({"id": id, "kind": kind, "title": title, "url": url,
+        "at": format!("2026-11-19T11:{minute:02}Z")})
+    .to_string()
+        + "\n"
+}
+
+/// Run the standup and check the count of actions and each title.
+/// #3347: intentional difference from Python, which keys a PR by the short
+/// repository name and the number, so these pairs became one action.
+fn standup_lists(rows: &[String], actions: usize, titles: &[&str]) {
+    let home = prepare_setup(&Setup {
+        id: "standup-pulls",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("work/evidence.jsonl", "")],
+    });
+    let path = home._dir.path().join("snap/data/work/evidence.jsonl");
+    std::fs::write(&path, rows.concat()).unwrap();
+    observe(&home, &["work", "standup", "--show"], &Side::Native);
+    let html = std::fs::read_to_string(home.data.join("out/standup.html")).unwrap();
+    let count = format!(
+        "{actions} action{} of yours",
+        if actions == 1 { "" } else { "s" }
+    );
+    assert!(html.contains(&count), "{count}: {html}");
+    assert_eq!(html.matches("class=\"action\"").count(), actions, "{html}");
+    for title in titles {
+        assert!(html.contains(title), "{title}: {html}");
+    }
+}
+
+#[test]
+fn standup_joins_pull_requests_by_their_link() {
+    strict(NOW);
+    let a = "https://github.com/a/api/pull/7";
+    let b = "https://github.com/b/api/pull/7";
+    let first = work_row("pr:a/api#7", "Fix retries", a, 0);
+    let second = work_row("pr:b/api#7", "Add metrics", b, 5);
+    standup_lists(
+        &[first.clone(), second.clone()],
+        2,
+        &["Fix retries", "Add metrics", a, b],
+    );
+    // Opened, reviewed and merged on one day: one action.
+    let events = [
+        first.clone(),
+        work_row(
+            "gh:2",
+            "Fix retries",
+            &format!("{a}#pullrequestreview-1"),
+            10,
+        ),
+        work_row("gh:3", "Fix retries", &format!("{a}/files"), 20),
+    ];
+    standup_lists(&events, 1, &["Fix retries"]);
+    // A record with the short name joins the only full record that fits.
+    let commit = work_row("git:api:abcd", "Cache the token (#7)", "", 30);
+    standup_lists(&[first.clone(), commit.clone()], 1, &["Fix retries"]);
+    // When two fit, it stays alone, and two such titles stay two.
+    let other = work_row("git:api:beef", "Trim the log (#7)", "", 31);
+    standup_lists(
+        &[first.clone(), second.clone(), commit, other],
+        4,
+        &[
+            "Fix retries",
+            "Add metrics",
+            "Cache the token",
+            "Trim the log",
+        ],
+    );
+    // An owner and a name with no link: the same rule.
+    let bare = work_row("pr:a/api#7", "Fix retries", "", 40);
+    standup_lists(&[first.clone(), bare], 1, &["Fix retries"]);
+    let issue = work_row(
+        "gh:4",
+        "Retries are lost (#7)",
+        "https://github.com/a/api/issues/7",
+        45,
+    );
+    standup_lists(
+        &[first.clone(), issue],
+        2,
+        &["Fix retries", "Retries are lost"],
+    );
+    // Another server with the same path, and the same record id.
+    let c = "https://github.example.com/a/api/pull/7";
+    let server = work_row("pr:a/api#7", "Port the client", c, 50);
+    standup_lists(
+        &[first, server],
+        2,
+        &["Fix retries", "Port the client", a, c],
+    );
+}
+
 #[test]
 fn standup_deduplicates_and_filters_private_work() {
     strict(NOW);
