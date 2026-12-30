@@ -63,6 +63,7 @@ fn stage(company: &str, stage: &str, day: &str) -> String {
 
 #[test]
 fn the_command_center_cases() {
+    action_rows_preserve_offer_and_onsites();
     oldest_application_still_gets_a_follow_up();
     empty_steps_match_the_funnel_metric();
     empty_and_timeline();
@@ -79,6 +80,44 @@ fn the_command_center_cases() {
     plan_rows();
 }
 
+fn action_rows_preserve_offer_and_onsites() {
+    let home = Home::new(&[GOAL, ("jobs/search.json", r#"{"started":"2027-01-01"}"#)]);
+    let mut rows = stage("Northwind", "offer", "2027-01-08");
+    rows.push_str(&stage("Tailspin", "onsite", "2027-01-10"));
+    rows.push_str(&stage("Contoso", "onsite", "2027-01-09"));
+    rows.push_str(&stage("Fabrikam", "applied", "2027-01-01"));
+    rows.push_str(&stage("Litware", "applied", "2027-01-02"));
+    for i in 1..=10 {
+        rows.push_str(&stage(&format!("Example {i:02}"), "applied", "2027-01-04"));
+    }
+    home.write("jobs/applications.jsonl", &rows);
+    let got = center(&home, "2027-01-11T18:00:00");
+    let pipeline = &got["pipeline"];
+    assert_eq!(
+        column(&pipeline["live"], "company"),
+        [
+            "Northwind",
+            "Tailspin",
+            "Contoso",
+            "Example 01",
+            "Example 02",
+            "Example 03",
+            "Example 04",
+            "Example 05",
+            "Example 06",
+            "Example 07",
+            "Litware",
+            "Fabrikam",
+        ]
+    );
+    assert_eq!(
+        column(&got["next"], "id"),
+        ["prep-tailspin", "follow-up-fabrikam", "follow-up-litware"]
+    );
+    assert_eq!(column(&pipeline["lines"], "rule"),
+        ["3 more applications. See the career-ops tracker and jobs/applications.jsonl for all entries."]);
+}
+
 // Intentional Python differences (#3343): the page limit cannot hide a due
 // action, and only stages with observations have a rate.
 fn oldest_application_still_gets_a_follow_up() {
@@ -92,8 +131,8 @@ fn oldest_application_still_gets_a_follow_up() {
     let pipeline = &got["pipeline"];
     assert_eq!(pipeline["funnel"]["applied"], 13);
     assert_eq!(pipeline["live"].as_array().unwrap().len(), 12);
-    assert_eq!(pipeline["live"][0]["company"], "Fabrikam");
-    assert_eq!(pipeline["live"][0]["quiet_days"], 7);
+    assert_eq!(pipeline["live"][11]["company"], "Fabrikam");
+    assert_eq!(pipeline["live"][11]["quiet_days"], 7);
     assert_eq!(
         action(&got, "follow-up-fabrikam")["do"],
         "Follow up with Fabrikam"
