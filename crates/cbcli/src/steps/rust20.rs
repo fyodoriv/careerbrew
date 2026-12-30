@@ -1385,8 +1385,10 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
         }
     }
     let mut sources = SourceIds::default();
-    for (_, card, _) in &all {
-        sources.include(text(card, "question")?);
+    for (_, card, deck) in &all {
+        if deck != "public" {
+            sources.include_private(text(card, "question")?);
+        }
     }
     for card in public.iter().chain(&private) {
         sources.saved(text(card, "id")?, text(card, "question")?);
@@ -1404,9 +1406,11 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
     let private_done: HashSet<String> = private
         .iter()
         .flat_map(|card| {
-            texts(card, "match")
-                .into_iter()
-                .map(move |hash| link_key(text(card, "question").unwrap_or(""), hash))
+            sources.private_links(
+                text(card, "question").unwrap_or(""),
+                texts(card, "match"),
+                text(card, "source_key"),
+            )
         })
         .collect();
     let mut items: Vec<Item> = Vec::new();
