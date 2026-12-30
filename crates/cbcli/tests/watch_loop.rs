@@ -1958,6 +1958,64 @@ fn another_odd_setting_does_not_lose_the_saved_interval() {
     assert!(home.state()["last_cycle"].is_object());
 }
 
+/// A pre-#3429 replacement answers 86 even with extra probe arguments.
+/// Read its own mask before installing handlers or starting children.
+#[cfg(target_os = "linux")]
+#[test]
+fn rollback_leaves_both_controls_unblocked_and_counts_once() {
+    let home = Home::new();
+    home.set_state("paused");
+    let dir = home.dir.path();
+    let binary = dir.join("native");
+    fs::copy(BIN, &binary).unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch", "--interval=1"]);
+    cmd.env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    until("paused watcher", || home.state()["pid"] == watcher.0.id());
+    let older = dir.join("older");
+    fs::write(
+        &older,
+        r#"#!/bin/sh
+[ "$2" = --probe ] && exit 86
+[ "$CAREERBREW_RELOADED" = 1 ] || exit 1
+while read -r key value; do
+    if [ "$key" = SigBlk: ]; then
+        echo "$value" > "$HOME/mask"
+        exit 0
+    fi
+done < /proc/self/status
+exit 2
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&older, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::rename(older, binary).unwrap();
+    watcher.signal("-USR1");
+    until("older watcher", || watcher.0.try_wait().unwrap().is_some());
+    assert!(watcher.0.wait().unwrap().success());
+    let mask = fs::read_to_string(dir.join("mask")).unwrap();
+    let blocked = u64::from_str_radix(mask.trim(), 16).unwrap();
+    let controls = (1 << (libc::SIGUSR1 - 1)) | (1 << (libc::SIGUSR2 - 1));
+    assert_eq!(
+        (blocked & controls, home.state()["reloads"].as_u64()),
+        (0, Some(1))
+    );
+}
+
+#[test]
+fn upgrade_accepts_the_old_probe_and_preserves_the_old_count() {
+    let home = Home::new();
+    assert_eq!(
+        home.run(&["__day-watch", "--probe"]).status.code(),
+        Some(86)
+    );
+    home.write("day/watch.json", r#"{"state":"paused","reloads":1}"#);
+    let _watcher = start(&home, &[("CAREERBREW_RELOADED", "1")]);
+    until("replacement starts", || reloaded(&home));
+    assert_eq!(home.state()["reloads"], 1);
+}
+
 #[test]
 fn paused_reload_survives_a_signal_delivered_during_exec_handoff() {
     let home = Home::new();
