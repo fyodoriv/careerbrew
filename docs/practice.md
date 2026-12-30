@@ -16,6 +16,9 @@ Both show the prompt and starter without a saved answer or solution.
 Use the exercise ID with `careerbrew exercises submit` to check your attempt.
 
 Teach me brings a solved exercise back after four weeks.
+After three failed attempts, you can solve it in Teach me, submit a passing solution with `exercises submit`, or sync a solve from LeetCode.
+The wait starts at the pass or, for an imported solve, the sync time.
+A later failed attempt on a pending retry starts the three-day retry wait again.
 Each local day, it offers at most one solved exercise, the hardest one due on your goal's track.
 If a try fails, you can keep working on the same exercise with a new hint.
 When the editor reloads, Teach me restores unfinished work and hides drafts that match a previous passing answer.
@@ -68,6 +71,15 @@ For an unknown interview loop, ask the agent to run
 `careerbrew-company-research`. For local voice practice with `stt_model`,
 check that the model file exists and `whisper-cli` is on PATH. A custom
 `stt_command` takes precedence.
+If the speech tool needs WAV, install ffmpeg to convert browser recordings (`brew install ffmpeg` on macOS).
+Tools that read the original recording work without ffmpeg.
+
+### Daily study time
+
+Each activity needs at least ten minutes.
+If your daily budget cannot fit all activities, they take turns by date.
+For example, a 30-minute interview plan fits three ten-minute blocks.
+Opening the plan again on the same date keeps the same selection.
 
 ### Explaining a lesson back in Teach me
 

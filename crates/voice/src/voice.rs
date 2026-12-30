@@ -313,9 +313,12 @@ fn suffix_lower(path: &Path) -> String {
     }
 }
 
-fn to_wav(src: &Path, tmp: &Path) -> Result<PathBuf> {
-    if suffix_lower(src) == ".wav" || which("ffmpeg").is_none() {
-        return Ok(src.to_path_buf());
+fn to_wav(src: &Path, tmp: &Path) -> Result<(PathBuf, bool)> {
+    if suffix_lower(src) == ".wav" {
+        return Ok((src.to_path_buf(), false));
+    }
+    if which("ffmpeg").is_none() {
+        return Ok((src.to_path_buf(), true));
     }
     let out = tmp.join("answer.wav");
     let argv = [
@@ -333,11 +336,12 @@ fn to_wav(src: &Path, tmp: &Path) -> Result<PathBuf> {
     ]
     .map(str::to_owned);
     let done = run(&argv, Duration::from_secs(120))?;
-    Ok(if done.code == 0 {
+    let path = if done.code == 0 {
         out
     } else {
         src.to_path_buf()
-    })
+    };
+    Ok((path, false))
 }
 
 pub fn transcribe(audio: &Path) -> Result<String> {
@@ -358,8 +362,8 @@ pub fn transcribe_with(audio: &Path, command: &str) -> Result<String> {
     let tmp = tempfile::Builder::new()
         .prefix("careerbrew-voice-")
         .tempdir()?;
+    let (wav, missing_converter) = to_wav(audio, tmp.path())?;
     let done = {
-        let wav = to_wav(audio, tmp.path())?;
         let wav = wav.to_string_lossy().into_owned();
         let argv = shlex::split(command)?
             .into_iter()
@@ -387,13 +391,16 @@ pub fn transcribe_with(audio: &Path, command: &str) -> Result<String> {
     };
     tmp.close()?;
     let (code, stdout) = done;
+    let bracket = regex::Regex::new(r"\[[^\]]*\]").expect("valid pattern");
+    let joined = text::split(&bracket.replace_all(&stdout, " ")).join(" ");
+    if missing_converter && (code != 0 || joined.is_empty()) {
+        return Err(voice_error("Speech-to-text returned no usable answer. Install ffmpeg (brew install ffmpeg) to convert the recording to WAV, or type your answer."));
+    }
     if code != 0 {
         return Err(voice_error(format!(
             "speech-to-text failed (exit {code}); run the stt_command by hand to see why"
         )));
     }
-    let bracket = regex::Regex::new(r"\[[^\]]*\]").expect("valid pattern");
-    let joined = text::split(&bracket.replace_all(&stdout, " ")).join(" ");
     if joined.is_empty() {
         return Err(voice_error(
             "the transcript is empty; speak closer to the microphone, or type your answer",

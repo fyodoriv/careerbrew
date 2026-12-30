@@ -3317,7 +3317,41 @@ fn the_day_commands_serve_hand_written_shapes() {
             files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
         });
         plant(&home, rel, &text);
-        assert_same(&home, &["day", command], true, &text);
+        let args = ["day", command];
+        if !oracle::recording()
+            && (text.contains("minutes_per_day: '30'") || text.contains("minutes_per_day: 30.5"))
+        {
+            // Intentional difference #3337: hand-written shapes #5 and #7
+            // (next), #6 and #8 (plan). All three blocks take ten minutes.
+            let case = oracle::replay_case(&home, &args, &text);
+            let mut native = observe(&home, &args, &Side::Native);
+            let path = "day/plan-2026-11-20.json";
+            let plan = std::fs::read_to_string(home.data.join(path)).unwrap();
+            let original = |mut output: String| {
+                for (now, was) in [
+                    ("09:40", "09:45"),
+                    ("09:30", "09:35"),
+                    ("09:25", "09:30"),
+                    ("09:15", "09:20"),
+                    ("09:10", "09:15"),
+                ] {
+                    assert!(output.contains(now), "{text}: {output}");
+                    output = output.replace(now, was);
+                }
+                output
+            };
+            if command == "plan" {
+                native.stdout = original(native.stdout);
+            }
+            *native
+                .files
+                .iter_mut()
+                .find(|line| line.starts_with(path))
+                .unwrap() = file_line(path, original(plan).as_bytes());
+            oracle::compare(&case, &native, true, &text);
+        } else {
+            assert_same(&home, &args, true, &text);
+        }
     }
 }
 

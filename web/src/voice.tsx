@@ -156,7 +156,8 @@ export function VoicePractice() {
               {canSpeak && <button type="button" onClick={() => readAloud(d.item!.prompt)}>Read question aloud</button>}
               {d.stt && canRecord && <button type="button" disabled={busy || saving || !!retry} onClick={() => void toggleRecord(d.item!.id)}>{recording ? "Stop and grade" : "Record answer"}</button>}
             </p>
-            {!d.stt && <p className="small muted">Speech-to-text is not set up. It runs only on this machine: install whisper.cpp, then run <code>careerbrew config set stt_model &lt;model file&gt;</code>. Until then, type your answer.</p>}
+            {!d.stt && <p className="small muted">Speech-to-text is not set up. It runs only on this machine. Install whisper.cpp, then run <code>careerbrew config set stt_model &lt;model file&gt;</code>. Until then, type your answer.</p>}
+            <p className="small muted">If your speech tool needs WAV, install ffmpeg to convert browser recordings. On macOS, run <code>brew install ffmpeg</code>.</p>
             <form onSubmit={(e) => { e.preventDefault(); if (text.trim() && !recording && !busy && !saving) void grade(d.item!.id, text); }}>
               <textarea aria-label="Typed answer" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Or type your answer" />
               <button type="submit" disabled={busy || saving || recording || !text.trim()}>Grade typed answer</button>

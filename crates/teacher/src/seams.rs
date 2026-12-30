@@ -302,10 +302,44 @@ pub fn numbered_prompt(dir: &Path, number: &str) -> Option<String> {
     ))
 }
 
+/// The sync file holds one import time, not a local grade. Only use it
+/// to resolve a pending retry when it is newer than the last failed try.
+/// Never write these rows to the learner's attempt log.
+pub(crate) fn review_attempts(ctx: &Ctx, retries: &[String]) -> Result<Vec<Value>> {
+    let mut rows = attempts(ctx, None)?;
+    if retries.is_empty() {
+        return Ok(rows);
+    }
+    let sync = crate::read_json(&ctx.root, "tutor/synced-solved.json", json!({}))?;
+    let instant = |row: &Value| {
+        row["at"]
+            .as_str()
+            .and_then(careerbrew_vault::clock::aware_at)
+    };
+    if let Some(at) = instant(&sync) {
+        for id in careerbrew_tutor::strings(field(&sync, "exercises")) {
+            if retries.contains(&id)
+                && rows
+                    .iter()
+                    .rev()
+                    .find(|row| row["exercise"] == id)
+                    .is_some_and(|last| {
+                        !truthy(field(last, "correct"))
+                            && instant(last).is_some_and(|failed| failed < at)
+                    })
+            {
+                rows.push(json!({"exercise":id,"correct":true,"at":sync["at"]}));
+            }
+        }
+    }
+    Ok(rows)
+}
+
 /// Replay successful attempts through the card scheduler without random
 /// jitter. A full solve graduates immediately, with a four-week first gap.
 pub fn review_due(
     ctx: &Ctx,
+    history: &[Value],
     focus: &[String],
     skip: &[String],
     allowed: impl Fn(&Value) -> bool,
@@ -317,17 +351,17 @@ pub fn review_due(
     let zone = careerbrew_tutor::local_zone(&ctx.root);
     let today = now.with_timezone(&zone).date_naive();
     let mut active = None;
-    for row in attempts(ctx, None)? {
+    for row in history {
         let Some(at) = row["at"]
             .as_str()
             .and_then(careerbrew_vault::clock::aware_at)
         else {
             continue;
         };
-        let id = text(field(&row, "exercise"));
+        let id = text(field(row, "exercise"));
         let old = states.get(&id);
         // One distinct review per local day. A failed try keeps its exercise open.
-        let passed = truthy(field(&row, "correct"));
+        let passed = truthy(field(row, "correct"));
         if old.is_some_and(|state| state.due <= at) && at.with_timezone(&zone).date_naive() == today
         {
             if passed {

@@ -335,6 +335,25 @@ fn goals_focus_blocks(base: &Path) -> Result<Value> {
         &json!({"queue": [{"id": "x", "kind": "interview", "title": "x", "date": "2026-10-30"}]}),
     )?;
     blocks.insert("corporate".into(), json!(goals::study_blocks(&ctx, None)?));
+    // Intentional difference #3337. Check the retained blocks, then put
+    // only the omitted tail back for the recorded Python digest.
+    for name in ["learn-undated", "all-solved", "all-solved-later"] {
+        let kept = blocks.get_mut(name).unwrap().as_array_mut().unwrap();
+        let lesson = json!({"id":"goal:lesson","title":"Lesson: learn and confirm one topic","minutes":10,"goal":true,"reason":"your learning topics"});
+        assert_eq!(kept[0]["id"], "goal:exercise");
+        assert_eq!(kept[0]["minutes"], 10);
+        let mut cards = "Flashcards: due reviews, then new cards".to_owned();
+        if name == "learn-undated" {
+            assert_eq!(kept.len(), 2);
+            assert_eq!(kept[1], lesson);
+            cards.push_str(" (rust)");
+        } else {
+            assert_eq!(kept.len(), 1);
+            kept.push(lesson);
+        }
+        kept.push(json!({"id":"goal:cards","title":cards,"minutes":10,"goal":true,"reason":"your learning topics"}));
+        kept.push(json!({"id":"goal:mistakes","title":"Mistake review: your prevention cards","minutes":10,"goal":true,"reason":"so mistakes do not repeat"}));
+    }
     Ok(json!({"focus": focus, "blocks": blocks}))
 }
 

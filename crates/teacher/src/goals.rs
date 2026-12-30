@@ -6,7 +6,7 @@
 use crate::seams::{self, PATTERNS};
 use crate::{err, field, or, py_str, round_even, text, today, truthy, Ctx, Result};
 use careerbrew_vault::canon::Canon;
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -724,13 +724,10 @@ pub fn study_blocks_for(ctx: &Ctx, queue: &[Value], on: Option<NaiveDate>) -> Re
     if kind == "job-search" && before_applications(&ctx.root, day) {
         acts.retain(|act| act != "applications"); // study first, as the plan says
     }
-    let share = |act: &str| if act == "exercise" { 2 } else { 1 };
-    let total = acts.iter().map(|act| share(act)).sum::<i64>();
     let patterns = careerbrew_tutor::strings(field(&f, "patterns"));
     let card_topics = careerbrew_tutor::strings(field(&f, "card_topics"));
     let mut blocks = Vec::new();
-    for act in &acts {
-        let m = 10.max(round_even((minutes * share(act)) as f64 / total as f64 / 5.0) * 5);
+    for (act, m) in allocations(acts, minutes, day) {
         match act.as_str() {
             "exercise" => {
                 let st = seams::status(ctx)?;
@@ -766,7 +763,7 @@ pub fn study_blocks_for(ctx: &Ctx, queue: &[Value], on: Option<NaiveDate>) -> Re
                 };
                 blocks.push(json!({"id": "goal:cards", "title": format!("Flashcards: due reviews, then new cards{suffix}"), "minutes": m, "goal": true, "reason": why}));
             }
-            "mistakes" => blocks.push(json!({"id": "goal:mistakes", "title": "Mistake review: your prevention cards", "minutes": 10.max(m / 2), "goal": true, "reason": "so mistakes do not repeat"})),
+            "mistakes" => blocks.push(json!({"id": "goal:mistakes", "title": "Mistake review: your prevention cards", "minutes": m, "goal": true, "reason": "so mistakes do not repeat"})),
             other => {
                 let label = match other {
                     "system-design" => "System design: one practice design",
@@ -781,4 +778,59 @@ pub fn study_blocks_for(ctx: &Ctx, queue: &[Value], on: Option<NaiveDate>) -> Re
         }
     }
     Ok(blocks)
+}
+
+fn allocations(mut acts: Vec<String>, minutes: i64, day: NaiveDate) -> Vec<(String, i64)> {
+    let share = |act: &str| if act == "exercise" { 2 } else { 1 };
+    let total = acts.iter().map(|act| share(act)).sum::<i64>();
+    // Preserve the fallback for damaged, negative budgets in old files.
+    let mut left = if minutes < 0 {
+        10 * acts.len() as i64
+    } else {
+        minutes
+    };
+    let slots = (left / 10) as usize;
+    if slots < acts.len() {
+        let start = day.num_days_from_ce().rem_euclid(acts.len() as i32) as usize;
+        acts.rotate_left(start);
+        acts.truncate(slots);
+    }
+    // Reserve ten minutes for every later block before rounding this one.
+    let mut reserve = 10 * acts.len() as i64;
+    acts.into_iter()
+        .map(|act| {
+            reserve -= 10;
+            let weighted = round_even(minutes as f64 * share(&act) as f64 / total as f64 / 5.0) * 5;
+            let desired = if act == "mistakes" {
+                weighted / 2
+            } else {
+                weighted
+            };
+            let size = desired.clamp(10, left - reserve);
+            left -= size;
+            (act, size)
+        })
+        .collect()
+}
+
+#[test]
+fn short_days_rotate_every_activity_within_budget() {
+    let names = ["exercise", "cards", "mistakes", "lesson", "behavioural"].map(String::from);
+    let first = NaiveDate::from_ymd_opt(2026, 12, 30).unwrap();
+    for count in 1..=names.len() {
+        for budget in [10, 20, 30, 45, 60] {
+            let mut seen = BTreeSet::new();
+            for offset in 0..count {
+                let day = first + chrono::Duration::days(offset as i64);
+                let plan = || allocations(names[..count].to_vec(), budget, day);
+                let blocks = plan();
+                assert_eq!(blocks, plan());
+                assert_eq!(blocks.len(), count.min(budget as usize / 10));
+                assert!(blocks.iter().all(|(_, m)| *m >= 10));
+                assert!(blocks.iter().map(|(_, m)| m).sum::<i64>() <= budget);
+                seen.extend(blocks.into_iter().map(|(name, _)| name));
+            }
+            assert_eq!(seen.len(), count);
+        }
+    }
 }

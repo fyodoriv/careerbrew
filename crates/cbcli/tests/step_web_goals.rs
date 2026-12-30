@@ -281,6 +281,46 @@ fn same(home: &Home, zone: &str, sealed: bool, requests: &[&str]) {
                 "closes promotion gap collaboration; impact 3",
             );
         let mut written = files(home);
+        let mut logged = events(home);
+        if key == "goal_saves_match_the_python_handler#14" && *body == UP_NONE {
+            // Intentional difference #3337: on Nov 20 the ten-minute
+            // custom goal keeps the lesson. Two tasks start 30 min earlier.
+            let old: Value = serde_json::from_str(&expected).unwrap();
+            let start = expected.find(r#"{"task": "goal:exercise""#).unwrap();
+            let lesson = expected.find(r#"{"task": "goal:lesson""#).unwrap();
+            expected.replace_range(start..lesson, "");
+            for (was, now) in [
+                ("09:45", "09:15"),
+                ("09:55", "09:25"),
+                ("10:00", "09:30"),
+                ("11:52", "11:22"),
+                ("11:57", "11:27"),
+                ("12:34", "12:04"),
+            ] {
+                expected = expected.replace(&format!("T{was}+"), &format!("T{now}+"));
+            }
+            let path = "day/plan-2026-11-20.json";
+            let mut stored: Value =
+                serde_json::from_slice(&std::fs::read(home.data.join(path)).unwrap()).unwrap();
+            let page: Value = serde_json::from_str(&expected).unwrap();
+            assert_eq!(stored["schedule"], page["plan"]["schedule"]);
+            stored["schedule"] = old["plan"]["schedule"].clone();
+            let original = careerbrew_vault::json_yaml::json_write(
+                &careerbrew_setup::value::to_canon(&stored),
+            )
+            .unwrap();
+            *written
+                .iter_mut()
+                .find(|line| line.starts_with(path))
+                .unwrap() = file_line(path, original.as_bytes());
+            let event = logged
+                .iter_mut()
+                .rev()
+                .find(|row| row.contains("day.plan"))
+                .unwrap();
+            assert!(event.contains(r#"tasks": 3;"#));
+            *event = event.replace(r#"tasks": 3;"#, r#"tasks": 5;"#);
+        }
         if key == "goal_saves_match_the_python_handler#18" {
             // #2831 replaces only this subscription error with a repair.
             const OLD: &str = r#""ics: SecretError""#;
@@ -301,7 +341,7 @@ fn same(home: &Home, zone: &str, sealed: bool, requests: &[&str]) {
         }
         assert_eq!(expected, answer, "{label}");
         assert_eq!(step["files"], json!(written), "{label}: files");
-        assert_eq!(step["events"], json!(events(home)), "{label}: events");
+        assert_eq!(step["events"], json!(logged), "{label}: events");
     }
 }
 
