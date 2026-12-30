@@ -185,9 +185,10 @@ fn key_at_prompt(home: &Home, keys: &[u8]) -> (Option<i32>, bool) {
             Ok(())
         });
     }
-    let mut child = command.spawn().unwrap();
+    let mut child = common::Reaped(command.spawn().unwrap());
     drop(command);
     let mut seen = Vec::new();
+    // One limit for the prompt and the end together.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while !seen.ends_with(b"(hidden): ") || echo_of(slave.as_raw_fd()) {
         assert!(std::time::Instant::now() < deadline, "no hidden prompt");
@@ -206,7 +207,7 @@ fn key_at_prompt(home: &Home, keys: &[u8]) -> (Option<i32>, bool) {
     // Shown only on a failure: which key a child that stayed was given.
     eprintln!("typed {keys:?}");
     master.write_all(keys).unwrap();
-    let status = common::read_terminal_until_end(&mut master, &mut child, &mut seen);
+    let status = common::read_terminal_until_end(&mut master, &mut child, &mut seen, deadline);
     // A Mac takes the slave handle away when the session leader ends; the
     // master still shows what the command left.
     let left = if cfg!(target_os = "macos") {

@@ -1742,7 +1742,7 @@ pub fn terminal_current(home: &Home, args: &[&str]) -> Observed {
     terminal_current_typed(home, args, "")
 }
 
-const TERMINAL_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+pub const TERMINAL_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 pub fn read_terminal_into(
     reader: &mut (impl std::io::Read + std::os::fd::AsRawFd),
@@ -1784,18 +1784,31 @@ pub fn read_terminal_into(
     }
 }
 
-/// Reads the terminal until `child` has ended and nothing waits. The caller
-/// keeps a slave handle open: a Mac drops unread output at the last close, and
-/// there a child may not end before its output is read.
+/// A child that is killed and reaped when a test leaves early, by a panic too.
+#[allow(dead_code)]
+pub struct Reaped(pub std::process::Child);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        // After a normal end both calls only give the known status.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Reads the terminal until the child has ended and nothing waits, at the latest
+/// until `deadline`. The caller keeps a slave handle open: a Mac drops unread
+/// output at the last close, and there a child may not end before its output is
+/// read.
 #[allow(dead_code)]
 pub fn read_terminal_until_end(
     reader: &mut std::fs::File,
-    child: &mut std::process::Child,
+    child: &mut Reaped,
     output: &mut Vec<u8>,
+    deadline: std::time::Instant,
 ) -> std::process::ExitStatus {
     use std::{io::Read, os::fd::AsRawFd};
 
-    let deadline = std::time::Instant::now() + TERMINAL_READ_TIMEOUT;
     let mut chunk = [0; 4096];
     let mut status = None;
     loop {
@@ -1817,7 +1830,7 @@ pub fn read_terminal_until_end(
             return status;
         } else {
             // One more poll after the end takes what the child wrote last.
-            status = child.try_wait().unwrap();
+            status = child.0.try_wait().unwrap();
         }
     }
 }
