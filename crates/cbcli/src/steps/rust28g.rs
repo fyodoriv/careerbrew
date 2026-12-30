@@ -637,6 +637,16 @@ pub(super) fn gain_of(row: &Canon) -> Option<Gain> {
     })
 }
 
+/// The sentence to stop with when two ledger rows share an id. The owner
+/// repairs the file.
+pub(super) fn repeated_id(ids: &[&str]) -> Option<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let id = ids.iter().find(|id| !seen.insert(**id))?;
+    Some(format!(
+        "career/gains.jsonl uses the gain id {id} more than once, so give each gain a unique id with `careerbrew data edit career/gains.jsonl`."
+    ))
+}
+
 /// The ledger, read as `gains()` reads it (`paths.sub` makes `career/`).
 fn ledger(ctx: &Ctx) -> Option<Vec<Gain>> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -659,6 +669,10 @@ fn gains(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let Some(all) = ledger(ctx) else {
         return stopped(BAD_GAINS);
     };
+    let ids: Vec<&str> = all.iter().map(|g| g.id.as_str()).collect();
+    if let Some(why) = repeated_id(&ids) {
+        return stopped(&why);
+    }
     // Python filters the list by the text of the day and counts by the day.
     let from = match since.map(super::rust28g_gains::day) {
         None => None,
