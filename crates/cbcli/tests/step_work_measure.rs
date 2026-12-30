@@ -154,6 +154,102 @@ fn batch() -> Value {
 }
 
 #[test]
+fn archive_note_neither_hides_success_nor_excuses_failure() {
+    for exit in [0, 1] {
+        let mut home = fixture();
+        common::with_env(&mut home, common::UNMARKED, "1");
+        let mut answer = batch();
+        for row in answer["results"][0]["usage"]["breakdown"]
+            .as_array_mut()
+            .unwrap()
+        {
+            row["timestamp"] = json!("2026-12-10T12:00:00Z");
+        }
+        answer["results"][0]["usage"]["breakdown"][2]["has_cost"] = json!(false);
+        answer["results"][0]["usage"]["breakdown"][2]["input_tokens"] = json!(0);
+        let script = format!(
+            r#"
+case "$*" in
+  *--min-messages*) echo '{{"sessions":[]}}' ;;
+  *--max-messages*) echo '{{"sessions":[{{"id":"fixture","message_count":2}}]}}' ;;
+  *) echo '{answer}'; exit 0 ;;
+esac
+echo 'Excluded at least 1 child sessions by default. Use --include-children to include them.' >&2
+exit {exit}"#
+        );
+        common::fake_tools(&mut home, &[("agentsview", &script)]);
+        let dir = tempfile::tempdir().unwrap();
+        let receipt = json!({"counter":"s29","from":"2026-11-30","through":"2026-12-27",
+            "repos":["example/tool"],"complete":true,"merged":1,
+            "changes":[{"repo":"example/tool","pr":1,"parent":"a".repeat(40),"commit":"b".repeat(40)}]});
+        std::fs::write(
+            dir.path().join("delivered-changes.json"),
+            receipt.to_string(),
+        )
+        .unwrap();
+        let args = [
+            "work",
+            "measure",
+            "--save-baseline",
+            dir.path().to_str().unwrap(),
+            "--json",
+        ];
+        let output = common::native_command(&home, &args).output().unwrap();
+        assert!(output.status.success());
+        for stream in [&output.stdout, &output.stderr] {
+            assert!(!String::from_utf8_lossy(stream).contains("Excluded"));
+        }
+        let saved: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let metrics = &saved["baseline"]["metrics"];
+        if exit == 0 {
+            assert_eq!(metrics["cost_per_merge"], 0.00004);
+            assert_eq!(metrics["unpriced_chats"], 1);
+            assert!(metrics["unpriced_token_percent"].as_f64().unwrap() < 1.0);
+            assert_eq!(measure(&home)["baseline"]["metrics"], *metrics);
+            let text = common::native_command(&home, &args[..4]).output().unwrap();
+            assert!(String::from_utf8(text.stdout)
+                .unwrap()
+                .contains("unpriced_chats 1"));
+        } else {
+            assert_eq!(metrics["cost_per_merge"], "no data");
+            assert_eq!(saved["cost_per_merge_reason"], BAD);
+        }
+    }
+}
+
+#[test]
+fn partial_pricing_excludes_both_sides_and_checks_the_period() {
+    let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
+    for extra in [0, 1] {
+        let mut data = batch();
+        let rows = &mut data["results"][0]["usage"]["breakdown"];
+        rows[1]["input_tokens"] = json!(229_000);
+        rows[2] = quote(400, 20_000, 3, "2026-01-06T03:00:00Z");
+        rows[2]["has_cost"] = json!(false);
+        rows[2]["output_tokens"] = json!(extra);
+        let archive = Archive::load(window, Some(window), true, |args| {
+            if args[1] == "usage-batch" {
+                Ok(data.clone())
+            } else if args.contains(&"--max-messages") {
+                Ok(json!({"sessions":[]}))
+            } else {
+                Ok(json!({"sessions":[{"id":"fixture","message_count":150}]}))
+            }
+        })
+        .unwrap();
+        if extra == 0 {
+            assert_eq!(archive.cost_per_merge(2), Ok(0.00002));
+            let (share, ids) = archive.freeze().unwrap();
+            assert_eq!(share, 25.0);
+            assert_eq!(archive.current(&ids).unwrap().percent, Ok(25.0));
+        } else {
+            assert!(archive.cost_per_merge(2).unwrap_err().contains("5%"));
+            assert!(archive.freeze().unwrap_err().contains("5%"));
+        }
+    }
+}
+
+#[test]
 fn cost_uses_short_chats_too_and_only_calls_in_the_delivery_window() {
     let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
     let read = |args: &[&str]| {
