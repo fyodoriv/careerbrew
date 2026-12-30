@@ -885,16 +885,19 @@ fn held(ident: &str, b: &Canon, rows: &[Canon]) -> Option<bool> {
         Some(Canon::Int(n)) => usize::try_from(i64::try_from(n.clone()).ok()?).ok()?,
         Some(_) => return None,
     };
-    let mine: Vec<&Canon> = live(ident, rows)
-        .filter(|(position, _)| *position > skip)
-        .map(|(_, row)| row)
-        .collect();
-    Some(
-        mine.len() >= 2
-            && mine[mine.len() - 2..]
-                .iter()
-                .all(|r| text(r, "status") == Some("PIVOT")),
-    )
+    Some(held_since(ident, skip, rows))
+}
+
+pub(super) fn held_since(ident: &str, skip: usize, rows: &[Canon]) -> bool {
+    let mut previous = false;
+    for (_, row) in live(ident, rows).filter(|(position, _)| *position > skip) {
+        let pivot = text(row, "status") == Some("PIVOT");
+        if previous && pivot {
+            return true;
+        }
+        previous = pivot;
+    }
+    false
 }
 
 /// The non-baseline readings of a bet dated before its first reading date (issue #353).

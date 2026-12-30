@@ -364,10 +364,17 @@ pub(super) fn outcome_times(
         path,
         &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
     )?;
-    let reference = if reference.is_empty() {
-        "HEAD".to_owned()
-    } else {
+    let reference = if !reference.is_empty() {
         reference
+    } else if !git_out(
+        path,
+        &["show-ref", "--verify", "--hash", "refs/remotes/origin/main"],
+    )?
+    .is_empty()
+    {
+        "refs/remotes/origin/main".to_owned()
+    } else {
+        "HEAD".to_owned()
     };
     let since_arg = format!("--since={}", py_iso(since));
     let out = git_out(
@@ -1145,7 +1152,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             slot: false,
         };
         let id = &b.id;
-        if !is_dir(&b.path) {
+        if b.state != "killed" && !is_dir(&b.path) {
             row.order = 5;
             row.reason = "its folder is gone".into();
             row.next = Next::new(
@@ -1176,7 +1183,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             row.order = 4;
             row.reason = format!("{} by the owner", b.state);
             row.next = Next::new("none", format!("nothing until the owner decides again (careerbrew indie decide {id} persevere --yes)"));
-        } else if held(id, b.decided, &readings)? {
+        } else if super::rust25::held_since(id, b.decided, &readings) {
             row.order = 2;
             row.reason = "its metric was under the pivot line twice in a row: held".into();
             row.next = Next::new(
@@ -1238,10 +1245,17 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .then(b.recent.cmp(&a.recent))
             .then(a.bet.cmp(&b.bet))
     });
+    let projects = careerbrew_projects::projects::load(root).ok()?;
     let (mut slots, mut enablers) = (0i64, 0);
     for (n, r) in ranked.iter_mut().enumerate() {
         r.rank = n + 1;
         if r.order != 1 || slots >= cap {
+            continue;
+        }
+        if projects.get(r.bet.as_str()).is_some_and(|record| {
+            careerbrew_projects::projects::status_fields(record)["status"] == "inactive"
+        }) {
+            r.reason.push_str("; no slot: the work project is inactive");
             continue;
         }
         if r.kind == "enabler" {
@@ -1490,26 +1504,6 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         page.done.len(),
         page.next.len()
     ))
-}
-
-/// `indie.held`: two PIVOT readings in a row since the last decision.
-fn held(ident: &str, decided: usize, rows: &[Canon]) -> Option<bool> {
-    // A removed reading keeps its place among the bet's rows and counts no more.
-    let mine: Vec<&Canon> = rows
-        .iter()
-        .filter(|r| str_of(key(r, "bet")) == Some(ident))
-        .skip(decided)
-        .filter(|r| !key(r, "removed").is_some_and(truthy))
-        .collect();
-    if mine.len() < 2 {
-        return Some(false);
-    }
-    let mut all = true;
-    for r in &mine[mine.len() - 2..] {
-        let status = key(r, "status")?;
-        all &= matches!(status, Canon::Str(s) if s == "PIVOT");
-    }
-    Some(all)
 }
 
 fn out(stdout: String) -> Option<Outcome> {

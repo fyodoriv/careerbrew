@@ -475,10 +475,17 @@ impl Facts {
             path,
             &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
         )?;
-        let reference = if reference.is_empty() {
-            "HEAD"
+        let reference = if !reference.is_empty() {
+            reference.as_str()
+        } else if !git_read(
+            path,
+            &["show-ref", "--verify", "--hash", "refs/remotes/origin/main"],
+        )?
+        .is_empty()
+        {
+            "refs/remotes/origin/main"
         } else {
-            &reference
+            "HEAD"
         };
         let commit = git_read(path, &["log", "-1", "--format=%cI", reference])?;
         let (last_stamp, age) = if commit.is_empty() {
