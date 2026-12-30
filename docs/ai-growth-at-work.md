@@ -27,13 +27,16 @@ careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai enginee
 `--minutes` is your lesson time per work day.
 
 Do you have a promotion goal, or a goal of your own kind, with a date? Then the answer starts with `goal added to the queue`. Keep both goals:
-on a corporate machine the growth goal still drives your lessons. A `learn` goal with a date comes first until that date.
+on a corporate machine the growth goal still drives your lessons.
 `careerbrew goals show` puts the arrow on the goal with the date. Its last line, `lessons follow`, names your growth goal and its minutes.
 
 ## 3. Run `/work`
 
 Run `/work` in your agent, as on any day.
-It opens one session named `AI lessons` and keeps it all day.
+When the growth goal drives study, it opens one session named `AI lessons` and keeps it all day.
+If a dated `learn` goal takes priority, the day plan hides that session through the due date.
+You still get the growth report, work suggestions and task ranking.
+The session returns when the growth goal drives study again.
 Each step is short: a lesson, an exercise, a card or a drill.
 You give the answers. The agent never answers for you.
 `/work teach` starts the lesson at any time.
