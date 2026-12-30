@@ -975,6 +975,23 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
     native
 }
 
+/// Intentional difference (#3332): a pull saves the sources it could not
+/// read, so a later view can name them. Drop that one file row, and only
+/// when the record lacks the file.
+fn without_source_errors(recorded: &Value, mut native: Value) -> Value {
+    let saved = |row: &Value| {
+        row.as_str()
+            .is_some_and(|row| row.starts_with("work/feed/source-errors.json "))
+    };
+    let recorded = recorded["files"].as_array();
+    if !recorded.is_some_and(|files| files.iter().any(saved)) {
+        if let Some(files) = native["files"].as_array_mut() {
+            files.retain(|row| !saved(row));
+        }
+    }
+    native
+}
+
 /// Intentional difference (#3188): the `verify` error names a command that
 /// exists. The recorded answers name `careerbrew feed check`, which does not.
 fn with_recorded_example(mut native: Value) -> Value {
@@ -1032,6 +1049,7 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     assert!(!was_served || served, "{label}: native coverage regressed");
     if served {
         let known = before_unlisted_concepts(&case["python"], result(native));
+        let known = without_source_errors(&case["python"], known);
         assert_eq!(
             case["python"],
             before_short_terms(before_saved_checks(with_recorded_example(
