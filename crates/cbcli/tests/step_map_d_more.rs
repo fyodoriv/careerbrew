@@ -39,7 +39,9 @@ fn an_interview_guide_names_its_review_date_only_when_known() {
     for (name, checked) in [("Stripe", true), ("Nobody Inc", false)] {
         let args = ["interview", name, "--show"];
         if checked {
-            oracle::job_case(&home, &args, true, name);
+            oracle::job_case_undone(&home, &args, true, name, &[], &|got| {
+                before_784::sourced(&home, got)
+            });
         } else {
             // Intentional difference (#784): the default loop lost team matching.
             oracle::job_case_undone(&home, &args, true, name, &[], &|got| {
@@ -70,7 +72,18 @@ fn a_prep_story_needs_every_star_field_and_counts_each_competency_once() {
         let stories = json!({"stories": rows}).to_string();
         let home = home_with(field, &[("prep/stories.yaml", stories.leak())]);
         let args = ["prep", "check", "Amazon", "--json"];
-        oracle::job_case(&home, &args, true, field);
+        // Intentional difference (#784): restore the recorded Bar Raiser
+        // wording in both the gap text and action before hashing stdout.
+        oracle::job_case_renamed(
+            &home,
+            &args,
+            true,
+            field,
+            &[(
+                "You practiced this: Prepare one or two stories for each company value.",
+                "You practiced this: Prepare one or two stories for each Leadership Principle.",
+            )],
+        );
         let got = common::observe(&home, &args, &common::Side::Native);
         assert_eq!(got.code, Some(0));
         let result: Value = serde_json::from_str(&got.stdout).unwrap();

@@ -1,3 +1,5 @@
+#[path = "../../../crates/cbcli/tests/common/interview_text.rs"]
+mod interview_text;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -97,82 +99,55 @@ fn recorded_catalog(line: &str) -> String {
     row.to_string()
 }
 
-/// Intentional difference (#784): the default loop holds only the steps of
-/// more than half of the sourced companies, so team matching (2 of 5) left.
-/// Put it back, so the record still proves every other byte.
+/// Intentional difference (#784). Restore the two omitted rounds from
+/// the frozen example. The digest still checks all other fields and headers.
 fn recorded_loop(id: &str, line: &str) -> String {
     let mut row: Value = serde_json::from_str(line).unwrap();
-    // The content length of the native answer and of the recorded one.
-    let (native, recorded) = if id == "interviews-list" {
-        ("2978", "2992")
-    } else {
-        ("33504", "35961")
-    };
     let body = &mut row["body"];
-    if id == "interviews-list" {
-        let typical = body["patterns"]["typical_order"].as_array_mut().unwrap();
-        assert!(!typical.contains(&json!("team-match")));
-        typical.push("team-match".into());
-    } else {
-        let sources = [
-            "interviewing-interviewing-io-google-inte",
-            "techinterviewhandbook-tech-interview-han-2",
-        ];
-        let sourced = |texts: &[&str]| -> Vec<Value> {
-            texts
-                .iter()
-                .map(|text| json!({"sources": sources, "text": text}))
-                .collect()
-        };
-        let steps = body["loop"].as_array_mut().unwrap();
-        assert!(steps.iter().all(|step| step["id"] != "team-match"));
-        let offer = steps
-            .iter()
-            .position(|step| step["id"] == "offer-negotiation")
+    let old = interview_text::recorded(&body.to_string());
+    let delta = old.len() as isize - body.to_string().len() as isize;
+    *body = serde_json::from_str(&old).unwrap();
+    let extra = match id {
+        "interviews-list" => {
+            let typical = body["patterns"]["typical_order"].as_array_mut().unwrap();
+            assert!(!typical.contains(&json!("team-match")));
+            typical.push("team-match".into());
+            14
+        }
+        "interview-unknown" => {
+            let cases: Value = serde_json::from_str(include_str!(
+                "../../../crates/cbcli/tests/common/oracle/rows_2088_component_answers.json"
+            ))
             .unwrap();
-        steps.insert(offer, json!({
-            "company_notes": "",
-            "company_sources": [],
-            "description": "After you pass the loop, you talk with managers of teams that have openings. Both sides must opt in. At Google this step can decide whether and when you get an offer.",
-            "evaluated": [
-                "Mutual fit between your skills and the team's needs.",
-                "Your interest in the team's problems.",
-                "Fit with the manager's working style.",
-            ],
-            "id": "team-match",
-            "name": "Team matching",
-            "prep": [
-                "You practiced this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.",
-                "You practiced this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.",
-            ],
-            "sources": sources,
-            "tips": sourced(&[
-                "Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.",
-                "Prepare questions about team structure, day-to-day work, and the most important problem you would solve.",
-                "Talk to several teams if you can, then choose deliberately.",
-                "Expect this to take days to weeks and plan other offers around it.",
-            ]),
-            "traps": sourced(&[
-                "Assuming a passed onsite means a guaranteed offer. The offer can depend on a successful match.",
-                "Going in with no questions for the manager.",
-                "Being surprised by a short decision window. Ask the recruiter how long you have to decide.",
-            ]),
-            "typical_minutes": "varies (several conversations over days or weeks)",
-        }));
-        body["source_list"][sources[1]] = json!({
-            "checked": "2026-10-18",
-            "kind": "guide",
-            "title": "Tech Interview Handbook: Final questions to ask",
-            "url": "https://www.techinterviewhandbook.org/final-questions/",
-        });
-    }
+            let example =
+                &cases["cases"]["team/views"]["answer"]["/api/interviews/example"]["body"];
+            for (at, name) in [(3, "take-home"), (7, "team-match")] {
+                let step = &example["loop"][at];
+                assert_eq!(step["id"], name);
+                for key in step["sources"].as_array().unwrap() {
+                    let key = key.as_str().unwrap();
+                    if key != "interviewing-interviewing-io-google-inte" {
+                        assert!(body["source_list"].get(key).is_none());
+                        body["source_list"][key] = example["source_list"][key].clone();
+                    }
+                }
+                body["loop"]
+                    .as_array_mut()
+                    .unwrap()
+                    .insert(at, step.clone());
+            }
+            // Wire lengths of the removed rounds and their exclusive sources.
+            3888 + 2457
+        }
+        _ => 0,
+    };
     let headers = row["headers"].as_array_mut().unwrap();
     let length = headers
         .iter_mut()
         .find(|header| header[0] == "content-length")
         .unwrap();
-    assert_eq!(length[1], native);
-    length[1] = recorded.into();
+    let now = length[1].as_str().unwrap().parse::<isize>().unwrap();
+    length[1] = (now + delta + extra).to_string().into();
     row.to_string()
 }
 
@@ -201,7 +176,10 @@ fn capture(rows: &Rows, scratch: &Path) -> Rows {
         if id == "actions-catalog" {
             portable = recorded_catalog(&portable);
         }
-        if matches!(id.as_str(), "interviews-list" | "interview-unknown") {
+        if matches!(
+            id.as_str(),
+            "interviews-list" | "interview-unknown" | "interview-known" | "interview-by-name"
+        ) {
             portable = recorded_loop(id, &portable);
         }
         if matches!(

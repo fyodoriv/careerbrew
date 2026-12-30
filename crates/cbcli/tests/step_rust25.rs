@@ -2920,7 +2920,7 @@ fn changes_fetch_in_a_sealed_home_matches_python() {
                 let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
                 assert!(raw.starts_with(careerbrew_vault::MAGIC));
                 let plain = careerbrew_vault::open(Some(key.trim()), &raw).unwrap();
-                String::from_utf8(plain).unwrap()
+                common::before_784_snapshot(std::str::from_utf8(&plain).unwrap())
             });
         (seen.code, seen.stdout, plain)
     };
@@ -2993,7 +2993,10 @@ fn sealed_baseline(home: &common::Home, side: Side) -> (String, u32) {
         let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
         assert!(raw.starts_with(careerbrew_vault::MAGIC));
         let plain = careerbrew_vault::open(Some(key.trim()), &raw).unwrap();
-        (String::from_utf8(plain).unwrap(), mode)
+        (
+            common::before_784_snapshot(std::str::from_utf8(&plain).unwrap()),
+            mode,
+        )
     };
     seen_then!(home, &["changes"], &side, read).1
 }
@@ -3780,6 +3783,7 @@ fn sealed_replan_records(home: &common::Home) -> Vec<Vec<u8>> {
         careerbrew_vault::open(Some(key.trim()), &raw).unwrap()
     })
     .collect();
+    out[0] = common::before_784_snapshot(std::str::from_utf8(&out[0]).unwrap()).into_bytes();
     let doc = std::fs::read(home.data.join("out/promo-synthetic-ladder-two.md")).unwrap();
     assert!(!doc.starts_with(careerbrew_vault::MAGIC));
     // An intentional difference (issue #5): the native document labels
@@ -4548,7 +4552,12 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
                     let linked = std::fs::symlink_metadata(file).unwrap().is_symlink();
                     let kept = std::fs::read(home.data.parent().unwrap().join("kept")).unwrap();
                     // Each log row holds its own time.
-                    let kept = String::from_utf8_lossy(&kept).into_owned();
+                    let kept = String::from_utf8_lossy(&kept);
+                    let kept = if rel == "changes/snapshot.json" {
+                        common::before_784_snapshot(&kept)
+                    } else {
+                        kept.into_owned()
+                    };
                     (linked, (rel != "logs/events.jsonl").then_some(kept))
                 };
                 seen_then!(&home, &["changes"], &side, read).1

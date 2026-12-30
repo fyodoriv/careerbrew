@@ -4,6 +4,8 @@
 //! runs no Python, except the grader of an exercise a person solves.
 //! Synthetic data only.
 mod common;
+#[path = "common/interview_text.rs"]
+mod interview_text;
 #[path = "common/oracle.rs"]
 #[allow(dead_code)]
 mod oracle;
@@ -769,9 +771,11 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
         let mut want = want;
         if id == "goals-interview-unknown-company" {
             without_team_match(&mut want["body"]["focus"]["loop"]);
-            // The body is 14 bytes shorter without that step.
+            // The median cap also removes the take-home (13 more bytes).
+            let steps = want["body"]["focus"]["loop"].as_array_mut().unwrap();
+            assert_eq!(steps.remove(3), "take-home");
             assert_eq!(want["headers"][1][1], "1224", "{id}");
-            want["headers"][1][1] = "1210".into();
+            want["headers"][1][1] = "1197".into();
         }
         if case["method"] == "GET" && case["path"] == "/api/goals" {
             // Intentional difference #3203: one extra field and its wire length.
@@ -1232,8 +1236,14 @@ fn a_team_home_view_answers_as_python() {
         }
         if *path == "/api/interviews/example" {
             without_team_match(&mut expected["body"]["loop"]);
-            // Only team matching cited this source.
+            let assignment = expected["body"]["loop"].as_array_mut().unwrap().remove(3);
+            assert_eq!(assignment["id"], "take-home");
+            got = serde_json::from_str(&interview_text::recorded(&got.to_string())).unwrap();
+            // Only these two rounds cited the removed sources.
             let sources = expected["body"]["source_list"].as_object_mut().unwrap();
+            for id in assignment["sources"].as_array().unwrap() {
+                assert!(sources.remove(id.as_str().unwrap()).is_some());
+            }
             let dropped = sources.remove("techinterviewhandbook-tech-interview-han-2");
             assert!(dropped.is_some(), "the recorded list held the source");
         }
