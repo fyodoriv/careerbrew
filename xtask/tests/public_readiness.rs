@@ -2078,14 +2078,68 @@ fn s10_checks_cargo_without_a_python_lock() {
     assert_eq!(repo.public().at("S10"), ("pass", 0));
 }
 
-#[test]
-fn s10_rejects_a_prohibited_python_runtime_dependency_alongside_cargo() {
+fn python_fixture() -> Fixture {
     let repo = fixture();
     repo.write("uv.lock", "[[package]]\nname='app'\nsource={editable='.'}\ndependencies=[{name='examplelib'}]\n[[package]]\nname='examplelib'\nversion='1.0'\n");
     repo.commit();
-    let path = repo
-        .root
-        .join(".venv/lib/python3.12/site-packages/examplelib-1.0.dist-info/METADATA");
+    repo
+}
+
+const PY_META: &str = ".venv/lib/python3.12/site-packages/examplelib-1.0.dist-info/METADATA";
+
+#[test]
+fn s10_blocks_missing_python_metadata_even_with_zero_unknown_licences() {
+    let repo = python_fixture();
+    let r = repo.public();
+    assert_eq!((r.code, r.at("S10")), (1, ("fail", 1)));
+    let line = s10_line(&repo);
+    assert!(line.contains("python=1 rust=1 web=0 unknown=0 "), "{line}");
+    assert!(line.contains("not-fetched=1"), "{line}");
+    assert!(line.contains("uv sync --locked"), "{line}");
+    assert!(!line.contains("cargo fetch"), "{line}");
+
+    repo.write("Cargo.lock", OKCRATE);
+    repo.commit();
+    assert_eq!(repo.public().at("S10"), ("fail", 2));
+    let line = s10_line(&repo);
+    assert!(line.contains("not-fetched=2"), "{line}");
+    assert!(line.contains("uv sync --locked"), "{line}");
+    assert!(line.contains("cargo fetch --locked"), "{line}");
+}
+
+#[test]
+fn s10_only_counts_an_installed_package_without_a_licence_as_unknown() {
+    let repo = python_fixture();
+    repo.write(PY_META, "Name: examplelib\nVersion: 1.0\n");
+    let r = repo.public();
+    assert_eq!((r.code, r.at("S10")), (1, ("fail", 1)));
+    let line = s10_line(&repo);
+    assert!(line.contains("unknown=1 "), "{line}");
+    assert!(!line.contains("uv sync"), "{line}");
+
+    // An exception for an unknown licence cannot cover an absent locked version.
+    repo.remove(PY_META);
+    repo.allow(&["S10 python:examplelib unknown reviewed licence"]);
+    let r = repo.public();
+    assert_eq!((r.code, r.at("S10")), (1, ("fail", 1)));
+}
+
+#[test]
+fn s10_blocks_unreadable_python_inputs() {
+    let repo = python_fixture();
+    // A file in place of a directory fails even under a privileged test runner.
+    repo.write(".venv/lib/python3.12/site-packages", "");
+    assert_eq!(repo.public().at("S10"), ("error", 0));
+    repo.remove(".venv/lib/python3.12/site-packages");
+    repo.write("uv.lock", [0xff]);
+    repo.commit();
+    assert_eq!(repo.public().at("S10"), ("error", 0));
+}
+
+#[test]
+fn s10_rejects_a_prohibited_python_runtime_dependency_alongside_cargo() {
+    let repo = python_fixture();
+    let path = repo.root.join(PY_META);
     for (licence, want) in [("GPL-3.0-only", ("fail", 1)), ("MIT", ("pass", 0))] {
         put(
             &path,
