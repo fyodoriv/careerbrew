@@ -420,6 +420,19 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     // also mistake our executable python3 trap for a practice runtime.
     // Measure the real command on a machine with neither interpreter.
     let catalog = name == "exercises.check" && cmd.get_program() == common::BIN;
+    // Replay start now runs the project's tests. Exercise the native refusal
+    // without borrowing the build checkout's pytest or probing a trap.
+    let replay = kind == "used" && name == "learn.replay.start" && cmd.get_program() == common::BIN;
+    if replay {
+        let git_only = bin.join("git-only");
+        fs::create_dir_all(&git_only).unwrap();
+        if !git_only.join("git").exists() {
+            std::os::unix::fs::symlink("/usr/bin/git", git_only.join("git")).unwrap();
+        }
+        cmd.env("CAREERBREW_NATIVE_REPO", &h.home)
+            .env("PATH", git_only)
+            .stdout(Stdio::piped());
+    }
     if catalog {
         cmd.env("CAREERBREW_NATIVE_REPO", &h.home)
             .env(
@@ -511,6 +524,10 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     if marker.exists() {
         fs::remove_file(marker).unwrap();
         return "python-exec";
+    }
+    if replay {
+        assert_eq!(status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&output).contains("no Python to run the tests with"));
     }
     if catalog {
         assert_eq!(

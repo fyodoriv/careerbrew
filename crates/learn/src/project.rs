@@ -878,9 +878,9 @@ pub fn answer_with(
     let history = current_rows(&concepts, &log(root, project)?)
         .remove(concept)
         .unwrap_or_default();
-    // A caller can supply a level directly. Never promote a basic question
-    // to a missing level, even if an older client still recommends it.
-    let level = field(found, "questions")
+    // Cap mastery credit at a real question. Keep the reported difficulty
+    // for the card rating so the lapse schedule stays intact.
+    let credited_level = field(found, "questions")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -888,7 +888,7 @@ pub fn answer_with(
         .filter(|b| bloom_index(b) <= bloom_index(level))
         .max_by_key(|b| bloom_index(b))
         .unwrap_or(level);
-    let mut row = json!({"concept": concept, "subject": key, "section": text(field(found, "section")), "result": result, "confidence": confidence, "level": level, "mode": mode, "kind": kind, "at": stamp_at(at), "seconds": seconds});
+    let mut row = json!({"concept": concept, "subject": key, "section": text(field(found, "section")), "result": result, "confidence": confidence, "level": credited_level, "mode": mode, "kind": kind, "at": stamp_at(at), "seconds": seconds});
     let mastered_now = mastered(
         &history
             .iter()
