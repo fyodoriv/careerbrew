@@ -487,7 +487,17 @@ fn recorded_digest(text: &str) -> String {
 fn plan(case: &Case, top: &Path) -> Option<String> {
     let day = &case.pin[..10];
     let text = fs::read_to_string(top.join(format!("data/day/plan-{day}.json")));
-    text.ok().map(|text| recorded_digest(&text))
+    text.ok()
+        .map(|text| recorded_digest(&legacy_study(case, text)))
+}
+
+// Intentional difference #3364. Only the refused sign-in adds this qualifier.
+fn legacy_study(case: &Case, text: String) -> String {
+    if case.name == "outlook-expired" {
+        text.replace(" (study time not confirmed)", "")
+    } else {
+        text
+    }
 }
 
 /// The made-up home that every case starts from, as signed input.
@@ -649,6 +659,14 @@ fn check(case: &Case, paths: &[&str]) {
         let friday = day.join("plan-2026-11-13.json");
         fs::rename(day.join("plan-2026-11-19.json"), friday).unwrap();
     }
+    // #3364: Python computed the same limits as the local calendar alone.
+    // Recover those bytes for the digest without changing the recording.
+    let local_week = (name == "outlook-expired").then(|| {
+        let local = self::case("base", Want::Same);
+        let top = dir.path().join("local");
+        make(&local, &top);
+        get(&front(&vars(&local, &top)), "/api/week").unwrap().1
+    });
     let state = front(&vars(case, &ours));
     let folders = || ["data/work", "data/day"].map(|dir| ours.join(dir).exists());
     let mut answered = false;
@@ -695,7 +713,7 @@ fn check(case: &Case, paths: &[&str]) {
         // Intentional difference #3342: this recording has a readable
         // local calendar and a refused Outlook refresh. Check the new
         // fields, then compare every other byte with the recording.
-        let mut recorded = body.clone();
+        let mut recorded = legacy_study(case, body.clone());
         if name == "outlook-expired" && *path == "/api/week" {
             let week: Value = serde_json::from_str(&body).unwrap();
             assert_eq!(week["calendar_errors"], json!([REPAIR]));
@@ -709,6 +727,15 @@ fn check(case: &Case, paths: &[&str]) {
             recorded = recorded
                 .replace(", \"free_minutes_at_most\": true", "")
                 .replace(&format!(", \"calendar_errors\": [\"{REPAIR}\"]"), "");
+            let last = days.last().unwrap();
+            assert!(last.get("day_focus_minutes").is_none());
+            assert!(last.get("too_big").is_none());
+            assert_eq!(last["unplaced"], json!([]));
+            assert_eq!(last["unplaced_titles"], json!([]));
+            let key = "\"unplaced\": ";
+            let (before, _) = recorded.rsplit_once(key).unwrap();
+            let (_, old) = local_week.as_ref().unwrap().rsplit_once(key).unwrap();
+            recorded = format!("{before}{key}{old}");
         }
         if name == "outlook-expired" && matches!(*path, "/api/focus/week" | "/api/focus") {
             let focus: Value = serde_json::from_str(&body).unwrap();

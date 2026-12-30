@@ -56,7 +56,7 @@ The native privacy scanner can check an explicit checkout or just its staged cha
 <a name="today"></a>
 ### Today, Dashboard and day planning
 
-**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. Week shows a repair for failed calendars. Free time is an upper bound after a partial read and unknown if all calendars fail. [Workflow guide](web.md).
+**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. Week and the morning notice show the calendar repair. Study times stay visible as unconfirmed. Week hides task limits if a workday has missing calendar data. Accepting a goal from a notification keeps the saved schedule and explains why. Free time is an upper bound after a partial read and unknown if all calendars fail. [Workflow guide](web.md).
 
 `day next` can suggest a higher-ranked task due today or overdue if it fits the free slot. It keeps the saved plan.
 

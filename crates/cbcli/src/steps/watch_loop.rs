@@ -915,7 +915,23 @@ fn maybe_plan(
     notify(root, &plan_notice(&saved, tasks, meetings))
 }
 
-fn plan_notice(_saved: &[(Canon, Canon)], tasks: usize, meetings: usize) -> String {
+fn plan_notice(saved: &[(Canon, Canon)], tasks: usize, meetings: usize) -> String {
+    if let Some(Canon::List(errors)) = get_pair(saved, "calendar_errors") {
+        let notes = errors.iter().filter_map(|error| match error {
+            Canon::Str(note) => Some(note.as_str()),
+            _ => None,
+        });
+        if let Some(repair) = careerbrew_day::page::saved_calendar_repair(notes) {
+            let known = match meetings {
+                0 => String::new(),
+                1 => ", 1 known meeting".into(),
+                n => format!(", {n} known meetings"),
+            };
+            return format!(
+                "{repair} Today's plan has {tasks} task(s){known}. Free time is unknown."
+            );
+        }
+    }
     format!(
         "Today's plan is ready: {tasks} task(s) around {meetings} meeting(s). Run: careerbrew day plan"
     )

@@ -2296,7 +2296,11 @@ fn act_inner(
                 && text(field(&row, "sub")) == "goal"
                 && via == "ui"
             {
-                inbox_decide_ui(root, &item).map_err(|error| notify_error(error.message))?;
+                if let Some(note) = inbox_decide_checked(root, &item, "accept", true, false)
+                    .map_err(|error| notify_error(error.message))?
+                {
+                    row["next"] = json!(note);
+                }
             } else if let Some(apply) = accept_suggestion.as_ref().filter(|_| {
                 action == "accept"
                     && matches!(open_item["kind"].as_str(), Some("source" | "feed-rule"))
@@ -2772,7 +2776,7 @@ pub fn cli_inbox_action(item: &Value, action: &str) -> bool {
 }
 
 fn inbox_decide(root: &Path, item_id: &str, action: &str, goal_ui: bool) -> Result<()> {
-    inbox_decide_checked(root, item_id, action, goal_ui, false)
+    inbox_decide_checked(root, item_id, action, goal_ui, false).map(|_| ())
 }
 
 fn inbox_decide_checked(
@@ -2781,7 +2785,7 @@ fn inbox_decide_checked(
     action: &str,
     goal_ui: bool,
     cli: bool,
-) -> Result<()> {
+) -> Result<Option<String>> {
     // Resolve the schedule before even creating the inbox lock. Recheck
     // the proposal under the lock before appending anything to the queue.
     let goal = if goal_ui
@@ -2794,6 +2798,7 @@ fn inbox_decide_checked(
         None
     };
     inbox_locked(root, || {
+        let mut note = None;
         let mut items = inbox_load(root)?;
         let Some(index) = items
             .iter()
@@ -2846,7 +2851,7 @@ fn inbox_decide_checked(
                         queue.push(new);
                     }
                     crate::write_yaml(root, "goals.yaml", &goals)?;
-                    replan_goal(root, schedule)?;
+                    note = replan_goal(root, schedule)?;
                     std::fs::create_dir_all(root.join("tutor"))?;
                     std::fs::create_dir_all(root.join("work"))?;
                 }
@@ -2957,7 +2962,7 @@ fn inbox_decide_checked(
                 vec![("status", Canon::Str("ok".into()))],
             )?;
         }
-        Ok(())
+        Ok(note)
     })
 }
 
@@ -3150,7 +3155,7 @@ fn goal_schedule(root: &Path, now: DateTime<FixedOffset>) -> Result<GoalSchedule
     })
 }
 
-fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<()> {
+fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<Option<String>> {
     let GoalSchedule {
         now,
         start,
@@ -3161,6 +3166,16 @@ fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<()> {
     let day = day_date.format("%Y-%m-%d").to_string();
     let path = format!("day/plan-{day}.json");
     let existing = read_json(root, &path, json!({}))?;
+    let errors = existing["calendar_errors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    if let Some(repair) = careerbrew_day::page::saved_calendar_repair(errors) {
+        return Ok(Some(format!(
+            "Goal accepted. Today's plan is unchanged because free time is unknown. {repair}"
+        )));
+    }
     let existing_empty = existing.as_object().is_none_or(Map::is_empty);
     let elapsed = TimeDelta::seconds(i64::from(now.second()))
         + TimeDelta::nanoseconds(i64::from(now.nanosecond()));
@@ -3258,7 +3273,8 @@ fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<()> {
     if plan["day"].is_null() {
         plan["day"] = json!(day);
     }
-    crate::write_json(root, &path, &plan)
+    crate::write_json(root, &path, &plan)?;
+    Ok(None)
 }
 
 pub fn inbox_decide_ui(root: &Path, item_id: &str) -> Result<()> {
@@ -3357,14 +3373,26 @@ mod snooze_tests {
         .unwrap();
         let previous = std::env::var_os("CAREERBREW_HOME");
         std::env::set_var("CAREERBREW_HOME", root);
-        let result = goal_schedule(
-            root,
-            chrono::Utc
-                .with_ymd_and_hms(2026, 11, 30, 9, 0, 0)
-                .unwrap()
-                .fixed_offset(),
-        )
-        .and_then(|schedule| replan_goal(root, schedule));
+        let monday = plan_at("2026-11-30", "08:00").unwrap();
+        let today = root.join("day/plan-2026-11-30.json");
+        let replan =
+            || goal_schedule(root, monday).and_then(|schedule| replan_goal(root, schedule));
+        let failed = json!({"calendar_errors":[careerbrew_day::meetings::RECONNECT],"meetings":[],"schedule":[]});
+        std::fs::write(&today, failed.to_string()).unwrap();
+        assert!(replan().unwrap().is_some());
+        assert_eq!(std::fs::read_to_string(&today).unwrap(), failed.to_string());
+        for saved in [
+            json!({"meetings":[]}),
+            json!({"calendar_connected":true,"meetings":[],"calendar_errors":[]}),
+        ] {
+            std::fs::write(&today, saved.to_string()).unwrap();
+            assert!(replan().unwrap().is_none());
+            let plan: Value = serde_json::from_slice(&std::fs::read(&today).unwrap()).unwrap();
+            assert_eq!(plan["schedule"][0]["goal"], true);
+            assert_eq!(plan["free_minutes"], 510);
+        }
+        std::fs::remove_file(today).unwrap();
+        let result = replan();
         match previous {
             Some(value) => std::env::set_var("CAREERBREW_HOME", value),
             None => std::env::remove_var("CAREERBREW_HOME"),
