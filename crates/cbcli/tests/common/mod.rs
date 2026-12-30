@@ -414,6 +414,23 @@ pub const PUBLICATION_LOCKS: [&str; 6] = [
     "day/.cursors.json.lock",
 ];
 
+/// Intentional difference (#784): moving advice into three loop notes changed
+/// their company hashes. Restore only those pairs in pretty or compact snapshots.
+pub fn before_784_snapshot(text: &str) -> String {
+    let mut snapshot = text.to_owned();
+    for (company, current, recorded) in [
+        ("amazon", "6b7cbcf2350a352b", "88787f2f67503903"),
+        ("gitlab", "150c5a36c190a9c4", "dd67648908ced173"),
+        ("google", "e79b7b5e39971405", "eec0d86c7b86aeac"),
+    ] {
+        for space in ["", " "] {
+            let pair = |hash: &str| format!(r#""{company}":{space}"{hash}""#);
+            snapshot = snapshot.replace(&pair(current), &pair(recorded));
+        }
+    }
+    snapshot
+}
+
 /// One data-root file as compared: its path and size, plus a content digest
 /// after `strict`, when the bytes are not a Fernet token
 /// (whose IV makes every encryption differ).
@@ -423,6 +440,10 @@ pub fn file_line(rel: &str, bytes: &[u8]) -> String {
     // promotion document ends with its claim label. Python wrote none.
     let unlabelled;
     let bytes = match std::str::from_utf8(bytes) {
+        Ok(text) if rel == "changes/snapshot.json" => {
+            unlabelled = before_784_snapshot(text);
+            unlabelled.as_bytes()
+        }
         Ok(text) if rel == "out/standup.html" => {
             unlabelled = before_proof_count(text);
             unlabelled.as_bytes()
