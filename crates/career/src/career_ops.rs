@@ -575,12 +575,17 @@ fn tracker_company(
         }
     }
     let id = link_id(link)?;
-    let unknown = matches!(company, "" | "?");
-    // A tracker row number can also belong to an unrelated report.
-    let number = if id.is_empty() && unknown { num } else { &id };
-    let candidates: Vec<_> = reports.iter().filter(|r| r.id == number).collect();
+    if !matches!(company, "" | "?") {
+        return Some((id, company.to_owned()));
+    }
+    // The row number labels an unknown company. Only the report cell can identify a file.
+    if id.is_empty() {
+        return Some((id, format!("? #{num}")));
+    }
+    let candidates: Vec<_> = reports.iter().filter(|r| r.id == id).collect();
     match candidates.as_slice() {
-        [file] if target.is_none() => Some((file.id.clone(), file.company.clone())),
+        [] => Some((id, format!("? #{num}"))),
+        [file] => Some((id, file.company.clone())),
         [_, _, ..] => {
             let names = candidates
                 .iter()
@@ -589,8 +594,6 @@ fn tracker_company(
                 .join(", ");
             Some((String::new(), format!("ambiguous reports {names}")))
         }
-        _ if unknown => Some((id, format!("? #{num}"))),
-        _ => Some((id, company.to_owned())),
     }
 }
 
