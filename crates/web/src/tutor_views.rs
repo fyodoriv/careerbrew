@@ -2195,6 +2195,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reworded_tree_views_prefer_the_specific_link_in_either_order() {
+        let questions = ["What is a B tree?", "What is a B+ tree?"];
+        let mut sources = careerbrew_tutor::public::SourceIds::default();
+        for q in questions {
+            sources.include(q);
+        }
+        let mut cards = questions.map(|q| {
+            Canon::Map(vec![
+                (s("id"), s(q)),
+                (s("question"), s(&format!("Reworded {q}"))),
+                (s("explanation"), s(q)),
+                (s("match"), Canon::List(vec![s(&sources.id(q))])),
+            ])
+        });
+        for _ in 0..2 {
+            let mut view = Explanations {
+                private: vec![],
+                by_match: HashMap::new(),
+                by_question: HashMap::new(),
+            };
+            for card in &cards {
+                let hash = texts_or_absent(card, "match").unwrap().remove(0);
+                view.by_match.insert(
+                    careerbrew_tutor::public::link_key(text(card, "question").unwrap(), hash),
+                    card,
+                );
+            }
+            for q in questions {
+                let (body, id) = view.of(q).unwrap().unwrap();
+                assert!(matches!(body,Canon::Str(v) if v==q));
+                assert!(matches!(id,Canon::Str(v) if v==q));
+            }
+            cards.reverse();
+        }
+    }
+
+    #[test]
     fn exercises_are_parsed_once_until_a_file_changes() {
         let temp = tempfile::tempdir().unwrap();
         let dist = temp.path().join("web/dist");

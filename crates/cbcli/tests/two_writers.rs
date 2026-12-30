@@ -821,7 +821,7 @@ fn consume_keeps_edits_to_tours_notes_and_documents() {
         if argv[1] == "tour" {
             assert!(
                 String::from_utf8_lossy(&out.stderr)
-                    .contains("The input changed during the import. Kept the source."),
+                    .contains("The input changed during the import. Kept the source. The earlier version is saved. Check it and retry the import."),
                 "{out:?}"
             );
         }

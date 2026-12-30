@@ -763,3 +763,71 @@ fn publishing_does_not_replace_the_other_tree() {
     );
     assert_eq!(std::fs::read_to_string(file).unwrap(), old);
 }
+
+#[test]
+fn reworded_links_follow_each_tree_in_both_file_orders() {
+    let _env = lock();
+    let d = deck_home();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let questions = ["What is a B tree?", "What is a B+ tree?"];
+    let mut sources = public::SourceIds::default();
+    let mut reviews = Vec::new();
+    for (i, q) in questions.iter().enumerate() {
+        sources.include(q);
+        let card = cards::add(&d.root, q, "Original", &[], "mine").unwrap();
+        if i == 1 {
+            reviews = vec![
+                json!({"card":card["id"],"rating":"again","at":"2026-10-18T10:00:00+00:00"});
+                3
+            ];
+        }
+    }
+    careerbrew_tutor::write_jsonl(&d.root, "tutor/card-reviews.jsonl", &reviews).unwrap();
+    let mut public_rows:Vec<_>=questions.iter().enumerate().map(|(i,q)|json!({
+        "id":format!("tree-{i}"),"question":format!("Reworded number {i}?"),"topic":"trees",
+        "answer":"Public answer","match":[sources.id(q)],"explanation":format!("Explanation {i}")
+    })).collect();
+    for _ in 0..2 {
+        std::fs::write(
+            d.public.join("trees.yaml"),
+            json!({"cards":public_rows}).to_string(),
+        )
+        .unwrap();
+        let rows = queue(&d, t0(), Some(10));
+        assert_eq!(rows.len(), 2);
+        for (i, q) in questions.iter().enumerate() {
+            let card = rows.iter().find(|c| c["question"] == *q).unwrap();
+            assert_eq!(card["explanation_id"], format!("tree-{i}"));
+            assert_eq!(
+                public::explanation_for(&d.root, &d.public, q)
+                    .unwrap()
+                    .unwrap()["id"],
+                format!("tree-{i}")
+            );
+        }
+        let items = public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        assert!(
+            items.iter().any(|row| row["rewrite"] == "tree-1"
+                && row["reason"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("learners keep failing")),
+            "{items:?}"
+        );
+        public_rows.reverse();
+    }
+    careerbrew_tutor::write_json(
+        &d.root,
+        "tutor/public-skipped.json",
+        &json!({"50c67ccba5d9":"personal"}),
+    )
+    .unwrap();
+    let items = public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+    assert_eq!(
+        items
+            .iter()
+            .filter(|r| r["private"] == true && r["hint"] == "")
+            .count(),
+        2
+    );
+}

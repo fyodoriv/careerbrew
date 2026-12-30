@@ -2755,24 +2755,75 @@ fn private_trees_do_not_overwrite_each_other() {
 }
 
 #[test]
-fn an_old_plain_hash_skip_applies_to_one_tree_only() {
+fn an_old_plain_hash_skip_keeps_both_trees_private() {
     let h = explanation_home(&TREES);
     let path = h.data.join("tutor/public-skipped.json");
     std::fs::write(&path, r#"{"50c67ccba5d9":"personal"}"#).unwrap();
     let rows = explanations(&h);
     assert_eq!(rows.len(), 2);
-    let personal: Vec<_> = rows.iter().filter(|row| row["private"] == true).collect();
-    assert_eq!(personal.len(), 1, "only one skip was saved: {rows:?}");
-    assert_eq!(personal[0]["source_id"], "50c67ccba5d9");
-    let mut other = rows
-        .iter()
-        .find(|row| row["private"] != true)
-        .unwrap()
-        .clone();
-    other["skip"] = serde_json::json!(true);
-    publish_explanations(&h, &mut [other], false);
-    let skips: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    assert_eq!(skips.as_object().unwrap().len(), 2);
+    assert!(
+        rows.iter().all(|r| r["private"] == true && r["hint"] == ""),
+        "{rows:?}"
+    );
+    assert_ne!(rows[0]["source_id"], rows[1]["source_id"]);
+}
+
+#[test]
+fn an_alternate_skip_is_specific_even_after_the_other_question_is_removed() {
+    let h = explanation_home(&TREES);
+    let mut plus = explanations(&h)
+        .into_iter()
+        .find(|r| r["question"] == TREES[1])
+        .unwrap();
+    assert_ne!(plus["source_id"], "50c67ccba5d9");
+    plus["skip"] = serde_json::json!(true);
+    publish_explanations(&h, &mut [plus], false);
+    let rows = explanations(&h);
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        let private = row["question"] == TREES[1];
+        assert_eq!(row["private"] == true, private);
+        assert_eq!(row["hint"] == "", private);
+    }
+    let single = explanation_home(&[TREES[1]]);
+    let skip = "tutor/public-skipped.json";
+    std::fs::copy(h.data.join(skip), single.data.join(skip)).unwrap();
+    let rows = explanations(&single);
+    assert_eq!(rows[0]["private"], true);
+    assert_eq!(rows[0]["hint"], "");
+}
+
+#[test]
+fn reworded_trees_reveal_and_rewrite_the_right_explanations_in_either_order() {
+    let names = [
+        "How do internal records work?",
+        "Where are leaf records linked?",
+    ];
+    for wording in [names, [names[1], names[0]]] {
+        let h = explanation_home(&TREES);
+        let mut rows = explanations(&h);
+        for row in &mut rows {
+            let i = usize::from(row["question"] == TREES[1]);
+            row["question"] = serde_json::json!(wording[i]);
+        }
+        publish_explanations(&h, &mut rows, false);
+        for (question, expected) in TREES.iter().zip(wording) {
+            assert!(
+                reveal_explanation(&h, question).contains(expected),
+                "{question} needs {expected}"
+            );
+        }
+        let id = format!("mine-{}", &careerbrew_tutor::digest(TREES[1])[..10]);
+        let lapse = serde_json::json!({"card":id,"rating":"again"});
+        std::fs::write(
+            h.data.join("tutor/card-reviews.jsonl"),
+            format!("{lapse}\n").repeat(3),
+        )
+        .unwrap();
+        let rewrites = explanations(&h);
+        assert_eq!(rewrites.len(), 1, "{rewrites:?}");
+        assert_eq!(rewrites[0]["question"], wording[1]);
+    }
 }
 
 #[test]
@@ -2819,6 +2870,8 @@ fn a_saved_private_plus_tree_keeps_its_plain_hash() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["question"], TREES[0]);
     assert_ne!(rows[0]["source_id"], "50c67ccba5d9");
+    assert_eq!(rows[0]["private"], true);
+    assert_eq!(rows[0]["hint"], "");
     assert!(reveal_explanation(&h, TREES[1]).contains(TREES[1]));
     assert_eq!(reveal_explanation(&h, TREES[0]), "Original\n");
 }

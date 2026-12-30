@@ -901,3 +901,21 @@ fn refresh_adds_a_distinct_tree_beside_a_saved_plus_tree() {
         .iter()
         .any(|row| row["question"] == plus["question"] && row["id"] == plus["id"]));
 }
+
+#[test]
+fn refresh_names_the_question_holding_an_unrelated_id_and_the_next_step() {
+    let c = Case::new();
+    let mut old = card("What is a B+ tree?");
+    let q = "How do heaps work?";
+    old["id"] = json!(format!("kb-{}", public::qhash(q)));
+    c.seed(&[old]);
+    let error = c.plan(
+        json!([{"deck":"public","action":"add","question":q}]),
+        false,
+        1,
+    );
+    assert!(
+        error.contains("What is a B+ tree?") && error.contains("rewrite"),
+        "{error}"
+    );
+}
