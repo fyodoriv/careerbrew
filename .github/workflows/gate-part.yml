@@ -152,6 +152,20 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse --is-shallow-repository)" = false
 
+      # macOS assigns outgoing ports from 49152, above all our fixed test ports.
+      - name: Reserve fixed test ports before downloads
+        if: runner.os == 'Linux'
+        run: |
+          key=net.ipv4.ip_local_reserved_ports
+          ports=$(cut -d '#' -f1 .github/test-ports.txt | tr -d ' \t' | paste -sd, -)
+          if current=$(sysctl -n "$key" 2>/dev/null) &&
+             sudo -n sysctl -qw "$key=${current:+$current,}$ports" 2>/dev/null &&
+             actual=$(sysctl -n "$key" 2>/dev/null); then
+            echo "$key=$actual"
+          else
+            echo "::warning::Cannot set or verify $key on this runner. Continuing with the connector retry."
+          fi
+
       - name: Workspace free before preparation
         run: df -Pk . | awk 'END {print "workspace-free-kib=" $4}'
 
