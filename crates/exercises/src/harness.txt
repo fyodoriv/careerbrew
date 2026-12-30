@@ -89,8 +89,12 @@ for i, t in enumerate(payload["tests"]):
                     got.append(plain(getattr(obj, op)(*[build(x) for x in a]), None))
             ok = got == t["expected"]
         else:
-            got = plain(target(*[build(a) for a in t["args"]]), t.get("expected"))
+            args = [build(a) for a in t["args"]]
+            got = plain(target(*args), t.get("expected"))
             ok = same(got, t["expected"], payload.get("compare", "exact"))
+            if ok and payload.get("rotate_in_place") and args[0] != t["expected"]:
+                results.append({"i": i, "ok": False, "error": "Rotate the input matrix in place.", "ms": round((time.perf_counter() - t0) * 1000, 2)})
+                continue
         results.append({"i": i, "ok": ok, "got": repr(got)[:300], "ms": round((time.perf_counter() - t0) * 1000, 2)})
     except Exception as e:
         tb = traceback.extract_tb(e.__traceback__)
