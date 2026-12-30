@@ -2,7 +2,7 @@
 use super::*;
 use serde_json::Value;
 
-const STAMP: &str = "b11734181f0b7b56";
+const STAMP: &str = "0b47f94cd6bf2d61";
 
 #[test]
 fn work_command_stamp_tracks_every_byte() {
@@ -642,6 +642,9 @@ fn consent_survives_midnight_and_only_covers_the_prompted_versions() {
     assert_eq!(next["start_tasks"], true);
     assert_eq!(next["fault"], false);
     std::fs::write(h._dir.path().join("checkout/commands/extra.md"), "new").unwrap();
+    assert_eq!(update(&h, key, false)["start_tasks"], false);
+    std::fs::write(h._dir.path().join("checkout/commands/extra.md"), "newer").unwrap();
+    assert_eq!(update(&h, key, true)["start_tasks"], false);
     assert_eq!(update(&h, key, false)["start_tasks"], false);
     strict("2026-12-07T00:01:00");
     assert_eq!(update(&h, key, true)["start_tasks"], false);

@@ -92,9 +92,10 @@ Never use the time of a later shell call as the creation time.
 
 The update lock covers the comparison, including a cached start. Independent Git checkouts refresh together.
 These include local plugins, configured sources and installed agentbrew and dotfiles checkouts under the tooling folder.
-Tooling stays on its branch. Only clean main branches tracking origin/main can advance.
+Tooling stays on its branch. It can advance on the default branch named by origin/HEAD (main if absent) when it tracks that branch on origin.
+A tracked edit prevents a tooling update. Git protects untracked files that an update would overwrite.
 A tracked edit in careerbrew can stay through a safe fast-forward. A refused source checkout skips repairs.
-A refused tooling checkout skips only agent sync. A failed success stamp warns and leaves the update eligible for retry.
+If a tooling checkout stays on its last version, `kept_details` gives the reason and next step. Repairs and agent sync still run. A failed success stamp warns and leaves the update eligible for retry.
 Invalid checkout settings stop the stamped start with a native explanation. The program, dependencies, launcher and web repairs run together.
 Plugin refresh waits for the native program and its environment. Agent sync follows plugin deployment.
 The JSON keeps the redacted checkout and repair details, names failed parts in `kept` and gives a next step.
@@ -103,7 +104,8 @@ An update does not signal another worker.
 A changed instruction, skill, hook or tool configuration asks for a fresh chat before any task.
 A matching command stamp alone cannot prove what other files a chat loaded.
 Missing evidence reads `not known`. A program change alone lets work continue.
-Use `start_tasks` to decide whether to proceed. Only an explicit “go on” accepts today's pending warning.
-Retries in that chat stay blocked until consent. Another chat with the same stale version records a fault and continues.
-Both paths mark the day report. The [private record](privacy.md#where-data-lives) supplies
+Each chat compares the installed parts with its first snapshot, taken before its first update.
+An unanswered prompt stays with that chat across midnight. “Go on” covers only the versions named by that prompt.
+Two existing chats can each need a prompt for the same change. A fresh chat still stale by stamp or start time after a prompt for that version records a fault and continues.
+Consent and repeat faults mark the day report. If an older program rejects the stamp option, force one unstamped update and retry. If it still rejects the option, report that and continue with `careerbrew day run`. The [private record](privacy.md#where-data-lives) supplies
 `update_seconds` to `careerbrew work measure --step 8 --json`.

@@ -32,7 +32,7 @@ pub(crate) const NOT_TOUCHED: &[&str] = &[
     "local commits",
     "diverged",
     "no upstream",
-    "not on main",
+    "not on default branch",
     "detached",
     "fetch failed",
     "not a git checkout",
@@ -165,28 +165,20 @@ fn refresh_source(top: &str, guard: Option<&[String]>) -> Refresh {
         return done(out, "detached");
     }
     let shared = guard.is_some_and(work_update::shared);
-    if shared && branch != "main" {
-        return done(out, "not on main");
+    if shared && branch != default_branch(&where_) {
+        return done(out, "not on default branch");
     }
     let (rc, upstream) = git(
         &where_,
         &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
         10,
     );
-    if rc != 0 || (shared && upstream != "origin/main") {
+    if rc != 0 || (shared && upstream != format!("origin/{branch}")) {
         return done(out, "no upstream");
     }
     let (rc, dirty) = git(
         &where_,
-        &[
-            "status",
-            "--porcelain",
-            if shared {
-                "--untracked-files=normal"
-            } else {
-                "--untracked-files=no"
-            },
-        ],
+        &["status", "--porcelain", "--untracked-files=no"],
         30,
     );
     if rc != 0 {
@@ -308,6 +300,20 @@ fn changed_markdown(top: &str, from: &str, to: &str, changed: &mut Vec<String>) 
     }
 }
 
+fn default_branch(top: &Path) -> String {
+    let head = [
+        "symbolic-ref",
+        "--quiet",
+        "--short",
+        "refs/remotes/origin/HEAD",
+    ];
+    let (rc, name) = git(top, &head, 10);
+    match name.strip_prefix("origin/") {
+        Some(name) if rc == 0 => name.to_owned(),
+        _ => "main".to_owned(),
+    }
+}
+
 /// #249, `day_branch_return`: brings a clean and fully pushed branch back to
 /// the default branch. It switches only: it deletes, resets and stashes
 /// nothing. None: already there, or no branch.
@@ -316,17 +322,7 @@ fn return_branch(top: &Path) -> Option<(String, String)> {
     if rc != 0 || branch.is_empty() {
         return None;
     }
-    let head = [
-        "symbolic-ref",
-        "--quiet",
-        "--short",
-        "refs/remotes/origin/HEAD",
-    ];
-    let (rc, name) = git(top, &head, 10);
-    let main = match name.strip_prefix("origin/") {
-        Some(name) if rc == 0 => name.to_owned(),
-        _ => "main".to_owned(),
-    };
+    let main = default_branch(top);
     if branch == main {
         return None;
     }
@@ -1245,24 +1241,20 @@ fn update_inner(
         }
         let mut blocked = false;
         if agents && repo.join("Agentfile.yaml").is_file() {
-            if let Some(detail) = work_update::sync_refusal(&refresh) {
-                repairs.push(("agent commands".into(), false, detail));
-            } else {
-                match &agentbrew {
-                    None => {
-                        ok = false;
-                        repairs.push((
-                            "agent commands: install agentbrew".into(),
-                            false,
-                            RepairDetail::default(),
-                        ));
-                        blocked = true;
-                    }
-                    Some(path) => commands.push((
-                        "agent commands",
-                        vec![path.display().to_string(), "sync".into()],
-                    )),
+            match &agentbrew {
+                None => {
+                    ok = false;
+                    repairs.push((
+                        "agent commands: install agentbrew".into(),
+                        false,
+                        RepairDetail::default(),
+                    ));
+                    blocked = true;
                 }
+                Some(path) => commands.push((
+                    "agent commands",
+                    vec![path.display().to_string(), "sync".into()],
+                )),
             }
         }
         if !blocked || chat.is_some() {

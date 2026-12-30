@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/work_update.rs,keep-native,rust-00,Native work update repairs and chat version comparison (#3166)
+crates/cbcli/tests/common/work_update.rs,keep-native,rust-00,Synthetic work update and chat restart cases for step rust28b (#3166)

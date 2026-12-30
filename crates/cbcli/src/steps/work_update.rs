@@ -19,18 +19,6 @@ pub(super) fn shared(reasons: &[String]) -> bool {
         .any(|s| matches!(s.as_str(), "agentbrew" | "dotfiles"))
 }
 
-pub(super) fn sync_refusal(refresh: &[(super::Refresh, Vec<String>)]) -> Option<RepairDetail> {
-    let (row, why) = refresh
-        .iter()
-        .find(|(r, why)| shared(why) && NOT_TOUCHED.contains(&r.status))?;
-    let name = why
-        .iter()
-        .find(|s| matches!(s.as_str(), "agentbrew" | "dotfiles"))?;
-    Some(RepairDetail::from(
-        format!("skipped because {name}: {}", row.status).as_str(),
-    ))
-}
-
 pub(super) fn unavailable(start: Instant, reason: &str) -> Outcome {
     answer(json!({"ok":false,"start_tasks":false,"warning":reason,
         "next_step":"Check the reported configuration or permissions and retry /work.",
@@ -278,17 +266,50 @@ pub(super) struct Chat {
     before: [Part; 4],
 }
 
-pub(crate) fn record(root: &Path) -> Option<Value> {
-    data::read_json(root, RECORD, json!({})).ok().filter(|v| {
+// Only a successful read can establish that a record needs a backup.
+fn read_record(root: &Path) -> Result<Option<Value>, ()> {
+    let path = root.join(RECORD);
+    if !path.try_exists().map_err(|_| ())? && !path.is_symlink() {
+        return Ok(Some(json!({})));
+    }
+    let text = data::context()
+        .map_err(|_| ())?
+        .store()
+        .read_text_nofollow(&path, false)
+        .map_err(|_| ())?;
+    Ok(serde_json::from_str::<Value>(&text).ok().filter(|v| {
         v.is_object()
-            && (!root.join(RECORD).exists()
-                || (v["day"].is_string()
-                    && v["seconds"].is_number()
-                    && v["pending"].is_boolean()
-                    && ["asked", "faults", "versions", "since", "pending_chats"]
+            && v["day"].is_string()
+            && v["seconds"].is_number()
+            && v["pending"].is_boolean()
+            && ["faults", "versions", "since", "chats"]
+                .iter()
+                .all(|&k| v[k].is_null() || v[k].is_object())
+            && v["chats"].as_object().is_none_or(|rows| {
+                rows.values().all(|row| {
+                    row["created"].is_i64()
+                        && [
+                            "initial", "asked", "accepted", "faults", "coverage", "prompt",
+                        ]
                         .iter()
-                        .all(|&k| v[k].is_null() || v[k].is_object())))
-    })
+                        .all(|&k| row[k].is_null() || row[k].is_object())
+                })
+            })
+    }))
+}
+
+pub(crate) fn record(root: &Path) -> Option<Value> {
+    read_record(root).ok().flatten()
+}
+
+fn prune(saved: &mut Value, now: i64) {
+    if let Some(rows) = saved["chats"].as_object_mut() {
+        rows.retain(|_, row| {
+            row["created"]
+                .as_i64()
+                .is_some_and(|t| t > now - 14 * 86400)
+        });
+    }
 }
 
 fn warn(reply: &mut Value, warning: &str, step: &str) {
@@ -306,8 +327,17 @@ fn storage_warning(reply: &mut Value) {
 }
 
 fn recover(root: &Path, reply: &mut Value) -> Option<Value> {
-    if let Some(saved) = record(root) {
-        return Some(saved);
+    match read_record(root) {
+        Ok(Some(saved)) => return Some(saved),
+        Err(()) => {
+            warn(
+                reply,
+                "Cannot read work/update-chat.json. Left it in place.",
+                "Check access to work/ and the store key, then retry /work.",
+            );
+            return None;
+        }
+        Ok(None) => {}
     }
     let file = root.join(RECORD);
     let backup = format!(
@@ -370,12 +400,30 @@ impl Chat {
         let Some(mut saved) = recover(root, &mut reply) else {
             return answer(reply);
         };
-        let day = careerbrew_teacher::now_local(root).date_naive().to_string();
-        if saved["day"] != day || saved["pending_chats"][&self.key] != true {
+        let now = careerbrew_teacher::now_local(root);
+        let day = now.date_naive().to_string();
+        prune(&mut saved, now.timestamp());
+        let row = &mut saved["chats"][&self.key];
+        if row["pending"] != true {
             reply["next_step"] = json!("Run /work again to check this chat.");
             return answer(reply);
         }
-        saved["pending_chats"][&self.key] = json!(false);
+        // A different chat can install another version while the prompt is open.
+        if PARTS
+            .iter()
+            .zip(&self.before)
+            .any(|(&part, now)| row["prompt"][part] != now.version(&BTreeSet::new()))
+        {
+            warn(
+                &mut reply,
+                "Installed parts changed after the prompt.",
+                "Run /work again before accepting.",
+            );
+            return answer(reply);
+        }
+        row["accepted"] = row["asked"].clone();
+        row["prompt"] = Value::Null;
+        row["pending"] = json!(false);
         saved["pending"] = json!(false);
         saved["old_day"] = json!(day);
         reply["ok"] = json!(true);
@@ -416,9 +464,12 @@ impl Chat {
         let recovered = recover(root, &mut reply);
         let writable = recovered.is_some();
         let mut saved = recovered.unwrap_or_else(|| json!({}));
-        let day = careerbrew_teacher::now_local(root).date_naive().to_string();
-        if saved["day"] != day {
-            saved["pending_chats"] = json!({});
+        let now = careerbrew_teacher::now_local(root);
+        let day = now.date_naive().to_string();
+        prune(&mut saved, now.timestamp());
+        let mut row = saved["chats"][&self.key].take();
+        if row.is_null() {
+            row = json!({"created":now.timestamp()});
         }
         let after = snapshot(&self.roots, &self.home);
         let stamp = fs::read_to_string(self.roots[0].join("commands/work.md"))
@@ -427,12 +478,12 @@ impl Chat {
                 text.split_once("--loaded-stamp ")
                     .map(|(_, s)| s.split(':').next().unwrap_or_default().to_owned())
             });
-        let pending = saved["pending_chats"][&self.key] == true;
-        let mut ask = pending;
+        let mut ask = row["pending"] == true;
         let mut stale = false;
         let mut fault = false;
         let mut chat = json!({});
         let mut unreadable = BTreeSet::new();
+        let mut prompt = json!({});
         for ((part, before), now) in PARTS.into_iter().zip(self.before).zip(after) {
             let bad = BTreeSet::from_iter(before.bad.iter().chain(&now.bad));
             for path in &bad {
@@ -441,7 +492,27 @@ impl Chat {
             }
             let version = now.version(&bad);
             let prior = before.version(&bad);
-            let changed = prior != version;
+            // The first snapshot belongs to this chat. A different chat may
+            // have installed new parts since then, even on a cache hit.
+            prompt[part] = if bad.is_empty() {
+                json!(version)
+            } else {
+                json!(now.version(&BTreeSet::new()))
+            };
+            let mut excluded = Sha256::new();
+            for path in &bad {
+                excluded.update(Sha256::digest(path.as_os_str().as_encoded_bytes()));
+            }
+            let coverage = format!("{:x}", excluded.finalize());
+            if row["initial"][part].is_null() {
+                row["initial"][part] = json!(prior);
+                row["coverage"][part] = json!(coverage);
+            }
+            let changed = prior != version
+                || (row["coverage"][part] == coverage
+                    && row["initial"][part]
+                        .as_str()
+                        .is_some_and(|initial| initial != version));
             // A sync may rewrite identical bytes. Keep the first observed
             // timestamp for the same content across repeated starts.
             let since = if saved["versions"][part] == prior {
@@ -451,20 +522,29 @@ impl Chat {
             };
             if bad.is_empty() {
                 saved["versions"][part] = json!(version);
-                saved["since"][part] = json!(if changed { now.newest } else { since });
+                saved["since"][part] = json!(if prior != version { now.newest } else { since });
             }
             let old_stamp = part == "commands" && stamp.as_ref().is_some_and(|s| s != &self.loaded);
             let old = changed || old_stamp || self.started.is_some_and(|at| since > at);
             chat[part] = if old {
                 stale = true;
-                if saved["asked"][part] == version {
-                    if !pending {
+                let prompted_elsewhere = saved["chats"]
+                    .as_object()
+                    .is_some_and(|rows| rows.values().any(|other| other["asked"][part] == version));
+                if row["accepted"][part] != version {
+                    // A changed baseline is direct evidence for this chat.
+                    // Only a stale stamp or time on a fresh start can repeat a fault.
+                    if !changed
+                        && row["asked"][part] != version
+                        && (prompted_elsewhere || row["faults"][part] == version)
+                    {
                         fault = true;
+                        row["faults"][part] = json!(version);
                         saved["faults"][part] = json!(day);
+                    } else {
+                        ask = true;
+                        row["asked"][part] = json!(version);
                     }
-                } else {
-                    ask = true;
-                    saved["asked"][part] = json!(version);
                 }
                 json!("old")
             } else {
@@ -474,6 +554,7 @@ impl Chat {
         reply["unreadable"] = json!(unreadable);
         let mut skipped = Vec::new();
         let mut kept = Vec::new();
+        let mut kept_details = Vec::new();
         if let Some(rows) = reply["refresh"].as_array() {
             for row in rows {
                 if row["status"]
@@ -487,12 +568,12 @@ impl Chat {
                         Some(s) if s.starts_with("plugin:") => "plugin",
                         _ => "configured checkout",
                     };
-                    let blocked = if matches!(label, "dotfiles" | "agentbrew") {
-                        "agent commands"
-                    } else {
-                        "all"
-                    };
-                    skipped.push(json!({"source":label,"reason":row["status"],"repairs":blocked,"next_step":"Resolve the checkout status and retry /work --force."}));
+                    let mut detail = json!({"source":label,"reason":row["status"],"next_step":"Resolve the checkout status and retry /work --force."});
+                    if !matches!(label, "dotfiles" | "agentbrew") {
+                        detail["repairs"] = json!("all");
+                        skipped.push(detail.clone());
+                    }
+                    kept_details.push(detail);
                     kept.push(label.to_owned());
                 }
             }
@@ -508,6 +589,7 @@ impl Chat {
                 }
             }
         }
+        reply["kept_details"] = json!(kept_details);
         reply["skipped_repairs"] = json!(skipped);
         if reply.get("next_step").is_none() {
             if fault {
@@ -518,7 +600,11 @@ impl Chat {
             }
         }
         let seconds = self.start.elapsed().as_secs_f64();
-        saved["pending_chats"][&self.key] = json!(ask);
+        row["pending"] = json!(ask);
+        if ask {
+            row["prompt"] = prompt;
+        }
+        saved["chats"][&self.key] = row;
         saved["day"] = json!(day);
         saved["seconds"] = json!(seconds);
         saved["pending"] = json!(ask);
