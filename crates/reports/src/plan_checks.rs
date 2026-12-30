@@ -792,13 +792,30 @@ mod tests {
             .find(|row| row["stage"] == "Warm-up")
             .unwrap()
             .clone();
-        // The Command center reads "ACME  Inc." and "Acme" as one employer.
+        // The Command center reads two cases of one name as one employer.
         let name = again["company"].as_str().unwrap().to_uppercase();
-        again["company"] = json!(format!(" {name}  Inc."));
+        again["company"] = json!(name);
         companies.push(again);
         let expected =
             "measures[2].pivot counts 8 warm-ups and the plan lists 6; add the missing companies";
         assert!(problems(&plan).contains(&expected.to_owned()));
+    }
+
+    #[test]
+    fn two_employers_that_differ_in_the_legal_ending_count_twice() {
+        let mut plan = sample();
+        let companies = plan["companies"].as_array_mut().unwrap();
+        let mut names = ["Acme Inc.", "Acme LLC"].into_iter();
+        for row in companies.iter_mut().filter(|row| row["stage"] == "Warm-up") {
+            if let Some(name) = names.next() {
+                row["company"] = json!(name);
+            }
+        }
+        let found = problems(&plan);
+        assert!(
+            !found.iter().any(|problem| problem.contains("warm-ups")),
+            "{found:?}"
+        );
     }
 
     #[test]

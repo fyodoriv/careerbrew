@@ -862,6 +862,53 @@ mod tests {
     }
 
     #[test]
+    fn a_code_between_two_ranges_stays_unless_it_can_only_open_the_next_one() {
+        let read = |text: &str| -> Vec<(i64, i64, String)> {
+            pay_in_text(text)
+                .into_iter()
+                .map(|pay| {
+                    let currency = pay.currency.unwrap_or_default();
+                    (pay.low / 1000, pay.high / 1000, currency)
+                })
+                .collect()
+        };
+        let row = |low, high, currency: &str| (low, high, currency.to_owned());
+        for (text, want) in [
+            (
+                "140k-160k CAD $200,000-$240,000 USD",
+                vec![row(140, 160, "CAD"), row(200, 240, "USD")],
+            ),
+            (
+                "$120,000 - $140,000 CAD $150,000 - $170,000 CAD",
+                vec![row(120, 140, "CAD"), row(150, 170, "CAD")],
+            ),
+            (
+                "$200,000 - $240,000 USD $140,000 - $160,000 CAD",
+                vec![row(200, 240, "USD"), row(140, 160, "CAD")],
+            ),
+            (
+                "USD $200,000 - $240,000 CAD $140,000 - $160,000",
+                vec![row(200, 240, "USD"), row(140, 160, "CAD")],
+            ),
+            (
+                "$200,000-$240,000 USD $140,000-$160,000 CAD $150,000-$170,000 USD",
+                vec![
+                    row(200, 240, "USD"),
+                    row(140, 160, "CAD"),
+                    row(150, 170, "USD"),
+                ],
+            ),
+            // No other code says which range this one is for.
+            (
+                "$140,000-$160,000 CAD $150,000-$170,000",
+                vec![row(140, 160, "CAD"), row(150, 170, "")],
+            ),
+        ] {
+            assert_eq!(read(text), want, "{text}");
+        }
+    }
+
+    #[test]
     fn a_hand_row_and_a_board_row_of_one_company_count_once() {
         let board = "  - {kind: greenhouse, slug: exampleco, company: Example Labs}";
         for company in ["Example Labs", "ExampleCo"] {
