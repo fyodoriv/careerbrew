@@ -672,6 +672,13 @@ fn gains(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             );
         }
     };
+    // With damaged bets the parser takes any name, so say why one with no row
+    // cannot be checked.
+    if tool.is_some_and(|t| all.iter().all(|g| g.tool != t)) {
+        if let Err(why) = careerbrew_career::gain_tools::names(&ctx.root) {
+            return stopped(why);
+        }
+    }
     let kept =
         |g: &&Gain| tool.is_none_or(|t| g.tool == t) && (!confirmed || g.state == "confirmed");
     let rows: Vec<&Gain> = all
