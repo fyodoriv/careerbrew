@@ -3,7 +3,10 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+#[path = "common/watch_status.rs"]
+mod watch_status;
 use oracle::{assert_same, prepare_setup};
+use watch_status::stopped_status;
 
 use common::*;
 
@@ -104,22 +107,6 @@ fn saved_cycle_and_counts_keep_result_order() {
         ],
     );
     stopped_status(&h, "stored cycle");
-}
-
-/// Intentional difference (#3429). A saved pause with no lock owner now
-/// reports a stop. Compare every other byte with the recorded answer.
-fn stopped_status(h: &Home, label: &str) -> String {
-    let args = ["day", "watch", "status"];
-    let case = oracle::replay_case(h, &args, label);
-    let mut direct = observe(h, &args, &Side::Native);
-    let stdout = direct.stdout.clone();
-    let reason = "No process holds the watcher lock. Run `careerbrew day watch on` to restart it. This also ends the pause.\n";
-    assert!(stdout.contains(reason), "{stdout}");
-    direct.stdout = stdout
-        .replacen(": stopped  ", ": paused  ", 1)
-        .replacen(reason, "", 1);
-    oracle::compare(&case, &direct, true, label);
-    stdout
 }
 
 const CYCLE: (&str, &str) = (
