@@ -295,7 +295,43 @@ fn two_quiet_turns_leave_what_python_leaves() {
 /// first two turns leave what Python's two turns leave.
 #[test]
 fn twenty_turns_with_work_need_no_python() {
-    let record = record();
+    let mut record = record();
+    // Intentional difference #3337: on December 3 the graphs goal rotates
+    // to lesson, cards and mistakes. Coding comes first on the weekly list.
+    let goals = &mut record["work_turns"]["goals"];
+    let suggestion = &mut goals["state"]["last_suggestion"];
+    assert_eq!(*suggestion, "study:goal:exercise");
+    *suggestion = "study:goal:lesson".into();
+    let saved = &mut goals["saved"];
+    let plan = &mut saved["day/plan-2026-12-03.json"];
+    let mut data: Value = serde_json::from_str(plan.as_str().unwrap()).unwrap();
+    let blocks = data["schedule"].as_array_mut().unwrap();
+    let coding = blocks.remove(0);
+    assert_eq!(coding["task"], "goal:exercise");
+    for (block, (start, end)) in
+        blocks
+            .iter_mut()
+            .zip([("10:00", "10:10"), ("10:15", "10:25"), ("10:30", "10:40")])
+    {
+        block["start"] = format!("2026-12-03T{start}-05:00").into();
+        block["end"] = format!("2026-12-03T{end}-05:00").into();
+    }
+    *plan = serde_json::to_string_pretty(&data).unwrap().into();
+    let log = &mut saved["day/log-2026-12-03.md"];
+    *log = log
+        .as_str()
+        .unwrap()
+        .replace(
+            "This week: Mistake review: your prevention cards",
+            "This week: Coding: 1 exercise(s) in graphs",
+        )
+        .into();
+    for event in goals["events"].as_array_mut().unwrap() {
+        if event["event"] == "day.plan" {
+            assert_eq!(event["tasks"], 4);
+            event["tasks"] = 3.into();
+        }
+    }
     for name in [
         "tasks",
         "goals",

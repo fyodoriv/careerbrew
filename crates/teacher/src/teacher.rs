@@ -476,7 +476,9 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let only_ai = study::corporate(ctx)? && study::teaches_ai(&goal);
     let allowed =
         |ex: &Value| !only_ai || seams::AI_PATTERNS.contains(&text(field(ex, "pattern")).as_str());
-    if let Some(back) = retry_due(ctx, allowed)? {
+    let history = seams::attempts(ctx, None)?;
+    let mut retry_later = pending_retries(&s, &history);
+    if let Some(back) = retry_due(ctx, &retry_later, &history, allowed)? {
         return Ok(back);
     }
     let review_first = due
@@ -510,7 +512,6 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         })
         .map(|row| text(field(row, "ref")))
         .collect::<BTreeSet<_>>();
-    let mut retry_later = list_of(&s, "retry_later");
     retry_later.extend(
         seams::load(ctx)?
             .iter()
@@ -519,8 +520,8 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     );
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
         let patterns = list_of(&focus, "patterns");
-        if let Some(back) = seams::review_due(ctx, &patterns, &retry_later, allowed)? {
-            let (tries, hints) = unlocked_hints(ctx, &back)?;
+        if let Some(back) = seams::review_due(ctx, &history, &patterns, &retry_later, allowed)? {
+            let (tries, hints) = unlocked_hints(&history, &back);
             let mut public = public_exercise(ctx, &back)?;
             // Unfinished work of this review survives a reload.
             if tries == 0 && !draft_since_pass(ctx, &text(field(&back, "id")))? {
@@ -593,7 +594,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
                 data,
             ));
         }
-        let (tries, hints) = unlocked_hints(ctx, ex)?;
+        let (tries, hints) = unlocked_hints(&history, ex);
         let mut public = public_exercise(ctx, ex)?;
         public["hints"] = json!(hints);
         if tries >= 2 {
@@ -704,33 +705,49 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     ))
 }
 
-fn unlocked_hints(ctx: &Ctx, ex: &Value) -> Result<(usize, Vec<Value>)> {
+fn unlocked_hints(history: &[Value], ex: &Value) -> (usize, Vec<Value>) {
     let id = text(field(ex, "id"));
-    let tries = seams::attempts(ctx, Some(&id))?
+    let tries = history
         .iter()
         .rev()
+        .filter(|row| row["exercise"] == id)
         .take_while(|a| !truthy(field(a, "correct")))
         .count();
     let mut hints = ex["hints"].as_array().cloned().unwrap_or_default();
     hints.truncate(tries);
-    Ok((tries, hints))
+    (tries, hints)
 }
 
-fn retry_ready(ctx: &Ctx, id: &str) -> Result<bool> {
-    let tries = seams::attempts(ctx, Some(id))?;
+fn last_try<'a>(history: &'a [Value], id: &str) -> Option<&'a Value> {
+    history.iter().rev().find(|row| row["exercise"] == id)
+}
+
+/// A passing terminal submission leaves the saved retry list unchanged.
+/// Only a later failed attempt puts that exercise back on the retry clock.
+fn pending_retries(saved: &Value, history: &[Value]) -> Vec<String> {
+    let mut pending = list_of(saved, "retry_later");
+    pending.retain(|id| last_try(history, id).is_none_or(|last| !truthy(field(last, "correct"))));
+    pending
+}
+
+fn retry_ready(ctx: &Ctx, history: &[Value], id: &str) -> bool {
     let cut = careerbrew_tutor::stamp_state(now_utc(&ctx.root) - Duration::days(RETRY_DAYS));
-    Ok(tries.last().is_some_and(|last| {
+    last_try(history, id).is_some_and(|last| {
         !truthy(field(last, "correct"))
             && crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut
-    }))
+    })
 }
 
 /// `_retry_due`: the first retry exercise whose last try is RETRY_DAYS old.
-fn retry_due(ctx: &Ctx, allowed: impl Fn(&Value) -> bool) -> Result<Option<Value>> {
-    let keep = list_of(&state(ctx)?, "retry_later");
+fn retry_due(
+    ctx: &Ctx,
+    keep: &[String],
+    history: &[Value],
+    allowed: impl Fn(&Value) -> bool,
+) -> Result<Option<Value>> {
     for id in keep {
-        if retry_ready(ctx, &id)? {
-            let ex = seams::get(ctx, &id)?;
+        if retry_ready(ctx, history, id) {
+            let ex = seams::get(ctx, id)?;
             if !allowed(&ex) {
                 continue;
             }
@@ -1206,14 +1223,15 @@ pub fn opened_item(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>
         }
         if kind == "exercise" {
             let id = text(field(&ex, "id"));
-            let retry = list_of(&state(ctx)?, "retry_later").contains(&id);
+            let history = seams::attempts(ctx, None)?;
+            let retry = pending_retries(&state(ctx)?, &history).contains(&id);
             let hints = if retry {
-                if !retry_ready(ctx, &id)? {
+                if !retry_ready(ctx, &history, &id) {
                     return Ok(None);
                 }
                 vec![]
             } else {
-                unlocked_hints(ctx, &ex)?.1
+                unlocked_hints(&history, &ex).1
             };
             step["exercise"]["hints"] = json!(hints);
             step["retry"] = json!(retry);
