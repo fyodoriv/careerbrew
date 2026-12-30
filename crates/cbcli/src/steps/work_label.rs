@@ -464,3 +464,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         emit_event: true,
     })
 }
+
+#[test]
+fn screen_reserves_two_minutes_for_tool_completion() {
+    let start = Instant::now();
+    let deadline = screen_deadline(start);
+    assert_eq!(deadline.duration_since(start), Duration::from_secs(480));
+    assert!(screen_deadline(start - Duration::from_secs(481)) <= Instant::now());
+}

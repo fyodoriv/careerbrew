@@ -251,6 +251,7 @@ fn hosted(h: &Home, server: &Fixture) {
 #[test]
 fn only_public_text_reaches_the_second_route_once() {
     let mut h = setup();
+    std::fs::write(h.data.join("work/ranking.yaml"), "projects:\n  sample: {kind: goal, goal: PRIVATE_CANARY}\n  spare: {kind: upkeep, goal: ''}\n").unwrap();
     let server = Fixture::start(vec![
         reply("true"),
         reply(r#"{"kind":"goal","worker":"cheap"}"#),
@@ -336,4 +337,92 @@ fn missing_model_and_missing_link_are_upkeep() {
 fn agent_text_budgets() {
     assert!(include_bytes!("../../../commands/work.md").len() <= 7000);
     assert!(include_bytes!("../../../docs/agent-hosts.md").len() <= 7000);
+}
+
+#[test]
+fn new_work_precedes_retries_even_across_batches() {
+    let mut h = setup();
+    let server = Fixture::start(vec![
+        reply("{}"),
+        reply("false"),
+        reply("false"),
+        reply("false"),
+    ])
+    .unwrap();
+    model::model_repo(&mut h, server.port, false);
+    run(&h, SCREEN, batch("retry"));
+    let mut input = batch("retry");
+    input[0]["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"number":8,"title":"first new"}));
+    input
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"project":"sample","tasks":[{"number":9,"title":"last new"}]}));
+    run(&h, SCREEN, input);
+    let calls = server.seen();
+    assert_eq!(calls.len(), 4);
+    for (call, title) in calls[1..].iter().zip(["first new", "last new", "retry"]) {
+        assert!(call.body.as_ref().unwrap()["messages"][1]["content"]
+            .as_str()
+            .unwrap()
+            .contains(title));
+    }
+}
+
+#[test]
+fn next_batch_can_see_the_previous_save() {
+    let mut h = setup();
+    let file = h.data.join("work/labels.yaml");
+    let (send, seen) = std::sync::mpsc::channel();
+    let server = Fixture::respond(move |_| {
+        send.send(file.exists()).unwrap();
+        reply("false").into()
+    })
+    .unwrap();
+    model::model_repo(&mut h, server.port, false);
+    run(
+        &h,
+        SCREEN,
+        json!([{"project":"sample","tasks":[{"number":7}]},{"project":"sample","tasks":[{"number":8}]}]),
+    );
+    assert_eq!(seen.try_iter().collect::<Vec<_>>(), [false, true]);
+}
+
+#[test]
+fn fallback_cannot_replace_a_concurrent_model_answer() {
+    let mut h = setup();
+    let file = h.data.join("work/labels.yaml");
+    let server=Fixture::respond(move |_| {
+        std::fs::write(&file,"sample:\n  '7': {kind: goal, worker: strong, goal_link: PRIVATE_CANARY, digest: synthetic}\n").unwrap();
+        reply("{}").into()
+    }).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    assert!(run(&h, SCREEN, batch("same")).contains("Invalid local"));
+    assert_eq!(rank(&h)["tasks"][0]["worker"], "strong");
+}
+
+#[test]
+fn distinguishes_disabled_models_from_no_allowed_route() {
+    let mut h = setup();
+    let server = Fixture::start(vec![reply("false")]).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    let path = h._dir.path().join("repo/config/models.yaml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        path,
+        text.replace("private_data: true", "private_data: false"),
+    )
+    .unwrap();
+    let notice = run(&h, SCREEN, batch("PRIVATE_CANARY"));
+    assert!(
+        notice.contains("No eligible local route")
+            && !notice.contains("Start Ollama")
+            && !notice.contains("PRIVATE_CANARY"),
+        "{notice}"
+    );
+    common::with_env(&mut h, "CAREERBREW_LLM", "off");
+    assert!(run(&h, SCREEN, batch("same")).contains("CAREERBREW_LLM=off"));
+    assert!(server.seen().is_empty());
 }
