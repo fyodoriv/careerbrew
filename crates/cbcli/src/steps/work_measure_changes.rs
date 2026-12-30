@@ -177,6 +177,113 @@ pub(super) fn delivered(receipt: &Value, since: NaiveDate, through: NaiveDate) -
     Some(rows.len() as u64)
 }
 
+fn checkouts_config() -> Value {
+    std::env::var("CAREERBREW_MEASURE_CHECKOUTS")
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .unwrap_or(Value::Null)
+}
+
+const TOPICS: &str =
+    include_str!("../../../../knowledge/curricula/ai-engineering/change-topics.txt");
+
+pub(super) fn check(topic: &str) -> Option<&'static str> {
+    TOPICS.lines().find_map(|line| {
+        let (name, rest) = line.split_once('|')?;
+        (name == topic).then_some(rest.split_once('|')?.0)
+    })
+}
+
+// Only a course topic can leave the classifier. An optional cached local
+// choice can break a tie but cannot invent a topic or supply prompt text.
+fn topic(message: &str, response: &Value) -> Option<&'static str> {
+    let words = message
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let words = format!(" {words} ");
+    let mut matches = TOPICS.lines().filter_map(|line| {
+        let mut fields = line.split('|');
+        let name = fields.next()?;
+        (careerbrew_teacher::seams::AI_PATTERNS.contains(&name)
+            && fields
+                .skip(1)
+                .any(|term| words.contains(&format!(" {term} "))))
+        .then_some(name)
+    });
+    let first = matches.next()?;
+    let choice = response
+        .as_str()
+        .and_then(|s| serde_json::from_str::<Value>(s).ok());
+    Some(
+        matches
+            .find(|name| choice.as_ref().and_then(|v| v["topic"].as_str()) == Some(*name))
+            .unwrap_or(first),
+    )
+}
+
+pub(super) fn lesson(
+    primary: &Path,
+    today: NaiveDate,
+    kept: &Value,
+) -> Option<(String, &'static str)> {
+    let receipt = super::work_measure::recent_changes(today)?;
+    let first = receipt["from"].as_str()?.parse::<NaiveDate>().ok()?;
+    if !(0..=6).contains(&(today - first).num_days()) {
+        return None;
+    }
+    let rows = receipt_window(&receipt, first, today)?;
+    let changes = integrations(rows)?;
+    let config = checkouts_config();
+    let mut paths = BTreeMap::new();
+    for change in changes {
+        let commit = change.commit;
+        if kept["taught_changes"]
+            .as_array()
+            .is_some_and(|seen| seen.iter().any(|id| id == commit))
+        {
+            continue;
+        }
+        let Some(path) = paths
+            .entry(change.repo)
+            .or_insert_with(|| checkout(&config, primary, change.repo))
+        else {
+            continue;
+        };
+        // S29 identifies public integrations by object ID. Read the title and
+        // body only from the matching checkout, never a diff or a working file.
+        let Some(text) = git(
+            path,
+            &[
+                "show",
+                "-s",
+                "--no-notes",
+                "--no-show-signature",
+                "--format=%P%n%B",
+                commit,
+                "--",
+            ],
+        ) else {
+            continue;
+        };
+        let Some((parents, message)) = text.split_once('\n') else {
+            continue;
+        };
+        if parents.split_whitespace().next() != Some(change.parent) {
+            continue;
+        }
+        let row = rows
+            .iter()
+            .find(|r| r["commit"] == commit && r["repo"] == change.repo)?;
+        if let Some(name) = topic(message, &row["ollama_response"]) {
+            return Some((commit.to_owned(), name));
+        }
+    }
+    None
+}
+
 pub(super) fn median(
     primary: &Path,
     receipt: &Value,
@@ -184,10 +291,7 @@ pub(super) fn median(
     through: NaiveDate,
 ) -> Result<f64, &'static str> {
     let rows = receipt_window(receipt, since, through).ok_or(INVALID)?;
-    let config = std::env::var("CAREERBREW_MEASURE_CHECKOUTS")
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .unwrap_or(Value::Null);
+    let config = checkouts_config();
     let mut checkouts = BTreeMap::new();
     let mut sizes = Vec::new();
     for Integration {

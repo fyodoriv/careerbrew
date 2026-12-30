@@ -593,6 +593,10 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
         &format!("{first}\n{agent}\n{second}\n"),
     );
     assert!(h.run(DAY, "10:03", TEACH).contains("done for today"));
+    let drills = measure();
+    assert_eq!(drills["study_days"], 2);
+    assert_eq!(drills["repeat_right_percent"], 100.0);
+    assert!(!h.1.join("teach/steps.jsonl").exists());
     h.write("teach/steps.jsonl",concat!(
         "{\"at\":\"2026-11-19T10:00:00Z\",\"kind\":\"lesson\",\"ref\":\"evals\",\"outcome\":\"not-yet\"}\n",
         "{\"at\":\"2026-11-20T10:00:00Z\",\"kind\":\"lesson\",\"ref\":\"evals\",\"outcome\":\"not-yet\"}\n"));
@@ -604,10 +608,20 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
 
 #[test]
 fn only_public_ai_changes_become_short_lessons_even_with_a_broken_local_choice() {
-    for (message, eligible) in [
-        ("Adjust spacing", false),
-        ("Test prompt injection with a synthetic-canary", true),
+    for (message, response, expected) in [
+        ("Adjust spacing", r#"{"topic":"safety"}"#, None),
+        (
+            "Test prompt injection with a synthetic-canary",
+            "{broken",
+            Some("safety"),
+        ),
+        (
+            "Count token usage for prompt injection tests",
+            r#"{"topic":"cost speed and logs"}"#,
+            Some("cost speed and logs"),
+        ),
     ] {
+        let eligible = expected.is_some();
         let h = Home::new(ON);
         h.grow();
         let repo = h.0.path().join("checkout");
@@ -639,7 +653,7 @@ fn only_public_ai_changes_become_short_lessons_even_with_a_broken_local_choice()
         let receipt = h.0.path().join("receipt.json");
         let run = |date| {
             let row = serde_json::json!({"repo":"example/tool","pr":1,"commit":commit,
-                "parent":parent,"ollama_response":"{broken"});
+                "parent":parent,"ollama_response":response});
             fs::write(
                 &receipt,
                 serde_json::json!({"counter":"s29","complete":true,
@@ -671,8 +685,11 @@ fn only_public_ai_changes_become_short_lessons_even_with_a_broken_local_choice()
         assert!(!open.contains("synthetic-canary"));
         let saved = h.kept().unwrap();
         assert!(!saved.to_string().contains("synthetic-canary"));
-        if eligible {
-            assert_eq!(saved["ref"], "safety");
+        if let Some(expected) = expected {
+            if expected == "safety" {
+                assert!(open.contains("granting permission"));
+            }
+            assert_eq!(saved["ref"], expected);
             let question = h.run(
                 DAY,
                 "10:01",

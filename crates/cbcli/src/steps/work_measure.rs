@@ -1,5 +1,8 @@
 //! Local measurements for the /work change plan.
-use super::{rust31, unowned, work_measure_changes, work_measure_chats, work_measure_surface, Ctx};
+use super::{
+    rust31, unowned, work_measure_changes, work_measure_chats, work_measure_surface, work_study,
+    Ctx,
+};
 use crate::{args::Parsed, Outcome};
 use careerbrew_tutor as data;
 use chrono::{DateTime, Days, FixedOffset, NaiveDate, Utc};
@@ -268,13 +271,19 @@ pub fn guards(report: &mut Value, saved: &Value) {
     };
 }
 
-fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) {
-    let Ok(rows) = data::read_jsonl(root, STARTS) else {
-        return;
-    };
+fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> {
+    let rows = data::read_jsonl(root, STARTS).ok()?;
+    let mut opened = BTreeSet::new();
     let times = rows.iter().filter_map(|row| {
         let date = NaiveDate::from_num_days_from_ce_opt(i32::try_from(row["day"].as_i64()?).ok()?)?;
-        (since <= date && date <= today).then_some(row["result"].as_u64()?)
+        let result = row["result"].as_u64()?;
+        if !(since..=today).contains(&date) {
+            return None;
+        }
+        if result == 1 {
+            opened.insert(date);
+        }
+        Some(result)
     });
     let (good, tried) = times.fold((0u64, 0u64), |(good, tried), result| {
         (
@@ -294,27 +303,7 @@ fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) {
             );
         }
     }
-}
-
-fn study_days(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> {
-    let path = "teach/steps.jsonl";
-    if !root.join(path).is_file() {
-        return None;
-    }
-    let zone = data::local_zone(root);
-    let mut days = BTreeSet::new();
-    for row in data::read_jsonl(root, path).ok()? {
-        if row["kind"] == "lesson"
-            && matches!(row["outcome"].as_str(), Some("confirmed" | "not-yet"))
-        {
-            let at = careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
-            let date = at.with_timezone(&zone).date_naive();
-            if (since..=today).contains(&date) {
-                days.insert(date);
-            }
-        }
-    }
-    Some(days.len())
+    (!opened.is_empty()).then_some(opened.len())
 }
 
 fn start_tokens(root: &Path, first: NaiveDate, last: NaiveDate) -> Option<u64> {
@@ -425,7 +414,29 @@ fn delivery_count(
     }
 }
 
+fn delivery_archive() -> Option<PathBuf> {
+    std::env::var_os("REVAMP_DELIVERED_CHANGES")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")))
+}
+
+pub(super) fn recent_changes(today: NaiveDate) -> Option<Value> {
+    let archive = delivery_archive();
+    // An optional lesson should not hold up the start of work.
+    read_delivery(archive.as_deref(), today, today, 8)
+}
+
 fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -> Option<Value> {
+    read_delivery(archive, first, last, 90)
+}
+
+fn read_delivery(
+    archive: Option<&Path>,
+    first: NaiveDate,
+    last: NaiveDate,
+    seconds: u64,
+) -> Option<Value> {
     if first > last {
         return None;
     }
@@ -441,7 +452,7 @@ fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -
     counter_with_timeout(
         Path::new("node"),
         &[script.to_str()?, "--delivered", &range, "--json"],
-        std::time::Duration::from_secs(90),
+        std::time::Duration::from_secs(seconds),
     )
 }
 
@@ -568,13 +579,13 @@ fn save_baseline(
     let last: NaiveDate = LAST.parse().ok()?;
     let mut report = baseline["metrics"].clone();
     if report["start_ok_percent"] == NO_DATA || report["work_starts_ok"] == NO_DATA {
-        starts(&mut report, &ctx.root, first, last);
+        let _ = starts(&mut report, &ctx.root, first, last);
     }
     if report["study_days"] == NO_DATA {
         set(
             &mut report,
             "study_days",
-            study_days(&ctx.root, first, last),
+            work_study::read(&ctx.root, first, last).map(|reading| reading.days),
         );
     }
     if report["start_tokens"] == NO_DATA {
@@ -805,10 +816,7 @@ fn shared_readings(
 ) {
     use work_measure_chats::{Archive, NO_BASELINE, NO_DELIVERY};
     let (since, through) = window;
-    let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")));
+    let archive = delivery_archive();
     let receipt = delivery_receipt(archive.as_deref(), since, through);
     let delivered = delivery_count(receipt.as_ref(), since, through);
     let size = repo
@@ -851,9 +859,10 @@ fn report(
     since: Option<NaiveDate>,
     today: NaiveDate,
     read_shared: bool,
-    step_window: bool,
+    step: Option<i64>,
     baseline: Option<Value>,
 ) -> Value {
+    let step_window = step.is_some();
     let mut report = measure_slots();
     attach_baseline(&mut report, baseline.as_ref());
     if repo.is_some_and(super::rust28b::start::work_hold::tested) {
@@ -870,17 +879,20 @@ fn report(
         repo.and_then(|repo| work_measure_surface::read(repo, ctx.reg)),
     );
     if let Some(since) = since {
-        set(
-            &mut report,
-            "days",
-            (today >= since).then(|| (today - since).num_days()),
-        );
-        starts(&mut report, &ctx.root, since, today);
-        set(
-            &mut report,
-            "study_days",
-            study_days(&ctx.root, since, today),
-        );
+        let opened = starts(&mut report, &ctx.root, since, today);
+        if step == Some(3) {
+            set(&mut report, "days", opened);
+        } else {
+            set(
+                &mut report,
+                "days",
+                (today >= since).then(|| (today - since).num_days()),
+            );
+        }
+        if let Some(study) = work_study::read(&ctx.root, since, today) {
+            report["study_days"] = json!(study.days);
+            set(&mut report, "repeat_right_percent", study.repeat_right);
+        }
         set(
             &mut report,
             "inside_percent",
@@ -1114,15 +1126,37 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(err());
         }
     }
-    let report = report(
+    let since = first_day(&ctx.root, step, today);
+    let mut report = report(
         ctx,
         repo.as_deref(),
-        first_day(&ctx.root, step, today),
+        since,
         today,
         start.is_none(),
-        step.is_some(),
+        step,
         baseline,
     );
+    if step == Some(3) {
+        for (field, reason) in [
+            ("days", "no recorded work starts"),
+            (
+                "study_days",
+                "no readable lesson or AI engineering skills record",
+            ),
+            (
+                "repeat_right_percent",
+                "no subject answered on two different days",
+            ),
+        ] {
+            if report[field] == NO_DATA {
+                report[format!("{field}_reason")] = json!(if since.is_none() {
+                    "no step 3 deployment date"
+                } else {
+                    reason
+                });
+            }
+        }
+    }
     if start.is_some() || step.is_none() {
         let Some((_lock, saved)) = daily_row.or_else(locked_daily) else {
             return Some(damaged(DAILY));

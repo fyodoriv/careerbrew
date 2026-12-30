@@ -1,5 +1,5 @@
 //! One terminal for the existing growth lane. No background reader or chat history copy.
-use super::{rust21, rust31, Ctx};
+use super::{rust21, rust31, work_measure_changes, work_study, Ctx};
 use crate::{args::Parsed, Outcome};
 use careerbrew_teacher::{daily, seams, teacher, Ctx as Teacher};
 use careerbrew_tutor as data;
@@ -94,6 +94,11 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
             "Lessons are off.{note} To enable them run careerbrew config set daily_lesson true."
         ));
     }
+    if work_study::graded_today(&ctx.root)
+        .map_err(|_| "Check tutor/attempts.jsonl and retry work teacher.")?
+    {
+        return Ok(DONE.into());
+    }
     let repo =
         rust21::repo().ok_or("Check CAREERBREW_NATIVE_REPO and retry with an absolute path.")?;
     let cards = rust21::public_cards(&repo)
@@ -101,13 +106,26 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
     let vault =
         data::context().map_err(|_| "Check access to the data folder and retry work teacher.")?;
     let teacher = careerbrew_web::teach_view::daily_context(&vault, repo, cards);
-    if grade.is_none()
-        && daily::pick(&teacher, &job_talk)
-            .map_err(|_| PICK)?
-            .is_none()
-    {
-        return Ok("No lesson due today.".into());
-    }
+    // Resolve a public change outside the daily lock, only on first launch.
+    // A concurrent launcher still has to win the session claim below.
+    let change_lesson = if grade.is_none() {
+        let Some(pick) = daily::pick(&teacher, &job_talk).map_err(|_| PICK)? else {
+            return Ok("No lesson due today.".into());
+        };
+        if session_id.is_none()
+            && request.is_none()
+            && pick["session"].is_null()
+            && pick["work"] == false
+            && pick["kind"] != "mistake"
+            && pick["reminded"] != true
+        {
+            work_measure_changes::lesson(&teacher.repo, careerbrew_teacher::today(&ctx.root), &pick)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     // Read the sentence as data before locking the daily record.
     let mut sentence = String::new();
     let request = if request == Some("-") {
@@ -145,7 +163,7 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
     if session_id.is_some() {
         if let Some(words) = request {
             if !change(&mut lesson, words, left) {
-                return Ok("Choose a general engineering topic like Rust ownership or a duration like 10 minutes.".into());
+                return Ok("Which engineering topic or how many minutes would you like?".into());
             }
             lesson["opened"] = json!(careerbrew_teacher::stamp(&ctx.root));
         }
@@ -171,6 +189,21 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
     lesson["session"] = json!(id.to_string());
     lesson["opened"] = json!(careerbrew_teacher::stamp(&ctx.root));
     lesson["minutes"] = json!(left.min(15));
+    if let Some((commit, name)) = change_lesson.filter(|_| !work && lesson["reminded"] != true) {
+        lesson["kind"] = json!("lesson");
+        lesson["ref"] = json!(name);
+        lesson["title"] = json!(format!("Lesson: {name}"));
+        lesson["why"] = json!("A recent public change used this idea.");
+        lesson["from_change"] = json!(true);
+        lesson["minutes"] = json!(left.min(5));
+        if lesson["taught_changes"].is_null() {
+            lesson["taught_changes"] = json!([]);
+        }
+        lesson["taught_changes"]
+            .as_array_mut()
+            .ok_or(DAILY)?
+            .push(json!(commit));
+    }
     let prompt = question(&teacher, &lesson, false).ok_or(QUESTION)?;
     daily::save(&ctx.root, &lesson).map_err(|_| DAILY)?;
     drop(lock);
@@ -193,17 +226,31 @@ fn topic(words: &str) -> Option<&'static str> {
 }
 
 fn change(lesson: &mut Value, words: &str, left: i64) -> bool {
-    let lower = words.trim().trim_end_matches('.').to_ascii_lowercase();
-    if let Some(duration) = lower.strip_suffix(" minutes") {
+    let lower = words
+        .trim()
+        .trim_end_matches(['.', '?', '!'])
+        .to_ascii_lowercase();
+    let duration = lower
+        .strip_prefix("i have ")
+        .or_else(|| lower.strip_prefix("make it "))
+        .unwrap_or(&lower);
+    if let Some(duration) = duration
+        .strip_suffix(" minutes")
+        .or_else(|| duration.strip_suffix(" minute"))
+    {
         let Some(minutes) = duration.parse::<i64>().ok().filter(|n| *n > 0) else {
             return false;
         };
         lesson["minutes"] = json!(minutes.min(left));
-    } else if let Some(name) = lower.strip_prefix("teach me ").and_then(topic) {
+    } else if let Some(name) = ["teach me ", "can we study ", "let's study ", "switch to "]
+        .iter()
+        .find_map(|prefix| lower.strip_prefix(*prefix).and_then(topic))
+    {
         lesson["kind"] = json!("lesson");
         lesson["ref"] = json!(name);
         lesson["title"] = json!(format!("Lesson: {name}"));
         lesson["why"] = json!("You chose this topic.");
+        lesson["from_change"] = json!(false);
     } else {
         return false;
     }
@@ -246,6 +293,9 @@ fn question(ctx: &Teacher, lesson: &Value, for_chat: bool) -> Option<String> {
         }
         let title = teacher::lesson_name(&ctx.repo, pattern).ok()?;
         let check = match pattern {
+            _ if lesson["from_change"] == true && !work => {
+                work_measure_changes::check(pattern)?.to_owned()
+            }
             "Rust ownership" => {
                 "Why can a function borrow a String twice but only take ownership of it once?"
                     .into()

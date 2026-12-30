@@ -320,7 +320,8 @@ pub fn attempts(root: &Path) -> Result<Vec<Value>> {
 }
 
 /// `engine.AI_DRILL_TOPICS`.
-const AI_DRILL_TOPICS: [&str; 3] = ["llm system design", "ai debugging", "ai project deep-dive"];
+pub const AI_DRILL_TOPICS: [&str; 3] =
+    ["llm system design", "ai debugging", "ai project deep-dive"];
 
 /// `engine.goal_topics`: whether the current goal (the nearest dated one still
 /// ahead, else the first undated one) asks for AI engineering.
