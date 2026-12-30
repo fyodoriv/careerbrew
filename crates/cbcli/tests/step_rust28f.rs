@@ -71,12 +71,82 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
     })
 }
 
+// Intentional difference #3344. Python treated the gap before December 7
+// as the last week. Restore just that blocker for the recorded page hashes.
+fn before_gap(mut text: String) -> String {
+    let html = text.contains("<li>Pivot line crossed: past-target-hours");
+    let (start, end, separator) = if html {
+        ("<li>", "</li>", "")
+    } else {
+        ("{", "}", ",\n  ")
+    };
+    let at = text.find("Pivot line crossed: past-target-hours").unwrap();
+    let from = text[..at].rfind(start).unwrap();
+    let to = at + text[at..].find(end).unwrap() + end.len();
+    let blocker = text[from..to]
+        .replace("past-target-hours", "past-target")
+        .replace("over 19.5 h", "past week 3")
+        .replace("hours target is missed", "target is missed");
+    text.insert_str(from, &format!("{blocker}{separator}"));
+    text.replace("Blockers (3)", "Blockers (4)")
+        .replace(
+            "Blockers <span class=\"count\">(3)",
+            "Blockers <span class=\"count\">(4)",
+        )
+        .replace("<b>3</b>lines crossed", "<b>4</b>lines crossed")
+        .replace("\"lines_crossed\": 3", "\"lines_crossed\": 4")
+}
+
 fn same(home: &Home, args: &[&str], label: &str) {
+    if label == "saved plan week json" && !oracle::recording() {
+        let mut case = oracle::replay_case(home, args, label);
+        let got = observe(home, args, &Side::Native);
+        let expected = &mut case["python"];
+        let mut week: serde_json::Value =
+            serde_json::from_str(expected["stdout"].as_str().unwrap()).unwrap();
+        let target = week["lines"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|line| line["id"] == "past-target")
+            .unwrap();
+        target["from_week"] = 11.into();
+        target["tripped"] = false.into();
+        // Intentional difference #3344. The same seven-week gap pauses the 2x clock.
+        let pivot = week["lines"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|line| line["id"] == "past-pivot")
+            .unwrap();
+        pivot["from_week"] = 27.into();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&got.stdout).unwrap(),
+            week
+        );
+        expected["stdout"] = got.stdout.clone().into();
+        let event = &mut expected["events"][0];
+        *event = event
+            .as_str()
+            .unwrap()
+            .replace("lines\": 4;", "lines\": 3;")
+            .into();
+        oracle::compare(&case, &got, true, label);
+        return;
+    }
     // Intentional difference #1317. Compare the recorded page hashes after
     // restoring just the old hour labels on these zero- or one-offer pages.
     if args == ["jobs", "week"] && !oracle::recording() {
         let mut case = oracle::replay_case(home, args, label);
         let mut direct = observe(home, args, &Side::Native);
+        if label == "saved plan week page" {
+            direct.stdout = direct.stdout.replace("3 blocker(s)", "4 blocker(s)");
+            for event in &mut direct.events {
+                *event = event
+                    .replace("lines\": 3;", "lines\": 4;")
+                    .replace("blockers\": 3;", "blockers\": 4;");
+            }
+        }
         if label == "week step lines" {
             let stdout = &mut case["python"]["stdout"];
             *stdout = stdout
@@ -94,6 +164,11 @@ fn same(home: &Home, args: &[&str], label: &str) {
                 continue;
             }
             let text = std::fs::read_to_string(home.data.join(path)).unwrap();
+            let text = if label == "saved plan week page" {
+                before_gap(text)
+            } else {
+                text
+            };
             // #769: a missing practice value was a zero on the recorded page.
             let text = text
                 // Intentional difference #3343: Python printed zero for empty steps.
