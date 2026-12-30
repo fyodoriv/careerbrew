@@ -1088,11 +1088,33 @@ fn pending_screens_do_not_tell_the_owner_to_stop() {
         assert!(!text.contains("Stop applying"));
     }
     let row: Value = serde_json::from_str(home.read("review.jsonl").trim()).unwrap();
-    assert_eq!(row["decisions"]["practice_pass_rate"], "no-data");
+    assert_eq!(row["status"]["practice_pass_rate"], "no-data");
     assert_eq!(
         jobs(&home, START, &["strategy"])["pass_rates"]["practice"],
         json!({"loops":0,"pass_rate":null})
     );
+
+    // A completed five-employer search still gets the same advice.
+    apps(
+        &home,
+        &[
+            ("One", "onsite", START),
+            ("Two", "offer", START),
+            ("Three", "onsite", START),
+            ("Four", "screen", START),
+            ("Four", "rejected", START),
+            ("Five", "screen", START),
+            ("Five", "withdrawn", START),
+        ],
+    );
+    assert_eq!(
+        jobs(&home, START, &["strategy"])["pass_rates"]["practice"],
+        json!({"loops":5,"pass_rate":0.6})
+    );
+    home.ok(&at(START), &["review", "--html"]);
+    let log = home.read("review.jsonl");
+    let last: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+    assert_eq!(last["status"]["practice_pass_rate"], "KEEP");
 }
 
 // Python counted the break as week two.
@@ -1148,6 +1170,9 @@ fn funnel_uses_the_search_start_baseline() {
         );
         assert_eq!(result["focus_stage"], "screen-to-onsite");
         assert_eq!(result["baseline_source"], "search-start");
+        if both {
+            assert_eq!(result["jobs_last_funnel_rates"]["screen-to-onsite"], 0.4);
+        }
     }
 }
 

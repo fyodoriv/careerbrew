@@ -216,6 +216,11 @@ fn sealed_home(id: &'static str) -> Home {
 /// KEEP share that counts it.
 fn as_recorded(text: &str) -> String {
     text.replace("\"retention\": null", "\"retention\": 0.8")
+        // Intentional difference #3344. Two of three ended rounds passed.
+        .replace(
+            "\"practice_pass_rate\": 0.667",
+            "\"practice_pass_rate\": 0.5",
+        )
         .replace("\"retention\": \"no-data\"", "\"retention\": \"KEEP\"")
         .replace("\"keep_share\": 0.455", "\"keep_share\": 0.5")
         // #3336 intentional difference. Only the recorded review counts
@@ -234,6 +239,26 @@ fn same(home: &Home, args: &[&str], label: &str) {
     }
     let case = oracle::replay_case(home, args, label);
     let mut native = observe(home, args, &Side::Native);
+    // Intentional difference #3344. The sole pending screen used to pivot.
+    if label == "weekly-non-ascii" {
+        let row = plain_text(home, "review.jsonl")
+            .replace(
+                "\"practice_pass_rate\": null",
+                "\"practice_pass_rate\": 0.0",
+            )
+            .replace(
+                "\"practice_pass_rate\": \"no-data\"",
+                "\"practice_pass_rate\": \"PIVOT\"",
+            );
+        for line in &mut native.files {
+            if line.starts_with("review.jsonl ") {
+                *line = file_line("review.jsonl", row.as_bytes());
+            }
+        }
+        for event in &mut native.events {
+            *event = event.replace("pivots\": 0;", "pivots\": 1;");
+        }
+    }
     // A home with no answers never had a retention value.
     if home.data.join("tutor/attempts.jsonl").exists() {
         native.stdout = as_recorded(&native.stdout);
@@ -585,7 +610,7 @@ fn the_populated_review_row_has_values() {
         "\"readiness\": 0.",
         // No question was asked a second time (#3188).
         "\"retention\": null",
-        "\"practice_pass_rate\": 0.5",
+        "\"practice_pass_rate\": 0.667",
         "\"promo_coverage\": 0.6",
         "\"gap_closure\": 0.05",
         "\"estimate_ratio\": 1.5",

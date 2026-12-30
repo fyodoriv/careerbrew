@@ -66,6 +66,11 @@ Code: `career_ops.applications`, `strategy.application_rows`,
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
+Practice advice counts each employer once and lists every chosen role.
+A pending screen starts the cooldown. Review and strategy wait for an onsite,
+offer, rejection or withdrawal before counting the interview in the pass rate.
+With no completed interviews the rate is null and review gives no stop advice.
+
 A company uses its interview loop for the season only when it reached a
 screen or a later stage (issue 835). The rule is the same for the tracker and
 for `jobs log`:

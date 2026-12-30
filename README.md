@@ -225,6 +225,7 @@ careerbrew jobs search-start    # start tracking today, or use --date YYYY-MM-DD
 # Optional, starter plan only: move 45 min of weekly card time to the first skill and 15 min to the lowest-converting stage.
 careerbrew config set jobs_weakest_first coding,system-design,behavioral
 careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
+# A baseline saved with jobs search-start --baseline-funnel takes priority over jobs_last_funnel here.
 careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
 # A saved switch strategy sets the dates and hours. Open Command center for weekly tasks.
 # With no strategy and no jobs/preferences-2027.yaml, you get a 13-week starter plan
@@ -235,6 +236,7 @@ careerbrew jobs plan
 careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
 careerbrew jobs week            # compare nine metrics with their baselines, targets and pivot lines
 # With a saved switch plan, the target is the plan's weeks and hours, and the pivot is at least that target.
+# Breaks do not use up planned weeks. The time warning starts after the last dated week ends.
 careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
 careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to

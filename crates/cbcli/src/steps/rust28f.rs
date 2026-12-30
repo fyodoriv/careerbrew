@@ -689,14 +689,19 @@ fn cards_step(practice: &[Block]) -> Block {
 /// `jobs metric funnel`: the pass rates of the last search and this one.
 fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     let preferences = read_map_yaml(&std::path::Path::join(&io.root, "settings.yaml"))?;
-    let saved = match last_funnel(&preferences) {
-        Ok(saved) => saved,
+    let search = settings(io)?;
+    let saved = search.baseline_funnel;
+    let legacy = match last_funnel(&preferences) {
+        Ok(counts) => counts,
+        Err(_) if saved.is_some() => None,
         Err(stop) => return Some(stop),
     };
     let today = today(&io.root)?;
-    let since = started(&settings(io)?, &log_rows(io)?, today);
+    let since = started(&search, &log_rows(io)?, today);
     let apps = tracked_applications(io)?;
-    let baseline = saved.unwrap_or_else(|| funnel(&apps, None, Some(since)));
+    let baseline = saved
+        .or(legacy)
+        .unwrap_or_else(|| funnel(&apps, None, Some(since)));
     let current = funnel(&apps, Some(since), None);
     let stage = lowest_stage(baseline);
     if args.flag("json") {
@@ -716,7 +721,7 @@ fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
                 ("screen", J::Int(c[1])),
             ])
         };
-        let out = J::map(vec![
+        let mut fields = vec![
             ("baseline", counts(baseline)),
             ("baseline_rates", rates(baseline)),
             ("current", counts(current)),
@@ -725,16 +730,27 @@ fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
                 "focus_stage",
                 stage.map_or(J::Null, |s| J::str(STAGE_PAIRS[s].0)),
             ),
-        ]);
-        return ok(dumps(&out, None)? + "\n", 0);
+        ];
+        if saved.is_some() {
+            fields.push(("baseline_source", J::str("search-start")));
+            if let Some(other) = legacy {
+                fields.push(("jobs_last_funnel_rates", rates(other)));
+            }
+        }
+        return ok(dumps(&J::map(fields), None)? + "\n", 0);
     }
+    let source = if saved.is_some() {
+        "Baseline from search-start. "
+    } else {
+        ""
+    };
     let measured = stage.and_then(|s| Some((s, stage_rates(current)[s]?)));
     let Some((stage, rate)) = measured else {
-        let text = "no measured pass rate for the previous funnel's weakest stage";
-        return ok(super::say_text(text, terms), 1);
+        let text = format!("{source}no measured pass rate for the previous funnel's weakest stage");
+        return ok(super::say_text(&text, terms), 1);
     };
     let label = super::say_text(
-        &format!("{}: current pass rate", STAGE_PAIRS[stage].0),
+        &format!("{source}{}: current pass rate", STAGE_PAIRS[stage].0),
         terms,
     );
     ok(format!("{label}\n{}\n", fmt_g(rate)?), 0)

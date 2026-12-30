@@ -326,7 +326,8 @@ fn assert_review_saved(home: &Home, body: &Value) {
         ("score_separation", json!(25.5), "KEEP"),
         ("readiness", Value::Null, "no-data"),
         ("retention", Value::Null, "no-data"),
-        ("practice_pass_rate", json!(0.5), "KEEP"),
+        // Intentional difference #3344. Only the onsite has a result.
+        ("practice_pass_rate", json!(1.0), "KEEP"),
         ("promo_coverage", json!(0.75), "WATCH"),
         ("gap_closure", json!(0.25), "KEEP"),
         ("estimate_ratio", Value::Null, "no-data"),
