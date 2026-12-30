@@ -165,6 +165,133 @@ fn step(mode: &str, concept: &str) -> (String, String) {
     (mode.to_owned(), concept.to_owned())
 }
 
+#[test]
+fn replay_needs_a_real_failure_before_work() {
+    let mut toy = Toy::bare("learn-before");
+    toy.start_repo();
+    let commit = |subject: &str| {
+        for args in [
+            vec!["add", "."],
+            vec![
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                subject,
+            ],
+        ] {
+            assert!(Command::new("git")
+                .current_dir(&toy.repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        }
+    };
+    commit("initial");
+    std::fs::create_dir(toy.repo.join("tests")).unwrap();
+    toy.file(
+        "toyrepo/tests/test_queue.py",
+        "def test_queue(): assert True\n",
+    );
+    toy.file("toyrepo/src/queue.py", "class Queue: ...  # cleanup\n");
+    commit("refactor: tidy queue (#7)");
+    fake_tools(&mut toy.home, &[
+        ("green", "echo 'PASSED tests/test_queue.py::test_queue'"),
+        ("broken", "echo 'ERROR collecting tests/test_queue.py'; exit 1"),
+        ("red", "if test -e solved; then echo 'PASSED tests/test_queue.py::test_queue'; elif test -e skipped; then echo 'PASSED tests/test_queue.py::other'; else echo 'FAILED tests/test_queue.py::test_queue - assertion'; exit 1; fi"),
+    ]);
+    let folder = toy.home.data.join("learn/toy/replay");
+    let start = |tool: &str| {
+        let path = toy.home._dir.path().join("fake-bin").join(tool);
+        toy.run(
+            T0,
+            &[
+                "learn",
+                "replay",
+                "start",
+                "toy",
+                "7",
+                "--python",
+                path.to_str().unwrap(),
+            ],
+        )
+    };
+    let check = || toy.run(T0, &["learn", "replay", "check", "toy", "7"]);
+    for (tool, message) in [
+        (
+            "green",
+            "The tests already pass before the PR. Pick another exercise.",
+        ),
+        ("broken", "could not run"),
+        ("absent", "could not run"),
+    ] {
+        let (code, out) = start(tool);
+        assert_ne!(code, 0, "{out}");
+        assert!(out.contains(message), "{out}");
+        assert!(!folder.join("7.json").exists() && !folder.join("7").exists());
+        assert_ne!(check().0, 0);
+    }
+    let (code, out) = start("red");
+    assert_eq!(code, 0, "{out}");
+    std::fs::write(folder.join("7/skipped"), "").unwrap();
+    assert_ne!(check().0, 0);
+    std::fs::write(folder.join("7/solved"), "").unwrap();
+    assert!(check().1.contains("PR #7: pass"));
+}
+
+#[test]
+fn one_basic_question_cannot_supply_apply_credit() {
+    let toy = Toy::bare("learn-level");
+    toy.start_repo();
+    let basic = QUEUE
+        .replace(", {bloom: apply, prompt: Why?, answer: Because.}", "")
+        .replace("Why?", "Why use a queue?");
+    toy.import(&[&basic]);
+    toy.answer(T0, "queue", "correct", "high", "understand", "quiz");
+    let next = toy.ok(T0, &["learn", "next", "Toy"]);
+    assert!(
+        next.contains("No apply question is there. Add one before mastery."),
+        "{next}"
+    );
+    assert!(next.contains("careerbrew learn concepts"));
+    assert!(!toy
+        .answer(T0, "queue", "correct", "high", "apply", "quiz")
+        .contains("mastered"));
+    assert_eq!(toy.status(T0)["mastered"], 0);
+    toy.import(&[QUEUE]);
+    assert_eq!(toy.json(T0, "next")["level"], "apply");
+}
+
+#[test]
+fn wording_keeps_credit_but_a_reused_id_does_not() {
+    let toy = Toy::bare("learn-subject");
+    toy.start_repo();
+    toy.import(&[QUEUE]);
+    toy.master_queue(T0);
+    let path = toy.home.data.join("learn/toy/log.jsonl");
+    let before = std::fs::read(&path).unwrap();
+    for n in 1..=10 {
+        toy.import(&[&QUEUE.replace("Why?", &format!("Why use a queue here {n}?"))]);
+        assert_eq!(toy.status(T0)["mastered"], 1);
+    }
+    toy.import(&[&QUEUE
+        .replace("The queue", "Retry limits")
+        .replace("Why?", "How many tries?")
+        .replace("Because.", "Three.")]);
+    for at in [T0, DAY_7] {
+        let next = toy.ok(at, &["learn", "next", "Toy"]);
+        assert!(next.starts_with("teach: Retry limits"), "{next}");
+        assert_eq!(toy.status(at)["mastered"], 0);
+    }
+    assert_eq!(std::fs::read(path).unwrap(), before);
+    assert!(!toy
+        .answer(DAY_7, "queue", "correct", "high", "apply", "quiz")
+        .contains("mastered"));
+}
+
 /// Every file of a folder outside `.git`, as relative names in order.
 fn tree(root: &std::path::Path) -> Vec<String> {
     let mut folders = vec![root.to_owned()];
