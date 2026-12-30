@@ -2538,7 +2538,35 @@ pub fn detect() -> Result<Vec<(String, Vec<String>)>> {
 #[cfg(test)]
 mod metadata_tests {
     use super::write_metadata;
+    use std::time::{Duration, Instant};
     use std::{fs, io, os::unix::fs::symlink};
+
+    // A child starting in another test can inherit a locked descriptor until exec.
+    fn acquire(file: &fs::File) -> Result<(), fs::TryLockError> {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut result = file.try_lock();
+        while matches!(result, Err(fs::TryLockError::WouldBlock)) {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            std::thread::sleep(remaining.min(Duration::from_millis(5)));
+            if Instant::now() >= deadline {
+                break;
+            }
+            result = file.try_lock();
+        }
+        result
+    }
+
+    #[test]
+    fn a_kept_lock_still_blocks_after_the_deadline() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("held");
+        let owner = fs::File::create(&path).unwrap();
+        owner.lock().unwrap();
+        let probe = fs::File::open(path).unwrap();
+        let start = Instant::now();
+        assert!(matches!(acquire(&probe), Err(fs::TryLockError::WouldBlock)));
+        assert!(start.elapsed() >= Duration::from_secs(1));
+    }
 
     #[test]
     fn failed_identity_leaves_an_unverified_path() {
@@ -2560,7 +2588,7 @@ mod metadata_tests {
         assert!(result.is_err());
         let path = created.unwrap();
         // A leaked descriptor would still hold the exclusive lock.
-        fs::File::open(&path).unwrap().try_lock().unwrap();
+        acquire(&fs::File::open(&path).unwrap()).unwrap();
         assert_eq!(fs::read_to_string(file).unwrap(), "previous");
         assert!(path.exists());
     }

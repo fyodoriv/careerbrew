@@ -1066,6 +1066,17 @@ pub fn started(s: &Settings, rows: &[LogRow], today: i64) -> i64 {
     rows.iter().filter_map(|r| r.day).fold(today, i64::min)
 }
 
+/// Weekly comparisons keep numeric values. A page must also check the sample size.
+pub fn observed_value<'a>(data: &'a J, name: &str) -> Option<&'a J> {
+    let measure = data.get("comparisons")?.get(name)?;
+    if matches!(measure.get("samples"), Some(J::Int(0))) {
+        return None;
+    }
+    data.get("values")?
+        .get(name)
+        .filter(|v| !matches!(v, J::Null))
+}
+
 pub fn ratio(n: i64, d: i64) -> f64 {
     if d == 0 {
         0.0
