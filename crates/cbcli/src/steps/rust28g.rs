@@ -672,12 +672,11 @@ fn gains(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             );
         }
     };
-    // A name already in the list stays readable after its bet is gone.
-    if let Some(tool) = tool.filter(|t| all.iter().all(|g| g.tool != *t)) {
-        match careerbrew_career::gain_tools::names(&ctx.root) {
-            Ok(names) if names.iter().any(|name| name == tool) => {}
-            Ok(names) => return super::rust28g_gains::bad_tool("career gains", tool, &names),
-            Err(why) => return stopped(why),
+    // With damaged bets the parser takes any name, so say why one with no row
+    // cannot be checked.
+    if tool.is_some_and(|t| all.iter().all(|g| g.tool != t)) {
+        if let Err(why) = careerbrew_career::gain_tools::names(&ctx.root) {
+            return stopped(why);
         }
     }
     let kept =

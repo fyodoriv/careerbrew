@@ -624,7 +624,7 @@ fn a_missing_or_unreadable_vision_stops_the_judge_with_a_reason() {
         ran(&home, &add("screen", TOOL, PR, "--spend-usd=80"));
         let seen = home.model(&[]);
         let out = home.run(&["career", "gain", "judge", "g001"]);
-        let error = String::from_utf8_lossy(&out.stderr);
+        let error = stdout(&out);
         assert_ne!(out.status.code(), Some(0), "{why}: {out:?}");
         assert!(error.contains(why), "{why}: {error}");
         assert!(seen.lock().unwrap().is_empty(), "{why}");

@@ -268,23 +268,6 @@ fn facts(ctx: &Ctx, pointer: &str) -> Option<BTreeMap<String, Json>> {
     Some(facts)
 }
 
-// ---------- tools ----------
-
-/// argparse's refusal of a `--tool` that is no known tool.
-pub(super) fn bad_tool(command: &str, tool: &str, names: &[String]) -> Option<Outcome> {
-    let reg = crate::CATALOG.as_ref()?;
-    let (usage, _) = reg.help(command)?.split_once("\n\n")?;
-    out(
-        String::new(),
-        format!(
-            "{usage}\ncareerbrew {command}: error: argument --tool: invalid choice: {} (choose from {})\n",
-            careerbrew_career::py::repr(tool),
-            names.join(", ")
-        ),
-        2,
-    )
-}
-
 // ---------- add ----------
 
 pub(super) fn add(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
@@ -293,14 +276,11 @@ pub(super) fn add(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     let stage = args.text("stage")?;
     let tool = args.text("tool")?;
     let stage_at = STAGES.iter().position(|s| *s == stage)?;
-    let names = match gain_tools::names(&ctx.root) {
-        Ok(names) => names,
-        Err(why) => return stopped(why),
-    };
-    if !names.iter().any(|name| name == tool) {
-        return bad_tool("career gain add", tool, &names);
+    if let Err(why) = gain_tools::names(&ctx.root) {
+        return stopped(why);
     }
-    // Telemetry holds a number only: every enabler bet of its own is one more.
+    // The parser refused an unknown name. Telemetry holds a number only:
+    // every enabler bet of its own is one more.
     let tool_at = gain_tools::BUILT_IN
         .iter()
         .position(|(t, _)| *t == tool)

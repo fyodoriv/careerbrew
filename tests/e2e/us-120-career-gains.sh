@@ -63,7 +63,7 @@ synth="$SCRATCH/synth-tool"
 mkdir -p "$synth"
 printf '# Synth\n\nA synthetic tool.\n' >"$synth/VISION.md"
 printf 'bets:\n  synth-tool:\n    state: candidate\n    kind: enabler\n    path: %s\n' "$synth" | data_write indie/bets.yaml
-cb career gain add --stage reply --tool synth-tool --how "$HOW" --evidence "$PR" --spend-usd 80 --day 2026-12-09 >/dev/null
+cb career gain add --stage reply --tool synth-tool --how "$HOW" --evidence "$PR" --spend-usd 80 --day 2026-12-07 >/dev/null
 answer caused "$PR"
 expect "$(CAREERBREW_LLM=on CAREERBREW_HTTP_FIXTURES="$FX" cb career gain judge g005)" "g005: confirmed" "a new enabler bet is judged"
 expect "$(tail -n1 <<<"$(cb career gains --tool synth-tool --confirmed)")" "1" "and measured"

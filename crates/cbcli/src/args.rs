@@ -7,7 +7,7 @@
 //! Anything else returns `None`, and `read` (`argparse`) reads it as argparse
 //! does, so a step command never hands its arguments to Python.
 use crate::registry::{Json, Registry};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod argparse;
 pub use argparse::{read, Read};
@@ -128,16 +128,13 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
             default: arg.get("default").unwrap_or(&Json::Null),
         });
     }
-    // Intentional difference (#3325): enabler bets add tool names, so the
-    // command checks `--tool` itself. Keep the frozen Python registry intact.
     if matches!(
         row.get("name").and_then(Json::as_str),
         Some("career.gain.add" | "career.gains")
     ) {
-        for spec in out.iter_mut().filter(|spec| spec.name == "tool") {
-            spec.kind = "text";
-            spec.choices = None;
-        }
+        out.iter_mut()
+            .filter(|spec| spec.name == "tool")
+            .for_each(add_gain_tools);
     }
     // Native-only option. Keep the frozen Python action registry intact.
     if row.get("name").and_then(Json::as_str) == Some("work.proofs.list") {
@@ -178,6 +175,44 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
         });
     }
     Some(out)
+}
+
+/// Intentional difference (#3325): enabler bets add `--tool` names to the
+/// registry's four. With no such bet, every message is Python's.
+fn add_gain_tools(spec: &mut Spec) {
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return;
+    };
+    match careerbrew_career::gain_tools::names(&vault.root) {
+        Ok(names) => {
+            if let Some(choices) = &mut spec.choices {
+                for name in names {
+                    if !choices.contains(&name.as_str()) {
+                        choices.push(interned(name));
+                    }
+                }
+            }
+        }
+        // Damaged bets: take any name, so the command says what to fix.
+        Err(_) => {
+            spec.kind = "text";
+            spec.choices = None;
+        }
+    }
+}
+
+/// `name` kept for the life of the program, once for each distinct name.
+fn interned(name: String) -> &'static str {
+    static NAMES: std::sync::Mutex<BTreeSet<&'static str>> = std::sync::Mutex::new(BTreeSet::new());
+    let mut names = NAMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(known) = names.get(name.as_str()) {
+        return known;
+    }
+    let kept: &'static str = Box::leak(name.into_boxed_str());
+    names.insert(kept);
+    kept
 }
 
 /// With no words after the command, every required argument is missing.

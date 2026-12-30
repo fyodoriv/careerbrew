@@ -160,7 +160,7 @@ fn describe(repo: &str, name: &str, terms: &[String]) -> Result<String, String> 
         ));
     }
     let redacted = careerbrew_policy::outputs::redact(&paragraph, terms);
-    Ok(redacted.chars().take(MAX_ROLE).collect())
+    Ok(careerbrew_policy::outputs::cut(&redacted, MAX_ROLE, terms))
 }
 
 /// The first run of prose lines, on one line: no heading, table, comment,
