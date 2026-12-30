@@ -215,6 +215,7 @@ careerbrew ops install         # career-ops, npm packages and Chromium download 
 # Ask your agent to follow each printed prompt. For profile intake, see docs/career-ops.md.
 careerbrew ops mode onboarding  # complete the prompt to create the job-board list (portals.yml)
 careerbrew ops run doctor -- --json  # stop here until onboardingNeeded is false
+# Set your search target in career-ops config/profile.yml (see docs/career-ops.md, step 6).
 careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts
 careerbrew ops mode pipeline   # have your agent score the inbox to write the reports for jobs strategy
 careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
