@@ -1833,7 +1833,10 @@ fn worker_model_and_effort_follow_each_host() {
             let (line, message) = text.split_once('\n').unwrap();
             assert_eq!(line.contains(model), options.contains(&"--model"));
             assert_eq!(line.contains(effort), options.contains(&"--effort"));
-            assert!(message.contains("mark your own PR ready"));
+            assert!(
+                message.contains("Only in careerbrew with worker merging enabled")
+                    && message.contains("mark your own PR ready")
+            );
             assert!(!message.contains("coordinator approval"));
             assert_eq!(checked_output(host, &text).stdout, text);
             let value = if options.contains(&"--model") {
@@ -1892,7 +1895,11 @@ fn worker_refusals_explain_the_next_step_without_echoing_input() {
                 "{err}"
             );
         } else {
-            assert!(err.contains("cannot read private terms"), "{err}");
+            assert!(
+                err.contains("private term check unavailable")
+                    && err.contains("CAREERBREW_WORK_LEGACY=1"),
+                "{err}"
+            );
         }
     }
 }
