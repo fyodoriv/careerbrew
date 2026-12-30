@@ -1288,21 +1288,44 @@ mod tests {
                 "Monthly bonus CAD 500, salary CAD 150,000 - 190,000",
                 yearly,
             ),
-            // "day" is only a hint. The raw high is below 30,000 and
-            // multiplying by 260 puts both ends within the yearly limits.
-            ("$75 - $95 (day shift)", json!([[19500, 24700]])),
-            ("$25,000 - $30,000, monthly", json!([[25000, 30000]])),
+            // "day" describes a shift. The range alone is below the yearly minimum.
+            ("$75 - $95 (day shift)", json!([])),
+            ("$75 - $95. Join our weekly demo day.", json!([])),
+            (
+                "Salary: $28,000 - $29,500. We hold weekly team meetings.",
+                json!([[28000, 29500]]),
+            ),
+            (
+                "$12,000 - $15,000 monthly, plus annual bonus",
+                json!([[144000, 180000]]),
+            ),
+            ("CAD 30,000 - 40,000 monthly", json!([[360000, 480000]])),
+            (
+                "We offer semi-monthly pay and a base salary of $150,000 - $190,000",
+                json!([[150000, 190000]]),
+            ),
+            (
+                "Weekly pay, base salary $150,000 - $190,000",
+                json!([[150000, 190000]]),
+            ),
+            ("Salary: €25,000 - €29,000", json!([[25000, 29000]])),
+            ("€2,000 - €2,800 gross monthly", json!([[24000, 33600]])),
+            (
+                "Hourly rate: $75 - $95 with annual bonus",
+                json!([[156000, 197600]]),
+            ),
+            ("$25,000 - $30,000, monthly", json!([[300000, 360000]])),
             ("$25,000 - $29,999, monthly", json!([[300000, 359988]])),
             (
                 "Monthly gross salary CAD 30,000 - 40,000",
                 json!([[360000, 480000]]),
             ),
             ("CAD 30,000 - 40,000/month", json!([[360000, 480000]])),
-            ("CAD 12,000 - 15,000", json!([])),
+            ("CAD 12,000 - 15,000", json!([[12000, 15000]])),
             ("CAD 12,000 - 15,000, hourly", json!([])),
             (
                 "Monthly salary.\nOther details.\nCAD 12,000 - 15,000",
-                json!([]),
+                json!([[12000, 15000]]),
             ),
         ] {
             let actual = Value::Array(
