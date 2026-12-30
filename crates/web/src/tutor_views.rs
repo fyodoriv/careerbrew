@@ -2198,6 +2198,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn private_rewording_beats_exact_public_links_for_only_one_tree() {
+        use careerbrew_tutor::public::{comparison_key, qhash};
+        let [plain, plus] = ["What is a B tree?", "What is a B+ tree?"];
+        let hash = qhash(plain);
+        let card = |id: &str, q: &str, body: &str| {
+            Canon::Map(vec![
+                (s("id"), s(id)),
+                (s("question"), s(q)),
+                (s("explanation"), s(body)),
+                (s("match"), Canon::List(vec![s(&hash)])),
+            ])
+        };
+        for order in [[plain, plus], [plus, plain]] {
+            let public = order.map(|q| card(q, q, "Shared"));
+            let mut view = Explanations {
+                private: vec![card("me-tree", "How does branching work?", "My notes")],
+                by_match: HashMap::new(),
+                by_question: HashMap::new(),
+            };
+            for row in &public {
+                let key = comparison_key(text(row, "question").unwrap());
+                view.by_match.insert(key, row);
+            }
+            for (q, body, id) in [(plain, "My notes", "me-tree"), (plus, "Shared", plus)] {
+                let (actual, source) = view.of(q).unwrap().unwrap();
+                assert!(matches!(actual,Canon::Str(v) if v==body));
+                assert!(matches!(source,Canon::Str(v) if v==id));
+            }
+        }
+    }
+
+    #[test]
     fn reworded_tree_views_prefer_the_specific_link_in_either_order() {
         let questions = ["What is a B tree?", "What is a B+ tree?"];
         let mut sources = careerbrew_tutor::public::SourceIds::default();

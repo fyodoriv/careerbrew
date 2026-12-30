@@ -765,6 +765,68 @@ fn publishing_does_not_replace_the_other_tree() {
 }
 
 #[test]
+fn private_rewording_beats_exact_public_links_and_finishes_one_tree() {
+    let _env = lock();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let [plain, plus] = ["What is a B tree?", "What is a B+ tree?"];
+    let hash = public::qhash(plain);
+    for order in [[plain, plus], [plus, plain]] {
+        let d = deck_home();
+        for q in order {
+            cards::add(&d.root, q, "Hidden answer", &[], "mine").unwrap();
+        }
+        let rows = order.map(|q| {
+            json!({
+                "id":format!("public-{q}"), "question":q, "topic":"trees",
+                "answer":"Shared answer", "explanation":"Shared", "match":[hash]
+            })
+        });
+        std::fs::write(
+            d.public.join("trees.yaml"),
+            json!({"cards":rows}).to_string(),
+        )
+        .unwrap();
+        careerbrew_tutor::write_json(
+            &d.root,
+            "tutor/public-skipped.json",
+            &json!({(hash.clone()):"personal"}),
+        )
+        .unwrap();
+        let pending = || public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        let before = pending();
+        assert_eq!(before.len(), 2);
+        assert!(before
+            .iter()
+            .all(|r| r["private"] == true && r["hint"] == ""));
+        careerbrew_tutor::write_yaml(
+            &d.root,
+            "tutor/private-explanations.yaml",
+            &json!({"cards":[{
+                "id":"me-tree", "question":"How does branching work?", "match":[hash],
+                "topic":"trees", "explanation":"My notes"
+            }]}),
+        )
+        .unwrap();
+        // Intentional difference from Python: the plain link completes only its owner.
+        let after = pending();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0]["question"], plus);
+        assert_eq!(after[0]["private"], true);
+        assert_eq!(after[0]["hint"], "");
+        let study = queue(&d, t0(), Some(10));
+        for (q, expected) in [(plain, "My notes"), (plus, "Shared")] {
+            let direct = public::explanation_for(&d.root, &d.public, q)
+                .unwrap()
+                .unwrap();
+            assert_eq!(direct["explanation"], expected);
+            let row = study.iter().find(|row| row["question"] == q).unwrap();
+            assert_eq!(row["explanation"], expected);
+            assert_eq!(row["explanation_id"], direct["id"]);
+        }
+    }
+}
+
+#[test]
 fn reworded_links_follow_each_tree_in_both_file_orders() {
     let _env = lock();
     let d = deck_home();
