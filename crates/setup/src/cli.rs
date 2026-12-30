@@ -153,7 +153,7 @@ fn policy_json(policy: &Value) -> String {
 pub fn plugin_inventory_json(terms: &[String]) -> Result<String> {
     let installed = plugins::installed()?;
     let scan = plugins::python_form(&installed);
-    let hide = |s: &str| careerbrew_policy::outputs::redact_union(s, terms);
+    let hide = |s: &str| careerbrew_policy::outputs::redact(s, terms);
     let uses: Vec<_> = scan
         .uses
         .iter()

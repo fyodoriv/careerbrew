@@ -884,7 +884,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 let line = format!("{mark}  {} {}", job.label, job.fix);
                 eprintln!(
                     "{}",
-                    careerbrew_policy::outputs::redact_union(line.trim_end(), &terms)
+                    careerbrew_policy::outputs::redact(line.trim_end(), &terms)
                 );
             }
         } else {

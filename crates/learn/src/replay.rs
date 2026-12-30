@@ -263,7 +263,7 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, 
         String::from_utf8_lossy(&stdout).into_owned() + &String::from_utf8_lossy(&stderr);
     let terms = careerbrew_setup::redaction::terms_from_env()
         .map_err(|message| error("ValueError", message))?;
-    let hidden = careerbrew_policy::outputs::redact_union(&combined, &terms);
+    let hidden = careerbrew_policy::outputs::redact(&combined, &terms);
     let last = careerbrew_policy::text::strip(&hidden)
         .lines()
         .last()

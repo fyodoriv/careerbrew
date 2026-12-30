@@ -118,11 +118,11 @@ fn overlap_dir(seed: &str) -> tempfile::TempDir {
 
 #[test]
 fn overlapping_terms_cannot_hide_the_page_path() {
-    use careerbrew_policy::outputs::redact_union;
+    use careerbrew_policy::outputs::redact;
     let terms = ["zyx".to_owned(), "zyxquo".to_owned()];
     for i in 0..20 {
         let candidate = format!("step-{i}-ZyX");
-        assert_ne!(redact_union(&candidate, &terms), candidate);
+        assert_ne!(redact(&candidate, &terms), candidate);
         let dir = overlap_dir(&candidate);
         let name = dir.path().file_name().unwrap().to_str().unwrap();
         let suffix = name.strip_prefix("step-").unwrap();
@@ -130,7 +130,7 @@ fn overlapping_terms_cannot_hide_the_page_path() {
         let path = dir.path().to_str().unwrap();
         assert_eq!(path.len(), 38);
         assert_eq!(
-            redact_union(&format!("{path}/Zyxquo"), &terms),
+            redact(&format!("{path}/Zyxquo"), &terms),
             format!("{path}/[REDACTED]")
         );
     }

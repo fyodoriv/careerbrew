@@ -1,7 +1,7 @@
 //! Promise detection, stable identities, lifecycle and closure.
 
 use crate::{asks, field, now, projects, text, today, truthy, ProjectError, Result};
-use careerbrew_policy::outputs::{cut, redact_union};
+use careerbrew_policy::outputs::{cut, redact};
 use careerbrew_vault::canon::Canon;
 use chrono::{Datelike, Duration, NaiveDate};
 use regex::Regex;
@@ -98,7 +98,7 @@ pub fn detect(value: &str, said: NaiveDate) -> Option<Value> {
 
 /// `detect`, with a saved term on a cut hidden whole.
 pub fn detect_hidden(value: &str, said: NaiveDate, terms: &[String]) -> Option<Value> {
-    let plain = redact_union(&plain(value), terms);
+    let plain = redact(&plain(value), terms);
     let lead = Regex::new(concat!(
         r"(?i)(?:^|[\s.!?;,:()])",
         r"((?:I|we)(?:['’]ll| will)|I(?:['’]m| am) (?:going|planning) to|",
@@ -244,9 +244,9 @@ pub fn clarified_title(project: &Value, original: &str, terms: &[String]) -> Opt
     }
     let title = project["title"].as_str()?;
     let detail = plain(original);
-    let full = redact_union(&format!("{title} — {detail}"), terms);
+    let full = redact(&format!("{title} — {detail}"), terms);
     let updated = cut(&full, 120, terms);
-    (updated != title && !title.contains(&redact_union(&detail, terms))).then_some(updated)
+    (updated != title && !title.contains(&redact(&detail, terms))).then_some(updated)
 }
 
 fn to_whom(row: &Value, rows: &[Value], terms: &[String]) -> String {

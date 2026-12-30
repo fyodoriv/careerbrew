@@ -23,7 +23,7 @@ pub fn waiting_drafts(
     terms: &[String],
 ) -> Result<Vec<Value>> {
     careerbrew_sessions::drafts::waiting(&ctx.store(), &ctx.root, now, |s| {
-        careerbrew_policy::outputs::redact_union(s, terms)
+        careerbrew_policy::outputs::redact(s, terms)
     })
     .map_err(|e| session_error(e.message))
 }
@@ -35,7 +35,7 @@ pub fn peek_drafts(
     terms: &[String],
 ) -> Result<Vec<Value>> {
     careerbrew_sessions::drafts::peek_waiting(&ctx.store(), &ctx.root, now, |s| {
-        careerbrew_policy::outputs::redact_union(s, terms)
+        careerbrew_policy::outputs::redact(s, terms)
     })
     .map_err(|e| session_error(e.message))
 }
