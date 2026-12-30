@@ -10,6 +10,9 @@ const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 const NOW: &str = "2027-01-04T09:00:00+00:00";
 const FIX: &str = "Append at the end, then sift up.";
 
+// Only in-process library calls share the test process environment.
+static LIBRARY_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -209,8 +212,146 @@ fn a_saved_fix_updates_a_card_the_user_added() {
     assert_eq!(mine[0]["answer"], answer);
 }
 
+// Intentional difference from the recorded importer (#3380).
+#[test]
+fn teach_fix_after_refresh_tracks_the_source_answer() {
+    check_refresh_fix("What is FIFO?", false);
+}
+
+#[test]
+fn teach_fix_survives_a_rewritten_question() {
+    check_refresh_fix("What does FIFO mean?", false);
+}
+
+#[test]
+fn teach_fix_between_import_and_reapply_survives() {
+    check_refresh_fix("What is FIFO?", true);
+}
+
+fn refresh_home() -> Home {
+    let home = Home::new(true);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.root()),
+    );
+    std::env::set_var("CAREERBREW_NATIVE_REPO", repo());
+    std::env::set_var("CAREERBREW_PUBLIC_CARDS", home.0.path().join("empty"));
+    home
+}
+
+fn fifo_source(home: &Home, answer: &str) {
+    // Preserve the bundle size declared in the synthetic manifest.
+    let path = home.root().join("imports/notion/flashcards.json");
+    let mut cards: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    cards[0]["question"] = json!("What is FIFO?");
+    cards[0]["answer"] = json!(answer);
+    fs::write(&path, cards.to_string()).unwrap();
+}
+
+fn apply_private(home: &Home, item: Value) {
+    use careerbrew_tutor::refresh::{run, Request};
+    let plan = home.0.path().join("plan.yaml");
+    fs::write(&plan, json!([item]).to_string()).unwrap();
+    let (ok, report) = run(Request::Apply {
+        plan: &plan,
+        dry_run: false,
+        keep: false,
+    })
+    .unwrap();
+    assert!(ok, "{report}");
+}
+
+#[test]
+fn keep_preserves_a_fix_after_a_legacy_rewrite() {
+    check_independent_fix(true, "A", "F");
+}
+
+#[test]
+fn keep_preserves_a_fix_to_a_changed_import() {
+    check_independent_fix(false, "Z", "G");
+}
+
+fn check_independent_fix(legacy: bool, imported: &str, fixed: &str) {
+    use careerbrew_tutor::refresh::{run, Request};
+    let _guard = LIBRARY_ENV.lock().unwrap();
+    let home = refresh_home();
+    let id = "notion-f1";
+    fifo_source(&home, "A");
+    home.run(&["import", "notion"]);
+    apply_private(
+        &home,
+        json!({"deck":"private","id":id,"action":"rewrite","answer":"B"}),
+    );
+    let ledger = home.root().join("tutor/card-refresh.json");
+    if legacy {
+        let mut decisions: Value = serde_json::from_slice(&fs::read(&ledger).unwrap()).unwrap();
+        let row = decisions["cards"][id].as_object_mut().unwrap();
+        for key in ["original_question", "original_answer", "topic"] {
+            row.remove(key);
+        }
+        fs::write(&ledger, decisions.to_string()).unwrap();
+    }
+    fifo_source(&home, imported);
+    home.run(&["import", "notion"]);
+    assert_eq!(card(&home.deck("notion"), id)["answer"], imported);
+    assert_eq!(home.fix(id, fixed)["message"], "Fixed and validated.");
+    let overrides = home.root().join("tutor/card-overrides.json");
+    let before = fs::read(&overrides).unwrap();
+    apply_private(&home, json!({"deck":"private","id":id,"action":"keep"}));
+    run(Request::Reapply { dry_run: false }).unwrap();
+    assert_eq!(card(&home.deck("notion"), id)["answer"], fixed);
+    assert_eq!(fs::read(overrides).unwrap(), before);
+}
+
+fn check_refresh_fix(question: &str, fix_after_import: bool) {
+    use careerbrew_tutor::refresh::{run, Request};
+    let _guard = LIBRARY_ENV.lock().unwrap();
+    let home = refresh_home();
+    fifo_source(&home, "A");
+    let import = || home.run(&["import", "notion"]);
+    import();
+    let id = "notion-f1";
+    home.run(&["cards", "grade", id, "good"]);
+    let schedule = || fs::read(home.root().join("tutor/card-state.json")).unwrap();
+    let before = schedule();
+    apply_private(
+        &home,
+        json!({"deck":"private","action":"rewrite","id":id,"question":question,"answer":"B"}),
+    );
+    let answer = || card(&home.deck("notion"), id)["answer"].clone();
+    assert_eq!(answer(), "B");
+    if fix_after_import {
+        import();
+        assert_eq!(answer(), "A");
+    }
+    let fixed = "First in, first out.";
+    assert_eq!(home.fix(id, fixed)["message"], "Fixed and validated.");
+    for round in 0..2 {
+        if !fix_after_import || round > 0 {
+            import();
+        }
+        run(Request::Reapply { dry_run: false }).unwrap();
+        assert_eq!(answer(), fixed);
+        assert_eq!(card(&home.deck("notion"), id)["question"], question);
+        assert_eq!(schedule(), before);
+        if round == 0 && question != "What is FIFO?" {
+            apply_private(&home, json!({"deck":"private","action":"keep","id":id}));
+        }
+    }
+    // Even a source edit to the intermediate rewrite is a real edit.
+    fifo_source(&home, "B");
+    import();
+    assert_eq!(answer(), "B");
+    let saved: Value =
+        serde_json::from_slice(&fs::read(home.root().join("tutor/card-overrides.json")).unwrap())
+            .unwrap();
+    assert!(saved.get(id).is_none());
+    assert_eq!(schedule(), before);
+}
+
 #[test]
 fn a_card_update_refuses_bad_input_and_the_fix_is_sealed() {
+    let _guard = LIBRARY_ENV.lock().unwrap();
     let plain = Home::new(true);
     plain.run(&["import", "notion"]);
     // The library reads the data root from the environment.
