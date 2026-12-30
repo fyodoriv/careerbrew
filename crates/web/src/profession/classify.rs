@@ -1259,10 +1259,50 @@ mod tests {
             ),
             ("Base and bonus: $150,000 - $190,000", yearly.clone()),
             ("(CAD 12,000 - 15,000) per month", monthly.clone()),
-            ("CAD 12,000 - 15,000, monthly", monthly),
+            ("CAD 12,000 - 15,000, monthly", monthly.clone()),
             ("$75 - $95, hourly", json!([[156000, 197600]])),
             ("$150,000 - $190,000 per calendar year", yearly.clone()),
-            ("$150,000 - $190,000 per-year", yearly),
+            ("$150,000 - $190,000 per-year", yearly.clone()),
+            ("Monthly gross salary: CAD 12,000 - 15,000", monthly.clone()),
+            (
+                "The monthly net salary will be CAD 12,000 - 15,000",
+                monthly.clone(),
+            ),
+            (
+                "Monthly salary starting at CAD 12,000 - 15,000",
+                monthly.clone(),
+            ),
+            ("CAD 12,000 - 15,000; monthly", monthly.clone()),
+            ("CAD 12,000 - 15,000 | Monthly", monthly.clone()),
+            ("Monthly salary. CAD 12,000 - 15,000", monthly.clone()),
+            ("Monthly salary:\nCAD 12,000 - 15,000", monthly.clone()),
+            ("CAD 12,000 - 15,000\nMonthly", monthly),
+            ("$150,000 - $190,000 (day shift)", yearly.clone()),
+            ("$150,000 - $190,000, weekly team lunch", yearly.clone()),
+            (
+                "Salary paid bi-weekly.\n$150,000 - $190,000",
+                yearly.clone(),
+            ),
+            (
+                "Monthly bonus CAD 500, salary CAD 150,000 - 190,000",
+                yearly,
+            ),
+            // "day" is only a hint. The raw high is below 30,000 and
+            // multiplying by 260 puts both ends within the yearly limits.
+            ("$75 - $95 (day shift)", json!([[19500, 24700]])),
+            ("$25,000 - $30,000, monthly", json!([[25000, 30000]])),
+            ("$25,000 - $29,999, monthly", json!([[300000, 359988]])),
+            (
+                "Monthly gross salary CAD 30,000 - 40,000",
+                json!([[360000, 480000]]),
+            ),
+            ("CAD 30,000 - 40,000/month", json!([[360000, 480000]])),
+            ("CAD 12,000 - 15,000", json!([])),
+            ("CAD 12,000 - 15,000, hourly", json!([])),
+            (
+                "Monthly salary.\nOther details.\nCAD 12,000 - 15,000",
+                json!([]),
+            ),
         ] {
             let actual = Value::Array(
                 text_pay(text)
@@ -1330,8 +1370,6 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0]["low"], 144000);
         for text in [
-            "Monthly salary. CAD 12,000 - 15,000",
-            "Monthly salary:\nCAD 12,000 - 15,000",
             "Monthly bonus CAD 500, salary CAD 12,000 - 15,000",
             "Monthly or yearly CAD 12,000 - 15,000",
             "CAD 12,000 - 15,000 per quarter",
