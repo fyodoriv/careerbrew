@@ -19,7 +19,7 @@ export type SourceHealthStatus = "healthy" | "missing" | "stopped" | "stale" | "
 export interface SourceHealth { health_label?: string; name: string; required: boolean; health: SourceHealthStatus; acquired_at: string | null; checked_at: string | null; age_seconds: number | null; max_age_minutes: number; note?: string }
 export interface FeedHealth {
   version: 1; as_of: string; status: SourceHealthStatus;
-  reason: "current" | "no-sources" | "direct-gap" | "adapters-stopped" | "required-gap" | "optional-gap" | "invalid-config";
+  reason: "current" | "no-sources" | "direct-gap" | "adapters-stopped" | "required-gap" | "optional-gap" | "connector-gap" | "invalid-config";
   running: boolean; mode: "direct" | "adapter" | "none"; required: number; healthy: number;
   sources: SourceHealth[]; next_expiry: string | null; commands: string[];
   row_review: { status: "current" | "due" | "unknown"; checked_at: string | null; age_seconds: number | null; max_age_minutes: 60 };

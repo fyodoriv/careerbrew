@@ -14,6 +14,7 @@ use careerbrew_sources::connectors;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub fn setup(ctx: &Context) -> Option<Answer> {
@@ -152,18 +153,25 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         allowed,
         missing: &missing,
     };
-    let unread = crate::views::unread_sources(ctx)?;
+    let unread = crate::views::unread_sources(ctx);
+    let mut places = BTreeMap::<String, usize>::new();
     let mut states = Vec::new();
     for source in sources(ctx, &repo)? {
         if source["kind"].as_str().is_some_and(connectors::is_kind) {
             let mut state = connectors::status_with(&source, &secrets, reconnect).ok()?;
-            // The last pull could not read it (#3332).
-            let step = unread
-                .iter()
-                .find(|row| source["kind"] == row.kind && source["origin"] == row.origin)
-                .and_then(careerbrew_feed::unread::Unread::setup_step);
-            if let Some(step) = step {
-                state["ready"] = json!(false);
+            // The last pull could not read it, or not all of it (#3332).
+            let place = places
+                .entry(format!("{}/{}", source["origin"], source["kind"]))
+                .or_default();
+            *place += 1;
+            let row = unread.iter().find(|row| {
+                source["kind"] == row.kind && source["origin"] == row.origin && row.place == *place
+            });
+            if let Some((row, step)) = row.and_then(|row| Some((row, row.setup_step()?))) {
+                // A part that is missing is no setup fault.
+                if row.repair().is_some() {
+                    state["ready"] = json!(false);
+                }
                 state["steps"].as_array_mut()?.push(json!(step));
             }
             states.push(json::keys_first(to_j(&state)?, STATUS_KEYS));

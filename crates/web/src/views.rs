@@ -783,12 +783,11 @@ fn configured_health(ctx: &Context) -> Option<J> {
 }
 
 /// The connector sources that the last pull could not read in full.
-pub(crate) fn unread_sources(ctx: &Context) -> Option<Vec<Unread>> {
+pub(crate) fn unread_sources(ctx: &Context) -> Vec<Unread> {
     let path = ctx.root.join(careerbrew_feed::unread::FILE);
-    let saved = ctx.store().read_json(&path, Canon::Null, false).ok()?;
-    Some(careerbrew_feed::unread::entries(
-        &careerbrew_setup::value::from_canon(&saved),
-    ))
+    let saved = ctx.store().read_json(&path, Canon::Null, false).ok();
+    let saved = saved.map(|saved| careerbrew_setup::value::from_canon(&saved));
+    careerbrew_feed::unread::entries(saved.as_ref())
 }
 
 /// Puts each unread connector source into the health list (#3332). With none,
@@ -816,43 +815,39 @@ fn name_unread(health: J, unread: &[Unread]) -> Option<J> {
     let unused = text(&fields, "reason").as_deref() == Some("no-sources");
     if unused || text(&fields, "status").as_deref() == Some("healthy") {
         set(&mut fields, "status", J::Str("error".into()));
-        set(&mut fields, "reason", J::Str("direct-gap".into()));
-        let repairs = unread.iter().filter_map(Unread::repair);
-        let repairs = repairs.map(|fix| J::Str(fix.to_owned())).collect();
-        set(&mut fields, "commands", J::List(repairs));
+        set(&mut fields, "reason", J::Str("connector-gap".into()));
+        let mut repairs: Vec<&str> = unread.iter().filter_map(Unread::repair).collect();
+        if repairs.is_empty() {
+            repairs.push("careerbrew work feed pull");
+        }
+        repairs.dedup();
+        let repairs = repairs.into_iter().map(|fix| J::Str(fix.to_owned()));
+        set(&mut fields, "commands", J::List(repairs.collect()));
     }
     let J::List(rows) = &mut fields.iter_mut().find(|(key, _)| key == "sources")?.1 else {
         return None;
     };
-    // The page shows the first rows, so these go first.
-    for (at, source) in unread.iter().enumerate() {
-        let name = source.name();
-        let listed = rows
-            .iter()
-            .position(|row| matches!(row, J::Obj(row) if text(row, "name") == Some(name.clone())));
-        let mut row = match listed.map(|index| rows.remove(index)) {
-            Some(J::Obj(row)) => row,
-            _ => vec![
-                ("name".into(), J::Str(name)),
-                ("required".into(), J::Bool(false)),
-                ("health".into(), J::Null),
-                ("acquired_at".into(), J::Null),
-                ("checked_at".into(), J::Null),
-                ("age_seconds".into(), J::Null),
-                ("max_age_minutes".into(), J::Int(0)),
-            ],
-        };
-        set(&mut row, "health", J::Str("error".into()));
-        set(&mut row, "note", J::Str(source.health_note()));
-        rows.insert(at.min(rows.len()), J::Obj(row));
-    }
+    // The page shows the first rows, so these go first. No other row changes.
+    let added = unread.iter().map(|source| {
+        J::Obj(vec![
+            ("name".into(), J::Str(source.name())),
+            ("required".into(), J::Bool(false)),
+            ("health".into(), J::Str("error".into())),
+            ("acquired_at".into(), J::Null),
+            ("checked_at".into(), J::Null),
+            ("age_seconds".into(), J::Null),
+            ("max_age_minutes".into(), J::Int(0)),
+            ("note".into(), J::Str(source.health_note())),
+        ])
+    });
+    rows.splice(0..0, added);
     Some(J::Obj(fields))
 }
 
 /// `GET /api/feed/health`: the work sources, and each connector source that
 /// the last pull could not read.
 pub fn feed_health_get(ctx: &Context) -> Option<J> {
-    name_unread(source_health(ctx)?, &unread_sources(ctx)?)
+    name_unread(source_health(ctx)?, &unread_sources(ctx))
 }
 
 /// rust-14, `health.snapshot` with no live source

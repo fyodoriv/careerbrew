@@ -1327,7 +1327,9 @@ mod no_sources {
     /// `work feed pull` when no source has a feed reader.
     pub(super) fn none_pulled(ctx: &Ctx) -> Option<Outcome> {
         // A removed source takes its message with it (#3332).
-        careerbrew_feed::unread::clear(&ctx.root).ok()?;
+        let note = careerbrew_feed::unread::clear(&ctx.root)
+            .err()
+            .map(|_| format!("  note: {}\n", careerbrew_feed::unread::NOT_SAVED));
         work::emit(
             ctx,
             "work.feed.pull",
@@ -1338,11 +1340,8 @@ mod no_sources {
                 ("status", quote("ok")),
             ],
         );
-        served(
-            "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
-                .to_owned(),
-            0,
-        )
+        let out = "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n";
+        served(format!("{out}{}", note.unwrap_or_default()), 0)
     }
 
     /// `[\w.-]+` on ASCII text.

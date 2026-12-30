@@ -1604,10 +1604,9 @@ impl Refresh {
                         .map(str::to_owned);
                 }
                 "feed" => {
-                    // A removed source takes its message with it (#3332).
-                    failed = careerbrew_feed::unread::clear(root)
-                        .err()
-                        .map(|error| error.class.to_owned());
+                    // A removed source takes its message with it (#3332). A
+                    // list that cannot be written fails no turn.
+                    let _ = careerbrew_feed::unread::clear(root);
                     emit_fields(
                         root,
                         "work.feed.pull",

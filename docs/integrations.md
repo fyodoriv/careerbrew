@@ -151,8 +151,11 @@ A `note:` line names a list that was cut, or whose later page failed; the rows r
 A `note:` line also says where Slack thread replies stopped (rate limit, sign-in or network).
 
 A source that the last pull could not read in full is named in the health list of Today and Standup, with the time of the first fault and the repair command.
-An ended sign-in also marks the source's row in Setup as not ready.
+The row is `slack connector`, `slack connector 2` for a second workspace, or `slack connector (acme)` for a plugin's source; no other row changes.
+An ended sign-in also marks the source's row in Setup as not ready; a partial read is a step there and the row stays ready.
 The next good pull removes the message.
+When that list is damaged, the health list has one `connector sources` row, and the next pull writes the list again.
+A list that cannot be written gives a `note:` line and stops no pull.
 `work/feed/source-errors.json` keeps the source, the error class and the command, never a token or an address.
 Later pages stop 15 seconds before the source's time limit.
 The feed's Slack search reads one page for each query.

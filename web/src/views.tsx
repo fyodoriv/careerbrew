@@ -1251,7 +1251,7 @@ export function SetupView() {
                 <ul className="rows">{d.connectors.map((c, i) => (
                   <li key={i}>
                     <div className="row-head"><span>{c.kind_label ?? c.kind} {c.ready ? <span className="tag">ready</span> : <span className="tag">needs setup</span>}</span><span className="muted small">{c.origin_label ?? c.origin} · secret: {c.secret ? <code>{c.secret}</code> : "none"}</span></div>
-                    {!c.ready && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
+                    {c.steps.length > 0 && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
                   </li>
                 ))}</ul>
               ) : <Empty>None connected.</Empty>}

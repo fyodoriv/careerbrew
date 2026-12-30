@@ -15,6 +15,10 @@ use std::path::Path;
 
 pub const FILE: &str = "work/feed/source-errors.json";
 
+/// The note of a pull that cannot write the list.
+pub const NOT_SAVED: &str = "unread sources: the list could not be saved. \
+    Run `careerbrew work feed pull` again later.";
+
 /// Slack's codes for a sign-in that a new token repairs.
 pub(crate) const SLACK_SIGN_IN: [&str; 6] = [
     "invalid_auth",
@@ -34,8 +38,9 @@ pub(crate) struct Fault {
     pub notes: Vec<String>,
 }
 
-/// By origin, then kind.
-pub(crate) type Pull = BTreeMap<(String, String), Fault>;
+/// By origin, kind, and place among the connectors of that origin and kind,
+/// from 1 in configuration order.
+pub(crate) type Pull = BTreeMap<(String, String, usize), Fault>;
 
 /// The one command that repairs this error.
 pub(crate) fn fix(cfg: &Value, class: &str, message: &str) -> String {
@@ -53,9 +58,17 @@ pub(crate) fn fix(cfg: &Value, class: &str, message: &str) -> String {
     }
     // A plugin's source is not in the owner's connector file.
     let plugin = !matches!(cfg["origin"].as_str(), None | Some("" | "user"));
+    // Only a plain name goes into a command that a person runs.
+    let plain = |name: &&str| {
+        !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+    };
     match cfg["token"]
         .as_str()
         .and_then(|t| t.strip_prefix("keychain:"))
+        .filter(plain)
     {
         Some(name) if plugin => format!("careerbrew secret set {name}"),
         _ => format!("careerbrew connect {kind}"),
@@ -70,13 +83,17 @@ pub(crate) fn record(root: &Path, pull: Pull) -> Result<()> {
     }
     // A damaged file holds nothing this pull cannot write again.
     let old = read_json(root, FILE, json!({})).unwrap_or_default();
+    let old = if old.is_object() { old } else { json!({}) };
     let mut next = Map::new();
-    for ((origin, kind), fault) in pull {
-        let key = format!("{origin}/{kind}");
+    for ((origin, kind, place), fault) in pull {
+        let key = match place {
+            1 => format!("{origin}/{kind}"),
+            _ => format!("{origin}/{kind}#{place}"),
+        };
         let since = old[&key]["since"]
             .as_str()
             .map_or_else(now_utc_iso, str::to_owned);
-        let mut entry = json!({"origin": origin, "kind": kind, "since": since});
+        let mut entry = json!({"origin": origin, "kind": kind, "place": place, "since": since});
         if let Some((class, fix)) = fault.error {
             entry["error"] = json!(class);
             entry["fix"] = json!(fix);
@@ -105,10 +122,14 @@ pub fn clear(root: &Path) -> Result<()> {
 }
 
 /// One saved entry, ready to show.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Unread {
     pub origin: String,
     pub kind: String,
+    /// The place among the connectors of this origin and kind, from 1.
+    pub place: usize,
+    /// The saved list itself could not be read; no source is known.
+    damaged: bool,
     since: String,
     /// The error class and the repair command.
     error: Option<(String, String)>,
@@ -116,12 +137,20 @@ pub struct Unread {
 }
 
 impl Unread {
-    /// The row name of the source in the health list.
+    /// The row name in the health list. It is not the name of a direct
+    /// source, so no other row changes.
     pub fn name(&self) -> String {
-        match self.origin.as_str() {
-            "user" => self.kind.clone(),
-            origin => format!("{} ({origin})", self.kind),
+        if self.damaged {
+            return "connector sources".into();
         }
+        let mut name = format!("{} connector", self.kind);
+        if self.place > 1 {
+            name.push_str(&format!(" {}", self.place));
+        }
+        if self.origin != "user" {
+            name.push_str(&format!(" ({})", self.origin));
+        }
+        name
     }
 
     /// The command that repairs a source that gave nothing.
@@ -142,6 +171,11 @@ impl Unread {
 
     /// The sentence of the health list.
     pub fn health_note(&self) -> String {
+        if self.damaged {
+            return "the list of unread sources could not be read. \
+                Run `careerbrew work feed pull`."
+                .into();
+        }
         match &self.error {
             Some((class, fix)) => format!(
                 "could not be read since {} ({class}). Run `{fix}`.",
@@ -155,33 +189,49 @@ impl Unread {
         }
     }
 
-    /// The step of the source's row in Setup; none for a part that is missing.
+    /// The step of the source's row in Setup.
     pub fn setup_step(&self) -> Option<String> {
-        let (class, fix) = self.error.as_ref()?;
+        if self.damaged {
+            return None;
+        }
         let name = match self.kind.as_str() {
             "slack" => "Slack",
             "pagerduty" => "PagerDuty",
             "outlook" => "Outlook",
             kind => kind,
         };
-        Some(format!(
-            "{name} could not be read since {} ({class}). Run: {fix}",
-            self.since()
-        ))
+        Some(match &self.error {
+            Some((class, fix)) => format!(
+                "{name} could not be read since {} ({class}). Run: {fix}",
+                self.since()
+            ),
+            None => format!("{name} was {}", self.health_note()),
+        })
     }
 }
 
-/// The entries of a saved file's content.
-pub fn entries(saved: &Value) -> Vec<Unread> {
+/// The entries of a saved file's content; `None` stands for a file that could
+/// not be read. A damaged list is one entry: it never hides another answer.
+pub fn entries(saved: Option<&Value>) -> Vec<Unread> {
+    let damaged = || {
+        vec![Unread {
+            damaged: true,
+            ..Unread::default()
+        }]
+    };
+    let rows = match saved {
+        Some(Value::Object(rows)) => rows,
+        Some(Value::Null) => return Vec::new(),
+        _ => return damaged(),
+    };
     let text = |value: &Value| value.as_str().map(str::to_owned);
-    saved
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(_, row)| {
+    rows.values()
+        .filter_map(|row| {
             Some(Unread {
                 origin: text(&row["origin"])?,
                 kind: text(&row["kind"])?,
+                place: usize::try_from(row["place"].as_u64()?).ok()?,
+                damaged: false,
                 since: text(&row["since"])?,
                 error: text(&row["error"]).zip(text(&row["fix"])),
                 notes: row["notes"]

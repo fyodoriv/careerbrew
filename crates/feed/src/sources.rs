@@ -348,15 +348,11 @@ fn slack_replies(
             };
             if !truthy(field(&data, "ok")) {
                 let code = slack_code(&data);
-                if [
-                    "ratelimited",
-                    "invalid_auth",
-                    "not_authed",
-                    "token_revoked",
-                    "account_inactive",
-                ]
-                .contains(&code.as_str())
-                    || (code == "missing_scope" && !truthy(field(channel, "is_private")))
+                // A missing scope stops only for a public channel: a private
+                // one needs a scope of its own.
+                let ended = crate::unread::SLACK_SIGN_IN.contains(&code.as_str());
+                if code == "ratelimited"
+                    || (ended && (code != "missing_scope" || !truthy(field(channel, "is_private"))))
                 {
                     notes.push(stopped(done, &code));
                     emit(
@@ -1047,11 +1043,14 @@ fn pull_reading(
     let mut faults = crate::unread::Pull::new();
     let mut stats =
         json!({"sources": selected.len(), "new": 0, "updated": 0, "errors": 0, "reasons": []});
+    let mut places = BTreeMap::<(String, &str), usize>::new();
     for (kind, cfg) in selected {
         let source = active.remove(kind).expect("one source read per kind");
         let (items, notes) = source.finish();
         let origin = text(field(cfg, "origin")).pipe_empty("user");
-        let at = (origin.clone(), kind.to_owned());
+        let place = places.entry((origin.clone(), kind)).or_default();
+        *place += 1;
+        let at = (origin.clone(), kind.to_owned(), *place);
         match items.and_then(|items| {
             crate::feed::ingest(root, &items, &origin, kind, &[kind.to_owned()], components)
         }) {
@@ -1117,7 +1116,14 @@ fn pull_reading(
     if !not_stored.is_empty() {
         stats["not_stored"] = json!(not_stored);
     }
-    crate::unread::record(root, faults)?;
+    // The items are stored by now, so this list stops no pull (#3332).
+    if crate::unread::record(root, faults).is_err() {
+        let note = json!(crate::unread::NOT_SAVED);
+        match stats["notes"].as_array_mut() {
+            Some(all) => all.push(note),
+            None => stats["notes"] = json!([note]),
+        }
+    }
     emit(
         root,
         "work.feed.pull",
