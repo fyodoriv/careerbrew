@@ -186,6 +186,8 @@ fn damaged_stronger_reply_is_retried_on_identical_input() {
 fn owner_can_correct_while_screen_request_is_in_flight() {
     let mut h = setup();
     let correction = std::sync::Mutex::new(native_command(&h, CORRECT));
+    // Fixture::respond retains no requests. Signal completion before replying.
+    let (completed, corrections) = std::sync::mpsc::channel();
     let server = Fixture::respond(move |_| {
         assert!(correction
             .lock()
@@ -194,12 +196,13 @@ fn owner_can_correct_while_screen_request_is_in_flight() {
             .unwrap()
             .status
             .success());
+        completed.send(()).unwrap();
         reply("false").into()
     })
     .unwrap();
     model::model_repo(&mut h, server.port, false);
     assert!(!run(&h, SCREEN, batch("same")).contains("upkeep"));
-    assert_eq!(server.seen().len(), 1);
+    assert_eq!(corrections.try_iter().count(), 1);
     assert_eq!(rank(&h)["tasks"][0]["worker"], "strong");
 }
 
