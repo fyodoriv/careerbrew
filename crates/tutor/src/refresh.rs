@@ -113,7 +113,10 @@ fn review(
             if entry["rules"] != version {
                 why.push("not-reviewed");
             }
-            if covered.contains(&public::comparison_key(question)) && !truthy(entry.get("personal"))
+            if public::lookup_keys(question)
+                .iter()
+                .any(|k| covered.contains(k))
+                && !truthy(entry.get("personal"))
             {
                 why.push("H4-repeats-public");
             }

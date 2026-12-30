@@ -33,8 +33,9 @@ fn publish_error(message: impl Into<String>) -> TutorError {
 }
 
 pub fn normalize(question: &str) -> String {
-    Regex::new(r"[^a-z0-9]+")
-        .expect("public normalize regex")
+    static SEPARATOR: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"[^a-z0-9]+").expect("public normalize regex"));
+    SEPARATOR
         .replace_all(&casefold(question), " ")
         .trim()
         .to_owned()
@@ -45,9 +46,8 @@ pub fn qhash(question: &str) -> String {
     digest(&normalize(question))[..12].to_owned()
 }
 
-/// A comparison key lives only in the caller's deck index. Qualify even
-/// explicit legacy links: their hashes discarded operators too.
-pub fn link_key(question: &str, mut hash: String) -> String {
+/// Only compare signs when the words themselves have the same legacy hash.
+fn signed_key(question: &str, mut hash: String) -> String {
     use std::fmt::Write;
     let folded = casefold(question);
     let mut chars = folded.chars().peekable();
@@ -72,7 +72,82 @@ pub fn link_key(question: &str, mut hash: String) -> String {
 }
 
 pub fn comparison_key(question: &str) -> String {
-    link_key(question, qhash(question))
+    signed_key(question, qhash(question))
+}
+
+/// A link to different wording is explicit. Only an equal legacy hash
+/// can prove that the same words have conflicting signs.
+pub fn link_key(question: &str, hash: String) -> String {
+    if hash == qhash(question) {
+        signed_key(question, hash)
+    } else {
+        format!("link:{hash}")
+    }
+}
+
+fn alternate(key: &str) -> String {
+    digest(&format!("card:{key}"))[..12].to_owned()
+}
+
+/// Look up the exact question and both possible saved source IDs.
+pub fn lookup_keys(question: &str) -> [String; 3] {
+    let hash = qhash(question);
+    let key = signed_key(question, hash.clone());
+    let other = alternate(&key);
+    [key, format!("link:{hash}"), format!("link:{other}")]
+}
+
+/// One queue or publication batch owns this index. Keep existing assignments.
+/// Otherwise the smallest signed key keeps the legacy ID, independent of order.
+#[derive(Default)]
+pub struct SourceIds {
+    owners: BTreeMap<String, (u8, String)>,
+    assigned: BTreeMap<String, String>,
+}
+
+impl SourceIds {
+    fn register(&mut self, question: &str, saved: Option<&str>) {
+        let hash = qhash(question);
+        let key = signed_key(question, hash.clone());
+        let extra = alternate(&key);
+        if saved == Some(extra.as_str()) {
+            self.assigned.insert(key, extra);
+            return;
+        }
+        let candidate = (u8::from(saved != Some(hash.as_str())), key);
+        let slot = self.owners.entry(hash).or_insert_with(|| candidate.clone());
+        if candidate < *slot {
+            *slot = candidate;
+        }
+    }
+
+    pub fn include(&mut self, question: &str) {
+        self.register(question, None);
+    }
+
+    pub fn saved(&mut self, id: &str, question: &str) {
+        self.register(
+            question,
+            id.strip_prefix("kb-").or_else(|| id.strip_prefix("me-")),
+        );
+    }
+
+    pub fn id(&self, question: &str) -> String {
+        let hash = qhash(question);
+        let key = signed_key(question, hash.clone());
+        if let Some(saved) = self.assigned.get(&key) {
+            return saved.clone();
+        }
+        if self
+            .owners
+            .get(&hash)
+            .is_some_and(|(_, owner)| owner != &key)
+        {
+            alternate(&key)
+        } else {
+            hash
+        }
+    }
 }
 
 pub fn comparison_keys(question: &str, links: Vec<String>) -> Vec<String> {
@@ -164,19 +239,20 @@ fn by_match(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
 }
 
 pub fn explanation_for(root: &Path, public_dir: &Path, question: &str) -> Result<Option<Value>> {
-    let hash = comparison_key(question);
+    let keys = lookup_keys(question);
     if let Some(card) = private_cards(root)?
         .into_iter()
-        .find(|card| links_for(card).contains(&hash))
+        .find(|card| links_for(card).iter().any(|k| keys.contains(k)))
     {
         return Ok(Some(card));
     }
-    if let Some(card) = by_match(root, public_dir)?.get(&hash) {
+    let linked = by_match(root, public_dir)?;
+    if let Some(card) = keys.iter().find_map(|k| linked.get(k)) {
         return Ok(Some(card.clone()));
     }
     Ok(load(public_dir)?
         .into_iter()
-        .find(|card| comparison_key(&text(field(card, "question"))) == hash))
+        .find(|card| comparison_key(&text(field(card, "question"))) == keys[0]))
 }
 
 pub fn lint(card: &Value) -> Vec<String> {
@@ -344,23 +420,31 @@ pub fn explain_queue(
     let version = prompt_version(repo_root)?;
     let lapses = lapses(root)?;
     let private = private_cards(root)?;
+    let cards = crate::cards::ordered_cards(root, public_dir)?;
+    let mut sources = SourceIds::default();
+    for card in &cards {
+        sources.include(&text(field(card, "question")));
+    }
+    for card in public.iter().chain(&private) {
+        sources.saved(&text(field(card, "id")), &text(field(card, "question")));
+    }
     let private_done = private.iter().flat_map(links_for).collect::<BTreeSet<_>>();
     let mut items = Vec::new();
     let mut seen = BTreeSet::new();
     // Python walks `all_cards()` in deck-file order, so the first card of a
     // shared question wins the dedupe below.
-    for card in &crate::cards::ordered_cards(root, public_dir)? {
+    for card in &cards {
         if text(field(card, "deck")) == "public" {
             continue;
         }
         let question = text(field(card, "question"));
-        let hash = qhash(&question);
-        let key = link_key(&question, hash.clone());
-        if !seen.insert(key.clone()) {
+        let hash = sources.id(&question);
+        let keys = lookup_keys(&question);
+        if !seen.insert(keys[0].clone()) {
             continue;
         }
         if skip.get(&hash).is_some() {
-            if !private_done.contains(&key) {
+            if !keys.iter().any(|key| private_done.contains(key)) {
                 items.push(json!({
                     "source_id": hash,
                     "question": question,
@@ -372,7 +456,7 @@ pub fn explain_queue(
             }
             continue;
         }
-        match covered.get(&key) {
+        match keys.iter().find_map(|key| covered.get(key)) {
             None => {
                 let personal =
                     PERSONAL_TOPICS.contains(&casefold(&text(field(card, "topic"))).as_str());
@@ -419,7 +503,7 @@ pub fn explain_queue(
             let source_id = matches
                 .first()
                 .cloned()
-                .unwrap_or_else(|| qhash(&text(field(card, "question"))));
+                .unwrap_or_else(|| sources.id(&text(field(card, "question"))));
             let mut item = json!({
                 "source_id": source_id,
                 "question": text(field(card, "question")),
@@ -454,7 +538,7 @@ pub fn explain_queue(
             let source_id = matches
                 .first()
                 .cloned()
-                .unwrap_or_else(|| qhash(&text(field(card, "question"))));
+                .unwrap_or_else(|| sources.id(&text(field(card, "question"))));
             items.push(json!({
                 "source_id": source_id,
                 "question": text(field(card, "question")),
@@ -656,6 +740,12 @@ pub fn verified(root: &Path, public_dir: &Path, repo_root: &Path) -> Result<Vec<
     Ok(cards)
 }
 
+pub(crate) fn occupied_message(root: &Path, other: &str) -> Result<String> {
+    let safe = careerbrew_policy::outputs::redact(other, &personal_terms(root)?);
+    let shown: String = safe.chars().take(220).collect();
+    Ok(format!("another question already uses this ID ({shown}). Run cards explain-queue --json and use the new source_id, or specify rewrite with the intended card ID."))
+}
+
 pub fn publish(
     root: &Path,
     public_dir: &Path,
@@ -681,6 +771,28 @@ pub fn publish(
         .collect::<BTreeMap<_, _>>();
     let mut skip = skipped(root)?;
     let mine = saved_private(root)?;
+    // Public IDs depend only on public wording. Never write the private
+    // source hash into a public file.
+    let mut published = SourceIds::default();
+    let mut personal = SourceIds::default();
+    let mut saved_questions = BTreeMap::new();
+    for (id, card) in &public {
+        published.saved(id, &text(field(card, "question")));
+    }
+    for (id, card) in &mine {
+        if let Some(Canon::Str(q)) = canon_field(card, "question") {
+            personal.saved(id, q);
+            saved_questions.insert(id.clone(), q.clone());
+        }
+    }
+    for row in rows {
+        let q = text(field(row, "question"));
+        if truthy(field(row, "private")) || truthy(field(row, "skip")) {
+            personal.include(&q);
+        } else {
+            published.include(&q);
+        }
+    }
     let mut new: Vec<(String, Value)> = Vec::new();
     let mut new_private: Vec<(String, Value)> = Vec::new();
     let mut problems = Vec::new();
@@ -689,7 +801,13 @@ pub fn publish(
     let applied = applied_companies(root).unwrap_or_default();
     let mut skipped_count = 0;
     for (index, row) in rows.iter().enumerate() {
-        let source = text(field(row, "source_id"));
+        let question = text(field(row, "question"));
+        let mut source = text(field(row, "source_id"));
+        if (truthy(field(row, "private")) || truthy(field(row, "skip")))
+            && source == qhash(&question)
+        {
+            source = personal.id(&question);
+        }
         if truthy(field(row, "skip")) {
             if !source.is_empty() {
                 skip[&source] = json!(if text(field(row, "reason")).is_empty() {
@@ -701,31 +819,35 @@ pub fn publish(
             }
             continue;
         }
-        let question = text(field(row, "question"));
         let hash = qhash(&question);
         let rewrite = text(field(row, "rewrite"));
         let id = if !rewrite.is_empty() {
             rewrite.clone()
         } else {
-            by_q.get(&link_key(&question, hash.clone()))
+            by_q.get(&comparison_key(&question))
                 .cloned()
-                .unwrap_or_else(|| format!("kb-{hash}"))
+                .unwrap_or_else(|| format!("kb-{}", published.id(&question)))
         };
-        // A new question can have an occupied legacy ID. Never silently
-        // rewrite that card or another row of the same batch.
-        if rewrite.is_empty()
-            && !truthy(field(row, "private"))
-            && find(&new, &id)
-                .or_else(|| find(&public, &id))
-                .is_some_and(|previous| {
-                    comparison_key(&text(field(previous, "question"))) != comparison_key(&question)
-                })
-        {
-            problems.push(format!(
-                "card {}: another question already uses this ID",
-                index + 1
-            ));
-            continue;
+        if rewrite.is_empty() && !truthy(field(row, "private")) {
+            let occupied = find(&new, &id).or_else(|| find(&public, &id));
+            // Without a source, a standalone write cannot identify which
+            // member of an existing collision the caller meant to replace.
+            let original = if source.is_empty() && rows.len() == 1 {
+                find(&public, &format!("kb-{hash}"))
+            } else {
+                None
+            };
+            if let Some(other) = occupied.or(original) {
+                let old = text(field(other, "question"));
+                if comparison_key(&old) != comparison_key(&question) {
+                    problems.push(format!(
+                        "card {}: {}",
+                        index + 1,
+                        occupied_message(root, &old)?
+                    ));
+                    continue;
+                }
+            }
         }
         let mut matches = strings(find(&public, &id).and_then(|card| field(card, "match")));
         matches.extend(strings(
@@ -760,12 +882,25 @@ pub fn publish(
                 format!(
                     "me-{}",
                     if source.is_empty() {
-                        qhash(&question)
+                        personal.id(&question)
                     } else {
                         source.clone()
                     }
                 )
             };
+            if text(field(row, "rewrite")).is_empty() {
+                if let Some(old) = saved_questions.get(&private_id) {
+                    if comparison_key(old) != comparison_key(&question) {
+                        problems.push(format!(
+                            "card {}: {}",
+                            index + 1,
+                            occupied_message(root, old)?
+                        ));
+                        continue;
+                    }
+                }
+            }
+            saved_questions.insert(private_id.clone(), question.clone());
             card["id"] = json!(private_id);
             card["match"] = json!(if source.is_empty() {
                 Vec::<String>::new()

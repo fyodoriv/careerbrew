@@ -1370,9 +1370,10 @@ fn all_cards(ctx: &Context, public: &[Canon]) -> Option<Cards> {
         .by_id
         .values()
         .filter_map(|card| match get_pair(card, "question") {
-            Some(Canon::Str(q)) => Some(careerbrew_tutor::public::comparison_key(q)),
+            Some(Canon::Str(q)) => Some(careerbrew_tutor::public::lookup_keys(q)),
             _ => None,
         })
+        .flatten()
         .collect();
     for card in public {
         let question = text(card, "question")?;
@@ -1574,17 +1575,20 @@ impl<'a> Explanations<'a> {
     }
 
     fn of(&self, question: &str) -> Option<Option<(Canon, Canon)>> {
-        let h = careerbrew_tutor::public::comparison_key(question);
+        let keys = careerbrew_tutor::public::lookup_keys(question);
         let mine = self.private.iter().find(|p| {
             texts_or_absent(p, "match").is_some_and(|m| {
                 m.into_iter().any(|hash| {
-                    careerbrew_tutor::public::link_key(text(p, "question").unwrap_or(""), hash) == h
+                    keys.contains(&careerbrew_tutor::public::link_key(
+                        text(p, "question").unwrap_or(""),
+                        hash,
+                    ))
                 })
             })
         });
         let found = mine
-            .or_else(|| self.by_match.get(&h).copied())
-            .or_else(|| self.by_question.get(&h).copied());
+            .or_else(|| keys.iter().find_map(|k| self.by_match.get(k).copied()))
+            .or_else(|| self.by_question.get(&keys[0]).copied());
         let Some(card) = found else {
             return Some(None);
         };

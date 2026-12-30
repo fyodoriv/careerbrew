@@ -2802,3 +2802,23 @@ fn reimport_keeps_the_answer_corrected_under_the_old_code_spelling() {
         assert_eq!(saved["notion-f1"]["question"], "What does __init__ do?");
     }
 }
+
+#[test]
+fn a_saved_private_plus_tree_keeps_its_plain_hash() {
+    let h = explanation_home(&[TREES[1]]);
+    let mut initial = explanations(&h);
+    assert_eq!(initial[0]["source_id"], "50c67ccba5d9");
+    publish_explanations(&h, &mut initial, true);
+    std::fs::write(
+        h.data.join("tutor/public-skipped.json"),
+        r#"{"50c67ccba5d9":"personal"}"#,
+    )
+    .unwrap();
+    said(&h, &["cards", "add", TREES[0], "Original"]);
+    let rows = explanations(&h);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["question"], TREES[0]);
+    assert_ne!(rows[0]["source_id"], "50c67ccba5d9");
+    assert!(reveal_explanation(&h, TREES[1]).contains(TREES[1]));
+    assert_eq!(reveal_explanation(&h, TREES[0]), "Original\n");
+}

@@ -42,7 +42,7 @@ use crate::interrupt::{Prompts, Reply};
 use crate::Outcome;
 use careerbrew_tutor::{
     fsrs,
-    public::{comparison_key, comparison_keys, link_key},
+    public::{comparison_key, comparison_keys, link_key, lookup_keys, SourceIds},
 };
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
@@ -997,7 +997,7 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
     }
     let mine: std::collections::BTreeSet<String> = cards
         .values()
-        .map(|(_, question)| comparison_key(question))
+        .flat_map(|(_, question)| lookup_keys(question))
         .collect();
     let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
     let mut public_cards = Vec::new();
@@ -1280,17 +1280,16 @@ fn has_key(map: &Canon, key: &str) -> bool {
 }
 
 /// `p.get("match") or [qhash(p["question"])]`, first item.
-fn source_of(card: &Canon) -> String {
+fn source_of(card: &Canon, sources: &SourceIds) -> String {
     texts(card, "match")
         .into_iter()
         .next()
-        .unwrap_or_else(|| careerbrew_tutor::public::qhash(text(card, "question").unwrap_or("")))
+        .unwrap_or_else(|| sources.id(text(card, "question").unwrap_or("")))
 }
 
 /// `public.explain_queue()` in Python's order, or None when Python could
 /// read a file differently or crash on it.
 fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)> {
-    use careerbrew_tutor::public::qhash;
     use std::collections::{HashMap, HashSet};
     let repo = repo()?;
     let public_dir = public_dir()?;
@@ -1379,7 +1378,7 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
     }
     let mine: HashSet<String> = all
         .iter()
-        .map(|(_, card, _)| comparison_key(text(card, "question").unwrap_or("")))
+        .flat_map(|(_, card, _)| lookup_keys(text(card, "question").unwrap_or("")))
         .collect();
     for card in &public {
         let hashes = comparison_keys(text(card, "question")?, texts(card, "match"));
@@ -1394,7 +1393,14 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
             }
         }
     }
-    // `by_match() | {qhash(question): card}`.
+    let mut sources = SourceIds::default();
+    for (_, card, _) in &all {
+        sources.include(text(card, "question")?);
+    }
+    for card in public.iter().chain(&private) {
+        sources.saved(text(card, "id")?, text(card, "question")?);
+    }
+    // Direct questions take precedence over saved links.
     let mut covered: HashMap<String, usize> = HashMap::new();
     for (at, card) in public.iter().enumerate() {
         for hash in texts(card, "match") {
@@ -1420,13 +1426,13 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
         }
         let question = text(card, "question")?;
         let topic = text(card, "topic")?;
-        let hash = qhash(question);
-        let key = link_key(question, hash.clone());
-        if !seen.insert(key.clone()) {
+        let hash = sources.id(question);
+        let keys = lookup_keys(question);
+        if !seen.insert(keys[0].clone()) {
             continue;
         }
         if has_key(&skip, &hash) {
-            if !private_done.contains(&key) {
+            if !keys.iter().any(|key| private_done.contains(key)) {
                 items.push(Item {
                     source_id: hash,
                     question: question.to_owned(),
@@ -1439,7 +1445,7 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
             }
             continue;
         }
-        match covered.get(&key) {
+        match keys.iter().find_map(|key| covered.get(key)) {
             None => {
                 let personal =
                     PERSONAL_TOPICS.contains(&careerbrew_tutor::casefold(topic).as_str());
@@ -1488,7 +1494,7 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
         }
         let note = text(flag, "note")?;
         items.push(Item {
-            source_id: source_of(card),
+            source_id: source_of(card, &sources),
             question: text(card, "question")?.to_owned(),
             topic: text(card, "topic")?.to_owned(),
             hint: String::new(),
@@ -1514,7 +1520,7 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
         };
         if !why.is_empty() && !rewrites(&items, id) {
             items.push(Item {
-                source_id: source_of(card),
+                source_id: source_of(card, &sources),
                 question: text(card, "question")?.to_owned(),
                 topic: text(card, "topic")?.to_owned(),
                 hint: String::new(),
@@ -2369,7 +2375,7 @@ fn notion_deck_ids(files: &Files) -> Option<std::collections::BTreeSet<String>> 
     }
     let mine: std::collections::BTreeSet<String> = deck
         .values()
-        .map(|(_, question)| comparison_key(question))
+        .flat_map(|(_, question)| lookup_keys(question))
         .collect();
     let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
     for path in yaml_files(&public)? {

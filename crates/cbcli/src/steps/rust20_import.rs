@@ -736,7 +736,8 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
                 .collect::<Option<_>>()?,
             Some(_) => return None,
         };
-        let question = careerbrew_tutor::notion::plain(question);
+        let markup = question;
+        let question = careerbrew_tutor::notion::plain(markup);
         if odd_space(&question) {
             return None;
         }
@@ -749,9 +750,16 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
         }
         let cid = format!("notion-{}", text(card, "id")?);
         if let Some(at) = overrides.iter().position(|(id, _)| id == &cid) {
-            let (fixed_q, previous, fixed) = &overrides[at].1;
-            if *fixed_q == question && (&answer == previous || &answer == fixed) {
-                answer = fixed.clone();
+            let (fixed_q, previous, fixed) = &mut overrides[at].1;
+            if (*fixed_q == question
+                || *fixed_q == careerbrew_tutor::notion::previous_spelling(markup))
+                && (answer == *previous || answer == *fixed)
+            {
+                answer.clone_from(fixed);
+                if *fixed_q != question {
+                    fixed_q.clone_from(&question);
+                    overrides_changed = true;
+                }
             } else {
                 overrides.remove(at);
                 overrides_changed = true;

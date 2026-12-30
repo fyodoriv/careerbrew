@@ -714,7 +714,7 @@ fn known_cards(io: &Io, public: &Path) -> Option<Vec<String>> {
                 return None;
             };
             known.push(id.clone());
-            mine.push(careerbrew_tutor::public::comparison_key(question));
+            mine.extend(careerbrew_tutor::public::lookup_keys(question));
         }
     }
     for card in careerbrew_tutor::public::load_linked(&io.root, public).ok()? {

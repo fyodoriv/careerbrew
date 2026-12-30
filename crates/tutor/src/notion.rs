@@ -171,6 +171,16 @@ fn iso(value: &Value) -> String {
         .unwrap_or_default()
 }
 
+/// Reproduce the pre-#3350 spelling only when checking an existing correction.
+pub fn previous_spelling(value: &str) -> String {
+    let markers = Regex::new(r"(\*\*|__|`)").expect("Notion marker regex");
+    let escaped = Regex::new(r"\\([\\`*_{}\[\]()#+\-.!^~|>])").expect("Notion escape regex");
+    escaped
+        .replace_all(&markers.replace_all(value, ""), "$1")
+        .trim()
+        .to_owned()
+}
+
 /// Strip prose markup while leaving code contents literal. Only a matching
 /// backtick run closes inline code. A fence can also use tildes.
 pub fn plain(value: &str) -> String {
@@ -461,6 +471,7 @@ pub fn run(root: &Path, folder: &Path, repo_root: &Path, stop_before_deck: bool)
             json!({
                 "id": format!("notion-{}", text(field(card, "id"))),
                 "question": plain(&text(field(card, "question"))),
+                "original_markup": text(field(card, "question")),
                 "answer": if !answer.is_empty() { answer } else if !markdown.is_empty() { markdown } else { NO_ANSWER.into() },
                 "tags": crate::strings(field(card, "tags")),
                 "source": "notion",

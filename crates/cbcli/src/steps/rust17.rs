@@ -2779,7 +2779,7 @@ mod learnw {
             use super::super::rust12::{consume_error, consume_input, CHANGED_INPUT};
             if let Err(error) = consume_input(&file, &input, &[&path]) {
                 let message = match error {
-                    CHANGED_INPUT => "The input changed during the import. Kept the source.",
+                    CHANGED_INPUT => "The input changed during the import. Kept the source. The earlier version is saved. Check it and retry the import.",
                     other => other,
                 };
                 return Some(consume_error(ctx, "learn.tour", message));
