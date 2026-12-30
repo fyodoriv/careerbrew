@@ -406,6 +406,18 @@ careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-
 
 ## Raw postings for the profession-switch report
 
+The report converts stated pay to a year using 2,080 hours, 260 days, 52 weeks or 12 months.
+The original hourly and monthly suffixes take priority, even after punctuation.
+Otherwise the report checks for a period after the range, then for a label just before it on the same line.
+“Paid monthly” describes when you receive the money. “Monthly salary” gives the amount for one month.
+These additional rules convert only when the high end is below 500 per hour, 3,000 per day, 10,000 per week or 30,000 per month.
+Below 30,000 the report skips a bonus range or an unrecognized “per” unit such as “per quarter”.
+Without a period, the report treats the range as yearly. It keeps yearly amounts from 10,000 through 3,000,000.
+
+When you set a pay floor, a majority of wrong pay labels or six wrong labels blocks the estimate.
+This includes a sample with no usable pay left.
+If all checked ranges fall below the floor, the first step gives the minimum to search for.
+
 The Job hunt page and `careerbrew jobs profession label` take turns saving sample marks.
 If the report folder stays busy for two seconds, wait a moment and try the save again.
 

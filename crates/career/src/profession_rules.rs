@@ -236,6 +236,83 @@ fn names_directly(skills: &str, name: &str) -> bool {
         })
 }
 
+/// For a pay-dependent estimate, a majority can fail even a short sample.
+pub fn pay_wrong_limit(sample: usize, floor: Option<f64>) -> usize {
+    let limit = WRONG_MAX as usize;
+    if floor.is_some_and(|amount| amount > 0.) {
+        limit.min(sample / 2 + 1)
+    } else {
+        limit
+    }
+}
+
+pub fn withheld(name: &str, stopped: &[String], wrong_pay: usize) -> String {
+    let reason = if stopped.iter().any(|r| r == "pay") && wrong_pay < WRONG_MAX as usize {
+        if stopped.len() == 1 {
+            "Most sample rows were wrong for pay.".to_owned()
+        } else {
+            format!(
+                "Too many sample rows were wrong for {}.",
+                stopped.join(", ")
+            )
+        }
+    } else {
+        format!(
+            "{WRONG_MAX} or more sample rows were wrong for {}.",
+            stopped.join(", ")
+        )
+    };
+    format!("{name}: not shown. {reason} {}", after_wrong_rows(stopped))
+}
+
+/// A rejected sample still matters when filtering it removed the last band.
+pub fn needs_pay_check(floor: Option<f64>, share: Option<(f64, f64)>, status: &str) -> bool {
+    share.is_some() || (floor.is_some_and(|n| n > 0.0) && status == "too many wrong")
+}
+
+/// Only an estimate permits the fallback advice to apply. A specific
+/// preparation step (for example, checking a licence) can still help
+/// before a search finds openings or the sample is complete.
+pub enum Outlook {
+    NoOpenings,
+    Withheld,
+    Unchecked,
+    AllRejected,
+    Estimate,
+    NoFit,
+}
+
+impl Outlook {
+    pub fn step(
+        &self,
+        preparation: Option<String>,
+        floor: Option<f64>,
+        currency: &str,
+        share: Option<(f64, f64)>,
+    ) -> String {
+        match self {
+            Self::Withheld => String::new(),
+            Self::AllRejected => "Change the job titles of this meaning and check again.".into(),
+            Self::NoFit => {
+                if let (Some(amount), Some((_, 0.0))) = (floor, share) {
+                    return format!("No opening meets your pay floor. Look for roles that pay at least {currency} {}.", whole(amount));
+                }
+                preparation.unwrap_or_else(|| {
+                    "Look for openings that match your qualifications and location.".into()
+                })
+            }
+            Self::NoOpenings => {
+                preparation.unwrap_or_else(|| "Try other job titles or check more sources.".into())
+            }
+            Self::Unchecked => preparation
+                .unwrap_or_else(|| "Label the sample rows before choosing openings.".into()),
+            Self::Estimate => preparation.unwrap_or_else(|| {
+                "Apply to the three newest openings in the sample and log each one.".into()
+            }),
+        }
+    }
+}
+
 /// What helps after too many wrong rows. Other job titles change which openings
 /// are read, not how their pay or degree is read.
 pub fn after_wrong_rows(stopped: &[String]) -> &'static str {
@@ -593,6 +670,20 @@ mod tests {
         }
         assert!(!names_skill("reactive", "javascript"));
         assert!(!names_skill("preact", "javascript"));
+    }
+
+    #[test]
+    fn only_a_viable_search_can_recommend_applying() {
+        for (outlook, expected) in [
+            (Outlook::NoOpenings, "Try other job titles"),
+            (Outlook::Unchecked, "Label the sample"),
+            (Outlook::AllRejected, "Change the job titles"),
+            (Outlook::NoFit, "Look for openings"),
+            (Outlook::Estimate, "Apply to"),
+        ] {
+            assert!(outlook.step(None, None, "CAD", None).starts_with(expected));
+        }
+        assert_eq!(Outlook::Withheld.step(None, None, "CAD", None), "");
     }
 
     #[test]

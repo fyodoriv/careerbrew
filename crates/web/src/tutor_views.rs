@@ -1544,62 +1544,29 @@ fn interleave(ids: Vec<String>, cards: &Cards) -> Vec<String> {
 
 /// `public.explanation_for` over one read of the deck: the explanation and
 /// its id for a question, or None (no explanation).
-struct Explanations<'a> {
-    private: Vec<Canon>,
-    by_match: HashMap<String, &'a Canon>,
-    by_question: HashMap<String, &'a Canon>,
-}
-
-impl<'a> Explanations<'a> {
-    fn new(ctx: &Context, public: &'a [Canon]) -> Option<Self> {
-        let mut by_match = HashMap::new();
-        let mut by_question = HashMap::new();
-        for card in public {
-            for h in texts_or_absent(card, "match")? {
-                by_match.insert(
-                    careerbrew_tutor::public::link_key(text(card, "question")?, h),
-                    card,
-                );
-            }
-            by_question
-                .entry(careerbrew_tutor::public::comparison_key(text(
-                    card, "question",
-                )?))
-                .or_insert(card);
-        }
-        Some(Self {
-            private: private_cards(ctx)?,
-            by_match,
-            by_question,
-        })
+fn explanations<'a>(
+    sources: careerbrew_tutor::public::SourceIds,
+    public: &'a [Canon],
+    private: &'a [Canon],
+) -> Option<careerbrew_tutor::public::Explanations<'a, Canon>> {
+    let mut index = careerbrew_tutor::public::Explanations::new(sources);
+    for card in public {
+        index.add_public(
+            card,
+            text(card, "id")?,
+            text(card, "question")?,
+            texts_or_absent(card, "match")?,
+        );
     }
-
-    fn of(&self, question: &str) -> Option<Option<(Canon, Canon)>> {
-        let keys = careerbrew_tutor::public::lookup_keys(question);
-        let found = careerbrew_tutor::public::best_match(&keys, |key| {
-            self.private
-                .iter()
-                .find(|p| {
-                    texts_or_absent(p, "match").is_some_and(|m| {
-                        m.into_iter().any(|hash| {
-                            careerbrew_tutor::public::link_key(
-                                text(p, "question").unwrap_or(""),
-                                hash,
-                            ) == key
-                        })
-                    })
-                })
-                .or_else(|| self.by_match.get(key).copied())
-        })
-        .or_else(|| self.by_question.get(&keys[0]).copied());
-        let Some(card) = found else {
-            return Some(None);
-        };
-        Some(Some((
-            field(card, "explanation")?.clone(),
-            field(card, "id")?.clone(),
-        )))
+    for card in private {
+        index.add_private(
+            card,
+            text(card, "id").unwrap_or(""),
+            text(card, "question").unwrap_or(""),
+            texts_or_absent(card, "match")?,
+        );
     }
+    Some(index)
 }
 
 /// The queued card ids with their mode, in the order `cards.queue` asks them.
@@ -1653,7 +1620,16 @@ fn picked(d: &Deck, topics: &[String]) -> Option<Vec<(String, &'static str)>> {
 
 /// `cards.queue(limit=30)`.
 fn queue(ctx: &Context, d: &Deck, public: &[Canon], topics: &[String]) -> Option<J> {
-    let explain = Explanations::new(ctx, public)?;
+    let private = private_cards(ctx)?;
+    let mut sources = careerbrew_tutor::public::SourceIds::default();
+    if !private.is_empty() {
+        for card in d.cards.by_id.values() {
+            if let Some(Canon::Str(q)) = get_pair(card, "question") {
+                sources.include(q);
+            }
+        }
+    }
+    let explain = explanations(sources, public, &private)?;
     let mut rows = Vec::new();
     for (id, mode) in picked(d, topics)? {
         let mut card = d.cards.by_id[&id].clone();
@@ -1661,8 +1637,11 @@ fn queue(ctx: &Context, d: &Deck, public: &[Canon], topics: &[String]) -> Option
         let Some(Canon::Str(question)) = get_pair(&card, "question").cloned() else {
             return None;
         };
-        let (explanation, explanation_id) = match explain.of(&question)? {
-            Some(found) => found,
+        let (explanation, explanation_id) = match explain.of(&question) {
+            Some(found) => (
+                field(found, "explanation")?.clone(),
+                field(found, "id")?.clone(),
+            ),
             None => (s(""), s("")),
         };
         put(&mut card, "explanation", explanation);
@@ -2198,6 +2177,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn private_rewording_beats_exact_public_links_for_only_one_tree() {
+        use careerbrew_tutor::public::{qhash, SourceIds};
+        let [plain, plus] = ["What is a B tree?", "What is a B+ tree?"];
+        let hash = qhash(plain);
+        let card = |id: &str, q: &str, body: &str| {
+            Canon::Map(vec![
+                (s("id"), s(id)),
+                (s("question"), s(q)),
+                (s("explanation"), s(body)),
+                (s("match"), Canon::List(vec![s(&hash)])),
+            ])
+        };
+        for order in [[plain, plus], [plus, plain]] {
+            let public = order.map(|q| card(q, q, "Shared"));
+            let private = [card("me-tree", "How does branching work?", "My notes")];
+            let mut sources = SourceIds::default();
+            for q in order {
+                sources.include(q);
+            }
+            let view = explanations(sources, &public, &private).unwrap();
+            for (q, body, id) in [(plain, "My notes", "me-tree"), (plus, "Shared", plus)] {
+                let actual = view.of(q).unwrap();
+                assert_eq!(text(actual, "explanation"), Some(body));
+                assert_eq!(text(actual, "id"), Some(id));
+            }
+        }
+    }
+
+    #[test]
     fn reworded_tree_views_prefer_the_specific_link_in_either_order() {
         let questions = ["What is a B tree?", "What is a B+ tree?"];
         let mut sources = careerbrew_tutor::public::SourceIds::default();
@@ -2213,22 +2221,11 @@ mod tests {
             ])
         });
         for _ in 0..2 {
-            let mut view = Explanations {
-                private: vec![],
-                by_match: HashMap::new(),
-                by_question: HashMap::new(),
-            };
-            for card in &cards {
-                let hash = texts_or_absent(card, "match").unwrap().remove(0);
-                view.by_match.insert(
-                    careerbrew_tutor::public::link_key(text(card, "question").unwrap(), hash),
-                    card,
-                );
-            }
+            let view = explanations(Default::default(), &cards, &[]).unwrap();
             for q in questions {
-                let (body, id) = view.of(q).unwrap().unwrap();
-                assert!(matches!(body,Canon::Str(v) if v==q));
-                assert!(matches!(id,Canon::Str(v) if v==q));
+                let found = view.of(q).unwrap();
+                assert_eq!(text(found, "explanation"), Some(q));
+                assert_eq!(text(found, "id"), Some(q));
             }
             cards.reverse();
         }

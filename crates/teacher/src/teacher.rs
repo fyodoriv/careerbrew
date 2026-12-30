@@ -521,7 +521,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
         let patterns = list_of(&focus, "patterns");
         if let Some(back) = seams::review_due(ctx, &history, &patterns, &retry_later, allowed)? {
-            let (tries, hints) = unlocked_hints(&history, &back);
+            let (tries, hints, review) = exercise_progress(&history, &back);
             let mut public = public_exercise(ctx, &back)?;
             // Unfinished work of this review survives a reload.
             if tries == 0 && !draft_since_pass(ctx, &text(field(&back, "id")))? {
@@ -537,7 +537,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
                 "exercise",
                 text(field(&back, "title")),
                 "You solved this before. Try it again from memory.",
-                json!({"exercise":public, "attempts":tries, "retry":true}),
+                json!({"exercise":public, "attempts":tries, "retry":review}),
             ));
         }
         seams::next_exercise(ctx, &patterns, &retry_later)?
@@ -594,7 +594,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
                 data,
             ));
         }
-        let (tries, hints) = unlocked_hints(&history, ex);
+        let (tries, hints, _) = exercise_progress(&history, ex);
         let mut public = public_exercise(ctx, ex)?;
         public["hints"] = json!(hints);
         if tries >= 2 {
@@ -705,17 +705,22 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     ))
 }
 
-fn unlocked_hints(history: &[Value], ex: &Value) -> (usize, Vec<Value>) {
+/// A pass starts a review with fresh hints, even if a terminal submission
+/// left the old retry in the saved list. Both views consume it on completion.
+fn exercise_progress(history: &[Value], ex: &Value) -> (usize, Vec<Value>, bool) {
     let id = text(field(ex, "id"));
-    let tries = history
-        .iter()
-        .rev()
-        .filter(|row| row["exercise"] == id)
-        .take_while(|a| !truthy(field(a, "correct")))
-        .count();
+    let mut tries = 0;
+    let mut review = false;
+    for row in history.iter().rev().filter(|row| row["exercise"] == id) {
+        if truthy(field(row, "correct")) {
+            review = true;
+            break;
+        }
+        tries += 1;
+    }
     let mut hints = ex["hints"].as_array().cloned().unwrap_or_default();
     hints.truncate(tries);
-    (tries, hints)
+    (tries, hints, review)
 }
 
 fn last_try<'a>(history: &'a [Value], id: &str) -> Option<&'a Value> {
@@ -1046,13 +1051,8 @@ fn complete_exercise(
     let exercise = &step["exercise"];
     let id = text(field(exercise, "id"));
     let retry_later = list_of(&s, "retry_later");
-    if truthy(field(step, "retry")) && retry_later.contains(&id) {
-        if !s.get("retry_since").is_some_and(Value::is_object) {
-            s["retry_since"] = json!({});
-        }
-        s["retry_since"][&id] = json!(stamp(&ctx.root));
-        s["retry_later"] = json!(retry_later.iter().filter(|i| **i != id).collect::<Vec<_>>());
-    }
+    let reset =
+        (truthy(field(step, "retry")) && retry_later.contains(&id)).then(|| stamp(&ctx.root));
     let hints = field(exercise, "hints")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
@@ -1061,18 +1061,36 @@ fn complete_exercise(
     let g = r["grade"].clone();
     let correct = truthy(field(&g, "correct"));
     let outcome = if correct { "pass" } else { "fail" };
-    // Python reads the saved state here, before this step's changes are saved.
-    let saved = state(ctx)?;
-    let since = match saved.get("retry_since").and_then(|v| v.get(&id)) {
+    let attempts = seams::attempts(ctx, Some(&id))?;
+    // Only the attempt immediately after a pass begins a new review.
+    let starts_review = attempts
+        .iter()
+        .rev()
+        .nth(1)
+        .is_some_and(|a| truthy(field(a, "correct")));
+    let mut since = match s.get("retry_since").and_then(|v| v.get(&id)) {
         None => String::new(),
         other => crate::py_str(other),
     };
-    let fails = seams::attempts(ctx, Some(&id))?
+    if let Some(reset) = reset {
+        if starts_review {
+            // The pass bounds later counts. Saving this second as an exclusive
+            // cutoff would drop the first review failure on the next try.
+            since = reset;
+        } else {
+            if !s.get("retry_since").is_some_and(Value::is_object) {
+                s["retry_since"] = json!({});
+            }
+            s["retry_since"][&id] = json!(reset);
+        }
+        s["retry_later"] = json!(retry_later.iter().filter(|i| **i != id).collect::<Vec<_>>());
+    }
+    let fails = attempts
         .iter()
         .rev()
         .take_while(|a| {
-            !truthy(field(a, "correct"))
-                && crate::py_str(field(a, "at").or(Some(&json!("")))) > since
+            let at = crate::py_str(field(a, "at").or(Some(&json!(""))));
+            !truthy(field(a, "correct")) && (at > since || (starts_review && at == since))
         })
         .count();
     let message = if correct {
@@ -1224,14 +1242,14 @@ pub fn opened_item(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>
         if kind == "exercise" {
             let id = text(field(&ex, "id"));
             let history = seams::attempts(ctx, None)?;
-            let retry = pending_retries(&state(ctx)?, &history).contains(&id);
-            let hints = if retry {
+            let pending = pending_retries(&state(ctx)?, &history).contains(&id);
+            let (_, hints, retry) = if pending {
                 if !retry_ready(ctx, &history, &id) {
                     return Ok(None);
                 }
-                vec![]
+                (0, vec![], true)
             } else {
-                unlocked_hints(&history, &ex).1
+                exercise_progress(&history, &ex)
             };
             step["exercise"]["hints"] = json!(hints);
             step["retry"] = json!(retry);
