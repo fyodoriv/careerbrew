@@ -286,7 +286,8 @@ fn a_test_start_cannot_move_the_checkout_running_it() {
         let out = start.output().unwrap();
         assert!(out.status.success(), "{out:?}");
         let check = |clean| {
-            let result = Command::new("bash")
+            // Replay puts Git on PATH but leaves Bash off it.
+            let result = Command::new("/bin/bash")
                 .arg(repo().join("scripts/check-test-checkout.sh"))
                 .current_dir(&clone)
                 .env("GITHUB_SHA", &event)
