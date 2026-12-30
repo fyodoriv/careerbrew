@@ -102,6 +102,8 @@ A tour is JSON with a staged `repo`, a `title`, and `steps` (`file`, `line`,
 folder. A step whose concept you mastered asks you to predict instead of explaining
 (fading worked examples, Renkl & Atkinson 2003). A maintainer runs `learn tour approve
 --by NAME`; once a toured file changes after that commit, the export says so on step 1.
+An untracked step makes the export stale even before an edit.
+Step 1 names the file because Git has no approved version to compare.
 
 ## What it measures
 

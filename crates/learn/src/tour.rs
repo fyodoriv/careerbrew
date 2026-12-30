@@ -184,10 +184,23 @@ pub fn review_state(
         .collect::<Vec<_>>();
     let sha = text(field(&tour["approved"], "sha"));
     let out = changed_files(repo, &sha, &files)?;
-    let changed = if out.status.success() {
+    // Diff cannot compare an untracked step against the approval commit.
+    // Include ignored files too. Older approvals need the same warning.
+    let untracked = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .arg("-C")
+        .arg(repo)
+        .args(["--literal-pathspecs", "ls-files", "--others", "-z", "--"])
+        .args(&files)
+        .output()?;
+    let changed = if out.status.success() && untracked.status.success() {
+        let others = String::from_utf8_lossy(&untracked.stdout);
         String::from_utf8_lossy(&out.stdout)
             .split_whitespace()
+            .chain(others.split_terminator('\0'))
             .map(str::to_owned)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .collect()
     } else {
         files

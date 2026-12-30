@@ -1622,7 +1622,7 @@ fn retry_lesson() -> Home {
     toy_git(&home, &["add", "."]);
     toy_git(&home, &["commit", "-qm", "Three retries"]);
     toy_cli(&home, START_TOY);
-    std::fs::write(home.home.join("lesson.yaml"), "concepts:\n  - {id: retry, section: core, title: Retries, cites: [repo:toyrepo/src/retry.py], questions: [{bloom: apply, prompt: How many retries?, answer: Three}]}\n").unwrap();
+    std::fs::write(home.home.join("lesson.yaml"), "concepts:\n  - {id: retry, section: core, title: Retries, cites: [repo:toyrepo/src/retry.py], questions: [{bloom: apply, prompt: 'How many retries?', answer: Three}]}\n").unwrap();
     toy_cli(&home, &["learn", "concepts", "toy", "lesson.yaml"]);
     for _ in 0..2 {
         toy_cli(
