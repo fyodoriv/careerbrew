@@ -118,7 +118,7 @@ fn partial_baseline_fills_a_gap_once_without_the_plan_export() {
         files: &[],
     });
     let source = tempfile::tempdir().unwrap();
-    let save = || {
+    let save = |attempt: usize| {
         let output = common::native_command(
             &home,
             &[
@@ -131,19 +131,24 @@ fn partial_baseline_fills_a_gap_once_without_the_plan_export() {
         )
         .output()
         .unwrap();
-        assert!(output.status.success());
+        assert!(
+            output.status.success(),
+            "baseline save {attempt} returned {}",
+            output.status
+        );
         serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
     };
     std::fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
-    let initial = save();
+    let initial = save(1);
     assert_eq!(initial["baseline_saved"], 1);
+    assert_eq!(initial["baseline"]["metrics"]["study_days"], "no data");
     assert_eq!(initial["baseline"]["metrics"]["lines_per_merge"], "no data");
     let path = source.path().join("metrics-last-sent.jsonl");
-    for minutes in [100, 300] {
+    for (attempt, minutes) in [(2, 100), (3, 300)] {
         let event = serde_json::json!({"timestamp":"2026-12-27T08:00:00Z","properties":{
             "name":"ci_runner_min_per_merge_7d","value":minutes,"readable":true}});
         std::fs::write(&path, event.to_string()).unwrap();
-        let next = save();
+        let next = save(attempt);
         assert_eq!(
             next["baseline"]["metrics"]["runner_minutes_per_merge"].as_f64(),
             Some(100.0)

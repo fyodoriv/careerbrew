@@ -296,7 +296,9 @@ fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) {
 
 fn study_days(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> {
     let path = "teach/steps.jsonl";
-    careerbrew_vault::store::on_disk(&root.join(path))?;
+    if !root.join(path).is_file() {
+        return None;
+    }
     let zone = data::local_zone(root);
     let mut days = BTreeSet::new();
     for row in data::read_jsonl(root, path).ok()? {
@@ -520,10 +522,12 @@ fn attach_baseline(report: &mut Value, baseline: Option<&Value>) {
 
 fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<Value> {
     let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(BASELINE)).ok()?;
-    let mut baseline = if careerbrew_vault::store::on_disk(&ctx.root.join(BASELINE)).is_some() {
-        baseline_read(&ctx.root)?
-    } else {
-        json!({"from":FIRST,"through":LAST,"metrics":measure_slots(),"cohort":null})
+    let mut baseline = match ctx.root.join(BASELINE).symlink_metadata() {
+        Ok(_) => baseline_read(&ctx.root)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            json!({"from":FIRST,"through":LAST,"metrics":measure_slots(),"cohort":null})
+        }
+        Err(_) => return None,
     };
     let first: NaiveDate = FIRST.parse().ok()?;
     let last: NaiveDate = LAST.parse().ok()?;
