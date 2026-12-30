@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ReportsView } from "./reports";
+import { useRoute } from "./router";
 import { Fold, Paged } from "./pager";
 import { facetCounts, pageSlice, slug } from "./paging";
 
@@ -47,7 +49,36 @@ const shown = () => within(screen.getByRole("list", { name: "Items" })).getAllBy
 
 describe("Paged", () => {
   beforeEach(() => window.history.replaceState(null, "", "#/today"));
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it("returns to the first ten reports while the eleventh stays open", async () => {
+    window.history.replaceState(null, "", "#/reports");
+    const reports = nums(11).map((n) => ({
+      id: `run-${n}`, title: `Report ${n}`, at: "2026-10-19T09:00:00Z", status: "ok", done: [], blockers: [], next: [],
+    }));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url === "/api/reports"
+      ? { reports }
+      : { summary: reports.find((r) => url.endsWith(`/${r.id}`)), html: "<p>Run</p>" })));
+    function Reports() {
+      return <ReportsView id={useRoute().param} />;
+    }
+    render(<Reports />);
+    fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("link", { name: "Report 11" }));
+    expect(await screen.findByTitle("Run page: Report 11")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByText("Showing 1–10 of 11")).toBeInTheDocument();
+    expect(screen.getByTitle("Run page: Report 11")).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/reports/run-11?runs=1");
+
+    fireEvent.click(screen.getByRole("link", { name: "Report 2" }));
+    expect(await screen.findByTitle("Run page: Report 2")).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/reports/run-2");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("link", { name: "Report 11" }));
+    expect(await screen.findByTitle("Run page: Report 11")).toBeInTheDocument();
+    expect(screen.getByText("Showing 11–11 of 11")).toBeInTheDocument();
+  });
 
   it("shows every row and no pager when they fit on one page", () => {
     render(<List n={10} />);

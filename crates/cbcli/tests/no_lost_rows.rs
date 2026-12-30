@@ -4,6 +4,9 @@
 
 #[cfg(target_os = "linux")]
 mod common;
+#[cfg(target_os = "linux")]
+#[path = "common/lock_probe.rs"]
+mod lock_probe;
 mod port_home;
 
 use careerbrew_vault::lock::with_lock;
@@ -354,7 +357,7 @@ fn owner_waits_for_clock_handoff_without_locking_the_home() {
             std::fs::File::open(lock).unwrap().try_lock(),
             Err(std::fs::TryLockError::WouldBlock)
         ));
-        std::fs::File::open(&home.data).unwrap().try_lock().unwrap();
+        lock_probe::acquire(&std::fs::File::open(&home.data).unwrap()).unwrap();
         (clock, owner)
     })
     .unwrap();

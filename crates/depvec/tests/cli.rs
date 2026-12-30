@@ -3,6 +3,7 @@
 use std::fs::{File, TryLockError};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 const DEPVEC: &str = env!("CARGO_BIN_EXE_careerbrew-depvec");
 
@@ -110,7 +111,18 @@ fn a_lock_held_by_the_peer_is_seen_here_until_it_is_released() {
         file.unlock().unwrap();
         writeln!(input).unwrap();
         assert_eq!(word(), "released");
-        file.try_lock().unwrap();
+        // Allow a starting child to close inherited descriptors at exec.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut result = file.try_lock();
+        while matches!(result, Err(TryLockError::WouldBlock)) {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            std::thread::sleep(remaining.min(Duration::from_millis(5)));
+            if Instant::now() >= deadline {
+                break;
+            }
+            result = file.try_lock();
+        }
+        result.unwrap();
         writeln!(input).unwrap();
         assert!(peer.wait().unwrap().success());
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
