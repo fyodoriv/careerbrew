@@ -1625,8 +1625,11 @@ fn queue(ctx: &Context, d: &Deck, public: &[Canon], topics: &[String]) -> Option
     let mut sources = careerbrew_tutor::public::SourceIds::default();
     if !private.is_empty() {
         for card in d.cards.by_id.values() {
+            if matches!(get_pair(card,"deck"),Some(Canon::Str(deck)) if deck=="public") {
+                continue;
+            }
             if let Some(Canon::Str(q)) = get_pair(card, "question") {
-                sources.include(q);
+                sources.include_private(q);
             }
         }
     }

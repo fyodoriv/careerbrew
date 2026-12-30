@@ -109,7 +109,8 @@ pub fn best_match<T>(keys: &[String; 3], mut lookup: impl FnMut(&str) -> Option<
 pub struct SourceIds {
     owners: BTreeMap<String, (u8, String)>,
     assigned: BTreeMap<String, String>,
-    ambiguous: BTreeSet<String>,
+    deck_keys: BTreeMap<String, BTreeSet<String>>,
+    private_ids: BTreeSet<String>,
 }
 
 impl SourceIds {
@@ -130,9 +131,7 @@ impl SourceIds {
             .owners
             .entry(hash.to_owned())
             .or_insert_with(|| candidate.clone());
-        if candidate.1 != slot.1 {
-            self.ambiguous.insert(hash.to_owned());
-        }
+
         if candidate < *slot {
             *slot = candidate;
         }
@@ -142,7 +141,21 @@ impl SourceIds {
         self.register(question, None);
     }
 
+    /// Only questions in the learner's decks can own a private explanation.
+    pub fn include_private(&mut self, question: &str) {
+        let hash = qhash(question);
+        let key = signed_key(question, hash.clone());
+        self.deck_keys
+            .entry(hash.clone())
+            .or_default()
+            .insert(key.clone());
+        self.register_key(&hash, key, None);
+    }
+
     pub fn saved(&mut self, id: &str, question: &str) {
+        if let Some(source) = id.strip_prefix("me-") {
+            self.private_ids.insert(source.to_owned());
+        }
         self.register(
             question,
             id.strip_prefix("kb-").or_else(|| id.strip_prefix("me-")),
@@ -156,7 +169,21 @@ impl SourceIds {
         if skipped(&specific) {
             return (specific, true);
         }
-        (self.id(question), skipped(&qhash(question)))
+        let hash = qhash(question);
+        let personal = skipped(&hash);
+        // Leave the shared note in place. Each new note gets its own ID.
+        if personal && self.reserved(&hash) {
+            return (specific, true);
+        }
+        (self.id(question), personal)
+    }
+
+    fn ambiguous(&self, hash: &str) -> bool {
+        self.deck_keys.get(hash).is_some_and(|keys| keys.len() > 1)
+    }
+
+    fn reserved(&self, hash: &str) -> bool {
+        self.private_ids.contains(hash) && self.ambiguous(hash)
     }
 
     /// The signed key identifies the original question even after a rewrite.
@@ -180,7 +207,12 @@ impl SourceIds {
     /// An ambiguous legacy link can show notes but cannot prove completion.
     pub fn private_keys<'a>(&self, question: &str, keys: &'a [String; 3]) -> &'a [String] {
         let hash = qhash(question);
-        if !self.ambiguous.contains(&hash) && self.id(question) == hash {
+        // Public cards and the new wording of a note are not private sources.
+        let unique = match self.deck_keys.get(&hash) {
+            Some(candidates) => candidates.len() == 1 && candidates.contains(&keys[0]),
+            None => self.id(question) == hash,
+        };
+        if unique {
             keys
         } else {
             &keys[..2]
@@ -250,7 +282,7 @@ impl<'a, T> Explanations<'a, T> {
 
     pub fn of(&self, question: &str) -> Option<&'a T> {
         let keys = lookup_keys(question);
-        let visible = if self.sources.ambiguous.contains(&qhash(question)) {
+        let visible = if self.sources.ambiguous(&qhash(question)) {
             &keys[..]
         } else {
             self.sources.private_keys(question, &keys)
@@ -524,7 +556,9 @@ pub fn explain_queue(
     let cards = crate::cards::ordered_cards(root, public_dir)?;
     let mut sources = SourceIds::default();
     for card in &cards {
-        sources.include(&text(field(card, "question")));
+        if card["deck"] != "public" {
+            sources.include_private(&text(field(card, "question")));
+        }
     }
     for card in public.iter().chain(&private) {
         sources.saved(&text(field(card, "id")), &text(field(card, "question")));
@@ -908,17 +942,17 @@ pub fn publish(
     }
     // Resolve queue IDs before the new wording can affect the assignments.
     let mut deck_keys = BTreeMap::new();
+    let mut sources = personal.clone();
     if rows
         .iter()
         .any(|row| truthy(field(row, "private")) && !truthy(field(row, "skip")))
     {
-        let cards = crate::cards::ordered_cards(root, public_dir)?;
-        let mut sources = personal.clone();
+        let cards = crate::cards::publication_cards(root)?;
         for (id, card) in &public {
             sources.saved(id, &text(field(card, "question")));
         }
         for card in &cards {
-            sources.include(&text(field(card, "question")));
+            sources.include_private(&text(field(card, "question")));
         }
         for card in cards {
             let q = text(field(&card, "question"));
@@ -946,7 +980,9 @@ pub fn publish(
     for (index, row) in rows.iter().enumerate() {
         let question = text(field(row, "question"));
         let mut source = text(field(row, "source_id"));
+        let rewrite = text(field(row, "rewrite"));
         if (truthy(field(row, "private")) || truthy(field(row, "skip")))
+            && rewrite.is_empty()
             && source == qhash(&question)
         {
             source = personal.id(&question);
@@ -963,7 +999,6 @@ pub fn publish(
             continue;
         }
         let hash = qhash(&question);
-        let rewrite = text(field(row, "rewrite"));
         let id = if !rewrite.is_empty() {
             rewrite.clone()
         } else {
@@ -1019,6 +1054,12 @@ pub fn publish(
         });
         take_sources(&mut card, row);
         if truthy(field(row, "private")) {
+            // Older clients may still submit the shared ID from a previous queue.
+            if rewrite.is_empty() && sources.reserved(&source) {
+                if let Some(key) = deck_keys.get(&source) {
+                    source = alternate(key);
+                }
+            }
             let private_id = if !rewrite.is_empty() {
                 rewrite
             } else {
@@ -1043,13 +1084,17 @@ pub fn publish(
                     }
                 }
             }
-            saved_questions.insert(private_id.clone(), question.clone());
-            if let Some(key) = source_keys
-                .get(&private_id)
-                .or_else(|| deck_keys.get(&source))
-            {
+            if let Some(key) = source_keys.get(&private_id).or_else(|| {
+                // The smallest key owns the queue ID, not necessarily the old text.
+                if sources.ambiguous(&source) && saved_questions.contains_key(&private_id) {
+                    None
+                } else {
+                    deck_keys.get(&source)
+                }
+            }) {
                 card["source_key"] = json!(key);
             }
+            saved_questions.insert(private_id.clone(), question.clone());
             card["id"] = json!(private_id);
             card["match"] = json!(if source.is_empty() {
                 Vec::<String>::new()

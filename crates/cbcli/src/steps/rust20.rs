@@ -1385,8 +1385,10 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
         }
     }
     let mut sources = SourceIds::default();
-    for (_, card, _) in &all {
-        sources.include(text(card, "question")?);
+    for (_, card, deck) in &all {
+        if deck != "public" {
+            sources.include_private(text(card, "question")?);
+        }
     }
     for card in public.iter().chain(&private) {
         sources.saved(text(card, "id")?, text(card, "question")?);
