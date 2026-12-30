@@ -170,7 +170,7 @@ fn an_orca_failure_is_one_line_and_work_can_continue() {
     );
     assert!(!out.contains("synthetic-diagnostic"));
     let retry = h.run(DAY, "10:01", TEACH);
-    assert!(retry.contains("No lesson chat was opened"), "{retry}");
+    assert!(retry.contains("No tab there? Run"), "{retry}");
     assert!(retry.contains(&format!("claude --session-id {}", h.session())));
 }
 
@@ -196,6 +196,10 @@ fn terminal_handle_alone_opens_one_orca_terminal_per_day_without_business_text()
     assert!(!first.contains("synthetic-customer") && !first.contains("billing"));
     assert_no_job_talk(&Value::String(first));
     let id = h.session();
+    let pending = h.run(DAY, "10:00", TEACH);
+    assert!(pending.contains("Look for the AI lessons tab"), "{pending}");
+    assert!(pending.contains("No tab there? Run"), "{pending}");
+    assert!(!pending.contains("No lesson chat was opened"));
     h.run(DAY, "10:00", &["work", "teacher", "--session", &id]);
     assert!(h.run(DAY, "10:01", TEACH).contains("already open"));
     let launches = fs::read_to_string(h.1.join("launches")).unwrap();
@@ -315,7 +319,7 @@ fn printing_a_command_does_not_mean_the_chat_started() {
     h.grow();
     h.run(DAY, "10:00", TEACH);
     let retry = h.run(DAY, "10:01", TEACH);
-    assert!(retry.contains("No lesson chat was opened"), "{retry}");
+    assert!(retry.contains("No tab there? Run"), "{retry}");
     assert!(retry.contains(&format!("claude --session-id {}", h.session())));
 }
 
@@ -471,6 +475,20 @@ fn damaged_lesson_log_names_only_the_bad_file() {
         "Check teach/steps.jsonl and retry work teacher.\n"
     );
     assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn damaged_personal_deck_points_to_the_decks_folder() {
+    let h = Home::new(ON);
+    h.grow();
+    h.write("tutor/decks/mine.yaml", "cards: [synthetic-marker");
+    let out = h.output(DAY, "10:00", TEACH);
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        !out.status.success() && error.contains("tutor/decks"),
+        "{error}"
+    );
+    assert!(!error.contains("synthetic-marker"));
 }
 
 #[test]
@@ -685,6 +703,43 @@ fn a_work_machine_still_reviews_a_published_card() {
     let got = home.lesson(DAY);
     assert_eq!(got["ref"], PUBLISHED, "{got}");
     assert_eq!(got["kind"], "card", "{got}");
+}
+
+#[test]
+fn work_chat_keeps_the_question_when_only_the_reference_has_job_words() {
+    let h = Home::corporate(ON);
+    h.grow();
+    // Reuse a publishable explanation so the synthetic card passes the public deck checks.
+    let mut card = careerbrew_tutor::public::load(&repo().join("knowledge/cards"))
+        .unwrap()
+        .into_iter()
+        .find(|card| card["id"] == PUBLISHED)
+        .unwrap();
+    let question = "How can a client display a stream incrementally?";
+    card["question"] = question.into();
+    card["answer"] = "Explain streaming to the recruiter during a job interview.".into();
+    h.write(
+        "synthetic-public/cards.yaml",
+        &serde_json::json!({"cards": [card]}).to_string(),
+    );
+    h.write(
+        "tutor/card-state.json",
+        &OWN_DUE.replace("own-1", PUBLISHED),
+    );
+    let ask = |args: &[&str]| {
+        let out = h
+            .command(DAY, "10:00", args)
+            .env("CAREERBREW_PUBLIC_CARDS", h.1.join("synthetic-public"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(text.contains(question), "{text}");
+        assert!(!text.contains("Reference for the check"), "{text}");
+        assert_no_job_talk(&Value::String(text));
+    };
+    ask(TEACH);
+    ask(&["work", "teacher", "--session", &h.session()]);
 }
 
 #[test]

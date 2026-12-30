@@ -24,7 +24,7 @@ const ANSWER: &str =
 const DONE: &str = "Lesson done for today.";
 const EXPIRED: &str = "Answer not saved. Use today's teaching chat. Run careerbrew work teacher.";
 const DAILY: &str = "Check teach/daily.json for damage or permissions, then retry work teacher.";
-const PICK: &str = "Check machine.yaml, teach/daily.json, goals.yaml, settings.yaml and the tutor records, then retry work teacher.";
+const PICK: &str = "Check machine.yaml, teach/daily.json, goals.yaml, settings.yaml, the tutor records and your card decks in tutor/decks/, then retry work teacher.";
 const PROJECTS: &str =
     "Answer not saved. Check access to the Claude Code projects folder, then retry the grade.";
 const QUESTION: &str =
@@ -164,7 +164,7 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
         return Ok(if lesson["started"] == true {
             format!("Lesson already open. Return with claude --resume {id}.")
         } else {
-            format!("No lesson chat was opened. Run {}", chat_command(id))
+            format!("The lesson chat has not asked its question yet. Look for the AI lessons tab. No tab there? Run {}", chat_command(id))
         });
     }
     let id = Uuid::new_v4();
@@ -230,8 +230,10 @@ fn question(ctx: &Teacher, lesson: &Value, for_chat: bool) -> Option<String> {
             return None;
         }
         let mut review = format!("Review ({minutes} minutes)\n{question}");
-        if for_chat {
-            let answer = card["answer"].as_str()?;
+        if let Some(answer) = card["answer"]
+            .as_str()
+            .filter(|answer| for_chat && (!work || !job_talk(answer)))
+        {
             review.push_str(&format!(
                 "\nReference for the check after the answer: {answer}"
             ));
