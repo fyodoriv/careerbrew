@@ -651,6 +651,10 @@ impl PageAccount {
     }
 }
 
+/// The owner's last completed detail check. Replaced on each check, including
+/// an empty list on recovery. The vault protects the IDs like feed events.
+const UNCHECKED: &str = "work/feed/unchecked.json";
+
 impl PageLists {
     fn finish(self, root: &Path, components: &dyn ComponentProvider, mut stats: Value) -> Value {
         if self.accounts.is_empty() {
@@ -697,7 +701,7 @@ impl PageLists {
         let allowed = careerbrew_sources::allowed_hosts()?;
         let mut remaining = 20;
         let mut updates = BTreeMap::<String, Vec<Value>>::new();
-        let mut unknown = 0;
+        let mut unchecked = Vec::new();
         let mut reasons = BTreeSet::new();
         'pages: for row in asks {
             let origin = text(row.get("origin")).pipe_empty("user");
@@ -729,7 +733,7 @@ impl PageLists {
                     }
                 }
             }
-            unknown += 1;
+            unchecked.push(text(row.get("id")));
             reasons.insert(reason);
         }
         for (origin, items) in updates {
@@ -741,13 +745,20 @@ impl PageLists {
                 );
             }
         }
+        let unknown = unchecked.len();
+        if unknown > 0 || root.join(UNCHECKED).exists() {
+            crate::write_json_if_changed(root, UNCHECKED, &json!(unchecked))?;
+        }
         if unknown > 0 {
             let pages = if unknown == 1 { "page" } else { "pages" };
             let mut reasons = reasons.into_iter().collect::<Vec<_>>();
             reasons.sort_by_key(|reason| reason != "timeout");
             let reasons = reasons.into_iter().take(3).collect::<Vec<_>>().join(", ");
-            let note = format!("pagerduty: {unknown} {pages} could not be checked ({reasons}). Kept open. If resolved, use careerbrew work feed mark <id> done.");
-            return redacted_reason(root, &note).map(Some);
+            let note = format!("pagerduty: {unknown} {pages} could not be checked ({reasons}). Kept open. IDs: careerbrew data show work/feed/unchecked.json. If resolved: careerbrew work feed mark <id> done.");
+            return Ok(Some(careerbrew_policy::redact(
+                &note,
+                &redaction_terms(root)?,
+            )));
         }
         Ok(None)
     }
