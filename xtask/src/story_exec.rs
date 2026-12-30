@@ -107,12 +107,14 @@ fn call(record: &str) -> Result<Option<Exec>, String> {
                 .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '?'))
                 .take(40)
                 .collect();
-            // The result of an unnamed call is a number or `?`: no text of it.
-            let result = match result.and_then(|r| r.split(' ').next()) {
-                Some(result) if name.starts_with('?') => format!(" = {result}"),
-                _ => String::new(),
-            };
-            return Err(format!("not an exec call: {name}{result}"));
+            // A record with no name has no arguments: show its shape, so the next
+            // form is known. Text in quotes is left out.
+            if name.starts_with('?') {
+                let shape: Vec<&str> = rest.split('"').step_by(2).collect();
+                let shape: String = shape.join("\"\"").chars().take(80).collect();
+                return Err(format!("not an exec call: {name}({shape}"));
+            }
+            return Err(format!("not an exec call: {name}"));
         }
     };
     let (arguments, result) = rest.rsplit_once(" = ").ok_or("no result")?;
@@ -447,8 +449,11 @@ fn logged(
         .map_err(|_| format!("cannot start {program}"))
 }
 
+/// Whether the command passed, and its starts or why the trace is refused.
+type Traced = (bool, Result<Vec<Exec>, String>);
+
 /// Run `command` under `strace` and read what it started.
-fn traced(root: &Path, out: &Path, command: &[&OsStr]) -> Result<(bool, Vec<Exec>), String> {
+fn traced(root: &Path, out: &Path, command: &[&OsStr]) -> Result<Traced, String> {
     let mut args: Vec<&OsStr> = [
         "-f",
         "--seccomp-bpf",
@@ -469,7 +474,7 @@ fn traced(root: &Path, out: &Path, command: &[&OsStr]) -> Result<(bool, Vec<Exec
     let errors = log.try_clone().map_err(|_| "cannot keep the output")?;
     let passed = logged(root, "strace", &args, log.into(), errors.into())?;
     let file = File::open(out).map_err(|_| "strace wrote no trace")?;
-    Ok((passed, parse(&mut BufReader::new(file))?))
+    Ok((passed, parse(&mut BufReader::new(file))))
 }
 
 /// The end of a failed story's output, with paths outside the checkout hidden.
@@ -516,6 +521,7 @@ fn control(root: &Path, text: &str, inventory: &BTreeSet<String>) -> Result<(), 
     let mut command = command.to_vec();
     command.push(planted.as_os_str());
     let (passed, execs) = traced(root, &folder.path().join("control.trace"), &command)?;
+    let execs = execs?;
     let mut report = Report::default();
     report.add("control", &execs, text, inventory, &first_line);
     let found: Vec<&String> = report.unassigned.keys().collect();
@@ -575,17 +581,16 @@ fn run(words: &[String]) -> Result<bool, String> {
             plain.as_secs_f64(),
             with_trace.as_secs_f64()
         );
-        match outcome {
-            Ok((passed, execs)) => {
-                if !passed {
-                    traced_failed.insert(story.clone());
-                    let output = std::fs::read(trace.with_extension("log")).unwrap_or_default();
-                    for line in end_of(&String::from_utf8_lossy(&output), text) {
-                        println!("story-exec: {story} output: {line}");
-                    }
-                }
-                report.add(story, &execs, text, &inventory, &first_line);
+        let (passed, execs) = outcome.unwrap_or_else(|reason| (true, Err(reason)));
+        if !passed {
+            traced_failed.insert(story.clone());
+            let output = std::fs::read(trace.with_extension("log")).unwrap_or_default();
+            for line in end_of(&String::from_utf8_lossy(&output), text) {
+                println!("story-exec: {story} output: {line}");
             }
+        }
+        match execs {
+            Ok(execs) => report.add(story, &execs, text, &inventory, &first_line),
             Err(reason) => {
                 refused.insert(story.clone(), reason);
             }
@@ -843,7 +848,7 @@ mod tests {
         assert_eq!(read(&trace).unwrap(), [exec("/usr/bin/true", &[])]);
         assert_eq!(
             read("10  ????() = 0\n").unwrap_err(),
-            "not an exec call: ???? = 0"
+            "not an exec call: ????() = 0"
         );
     }
 
@@ -881,7 +886,7 @@ mod tests {
             );
             assert_eq!(
                 read(&format!("10  {name}() = 0\n")).unwrap_err(),
-                format!("not an exec call: {name} = 0")
+                format!("not an exec call: {name}() = 0")
             );
         }
         assert!(read("10  execveat(3) x\n").is_err());
