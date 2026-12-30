@@ -1564,6 +1564,7 @@ fn explanations<'a>(
             text(card, "id").unwrap_or(""),
             text(card, "question").unwrap_or(""),
             texts_or_absent(card, "match")?,
+            text(card, "source_key"),
         );
     }
     Some(index)

@@ -234,11 +234,7 @@ impl<'a, T> Explanations<'a, T> {
         }
     }
 
-    pub fn add_private(&mut self, card: &'a T, id: &str, question: &str, links: Vec<String>) {
-        self.add_private_source(card, id, question, links, None);
-    }
-
-    pub fn add_private_source(
+    pub fn add_private(
         &mut self,
         card: &'a T,
         id: &str,
