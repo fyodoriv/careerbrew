@@ -39,8 +39,7 @@ pub fn run_setup(home: &Home, args: &[&str]) {
 
 /// What a fact holds: a sealed file has no fixed size, and a path in an event
 /// or in the output is named.
-fn shown(home: &Home, got: &Observed, mask: fn(&mut Observed)) -> Value {
-    let mut got = got.clone();
+fn shown(home: &Home, mut got: Observed, mask: fn(&mut Observed)) -> Value {
     let name = |text: &str| common::portable(text.to_owned(), &home.aliases);
     for line in &mut got.files {
         let rel = line.split(' ').next().unwrap().to_owned();
@@ -129,7 +128,10 @@ pub fn check_run(
     );
     let got = run();
     let facts: Value = serde_json::from_str(include_str!("facts.json")).unwrap();
-    let mut native = shown(home, &got, mask);
+    // A mask can sort and compact the arguments. Keep the caller's answer intact.
+    let mut replay = got.clone();
+    replay.stdout = common::restore_retired_work_aliases(&got.stdout);
+    let mut native = shown(home, replay, mask);
     if let Some(stdout) = native["stdout"].as_str() {
         let stdout = common::before_saved_checks_line(stdout);
         native["stdout"] = common::before_session_contract(&stdout).into();

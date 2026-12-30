@@ -784,6 +784,30 @@ fn without_host_state(got: &mut common::Observed) {
     }
 }
 
+#[test]
+fn replay_keeps_unexpected_work_arguments_visible_after_the_mask() {
+    let replay = |args: &str| {
+        let mut got = Observed {
+            code: Some(0),
+            stdout: restore_retired_work_aliases(&format!(r#"{{"arguments": {{{args}}}}}"#)),
+            files: vec![],
+            events: vec![],
+        };
+        without_host_state(&mut got);
+        got.stdout
+    };
+    let current = r#""work": "work-day", "day": "work-day""#;
+    let expected = replay(current);
+    assert!(expected.contains(r#""setup":"corporate-setup""#));
+    for alias in ["setup", "corporate"] {
+        assert_ne!(
+            replay(&format!(r#"{current}, "{alias}": "corporate-setup""#)),
+            expected
+        );
+    }
+    assert_ne!(replay(r#""work": "work-day""#), expected);
+}
+
 /// Python's shlex keeps a backslash in single quotes, and its limits count
 /// characters. A plugin that passes there is not refused (#2353).
 #[test]

@@ -2370,14 +2370,25 @@ pub fn recorded_repair_help(text: &str) -> String {
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
 }
 
+/// Intentional difference #3166. Only replay restores the two retired aliases.
+pub fn restore_retired_work_aliases(text: &str) -> String {
+    // Duplicate keys would hide a returned alias when a mask parses the JSON.
+    if let Some((_, tail)) = text.split_once(r#""arguments": {"#) {
+        let arguments = tail.split('}').next().unwrap_or_default();
+        if arguments.contains(r#""setup":"#) || arguments.contains(r#""corporate":"#) {
+            return text.to_owned();
+        }
+    }
+    text.replace(
+        r#""arguments": {"work": "work-day""#,
+        r#""arguments": {"setup": "corporate-setup", "corporate": "corporate-setup", "work": "work-day""#,
+    )
+}
+
 /// The recorded work-day contract is older than #50, which changed two phrases,
 /// and `work session open` now also prints the goal contract (#40).
 pub fn before_session_contract(text: &str) -> String {
-    // Intentional difference #3166. Only replay restores the two retired aliases.
-    let text = text.replace(
-        r#""arguments": {"work": "work-day""#,
-        r#""arguments": {"setup": "corporate-setup", "corporate": "corporate-setup", "work": "work-day""#,
-    );
+    let text = restore_retired_work_aliases(text);
     let goal = careerbrew_sessions::sessions::GOAL_CONTRACT;
     let key = format!(", \"goal_contract\": {}", serde_json::json!(goal));
     // #35 added the default work scope sentence.
