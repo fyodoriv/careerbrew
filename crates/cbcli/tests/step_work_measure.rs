@@ -615,7 +615,7 @@ fn work_brief_large_home_keeps_rules_whole() {
         r#"{"day":"2026-11-20","questions":[{"id":"q1","step":"/one","text":"Which choice?"}]}"#,
     );
     seed(&home, "out/day-gate/fixes-2026-11-20.md", "- retry\n");
-    let text = brief(&home, "", false);
+    let (text, _) = start_with_rule(&home);
     assert!(
         text.contains("Questions (1): q1") && text.contains("Fixes (1):"),
         "{text}"

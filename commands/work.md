@@ -7,13 +7,13 @@ allowed-tools: Bash(careerbrew:*)
 
 Run the work-day source refresh (`careerbrew day start --update-only --json`) before any plan. For `/work --force`, add `--force` to the update-only command. When that refresh returns `updated: true`, re-read this file before going on.
 
-Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Pass the words as one literal value with the quoting below. Follow its tracks in order. Pass the remaining words unchanged to an explicit track. Read only the indicated section of `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and the skill needed for the current step. The brief counts as the plan read. Fetch the full plan below only when a step needs missing details. Use the growth and Lanes rules below with the growth report when indicated.
+Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew work brief` (US-3160). Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. Follow its tracks in order. Pass the remaining words unchanged to an explicit track. Read only the indicated section of `$(careerbrew where)/skills/careerbrew-work-day/tracks.md` and the skill needed for the current step. The brief counts as the plan read for every track except `work-day`. For `work-day`, read `careerbrew day run --json` once with the same `CAREERBREW_WORK_ARGS` before the first step. Its text fields are your instructions. Other tracks fetch the full plan only for missing details. Use the growth and Lanes rules below with the growth report when indicated.
 
-**One read each.** `tracks.md` and the track skills name the source refresh and `careerbrew day run --json` again: those are the same two reads, not new ones. Run each once when `/work` starts and use the answer you have. Read the plan again only after a refresh returns `updated: true`, or when a step says the plan changed.
+**One read each.** The source refresh and the brief may appear in several instructions. Run each once when `/work` starts. Reuse the full day plan if already read for this start with the same arguments. Read the plan again only after a refresh returns `updated: true`, or when a step says the plan changed.
 
 ## Pick the tracks
 
-Legacy start (`CAREERBREW_WORK_LEGACY=1`, brief says `Legacy`): read all of `tracks.md` and use the full plan. Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. Put the words in single quotes, with each `'` written as `'\''`, so no word runs as shell. careerbrew decides it from this machine and your settings, so follow its selection.
+Legacy start (`CAREERBREW_WORK_LEGACY=1`, brief says `Legacy`): read all of `tracks.md` and use the full plan. Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `mode` field. careerbrew decides it from this machine and your settings, so follow its selection.
 
 ## Both starts
 
