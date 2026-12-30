@@ -713,6 +713,35 @@ mod tests {
     }
 
     #[test]
+    fn a_path_with_dots_is_mapped_where_it_points() {
+        let report = report(&[
+            exec("/work/xtask/../target/release/careerbrew", &[]),
+            exec("/work/target/../made-up.sh", &[]),
+            exec("/usr/bin/bash", &["bash", "../scripts/check.sh"]),
+        ]);
+        assert_eq!(keys(&report.unassigned), ["made-up.sh"]);
+        assert_eq!(report.built.len(), 1);
+        assert_eq!(report.assigned.len(), 1);
+        assert!(report.unresolved.is_empty());
+    }
+
+    #[test]
+    fn an_unnamed_call_that_never_returned_is_no_start() {
+        let trace = [
+            line(10, "/usr/bin/true", &[]),
+            "13  ????()                             = ? <unavailable>\n".into(),
+            "14  ????()                             = -1 ENOSYS (Function not implemented)\n"
+                .into(),
+        ]
+        .concat();
+        assert_eq!(read(&trace).unwrap(), [exec("/usr/bin/true", &[])]);
+        assert_eq!(
+            read("10  ????() = 0\n").unwrap_err(),
+            "not an exec call: ????"
+        );
+    }
+
+    #[test]
     fn a_call_that_strace_could_not_name_is_no_start() {
         let trace = [
             line(10, "/usr/bin/true", &[]),
