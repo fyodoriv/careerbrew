@@ -1003,6 +1003,22 @@ fn outlook_expired_sign_in_matches_python() {
         serde_json::from_str::<Value>(&body).unwrap()
     };
     let failed = week(&only);
+    let limits = |week: &Value| week["days"].as_array().unwrap().last().unwrap().clone();
+    let last = limits(&failed);
+    assert!(last.get("day_focus_minutes").is_none());
+    assert!(last.get("too_big").is_none());
+    assert_eq!(last["unplaced"], json!([]));
+    assert_eq!(last["unplaced_titles"], json!([]));
+    let empty = week(&self::case("empty-calendar", Want::Same).file("cal.ics", ics(&[])));
+    assert!(empty.get("calendar_errors").is_none());
+    assert!(limits(&empty)["day_focus_minutes"].is_number());
+    assert!(empty["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|day| day["calendar_connected"] == true
+            && day["meetings"] == json!([])
+            && day["free_minutes"].is_number()));
     assert_eq!(failed["calendar_errors"], json!([REPAIR]));
     for day in failed["days"].as_array().unwrap() {
         assert_eq!(day["calendar_connected"], true);
@@ -1014,6 +1030,7 @@ fn outlook_expired_sign_in_matches_python() {
     }
     let absent = week(&self::case("no-calendar", Want::Same).bare());
     assert!(absent.get("calendar_errors").is_none());
+    assert!(limits(&absent)["day_focus_minutes"].is_number());
     for day in absent["days"].as_array().unwrap() {
         assert_eq!(day["calendar_connected"], false);
         assert!(day["free_minutes"].is_number());

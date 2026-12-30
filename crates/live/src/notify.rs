@@ -3303,8 +3303,18 @@ mod snooze_tests {
         std::fs::write(&today, "{").unwrap();
         let late = inbox_decide_ui(root, "offer");
         let saved_once = goals_load(root);
-        std::fs::remove_file(today).unwrap();
-        let accept = inbox_decide_ui(root, "offer");
+        let prior = json!({"calendar_errors":[careerbrew_day::meetings::RECONNECT],
+            "meetings":[{"start":"2026-11-30T12:00+00:00","end":"2026-11-30T13:00+00:00"}],
+            "free_minutes":90,"focus_minutes":72,"schedule":[{"task":"kept"}],"unplaced":["later"]});
+        std::fs::write(&today, prior.to_string()).unwrap();
+        save(
+            root,
+            &json!({"items":[{"id":"notice","kind":"suggestion","sub":"goal",
+            "item":"offer","status":"new"}]}),
+        )
+        .unwrap();
+        let accept = act(root, "notice", "accept", "ui", None);
+        let kept = std::fs::read_to_string(today).unwrap();
         let items = inbox_load(root);
         let retry = inbox_decide_ui(root, "offer");
         let goals = goals_load(root);
@@ -3319,7 +3329,11 @@ mod snooze_tests {
         assert_eq!(before.unwrap()[0]["status"], "open");
         assert!(late.is_err());
         assert_eq!(saved_once.unwrap()["queue"].as_array().unwrap().len(), 1);
-        accept.unwrap();
+        assert_eq!(kept, prior.to_string());
+        assert!(accept.unwrap()["next"]
+            .as_str()
+            .unwrap()
+            .contains("careerbrew connect outlook"));
         assert_eq!(items.unwrap()[0]["status"], "accepted");
         assert!(retry.is_err());
         let goals = goals.unwrap();

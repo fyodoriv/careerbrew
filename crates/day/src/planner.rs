@@ -1975,6 +1975,33 @@ mod week_tests {
     }
 
     #[test]
+    fn failed_calendar_keeps_study_but_cannot_set_week_limits() {
+        let monday = day(19);
+        let mut inputs = Inputs::default();
+        inputs.calendar.connected = true;
+        inputs
+            .calendar
+            .errors
+            .push(crate::meetings::RECONNECT.into());
+        let study = super::Gate::study(&json!({
+            "id":"goal:lesson", "title":"Graphs", "reason":"your goal", "minutes":30
+        }))
+        .unwrap();
+        inputs.gates.insert(monday, vec![study]);
+        let plan = planner(&[6.0, 6.0, 12.0], inputs);
+        let now = at(monday, 8, 0);
+        let week = plan.plan_week(monday, now, 1);
+        let study = &week.days[0].items[0];
+        assert_eq!(study.id, "goal:lesson");
+        assert!(study.reason.contains("not confirmed"));
+        let saved = plan
+            .plan_canon(monday, &plan.build(monday, now), &|t| Some(t.to_string()))
+            .unwrap();
+        assert!(saved.to_json().to_string().contains("not confirmed"));
+        assert!(week.unplaced.is_empty() && week.too_big.is_empty());
+    }
+
+    #[test]
     fn a_task_longer_than_a_days_focus_is_too_big_not_out_of_room() {
         let week = planner(&[12.0], Inputs::default()).plan_week(day(19), 0, 14);
         assert!(week.unplaced.is_empty(), "{:?}", week.unplaced);
