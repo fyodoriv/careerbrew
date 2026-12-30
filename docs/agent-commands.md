@@ -153,3 +153,8 @@ With a missing or unreadable list, the preview uses the caller's projects. Verif
 Use exact project names. A missing name or bad task number skips only that item.
 Use `error: false` for a successful read. Quoted emergency flags produce a warning and `"true"` still gives priority.
 Duplicates keep the first position and combine goal links and urgency. An exclusion on any copy wins.
+Include every goal project, even one with an empty tasks array. A failed or missing goal batch or an unreadable goal row can hide work.
+Read the item named in the notice again before concluding the queue is empty.
+Malformed availability fields exclude the task and add its number to the warnings.
+Without ranking metadata, only upkeep is available. Run `careerbrew data edit work/ranking.yaml` to add goals.
+For YAML or decryption errors, run `careerbrew data show settings.yaml --keys` or `careerbrew data show work/ranking.yaml --keys` for the named file.

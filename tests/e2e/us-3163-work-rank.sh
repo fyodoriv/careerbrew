@@ -12,5 +12,5 @@ cb work rank --tasks "$SCRATCH/tasks" --json | jq -e '([.tasks[].number] == [3,2
 printf 'project_priority: []\n' > "$CAREERBREW_HOME/settings.yaml"
 cb work rank --json < "$SCRATCH/tasks" | jq -e '.tasks == [] and .notice == "project_priority is empty: every project is excluded" and .warnings == []' >/dev/null
 printf 'project_priority: [sample]\n' > "$CAREERBREW_HOME/settings.yaml"
-printf '[]\n' | cb work rank --json | jq -e '.tasks == [] and (.notice | contains("empty"))' >/dev/null
+printf '[{"project":"sample","tasks":[]}]\n' | cb work rank --json | jq -e '.tasks == [] and (.notice | contains("empty"))' >/dev/null
 echo "PASS us-3163"

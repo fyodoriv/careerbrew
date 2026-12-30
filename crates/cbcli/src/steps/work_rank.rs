@@ -40,17 +40,27 @@ fn nonempty(value: &Value) -> bool {
     value.as_str().is_some_and(|s| !s.trim().is_empty())
 }
 
-fn eligible(task: &Value) -> bool {
+fn eligible(task: &Value) -> Result<bool, &'static str> {
     // A malformed availability flag is not evidence that a task is free.
-    ["assigned", "blocked", "open_pr"]
-        .iter()
-        .all(|key| task.get(*key).is_none_or(|v| v == false))
-        && task
-            .get("assignees")
-            .is_none_or(|a| a.as_array().is_some_and(Vec::is_empty))
-        && task
-            .get("state")
-            .is_none_or(|s| s.as_str().is_some_and(|s| s.eq_ignore_ascii_case("open")))
+    let mut free = true;
+    for key in ["assigned", "blocked", "open_pr", "assignees", "state"] {
+        let Some(value) = task.get(key) else { continue };
+        let available = match key {
+            "assignees" => value.as_array().map(Vec::is_empty),
+            "state" => value.as_str().and_then(|state| {
+                if state.eq_ignore_ascii_case("open") {
+                    Some(true)
+                } else if state.eq_ignore_ascii_case("closed") {
+                    Some(false)
+                } else {
+                    None
+                }
+            }),
+            _ => value.as_bool().map(|taken| !taken),
+        };
+        free &= available.ok_or(key)?;
+    }
+    Ok(free)
 }
 
 fn select(
@@ -110,26 +120,50 @@ pub(super) const FILE: &str = "work/ranking.yaml";
 const PRIORITY_HELP: &str = "settings.yaml: set project_priority to a list of project names or [] to exclude all. Using caller order.";
 const RANK_HELP: &str = "work/ranking.yaml: write projects as a mapping of project names to kind and goal. Using caller order.";
 
-fn membership(ctx: &Ctx) -> Option<Vec<Value>> {
-    let saved = super::rust14::read_yaml(&ctx.root, "settings.yaml")?;
-    let mut settings = careerbrew_setup::value::from_canon(&saved);
-    careerbrew_setup::team_settings::under_saved(&ctx.root, &mut settings).ok()?;
+fn read_config(ctx: &Ctx, file: &str) -> Option<Value> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let saved = vault
+        .store()
+        .read_yaml(
+            &ctx.root.join(file),
+            careerbrew_vault::canon::Canon::Null,
+            false,
+        )
+        .ok()?;
+    Some(careerbrew_setup::value::from_canon(&saved))
+}
+
+fn membership(ctx: &Ctx) -> Result<Vec<Value>, &'static str> {
+    let mut settings = read_config(ctx, "settings.yaml").ok_or(
+        "settings.yaml could not be read. Run careerbrew data show settings.yaml --keys. Using caller order."
+    )?;
+    if settings.is_null() {
+        settings = json!({});
+    }
+    careerbrew_setup::team_settings::under_saved(&ctx.root, &mut settings).map_err(|_|
+        "The plugin settings for settings.yaml could not be read. Run careerbrew plugin verify and careerbrew config show. Using caller order."
+    )?;
     let raw = &settings["project_priority"];
     match raw {
         Value::Array(names) if names.iter().all(nonempty) => {}
         Value::String(s) if !s.trim().is_empty() => {}
-        _ => return None,
+        _ => return Err(PRIORITY_HELP),
     }
     let entries = project_priority::entries_from(raw);
     entries
         .iter()
         .all(|p| nonempty(&p["name"]))
         .then_some(entries)
+        .ok_or(PRIORITY_HELP)
 }
 
 fn ranking(ctx: &Ctx) -> Result<Value, &'static str> {
-    let saved = super::rust14::read_yaml(&ctx.root, FILE).ok_or(RANK_HELP)?;
-    let config = careerbrew_setup::value::from_canon(&saved);
+    let config = read_config(ctx, FILE).ok_or(
+        "work/ranking.yaml could not be read. Run careerbrew data show work/ranking.yaml --keys. Using caller order."
+    )?;
+    if !config.is_null() && !config.is_object() {
+        return Err(RANK_HELP);
+    }
     if config.get("enabled").is_some_and(|v| !v.is_boolean()) {
         return Err("work/ranking.yaml: set enabled to true or false. Using caller order.");
     }
@@ -212,7 +246,10 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
         .filter(|n| *n > 0)
         .ok_or("set --limit to a positive integer")?;
     let batches = snapshot(ctx, args.text("tasks"))?;
-    let projects = membership(ctx);
+    let mut warnings = Vec::new();
+    let projects = membership(ctx)
+        .map_err(|message| warnings.push(message.to_owned()))
+        .ok();
     if projects.as_ref().is_some_and(Vec::is_empty) {
         return Ok(json!({
             "tasks": [], "warnings": [], "failed_projects": [],
@@ -220,10 +257,6 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
         }));
     }
     let settings = ranking(ctx);
-    let mut warnings = Vec::new();
-    if projects.is_none() {
-        warnings.push(PRIORITY_HELP.to_owned());
-    }
     if let Err(message) = &settings {
         warnings.push(message.to_string());
     }
@@ -231,6 +264,14 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     let config = settings.unwrap_or_default();
     check_names(&config, projects.as_deref(), &mut warnings);
     let ranked = repair.is_none() && config["enabled"] != false;
+    // A goal project needs a successful batch, even if its task list is empty.
+    let mut unread: BTreeSet<_> = projects
+        .iter()
+        .flatten()
+        .filter_map(|entry| entry["name"].as_str())
+        .filter(|name| config["projects"][*name]["kind"] == "goal")
+        .collect();
+    let mut incomplete = None;
     let mut queue: Vec<Candidate<'_>> = Vec::new();
     let mut failed = Vec::new();
     let mut positions = BTreeMap::new();
@@ -249,24 +290,46 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
         } else {
             index
         };
+        let goal = config["projects"][name]["kind"] == "goal";
         let Some(tasks) = batch["tasks"]
             .as_array()
             .filter(|_| batch["error"].is_null() || batch["error"] == false)
         else {
             failed.push(name);
+            if goal {
+                incomplete.get_or_insert_with(|| {
+                    format!("Project {name} could not be read. Please read it again.")
+                });
+            }
             warnings.push(format!(
                 "{name}: retry the project read and supply a tasks array"
             ));
             continue;
         };
-        let goal = config["projects"][name]["kind"] == "goal";
+        unread.remove(name);
         for (row, task) in tasks.iter().enumerate() {
             let location = format!("{name} task {}", row + 1);
             let Some(number) = task["number"].as_u64().filter(|n| *n > 0) else {
+                if goal {
+                    incomplete.get_or_insert_with(|| {
+                        format!(
+                            "{location} could not be read. Correct its number and read it again."
+                        )
+                    });
+                }
                 warnings.push(format!("{location}: supply a positive integer number"));
                 continue;
             };
-            if !eligible(task) {
+            let availability = eligible(task);
+            if let Err(key) = availability {
+                warnings.push(format!(
+                    "{name} task #{number}: invalid {key}. Check availability before retrying."
+                ));
+                if goal {
+                    incomplete.get_or_insert_with(||format!("{name} task #{number} could not be read. Check {key} and read it again."));
+                }
+            }
+            if availability != Ok(true) {
                 unavailable.insert((name, number));
                 continue;
             }
@@ -296,13 +359,19 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     // A second copy must never undo a block or a failed project read.
     queue.retain(|t| !failed.contains(&t.project) && !unavailable.contains(&(t.project, t.number)));
     let (tasks, empty) = select(queue, limit, ranked);
-    let notice = repair.as_deref().or_else(|| {
-        if tasks.is_empty() && !warnings.is_empty() {
-            Some("Check warnings before retrying the plan.")
-        } else {
-            empty
-        }
-    });
+    let notice = match (repair, empty) {
+        (Some(message), _) => Some(message),
+        (_, None) => None,
+        _ if config.is_null() => Some(
+            "Only upkeep is configured. Run careerbrew data edit work/ranking.yaml to add project goals.".to_owned()
+        ),
+        _ if incomplete.is_some() => incomplete,
+        _ if !unread.is_empty() => unread.first().map(|name|
+            format!("Project {name} was missing from the input. Please read it again.")),
+        _ if tasks.is_empty() && !warnings.is_empty() =>
+            Some("Check warnings before retrying the plan.".to_owned()),
+        (_, Some(message)) => Some(message.to_owned()),
+    };
     Ok(json!({"tasks":tasks,"notice":notice,"failed_projects":failed,"warnings":warnings}))
 }
 
