@@ -2,7 +2,7 @@
 
 use chrono::{NaiveDate, Utc};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 pub type Reading<T> = Result<T, &'static str>;
 pub const BAD: &str = "unreadable chat answer. Check AgentsView and retry";
@@ -10,6 +10,7 @@ pub const MISSING: &str = "chat program missing. Install AgentsView and retry";
 pub const TIMEOUT: &str = "chat time limit reached. Check the local archive and retry";
 pub const NO_COST: &str = "no priced calls. Check the archive dates and retry";
 pub const NO_DELIVERY: &str = "no complete delivery list. Refresh the S29 receipt and retry";
+pub const ZERO_DELIVERIES: &str = "no deliveries in this period. Check again after a merge";
 pub const NO_BASELINE: &str = "no saved chat group. Run --save-baseline with the frozen inputs";
 const EMPTY: &str = "no shared chats with priced calls. Check both periods and retry";
 const UNPRICED: &str = "unpriced chat. Refresh local pricing and retry";
@@ -18,14 +19,25 @@ const INCOMPLETE: &str = "incomplete chat usage. Refresh the local archive and r
 const CONTEXT_LIMIT: u64 = 150_000;
 const SESSION_LIMIT: usize = 4_000;
 
+#[derive(Clone, Copy)]
+enum Group {
+    Long,
+    Short,
+}
+
 fn sessions(
     since: NaiveDate,
     through: NaiveDate,
+    group: Group,
     read: &impl Fn(&[&str]) -> Reading<Value>,
-) -> Reading<BTreeMap<String, u64>> {
+) -> Reading<BTreeSet<String>> {
     let first = since.to_string();
     let last = through.to_string();
 
+    let (filter, count) = match group {
+        Group::Long => ("--min-messages", "150"),
+        Group::Short => ("--max-messages", "149"),
+    };
     let flags = [
         "session",
         "list",
@@ -37,12 +49,12 @@ fn sessions(
         &last,
         "--include-automated",
         "--include-one-shot",
-        "--min-messages",
-        "0",
+        filter,
+        count,
         "--limit",
-        "500",
+        "100",
     ];
-    let mut ids = BTreeMap::new();
+    let mut ids = BTreeSet::new();
     let mut cursors = BTreeSet::new();
     let mut cursor: Option<String> = None;
     loop {
@@ -56,10 +68,8 @@ fn sessions(
                 .as_str()
                 .filter(|id| !id.is_empty() && !id.starts_with('-'))
                 .ok_or(BAD)?;
-            if ids
-                .insert(id.to_owned(), row["message_count"].as_u64().ok_or(BAD)?)
-                .is_some()
-            {
+            let messages = row["message_count"].as_u64().ok_or(BAD)?;
+            if (messages >= 150) != matches!(group, Group::Long) || !ids.insert(id.to_owned()) {
                 return Err(BAD);
             }
         }
@@ -84,6 +94,10 @@ fn sessions(
 }
 
 fn priced(session: &Value, (since, through): Window) -> Reading<(u64, u64)> {
+    // AgentsView distinguishes a valid session with no figures from a failed lookup.
+    if session["exit_code"] == 3 {
+        return Ok((0, 0));
+    }
     if session["exit_code"] != 0 {
         return Err(INCOMPLETE);
     }
@@ -140,7 +154,6 @@ fn fingerprint(id: &str) -> [u8; 32] {
 }
 
 struct Chat {
-    messages: u64,
     cost: Reading<(u64, u64)>,
     recent: Reading<bool>,
 }
@@ -149,6 +162,54 @@ struct Chat {
 pub struct Archive {
     chats: Vec<([u8; 32], Chat)>,
     comparison: Reading<()>,
+    short_cost: Reading<u64>,
+}
+
+fn usage(
+    ids: &[&String],
+    read: &impl Fn(&[&str]) -> Reading<Value>,
+    mut visit: impl FnMut(&str, &Value) -> Reading<()>,
+) -> Reading<()> {
+    for chunk in ids.chunks(16) {
+        let mut args = vec![
+            "session",
+            "usage-batch",
+            "--local",
+            "--no-sync",
+            "--json",
+            "--",
+        ];
+        args.extend(chunk.iter().map(|id| id.as_str()));
+        let answer = read(&args)?;
+        let results = answer["results"]
+            .as_array()
+            .filter(|rows| rows.len() == chunk.len())
+            .ok_or(BAD)?;
+        for (id, session) in chunk.iter().zip(results) {
+            if session["requested_id"] != id.as_str() {
+                return Err(BAD);
+            }
+            visit(id, session)?;
+        }
+    }
+    Ok(())
+}
+
+fn short_cost(
+    window: Window,
+    long: &BTreeSet<String>,
+    read: &impl Fn(&[&str]) -> Reading<Value>,
+) -> Reading<u64> {
+    let ids = sessions(window.0, window.1, Group::Short, read)?;
+    if !ids.is_disjoint(long) {
+        return Err(BAD);
+    }
+    let mut total = 0u64;
+    usage(&ids.iter().collect::<Vec<_>>(), read, |_, session| {
+        total = total.checked_add(priced(session, window)?.1).ok_or(BAD)?;
+        Ok(())
+    })?;
+    Ok(total)
 }
 
 impl Archive {
@@ -158,71 +219,53 @@ impl Archive {
         all: bool,
         read: impl Fn(&[&str]) -> Reading<Value>,
     ) -> Reading<Self> {
-        let ids = sessions(window.0, window.1, &read)?;
+        let ids = sessions(window.0, window.1, Group::Long, &read)?;
         let later = match recent {
-            Some(other) if other != window => sessions(other.0, other.1, &read),
-            _ => Ok(BTreeMap::new()),
+            Some(other) if other != window => sessions(other.0, other.1, Group::Long, &read),
+            _ => Ok(BTreeSet::new()),
         };
-        let in_recent = |id: &String| {
-            recent == Some(window)
-                || later
-                    .as_ref()
-                    .is_ok_and(|list| list.get(id).is_some_and(|n| *n >= 150))
-        };
+        let in_recent =
+            |id: &str| recent == Some(window) || later.as_ref().is_ok_and(|list| list.contains(id));
         let mut chats = Vec::new();
         let eligible: Vec<_> = ids
             .iter()
-            .filter(|(id, messages)| {
-                all || (**messages >= 150 && (recent.is_none() || in_recent(id)))
-            })
+            .filter(|id| all || recent.is_none() || in_recent(id))
             .collect();
-        for chunk in eligible.chunks(16) {
-            let mut args = vec![
-                "session",
-                "usage-batch",
-                "--local",
-                "--no-sync",
-                "--json",
-                "--",
-            ];
-            args.extend(chunk.iter().map(|(id, _)| id.as_str()));
-            let usage = read(&args)?;
-            let results = usage["results"]
-                .as_array()
-                .filter(|rows| rows.len() == chunk.len())
-                .ok_or(BAD)?;
-            for ((id, messages), session) in chunk.iter().copied().zip(results) {
-                if session["requested_id"] != id.as_str() {
-                    return Err(BAD);
+        usage(&eligible, &read, |id, session| {
+            let cost = priced(session, window);
+            let shared = match recent {
+                Some(other) if other != window && in_recent(id) => {
+                    priced(session, other).map(|(_, total)| total > 0)
                 }
-                let cost = priced(session, window);
-                let shared = match recent {
-                    Some(other) if other != window && in_recent(id) => {
-                        priced(session, other).map(|(_, total)| total > 0)
-                    }
-                    _ => Ok(recent == Some(window)),
-                };
-                chats.push((
-                    fingerprint(id),
-                    Chat {
-                        messages: *messages,
-                        cost,
-                        recent: shared,
-                    },
-                ));
-            }
-        }
+                _ => Ok(recent == Some(window)),
+            };
+            chats.push((
+                fingerprint(id),
+                Chat {
+                    cost,
+                    recent: shared,
+                },
+            ));
+            Ok(())
+        })?;
+        // Short chats affect only cost. Preserve the completed group on any failure here.
+        let short_cost = if all {
+            short_cost(window, &ids, &read)
+        } else {
+            Err(NO_DELIVERY)
+        };
         Ok(Self {
             chats,
             comparison: later.map(|_| ()),
+            short_cost,
         })
     }
 
     pub fn cost_per_merge(&self, delivered: u64) -> Reading<f64> {
         if delivered == 0 {
-            return Err(NO_DELIVERY);
+            return Err(ZERO_DELIVERIES);
         }
-        let mut sum = 0u64;
+        let mut sum = self.short_cost?;
         for (_, chat) in &self.chats {
             sum = sum.checked_add(chat.cost?.1).ok_or(BAD)?;
         }
@@ -236,7 +279,7 @@ impl Archive {
         self.comparison?;
         let mut cohort = BTreeSet::new();
         for (id, chat) in &self.chats {
-            if chat.messages >= 150 && chat.recent? && chat.cost?.1 > 0 {
+            if chat.recent? && chat.cost?.1 > 0 {
                 cohort.insert(*id);
             }
         }
@@ -254,6 +297,15 @@ impl Archive {
             serde_json::from_value(cohort.clone()).map_err(|_| NO_BASELINE)?;
         if saved.is_empty() {
             return Err(NO_BASELINE);
+        }
+        if self
+            .chats
+            .iter()
+            .filter(|(id, _)| saved.contains(id))
+            .count()
+            != saved.len()
+        {
+            return Err("saved chat missing. Check the local archive and retry");
         }
         self.share(&saved)
     }

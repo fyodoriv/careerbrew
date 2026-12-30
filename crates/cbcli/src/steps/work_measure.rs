@@ -358,10 +358,13 @@ fn baseline_read(root: &Path) -> Option<Value> {
     Some(value)
 }
 
-fn chat_reader(root: &Path) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
+fn chat_reader(
+    root: &Path,
+    seconds: u64,
+) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
     use std::time::{Duration, Instant};
     use work_measure_chats::{BAD, MISSING, TIMEOUT};
-    let deadline = Instant::now() + Duration::from_secs(180);
+    let deadline = Instant::now() + Duration::from_secs(seconds);
     let available = !careerbrew_vault::test_home::is_marked(root)
         && super::rust28b::start::which("agentsview").is_some();
     move |args| {
@@ -408,6 +411,18 @@ fn cost_report(source: &Path, delivered: Option<u64>, report: &mut Value) -> Opt
         );
     }
     Some(())
+}
+
+fn delivery_count(
+    receipt: Option<&Value>,
+    first: NaiveDate,
+    last: NaiveDate,
+) -> work_measure_chats::Reading<u64> {
+    match receipt.and_then(|r| work_measure_changes::delivered(r, first, last)) {
+        None => Err(work_measure_chats::NO_DELIVERY),
+        Some(0) => Err(work_measure_chats::ZERO_DELIVERIES),
+        Some(count) => Ok(count),
+    }
 }
 
 fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -> Option<Value> {
@@ -580,20 +595,17 @@ fn save_baseline(
         .then(|| delivery_receipt(Some(&source.join("delivered-changes.json")), first, last))
         .flatten();
     let mut reasons = json!({});
-    let delivered = receipt
-        .as_ref()
-        .and_then(|r| work_measure_changes::delivered(r, first, last))
-        .filter(|count| *count > 0);
+    let delivered = delivery_count(receipt.as_ref(), first, last);
     let need_cost = report["cost_per_merge"] == NO_DATA;
     let need_share = report["long_chat_percent"] == NO_DATA;
     let today = careerbrew_teacher::now_utc(&ctx.root).date_naive();
     let recent = (today.checked_sub_days(Days::new(7))?, today.pred_opt()?);
-    let archive = (need_share || (need_cost && delivered.is_some())).then(|| {
+    let archive = (need_share || (need_cost && delivered.is_ok())).then(|| {
         work_measure_chats::Archive::load(
             (first, last),
             need_share.then_some(recent),
-            need_cost && delivered.is_some(),
-            chat_reader(&ctx.root),
+            need_cost && delivered.is_ok(),
+            chat_reader(&ctx.root, 600),
         )
     });
     let viewer = || {
@@ -605,9 +617,7 @@ fn save_baseline(
     };
     let mut fallback = None;
     if need_cost {
-        let cost = delivered
-            .ok_or(work_measure_chats::NO_DELIVERY)
-            .and_then(|count| viewer()?.cost_per_merge(count));
+        let cost = delivered.and_then(|count| viewer()?.cost_per_merge(count));
         match cost {
             Ok(value) => {
                 report["cost_per_merge"] = json!(value);
@@ -619,7 +629,7 @@ fn save_baseline(
                     reason,
                     work_measure_chats::MISSING | work_measure_chats::NO_COST
                 ) {
-                    fallback = delivered;
+                    fallback = delivered.ok();
                 }
             }
         }
@@ -800,13 +810,11 @@ fn shared_readings(
         .map(PathBuf::from)
         .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")));
     let receipt = delivery_receipt(archive.as_deref(), since, through);
-    let delivered = receipt
-        .as_ref()
-        .and_then(|r| work_measure_changes::delivered(r, since, through))
-        .filter(|count| *count > 0);
+    let delivered = delivery_count(receipt.as_ref(), since, through);
     let size = repo
         .ok_or(work_measure_changes::NO_ORIGIN)
         .and_then(|repo| {
+            delivered?;
             work_measure_changes::median(repo, receipt.as_ref().ok_or(NO_DELIVERY)?, since, through)
         });
     match size {
@@ -816,15 +824,12 @@ fn shared_readings(
     let group = baseline
         .and_then(|b| b.get("cohort"))
         .filter(|v| v.is_array());
-    let chats = if delivered.is_some() || group.is_some() {
-        Archive::load(window, None, delivered.is_some(), chat_reader(root))
+    let chats = if delivered.is_ok() || group.is_some() {
+        Archive::load(window, None, delivered.is_ok(), chat_reader(root, 180))
     } else {
         Err(NO_DELIVERY)
     };
-    match delivered
-        .ok_or(NO_DELIVERY)
-        .and_then(|count| chats.as_ref().map_err(|e| *e)?.cost_per_merge(count))
-    {
+    match delivered.and_then(|count| chats.as_ref().map_err(|e| *e)?.cost_per_merge(count)) {
         Ok(cost) => report["cost_per_merge"] = json!(cost),
         Err(reason) => report["cost_per_merge_reason"] = json!(reason),
     }
@@ -918,11 +923,13 @@ fn report(
         );
     }
     let saved = baseline.as_ref().unwrap_or(&Value::Null);
-    guards(&mut report, &saved["metrics"]);
-    if saved["metrics"]["cost_per_merge"].is_number() && saved["cost_source"] != "agentsview" {
-        report["cost_guard_red"] = json!(NO_DATA);
-        report["cost_guard_reason"] = json!("saved cost uses a different or unknown source. Compare only start and live costs from AgentsView");
+    // Ignore only the incomparable cost. The size check still applies.
+    let mut comparable = saved["metrics"].clone();
+    if comparable["cost_per_merge"].is_number() && saved["cost_source"] != "agentsview" {
+        comparable["cost_per_merge"] = Value::Null;
+        report["cost_guard_reason"] = json!("saved cost uses a different or unknown source. Compare the frozen and current dates manually in AgentsView");
     }
+    guards(&mut report, &comparable);
     if read_shared && since.is_none() {
         report["cost_per_merge_reason"] = json!("no deployment date. Record the step merge first");
         report["long_chat_percent_reason"] = report["cost_per_merge_reason"].clone();

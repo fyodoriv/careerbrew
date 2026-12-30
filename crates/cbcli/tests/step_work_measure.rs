@@ -156,7 +156,12 @@ fn cost_uses_short_chats_too_and_only_calls_in_the_delivery_window() {
     let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
     let read = |args: &[&str]| {
         if args[1] == "list" {
-            assert!(args.windows(2).any(|pair| pair == ["--min-messages", "0"]));
+            if args.contains(&"--min-messages") {
+                return Some(json!({"sessions":[]}));
+            }
+            assert!(args
+                .windows(2)
+                .any(|pair| pair == ["--max-messages", "149"]));
             assert!(!args.contains(&"--include-children"));
             return Some(json!({"sessions":[{"id":"fixture","message_count":3}]}));
         }
@@ -191,16 +196,29 @@ fn an_empty_chat_adds_zero_but_unpriced_or_broken_usage_stops_cost() {
     let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
     let read = |args: &[&str]| {
         if args[1] == "list" {
+            if args.windows(2).any(|p| p == ["--min-messages", "150"]) {
+                return Some(json!({"sessions":[]}));
+            }
             return Some(json!({"sessions":[{"id":"fixture","message_count":3},
                 {"id":"quiet","message_count":0}]}));
         }
         let mut usage = batch();
         usage["results"].as_array_mut().unwrap().push(json!({
-            "requested_id":"quiet","exit_code":0,"usage":{"breakdown_count":0,"breakdown":[]}
+            "requested_id":"quiet","exit_code":3
         }));
         Some(usage)
     };
     assert_eq!(cost_per_merge(window, 2, read), Some(0.00002));
+    for code in [1, 2] {
+        let failed = |args: &[&str]| {
+            let mut value = read(args)?;
+            if args[1] == "usage-batch" {
+                value["results"][1]["exit_code"] = json!(code);
+            }
+            Some(value)
+        };
+        assert_eq!(cost_per_merge(window, 2, failed), None);
+    }
     for bad in ["unpriced", "broken", "incomplete"] {
         let damaged = |args: &[&str]| {
             let mut value = read(args)?;
@@ -224,7 +242,9 @@ fn chats_present_in_only_one_window_do_not_change_the_share() {
     let last: chrono::NaiveDate = LAST.parse().unwrap();
     let read = |args: &[&str]| {
         Some(if args[1] == "list" {
-            assert!(args.windows(2).any(|pair| pair == ["--min-messages", "0"]));
+            assert!(args
+                .windows(2)
+                .any(|pair| pair == ["--min-messages", "150"]));
             assert!(!args.contains(&"--include-children"));
             let extra = if args[5] == FIRST {
                 "only-start"
@@ -277,8 +297,24 @@ fn a_listed_chat_without_calls_in_one_window_cannot_enter_the_baseline() {
     assert_eq!(cohort.as_array().unwrap().len(), 1);
     let (_, both) = freeze((first, last), (first, last), read).unwrap();
     assert_eq!(current((next, next), &both, read), Some(100.0));
+    let quiet = |args: &[&str]| {
+        let mut answer = read(args)?;
+        if args[1] == "usage-batch" {
+            answer["results"][1] = json!({"requested_id":"second","exit_code":3});
+        }
+        Some(answer)
+    };
+    assert_eq!(current((first, last), &both, quiet), Some(25.0));
+    let missing = |args: &[&str]| {
+        Some(if args[1] == "list" {
+            json!({"sessions":[{"id":"fixture","message_count":150}]})
+        } else {
+            batch()
+        })
+    };
+    assert_eq!(current((next, next), &both, missing), None);
     let beyond = next.succ_opt().unwrap();
-    let archive = Archive::load((first, last), Some((beyond, beyond)), true, |args| {
+    let archive = Archive::load((first, last), Some((beyond, beyond)), false, |args| {
         read(args).ok_or(BAD)
     })
     .unwrap();
@@ -286,24 +322,64 @@ fn a_listed_chat_without_calls_in_one_window_cannot_enter_the_baseline() {
 }
 
 #[test]
-fn one_list_and_one_batch_supply_both_live_readings() {
+fn each_list_and_batch_is_read_once_and_short_failures_preserve_the_share() {
     let first = FIRST.parse().unwrap();
     let last = LAST.parse().unwrap();
-    let calls = std::cell::Cell::new(0);
-    let archive = Archive::load((first, last), Some((first, last)), true, |args| {
-        calls.set(calls.get() + 1);
-        Ok(if args[1] == "list" {
-            json!({"sessions":[{"id":"fixture","message_count":150}]})
-        } else {
-            batch()
+    for fault in ["none", "list", "timeout", "broken", "limit"] {
+        let calls = std::cell::Cell::new(0);
+        let archive = Archive::load((first, last), Some((first, last)), true, |args| {
+            let call = calls.get();
+            calls.set(call + 1);
+            if args[1] == "list" {
+                assert!(args.windows(2).any(|p| p == ["--limit", "100"]));
+            }
+            match call {
+                0 => {
+                    assert!(args.windows(2).any(|p| p == ["--min-messages", "150"]));
+                    Ok(json!({"sessions":[{"id":"fixture","message_count":150}]}))
+                }
+                1 => {
+                    assert!(args.ends_with(&["--", "fixture"]));
+                    Ok(batch())
+                }
+                2 => {
+                    assert!(args.windows(2).any(|p| p == ["--max-messages", "149"]));
+                    match fault {
+                        "list" => Err(BAD),
+                        "limit" => {
+                            let rows: Vec<_> = (0..4001)
+                                .map(|i| json!({"id":i.to_string(),"message_count":1}))
+                                .collect();
+                            Ok(json!({"sessions":rows}))
+                        }
+                        _ => Ok(json!({"sessions":[{"id":"short","message_count":3}]})),
+                    }
+                }
+                3 => {
+                    assert!(args.ends_with(&["--", "short"]));
+                    if fault == "timeout" {
+                        return Err(careerbrew_cli::steps::work_measure_chats::TIMEOUT);
+                    }
+                    if fault == "broken" {
+                        return Ok(json!({"results":[]}));
+                    }
+                    let mut usage = batch();
+                    usage["results"][0]["requested_id"] = json!("short");
+                    Ok(usage)
+                }
+                _ => panic!("repeated read"),
+            }
         })
-    })
-    .unwrap();
-    let (start, cohort) = archive.freeze().unwrap();
-    assert_eq!(start, 25.0);
-    assert_eq!(archive.current(&cohort), Ok(25.0));
-    assert_eq!(archive.cost_per_merge(2), Ok(0.00002));
-    assert_eq!(calls.get(), 2);
+        .unwrap();
+        let (start, cohort) = archive.freeze().unwrap();
+        assert_eq!(start, 25.0);
+        assert_eq!(archive.current(&cohort), Ok(25.0));
+        if fault == "none" {
+            assert_eq!(archive.cost_per_merge(2), Ok(0.00004));
+        } else {
+            assert!(archive.cost_per_merge(2).is_err());
+        }
+    }
 }
 
 #[test]
@@ -701,12 +777,35 @@ fn delivered_changes_follow_settings_and_require_matching_origins() {
         assert!(!value.to_string().contains("example/"));
         value
     };
+    seed(
+        &home,
+        "work/measure/baseline.json",
+        &json!({
+            "from":"2026-11-30","through":"2026-12-27","cost_source":"file",
+            "metrics":{"lines_per_merge":4,"cost_per_merge":12}
+        })
+        .to_string(),
+    );
     let reading = read();
+    assert_eq!(reading["cost_guard_red"], 1);
     assert_eq!(reading["lines_per_merge"].as_f64(), Some(3.0));
     assert!(reading["cost_per_merge_reason"]
         .as_str()
         .unwrap()
         .contains("program missing"));
+    let original = std::fs::read(&receipt).unwrap();
+    std::fs::write(
+        &receipt,
+        json!({"counter":"s29","from":"2026-12-23","through":"2026-12-29",
+        "repos":["example/tool"],"complete":true,"merged":0,"changes":[]})
+        .to_string(),
+    )
+    .unwrap();
+    assert!(read()["cost_per_merge_reason"]
+        .as_str()
+        .unwrap()
+        .contains("no deliveries"));
+    std::fs::write(&receipt, original).unwrap();
     git(tool.path(), &["remote", "remove", "origin"]);
     let missing = read();
     assert_eq!(missing["lines_per_merge"], "no data");
