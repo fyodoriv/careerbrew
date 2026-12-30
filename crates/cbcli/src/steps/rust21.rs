@@ -1202,10 +1202,6 @@ fn teach_complete(
         Ok(step) => step,
         Err(message) => return refused(&message),
     };
-    if current["kind"] == "exercise" && careerbrew_web::teach_view::practice_runner(&repo).is_none()
-    {
-        return refused(careerbrew_exercises::runner::NO_PRACTICE_PYTHON);
-    }
     // Wrong flag names are refused before any file is read: the paths stand in for the values.
     let named = teacher::Given {
         code: files[0].map(str::to_owned),
@@ -1213,8 +1209,15 @@ fn teach_complete(
         explain: files[2].map(str::to_owned),
         ..given.clone()
     };
-    if let Err(error) = teacher::result_for(&current, &named, skip) {
-        return refused(&error.message);
+    let result = match teacher::result_for(&current, &named, skip) {
+        Ok(result) => result,
+        Err(error) => return refused(&error.message),
+    };
+    // Warn before waiting for code on standard input.
+    if careerbrew_web::teach_view::needs_practice(&current, &result)
+        && careerbrew_web::teach_view::practice_runner(&repo).is_none()
+    {
+        return refused(careerbrew_exercises::runner::NO_PRACTICE_PYTHON);
     }
     let mut values: [Option<String>; 3] = [None, None, None];
     for (slot, file) in values.iter_mut().zip(files) {
