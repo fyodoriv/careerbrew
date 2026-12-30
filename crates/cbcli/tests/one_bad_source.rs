@@ -826,6 +826,15 @@ fn three_missing_pages_give_one_safe_note() {
         "{out}"
     );
     assert!(out.contains("careerbrew work feed mark <id> done"), "{out}");
+    // Intentional difference from Python: the owner can look up just these IDs.
+    assert!(out.contains("careerbrew data show work/feed/unchecked.json"));
+    let (code, ids) = home.tty(NOW, &[], &["data", "show", "work/feed/unchecked.json"]);
+    assert_eq!(code, 0);
+    for id in ["pagerduty:P0", "pagerduty:P1", "pagerduty:P2"] {
+        assert!(ids.contains(id));
+        assert!(!out.contains(id));
+    }
+    assert!(!ids.contains("synthetic-canary") && !ids.contains(TOKEN.1));
     assert!(!out.contains("synthetic-canary") && !out.contains(TOKEN.1));
 }
 
