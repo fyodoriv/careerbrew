@@ -129,7 +129,7 @@ fn integrations(rows: &[Value]) -> Option<Vec<Integration<'_>>> {
             None => false,
             Some(value) => value.as_bool()?,
         };
-        if !seen_prs.insert((repo, pr)) || commit == parent {
+        if !S29_REPOS.contains(&repo) || !seen_prs.insert((repo, pr)) || commit == parent {
             return None;
         }
         let entry = groups.entry((repo, commit)).or_insert(Integration {
@@ -148,6 +148,12 @@ fn integrations(rows: &[Value]) -> Option<Vec<Integration<'_>>> {
         .into_values()
         .map(|entry| (entry.shared == (entry.deliveries > 1)).then_some(entry))
         .collect()
+}
+
+pub(super) fn delivered(receipt: &Value, since: NaiveDate, through: NaiveDate) -> Option<u64> {
+    let rows = receipt_window(receipt, since, through)?;
+    integrations(rows)?;
+    Some(rows.len() as u64)
 }
 
 pub(super) fn median(
@@ -263,7 +269,7 @@ mod tests {
             "remote",
             "add",
             "origin",
-            "https://github.com/fyodoriv/careerbrew.git",
+            &format!("https://github.com/{}.git", S29_REPOS[1]),
         ]);
         std::fs::write(
             repo.join(".gitattributes"),

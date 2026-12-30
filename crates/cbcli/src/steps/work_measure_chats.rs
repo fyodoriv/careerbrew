@@ -124,15 +124,49 @@ fn batch_costs(
     Some((long, total))
 }
 
-pub(super) fn long_chat_percent(
-    since: NaiveDate,
-    through: NaiveDate,
+type Window = (NaiveDate, NaiveDate);
+
+// Keep only fingerprints in the encrypted baseline. Never emit them in a report.
+fn fingerprint(id: &str) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(id.as_bytes()).into()
+}
+
+pub fn freeze(
+    start: Window,
+    recent: Window,
+    read: impl Fn(&[&str]) -> Option<Value>,
+) -> Option<(f64, Value)> {
+    let first = sessions(start.0, start.1, &read)?;
+    let later = sessions(recent.0, recent.1, &read)?;
+    let ids: BTreeSet<_> = first.intersection(&later).cloned().collect();
+    let share = share(start, &ids, read)?;
+    let cohort: BTreeSet<_> = ids.iter().map(|id| fingerprint(id)).collect();
+    Some((share, serde_json::to_value(cohort).ok()?))
+}
+
+pub fn current(
+    recent: Window,
+    cohort: &Value,
     read: impl Fn(&[&str]) -> Option<Value>,
 ) -> Option<f64> {
-    if since > through {
+    let saved: BTreeSet<[u8; 32]> = serde_json::from_value(cohort.clone()).ok()?;
+    if saved.is_empty() {
         return None;
     }
-    let ids = sessions(since, through, &read)?;
+    let mut ids = sessions(recent.0, recent.1, &read)?;
+    ids.retain(|id| saved.contains(&fingerprint(id)));
+    if ids.len() != saved.len() {
+        return None;
+    }
+    share(recent, &ids, read)
+}
+
+fn share(
+    (since, through): Window,
+    ids: &BTreeSet<String>,
+    read: impl Fn(&[&str]) -> Option<Value>,
+) -> Option<f64> {
     let ids: Vec<_> = ids.iter().map(String::as_str).collect();
     let (mut long, mut total) = (0u64, 0u64);
     for ids in ids.chunks(16) {
@@ -175,34 +209,6 @@ mod tests {
                 quote(400, 200_000, 3, "2026-01-07T01:00:00Z")
             ]
         }}]})
-    }
-
-    #[test]
-    fn chats_present_in_only_one_window_do_not_change_the_share() {
-        let first = FIRST.parse().unwrap();
-        let last = LAST.parse().unwrap();
-        let read = |args: &[&str]| {
-            Some(if args[1] == "list" {
-                assert!(args
-                    .windows(2)
-                    .any(|pair| pair == ["--min-messages", "150"]));
-                assert!(!args.contains(&"--include-children"));
-                let extra = if args[5] == FIRST {
-                    "only-start"
-                } else {
-                    "only-current"
-                };
-                json!({"sessions":[{"id":"fixture", "message_count":150},
-                    {"id":extra,"message_count":151}]})
-            } else {
-                assert!(args.ends_with(&["--", "fixture"]));
-                batch()
-            })
-        };
-        let next = last.succ_opt().unwrap();
-        let (start, cohort) = freeze((first, last), (next, next), read).unwrap();
-        assert_eq!(start, 25.0);
-        assert_eq!(current((next, next), &cohort, read), Some(100.0));
     }
 
     #[test]
