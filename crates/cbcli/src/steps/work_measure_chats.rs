@@ -165,6 +165,11 @@ pub struct Archive {
     short_cost: Reading<u64>,
 }
 
+pub struct CurrentShare {
+    pub not_listed: usize,
+    pub percent: Reading<f64>,
+}
+
 fn usage(
     ids: &[&String],
     read: &impl Fn(&[&str]) -> Reading<Value>,
@@ -292,22 +297,26 @@ impl Archive {
         ))
     }
 
-    pub fn current(&self, cohort: &Value) -> Reading<f64> {
+    pub fn current(&self, cohort: &Value) -> Reading<CurrentShare> {
         let saved: BTreeSet<[u8; 32]> =
             serde_json::from_value(cohort.clone()).map_err(|_| NO_BASELINE)?;
         if saved.is_empty() {
             return Err(NO_BASELINE);
         }
-        if self
+        // The date filter omits idle chats. Only listed members can add cost.
+        let listed = self
             .chats
             .iter()
             .filter(|(id, _)| saved.contains(id))
-            .count()
-            != saved.len()
-        {
-            return Err("saved chat missing. Check the local archive and retry");
-        }
-        self.share(&saved)
+            .count();
+        Ok(CurrentShare {
+            not_listed: saved.len() - listed,
+            percent: if listed == 0 {
+                Err("no saved chat was active in this period")
+            } else {
+                self.share(&saved)
+            },
+        })
     }
 
     fn share(&self, cohort: &BTreeSet<[u8; 32]>) -> Reading<f64> {

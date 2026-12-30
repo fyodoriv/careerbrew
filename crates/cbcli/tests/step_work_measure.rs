@@ -128,6 +128,8 @@ fn current(window: Window, cohort: &Value, read: impl Fn(&[&str]) -> Option<Valu
     Archive::load(window, None, false, |args| read(args).ok_or(BAD))
         .ok()?
         .current(cohort)
+        .ok()?
+        .percent
         .ok()
 }
 
@@ -350,9 +352,19 @@ fn inactive_saved_chats_do_not_erase_the_active_share() {
     let (start, cohort) = freeze((first, first), (first, first), read).unwrap();
     assert_eq!(start, 25.0);
     assert_eq!(cohort.as_array().unwrap().len(), 3);
-    assert_eq!(current((last, last), &cohort, read), Some(75.0));
+    let reading = |day| {
+        Archive::load((day, day), None, false, |args| read(args).ok_or(BAD))
+            .unwrap()
+            .current(&cohort)
+            .unwrap()
+    };
+    let partial = reading(last);
+    assert_eq!(partial.percent, Ok(75.0));
+    assert_eq!(partial.not_listed, 1);
     let next = last.succ_opt().unwrap();
-    assert_eq!(current((next, next), &cohort, read), None);
+    let idle = reading(next);
+    assert_eq!(idle.percent, Err("no saved chat was active in this period"));
+    assert_eq!(idle.not_listed, 3);
 }
 
 #[test]
@@ -407,7 +419,9 @@ fn each_list_and_batch_is_read_once_and_short_failures_preserve_the_share() {
         .unwrap();
         let (start, cohort) = archive.freeze().unwrap();
         assert_eq!(start, 25.0);
-        assert_eq!(archive.current(&cohort), Ok(25.0));
+        let reading = archive.current(&cohort).unwrap();
+        assert_eq!(reading.percent, Ok(25.0));
+        assert_eq!(reading.not_listed, 0);
         if fault == "none" {
             assert_eq!(archive.cost_per_merge(2), Ok(0.00004));
         } else {

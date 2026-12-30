@@ -836,7 +836,10 @@ fn shared_readings(
     match group
         .ok_or(NO_BASELINE)
         .and_then(|ids| chats.as_ref().map_err(|e| *e)?.current(ids))
-    {
+        .and_then(|reading| {
+            report["long_chats_not_listed"] = json!(reading.not_listed);
+            reading.percent
+        }) {
         Ok(share) => report["long_chat_percent"] = json!(share),
         Err(reason) => report["long_chat_percent_reason"] = json!(reason),
     }
@@ -1131,6 +1134,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .iter()
             .filter(|(key, _)| key.as_str() != "baseline")
             .map(|(key, value)| {
+                if key == "long_chats_not_listed" {
+                    return match value.as_u64() {
+                        Some(1) => "1 saved chat had no activity in these dates or is gone. It counts as zero.\n".to_owned(),
+                        Some(n) if n > 1 => format!("{n} saved chats had no activity in these dates or are gone. They count as zero.\n"),
+                        _ => String::new(),
+                    };
+                }
                 format!(
                     "{key} {}\n",
                     value
