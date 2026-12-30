@@ -93,8 +93,9 @@ Report `hold`, `kept` parts, reasons and next steps from `kept_details` and `rep
 The update does not signal other workers. Never interrupt them.
 A program change alone lets work continue. A matching stamp proves nothing about other parts. Missing evidence reads `not known`.
 
-After a valid update check, only stale parts give `start_tasks: false`. For stale instructions, skills, hooks or tool settings, start no task. Say only “close this chat, open a new one, type /work”.
-The question stays with that chat across midnight. Retry with `--go-on` only after “go on” and only for the prompted versions.
+For `reload_instructions: true`, read the current `commands/work.md` and the selected skills from `careerbrew where` before work. Continue at the brief without another update or chat. If a required file cannot be read, stop and name it.
+A changed hook or tool setting can still give `start_tasks: false`. For a restart prompt, start no task. Say only “close this chat, open a new one, type /work”.
+The question stays with that chat across midnight. Retry with `--go-on` only after “go on” and only for the prompted hook and tool versions. A later instruction change still allows consent and requires a reread.
 A fresh chat still stale by stamp or start time after a prompt for that version records a fault and continues.
 Consent and repeat faults mark the day report.
 

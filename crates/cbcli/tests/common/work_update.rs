@@ -2,7 +2,7 @@
 use super::*;
 use serde_json::Value;
 
-const STAMP: &str = "1b46541826eb7685";
+const STAMP: &str = "201681f4ee6fc33d";
 
 #[test]
 fn work_command_stamp_tracks_every_byte() {
@@ -27,23 +27,23 @@ fn update(h: &Home, stamp: &str, consent: bool) -> Value {
 }
 
 #[test]
-fn changed_skill_stops_before_work_and_go_on_marks_the_page() {
+fn changed_hook_stops_before_work_and_go_on_marks_the_page() {
     strict(NOW);
-    let mut h = update_home("work-update-skill", &[ZONE, PLAIN], "current", "0", true);
+    let mut h = update_home("work-update-hook", &[ZONE, PLAIN], "current", "0", true);
     with_claude_folder(&mut h);
     fake_tools(
         &mut h,
         &[(
             "agentbrew",
-            r#"echo changed > "$HOME/.claude/skills/demo/SKILL.md""#,
+            r#"echo changed > "$HOME/.claude/hooks/demo/run""#,
         )],
     );
     restore(&h);
-    let skill = h.home.join(".claude/skills/demo");
-    std::fs::create_dir_all(&skill).unwrap();
-    std::fs::write(skill.join("SKILL.md"), "original").unwrap();
+    let hook = h.home.join(".claude/hooks/demo");
+    std::fs::create_dir_all(&hook).unwrap();
+    std::fs::write(hook.join("run"), "original").unwrap();
     let first = update(&h, STAMP, false);
-    assert_eq!(first["chat"]["skills"], "old");
+    assert_eq!(first["chat"]["hooks"], "old");
     assert_eq!(
         first["message"],
         "close this chat, open a new one, type /work"
@@ -54,8 +54,10 @@ fn changed_skill_stops_before_work_and_go_on_marks_the_page() {
     let repeated = update(&h, STAMP, false);
     assert_eq!(repeated["message"], first["message"]);
     assert_eq!(repeated["start_tasks"], false);
+    std::fs::write(h._dir.path().join("checkout/commands/extra.md"), "new").unwrap();
     let accepted = update(&h, STAMP, true);
     assert_eq!(accepted["start_tasks"], true);
+    assert_eq!(accepted["reload_instructions"], true);
     assert_eq!(accepted["old_parts"], true);
     let page = native_command(&h, &["day", "render"]).output().unwrap();
     assert!(page.status.success(), "{page:?}");
@@ -72,15 +74,15 @@ fn changed_skill_stops_before_work_and_go_on_marks_the_page() {
 }
 
 #[test]
-fn stale_command_asks_once_even_when_the_update_is_cached() {
+fn stale_command_reloads_even_when_the_update_is_cached() {
     strict(NOW);
     let h = update_home("work-update-repeat", &[ZONE, PLAIN], "current", "0", false);
     restore(&h);
-    assert_eq!(update(&h, "earlier", false)["start_tasks"], false);
+    assert_eq!(update(&h, "earlier", false)["start_tasks"], true);
     let again = update(&h, "earlier:new", false);
-    assert!(again["next_step"].is_string());
+    assert_eq!(again["reload_instructions"], true);
     assert_eq!(again["start_tasks"], true);
-    assert_eq!(again["fault"], true);
+    assert_eq!(again["fault"], false);
     assert_eq!(again["chat"]["hooks"], "not known");
 }
 
@@ -594,7 +596,7 @@ fn bad_work_checkouts_returns_a_native_reason() {
 }
 
 #[test]
-fn two_old_chats_each_get_one_prompt_after_another_chat_updates() {
+fn two_old_chats_each_reload_after_another_chat_updates() {
     strict(NOW);
     let mut h = update_home("work-chats", &[ZONE, PLAIN], "current", "0", true);
     with_claude_folder(&mut h);
@@ -633,9 +635,10 @@ fn two_old_chats_each_get_one_prompt_after_another_chat_updates() {
     for key in &keys {
         let prompt = update(&h, key, false);
         assert_eq!(prompt["chat"]["skills"], "old", "{prompt}");
-        assert_eq!(prompt["start_tasks"], false);
+        assert_eq!(prompt["start_tasks"], true);
+        assert_eq!(prompt["reload_instructions"], true);
         assert_eq!(prompt["fault"], false);
-        assert_eq!(update(&h, key, true)["start_tasks"], true);
+        assert!(prompt["message"].is_null());
         let next = update(&h, key, false);
         assert_eq!(next["start_tasks"], true);
         assert_eq!(next["fault"], false);
@@ -648,6 +651,10 @@ fn consent_survives_midnight_and_only_covers_the_prompted_versions() {
     let h = update_home("work-midnight", &[ZONE, PLAIN], "current", "0", false);
     restore(&h);
     let key = "previous:night";
+    let tools = h._dir.path().join("checkout/.mcp.json");
+    assert!(!tools.exists() && !tools.is_symlink());
+    assert_eq!(update(&h, key, false)["start_tasks"], true);
+    std::fs::write(&tools, "{}").unwrap();
     assert_eq!(update(&h, key, false)["start_tasks"], false);
     strict("2026-11-21T00:01:00");
     assert_eq!(update(&h, key, false)["start_tasks"], false);
@@ -655,14 +662,14 @@ fn consent_survives_midnight_and_only_covers_the_prompted_versions() {
     let next = update(&h, key, false);
     assert_eq!(next["start_tasks"], true);
     assert_eq!(next["fault"], false);
-    std::fs::write(h._dir.path().join("checkout/commands/extra.md"), "new").unwrap();
+    std::fs::write(&tools, "new").unwrap();
     assert_eq!(update(&h, key, false)["start_tasks"], false);
-    std::fs::write(h._dir.path().join("checkout/commands/extra.md"), "newer").unwrap();
+    std::fs::write(&tools, "newer").unwrap();
     assert_eq!(update(&h, key, true)["start_tasks"], false);
     assert_eq!(update(&h, key, false)["start_tasks"], false);
     strict("2026-12-07T00:01:00");
     assert_eq!(update(&h, key, true)["start_tasks"], false);
-    assert_eq!(update(&h, key, false)["start_tasks"], false);
+    assert_eq!(update(&h, key, false)["start_tasks"], true);
 }
 
 #[test]
@@ -690,7 +697,7 @@ fn unreadable_update_record_stays_in_place() {
 }
 
 #[test]
-fn restarted_chat_rereads_instructions_after_a_second_update() {
+fn consecutive_instruction_updates_do_not_interrupt_work() {
     strict(NOW);
     let mut h = update_home("work-restart", &[ZONE, PLAIN], "current", "0", true);
     with_claude_folder(&mut h);
@@ -711,14 +718,17 @@ fi"#,
     std::fs::create_dir_all(h.home.join(".claude/skills")).unwrap();
     let first = format!("{STAMP}:first");
     let fresh = format!("{STAMP}:fresh");
-    assert_eq!(update(&h, &first, false)["start_tasks"], false);
+    let initial = update(&h, &first, false);
+    assert_eq!(initial["start_tasks"], true);
+    assert_eq!(initial["reload_instructions"], true);
     std::fs::write(h.home.join("second"), "").unwrap();
     let second = update(&h, &fresh, false);
     assert_eq!(second["chat"]["skills"], "old");
     assert_eq!(second["chat"]["commands"], "old");
     assert_eq!(second["start_tasks"], true, "{second}");
-    assert_eq!(second["fault"], true);
-    assert!(second["next_step"].as_str().unwrap().contains("Reread"));
+    assert_eq!(second["fault"], false);
+    assert_eq!(second["reload_instructions"], true);
+    assert!(second["message"].is_null());
     assert_eq!(update(&h, &fresh, false)["start_tasks"], true);
     assert_eq!(update(&h, &first, true)["start_tasks"], false);
 }
