@@ -164,3 +164,33 @@ fn the_tree_search_reference_passes_and_a_full_walk_is_rejected() {
         assert!(missed, "{problems:?}");
     }
 }
+
+// Intentional difference from the old grader: no tie across the top-five cutoff.
+#[test]
+fn complete_frequency_buckets_reach_exactly_k() {
+    let ex = exercise("top-k-frequent-elements");
+    let code = r#"
+from collections import Counter
+
+def top_k_frequent(nums, k):
+    buckets = [[] for _ in range(len(nums) + 1)]
+    for value, count in Counter(nums).items():
+        buckets[count].append(value)
+    out = []
+    while len(out) != k:
+        out.extend(buckets.pop())
+    return out
+"#;
+    assert_linear_solution(&ex, code);
+}
+
+fn assert_linear_solution(ex: &Value, code: &str) {
+    let out = practice().run(ex, code).unwrap();
+    let results = out["results"].as_array().unwrap();
+    assert_eq!(results.len(), 5);
+    assert!(results.iter().all(|row| row["ok"] == true), "{out}");
+    let rows = out["scale"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{out}");
+    let decision = decide::complexity(ex.get("scale"), rows).unwrap();
+    assert_eq!(decision["ok"], true, "{decision} {out}");
+}
