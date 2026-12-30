@@ -599,15 +599,18 @@ pub(super) fn read(
                     "companies" => format!("it has no companies, so they come from {name}: copy them into this file"),
                     _ => format!("it has no study plan, so the plan comes from {name}: copy that plan into this file"),
                 }));
-                return Some(Some(old));
+                return Some(Some((day.as_str(), old)));
             }
         }
         Some(None)
     };
     let earlier_companies = borrow("companies", &mut problems, "companies")?;
     let earlier_plan = borrow("weeks", &mut plan_problems, "plan")?;
-    let shortlist = earlier_companies.as_ref().unwrap_or(&recent);
-    let study = earlier_plan.as_ref().unwrap_or(&recent);
+    // Keep the newest file for repair instructions, but date the companies themselves.
+    let (checked, shortlist) = earlier_companies
+        .as_ref()
+        .map_or((label.as_str(), &recent), |(day, file)| (*day, file));
+    let study = earlier_plan.as_ref().map_or(&recent, |(_, file)| file);
     let mut counts = [0_i64; CANADA.len()];
     let mut names = BTreeSet::new();
     let mut ranked = Vec::new();
@@ -680,7 +683,7 @@ pub(super) fn read(
         .iter()
         .any(|p| matches!(p, J::Str(p) if p.starts_with("weeks[")));
     let rules = learning_rules(study, &weeks, &mut plan_problems, terms);
-    let age = today - day_number(&label)?;
+    let age = today - day_number(checked)?;
     let starts = weeks.first().map(|w| w.start);
     let ended = weeks
         .last()
@@ -688,7 +691,7 @@ pub(super) fn read(
         .filter(|&end| end <= today);
     let before_start = shown(study, "before_start", terms);
     let json = J::map(vec![
-        ("date", J::str(&label)),
+        ("date", J::str(checked)),
         ("days_old", J::Int(age)),
         (
             "file",
