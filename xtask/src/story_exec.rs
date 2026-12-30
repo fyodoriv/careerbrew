@@ -253,7 +253,8 @@ fn row_of<'a>(inventory: &'a BTreeSet<String>, mut path: &str) -> Option<&'a Str
 fn script_of(exec: &Exec) -> Option<&str> {
     let name = file_name(&exec.path);
     let shell = matches!(name, "sh" | "bash" | "dash" | "zsh");
-    if !(shell || matches!(name, "node" | "nodejs") || is_python(name)) {
+    let node = matches!(name, "node" | "nodejs");
+    if !(shell || node || is_python(name)) {
         return None;
     }
     let mut args = exec.args.iter().skip(1);
@@ -283,7 +284,7 @@ fn script_of(exec: &Exec) -> Option<&str> {
             matches!(
                 arg.as_str(),
                 "-r" | "--require" | "--import" | "-W" | "--loader"
-            )
+            ) || node && matches!(arg.as_str(), "--conditions" | "-C")
         };
         if takes {
             args.next();
