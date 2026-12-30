@@ -622,11 +622,19 @@ fn current_cooldowns(
     // Older plans record no cooldown set. A spent company elsewhere in
     // the history does not invalidate their unrelated suggestions.
     if cooldowns.is_none() {
-        let suggested = or_map(get(plan, "suggested"))?;
+        let Some(Canon::Map(suggested)) = get(plan, "suggested") else {
+            return Some(true);
+        };
         for tier in TIERS {
-            for row in list(get(&suggested, tier))? {
-                let Canon::Map(fields) = row else { return None };
-                if spent.contains(&company_key(&text(get(fields, "company"))?)) {
+            let Some(Canon::List(rows)) = get(suggested, tier) else {
+                continue;
+            };
+            for row in rows {
+                let Canon::Map(fields) = row else { continue };
+                let Some(Canon::Str(company)) = get(fields, "company") else {
+                    continue;
+                };
+                if spent.contains(&company_key(company)) {
                     return Some(false);
                 }
             }
