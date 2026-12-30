@@ -152,6 +152,12 @@ Native promise scan recognizes owner plans, team commitments and short replies. 
 <a name="pm"></a>
 ### PM update, ladder grade and promise outcomes
 
+Clear a saved PM update and leave the box to restore the generated draft after saving.
+If you change the message or destination while Slack replies, Today shows “Changes not sent”.
+Dashboard keeps the day visible while it refreshes and enables Copy update when fresh text arrives.
+Today can still copy unsaved edits.
+If you keep typing after you click Answer, only the submitted words are saved. Use Copy answer to keep the longer version.
+
 If saved PM records are unreadable, restore them before recording what you sent with `day pm-sent`. The native command checks the saved draft, receipt, and edit history before it replaces sent text or updates linked promises.
 
 **Work · Rank 5.** Today, `careerbrew day send`, `careerbrew day pm-grade`, `careerbrew work promise outcomes`. [Workflow guide](integrations.md).
