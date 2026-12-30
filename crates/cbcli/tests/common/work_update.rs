@@ -2,6 +2,18 @@
 use super::*;
 use serde_json::Value;
 
+const STAMP: &str = "b112aff63fd792d7";
+
+#[test]
+fn work_command_stamp_tracks_every_byte() {
+    let command = std::fs::read_to_string(built().join("commands/work.md")).unwrap();
+    assert!(command.contains(&format!("--loaded-stamp {STAMP}:KEY")));
+    assert_eq!(
+        STAMP,
+        &careerbrew_policy::canary::sha256_hex(&command.replacen(STAMP, "STAMP", 1))[..16]
+    );
+}
+
 fn update(h: &Home, stamp: &str, consent: bool) -> Value {
     let mut cmd = native_command(h, &["day", "start", "--update-only", "--json"]);
     cmd.args(["--loaded-stamp", stamp]);
@@ -29,7 +41,7 @@ fn changed_skill_stops_before_work_and_go_on_marks_the_page() {
     let skill = h.home.join(".claude/skills/demo");
     std::fs::create_dir_all(&skill).unwrap();
     std::fs::write(skill.join("SKILL.md"), "original").unwrap();
-    let first = update(&h, "3166-v1", false);
+    let first = update(&h, STAMP, false);
     assert_eq!(first["chat"]["skills"], "old");
     assert_eq!(
         first["message"],
@@ -38,13 +50,12 @@ fn changed_skill_stops_before_work_and_go_on_marks_the_page() {
     assert_eq!(first["start_tasks"], false);
     assert!(!h.data.join("day").exists());
     assert!(first["update_seconds"].is_number());
-    let repeated = update(&h, "3166-v1", false);
+    let repeated = update(&h, STAMP, false);
     assert_eq!(repeated["message"], first["message"]);
     assert_eq!(repeated["start_tasks"], false);
-    let accepted = update(&h, "3166-v1", true);
+    let accepted = update(&h, STAMP, true);
     assert_eq!(accepted["start_tasks"], true);
     assert_eq!(accepted["old_parts"], true);
-    assert_eq!(update(&h, "3166-v1:second", false)["start_tasks"], true);
     let page = native_command(&h, &["day", "render"]).output().unwrap();
     assert!(page.status.success(), "{page:?}");
     assert!(String::from_utf8_lossy(&page.stdout).contains("old parts"));
@@ -52,7 +63,11 @@ fn changed_skill_stops_before_work_and_go_on_marks_the_page() {
         .output()
         .unwrap();
     let report: Value = serde_json::from_slice(&measure.stdout).unwrap();
-    assert_eq!(report["update_seconds"], first["update_seconds"]);
+    assert_eq!(report["update_seconds"], repeated["update_seconds"]);
+    assert_eq!(
+        update(&h, &format!("{STAMP}:second"), false)["start_tasks"],
+        true
+    );
 }
 
 #[test]
@@ -101,7 +116,7 @@ done
         .join("checkout/target/release/careerbrew-native");
     std::fs::create_dir_all(program.parent().unwrap()).unwrap();
     std::fs::write(&program, "last good version").unwrap();
-    let reply = update(&h, "3166-v1", false);
+    let reply = update(&h, STAMP, false);
     assert_eq!(reply["start_tasks"], true);
     assert_eq!(
         std::fs::read_to_string(program).unwrap(),
@@ -126,7 +141,7 @@ fn outbound_update_record_with_employer_is_refused() {
         false,
     );
     restore(&h);
-    update(&h, "3166-v1", false);
+    update(&h, STAMP, false);
     let draft = h.data.join("work/update-chat.json");
     let mut row: Value = serde_json::from_slice(&std::fs::read(&draft).unwrap()).unwrap();
     row["kept"] = serde_json::json!(["CANARY-EMPLOYER-3X"]);
@@ -162,7 +177,7 @@ fi
     restore(&h);
     let release = h._dir.path().join("checkout/target/release");
     std::fs::create_dir_all(&release).unwrap();
-    let answer = update(&h, "3166-v1", false);
+    let answer = update(&h, STAMP, false);
     assert_eq!(
         std::fs::read_to_string(release.join("careerbrew-native")).unwrap(),
         "new\n"
@@ -179,9 +194,9 @@ fn a_chat_that_predates_an_installed_hook_stops_even_on_a_cache_hit() {
     with_claude_folder(&mut h);
     restore(&h);
     std::fs::write(h.home.join(".claude/hooks.json"), "{}").unwrap();
-    assert_eq!(update(&h, "3166-v1", false)["start_tasks"], true);
+    assert_eq!(update(&h, STAMP, false)["start_tasks"], true);
     with_env(&mut h, "CAREERBREW_CHAT_STARTED", "1");
-    let reply = update(&h, "3166-v1", false);
+    let reply = update(&h, STAMP, false);
     assert!(reply["skipped_minutes_ago"].is_number());
     assert_eq!(reply["chat"]["hooks"], "old");
     assert_eq!(reply["start_tasks"], false);
@@ -204,7 +219,7 @@ fn damaged_update_records_are_preserved_and_an_unwritable_folder_is_actionable()
             std::fs::create_dir_all(&work).unwrap();
             std::fs::write(work.join("update-chat.json"), bad).unwrap();
         }
-        let reply = update(&h, "3166-v1", false);
+        let reply = update(&h, STAMP, false);
         assert_eq!(reply["start_tasks"], true, "{reply}");
         assert!(reply["warning"]
             .as_str()
@@ -232,7 +247,7 @@ fn stamped_updates_keep_the_legacy_keys_and_failure_detail() {
             .unwrap();
         let original: Value = serde_json::from_slice(&plain.stdout).unwrap();
         restore(&h);
-        let result = update(&h, "3166-v1", false);
+        let result = update(&h, STAMP, false);
         for key in original.as_object().unwrap().keys() {
             assert!(result.get(key).is_some(), "missing {key} in {result}");
         }
@@ -272,7 +287,7 @@ fi"#,
         ],
     );
     restore(&h);
-    let reply = update(&h, "3166-v1", false);
+    let reply = update(&h, STAMP, false);
     assert!(h.home.join("plugin").exists(), "{reply}");
 }
 
@@ -292,7 +307,7 @@ fn refused_sources_are_never_built_or_deployed() {
             home
         };
         std::fs::create_dir_all(h.home.join(".claude")).unwrap();
-        let git=format!("if [ \"$2\" = \"$SOURCE\" ]; then FAKE_TOP=\"$SOURCE\"; FAKE_MODE=conflict; fi\n{START_GIT}");
+        let git = format!("if [ \"$2\" = \"$SOURCE\" ]; then FAKE_TOP=\"$SOURCE\"; FAKE_MODE=conflict; fi\n{START_GIT}");
         let marker = r#"echo ran >> "$HOME/unsafe""#;
         fake_tools(
             &mut h,
@@ -303,7 +318,7 @@ fn refused_sources_are_never_built_or_deployed() {
                 ("bash", marker),
             ],
         );
-        let reply = update(&h, "3166-v1", false);
+        let reply = update(&h, STAMP, false);
         assert!(!h.home.join("unsafe").exists(), "{reply}");
         assert!(
             reply["skipped_repairs"]
@@ -329,10 +344,12 @@ fn one_dangling_skill_does_not_mask_a_changed_skill_or_bad_settings() {
     std::os::unix::fs::symlink("gone", dir.join("dangling")).unwrap();
     std::fs::write(dir.join("ok"), "old").unwrap();
     std::fs::write(h.home.join(".claude/settings.json"), "{").unwrap();
-    let answer = update(&h, "3166-v1", false);
+    std::fs::create_dir(h.home.join(".claude/config.toml")).unwrap();
+    let answer = update(&h, STAMP, false);
+    assert_eq!(answer["chat"]["tool_servers"], "not known");
     assert_eq!(answer["chat"]["skills"], "old");
     assert_eq!(answer["chat"]["hooks"], "not known");
-    for item in ["dangling", "settings.json"] {
+    for item in ["dangling", "settings.json", "config.toml"] {
         assert!(answer["unreadable"].to_string().contains(item), "{answer}");
     }
 }
@@ -359,8 +376,9 @@ fn a_remote_plugin_without_a_digest_keeps_the_native_decision() {
         false,
     );
     restore(&h);
-    let answer = update(&h, "3166-v1", false);
-    assert!(answer["start_tasks"].is_boolean());
+    let answer = update(&h, STAMP, false);
+    assert_eq!(answer["start_tasks"], true);
+    assert!(answer["warning"].as_str().unwrap().contains("digest"));
     assert!(answer["warning"].is_string());
     assert!(answer["update_seconds"].is_number());
 }
@@ -382,6 +400,37 @@ fn an_identical_rewrite_does_not_outdate_the_chat() {
         .as_secs();
     with_env(&mut h, "CAREERBREW_CHAT_STARTED", &started.to_string());
     std::thread::sleep(std::time::Duration::from_secs(1));
-    assert_eq!(update(&h, "3166-v1", false)["start_tasks"], true);
-    assert_eq!(update(&h, "3166-v1", false)["start_tasks"], true);
+    assert_eq!(update(&h, STAMP, false)["start_tasks"], true);
+    assert_eq!(update(&h, STAMP, false)["start_tasks"], true);
+}
+
+#[test]
+fn branch_return_does_not_touch_shared_tool_branches() {
+    strict(NOW);
+    let mut h = update_home(
+        "work-tool-branch",
+        &[PLAIN, ("settings.yaml", "day_branch_return: true\n")],
+        "current",
+        "0",
+        false,
+    );
+    let git = format!(
+        r#"case "$2" in
+*/tooling/*)
+  FAKE_TOP="$2"
+  case "$3" in
+    symbolic-ref) echo feature; exit 0 ;;
+    status|switch|checkout|merge|fetch) : > "$HOME/switched"; exit 0 ;;
+  esac ;;
+esac
+{START_GIT}"#
+    );
+    fake_tools(&mut h, &[("git", &git)]);
+    restore(&h);
+    for name in ["agentbrew", "dotfiles"] {
+        std::fs::create_dir_all(h.home.join("apps/tooling").join(name).join(".git")).unwrap();
+    }
+    let reply = update(&h, STAMP, false);
+    assert!(!h.home.join("switched").exists(), "{reply}");
+    assert_eq!(reply["kept"], serde_json::json!(["agentbrew", "dotfiles"]));
 }

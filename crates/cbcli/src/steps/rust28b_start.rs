@@ -32,6 +32,7 @@ pub(crate) const NOT_TOUCHED: &[&str] = &[
     "local commits",
     "diverged",
     "no upstream",
+    "not on main",
     "detached",
     "fetch failed",
     "not a git checkout",
@@ -135,6 +136,10 @@ pub(crate) struct Refresh {
 
 /// `start.refresh_one`: fast-forward only; never resets, stashes or discards.
 pub(crate) fn refresh_one(top: &str) -> Refresh {
+    refresh_source(top, None)
+}
+
+fn refresh_source(top: &str, guard: Option<&[String]>) -> Refresh {
     let where_ = PathBuf::from(top);
     let mut out = Refresh {
         path: shown(top),
@@ -159,23 +164,38 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
     if rc != 0 || branch.is_empty() {
         return done(out, "detached");
     }
-    let (rc, _) = git(
+    let shared = guard.is_some_and(work_update::shared);
+    if shared && branch != "main" {
+        return done(out, "not on main");
+    }
+    let (rc, upstream) = git(
         &where_,
         &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
         10,
     );
-    if rc != 0 {
+    if rc != 0 || (shared && upstream != "origin/main") {
         return done(out, "no upstream");
     }
     let (rc, dirty) = git(
         &where_,
-        &["status", "--porcelain", "--untracked-files=no"],
+        &[
+            "status",
+            "--porcelain",
+            if shared {
+                "--untracked-files=normal"
+            } else {
+                "--untracked-files=no"
+            },
+        ],
         30,
     );
     if rc != 0 {
         return done(out, "local changes");
     }
     let dirty = !dirty.is_empty();
+    if dirty && guard.is_some() {
+        return done(out, "local changes");
+    }
     // Fetch first: a dirty checkout still reports its real `behind`.
     let (rc, _) = git(&where_, &["fetch", "--quiet", "--no-tags"], 60);
     if rc != 0 {
@@ -235,7 +255,7 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
 /// Refreshes all checkouts at once, so the fetches wait together, not one
 /// after the other (#30). Results keep the order of `tops`. Checkouts that
 /// share one git folder (worktrees) stay in turn: their fetches share refs.
-fn refresh_all(tops: &[&str]) -> Vec<Refresh> {
+fn refresh_all(tops: &[&str], guard: &[(String, Vec<String>)]) -> Vec<Refresh> {
     let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
     for (index, top) in tops.iter().enumerate() {
         let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
@@ -251,7 +271,15 @@ fn refresh_all(tops: &[&str]) -> Vec<Refresh> {
             .iter()
             .map(|(_, members)| {
                 scope.spawn(move || {
-                    let refresh = |&index: &usize| (index, refresh_one(tops[index]));
+                    let refresh = |&index: &usize| {
+                        (
+                            index,
+                            guard.get(index).map_or_else(
+                                || refresh_one(tops[index]),
+                                |(_, why)| refresh_source(tops[index], Some(why)),
+                            ),
+                        )
+                    };
                     members.iter().map(refresh).collect::<Vec<_>>()
                 })
             })
@@ -798,7 +826,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let force = args.flag("force");
     let start = Instant::now();
-    let loaded = std::env::var("CAREERBREW_WORK_STAMP").ok().filter(|_| json);
+    let loaded = args.text("loaded_stamp").map(str::to_owned);
     let mut terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
         Ok(terms) => terms,
         Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
@@ -973,18 +1001,18 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .open(ctx.root.join(careerbrew_vault::lock::UPDATE_LOCK))
         .ok()?;
     update_lock.lock().ok()?;
-    if loaded.is_some() && std::env::var("CAREERBREW_WORK_REPLY").as_deref() == Ok("go on") {
-        return Some(work_update::Chat::accept(&ctx.root));
-    }
     let chat =
         loaded.map(|stamp| work_update::Chat::begin(start, stamp, &repo, &agent_clients, &home));
+    if args.flag("go_on") {
+        return Some(chat.as_ref()?.accept(&ctx.root));
+    }
     let stamp = ctx.root.join("work").join("update-success.json");
     let now = || careerbrew_teacher::now_local(&ctx.root).timestamp();
     // A success is not reused while the web pages are gone or cut.
     let pages = repo.join("scripts/build-web.sh");
     let check = ["bash".to_owned(), "scripts/build-web.sh".to_owned()];
     // Python runs this check before it looks at the declaration.
-    let whole = force || !pages.is_file() || script_current(&check, &repo);
+    let whole = chat.is_some() || force || !pages.is_file() || script_current(&check, &repo);
     let local_refresh = !plugins.is_empty()
         && plugins.iter().all(|plugin| {
             !crate::steps::rust15::local_path(plugin).is_empty() && plugin.entry["tag"].is_null()
@@ -1000,12 +1028,13 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         (!force && discovery_ok && whole)
             .then(|| recent_success(&store, &stamp, now(), &own, &clients, &found))
             .flatten()
+            .filter(|_| chat.is_none() || !pages.is_file() || script_current(&check, &repo))
     };
     // Python takes over only before a checkout changes: each hand-over check
     // runs before the branch return. The answer that decides it is kept, so no
     // installer runs before a hand-over.
     let before = (hands_over && !returning).then(recent).flatten();
-    if hands_over && before.is_none() {
+    if hands_over && before.is_none() && chat.is_none() {
         return None;
     }
     if step_file.is_some() {
@@ -1017,7 +1046,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // The checkouts that the return moved, each with the head it had.
     let mut switched: Vec<(&str, String)> = Vec::new();
     if returning {
-        for (top, _) in &found {
+        for (top, why) in &found {
+            if work_update::shared(why) {
+                continue;
+            }
             let before = commit(Path::new(top));
             if let Some((branch, result)) = return_branch(Path::new(top)) {
                 if result.starts_with("returned") && commit(Path::new(top)) != before {
@@ -1100,7 +1132,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             text
         };
         if let Some(chat) = chat {
-            return Some(chat.finish(&ctx.root, &stdout));
+            return Some(chat.finish(&ctx.root, &stdout, &terms, hands_over));
         }
         return Some(Outcome {
             stdout,
@@ -1113,6 +1145,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match std::fs::remove_file(&stamp) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) if chat.is_some() => {}
         Err(_) if !notes.returned() && notes.installs.is_empty() => return None,
         Err(error) => {
             let message = format!("could not remove work/update-success.json: {error}");
@@ -1128,7 +1161,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut refresh = Vec::new();
     let mut changed = Vec::new();
     let tops: Vec<&str> = found.iter().map(|(top, _)| top.as_str()).collect();
-    for ((top, why), result) in found.iter().zip(refresh_all(&tops)) {
+    for ((top, why), result) in found.iter().zip(refresh_all(
+        &tops,
+        if chat.is_some() { &found } else { &[] },
+    )) {
         // From the head before the branch return, as Python measures the start.
         let returned = switched.iter().find(|(t, _)| *t == top.as_str());
         if returned.is_some() || moved(result.status) {
@@ -1141,7 +1177,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let updated = !switched.is_empty() || refresh.iter().any(|(r, _)| moved(r.status));
     let mut ok = !refused;
     let mut repairs: Vec<(String, bool, RepairDetail)> = Vec::new();
-    if !refused || chat.is_some() {
+    if !refused {
         let python_project = repo.join("pyproject.toml").is_file();
         let launcher = vec!["bash".into(), "scripts/install-launcher.sh".into()];
         let mut commands: Vec<(&str, Vec<String>)> = vec![("launcher", launcher)];
@@ -1252,7 +1288,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 outcome.stderr = std::mem::take(&mut outcome.stdout);
                 outcome.code = 1;
             }
-            return Some(outcome);
+            if chat.is_none() {
+                return Some(outcome);
+            }
         }
     }
 
@@ -1358,7 +1396,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         stdout.push_str(&say_union("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
     }
     if let Some(chat) = chat {
-        return Some(chat.finish(&ctx.root, &stdout));
+        return Some(chat.finish(&ctx.root, &stdout, &terms, hands_over));
     }
     Some(Outcome {
         stdout,
@@ -1487,7 +1525,7 @@ mod start_of_day_tests {
         }
         let tops = [root.join("one"), root.join("gone"), root.join("two")];
         let tops: Vec<&str> = tops.iter().map(|top| top.to_str().unwrap()).collect();
-        let got: Vec<(String, &str)> = super::refresh_all(&tops)
+        let got: Vec<(String, &str)> = super::refresh_all(&tops, &[])
             .into_iter()
             .map(|r| (r.path, r.status))
             .collect();

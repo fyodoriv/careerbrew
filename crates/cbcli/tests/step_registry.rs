@@ -91,6 +91,7 @@ fn with_the_old_count(text: String) -> String {
 fn python_registry() -> &'static str {
     static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         let mut text = common::before_newer_options_json(REGISTRY)
+            .replace(". Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent.", "")
             .replace(NOTE_223, NOTE_BEFORE_223)
             .replace(
                 "; a step left out on purpose takes --skip with the reason",
@@ -101,6 +102,9 @@ fn python_registry() -> &'static str {
                 "",
             );
         for help in [
+            // #3166: options of an existing command. NEW_COMMANDS counts rows only.
+            "with --update-only --json, the command stamp and chat key as STAMP:KEY[:UNIX_SECONDS]",
+            "accept this chat's pending restart warning after explicit consent",
             "eight-character code from the group preview",
             "save without a PASS record; works for a person at a terminal only",
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",

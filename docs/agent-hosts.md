@@ -84,21 +84,24 @@ checks the published skill name and preserves that section-order rule.
 
 ## Update before work
 
-The loaded command passes its own stamp to `day start --update-only --json`.
-Change the stamp in `commands/work.md` when the startup instructions change.
-A host that knows the chat creation time can pass `CAREERBREW_CHAT_STARTED` in Unix seconds.
+Use `day start --update-only --json --loaded-stamp STAMP:KEY` with a fresh random key per chat.
+Reuse that key for retries and explicit consent (`--go-on`). Append `:UNIX_SECONDS` only for a known chat start time.
+After editing commands/work.md, replace its stamp with the first 16 hex digits of the file's SHA-256 with the stamp replaced by literal STAMP. Update the matching constant in the work_update test.
+Hosts can also pass `CAREERBREW_CHAT_STARTED` in Unix seconds.
 Never use the time of a later shell call as the creation time.
 
 The update lock covers the comparison, including a cached start. Independent Git checkouts refresh together.
 These include local plugins, configured sources and installed agentbrew and dotfiles checkouts under the tooling folder.
-The program, launcher and web repairs run alongside plugin deployment. Agent sync follows plugin deployment.
-A failed repair stays eligible for retry. The answer names failed parts in `kept` and omits external output.
+Tooling stays on its branch. Only clean main branches tracking origin/main can advance.
+A refused checkout skips repairs. The program, dependencies, launcher and web repairs run together.
+Plugin refresh waits for the native program and its environment. Agent sync follows plugin deployment.
+The JSON keeps the redacted checkout and repair details, names failed parts in `kept` and gives a next step.
 An update does not signal another worker.
 
 A changed instruction, skill, hook or tool configuration asks for a fresh chat before any task.
 A matching command stamp alone cannot prove what other files a chat loaded.
 Missing evidence reads `not known`. A program change alone lets work continue.
 Use `start_tasks` to decide whether to proceed. Only an explicit “go on” accepts today's pending warning.
-The same stale version a second time records a fault and continues.
+Retries in that chat stay blocked until consent. Another chat with the same stale version records a fault and continues.
 Both paths mark the day report. The [private record](privacy.md#where-data-lives) supplies
 `update_seconds` to `careerbrew work measure --step 8 --json`.
