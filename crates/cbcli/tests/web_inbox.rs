@@ -2,6 +2,8 @@
 //! does (#1280). `tests/oracles/record_web_inbox.py` records the Python side.
 //! Synthetic data only.
 
+#[path = "common/lock_probe.rs"]
+mod lock_probe;
 #[path = "common/study_proposals.rs"]
 mod study_proposals;
 use serde_json::{json, Map, Value};
@@ -642,10 +644,7 @@ fn purge_and_goal_acceptance_finish_within_ten_seconds() {
         .spawn()
         .unwrap();
     wait_for_inbox_lock(&purge, &inbox);
-    std::fs::File::open(home.data())
-        .unwrap()
-        .try_lock()
-        .unwrap();
+    lock_probe::acquire(&std::fs::File::open(home.data()).unwrap()).unwrap();
     drop(held);
     // Purge has read the Inbox but cannot publish until it reads suggestions.
     wait_for_inbox_lock(&purge, &sibling);
