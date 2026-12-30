@@ -1200,13 +1200,43 @@ fn no_calls(home: &mut Home, file: &str) {
 
 #[test]
 fn damaged_tasks_stop_before_judging() {
-    let mut home = judge_fixture(2);
+    let mut home = judge_fixture(1);
     home.write("work/tasks.yaml", "tasks: [");
     edit(&home, 0, |row| {
         row["rounds"] = json!([{"result":"pending"}])
     });
     no_calls(&mut home, "work/tasks.yaml");
-    assert_eq!(states(&home), ["pending", "pending"]);
+    assert_eq!(states(&home), ["pending"]);
+}
+
+#[test]
+fn damaged_tasks_skip_a_final_round_but_judge_the_next_gain() {
+    let mut home = judge_fixture(2);
+    home.write("work/tasks.yaml", "tasks: [");
+    edit(&home, 0, |row| {
+        row["rounds"] = json!([{"result":"pending"}])
+    });
+    let first = gain(&home, 0);
+    let reply = said("caused", PR);
+    let seen = home.model(&[reply.as_str(); 3]);
+    let out = home.run(&["career", "gain", "judge"]);
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        text.lines()
+            .any(|line| line.contains("gain g001: not judged") && line.contains("work/tasks.yaml")),
+        "{text}"
+    );
+    assert!(text.contains("gain g002: confirmed"), "{text}");
+    assert_eq!(gain(&home, 0), first);
+    assert_eq!(states(&home), ["pending", "confirmed"]);
+    let prompts = seen.lock().unwrap();
+    assert_eq!(prompts.len(), 3);
+    for prompt in prompts.iter() {
+        let (_, record) = prompt.split_once("Record:\n").unwrap();
+        let record: Value = serde_json::from_str(record.trim()).unwrap();
+        assert_eq!(record["gain"], "g002");
+    }
 }
 
 #[test]
@@ -1280,7 +1310,7 @@ fn damaged_tasks_allow_a_first_round() {
 }
 
 #[test]
-fn storage_stop_keeps_earlier_results() {
+fn damaged_tasks_keep_earlier_results() {
     for json in [false, true] {
         let mut home = judge_fixture(3);
         edit(&home, 0, |row| row["id"] = 7.into());
@@ -1289,7 +1319,7 @@ fn storage_stop_keeps_earlier_results() {
         });
         home.write("work/tasks.yaml", "tasks: [");
         let (code, text) = batch(&mut home, json);
-        assert_eq!(code, Some(1), "{text}");
+        assert_eq!(code, Some(2), "{text}");
         assert_eq!(states(&home), ["pending", "confirmed", "pending"]);
         let (earlier, _) = text.split_once("work/tasks.yaml").unwrap();
         assert!(
