@@ -8685,6 +8685,7 @@ struct ReviewBet {
     kind: String,
     path: String,
     decided: usize,
+    first_reading: String,
 }
 
 /// The active bets of `indie.bets()`, in file order. None refuses a shape
@@ -8743,6 +8744,10 @@ fn review_bets(store: &Store, root: &Path) -> Option<Vec<ReviewBet>> {
             kind,
             path: path.clone(),
             decided,
+            first_reading: match get(bet, "first_reading") {
+                Some(Canon::Str(first)) => first.clone(),
+                _ => String::new(),
+            },
         });
     }
     Some(active)
@@ -8923,7 +8928,7 @@ fn review_rows(
             Some(Canon::Str(status)) => Some(status.clone()),
             _ => None,
         };
-        let held = super::rust25::held_since(&bet.id, bet.decided, &readings);
+        let held = super::rust25::held_since(&bet.id, bet.decided, &bet.first_reading, &readings);
         rows.push(BetRow {
             id: bet.id.clone(),
             state: bet.state.clone(),

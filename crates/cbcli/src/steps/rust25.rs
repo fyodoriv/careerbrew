@@ -885,12 +885,23 @@ fn held(ident: &str, b: &Canon, rows: &[Canon]) -> Option<bool> {
         Some(Canon::Int(n)) => usize::try_from(i64::try_from(n.clone()).ok()?).ok()?,
         Some(_) => return None,
     };
-    Some(held_since(ident, skip, rows))
+    Some(held_since(
+        ident,
+        skip,
+        text(b, "first_reading").unwrap_or_default(),
+        rows,
+    ))
 }
 
-pub(super) fn held_since(ident: &str, skip: usize, rows: &[Canon]) -> bool {
+pub(super) fn held_since(ident: &str, skip: usize, first: &str, rows: &[Canon]) -> bool {
     let mut previous = false;
     for (_, row) in live(ident, rows).filter(|(position, _)| *position > skip) {
+        // Keep the original positions for decisions and undo. Only regular readings count.
+        if get(row, "baseline").is_some_and(|value| !falsy(value))
+            || text(row, "at").is_some_and(|at| at < first)
+        {
+            continue;
+        }
         let pivot = text(row, "status") == Some("PIVOT");
         if previous && pivot {
             return true;

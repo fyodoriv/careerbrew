@@ -46,6 +46,7 @@ struct Bet {
     origin: Option<Canon>,
     lack: Vec<&'static str>,
     decided: usize,
+    first_reading: String,
     /// It has a measure command and a reading is due.
     measure_due: bool,
     due: bool,
@@ -1082,6 +1083,9 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             origin: key(b, "origin").cloned(),
             lack,
             decided,
+            first_reading: str_of(key(b, "first_reading"))
+                .unwrap_or_default()
+                .to_owned(),
         });
     }
 
@@ -1183,7 +1187,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             row.order = 4;
             row.reason = format!("{} by the owner", b.state);
             row.next = Next::new("none", format!("nothing until the owner decides again (careerbrew indie decide {id} persevere --yes)"));
-        } else if super::rust25::held_since(id, b.decided, &readings) {
+        } else if super::rust25::held_since(id, b.decided, &b.first_reading, &readings) {
             row.order = 2;
             row.reason = "its metric was under the pivot line twice in a row: held".into();
             row.next = Next::new(
