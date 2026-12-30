@@ -428,7 +428,14 @@ pub(super) fn run(ctx: &Ctx) -> Option<Outcome> {
             "US-3160",
         ));
     };
-    let prefix = super::work_visit::start(ctx, &terms);
-    result.stdout = bounded(&format!("{prefix}{text}"), &terms);
+    let visit = super::work_visit::start(ctx, &terms);
+    // Keep the machine rule first on a normal start, even without a screen.
+    let brief = if super::work_visit::retired(&words) {
+        format!("{visit}{text}")
+    } else {
+        let (rule, rest) = text.split_once('\n')?;
+        format!("{rule}\n{visit}{rest}")
+    };
+    result.stdout = bounded(&brief, &terms);
     Some(result)
 }

@@ -1772,12 +1772,14 @@ fn first_visit_keeps_going_after_failure_and_zero_is_a_count() {
 fn ask_once_for_the_first_missing_key_and_skip_completed_inputs() {
     use careerbrew_cli::steps::work_visit::question;
     let config = serde_json::json!({"connectors":[
-        {"token":"keychain:careerbrew.p-123456.one"},
-        {"token":"keychain:careerbrew.p-123456.two"},
-        {"token":"keychain:careerbrew.p-123456.three"}
+        {"token":"keychain:demo.one"},
+        {"token":"keychain:demo.two"},
+        {"token":"keychain:demo.three"}
     ]});
-    assert_eq!(question(&config, |key| Some(key.ends_with(".one"))).unwrap(),
-        "Can you run `careerbrew secret set careerbrew.p-123456.two` in your terminal and type the token there?");
+    assert_eq!(
+        question(&config, |key| Some(key.ends_with(".one"))).unwrap(),
+        "Can you run `careerbrew secret set demo.two` in your terminal and type the token there?"
+    );
     assert!(question(&config, |_| Some(true)).is_none());
 }
 
@@ -1819,6 +1821,7 @@ fn daily_results_go_only_to_the_controlling_terminal() {
         (text, common::read_terminal(&mut screen))
     };
     let (first, screen) = start(&home);
+    assert!(first.starts_with("Corporate machine:"));
     assert_eq!(
         first
             .matches("careerbrew secret set careerbrew.p-123456.example")
