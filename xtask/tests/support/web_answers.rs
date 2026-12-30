@@ -176,8 +176,18 @@ fn recorded_loop(id: &str, line: &str) -> String {
     row.to_string()
 }
 
-// The change token hashes inodes and mtimes. During recording compare
-// it byte for byte on a shared seed. A fresh replay has a new token.
+fn change_token(line: &str) -> String {
+    let row: Value = serde_json::from_str(line).unwrap();
+    let version = row["body"]["version"].as_str().unwrap();
+    assert_eq!(version.len(), 16);
+    assert!(version
+        .bytes()
+        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+    assert_eq!(line.matches(version).count(), 1);
+    version.to_owned()
+}
+
+// The change token hashes inodes and mtimes. A fresh replay has a new token.
 fn capture(rows: &Rows, scratch: &Path) -> Rows {
     let base = scratch.to_str().unwrap();
     let real = scratch.canonicalize().unwrap();
@@ -198,15 +208,9 @@ fn capture(rows: &Rows, scratch: &Path) -> Rows {
             id.as_str(),
             "changes-ok" | "changes-localhost-host" | "changes-bad-days-setting"
         ) {
-            let row: Value = serde_json::from_str(line).unwrap();
-            let version = row["body"]["version"].as_str().unwrap();
-            assert_eq!(version.len(), 16);
-            assert!(version
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
-            assert_eq!(portable.matches(version).count(), 1);
-            versions.insert(version.to_owned());
-            portable = portable.replace(version, "<version>");
+            let version = change_token(line);
+            portable = portable.replace(&version, "<version>");
+            versions.insert(version);
         }
         answers.insert(id.clone(), digest(&portable));
     }
@@ -328,6 +332,17 @@ fn action_rows(
             line.to_owned()
         };
         assert!(rows.insert(id.to_owned(), line).is_none(), "duplicate {id}");
+    }
+    if reference.is_none() && mode != "naive" {
+        // Intentional difference from Python (#3376). Only the third successful
+        // poll writes settings in its setup. Check that change before comparing
+        // every other byte against the recording, which used one token for all three.
+        let before = change_token(&rows["changes-ok"]);
+        let repeated = change_token(&rows["changes-localhost-host"]);
+        let answer = rows.get_mut("changes-bad-days-setting").unwrap();
+        let written = change_token(answer);
+        check_versions(&before, &repeated, &written);
+        *answer = answer.replace(&written, &before);
     }
     rows
 }

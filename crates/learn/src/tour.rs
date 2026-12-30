@@ -204,8 +204,9 @@ pub fn review_state(
 
 pub fn export(root: &Path, project_name: &str, name: &str) -> Result<(PathBuf, Value)> {
     let tour = load(root, project_name, name)?;
-    let log = project::by_concept(&project::log(root, project_name)?);
-    let titles = project::concepts(root, project_name)?
+    let concepts = project::concepts(root, project_name)?;
+    let log = project::current_rows(&concepts, &project::log(root, project_name)?);
+    let titles = concepts
         .iter()
         .map(|concept| (text(field(concept, "id")), text(field(concept, "title"))))
         .collect::<BTreeMap<_, _>>();

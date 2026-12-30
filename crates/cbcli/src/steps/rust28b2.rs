@@ -420,246 +420,9 @@ fn candidates(repo: &str, limit: i64) -> Option<Vec<Candidate>> {
     Some(out)
 }
 
-/// Python's `str.isspace` for one character.
-fn py_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-/// Python's `str.splitlines` boundaries.
-fn py_break(c: char) -> bool {
-    matches!(
-        c,
-        '\n' | '\r'
-            | '\u{b}'
-            | '\u{c}'
-            | '\u{1c}'
-            | '\u{1d}'
-            | '\u{1e}'
-            | '\u{85}'
-            | '\u{2028}'
-            | '\u{2029}'
-    )
-}
-
-/// The last line of `(stdout + stderr).strip().splitlines()`, or "".
-fn last_line(text: &str) -> String {
-    let body = text.trim_matches(py_space);
-    match body.rfind(py_break) {
-        Some(at) => {
-            let len = body[at..].chars().next().map_or(1, char::len_utf8);
-            body[at + len..].to_owned()
-        }
-        None => body.to_owned(),
-    }
-}
-
-/// Python's `text=True` decoding: UTF-8 with universal newlines.
-fn decode(bytes: Vec<u8>) -> Option<String> {
-    let text = String::from_utf8(bytes).ok()?;
-    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
-}
-
-/// `replay.TEST_TIMEOUT`: seconds for one test run.
-const TEST_TIMEOUT: u64 = 300;
-
-/// `replay._run(folder, cmd)`. None when the run cannot start or its output
-/// is not UTF-8 (Python raises there).
-fn run_tests(folder: &Path, cmd: &[String], terms: &[String]) -> Option<(bool, String)> {
-    run_tests_with_limit(folder, cmd, TEST_TIMEOUT, terms)
-}
-
-fn run_tests_with_limit(
-    folder: &Path,
-    cmd: &[String],
-    seconds: u64,
-    terms: &[String],
-) -> Option<(bool, String)> {
-    use std::process::Stdio;
-    use std::time::{Duration, Instant};
-    let mut command = Command::new(&cmd[0]);
-    command
-        .args(&cmd[1..])
-        .current_dir(folder)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (key, _) in std::env::vars_os() {
-        let key = key.to_string_lossy().into_owned();
-        if key.starts_with("CAREERBREW_") && key != "CAREERBREW_NOW" {
-            command.env_remove(key);
-        }
-    }
-    let folder_text = folder.to_str()?;
-    command.env("PYTHONPATH", format!("{folder_text}/src:{folder_text}"));
-    let mut child = command.spawn().ok()?;
-    let deadline = Instant::now() + Duration::from_secs(seconds);
-    let mut output = [Vec::new(), Vec::new()];
-    match replay_output(&mut child, deadline, &mut output) {
-        Ok(Some(status)) => {
-            let [stdout, stderr] = output;
-            let text = decode(stdout)? + &decode(stderr)?;
-            Some((
-                status.success(),
-                last_line(&careerbrew_policy::outputs::redact(&text, terms)),
-            ))
-        }
-        result => {
-            // A descendant may still hold a pipe after this child exits.
-            // The readers have closed. Discard any partial output.
-            let _ = child.kill();
-            let _ = child.wait();
-            result
-                .ok()
-                .map(|_| (false, format!("timed out after {seconds} s")))
-        }
-    }
-}
-
-/// Drain both pipes without a blocking reader join. A timeout is distinct
-/// from an I/O error, which Python would raise.
-fn replay_output(
-    child: &mut std::process::Child,
-    deadline: std::time::Instant,
-    output: &mut [Vec<u8>; 2],
-) -> std::io::Result<Option<std::process::ExitStatus>> {
-    use std::io::{Error, ErrorKind, Read};
-    use std::os::fd::AsRawFd;
-    use std::time::Instant;
-
-    let mut stdout = child.stdout.take().expect("piped stdout");
-    let mut stderr = child.stderr.take().expect("piped stderr");
-    let mut polls = [stdout.as_raw_fd(), stderr.as_raw_fd()].map(|fd| libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    });
-    let readers: [&mut dyn Read; 2] = [&mut stdout, &mut stderr];
-    let mut buffer = [0u8; 16384];
-    loop {
-        let status = child.try_wait()?;
-        if status.is_some() && polls.iter().all(|p| p.fd < 0) {
-            return Ok(status);
-        }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Ok(None);
-        }
-        let wait = remaining.as_millis().clamp(1, 20) as libc::c_int;
-        // SAFETY: both entries are writable and the pipes stay open for
-        // the whole call. A negative descriptor disables a finished pipe.
-        let ready = unsafe { libc::poll(polls.as_mut_ptr(), polls.len() as _, wait) };
-        if ready < 0 {
-            let error = Error::last_os_error();
-            if error.kind() == ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(error);
-        }
-        for (i, poll) in polls.iter_mut().enumerate() {
-            if poll.revents == 0 {
-                continue;
-            }
-            // A hangup can accompany unread bytes. Read once per ready
-            // pipe so continuous output cannot delay the deadline check.
-            match readers[i].read(&mut buffer) {
-                Ok(0) => poll.fd = -1,
-                Ok(n) => output[i].extend_from_slice(&buffer[..n]),
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) => return Err(e),
-            }
-        }
-    }
-}
-
-/// A fresh private folder, as `tempfile.TemporaryDirectory`; removed on drop.
-struct TempDir(std::path::PathBuf);
-
-impl TempDir {
-    fn new() -> Option<Self> {
-        use std::os::unix::fs::DirBuilderExt;
-        let base = std::env::temp_dir();
-        for attempt in 0..100u32 {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()?
-                .subsec_nanos();
-            let path = base.join(format!(
-                "careerbrew-replay-{}-{nanos:x}-{attempt}",
-                std::process::id()
-            ));
-            if std::fs::DirBuilder::new().mode(0o700).create(&path).is_ok() {
-                return Some(Self(path));
-            }
-        }
-        None
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// `replay._clone`: a shared clone at `parent` with only the PR's tests.
-fn clone_at(repo: &str, dest: &Path, parent: &str, sha: &str, tests: &[String]) -> Option<()> {
-    let dest_text = dest.to_str()?;
-    git(
-        &["clone", "-q", "--shared", "--no-checkout", repo, dest_text],
-        false,
-    )?
-    .ok()?;
-    repo_git(dest_text, &["checkout", "-q", "--detach", parent])?;
-    let mut args = vec!["checkout", sha, "--"];
-    args.extend(tests.iter().map(String::as_str));
-    repo_git(dest_text, &args)?;
-    Some(())
-}
-
 /// True when `replay.runnable` reaches the test runs.
 fn runs_tests(c: &Candidate) -> bool {
     !c.tests.is_empty() && c.sources.iter().any(|s| !s.ends_with(".md"))
-}
-
-/// `replay.runnable`: (runnable, why). None refuses (a git step failed).
-fn runnable(repo: &str, c: &Candidate, python: &str, terms: &[String]) -> Option<(bool, String)> {
-    if c.tests.is_empty() {
-        return Some((false, "no Python test file".into()));
-    }
-    if !runs_tests(c) {
-        return Some((false, "only docs changed besides the tests".into()));
-    }
-    let parent_out = repo_git(repo, &["rev-parse", &format!("{}^", c.sha)])?;
-    let parent = parent_out.trim_matches(py_space);
-    let tmp = TempDir::new()?;
-    let dest = tmp.0.join("clone");
-    clone_at(repo, &dest, parent, &c.sha, &c.tests)?;
-    let mut cmd: Vec<String> = [
-        python,
-        "-m",
-        "pytest",
-        "-q",
-        "-x",
-        "-p",
-        "no:cacheprovider",
-        "-p",
-        "no:xdist",
-    ]
-    .iter()
-    .map(|s| (*s).to_owned())
-    .collect();
-    cmd.extend(c.tests.iter().cloned());
-    let (before, _) = run_tests(&dest, &cmd, terms)?;
-    if before {
-        return Some((false, "the tests already pass before the PR".into()));
-    }
-    repo_git(dest.to_str()?, &["checkout", "-q", "--detach", &c.sha])?;
-    let (after, last) = run_tests(&dest, &cmd, terms)?;
-    Some(if after {
-        (true, "fails before, passes after".into())
-    } else {
-        let cut = careerbrew_policy::outputs::cut(&last, 80, terms);
-        (false, format!("the tests fail on the PR itself: {cut}"))
-    })
 }
 
 /// `repr(float)` for a share in [0, 1].
@@ -675,10 +438,9 @@ fn share_repr(x: f64) -> Option<String> {
     })
 }
 
-/// `learn replay measure`: `replay.measure`, with every git step, clone and
-/// test run done here. The first git log error is printed with plugin terms
-/// redacted. A `~user` repo, later git failure or invalid
-/// UTF-8 in test output is refused before any event.
+/// `learn replay measure` uses the same exercise check as start.
+/// The first git log error is printed with plugin terms
+/// redacted. A `~user` repo or later git failure is refused before any event.
 fn replay_measure(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let repo = args.text("repo")?;
     // `Path(repo).expanduser()`; another user's folder stays refused.
@@ -708,7 +470,16 @@ fn replay_measure(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     };
     let mut rows: Vec<(u64, bool, String)> = Vec::new();
     for c in &found {
-        let (ok, why) = runnable(resolved, c, &python, terms)?;
+        let candidate = serde_json::json!({"sha": c.sha, "tests": c.tests, "sources": c.sources});
+        let (ok, why) = match careerbrew_learn::replay::runnable(
+            Path::new(resolved),
+            &candidate,
+            Some(&python),
+        ) {
+            Ok(result) => result,
+            Err(error) if error.class == "ValueError" => (false, error.message),
+            Err(_) => return None,
+        };
         rows.push((c.pr, ok, why));
     }
     let good = rows.iter().filter(|r| r.1).count();
@@ -1571,40 +1342,4 @@ fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     Some(cli_error(ctx, "work.collect", "keyerror", "'kind'"))
-}
-
-#[cfg(test)]
-mod replay_tests {
-    use super::run_tests_with_limit;
-    use std::time::{Duration, Instant};
-
-    #[test]
-    fn the_deadline_covers_each_inherited_pipe_and_the_child() {
-        let dir = tempfile::tempdir().unwrap();
-        for script in [
-            "echo partial; sleep 4 2>/dev/null & exit 0",
-            "echo partial >&2; sleep 4 >/dev/null & exit 0",
-            "exec sleep 4 >/dev/null 2>&1",
-        ] {
-            let cmd = ["/bin/sh".into(), "-c".into(), script.into()];
-            let start = Instant::now();
-            let got = run_tests_with_limit(dir.path(), &cmd, 1, &[]);
-            assert_eq!(got, Some((false, "timed out after 1 s".into())), "{script}");
-            assert!(start.elapsed() < Duration::from_secs(3), "{script}");
-        }
-    }
-
-    #[test]
-    fn replay_drains_both_pipes_and_joins_stdout_before_stderr() {
-        let dir = tempfile::tempdir().unwrap();
-        let cmd = [
-            "/bin/sh".into(),
-            "-c".into(),
-            "echo last >&2; head -c 262144 /dev/zero; echo first; exit 7".into(),
-        ];
-        assert_eq!(
-            run_tests_with_limit(dir.path(), &cmd, 3, &[]),
-            Some((false, "last".into()))
-        );
-    }
 }

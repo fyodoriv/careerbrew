@@ -3,17 +3,73 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::{env, fs};
 
+// Intentional differences (#3349). Verify the original collection error
+// and a separate in-test failure. Both must pass on the PR commit.
+fn grading_calls() -> Value {
+    let base = "def add(a, b):\n    return a + b\n";
+    let solution = format!("{base}\n\ndef double(n):\n    return 2 * n\n");
+    let merged = format!("{base}\n\ndef double(n):\n    return add(n, n)\n");
+    let original = "from toy import double\n\n\ndef test_double():\n    assert double(4) == 8\n";
+    let inside = "def test_double():\n    from toy import double\n    assert double(4) == 8\n";
+    let paths = r#"from pathlib import Path
+import pytest
+
+@pytest.mark.parametrize("p", [str(Path(__file__).resolve())])
+def test_double(p):
+    from toy import double
+    assert Path(p).is_file()
+    assert double(4) == 8
+"#;
+    let call = |source: &str, code: i32, test: &str| {
+        let args = "-m pytest -q -rA --color=no --no-header -p no:cacheprovider -p no:xdist tests/test_double.py";
+        let argv = args.replace(' ', "\0") + "\0";
+        let inputs = format!(
+            "{}  -\n{}  src/toy/__init__.py\n{}  tests/test_double.py\n",
+            super::digest(&argv),
+            super::digest(source),
+            super::digest(test)
+        );
+        json!({"input": super::digest(&inputs), "code": code})
+    };
+    json!([
+        call(base, 2, original),
+        call(&merged, 0, original),
+        call(base, 2, original),
+        call(&solution, 0, original),
+        call(base, 2, original),
+        call(&merged, 0, original),
+        call(&solution, 0, original),
+        call(base, 1, inside),
+        call(&merged, 0, inside),
+        call(base, 1, paths),
+        call(&merged, 0, paths),
+        call(&solution, 0, paths)
+    ])
+}
+
 pub fn prepare(home: &Path, python: &Path, replay: bool) {
     let dir = home.join("checks");
     fs::create_dir_all(&dir).unwrap();
-    std::os::unix::fs::symlink(
-        super::root().join("xtask/tests/fixtures/component-pytest.sh"),
-        dir.join("runner"),
-    )
-    .unwrap();
+    let runner = super::root().join("xtask/tests/fixtures/component-pytest.sh");
     if replay {
-        let record = super::component_answer("rust12");
-        for (i, call) in record["pytest"].as_array().unwrap().iter().enumerate() {
+        // The recorded runner validates the input and returns only an exit
+        // code. Supply the corresponding pytest node in this Rust fixture.
+        use std::os::unix::fs::PermissionsExt;
+        let script = fs::read_to_string(runner).unwrap().replace(
+            "exit \"$code\"",
+            r#"
+case "$code" in
+    1) echo 'FAILED tests/test_double.py::test_double' ;;
+    0) case "$n" in
+        10|11) echo "PASSED tests/test_double.py::test_double[$PWD/tests/test_double.py]" ;;
+        *) echo 'PASSED tests/test_double.py::test_double' ;;
+    esac ;;
+esac
+exit "$code""#,
+        );
+        fs::write(dir.join("runner"), script).unwrap();
+        fs::set_permissions(dir.join("runner"), fs::Permissions::from_mode(0o700)).unwrap();
+        for (i, call) in grading_calls().as_array().unwrap().iter().enumerate() {
             fs::write(
                 dir.join(format!("{i}.expected")),
                 format!("{}\n", call["input"].as_str().unwrap()),
@@ -26,6 +82,7 @@ pub fn prepare(home: &Path, python: &Path, replay: bool) {
             .unwrap();
         }
     } else {
+        std::os::unix::fs::symlink(runner, dir.join("runner")).unwrap();
         fs::write(dir.join("python"), format!("{}\n", python.display())).unwrap();
     }
 }
@@ -41,6 +98,20 @@ pub fn calls(home: &Path) -> Value {
         let code: i32 = fs::read_to_string(code).unwrap().trim().parse().unwrap();
         let inputs = fs::read_to_string(dir.join(format!("{i}.inputs"))).unwrap();
         calls.push(json!({"input":super::digest(&inputs), "code":code}));
+    }
+    if home.ends_with("rust") {
+        assert_eq!(Value::Array(calls), grading_calls());
+        let recorded = super::component_answer("rust12")["pytest"].take();
+        assert_eq!(
+            recorded
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v["code"].as_i64().unwrap())
+                .collect::<Vec<_>>(),
+            [2, 0, 2, 0, 0]
+        );
+        return recorded;
     }
     // Initial attempt, fix, measurement before and after, then the CLI check.
     assert_eq!(calls.len(), 5, "missing or extra nested pytest run");
