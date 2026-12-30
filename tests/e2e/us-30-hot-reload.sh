@@ -30,7 +30,7 @@ cb work note "feat: after update" --tags delivery >/dev/null
 for _ in $(seq 1 60); do grep -q "note=2" <<<"$(cb day watch status)" && break; sleep 0.2; done
 expect "$(cb day watch status)" "today: note=2" "results continue after the update"
 # A valid executable without the watcher protocol fails __day-watch --probe.
-cp /bin/false "$watcher.next"
+cp /usr/bin/false "$watcher.next" # macOS has no /bin/false
 mv "$watcher.next" "$watcher"
 for _ in $(seq 1 60); do grep -q "last update:" <<<"$(cb day watch status)" && break; sleep 0.2; done
 st="$(cb day watch status)"
