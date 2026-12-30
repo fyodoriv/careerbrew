@@ -233,20 +233,33 @@ pattern!(
 pattern!(ONSITE, r#"\bon-?site\b|\bin[- ]office\b"#, true);
 pattern!(URL, r#"https?://\S+"#, false);
 pattern!(NO, r#"\bno\b"#, true);
-// A connector ties the following unit to this amount, even after a bracket.
+// Keep the connector separate so an unsupported unit cannot fall back to yearly pay.
 pattern!(
     UNIT,
-    r#"^[^\w.!?;\r\n|]*(?:per\b|an?\b|/)[^\w.!?;\r\n|]*(?:calendar[ \t]+)?(\w+)\b"#,
+    r#"^(?:per\b|an?\b|/)[ \t–—-]*(?:calendar[ \t]+)?([\p{L}-]+)\b"#,
     true
 );
-// Allow modifiers between the period and the pay noun. The rest of the
-// label may describe the offer, but cannot cross a sentence or an amount.
 pattern!(
-    PAY_PERIOD,
-    r#"(?<!bi-)\b(hourly|daily|weekly|monthly|yearly|annual)\b(?:[ \t]+(?!bonus\b)[\p{L}-]+){0,2}[ \t]+(?:salary|pay|wages?|rate|compensation)\b[^.!?;|\r\n\d]*$"#,
+    PERIOD_AFTER,
+    r#"^(?:(?:gross|net)\b[ \t()\[\],–—;|-]*)*(hourly|daily|weekly|monthly|yearly|annual|annually)\b(?=[ \t]*(?:$|[^\w \t]|(?:gross|net|salary|pay|rate|before)\b))"#,
     true
 );
-pattern!(PAY_BREAK, r#"[.!?]+[ \t]*(?:\r?\n)?|\r?\n"#, false);
+pattern!(
+    PERIOD_BEFORE,
+    r#"(?<!bi-)(?<!semi-)\b(?:hourly|daily|weekly|monthly|yearly|annual|annually)\b"#,
+    true
+);
+pattern!(
+    PAY_NOUN,
+    r#"\b(?:salary|pay|wages?|rate|compensation)\b"#,
+    true
+);
+pattern!(
+    MODIFIERS,
+    r#"^(?:[ \t]+(?!(?:and|bonus)\b)\p{L}+){0,2}[ \t]+$"#,
+    true
+);
+pattern!(LABEL_END, r#"^[^.!?;|\r\n\d]*(?:\.|\r?\n)?[ \t]*$"#, false);
 pattern!(TWO_AMOUNTS, r#"\d\D* and \D*\d"#, false);
 pattern!(
     BONUS_RANGE,
@@ -612,53 +625,37 @@ fn plausible_pay(low: f64, high: f64) -> bool {
     low >= 10_000. && low <= high && high <= 3_000_000.
 }
 
-fn pay_scale(before: &str, after: &str, low: f64, high: f64) -> Option<f64> {
-    if let Some(scale) = UNIT
-        .captures(after)
-        .ok()?
-        .and_then(|unit| annual_scale(group(&unit, 1)))
-    {
-        return Some(scale);
+fn pay_scale(before: &str, after: &str, high: f64) -> Option<f64> {
+    let separators = [' ', '\t', '(', ')', '[', ']', ',', '-', '–', '—', ';', '|'];
+    let mut suffix = after.trim_start_matches(separators);
+    if high < 30_000. {
+        if let Some(next) = suffix
+            .strip_prefix("\r\n")
+            .or_else(|| suffix.strip_prefix('\n'))
+        {
+            suffix = next.trim_start_matches(separators);
+        }
     }
-    if let Some(unit) = PAY_PERIOD.captures(before).ok()? {
-        return annual_scale(group(&unit, 1));
-    }
-    if high >= 30_000. {
-        return Some(1.);
+    for pattern in [&*UNIT, &*PERIOD_AFTER] {
+        if let Some(unit) = pattern.captures(suffix).ok()? {
+            return annual_scale(group(&unit, 1));
+        }
     }
 
-    // A hint may come from the adjoining sentence or line, never across
-    // another amount. A full stop followed by a newline is one boundary.
-    let digit = |c: char| c.is_ascii_digit();
-    let left = before.rsplit(digit).next()?;
-    let right = after.split(digit).next()?;
-    let mut start = 0;
-    let mut last = 0;
-    for boundary in PAY_BREAK.find_iter(left) {
-        start = last;
-        last = boundary.ok()?.end();
-    }
-    let end = PAY_BREAK
-        .find_iter(right)
-        .nth(1)
-        .transpose()
-        .ok()?
-        .map_or(right.len(), |m| m.start());
-    let mut hint = None;
-    for part in [&left[start..], &right[..end]] {
-        for word in part.split(|c: char| !c.is_alphabetic() && c != '-') {
-            let Some(scale) = annual_scale(word) else {
-                continue;
-            };
-            if plausible_pay(low * scale, high * scale) {
-                if hint.is_some_and(|prior| prior != scale) {
-                    return None;
-                }
-                hint = Some(scale);
+    // Only the last pay noun can bind a label to this range. Never carry
+    // a period across an earlier amount, a conjunction or another sentence.
+    if let Some(period) = PERIOD_BEFORE.find_iter(before).last().transpose().ok()? {
+        let tail = &before[period.end()..];
+        if tail.trim_matches([' ', '\t', ':']).is_empty() {
+            return annual_scale(period.as_str());
+        }
+        if let Some(noun) = PAY_NOUN.find_iter(tail).last().transpose().ok()? {
+            if has(&MODIFIERS, &tail[..noun.start()]) && has(&LABEL_END, &tail[noun.end()..]) {
+                return annual_scale(period.as_str());
             }
         }
     }
-    hint
+    Some(1.)
 }
 
 fn text_pay(text: &str) -> Vec<Value> {
@@ -744,7 +741,7 @@ fn text_pay(text: &str) -> Vec<Value> {
         let right = hit.start() + hit.as_str().trim_end().len();
         let prefix = &text[back(text, left, 250)..left];
         let suffix = &text[right..end.min(forward(text, right, 250))];
-        let Some(scale) = pay_scale(prefix, suffix, low, high) else {
+        let Some(scale) = pay_scale(prefix, suffix, high) else {
             continue;
         };
         low *= scale;
@@ -1381,6 +1378,18 @@ mod tests {
             ),
             ("Yearly pay CAD 12,000 - 15,000 per month", 144000, 180000),
             ("Monthly CAD 144,000 - 180,000 per year", 144000, 180000),
+            (
+                "Monthly bonus CAD 500, salary CAD 12,000 - 15,000",
+                12000,
+                15000,
+            ),
+            ("Monthly or yearly CAD 12,000 - 15,000", 12000, 15000),
+            ("Monthly: CAD 30,000 - 40,000", 360000, 480000),
+            ("Monthly salary: CAD 30,000 - 40,000 per year", 30000, 40000),
+            ("CAD 30,000 - 40,000\nMonthly", 30000, 40000),
+            ("CAD 30,000 - 40,000 monthly before taxes", 360000, 480000),
+            ("Semi-monthly pay CAD 30,000 - 40,000", 30000, 40000),
+            ("Bi-weekly salary CAD 30,000 - 40,000", 30000, 40000),
         ] {
             let pay = text_pay(text);
             assert_eq!(pay.len(), 1, "{text}");
@@ -1391,12 +1400,20 @@ mod tests {
             );
         }
         let list = text_pay("Monthly CAD 12,000 - 15,000, CAD 16,000 - 18,000");
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0]["low"], 144000);
+        assert_eq!(list.len(), 2);
+        assert_eq!(
+            (&list[0]["low"], &list[0]["high"]),
+            (&json!(144000), &json!(180000))
+        );
+        assert_eq!(
+            (&list[1]["low"], &list[1]["high"]),
+            (&json!(16000), &json!(18000))
+        );
         for text in [
-            "Monthly bonus CAD 500, salary CAD 12,000 - 15,000",
-            "Monthly or yearly CAD 12,000 - 15,000",
             "CAD 12,000 - 15,000 per quarter",
+            "CAD 12,000 - 15,000 a quarter",
+            "CAD 12,000 - 15,000 an interval",
+            "CAD 12,000 - 15,000/quarter",
         ] {
             assert!(text_pay(text).is_empty(), "{text}");
         }
