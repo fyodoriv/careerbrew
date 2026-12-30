@@ -16,39 +16,64 @@ const CRASH: &str = "def contains_duplicate(nums):\n    return nums[0] in nums[1
 const GOOD: &str = "def contains_duplicate(nums):\n    seen = set()\n    for x in nums:\n        if x in seen:\n            return True\n        seen.add(x)\n    return False\n";
 const PRACTICE: &str = "queue:\n- {id: g, kind: custom, title: Practice, minutes_per_day: 600}\n";
 
+fn pending_retry() -> (Home, String) {
+    let (home, dir) = (home(PRACTICE), catalog());
+    // New public cards can otherwise fill the day before a review.
+    std::fs::create_dir(home.base.join("empty-cards")).unwrap();
+    confirm_lesson(&home, &dir);
+    for _ in 0..3 {
+        solve(&home, &dir, MONDAY, &work(&home, &dir, MONDAY), CRASH);
+    }
+    (home, dir)
+}
+
+#[test]
+fn importing_a_solve_keeps_the_three_day_retry() {
+    let (home, dir) = pending_retry();
+    let fixtures = repo().join("tests/fixtures/http");
+    let (code, out, err) = home.run_with(
+        "2027-01-05T10:00+00:00",
+        &[
+            ("CAREERBREW_EXERCISES", &dir),
+            ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+        ],
+        &["exercises", "sync", "--leetcode", "someone"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("1 new"), "{out}");
+    let step = work(&home, &dir, LATER);
+    assert_eq!(step["exercise"]["id"], "contains-duplicate", "{step}");
+    assert_eq!(step["retry"], true);
+}
+
+fn submitted(home: &Home, dir: &str) -> PathBuf {
+    let file = home.base.join("solution.py");
+    std::fs::write(&file, GOOD).unwrap();
+    let (code, out, err) = home.run_with(
+        LATER,
+        &[("CAREERBREW_EXERCISES", dir)],
+        &[
+            "exercises",
+            "submit",
+            "contains-duplicate",
+            file.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    file
+}
+
 #[test]
 fn a_solve_after_three_failures_starts_the_review_clock() {
-    for source in ["submit", "sync", "teach"] {
-        let (home, dir) = (home(PRACTICE), catalog());
-        // New public cards can otherwise fill the day before a review.
-        std::fs::create_dir(home.base.join("empty-cards")).unwrap();
-        confirm_lesson(&home, &dir);
-        for _ in 0..3 {
-            solve(&home, &dir, MONDAY, &work(&home, &dir, MONDAY), CRASH);
-        }
+    for source in ["submit", "teach"] {
+        let (home, dir) = pending_retry();
         let id = "contains-duplicate";
-        let file = home.base.join("solution.py");
-        let fixtures = repo().join("tests/fixtures/http");
-        let run = |now: &str, args: &[&str]| {
-            let (code, out, err) = home.run_with(
-                now,
-                &[
-                    ("CAREERBREW_EXERCISES", &dir),
-                    ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
-                ],
-                args,
-            );
-            assert_eq!(code, 0, "{out}{err}");
+        let submitted_file = if source == "submit" {
+            Some(submitted(&home, &dir))
+        } else {
+            solve(&home, &dir, LATER, &work(&home, &dir, LATER), GOOD);
+            None
         };
-        let submit = ["exercises", "submit", id, file.to_str().unwrap()];
-        std::fs::write(&file, GOOD).unwrap();
-        match source {
-            "submit" => run(LATER, &submit),
-            "sync" => run(LATER, &["exercises", "sync", "--leetcode", "someone"]),
-            _ => {
-                solve(&home, &dir, LATER, &work(&home, &dir, LATER), GOOD);
-            }
-        }
         assert_ne!(
             work(&home, &dir, "2027-02-03T10:00+00:00")["kind"],
             "exercise",
@@ -59,13 +84,13 @@ fn a_solve_after_three_failures_starts_the_review_clock() {
         assert_eq!(review["exercise"]["id"], id, "{source}: {review}");
         assert_eq!(review["attempts"], 0);
         assert_eq!(review["retry"], true);
-        if source != "teach" {
+        if let Some(file) = submitted_file {
             assert_eq!(home.read("teach/state.json"), before);
             std::fs::write(&file, CRASH).unwrap();
             home.run_with(
                 "2027-02-04T11:00+00:00",
                 &[("CAREERBREW_EXERCISES", &dir)],
-                &submit,
+                &["exercises", "submit", id, file.to_str().unwrap()],
             );
             assert_eq!(
                 rows(&home, "tutor/exercise-attempts.jsonl").last().unwrap()["correct"],
@@ -445,6 +470,30 @@ fn web_and_saved_record_cases() {
     for tier in ["practice", "target", "dream"] {
         a_resume_application_keeps_its_tier(tier);
     }
+    open_review_accepts_a_web_answer_after_submit();
+}
+
+fn open_review_accepts_a_web_answer_after_submit() {
+    let (home, dir) = pending_retry();
+    submitted(&home, &dir);
+    let now = "2027-02-04T10:00+00:00";
+    let review = work(&home, &dir, now);
+    assert_eq!(review["exercise"]["id"], "contains-duplicate", "{review}");
+    // An approval arrives while the exercise is open in another tab.
+    home.write(
+        "approvals.json",
+        r#"[{"id":"pending","title":"Review request","status":"pending"}]"#,
+    );
+    assert_eq!(next(&home, &dir, now)["kind"], "approve");
+    std::env::set_var("CAREERBREW_EXERCISES", &dir);
+    let done = post(
+        &home,
+        now,
+        "/api/teach/complete",
+        &json!({"step":review,"result":{"code":GOOD}}),
+    );
+    std::env::remove_var("CAREERBREW_EXERCISES");
+    assert_eq!(done["result"]["grade"]["correct"], true, "{done}");
 }
 
 fn approvals_come_first_and_only_the_decision_is_recorded() {

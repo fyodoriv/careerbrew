@@ -64,6 +64,15 @@ fn browser_audio_only_suggests_missing_ffmpeg_after_speech_fails() {
             result.stdout.contains("ffmpeg"),
             expected.contains("ffmpeg")
         );
+        if expected.contains("ffmpeg") {
+            let (reason, _) = result.stdout.split_once("brew install ffmpeg").unwrap();
+            let original = if suffix == "webm" {
+                "speech-to-text failed (exit 2); run the stt_command by hand to see why"
+            } else {
+                "the transcript is empty; speak closer to the microphone, or type your answer"
+            };
+            assert!(reason.contains(original), "{suffix}: {reason}");
+        }
     }
 }
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
