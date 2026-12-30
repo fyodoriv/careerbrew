@@ -1959,6 +1959,72 @@ fn another_odd_setting_does_not_lose_the_saved_interval() {
 }
 
 #[test]
+fn paused_reload_survives_a_signal_delivered_during_exec_handoff() {
+    let home = Home::new();
+    home.set_state("paused");
+    let dir = home.dir.path();
+    let binary = dir.join("native");
+    fs::copy(BIN, &binary).unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch", "--interval=1"]);
+    cmd.env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    let pid = watcher.0.id();
+    until("paused watcher", || home.state()["pid"] == pid);
+
+    // Delay the send after the real control path has validated the loop PID.
+    // Give the next image a shared status probe to wait behind, so the
+    // signal reaches it after exec but before it can install its handlers.
+    let mut sent = false;
+    careerbrew_workexec::watch::signal_loop(&home.data(), |target| {
+        assert_eq!(target as u32, pid);
+        let lock = home.data().join("day/watch.lock");
+        fs::rename(&lock, dir.join("old.lock")).unwrap();
+        let probe = fs::File::create(&lock).unwrap();
+        probe.lock_shared().unwrap();
+        let lock = lock.canonicalize().unwrap();
+        let update = dir.join("update");
+        fs::copy(BIN, &update).unwrap();
+        fs::rename(update, binary).unwrap();
+        watcher.signal("-USR1");
+        until("replacement waiting on the probe", || has_open(pid, &lock));
+        watcher.signal("-USR2");
+        sent = true;
+    });
+    assert!(sent);
+    until("both reloads", || {
+        if let Some(status) = watcher.0.try_wait().unwrap() {
+            panic!("paused watcher exited during reload: {status}");
+        }
+        home.state()["reloads"] == 2 && day_watcher_running(&home.data()).unwrap()
+    });
+    assert_eq!(home.state()["pid"], pid);
+    assert_eq!(home.state()["state"], "paused");
+}
+
+#[test]
+fn status_explains_a_watcher_lost_while_paused() {
+    let home = Home::new();
+    home.set_state("paused");
+    let mut watcher = start(&home, &[]);
+    let status = || {
+        let out = home.run(&["day", "watch", "status"]);
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(status().contains("state: paused  running: True"));
+    watcher.0.kill().unwrap();
+    watcher.0.wait().unwrap();
+    let stopped = status();
+    assert!(
+        stopped.contains("state: stopped  running: False"),
+        "{stopped}"
+    );
+    assert!(stopped.contains("watcher lock"), "{stopped}");
+    assert!(stopped.contains("careerbrew day watch on"), "{stopped}");
+}
+
+#[test]
 fn a_watcher_replaced_while_waiting_for_a_status_probe_can_reload() {
     let home = Home::new();
     home.write("day/watch.json", "{\"state\": \"paused\"}");
