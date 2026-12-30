@@ -126,3 +126,21 @@ The affected-test selector itself is removed: it only listed Python tests, and t
 ## Task issue fields
 
 A task issue body holds the [tasks.md](https://github.com/tasksmd/tasks.md) field lines: `- **ID**: …`, `- **Details**: …`, `- **Hypothesis**: …`, `- **Measurement**: …`, `- **Success**: …`, `- **Pivot**: …`, `- **Anchor**: …`.
+
+### Preview the plan queue (#3163)
+
+Run `careerbrew work rank --tasks FILE --limit 5 --json` or omit `--tasks` to pipe JSON.
+Use the [private settings](privacy.md#private-plan-ranking-3163) for project goals.
+Supply an array of batches in today's order. Each has a `project` from the ranked list and a `tasks` array.
+A failed read supplies `error: true` instead. Only the project name appears in `failed_projects`.
+
+Each open task needs a positive integer `number`. Supply a nonblank `goal_link` string for linked work.
+Set the boolean flags `assigned`, `blocked`, `open_pr`, `broken_main`, `security` and `urgent` when true.
+The caller must check these facts first. Omission means false. Only the owner can request urgency.
+Nonempty `assignees` and a non-open `state` also exclude a task.
+
+The result gives ordered `tasks` with project, number, kind and reason, plus a nullable `notice`.
+Emergencies go first. Within a class, project rank comes first and ties keep input order.
+Each five remaining places allow one upkeep task. A smaller batch allows one.
+Extra goals may fill an unused upkeep place. Never fill missing goal places with extra upkeep.
+Set `enabled: false` to keep caller order and the limit with all exclusions intact.

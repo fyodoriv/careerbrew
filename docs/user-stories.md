@@ -2838,3 +2838,25 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 |---|---|---|
 | complete, missing and cut chats, surface and start results | `tests/e2e/us-3159-work-measure.sh` | `cli.run` |
 | guard limits, matching chats, partial saves and retries | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+
+## US-3163: Choose the next goal tasks
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer, **I want** to preview which tasks get the next slots, **so that** upkeep leaves time for my goals.
+- **Acceptance criteria**:
+  - Given an urgent owner request, broken main or security fix, when I rank tasks, then those tasks precede ordinary goal work.
+  - Given a removed project, assigned or blocked task or open pull request, when I rank tasks, then I never see it selected.
+  - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. A missing goal link counts as upkeep.
+  - Given an empty goal queue, when I rank tasks, then I see a short notice and unused goal slots stay open.
+  - Given a failed project read, when I rank tasks, then I see its name and decisions for the remaining projects.
+  - Given ranking disabled, when I rank tasks, then eligible tasks retain input order.
+- **Metric**: goal tasks in a full ordinary batch with both queues stocked. **Target**: 4 of 5.
+- **Skill**: `skills/careerbrew-work-plan`
+- **Web views**: none (the caller supplies private JSON on stdin or in a local file)
+
+| Case | Test | Log event |
+|---|---|---|
+| urgent, unlinked, blocked, removed and empty | `tests/e2e/us-3163-work-rank.sh` | `cli.run` |
+| slot order, exclusions, project failures, file and stdin, disabled ranking | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |

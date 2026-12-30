@@ -539,3 +539,17 @@ Each change on a joint branch counts once in S29. The joint merge adds no change
 `runner_minutes_over_start_percent` compares the shared runner reading with the receipt dated on the last UTC day of the frozen window, when both are readable and the start value is positive. A rise above 25% sets `runner_guard_red` to 1. Exactly 25% gives 0. A size drop above 20% sets `cost_guard_red` to 1 even if cost falls. Until the second change adds live cost, `cost_guard_red` can only be 1 or `no data`.
 
 The encrypted data folder keeps `work/measure/baseline.json` for the frozen start values, `starts.jsonl` for numeric start receipts, `daily.json` for one numeric row per local day, and `merges.json` for the deployed step, commit and timestamp. Run `work measure --save-baseline <private-source-folder> --json` for 30 November through 27 December 2026. S29 alone supplies the merge list. The optional cost totals come from `cost-by-session.json` and the runner reading from `metrics-last-sent.jsonl` in that folder. Each retry fills only missing values. `baseline_saved` is 1 when at least one value is saved and all saved values read back unchanged. `baseline_open` counts the remaining start readings. `--record-merge N` records the deployed checkout after a plan step merges. The web form asks for confirmation before running this action. A damaged baseline or daily file stays unchanged. The error names the file and the repair command. Missing baseline fields read as `no data`. Extra fields stay on disk and out of reports.
+
+### Private plan ranking (#3163)
+
+The existing `project_priority` setting owns membership and rank.
+In the encrypted data folder, `work/ranking.yaml` holds the ranking switch and optional metadata by exact project name.
+Use `careerbrew data edit work/ranking.yaml` to set `enabled` (default true) and a `projects` mapping.
+For each project set `kind` to `goal` or `upkeep` and set `goal` to the owner's own words.
+Only a goal project with nonblank goal text can contribute goal tasks.
+Delete the entry to forget its goal or delete the file to clear all metadata and reset the switch.
+Removing a project from the ranked list excludes it even if metadata remains.
+
+Keep the input and output local. Prefer stdin. Delete any caller-owned snapshot after use.
+The command saves no task labels and sends nothing to GitHub or a model.
+Only the local JSON result names projects and gives decisions. Keep it out of logs.

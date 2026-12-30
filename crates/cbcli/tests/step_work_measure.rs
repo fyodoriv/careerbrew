@@ -516,3 +516,127 @@ fn only_missing_sessions_inside_the_window_withhold_a_start() {
         assert_eq!(measure(&home)["start_tokens"], expected);
     }
 }
+
+// US-3163. Only the native registry has work.rank.
+fn rank(home: &common::Home, input: Value, limit: &str, pipe: bool) -> Value {
+    let path = home.home.join("tasks.json");
+    std::fs::write(&path, input.to_string()).unwrap();
+    let mut cmd = common::native_command(home, &["work", "rank", "--limit", limit, "--json"]);
+    if pipe {
+        cmd.stdin(std::fs::File::open(path).unwrap());
+    } else {
+        cmd.arg("--tasks").arg(path);
+    }
+    let output = cmd.output().unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    assert!(output.stderr.is_empty());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(!text.contains("canary"));
+    serde_json::from_str(&text).unwrap()
+}
+
+fn ranked_home() -> common::Home {
+    let home = fixture();
+    seed(
+        &home,
+        "settings.yaml",
+        "project_priority: [alpha, beta, gamma, delta]\n",
+    );
+    seed(&home, "work/ranking.yaml", "projects:\n  alpha: {kind: goal, goal: canary}\n  beta: {kind: goal, goal: canary}\n  gamma: {kind: upkeep}\n");
+    home
+}
+
+fn numbers(report: &Value) -> Vec<u64> {
+    report["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            assert!(!t["reason"].as_str().unwrap().is_empty());
+            t["number"].as_u64().unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn urgent_and_four_to_one_keep_project_order_and_skip_taken_work() {
+    let home = ranked_home();
+    let data = json!([
+        {"project":"beta","tasks":[{"number":9,"goal_link":"canary"},{"number":10,"urgent":true}]},
+        {"project":"alpha","tasks":[
+            {"number":1,"assigned":true,"urgent":true},{"number":2,"blocked":true},
+            {"number":3,"open_pr":true},{"number":4},{"number":5,"goal_link":"canary"},
+            {"number":6,"goal_link":"canary"},{"number":7,"goal_link":"canary"},
+            {"number":8,"goal_link":"canary"},{"number":8,"goal_link":"canary"}]},
+        {"project":"gamma","tasks":[{"number":11,"goal_link":"canary"}]}
+    ]);
+    let report = rank(&home, data.clone(), "7", true);
+    assert_eq!(numbers(&report), [10, 5, 6, 7, 8, 4, 9]);
+    assert_eq!(report["tasks"][5]["kind"], "upkeep");
+    seed(&home, "work/ranking.yaml", "enabled: false\n");
+    assert_eq!(numbers(&rank(&home, data, "4", false)), [9, 10, 4, 5]);
+}
+
+#[test]
+fn removing_a_project_overrides_saved_goals_and_emergencies() {
+    let home = ranked_home();
+    let data = json!([
+        {"project":"alpha","tasks":[{"number":1,"urgent":true},{"number":2,"goal_link":"canary"}]},
+        {"project":"beta","error":"canary"},
+        {"project":"delta","tasks":"canary"},
+        {"project":"gamma","tasks":[{"number":3,"goal_link":"canary"},{"number":4},{"number":5,"security":true},{"number":6,"broken_main":true}]}
+    ]);
+    assert_eq!(
+        numbers(&rank(&home, data.clone(), "5", false)),
+        [1, 5, 6, 2, 3]
+    );
+    seed(
+        &home,
+        "settings.yaml",
+        "project_priority: [beta, gamma, delta]\n",
+    );
+    let report = rank(&home, data.clone(), "5", false);
+    assert_eq!(numbers(&report), [5, 6, 3]);
+    assert_eq!(report["tasks"][2]["kind"], "upkeep");
+    assert_eq!(report["failed_projects"], json!(["beta", "delta"]));
+    assert!(report["notice"].as_str().unwrap().contains("empty"));
+    seed(&home, "work/ranking.yaml", "enabled: false\n");
+    assert_eq!(numbers(&rank(&home, data, "5", true)), [3, 4, 5, 6]);
+}
+
+#[test]
+fn duplicate_rows_cannot_override_a_block_and_upkeep_has_a_ceiling() {
+    let home = ranked_home();
+    let data = json!([{"project":"alpha","tasks":[
+        {"number":1,"urgent":true},{"number":1,"blocked":true},
+        {"number":2,"assignees":["owner"]},{"number":3,"state":"closed"},
+        {"number":4,"goal_link":"  "},{"number":5},{"number":6}]}]);
+    assert_eq!(numbers(&rank(&home, data.clone(), "6", true)), [4]);
+    assert_eq!(numbers(&rank(&home, data, "10", false)), [4, 5]);
+    let goals: Vec<_> = (1..=6)
+        .map(|number| json!({"number":number,"goal_link":"canary"}))
+        .collect();
+    assert_eq!(
+        numbers(&rank(
+            &home,
+            json!([{"project":"alpha","tasks":goals}]),
+            "5",
+            false
+        )),
+        [1, 2, 3, 4, 5]
+    );
+}
+
+#[test]
+fn unreadable_snapshot_is_an_error_without_a_payload() {
+    let home = ranked_home();
+    seed(&home, "broken.json", "canary");
+    let path = home.data.join("broken.json");
+    let output =
+        common::native_command(&home, &["work", "rank", "--tasks", path.to_str().unwrap()])
+            .output()
+            .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(!String::from_utf8(output.stderr).unwrap().contains("canary"));
+}
