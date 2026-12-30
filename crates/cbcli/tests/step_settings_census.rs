@@ -555,8 +555,19 @@ fn saved_setting_reader_table() {
     let mut differences = vec![];
     let mut controls = 0;
     let mut insensitive = 0;
+    // A Mac's disk ignores letter case: the value `yes` reads as `True`, which
+    // would find this stand-in as a notifier.
+    if cfg!(target_os = "macos") {
+        std::fs::remove_file(h._dir.path().join("fake-bin/true")).unwrap();
+    }
     for &(command, keys) in READERS {
         let args = command.split_whitespace().collect::<Vec<_>>();
+        // A Mac's refresh can show a pop-up, and this PATH has no `osascript`.
+        // Linux shows none.
+        h.env.retain(|(name, _)| name != "CAREERBREW_NOTIFY");
+        if cfg!(target_os = "macos") && command == "start --no-watch --no-web" {
+            with_env(&mut h, "CAREERBREW_NOTIFY", "off");
+        }
         for key in keys.split_whitespace() {
             let entry = &table[command][key];
             let answers = &entry["answers"];

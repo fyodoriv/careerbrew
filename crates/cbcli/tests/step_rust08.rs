@@ -163,10 +163,10 @@ fn key_at_prompt(home: &Home, keys: &[u8]) -> (Option<i32>, bool) {
 
     // The test keeps the slave open, so it can read the attributes at the end.
     let (mut master, slave) = terminal_pair();
-    let echo = || {
+    let echo_of = |fd| {
         // SAFETY: tcgetattr initializes the termios of the open terminal.
         let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
-        assert_eq!(unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut attrs) }, 0);
+        assert_eq!(unsafe { libc::tcgetattr(fd, &mut attrs) }, 0);
         attrs.c_lflag & libc::ECHO != 0
     };
     let mut command = std::process::Command::new(BIN);
@@ -189,7 +189,7 @@ fn key_at_prompt(home: &Home, keys: &[u8]) -> (Option<i32>, bool) {
     drop(command);
     let mut seen = Vec::new();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while !seen.ends_with(b"(hidden): ") || echo() {
+    while !seen.ends_with(b"(hidden): ") || echo_of(slave.as_raw_fd()) {
         assert!(std::time::Instant::now() < deadline, "no hidden prompt");
         let mut ready = libc::pollfd {
             fd: master.as_raw_fd(),
@@ -204,14 +204,15 @@ fn key_at_prompt(home: &Home, keys: &[u8]) -> (Option<i32>, bool) {
         }
     }
     master.write_all(keys).unwrap();
-    let status = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            break status;
-        }
-        assert!(std::time::Instant::now() < deadline, "the prompt stayed");
-        std::thread::sleep(std::time::Duration::from_millis(10));
+    let status = common::read_terminal_until_end(&mut master, &mut child, &mut seen);
+    // A Mac takes the slave handle away when the session leader ends; the
+    // master still shows what the command left.
+    let left = if cfg!(target_os = "macos") {
+        master.as_raw_fd()
+    } else {
+        slave.as_raw_fd()
     };
-    (status.code(), echo())
+    (status.code(), echo_of(left))
 }
 
 /// #2901 row 25: a `HOME` that ends in `/` names the same key file.

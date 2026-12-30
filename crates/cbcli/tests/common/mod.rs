@@ -1784,6 +1784,40 @@ pub fn read_terminal_into(
     }
 }
 
+/// Reads the terminal until `child` has ended and nothing waits. The caller
+/// keeps a slave handle open: a Mac drops unread output at the last close, and
+/// there a child may not end before its output is read.
+#[allow(dead_code)]
+pub fn read_terminal_until_end(
+    reader: &mut std::fs::File,
+    child: &mut std::process::Child,
+    output: &mut Vec<u8>,
+) -> std::process::ExitStatus {
+    use std::{io::Read, os::fd::AsRawFd};
+
+    let deadline = std::time::Instant::now() + TERMINAL_READ_TIMEOUT;
+    let mut chunk = [0; 4096];
+    let mut status = None;
+    loop {
+        assert!(std::time::Instant::now() < deadline, "the child stayed");
+        let mut fd = libc::pollfd {
+            fd: reader.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: poll receives one initialized entry for the open reader.
+        if unsafe { libc::poll(&mut fd, 1, 10) } > 0 {
+            let read = reader.read(&mut chunk).unwrap();
+            output.extend_from_slice(&chunk[..read]);
+        } else if let Some(status) = status {
+            return status;
+        } else {
+            // One more poll after the end takes what the child wrote last.
+            status = child.try_wait().unwrap();
+        }
+    }
+}
+
 pub fn read_terminal(reader: &mut (impl std::io::Read + std::os::fd::AsRawFd)) -> String {
     // A non-blocking read can stop in the middle of a UTF-8 character.
     let mut output = Vec::new();

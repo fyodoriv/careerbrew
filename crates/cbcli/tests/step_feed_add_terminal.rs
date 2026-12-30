@@ -70,13 +70,18 @@ fn import(h: &Home, terminal: bool) -> std::process::Output {
         return cmd.output().unwrap();
     }
     let (mut reader, tty) = common::terminal_pair();
-    let mut result = cmd
+    let mut child = cmd
         .stdin(tty.try_clone().unwrap())
-        .stdout(tty)
-        .output()
+        .stdout(tty.try_clone().unwrap())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .unwrap();
     drop(cmd);
-    common::read_terminal_into(&mut reader, &mut result.stdout);
+    let mut output = Vec::new();
+    common::read_terminal_until_end(&mut reader, &mut child, &mut output);
+    drop(tty);
+    let mut result = child.wait_with_output().unwrap();
+    result.stdout = output;
     result
 }
 
