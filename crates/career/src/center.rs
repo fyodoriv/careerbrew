@@ -919,27 +919,22 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
             .then_with(|| a.company.cmp(&b.company))
     });
     // Select actions from the whole pipeline before limiting the table.
-    let prep = live
-        .iter()
-        .find(|(job, _)| {
-            matches!(job.stage.as_str(), "screen" | "onsite") && job.quiet.is_some_and(|q| q <= 14)
-        })
-        .map(|(job, _)| job.clone());
+    let prep_index = live.iter().position(|(job, _)| {
+        matches!(job.stage.as_str(), "screen" | "onsite") && job.quiet.is_some_and(|q| q <= 14)
+    });
     const LIMIT: usize = 12;
     let omitted = live.len().saturating_sub(LIMIT);
-    if omitted > 0 {
-        // Keep the usual stage order for ties and for rows without a next step.
-        live.sort_by_key(|(job, _)| std::cmp::Reverse(job.quiet.filter(|_| job.follow_up)));
-    }
-    let follow_ups = live
+    let mut due: Vec<_> = live
         .iter()
-        .filter(|(job, _)| job.follow_up)
-        .take(2)
-        .map(|(job, _)| job.clone())
+        .enumerate()
+        .filter_map(|(i, (job, _))| job.follow_up.then_some(i))
         .collect();
     if omitted > 0 {
-        live.sort_by_key(|(job, _)| prep.as_ref().is_none_or(|p| p.company != job.company));
+        due.sort_by_key(|&i| std::cmp::Reverse(live[i].0.quiet));
     }
+    due.truncate(2);
+    let prep = prep_index.map(|i| live[i].0.clone());
+    let follow_ups = due.iter().map(|&i| live[i].0.clone()).collect();
     let J::List(lines) = data.get("lines")? else {
         return None;
     };
@@ -963,7 +958,22 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
             ("rule", J::Str(format!("{omitted} more application{plural}. See the career-ops tracker and jobs/applications.jsonl for all entries."))),
         ]));
     }
-    let rows = live.into_iter().take(LIMIT).map(|(_, row)| row).collect();
+    // A recent interview can need both prep and a follow-up. Reserve it once.
+    let mut reserved = due;
+    if let Some(i) = prep_index.filter(|i| !reserved.contains(i)) {
+        reserved.push(i);
+    }
+    let mut remaining = LIMIT - reserved.len();
+    let mut rows = Vec::new();
+    for (i, (_, row)) in live.into_iter().enumerate() {
+        if !reserved.contains(&i) {
+            if remaining == 0 {
+                continue;
+            }
+            remaining -= 1;
+        }
+        rows.push(row);
+    }
     let json = J::map(vec![
         ("funnel", data.get("funnel")?.clone()),
         (
