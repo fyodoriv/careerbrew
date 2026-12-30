@@ -224,11 +224,13 @@ fn teach_fix_after_refresh_tracks_the_source_answer() {
     );
     std::env::set_var("CAREERBREW_NATIVE_REPO", repo());
     std::env::set_var("CAREERBREW_PUBLIC_CARDS", home.0.path().join("empty"));
-    let source = |answer: &str| {
-        home.write(
-            "imports/notion/flashcards.json",
-            &json!([{"id":"f1","question":"What is FIFO?","answer":answer,"tags":[]}]).to_string(),
-        )
+    // Preserve the bundle size declared in the synthetic manifest.
+    let path = home.root().join("imports/notion/flashcards.json");
+    let mut cards: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    cards[0]["question"] = json!("What is FIFO?");
+    let mut source = |answer: &str| {
+        cards[0]["answer"] = json!(answer);
+        fs::write(&path, cards.to_string()).unwrap();
     };
     source("A");
     let import = || home.run(&["import", "notion"]);
