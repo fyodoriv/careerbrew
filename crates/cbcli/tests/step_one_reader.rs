@@ -448,6 +448,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "its unit test writes made-up term files and reads them with say_terms",
     ),
     (
+        "crates/cbcli/src/steps/work_brief.rs",
+        [0, 0, 0, 1, 1],
+        "names the damaged file after a failed day plan",
+    ),
+    (
         "crates/web/src/profession/cli.rs",
         [0, 0, 0, 0, 1],
         "checks the shape of the profile skills before the native command answers",

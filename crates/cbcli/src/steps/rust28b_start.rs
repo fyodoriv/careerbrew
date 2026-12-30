@@ -5,7 +5,7 @@
 //! result can use installed plugin terms. The refresh invokes the normal
 //! plugin command after refreshing the checkouts.
 //!
-//! Every git call matches `start._git`: the same argv, time limit and
+//! Outside marked test homes every git call matches `start._git`: the same argv, time limit and
 //! environment, stripped stdout, and `(1, "")` when git cannot start or
 //! runs too long. Each refusal happens before the first git write.
 #[path = "work_hold.rs"]
@@ -66,6 +66,20 @@ pub(crate) fn git(where_: &Path, args: &[&str], seconds: u64) -> (i32, String) {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    // #3428: a marked home may read the program checkout, but day start
+    // must never change it. Give only the mutating child an invalid Git
+    // directory so scripted Git fixtures still see their usual arguments.
+    if matches!(args.first(), Some(&("fetch" | "merge" | "switch")))
+        && std::env::var_os("CAREERBREW_HOME")
+            .is_some_and(|root| careerbrew_vault::test_home::is_marked(Path::new(&root)))
+        && where_.canonicalize().is_ok_and(|top| {
+            careerbrew_vault::checkout::program()
+                .canonicalize()
+                .is_ok_and(|program| program == top)
+        })
+    {
+        cmd.env("GIT_DIR", "/dev/null");
+    }
     let Ok(mut child) = cmd.spawn() else {
         return (1, String::new());
     };

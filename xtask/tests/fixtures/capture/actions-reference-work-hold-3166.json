@@ -5692,6 +5692,16 @@
   "agent_note": null
  },
  {
+  "name": "work.brief",
+  "command": "careerbrew work brief",
+  "help": "show the tracks and next steps for this /work chat",
+  "args": [],
+  "ui": false,
+  "terminal_only": "the /work agent passes this chat's arguments through its process environment",
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "work.measure",
   "command": "careerbrew work measure",
   "help": "measure the /work change plan from local evidence",
@@ -5750,6 +5760,47 @@
   "ui": true,
   "terminal_only": null,
   "confirm": "can save daily measurements, start values, a work start or a deployment",
+  "agent_note": null
+ },
+ {
+  "name": "work.rank",
+  "command": "careerbrew work rank",
+  "help": "rank open tasks for the work plan",
+  "args": [
+   {
+    "name": "tasks",
+    "flag": "--tasks",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "read a private JSON file instead of stdin",
+    "default": null
+   },
+   {
+    "name": "limit",
+    "flag": "--limit",
+    "kind": "int",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "maximum tasks (default 5)",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "print JSON (the default)",
+    "default": null
+   }
+  ],
+  "ui": false,
+  "terminal_only": "the plan caller supplies a private task file or standard input",
+  "confirm": null,
   "agent_note": null
  },
  {

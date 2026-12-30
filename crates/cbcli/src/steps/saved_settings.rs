@@ -205,6 +205,13 @@ fn compares_timeout(ctx: &Ctx, steps: &[serde_json::Value]) -> bool {
 /// Make a temporary read view only when YAML changed a value's type.
 /// Editors still compare and rewrite the original mapping under lock.
 pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<View>, Outcome> {
+    // The brief invokes day.run directly. Include its command-specific
+    // conversions as well as its input list, except for the static rollback.
+    let name = match name {
+        "work.brief" if super::work_brief::legacy() => return Ok(None),
+        "work.brief" => "day.run",
+        other => other,
+    };
     let groups = inputs(ctx, name, args);
     if groups.is_empty() {
         return Ok(None);

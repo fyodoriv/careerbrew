@@ -1153,7 +1153,14 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
 ];
 
 /// Commands that only the native program has.
-const NEW_COMMANDS: &[&str] = &["day.budget", "jobs.levels-sign-in", "work.measure"];
+const NEW_COMMANDS: &[&str] = &[
+    "day.budget",
+    "jobs.levels-sign-in",
+    "work.measure",
+    // Intentional difference #3160: omit the native-only brief row from replay.
+    "work.brief",
+    "work.rank",
+];
 
 /// The rows without the new commands, the new options and the judge help of
 /// issue #223.
