@@ -2,6 +2,7 @@
 //! four built-ins and every `enabler` bet in `indie/bets.yaml`. The judges of any
 //! other bet read its description from the project's own `VISION.md`.
 use careerbrew_vault::canon::Canon;
+use regex::{Captures, Regex};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -167,45 +168,57 @@ fn describe(repo: &str, name: &str, terms: &[String]) -> Result<String, String> 
             "{name}'s VISION.md has no line of text to describe the tool, so add one sentence that says what it does and judge the gain again"
         ));
     }
+    if paragraph
+        .trim_start_matches(['_', '*'])
+        .starts_with("FILL:")
+    {
+        return Err(format!(
+            "{name}'s VISION.md still has its template text (FILL:), so write what the tool does and judge the gain again"
+        ));
+    }
     let redacted = careerbrew_policy::outputs::redact(&paragraph, terms);
     Ok(careerbrew_policy::outputs::cut(&redacted, MAX_ROLE, terms))
 }
 
 /// The first run of prose lines, on one line: no heading, table, comment,
-/// code block, front matter, badge, HTML or template paragraph.
+/// code block, front matter or template paragraph. Tags and images leave
+/// their line, and a line with no text left is skipped.
 fn first_paragraph(text: &str) -> String {
+    let Some(markup) = Markup::new() else {
+        return String::new();
+    };
     let lines = text.trim_start_matches('\u{feff}').lines().map(str::trim);
-    let mut words: Vec<&str> = Vec::new();
+    let mut words: Vec<String> = Vec::new();
     let (mut fence, mut comment, mut front, mut tag) = (false, false, false, false);
-    for (at, line) in lines.enumerate() {
-        if line == "---" && (at == 0 || front) {
+    for (at, raw) in lines.enumerate() {
+        if raw == "---" && (at == 0 || front) {
             front = !front;
             continue;
         }
-        if line.starts_with("```") {
+        if raw.starts_with("```") {
             fence = !fence;
-        } else if comment || line.starts_with("<!--") {
-            comment = !line.contains("-->");
-        } else if tag || html(line) {
-            tag = !line.contains('>');
-        } else if !(front || fence) && underline(line) {
-            // The lines above it were a title.
-            words.clear();
-            continue;
-        } else if !(front
-            || fence
-            || line.is_empty()
-            || line.starts_with(['#', '|'])
-            || line.starts_with("![")
-            || line.starts_with("[![")
-            || line.chars().all(|c| "-*_= ".contains(c)))
-        {
-            words.extend(
-                line.trim_start_matches(['-', '*', '>', ' '])
-                    .split(|c: char| c.is_whitespace() || c.is_control())
-                    .filter(|w| !w.is_empty()),
-            );
-            continue;
+        } else if comment || raw.starts_with("<!--") {
+            comment = !raw.contains("-->");
+        } else if !(front || fence) {
+            let line = markup.clean(raw, &mut tag);
+            if underline(&line) {
+                // The lines above it were a title.
+                words.clear();
+                continue;
+            }
+            let emptied = line != raw && !line.chars().any(char::is_alphanumeric);
+            if !(emptied
+                || line.starts_with(['#', '|'])
+                || line.chars().all(|c| "-*_= ".contains(c)))
+            {
+                words.extend(
+                    line.trim_start_matches(['-', '*', '>', ' '])
+                        .split(|c: char| c.is_whitespace() || c.is_control())
+                        .filter(|w| !w.is_empty())
+                        .map(str::to_owned),
+                );
+                continue;
+            }
         }
         if template(&words) {
             words.clear();
@@ -219,10 +232,51 @@ fn first_paragraph(text: &str) -> String {
     words.join(" ")
 }
 
-/// A line that opens or closes an HTML tag.
-fn html(line: &str) -> bool {
-    line.strip_prefix('<')
-        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '/'))
+/// The HTML and Markdown that is not text. `<https://…>` and a placeholder
+/// such as `<name>` name no HTML element, so they stay.
+struct Markup {
+    heading: Regex,
+    tag: Regex,
+    image: Regex,
+    empty_link: Regex,
+}
+
+impl Markup {
+    fn new() -> Option<Self> {
+        let new = |pattern| Regex::new(pattern).ok();
+        Some(Self {
+            heading: new(r"(?i)<h[1-6](?:\s[^<>]*)?>.*?</h[1-6]\s*>")?,
+            tag: new(
+                r"(?i)</?(a|abbr|b|big|blockquote|br|center|code|del|details|div|em|figcaption|figure|font|footer|h[1-6]|header|hr|i|img|kbd|li|nav|ol|p|picture|pre|s|section|small|source|span|strong|sub|summary|sup|svg|table|tbody|td|th|thead|tr|u|ul|video)(?:[\s/][^<>]*)?(?:>|$)",
+            )?,
+            image: new(r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])")?,
+            // What is left of a badge.
+            empty_link: new(r"\[\s*\](?:\([^)]*\)|\[[^\]]*\])")?,
+        })
+    }
+
+    /// The text of one line. `open` says that a tag runs on to a later line.
+    fn clean(&self, line: &str, open: &mut bool) -> String {
+        let mut rest = line;
+        if *open {
+            let Some((_, after)) = rest.split_once('>') else {
+                return String::new();
+            };
+            *open = false;
+            rest = after;
+        }
+        let text = self.heading.replace_all(rest, "");
+        let text = self.tag.replace_all(&text, |found: &Captures| {
+            *open |= !found[0].ends_with('>');
+            if found[1].eq_ignore_ascii_case("br") {
+                " "
+            } else {
+                ""
+            }
+        });
+        let text = self.image.replace_all(&text, "");
+        self.empty_link.replace_all(&text, "").trim().to_owned()
+    }
 }
 
 /// The `===` or `---` under a title.

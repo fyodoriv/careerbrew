@@ -617,18 +617,28 @@ fn find(rows: &[Canon], ident: &str) -> Option<(usize, Pairs)> {
 enum Stop {
     /// A `GainError`.
     Gain(String),
-    /// A file that cannot be read, or a model that cannot be asked.
-    Damaged(&'static str),
+    /// A file or a saved row that cannot be read, or a model that cannot be
+    /// asked.
+    Damaged(String),
+}
+
+/// A hand-edited gain: name it, and its own file.
+fn bad_row(ident: &str, key: &str) -> Stop {
+    Stop::Damaged(format!(
+        "gain {ident} in career/gains.jsonl has a bad `{key}`, so check it with `careerbrew data show career/gains.jsonl --keys` and fix it with `careerbrew data edit career/gains.jsonl`."
+    ))
 }
 
 fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
-    let ledger = Ledger::read(ctx).ok_or(Stop::Damaged(BAD_GAINS))?;
-    let damaged = || Stop::Damaged(BAD_GAINS);
+    let ledger = Ledger::read(ctx).ok_or(Stop::Damaged(BAD_GAINS.into()))?;
+    let damaged = || Stop::Damaged(BAD_GAINS.into());
     let missing = || Stop::Gain(format!("no gain {ident} (careerbrew career gains)"));
     let (_, gain) = find(&ledger.rows, ident).ok_or_else(missing)?;
-    let state = word(&gain, "state").ok_or_else(damaged)?.to_owned();
+    let state = word(&gain, "state")
+        .ok_or_else(|| bad_row(ident, "state"))?
+        .to_owned();
     let Some(Canon::List(rounds)) = get(&gain, "rounds") else {
-        return Err(damaged());
+        return Err(bad_row(ident, "rounds"));
     };
     let mut rounds = rounds.clone();
     let before = rounds.len();
@@ -650,8 +660,15 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
             "gain {ident} already had {MAX_ROUNDS} judge rounds"
         )));
     }
-    let check = budget(ctx, &gain).ok_or(Stop::Damaged(BAD_SEARCH))?;
-    let (_, stamp) = now(ctx).ok_or(Stop::Damaged(BAD_SEARCH))?;
+    // Checked first, so the jobs/ message below never covers a bad row.
+    if word(&gain, "day").and_then(day).is_none() {
+        return Err(bad_row(ident, "day"));
+    }
+    if number(get(&gain, "spend_usd")).is_none() {
+        return Err(bad_row(ident, "spend_usd"));
+    }
+    let check = budget(ctx, &gain).ok_or(Stop::Damaged(BAD_SEARCH.into()))?;
+    let (_, stamp) = now(ctx).ok_or(Stop::Damaged(BAD_SEARCH.into()))?;
     let mut round: Pairs = [
         ("at", text(&stamp)),
         ("hours_week", Canon::Float(check.week)),
@@ -676,15 +693,22 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
             None => Box::new(models::HttpTransport),
         };
         let mut opinions = Vec::new();
-        let tool = word(&gain, "tool").ok_or_else(damaged)?;
+        let tool = word(&gain, "tool").ok_or_else(|| bad_row(ident, "tool"))?;
+        if word(&gain, "stage").is_none() {
+            return Err(bad_row(ident, "stage"));
+        }
+        if word(&gain, "evidence").and_then(parts).is_none() {
+            return Err(bad_row(ident, "evidence"));
+        }
         let role = gain_tools::role(&ctx.root, tool, terms).map_err(Stop::Gain)?;
         description = role.from_project.then(|| role.text.clone());
-        let record = judge_record(ctx, &gain, &role.text).ok_or(Stop::Damaged(BAD_EVENTS))?;
+        let record =
+            judge_record(ctx, &gain, &role.text).ok_or(Stop::Damaged(BAD_EVENTS.into()))?;
         for (name, lens) in LENSES {
             let asked = prompt(&record, lens, role.from_project);
             let (reply, route) =
                 models::complete(&asked, "personal", &String::new, transport.as_mut())
-                    .map_err(|_| Stop::Damaged(BAD_ROUTES))?;
+                    .map_err(|_| Stop::Damaged(BAD_ROUTES.into()))?;
             let reply = reply.as_str().unwrap_or("");
             if route == "fallback" || reply.trim_matches(space).is_empty() {
                 emit(
@@ -696,7 +720,7 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
                 waiting.description = description;
                 return Ok(waiting);
             }
-            let opinion = parse(reply, terms).ok_or(Stop::Damaged(BAD_ROUTES))?;
+            let opinion = parse(reply, terms).ok_or(Stop::Damaged(BAD_ROUTES.into()))?;
             judges.push(Canon::Map(
                 [
                     ("lens", text(name)),
@@ -762,7 +786,7 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
         set(&mut row, "rounds", Canon::List(rounds));
         if state == "unconfirmed" {
             let Some(task) = file_task(ctx, &row, &stamp) else {
-                return Some(Err(Stop::Damaged(BAD_TASK)));
+                return Some(Err(Stop::Damaged(BAD_TASK.into())));
             };
             set(&mut row, "task", text(task));
         }
@@ -906,21 +930,27 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
     // reported, and the others are judged.
     let named = args.text("id").is_some_and(|id| !id.is_empty());
     let mut results = Vec::new();
+    let mut damaged = 0;
     for id in &ids {
         match judge_one(ctx, id, terms) {
             Ok(result) => results.push(result),
             Err(Stop::Gain(why)) if named => return said(gain_error(&why)),
+            Err(Stop::Damaged(why)) if named => return stopped(&why),
+            // One gain of a batch never stops the others.
             Err(Stop::Gain(why)) => results.push(Round::failed(id, why)),
-            Err(Stop::Damaged(why)) if results.is_empty() => return stopped(why),
-            // A damaged file stops the batch; what finished is still shown.
             Err(Stop::Damaged(why)) => {
-                results.push(Round::failed(id, why.to_owned()));
-                break;
+                damaged += 1;
+                results.push(Round::failed(id, why));
             }
         }
     }
     let failed = results.iter().filter(|r| r.error.is_some()).count();
-    let code = if failed == 0 { 0 } else { 2 };
+    let code = match failed {
+        0 => 0,
+        // Nothing was judged, and damaged data is why.
+        _ if damaged == results.len() => 1,
+        _ => 2,
+    };
     if args.flag("json") {
         let items = results.iter().map(round_json).collect::<Vec<_>>();
         return out(
