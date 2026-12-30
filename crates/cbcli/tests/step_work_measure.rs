@@ -1036,7 +1036,7 @@ fn work_brief_overflow_keeps_only_complete_rules_after_redaction() {
     assert!(text.ends_with(" end\n") && text.chars().count() <= 4000);
 }
 
-fn same_day_error(home: &common::Home, needle: &str) {
+fn same_day_error(home: &common::Home, needle: &str) -> i32 {
     let invoke = |args: &[&str]| common::native_command(home, args).output().unwrap();
     let day = invoke(&["day", "run", "--json"]);
     let short = invoke(&["work", "brief"]);
@@ -1053,6 +1053,7 @@ fn same_day_error(home: &common::Home, needle: &str) {
     assert_eq!(short.status.code(), day.status.code());
     assert_eq!(short.stdout, day.stdout);
     assert_eq!(short.stderr, day.stderr);
+    short.status.code().unwrap()
 }
 
 #[test]
@@ -1082,7 +1083,7 @@ fn brief_keeps_write_failure() {
     let folder = home.data.join("day");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
-    same_day_error(&home, "cannot write");
+    assert_eq!(same_day_error(&home, "cannot write to its data folder"), 2);
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
 }
 
