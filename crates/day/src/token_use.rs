@@ -238,6 +238,7 @@ struct Reader<'a> {
     input: &'a Input,
     chat: Chat,
     last_day: Option<NaiveDate>,
+    damage_since_timestamp: bool,
     /// Codex: the first `session_meta` names this chat. Later ones are the
     /// copied history of a parent.
     named: bool,
@@ -251,6 +252,7 @@ struct Reader<'a> {
 impl Reader<'_> {
     fn damaged_row(&mut self) {
         self.chat.incomplete = true;
+        self.damage_since_timestamp = true;
         if let Some(day) = self.last_day {
             if !self.chat.calls.iter().any(|call| call.day == day) {
                 self.chat.cut_starts.insert(day);
@@ -264,9 +266,14 @@ impl Reader<'_> {
         let fixed = at.fixed_offset();
         self.chat.first = Some(self.chat.first.map_or(fixed, |first| first.min(fixed)));
         let day = at.date_naive();
-        if self.last_day.is_none() && self.chat.incomplete {
+        // An undated cut between days can hide the first call of the next day.
+        if self.damage_since_timestamp
+            && self.last_day != Some(day)
+            && !self.chat.calls.iter().any(|call| call.day == day)
+        {
             self.chat.cut_starts.insert(day);
         }
+        self.damage_since_timestamp = false;
         self.last_day = Some(day);
         Some(day)
     }
@@ -410,6 +417,7 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
         },
         named: false,
         last_day: None,
+        damage_since_timestamp: false,
         seen: HashMap::new(),
         spoke: false,
         total: 0,
@@ -589,7 +597,7 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
 
     let mut days: BTreeMap<NaiveDate, Day> = BTreeMap::new();
     let mut starts = Vec::new();
-    let incomplete = chats.iter().filter(|chat| chat.incomplete).count();
+    let mut incomplete = 0;
     let mut cut_starts = BTreeSet::new();
     let missing_session = input
         .sessions
@@ -616,6 +624,7 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
         let Some(&role) = roles.get(top) else {
             continue;
         };
+        incomplete += usize::from(chat.incomplete);
         if role == Role::Main && chat.parent.is_empty() {
             for date in &chat.work_days {
                 if *date < input.since {

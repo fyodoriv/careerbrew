@@ -414,9 +414,9 @@ fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -
     )
 }
 
-fn waiting_changes(today: NaiveDate) -> Option<u64> {
+fn waiting_changes(name: &str, today: NaiveDate) -> Option<u64> {
     let cutoff = today.checked_sub_days(Days::new(7))?;
-    let query = format!("q=repo:fyodoriv/careerbrew is:pr is:open created:<{cutoff}");
+    let query = format!("q=repo:{name} is:pr is:open created:<{cutoff}");
     let result = counter(
         Path::new("gh"),
         &[
@@ -438,14 +438,14 @@ fn waiting_changes(today: NaiveDate) -> Option<u64> {
     result["total_count"].as_u64()
 }
 
-fn main_red(today: NaiveDate) -> Option<u64> {
+fn main_red(name: &str, today: NaiveDate) -> Option<u64> {
     let from = today.checked_sub_days(Days::new(7))?;
     let since = format!("created=>={}", from.pred_opt()?);
     let result = counter(
         Path::new("gh"),
         &[
             "api",
-            "repos/fyodoriv/careerbrew/actions/workflows/ci.yml/runs",
+            &format!("repos/{name}/actions/workflows/ci.yml/runs"),
             "--hostname",
             "github.com",
             "--method",
@@ -529,7 +529,7 @@ fn save_baseline(
     source: &Path,
     repo: Option<&Path>,
     saved: Option<Value>,
-) -> Option<Value> {
+) -> Option<(Value, Option<&'static str>)> {
     let mut baseline = saved.unwrap_or_else(
         || json!({"from":FIRST,"through":LAST,"metrics":measure_slots(),"cohort":null}),
     );
@@ -569,11 +569,16 @@ fn save_baseline(
             .and_then(|r| work_measure_changes::delivered(r, first, last));
         let _ = cost_report(source, delivered, &mut report);
     }
+    let mut size_reason = None;
     if report["lines_per_merge"] == NO_DATA {
         let size = repo
             .zip(receipt.as_ref())
+            .ok_or("checkout or delivery receipt unavailable")
             .and_then(|(repo, r)| work_measure_changes::median(repo, r, first, last));
-        set(&mut report, "lines_per_merge", size);
+        match size {
+            Ok(lines) => report["lines_per_merge"] = json!(lines),
+            Err(reason) => size_reason = Some(reason),
+        }
     }
     if report["long_chat_percent"] == NO_DATA && !careerbrew_vault::test_home::is_marked(&ctx.root)
     {
@@ -611,10 +616,10 @@ fn save_baseline(
         .iter()
         .all(|key| baseline["metrics"][key] == NO_DATA)
     {
-        return Some(baseline);
+        return Some((baseline, size_reason));
     }
     let saved = baseline_read(&ctx.root)?;
-    (saved == baseline).then_some(saved)
+    (saved == baseline).then_some((saved, size_reason))
 }
 
 fn merge_rows(root: &Path) -> Option<Value> {
@@ -760,21 +765,23 @@ fn report(
             let cutoff = step_window.then_some(since);
             tooling_numbers(&mut report, cutoff, now);
             if let Some(through) = now.date_naive().pred_opt() {
-                set(
-                    &mut report,
-                    "lines_per_merge",
-                    repo.and_then(|repo| {
-                        let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
-                            .filter(|path| !path.is_empty())
-                            .map(PathBuf::from)
-                            .or_else(|| {
-                                runner_receipt()
-                                    .map(|path| path.with_file_name("delivered-changes.json"))
-                            });
-                        let receipt = delivery_receipt(archive.as_deref(), since, through)?;
-                        work_measure_changes::median(repo, &receipt, since, through)
-                    }),
-                );
+                if let Some(repo) = repo {
+                    let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
+                        .filter(|path| !path.is_empty())
+                        .map(PathBuf::from)
+                        .or_else(|| {
+                            runner_receipt()
+                                .map(|path| path.with_file_name("delivered-changes.json"))
+                        });
+                    if let Some(receipt) = delivery_receipt(archive.as_deref(), since, through) {
+                        match work_measure_changes::median(repo, &receipt, since, through) {
+                            Ok(lines) => report["lines_per_merge"] = json!(lines),
+                            Err(reason) => report["lines_per_merge_reason"] = json!(reason),
+                        }
+                    }
+                } else {
+                    report["lines_per_merge_reason"] = json!(work_measure_changes::NO_ORIGIN);
+                }
                 if !careerbrew_vault::test_home::is_marked(&ctx.root) {
                     set(
                         &mut report,
@@ -794,9 +801,18 @@ fn report(
                 .and_then(|text| runner_minutes(&text, cutoff, now));
             set(&mut report, "runner_minutes_per_merge", runner);
 
-            if tooling().is_some() && !careerbrew_vault::test_home::is_marked(&ctx.root) {
-                set(&mut report, "waiting_changes", waiting_changes(today));
-                set(&mut report, "main_red", main_red(today));
+            if let Some(name) = repo.and_then(work_measure_changes::origin) {
+                if tooling().is_some() && !careerbrew_vault::test_home::is_marked(&ctx.root) {
+                    set(
+                        &mut report,
+                        "waiting_changes",
+                        waiting_changes(&name, today),
+                    );
+                    set(&mut report, "main_red", main_red(&name, today));
+                }
+            } else {
+                report["waiting_changes_reason"] = json!(work_measure_changes::NO_ORIGIN);
+                report["main_red_reason"] = json!(work_measure_changes::NO_ORIGIN);
             }
             let leaks = repo.zip(ctx.scan_terms()).and_then(|(repo, (terms, _))| {
                 let scan = careerbrew_setup::leak_check::scan_repo(repo, false, &terms);
@@ -924,7 +940,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Ok(value) => value,
             Err(error) => return Some(error),
         };
-        let Some(saved) = save_baseline(ctx, Path::new(source), repo.as_deref(), previous) else {
+        let Some((saved, size_reason)) =
+            save_baseline(ctx, Path::new(source), repo.as_deref(), previous)
+        else {
             let message = format!(
                 "error: could not save or verify {BASELINE}. Check permissions and inspect it with careerbrew data edit {BASELINE}.\n"
             );
@@ -932,12 +950,17 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         let mut status = json!({});
         attach_baseline(&mut status, Some(&saved));
+        set(&mut status, "lines_per_merge_reason", size_reason);
         let text = if json {
             format!("{status}\n")
         } else {
             format!(
-                "baseline_saved {}\nbaseline_open {}\n",
-                status["baseline_saved"], status["baseline_open"]
+                "baseline_saved {}\nbaseline_open {}\n{}",
+                status["baseline_saved"],
+                status["baseline_open"],
+                size_reason
+                    .map(|reason| format!("lines_per_merge no data ({reason})\n"))
+                    .unwrap_or_default()
             )
         };
         return Some(outcome(text, 0));
@@ -956,8 +979,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(value) => value,
         Err(error) => return Some(error),
     };
-    // Validate the daily file before appending a start. Keep its directory lock
-    // through the write, but do not hold it while collecting the full report.
+    // Recording a start holds the directory lock through the local chat scan
+    // and daily write. A full report takes it only after collecting the numbers.
     let locked_daily = || {
         let lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(DAILY)).ok()?;
         Some((lock, daily_read(&ctx.root)?))
