@@ -17,12 +17,15 @@ const LOCKS: [&str; 4] = [
 // Downloads took ~150–198s (#3451). Five minutes leaves 5 of 30 after two 10-minute tries.
 const LIMIT: Duration = Duration::from_secs(300);
 
-fn main() -> io::Result<()> {
+fn main() {
     let mut paths: Vec<_> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     if paths.is_empty() {
         paths.extend(LOCKS.map(PathBuf::from));
     }
-    wait(&paths, LIMIT)
+    if let Err(error) = wait(&paths, LIMIT) {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
 }
 
 fn wait(paths: &[PathBuf], limit: Duration) -> io::Result<()> {
@@ -48,7 +51,8 @@ fn busy_lock(paths: &[PathBuf]) -> io::Result<Option<&Path>> {
     for path in paths {
         let file = match File::open(path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-            other => other?,
+            Ok(file) => file,
+            Err(error) => return Err(path_error("open", path, error)),
         };
         // apt uses POSIX record locks. File::lock_shared uses flock on Linux.
         // SAFETY: flock contains only integer fields. A zero length locks to EOF.
@@ -60,10 +64,17 @@ fn busy_lock(paths: &[PathBuf]) -> io::Result<Option<&Path>> {
             let error = io::Error::last_os_error();
             return match error.raw_os_error() {
                 Some(libc::EAGAIN | libc::EACCES | libc::EINTR) => Ok(Some(path)),
-                _ => Err(error),
+                _ => Err(path_error("lock", path, error)),
             };
         }
         held.push(file);
     }
     Ok(None)
+}
+
+fn path_error(action: &str, path: &Path, error: io::Error) -> io::Error {
+    io::Error::new(
+        error.kind(),
+        format!("Could not {action} {}: {error}", path.display()),
+    )
 }

@@ -1034,9 +1034,10 @@ between attempts (this covers HTTP 5xx such as 502). Restoring and checking the
 tarball takes about 1 to 3 seconds, well under the 20-second pivot in issue #315.
 
 The gate and visual-picture jobs give each Chromium install ten minutes and
-retry once. On Linux, a timed-out install can leave apt updating package lists.
-Before the retry, the job waits up to two minutes for apt to release its lock.
-If apt still holds it, the wait step fails. The macOS retry starts immediately.
+retry once. On Linux, a timed-out install can leave apt downloading packages
+or updating package lists. Before the retry, the job waits up to five minutes
+for all four apt and dpkg locks to be free together. If a lock is still held,
+the wait step fails and names the busy lock. The macOS retry starts immediately.
 
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
