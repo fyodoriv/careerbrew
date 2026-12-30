@@ -1677,3 +1677,29 @@ fn committed_retry_change_marks_only_the_cited_source() {
     assert_eq!(manifest["stale"], serde_json::json!(["repo:toyrepo"]));
     assert_eq!(study_records(&home), before);
 }
+
+// Intentional difference from Python: Git diff alone misses untracked steps.
+#[test]
+fn edited_untracked_tour_step_is_stale_on_export() {
+    let home = retry_lesson();
+    let before = study_records(&home);
+    let demo = home.home.join("toyrepo/demo.py");
+    std::fs::write(&demo, "print(3)\n").unwrap();
+    std::fs::write(home.home.join("demo.json"),r#"{"repo":"toyrepo","title":"Demo","steps":[{"file":"demo.py","line":1,"description":"Show the count."}]}"#).unwrap();
+    toy_cli(&home, &["learn", "tour", "add", "toy", "demo", "demo.json"]);
+    toy_cli(
+        &home,
+        &[
+            "learn", "tour", "approve", "toy", "demo", "--by", "Reviewer",
+        ],
+    );
+    std::fs::write(&demo, "print(5)\n").unwrap();
+    let out = toy_cli(&home, &["learn", "tour", "export", "toy", "demo"]);
+    assert!(out.contains("stale, 0/1"), "{out}");
+    let exported: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("out/tours/toy-demo.tour")).unwrap())
+            .unwrap();
+    let note = exported["steps"][0]["description"].as_str().unwrap();
+    assert!(note.contains("approved it: demo.py."), "{note}");
+    assert_eq!(study_records(&home), before);
+}
