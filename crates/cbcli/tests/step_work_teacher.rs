@@ -577,11 +577,6 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
             &["work", "measure", "--record-start", "opened"],
         );
     }
-    h.write("tutor/attempts.jsonl", "{\"at\":\"2026-11-20T08:00:00Z\",\"item\":\"example\",\"topic\":\"ai debugging\",\"seconds\":300,\"graded_by\":\"self\",\"rating\":\"good\"}\n");
-    h.run(DAY, "09:00", DRILL);
-    terminal_grade(&h, DAY, true);
-    assert_eq!(measure()["study_days"], 0);
-    assert!(h.run(DAY, "10:00", TEACH).contains("claude --session-id"));
     terminal_grade(&h, "2026-11-19", false);
     terminal_grade(&h, DAY, false);
     assert!(h.run(DAY, "10:03", TEACH).contains("done for today"));
@@ -614,6 +609,29 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
     }
 }
 
+#[test]
+fn automated_drills_do_not_complete_a_lesson() {
+    let h = Home::new(ON);
+    h.grow();
+    h.write(
+        "work/measure/merges.json",
+        r#"[{"step":3,"day":"2026-11-17","inside":true}]"#,
+    );
+    h.run(DAY, "09:00", DRILL);
+    let attempts = h.1.join("tutor/attempts.jsonl");
+    let old = fs::read_to_string(&attempts).unwrap();
+    let row: Value = serde_json::from_str(&old).unwrap();
+    assert_eq!(row["graded_by"], "self");
+    assert!(row.get("owner_grade").is_none());
+    terminal_grade(&h, DAY, true);
+    let out = h.run(DAY, "10:03", &["work", "measure", "--step", "3", "--json"]);
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["study_days"],
+        0
+    );
+    assert!(h.run(DAY, "10:00", TEACH).contains("claude --session-id"));
+}
+
 const DRILL: &[&str] = &["drill", "answer", "ai-debug-rag-1", "--seconds", "300"];
 
 // Linux script gives the real command a terminal even in hosted CI.
@@ -627,7 +645,8 @@ fn terminal_grade(h: &Home, day: &str, agent: bool) {
     if agent {
         cmd.env("CLAUDECODE", "1");
     }
-    let out=cmd.args(["-qec",r#""$PROGRAM" drill answer ai-debug-rag-1 --seconds 300 --met scope,scoring,data,flow,numbers,failure"#,"/dev/null"]).output().unwrap();
+    let command = r#""$PROGRAM" drill answer ai-debug-rag-1 --seconds 300 --met scope,scoring,data,flow,numbers,failure"#;
+    let out = cmd.args(["-qec", command, "/dev/null"]).output().unwrap();
     assert!(out.status.success(), "{out:?}");
 }
 
@@ -783,6 +802,47 @@ fn work_machine_never_looks_up_changes() {
         assert_eq!(h.1.join("git-called").exists(), !work, "{text}");
         assert!(
             text.contains(if work { "(15 minutes)" } else { "(5 minutes)" }),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn indie_root_must_hold_a_matching_origin() {
+    for same_owner in [false, true] {
+        let h = Home::new(ON);
+        h.grow();
+        h.write(
+            "settings.yaml",
+            &format!("{ON}indie_roots: {}\n", h.0.path().display()),
+        );
+        let repo = checkout(&h, "careerbrew", DAY, "Adjust spacing");
+        let other = checkout(&h, "agentbrew", DAY, "Improve model inference");
+        if !same_owner {
+            assert!(std::process::Command::new("git")
+                .current_dir(other)
+                .args([
+                    "remote",
+                    "set-url",
+                    "origin",
+                    "https://github.com/other/agentbrew.git"
+                ])
+                .status()
+                .unwrap()
+                .success());
+        }
+        let out = h
+            .command(DAY, "10:00", TEACH)
+            .env("CAREERBREW_NATIVE_REPO", repo)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            text.contains(if same_owner {
+                "(5 minutes)"
+            } else {
+                "(15 minutes)"
+            }),
             "{text}"
         );
     }

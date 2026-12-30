@@ -94,8 +94,11 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
             "Lessons are off.{note} To enable them run careerbrew config set daily_lesson true."
         ));
     }
-    if work_study::graded_today(&ctx.root)
-        .map_err(|_| "Check tutor/attempts.jsonl and retry work teacher.")?
+    if session_id.is_none()
+        && grade.is_none()
+        && request.is_none()
+        && work_study::graded_today(&ctx.root)
+            .map_err(|_| "Check tutor/attempts.jsonl and retry work teacher.")?
     {
         return Ok(DONE.into());
     }
@@ -119,7 +122,7 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
             && pick["kind"] != "mistake"
             && pick["reminded"] != true
         {
-            work_measure_changes::lesson(&teacher.repo, careerbrew_teacher::today(&ctx.root), &pick)
+            work_measure_changes::lesson(&teacher.repo, &ctx.root, &pick)
         } else {
             None
         }

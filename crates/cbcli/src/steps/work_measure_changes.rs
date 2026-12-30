@@ -1,4 +1,4 @@
-//! Changed-line size for the same deliveries the shared S29 counter used.
+//! Local change lessons and the changed-line size of S29 deliveries.
 
 use chrono::NaiveDate;
 use serde_json::Value;
@@ -13,7 +13,21 @@ const NO_DIFF: &str = "delivery diff unavailable";
 
 fn git(repo: &Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new("git");
-    command.current_dir(repo).args(args);
+    // A hook's repository settings must not redirect the origin or history.
+    for key in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    ] {
+        command.env_remove(key);
+    }
+    command
+        .current_dir(repo)
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .args(args);
     let (status, text) =
         careerbrew_sources::transport::quiet_tool(command, Duration::from_secs(30))?;
     status.success().then_some(text)
@@ -193,9 +207,7 @@ pub(super) fn check(topic: &str) -> Option<&'static str> {
     })
 }
 
-// Only a course topic can leave the classifier. An optional cached local
-// choice can break a tie but cannot invent a topic or supply prompt text.
-fn topic(message: &str, response: &Value) -> Option<&'static str> {
+fn topic(message: &str) -> Option<&'static str> {
     let words = message
         .split(|c: char| !c.is_alphanumeric())
         .filter(|s| !s.is_empty())
@@ -203,7 +215,7 @@ fn topic(message: &str, response: &Value) -> Option<&'static str> {
         .collect::<Vec<_>>()
         .join(" ");
     let words = format!(" {words} ");
-    let mut matches = TOPICS.lines().filter_map(|line| {
+    TOPICS.lines().find_map(|line| {
         let mut fields = line.split('|');
         let name = fields.next()?;
         (careerbrew_teacher::seams::AI_PATTERNS.contains(&name)
@@ -211,76 +223,71 @@ fn topic(message: &str, response: &Value) -> Option<&'static str> {
                 .skip(1)
                 .any(|term| words.contains(&format!(" {term} "))))
         .then_some(name)
-    });
-    let first = matches.next()?;
-    let choice = response
-        .as_str()
-        .and_then(|s| serde_json::from_str::<Value>(s).ok());
-    Some(
-        matches
-            .find(|name| choice.as_ref().and_then(|v| v["topic"].as_str()) == Some(*name))
-            .unwrap_or(first),
-    )
+    })
 }
 
-pub(super) fn lesson(
-    primary: &Path,
-    today: NaiveDate,
-    kept: &Value,
-) -> Option<(String, &'static str)> {
-    let receipt = super::work_measure::recent_changes(today)?;
-    let first = receipt["from"].as_str()?.parse::<NaiveDate>().ok()?;
-    if !(0..=6).contains(&(today - first).num_days()) {
-        return None;
-    }
-    let rows = receipt_window(&receipt, first, today)?;
-    let changes = integrations(rows)?;
-    let config = checkouts_config();
-    let mut paths = BTreeMap::new();
-    for change in changes {
-        let commit = change.commit;
+fn local_lesson(repo: &Path, now: i64, kept: &Value) -> Option<(String, &'static str)> {
+    let log = git(
+        repo,
+        &[
+            "log",
+            "--first-parent",
+            "--max-count=100",
+            &format!("--since=@{}", now - 7 * 86400),
+            &format!("--until=@{now}"),
+            "--no-notes",
+            "--no-show-signature",
+            "--format=%H%x00%B",
+            "-z",
+            "refs/remotes/origin/main",
+            "--",
+        ],
+    )?;
+    let mut fields = log.split('\0');
+    while let (Some(commit), Some(message)) = (fields.next(), fields.next()) {
         if kept["taught_changes"]
             .as_array()
             .is_some_and(|seen| seen.iter().any(|id| id == commit))
         {
             continue;
         }
-        let Some(path) = paths
-            .entry(change.repo)
-            .or_insert_with(|| checkout(&config, primary, change.repo))
-        else {
-            continue;
-        };
-        // S29 identifies public integrations by object ID. Read the title and
-        // body only from the matching checkout, never a diff or a working file.
-        let Some(text) = git(
-            path,
-            &[
-                "show",
-                "-s",
-                "--no-notes",
-                "--no-show-signature",
-                "--format=%P%n%B",
-                commit,
-                "--",
-            ],
-        ) else {
-            continue;
-        };
-        let Some((parents, message)) = text.split_once('\n') else {
-            continue;
-        };
-        if parents.split_whitespace().next() != Some(change.parent) {
-            continue;
-        }
-        let row = rows
-            .iter()
-            .find(|r| r["commit"] == commit && r["repo"] == change.repo)?;
-        if let Some(name) = topic(message, &row["ollama_response"]) {
+        if let Some(name) = topic(message) {
             return Some((commit.to_owned(), name));
         }
     }
     None
+}
+
+pub(super) fn lesson(primary: &Path, root: &Path, kept: &Value) -> Option<(String, &'static str)> {
+    let remote = origin(primary)?;
+    let owner = remote.strip_suffix("/careerbrew")?;
+    let now = careerbrew_teacher::now_utc(root).timestamp();
+    if let Some(found) = local_lesson(primary, now, kept) {
+        return Some(found);
+    }
+    let expected = format!("{owner}/agentbrew");
+    let candidates = if let Some(path) =
+        std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT").filter(|p| !p.is_empty())
+    {
+        vec![PathBuf::from(path)]
+    } else {
+        let settings =
+            careerbrew_tutor::read_yaml(root, "settings.yaml", serde_json::json!({})).ok()?;
+        let roots = settings["indie_roots"].as_str().unwrap_or("~/apps");
+        let (folders, _) =
+            super::rust28b2_indie::scan_scope(roots, "", &std::env::var("HOME").ok()?)?;
+        folders
+            .into_iter()
+            .flat_map(|folder| {
+                let base = PathBuf::from(folder);
+                [base.join("agentbrew"), base.join("tooling/agentbrew"), base]
+            })
+            .collect()
+    };
+    let repo = candidates
+        .into_iter()
+        .find(|path| path.join(".git").exists() && origin(path).as_ref() == Some(&expected))?;
+    local_lesson(&repo, now, kept)
 }
 
 pub(super) fn median(

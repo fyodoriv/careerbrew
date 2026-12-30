@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 fn self_grade(row: &Value) -> Option<(&str, bool)> {
-    if row["graded_by"] != "self"
+    if row["owner_grade"] != true
+        || row["graded_by"] != "self"
         || !data::engine::AI_DRILL_TOPICS.contains(&row["topic"].as_str()?)
     {
         return None;
@@ -32,21 +33,31 @@ pub(super) fn graded_today(root: &Path) -> data::Result<bool> {
 }
 
 pub(super) struct Reading {
-    pub days: usize,
+    pub days: Option<usize>,
+    pub problem: Option<&'static str>,
     pub repeat_right: Option<f64>,
 }
 
-pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Option<Reading> {
+pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Reading {
     let path = "teach/steps.jsonl";
     let zone = data::local_zone(root);
     let mut days = BTreeSet::new();
     let mut answers = BTreeMap::new();
-    let attempts = data::engine::attempts(root).ok()?;
-    if !root.join(path).is_file() && !attempts.iter().any(|row| self_grade(row).is_some()) {
-        return None;
-    }
-    let steps = data::read_jsonl(root, path).ok()?;
-    for (drill, rows) in [(false, steps), (true, attempts)] {
+    let mut problem = None;
+    let mut readable = false;
+    for (drill, record) in [(false, path), (true, "tutor/attempts.jsonl")] {
+        if !root.join(record).exists() {
+            continue;
+        }
+        let Ok(rows) = data::read_jsonl(root, record) else {
+            problem = Some(if drill {
+                "could not read drill attempts"
+            } else {
+                "could not read lesson steps"
+            });
+            continue;
+        };
+        readable = true;
         for row in &rows {
             let (subject, right) = if drill {
                 let Some(grade) = self_grade(row) else {
@@ -63,7 +74,13 @@ pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Option<
             } else {
                 continue;
             };
-            let at = careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
+            let Some(at) = row["at"]
+                .as_str()
+                .and_then(careerbrew_vault::clock::aware_at)
+            else {
+                problem = Some("could not read a study date");
+                continue;
+            };
             let date = at.with_timezone(&zone).date_naive();
             if (since..=through).contains(&date) {
                 days.insert(date);
@@ -83,8 +100,9 @@ pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Option<
             correct += u32::from(right);
         }
     }
-    Some(Reading {
-        days: days.len(),
+    Reading {
+        problem,
+        days: readable.then_some(days.len()),
         repeat_right: (repeats > 0).then(|| 100.0 * f64::from(correct) / f64::from(repeats)),
-    })
+    }
 }

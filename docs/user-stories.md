@@ -2919,8 +2919,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given no goal, when I start work, then I get one setup suggestion. With daily lessons off, no chat opens.
   - Given a work machine, when I ask for Rust ownership or ten minutes, then the lesson changes and shows only general engineering material.
   - Given a headless answer, an unmarked message or a tool result, when an agent requests a grade, then the question stays open and adds zero study days.
-  - Given an unseen public merge about an AI idea, when I open the teaching chat, then I get one five-minute question. A missing match keeps the regular lesson.
-  - Given an AI engineering skills answer I graded today, when I return to the teacher, then the day counts once and I get no second question.
+  - Given an unseen AI change from the past week in the local public main history, when I open the teaching chat, then I get one five-minute question. A missing match keeps the regular lesson.
+  - Given an AI engineering skills answer I graded in the web app or my own terminal, when I start another chat today, then the day counts once and I get no second question.
+  - Given a chat open before that grade, when I answer there, then my answer still saves.
+  - Given a drill run by an agent, when I open the teacher, then the lesson stays open and the drill adds zero study days.
   - Given an unclear request, when I ask to change the lesson, then the chat asks one short question and keeps the previous topic and time.
   - Given my typed answer, when it is graded, then the day counts once. A mistake returns for review. Tomorrow starts a fresh chat.
 - **Metric**: study days in `careerbrew work measure --step 3 --json`. **Target**: 10 of the first 14 work days.

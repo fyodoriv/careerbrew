@@ -272,7 +272,11 @@ pub fn guards(report: &mut Value, saved: &Value) {
 }
 
 fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> {
-    let rows = data::read_jsonl(root, STARTS).ok()?;
+    let rows = data::read_jsonl(root, STARTS)
+        .map_err(|_| {
+            report["days_reason"] = json!("could not read work starts");
+        })
+        .ok()?;
     let mut opened = BTreeSet::new();
     let times = rows.iter().filter_map(|row| {
         let date = NaiveDate::from_num_days_from_ce_opt(i32::try_from(row["day"].as_i64()?).ok()?)?;
@@ -443,29 +447,7 @@ fn delivery_count(
     }
 }
 
-fn delivery_archive() -> Option<PathBuf> {
-    std::env::var_os("REVAMP_DELIVERED_CHANGES")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")))
-}
-
-pub(super) fn recent_changes(today: NaiveDate) -> Option<Value> {
-    let archive = delivery_archive();
-    // An optional lesson should not hold up the start of work.
-    read_delivery(archive.as_deref(), today, today, 8)
-}
-
 fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -> Option<Value> {
-    read_delivery(archive, first, last, 180)
-}
-
-fn read_delivery(
-    archive: Option<&Path>,
-    first: NaiveDate,
-    last: NaiveDate,
-    seconds: u64,
-) -> Option<Value> {
     if first > last {
         return None;
     }
@@ -481,7 +463,7 @@ fn read_delivery(
     counter_with_timeout(
         Path::new("node"),
         &[script.to_str()?, "--delivered", &range, "--json"],
-        Duration::from_secs(seconds),
+        Duration::from_secs(180),
     )
 }
 
@@ -620,7 +602,7 @@ fn save_baseline(
         set(
             &mut report,
             "study_days",
-            work_study::read(&ctx.root, first, last).map(|reading| reading.days),
+            work_study::read(&ctx.root, first, last).days,
         );
     }
     if report["start_tokens"] == NO_DATA {
@@ -856,7 +838,10 @@ fn shared_readings(
 ) {
     use work_measure_chats::{window_reason, Archive, NO_BASELINE, NO_DELIVERY};
     let (since, through) = window;
-    let archive = delivery_archive();
+    let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")));
     let receipt = delivery_receipt(archive.as_deref(), since, through);
     let delivered = delivery_count(receipt.as_ref(), since, through);
     let size = repo
@@ -932,9 +917,15 @@ fn report(
                 (today >= since).then(|| (today - since).num_days()),
             );
         }
-        if let Some(study) = work_study::read(&ctx.root, since, today) {
-            report["study_days"] = json!(study.days);
-            set(&mut report, "repeat_right_percent", study.repeat_right);
+        let study = work_study::read(&ctx.root, since, today);
+        set(&mut report, "study_days", study.days);
+        set(&mut report, "repeat_right_percent", study.repeat_right);
+        if let Some(problem) = study.problem {
+            for field in ["study_days", "repeat_right_percent"] {
+                if report[field] == NO_DATA {
+                    report[format!("{field}_reason")] = json!(problem);
+                }
+            }
         }
         set(
             &mut report,
@@ -1193,7 +1184,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 "no subject answered on two different days",
             ),
         ] {
-            if report[field] == NO_DATA {
+            if report[field] == NO_DATA && report[format!("{field}_reason")].is_null() {
                 report[format!("{field}_reason")] = json!(if since.is_none() {
                     "no step 3 deployment date"
                 } else {
