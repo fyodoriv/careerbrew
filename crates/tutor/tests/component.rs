@@ -841,6 +841,66 @@ fn later_plain_tree_cannot_take_private_notes() {
 }
 
 #[test]
+fn older_client_shared_id_follows_the_submitted_spelling() {
+    let _env = lock();
+    for (question, other) in [("B+ tree", "B tree"), ("B tree", "B+ tree")] {
+        check_shared_id(question, Some(other));
+    }
+}
+
+#[test]
+fn older_client_shared_id_refuses_an_unknown_question() {
+    let _env = lock();
+    // Include a third spelling with the same hash as well as unrelated wording.
+    for question in ["B* tree", "How does branching work?"] {
+        check_shared_id(question, None);
+    }
+}
+
+fn check_shared_id(question: &str, remaining: Option<&str>) {
+    let d = deck_home();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for q in ["B tree", "B+ tree"] {
+        cards::add(&d.root, q, "Original", &[], "mine").unwrap();
+    }
+    let hash = public::qhash("B tree");
+    let old = json!({"id":format!("me-{hash}"),"match":[hash],"question":"How do leaves connect?",
+        "topic":"trees","answer":"Links connect adjacent leaves.","explanation":"Original notes"});
+    let file = "tutor/private-explanations.yaml";
+    careerbrew_tutor::write_yaml(&d.root, file, &json!({"cards":[old]})).unwrap();
+    careerbrew_tutor::write_json(
+        &d.root,
+        "tutor/public-skipped.json",
+        &json!({(hash.clone()):"personal"}),
+    )
+    .unwrap();
+    let before = std::fs::read(d.root.join(file)).unwrap();
+    let notes = public::SECTIONS
+        .iter()
+        .map(|section| format!("{section}\n{}", ["detail"; 40].join(" ")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let row = json!({"source_id":hash,"private":true,"question":question,"topic":"trees",
+        "answer":"Links connect adjacent leaves.","explanation":notes});
+    let result = public::publish(&d.root, &d.public, &repo, &[row], false);
+    if let Some(other) = remaining {
+        result.unwrap();
+        let pending = public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0]["question"], other);
+        let shown = public::explanation_for(&d.root, &d.public, question)
+            .unwrap()
+            .unwrap();
+        assert_eq!(shown["source_key"], public::comparison_key(question));
+        assert_ne!(shown["id"], old["id"]);
+        assert!(public::private_cards(&d.root).unwrap().contains(&old));
+    } else {
+        assert!(result.unwrap_err().message.contains("explain-queue"));
+        assert_eq!(std::fs::read(d.root.join(file)).unwrap(), before);
+    }
+}
+
+#[test]
 fn ambiguous_rewrites_and_new_notes_keep_separate_ids() {
     let _env = lock();
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
