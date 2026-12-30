@@ -1301,7 +1301,11 @@ fn tracker_invalidates_strategy() {
         age(&home, name, 1_699_999_940);
     }
     age(&home, "jobs/strategy.json", 1_700_000_000);
-    let jobs = || home.get(NOW, "/api/jobs").expect("native").1["strategy"].clone();
+    let jobs = || {
+        let (status, body) = home.get(NOW, "/api/jobs").expect("native");
+        assert_eq!(status, 200, "{body}");
+        body["strategy"].clone()
+    };
     assert_eq!(jobs()["suggested"]["dream"][0]["posting_id"], "7");
     let tracker = "career-ops/data/applications.md";
     home.write(tracker, "| # | Date | Company | Status | Report |\n| 7 | 2026-12-05 | Example Shop | Responded | [007](reports/007-example-shop.md) |\n");
@@ -1328,6 +1332,26 @@ fn tracker_invalidates_strategy() {
     legacy["suggested"]["dream"][0]["company"] = json!("Example Shop Inc.");
     home.write("jobs/strategy.json", &legacy.to_string());
     assert_eq!(jobs()["suggested"]["dream"], json!([]));
+
+    // A malformed suggestion neither forces a handoff nor hides a spent employer.
+    for suggested in [
+        json!("broken"),
+        json!({"dream": "broken"}),
+        json!({"dream": ["broken"]}),
+        json!({"dream": [{"company": 7}]}),
+    ] {
+        legacy["suggested"] = suggested;
+        home.write("jobs/strategy.json", &legacy.to_string());
+        assert_eq!(jobs(), legacy);
+    }
+    legacy["suggested"] = json!({
+        "dream": "broken",
+        "target": ["broken", {"company": 7}, {"company": "Example Shop"}]
+    });
+    home.write("jobs/strategy.json", &legacy.to_string());
+    let refreshed = jobs();
+    assert_eq!(refreshed["used_this_season"], json!(["Example Shop"]));
+    assert_eq!(refreshed["suggested"]["target"], json!([]));
 }
 
 fn stale_strategy_and_closed_postings() {
