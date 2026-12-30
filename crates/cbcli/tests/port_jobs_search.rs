@@ -1075,3 +1075,97 @@ fn a_linked_data_or_plugin_folder_still_refuses_the_day_plan() {
         assert_eq!(code, 64, "{linked}: {out}{err}");
     }
 }
+
+// Intentional differences from Python (#3344). Pending screens used to count as failures.
+#[test]
+fn pending_screens_do_not_tell_the_owner_to_stop() {
+    let home = Home::new(&[]);
+    for company in ["Fixture One", "Fixture Two"] {
+        home.ok(&at(START), &["jobs", "log", company, "practice", "screen"]);
+    }
+    let output = home.ok(&at(START), &["review", "--html"]);
+    for text in [output, home.read("out/dashboard.html")] {
+        assert!(!text.contains("Stop applying"));
+    }
+    let row: Value = serde_json::from_str(home.read("review.jsonl").trim()).unwrap();
+    assert_eq!(row["decisions"]["practice_pass_rate"], "no-data");
+    assert_eq!(
+        jobs(&home, START, &["strategy"])["pass_rates"]["practice"],
+        json!({"loops":0,"pass_rate":null})
+    );
+}
+
+// Python counted the break as week two.
+#[test]
+fn a_break_does_not_use_up_the_last_planned_week() {
+    let home = Home::new(&[(
+        "jobs/search.json",
+        r#"{"started":"2026-12-21","baseline_weeks":4}"#,
+    )]);
+    home.write(
+        "out/reports/job-switch-2026-12-21.json",
+        r#"{"version":1,"weeks":[
+        {"week":2,"date":"2027-01-04","hours":5},
+        {"week":1,"date":"2026-12-21","hours":5}]}"#,
+    );
+    for day in ["2027-01-04", "2027-01-10", "2027-01-11"] {
+        let week = jobs(&home, day, &["week"]);
+        for id in ["past-target", "past-pivot"] {
+            let line = tripped(&week, id);
+            assert_eq!(line["from_week"], 4);
+            assert_eq!(line["tripped"], day == "2027-01-11");
+        }
+    }
+}
+
+// Python ignored search-start and returned zeros or the older setting.
+#[test]
+fn funnel_uses_the_search_start_baseline() {
+    let home = Home::new(&[]);
+    let day = "2026-12-01";
+    home.ok(
+        &at(day),
+        &[
+            "jobs",
+            "search-start",
+            "--date",
+            day,
+            "--baseline-funnel",
+            "40,20,2,1",
+        ],
+    );
+    for both in [false, true] {
+        if both {
+            home.ok(
+                &at(day),
+                &["config", "set", "jobs_last_funnel", "40,10,4,1"],
+            );
+        }
+        let result = jobs(&home, day, &["metric", "funnel"]);
+        assert_eq!(
+            result["baseline"],
+            json!({"applied":40,"screen":20,"onsite":2,"offer":1})
+        );
+        assert_eq!(result["focus_stage"], "screen-to-onsite");
+        assert_eq!(result["baseline_source"], "search-start");
+    }
+}
+
+// Python counted both postings in the advice.
+#[test]
+fn practice_counts_one_employer_but_keeps_both_roles() {
+    let home = Home::new(&[]);
+    for (id, company, role) in [
+        ("1", "Fixture Shop", "Engineer"),
+        ("2", "fixture shop Inc.", "Lead"),
+    ] {
+        home.write(&format!("career-ops/reports/00{id}-role.md"),
+            &format!("# Evaluation: {company} — {role}\n\n**URL:** https://jobs.example.com/{id}\n**Score:** 4.6/5\n"));
+        home.ok(&at(START), &["jobs", "choose", id, "practice"]);
+    }
+    let strategy = jobs(&home, START, &["strategy"]);
+    assert_eq!(strategy["tiers"]["practice"].as_array().unwrap().len(), 2);
+    assert!(strategy["steps"]
+        .to_string()
+        .contains("apply to 1 practice company;"));
+}
