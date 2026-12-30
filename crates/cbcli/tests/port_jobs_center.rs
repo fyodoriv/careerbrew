@@ -72,6 +72,7 @@ fn the_command_center_cases() {
     ranking_and_weeks();
     job_switch_checks();
     tracker_only_pipeline();
+    linked_interview();
     follow_ups_and_spent_marks();
     stale_strategy_and_closed_postings();
     broken_switch_views();
@@ -1087,6 +1088,31 @@ fn job_switch_checks() {
         );
         assert_eq!(got["target_total"], json!(total), "{weeks}");
         assert_eq!(got["used_pct"], json!(used), "{weeks}");
+    }
+}
+
+// Intentional difference from Python (#3346): a number alone cannot break a tie.
+fn linked_interview() {
+    let home = Home::new(&[STARTED]);
+    report(&home, 7, "A", "4.2/5");
+    report(&home, 7, "B", "4.1/5");
+    let prep = |link: &str| {
+        home.write("career-ops/data/applications.md", &format!(
+            "| # | Date | Company | Status | Report |\n| 7 | 2026-12-05 | ? | Interview | {link} |\n"
+        ));
+        center(&home, NOW)["next"][0]["do"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(prep("[007](reports/007-a.md)"), "Prep for A onsite");
+    assert_eq!(prep("[007](reports/007-b.md)"), "Prep for B onsite");
+    for link in ["[007]", "—", "[007](reports/007-missing.md)"] {
+        let text = prep(link);
+        assert!(
+            text.contains("007-a.md") && text.contains("007-b.md"),
+            "{text}"
+        );
     }
 }
 
