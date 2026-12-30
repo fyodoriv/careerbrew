@@ -27,6 +27,7 @@ describe("VoicePractice", () => {
     render(<VoicePractice />);
     expect(await screen.findByText(/proudest project/)).toBeInTheDocument();
     expect(screen.getByText(/Speech-to-text is not set up/)).toBeInTheDocument();
+    expect(screen.getByText("brew install ffmpeg")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Record answer" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Typed answer"), { target: { value: "I decided" } });
     fireEvent.click(screen.getByRole("button", { name: "Grade typed answer" }));

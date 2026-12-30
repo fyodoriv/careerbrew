@@ -89,6 +89,19 @@ impl Transport {
         headers: &[(&str, String)],
         allowed: Option<&[String]>,
     ) -> Result<Value> {
+        if matches!(self, Self::Network { .. }) && http::parse_url(url)?.scheme != "https" {
+            return Err(SourceError::connector("a review recheck needs HTTPS"));
+        }
+        self.get_json_once(url, headers, allowed)
+    }
+
+    /// One connector GET. Refuse redirects even on the loopback test server.
+    pub fn get_json_once(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
         self.json(url, headers, allowed, true)
     }
 
@@ -2047,9 +2060,6 @@ fn exchange(
             builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
         } else {
             builder = builder.resolver(resolve);
-        }
-        if no_redirect && parsed.scheme != "https" {
-            return Err(SourceError::connector("a review recheck needs HTTPS"));
         }
         if let Some(proxy) = proxy {
             builder = builder.proxy(proxy);

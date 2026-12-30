@@ -4,7 +4,8 @@
 
 #[path = "common/lock_probe.rs"]
 mod lock_probe;
-
+#[path = "common/study_proposals.rs"]
+mod study_proposals;
 use serde_json::{json, Map, Value};
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -349,7 +350,11 @@ fn staged_inbox_decisions_rebuild_the_log_as_python_does() {
         serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
     assert_eq!(cases.len(), 14);
     let record = fixture();
-    for case in cases {
+    for mut case in cases {
+        // Intentional difference #3337: graphs and the three interview plans.
+        if case["route"] == "/api/inbox/proposal-study/accept" {
+            study_proposals::cap_study(&mut case);
+        }
         compare_decision(&record, &case);
     }
 }
