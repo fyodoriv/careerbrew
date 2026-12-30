@@ -156,14 +156,14 @@ jobs:
       - name: Reserve fixed test ports before downloads
         if: runner.os == 'Linux'
         run: |
-          key=net.ipv4.ip_local_reserved_ports
+          file=/proc/sys/net/ipv4/ip_local_reserved_ports
           ports=$(cut -d '#' -f1 .github/test-ports.txt | tr -d ' \t' | paste -sd, -)
-          if current=$(sysctl -n "$key" 2>/dev/null) &&
-             sudo -n sysctl -qw "$key=${current:+$current,}$ports" 2>/dev/null &&
-             actual=$(sysctl -n "$key" 2>/dev/null); then
-            echo "$key=$actual"
+          if current=$(cat "$file" 2>/dev/null) &&
+             printf '%s\n' "${current:+$current,}$ports" | sudo -n tee "$file" >/dev/null 2>&1 &&
+             actual=$(cat "$file" 2>/dev/null); then
+            echo "$file=$actual"
           else
-            echo "::warning::Cannot set or verify $key on this runner. Continuing with the connector retry."
+            echo "::warning::Cannot set or verify $file on this runner. Continuing with the connector retry."
           fi
 
       - name: Workspace free before preparation
