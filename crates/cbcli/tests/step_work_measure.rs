@@ -1770,6 +1770,12 @@ fn worker_output_refuses_inserted_switches_before_printing() {
         assert!(run.status.success());
         let printed = String::from_utf8(run.stdout).unwrap();
         assert_eq!(checked_output(host, &printed).stdout, printed);
+        if host == "codex" {
+            for prefix in ["codex --disable apps mcp", r#"set -- "$@""#] {
+                let bad = printed.replacen(prefix, &format!("{prefix} -a never"), 1);
+                assert_eq!(checked_output(host, &bad).code, 2);
+            }
+        }
         let start = if host == "codex" {
             "exec codex "
         } else {
@@ -1800,6 +1806,93 @@ fn worker_output_refuses_inserted_switches_before_printing() {
             let refused = checked_output(host, &changed);
             assert_eq!(refused.code, 2, "{host} accepted {switch}");
             assert!(refused.stdout.is_empty());
+        }
+    }
+}
+
+#[test]
+fn worker_model_and_effort_follow_each_host() {
+    use careerbrew_cli::steps::work_start::checked_output;
+    let home = brief_home();
+    for (host, model, effort) in [
+        ("codex", "-m a.B-2_3", "-c model_reasoning_effort=high"),
+        ("claude", "--model a.B-2_3", "--effort high"),
+    ] {
+        for options in [
+            &["--model", "a.B-2_3", "--effort", "high"][..],
+            &["--model", "a.B-2_3"],
+            &["--effort", "high"],
+        ] {
+            let out =
+                common::native_command(&home, &["work", "start", "--host", host, "--issue", "7"])
+                    .args(options)
+                    .output()
+                    .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            let text = String::from_utf8(out.stdout).unwrap();
+            let (line, message) = text.split_once('\n').unwrap();
+            assert_eq!(line.contains(model), options.contains(&"--model"));
+            assert_eq!(line.contains(effort), options.contains(&"--effort"));
+            assert!(message.contains("mark your own PR ready"));
+            assert!(!message.contains("coordinator approval"));
+            assert_eq!(checked_output(host, &text).stdout, text);
+            let value = if options.contains(&"--model") {
+                "a.B-2_3"
+            } else {
+                "high"
+            };
+            let bad = text.replacen(value, &format!("{value} --disable hooks"), 1);
+            assert_eq!(checked_output(host, &bad).code, 2);
+        }
+    }
+}
+
+#[test]
+fn worker_refusals_explain_the_next_step_without_echoing_input() {
+    for (host, issue, options, reason) in [
+        ("claude", "0", &[][..], "positive issue"),
+        ("other", "7", &[], "unknown host"),
+        ("codex", "7", &["--model", "x;echo"], "invalid model"),
+        ("claude", "7", &["--model=-x"], "invalid model"),
+        ("claude", "7", &["--model", "x --bare"], "invalid model"),
+        ("codex", "7", &["--effort", "other"], "unknown effort"),
+        ("claude", "7", &["--effort", "ultra"], "unknown effort"),
+    ] {
+        let home = brief_home();
+        let out =
+            common::native_command(&home, &["work", "start", "--host", host, "--issue", issue])
+                .args(options)
+                .output()
+                .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(err.contains(reason), "{err}");
+        assert!(!err.contains("x;echo"));
+    }
+    for term in [Some("review"), Some("session"), Some("gate"), None] {
+        let home = brief_home();
+        let path = home.data.join("sensitive-terms.txt");
+        if let Some(word) = term {
+            std::fs::write(path, format!("{word}\n")).unwrap();
+        } else {
+            std::fs::create_dir(path).unwrap();
+        }
+        let out =
+            common::native_command(&home, &["work", "start", "--host", "codex", "--issue", "7"])
+                .output()
+                .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(out.stdout.is_empty());
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(err.lines().count(), 1);
+        if let Some(word) = term {
+            assert!(
+                err.contains("CAREERBREW_WORK_LEGACY=1") && !err.contains(word),
+                "{err}"
+            );
+        } else {
+            assert!(err.contains("cannot read private terms"), "{err}");
         }
     }
 }

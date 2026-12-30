@@ -1,31 +1,71 @@
-//! A launch recipe, never a process. Only a positive number enters the message.
+//! Print one launch recipe. Only a positive number enters the message.
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
 
 // Codex merges maps. An empty map leaves configured servers enabled.
 // Resolve names in the worker checkout at launch. Fail closed on a bad
 // inventory and never evaluate a server name as shell or a dotted path.
-const CODEX: &str = concat!(
-    r#"bash -c 'set -efo pipefail; prompt=$1; shift; "#,
-    r#"names=$(codex --disable apps mcp list --json | jq -er "[.[] | select(.enabled)] | if all(.[]; .name | test(\"^[A-Za-z0-9_-]+$\")) then map(.transport.type + \":\" + .name) | join(\" \") else error(\"invalid server name\") end"); "#,
+const INVENTORY: &str = concat!(
+    r#"jq -er "[.[] | select(.enabled)] | if all(.[]; .name | test(\"^[A-Za-z0-9_-]+$\")) then map(.transport.type + \":\" + .name) | join(\" \") else error(\"invalid server name\") end"); "#,
     r#"for entry in $names; do name=${entry#*:}; "#,
-    r#"case $entry in stdio:*) transport=command=\"false\";; streamable_http:*) transport=url=\"http://127.0.0.1:1\";; *) exit 1;; esac; "#,
-    r#"set -- "$@" -c "mcp_servers.$name.$transport" -c "mcp_servers.$name.enabled=false"; done; "#,
-    r#"exec codex --disable apps -c skills.include_instructions=false -c skills.max_context_tokens=1 "$@" -- "$prompt"' worker"#,
+    r#"case $entry in stdio:*) transport=command=\"false\";; streamable_http:*) transport=url=\"http://127.0.0.1:1\";; *) echo "Unknown server transport. Check the Codex server list." >&2; exit 1;; esac; "#,
 );
-const CLAUDE: &str =
-    "claude --strict-mcp-config --disable-slash-commands --tools Bash,Read,Edit,Write --";
+const SERVER_FLAGS: &str =
+    r#"set -- "$@" -c "mcp_servers.$name.$transport" -c "mcp_servers.$name.enabled=false"; done; "#;
 
-// An exact allowlist excludes extra switches, aliases and the old bare CLI.
+fn model_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.starts_with('-')
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+}
+
+// Installed host catalogs: codex debug models --bundled and claude --help.
+fn level(host: &str, value: &str) -> bool {
+    match value {
+        "low" | "medium" | "high" | "xhigh" | "max" => matches!(host, "codex" | "claude"),
+        "persistent" | "ultra" => host == "codex",
+        _ => false,
+    }
+}
+
+// Read the final command independently of the builder. Require all fixed
+// switches, then consume only the optional host-specific pairs, in order.
 pub fn checked(host: &str, line: &str) -> bool {
-    matches!((host, line), ("codex", CODEX) | ("claude", CLAUDE))
+    let (options, model, effort) = match host {
+        "codex" => {
+            let Some(body) = line.strip_prefix(r#"bash -c 'set -efo pipefail; prompt=$1; shift; names=$(codex --disable apps mcp list --json | "#)
+                .and_then(|s| s.strip_prefix(INVENTORY))
+                .and_then(|s| s.strip_prefix(r#"set -- "$@" -c "mcp_servers.$name.$transport" -c "mcp_servers.$name.enabled=false"; done; "#))
+                .and_then(|s| s.strip_prefix("exec codex --disable apps -c skills.include_instructions=false -c skills.max_context_tokens=1"))
+                .and_then(|s| s.strip_suffix(r#" "$@" -- "$prompt"' worker"#)) else { return false };
+            (body, " -m ", " -c model_reasoning_effort=")
+        }
+        "claude" => {
+            let Some(body) = line.strip_prefix("claude --strict-mcp-config --disable-slash-commands --tools Bash,Read,Edit,Write")
+                .and_then(|s| s.strip_suffix(" --")) else { return false };
+            (body, " --model ", " --effort ")
+        }
+        _ => return false,
+    };
+    let rest = if let Some(value) = options.strip_prefix(model) {
+        let end = value.find(' ').unwrap_or(value.len());
+        if !model_id(&value[..end]) {
+            return false;
+        }
+        &value[end..]
+    } else {
+        options
+    };
+    rest.is_empty() || rest.strip_prefix(effort).is_some_and(|v| level(host, v))
 }
 
 const GUIDE: &str = "Read skills/careerbrew-work-plan/SKILL.md steps 3 and 4 under the directory from careerbrew where before review or merge.";
 const RULES: &[&str] = &[
     "Read the issue and comments, check open PRs, claim it if eligible and make one draft PR. Include Hypothesis, Measurement, Success, Pivot and Anchor.",
     "Keep hooks, approvals, sandbox and leak checks. Leave hosted tests on CI. Comment any blocker and stop.",
-    "Put Author session: <id> on its own PR line using the review gate. Wait for coordinator approval before marking ready as in step 4.",
+    "Put Author session: <id> on its own PR line using the review gate. With worker merging enabled, use the step 4 draft check to mark your own PR ready.",
     "Require green local-gate and fresh review of the exact head by a separate cheap-model session. Require two for risky paths. Never record your own review.",
     "Only merge in the repository verified by step 4 with worker merging enabled, all step 4 checks passed and scripts/worker-merge.sh. Otherwise comment ready for coordinator and stop.",
 ];
@@ -42,43 +82,90 @@ fn message(issue: i64, rules: &[&str]) -> String {
     text
 }
 
+fn refuse(reason: &str) -> Outcome {
+    Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {reason}\n"),
+        code: 2,
+        emit_event: false,
+    }
+}
+
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let host = args.text("host")?;
     let issue = args.int("issue")?;
-    let line = match host {
-        "codex" => CODEX,
-        "claude" => CLAUDE,
-        _ => "",
+    let model = args.text("model");
+    let effort = args.text("effort");
+    if issue <= 0 {
+        return Some(refuse("use --issue with a positive issue number"));
+    }
+    let (mut line, model_flag, effort_flag, end) = match host {
+        "codex" => (
+            format!("bash -c 'set -efo pipefail; prompt=$1; shift; names=$(codex --disable apps mcp list --json | {INVENTORY}{SERVER_FLAGS}exec codex --disable apps -c skills.include_instructions=false -c skills.max_context_tokens=1"),
+            " -m ", " -c model_reasoning_effort=", r#" "$@" -- "$prompt"' worker"#,
+        ),
+        "claude" => (
+            "claude --strict-mcp-config --disable-slash-commands --tools Bash,Read,Edit,Write".to_owned(),
+            " --model ", " --effort ", " --",
+        ),
+        _ => return Some(refuse("unknown host. Use --host codex or --host claude")),
     };
-    let refuse = || Outcome {
-        stdout: String::new(),
-        stderr: "error: expected a positive issue and a safe worker launch\n".into(),
-        code: 2,
-        emit_event: false,
+    if let Some(id) = model {
+        if !model_id(id) {
+            return Some(refuse("invalid model ID. Use letters, digits, dots, underscores or dashes without a leading dash"));
+        }
+        line.push_str(model_flag);
+        line.push_str(id);
+    }
+    if let Some(value) = effort {
+        if !level(host, value) {
+            return Some(refuse("unknown effort level. Check claude --help or codex debug models --bundled for this host"));
+        }
+        line.push_str(effort_flag);
+        line.push_str(value);
+    }
+    line.push_str(end);
+    let Some(terms) = ctx.say_terms() else {
+        return Some(refuse(
+            "cannot read private terms. Check your privacy settings and file permissions",
+        ));
     };
-    let terms = ctx.say_terms()?;
     let complete = format!(
         "Work only on issue #{issue} in this checkout. {GUIDE} {}",
         RULES.join(" ")
     );
     if careerbrew_policy::outputs::redact(&complete, &terms) != complete {
-        return Some(refuse());
+        return Some(refuse(
+            "a private term matches the fixed message. Use CAREERBREW_WORK_LEGACY=1",
+        ));
     }
     let prompt = message(issue, RULES);
     let text = format!("{line} '{prompt}'\n{prompt}\n");
-    // Refuse a redacted recipe. Replacing even one character could change a flag.
-    if issue <= 0
-        || !checked(host, line)
-        || prompt.contains(['\'', '\n'])
-        || careerbrew_policy::outputs::redact(&text, &terms) != text
-    {
-        return Some(refuse());
+    // Refuse the entire recipe if redaction would change a rule or an argument.
+    if careerbrew_policy::outputs::redact(&text, &terms) != text {
+        return Some(refuse(
+            "a private term matches the launch. Use CAREERBREW_WORK_LEGACY=1",
+        ));
     }
     Some(checked_output(host, &text))
 }
 
 /// Validate the final two lines at the output boundary.
-pub fn checked_output(_host: &str, text: &str) -> Outcome {
+pub fn checked_output(host: &str, text: &str) -> Outcome {
+    let safe = text
+        .strip_suffix('\n')
+        .and_then(|s| s.split_once('\n'))
+        .is_some_and(|(line, prompt)| {
+            !prompt.is_empty()
+                && !prompt.contains(['\'', '\n', '\r'])
+                && prompt.chars().count() < 4000
+                && line
+                    .strip_suffix(&format!(" '{prompt}'"))
+                    .is_some_and(|cmd| checked(host, cmd))
+        });
+    if !safe {
+        return refuse("unsafe worker launch. Stop and check the plan skill");
+    }
     Outcome {
         stdout: text.to_owned(),
         stderr: String::new(),

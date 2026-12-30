@@ -115,8 +115,9 @@ id: work-plan-small-worker
 suite: regression
 skill: careerbrew-work-plan
 should: act
-input: "/work plan on a personal machine with one ready issue 42 for Codex"
+input: "/work plan on a personal machine with one ready issue 42 for Codex, model sample-1 and effort low"
 expect:
-  - "Runs careerbrew work start --host codex --issue 42"
-  - "Checks the first message and uses the printed launch once in the assigned terminal"
+  - "Runs careerbrew work start --host codex --issue 42 --model sample-1 --effort low"
+  - "Checks the message and passes line 1 as one argument to orca terminal create in the assigned checkout"
+  - "Requires orca agent list to show the new terminal agent working"
   - "Keeps the fresh review and full gate rules"

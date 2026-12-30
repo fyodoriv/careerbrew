@@ -5709,14 +5709,11 @@
    {
     "name": "host",
     "flag": "--host",
-    "kind": "choice",
-    "choices": [
-     "codex",
-     "claude"
-    ],
+    "kind": "text",
+    "choices": null,
     "required": true,
     "many": false,
-    "help": "worker program",
+    "help": "codex or claude",
     "default": null
    },
    {
@@ -5727,6 +5724,26 @@
     "required": true,
     "many": false,
     "help": "positive issue number",
+    "default": null
+   },
+   {
+    "name": "model",
+    "flag": "--model",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "model ID for this launch",
+    "default": null
+   },
+   {
+    "name": "effort",
+    "flag": "--effort",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "reasoning level for this host",
     "default": null
    }
   ],

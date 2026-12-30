@@ -37,11 +37,35 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 ## 3. Launch and check each worker
 
 For one Codex or Claude issue, run `careerbrew work start --host <host> --issue <N>` (US-3160).
-It prints two lines. Check the first message on line 2 against step 4.
-Create the worktree below without `--agent`, its options or `--prompt`.
-In its terminal run only line 1. It already includes the message.
+Pass each owner choice from step 2 to the printer. Leave unset choices out.
+Use Bash with the assigned host, issue and repository path.
+
+```bash
+options=()
+if [[ -n ${model:-} ]]; then options+=(--model "$model"); fi
+if [[ -n ${effort:-} ]]; then options+=(--effort "$effort"); fi
+recipe=$(careerbrew work start --host "$host" --issue "$issue" "${options[@]}") || exit 1
+printf '%s\n' "$recipe"
+```
+
+Check the first message on line 2 against step 4.
 Check the guide under `careerbrew where` and the merge script in the target repo when worker merging applies.
 On refusal, stop and report it. Never strip the flags.
+Create one checkout without an agent.
+
+```bash
+orca worktree create --name "$host-$issue" --repo "path:$repo" --issue "$issue" --base-branch origin/main --json
+```
+
+Set `folder` to the returned checkout path. Pass line 1 as one argument once.
+It already includes the message. Match the new terminal agent and host in this checkout.
+Only `working` proves it is live. If absent or already `done`, report that state and do not launch a duplicate.
+
+```bash
+line="${recipe%%$'\n'*}"
+orca terminal create --worktree "path:$folder" --command "$line" --json
+orca agent list --worktree "path:$folder" --json
+```
 
 With `CAREERBREW_WORK_LEGACY=1`, use the original launch below instead.
 Kimi always uses this original launch.
