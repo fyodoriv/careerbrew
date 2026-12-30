@@ -2302,6 +2302,10 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
     (",check,brief,measure,", ",check,measure,"),
     (", check, brief, measure,", ", check, measure,"),
     ("    brief               show the tracks and next steps for this /work chat\n", ""),
+    // Intentional difference #3163: a native label action.
+    (",rank,label,tokens,", ",rank,tokens,"),
+    (", rank, label, tokens,", ", rank, tokens,"),
+    ("    label               correct a work task label\n", ""),
     (",check,measure,rank,tokens,", ",check,measure,tokens,"),
     (", check, measure, rank, tokens,", ", check, measure, tokens,"),
     ("    rank                rank open tasks for the work plan\n", ""),
@@ -2317,6 +2321,7 @@ pub const NEWER_PAGES: &[&str] = &[
     "work measure",
     "work brief",
     "work rank",
+    "work label",
 ];
 
 /// A help page or usage error without the newer options and commands, as

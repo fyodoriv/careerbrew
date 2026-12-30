@@ -136,6 +136,13 @@ Use the [private settings](privacy.md#private-plan-ranking-3163) for project goa
 Supply an array of batches in today's order. Each has a `project` from the ranked list and a `tasks` array.
 A failed read supplies `error: true` instead. Only the project name appears in `failed_projects`.
 
+Pipe the same batches to `careerbrew work label --screen` before ranking. Include `title` and `body` on each task. Set `public: true` only for verified public issue text.
+A private Ollama screen checks the project goal once per changed input. A match goes to a stronger local `work-strong` Ollama route if configured. Otherwise only public issues can use the free hosted route. Missing or invalid replies leave the task in upkeep.
+
+Correct a decision with `careerbrew work label --project sample --number 7 --kind goal --worker cheap` or use **Actions → work label** with Screen off and confirm.
+Choose `goal` for the project goal or `upkeep` for maintenance. Choose `cheap` for easy work or `strong` for complex work.
+A saved label overrides the caller link and adds `worker` to the ranked task. An owner decision survives edits and future screens. Changing the project goal invalidates the old link until corrected.
+
 Each open task needs a positive integer `number`. Supply a nonblank `goal_link` string for linked work.
 Set the boolean flags `assigned`, `blocked`, `open_pr`, `broken_main`, `security` and `urgent` when true.
 The caller must check these facts first. Omission means false. Only the owner can request urgency.

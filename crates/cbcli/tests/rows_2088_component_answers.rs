@@ -1157,6 +1157,7 @@ const NEW_COMMANDS: &[&str] = &[
     // Intentional difference #3160: omit the native-only brief row from replay.
     "work.brief",
     "work.rank",
+    "work.label",
 ];
 
 /// The rows without the new commands, the new options and the judge help of

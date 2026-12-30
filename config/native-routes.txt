@@ -163,6 +163,7 @@ work.check.list native
 work.brief native
 work.measure native
 work.rank native
+work.label native
 work.tokens native
 work.promo native
 work.gaps native

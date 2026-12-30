@@ -1,0 +1,166 @@
+//! Native work.label contract (US-3163).
+mod common;
+#[path = "common/model.rs"]
+mod model;
+use careerbrew_voice::http::Fixture;
+use common::{native_command, Home, Setup};
+use serde_json::{json, Value};
+use std::io::Write;
+use std::process::Stdio;
+
+fn setup() -> Home {
+    common::strict("2026-12-30T12:00:00");
+    common::prepare_setup(&Setup {
+        id: "work-label",
+        cli: &[],
+        files: &[
+            ("settings.yaml", "project_priority: [sample]\n"),
+            (
+                "work/ranking.yaml",
+                "projects:\n  sample: {kind: goal, goal: PRIVATE_CANARY}\n",
+            ),
+        ],
+    })
+}
+
+fn run(h: &Home, args: &[&str], input: Value) -> String {
+    let mut child = native_command(h, args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn batch(title: &str) -> Value {
+    json!([{"project":"sample","tasks":[{"number":7,"title":title,"body":"public details","public":true,"labels":["SECRET_LABEL"],"goal_link":"stale"}]}])
+}
+
+fn rank(h: &Home) -> Value {
+    serde_json::from_str(&run(h, &["work", "rank", "--json"], batch("changed"))).unwrap()
+}
+
+fn reply(answer: &str) -> (u16, Vec<u8>) {
+    (
+        200,
+        serde_json::to_vec(&json!({"choices":[{"message":{"content":answer}}]})).unwrap(),
+    )
+}
+
+const SCREEN: &[&str] = &["work", "label", "--screen"];
+
+#[test]
+fn only_public_text_reaches_the_second_route_once() {
+    let mut h = setup();
+    let server = Fixture::start(vec![
+        reply("true"),
+        reply(r#"{"kind":"goal","worker":"cheap"}"#),
+        reply("false"),
+        reply("true"),
+        reply("true"),
+    ])
+    .unwrap();
+    model::model_repo(&mut h, server.port, false);
+    let config = h._dir.path().join("repo/config/models.yaml");
+    writeln!(std::fs::OpenOptions::new().append(true).open(config).unwrap(),
+        "  - name: free-hosted\n    provider: cloudflare-workers-ai\n    base_url: {}\n    model: synthetic-strong\n    private_data: false",server.url()).unwrap();
+    for _ in 0..2 {
+        run(&h, SCREEN, batch("public title"));
+    }
+    let calls = server.seen();
+    assert_eq!(calls.len(), 2);
+    assert!(calls[0]
+        .body
+        .as_ref()
+        .unwrap()
+        .to_string()
+        .contains("PRIVATE_CANARY"));
+    let hosted = calls[1].body.as_ref().unwrap();
+    assert_eq!(hosted["model"], "synthetic-strong");
+    let message = &hosted["messages"][1]["content"];
+    assert_eq!(
+        serde_json::from_str::<Value>(message.as_str().unwrap()).unwrap(),
+        json!({"title":"public title","body":"public details"})
+    );
+    for secret in ["PRIVATE_CANARY", "SECRET_LABEL", "stale", "sample"] {
+        assert!(!hosted.to_string().contains(secret));
+    }
+    let result = rank(&h);
+    assert_eq!(result["tasks"][0]["kind"], "goal");
+    assert_eq!(result["tasks"][0]["worker"], "cheap");
+    run(&h, SCREEN, batch("new title"));
+    assert_eq!(server.seen().len(), 3);
+    let mut private = batch("private");
+    private[0]["tasks"][0]["public"] = json!(false);
+    run(&h, SCREEN, private);
+    run(&h, SCREEN, batch("PRIVATE_CANARY"));
+    assert_eq!(server.seen().len(), 5);
+    for call in &server.seen()[2..] {
+        assert_eq!(call.body.as_ref().unwrap()["model"], "synthetic:1b");
+    }
+    assert_eq!(rank(&h)["tasks"][0]["kind"], "upkeep");
+}
+
+#[test]
+fn damaged_screen_and_owner_override() {
+    let mut h = setup();
+    let server = Fixture::start(vec![reply("true some junk")]).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    let notice = run(&h, SCREEN, batch("first"));
+    assert!(notice.contains("upkeep") && notice.lines().count() == 1);
+    assert_eq!(rank(&h)["tasks"][0]["kind"], "upkeep");
+    let output = native_command(
+        &h,
+        &[
+            "work",
+            "label",
+            "--project",
+            "sample",
+            "--number",
+            "7",
+            "--kind",
+            "goal",
+            "--worker",
+            "strong",
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    run(&h, SCREEN, batch("changed"));
+    assert_eq!(server.seen().len(), 1);
+    let result = rank(&h);
+    assert_eq!(result["tasks"][0]["kind"], "goal");
+    assert_eq!(result["tasks"][0]["worker"], "strong");
+    std::fs::write(h.data.join("settings.yaml"), "project_priority: [other]\n").unwrap();
+    assert_eq!(rank(&h)["tasks"], json!([]));
+}
+
+#[test]
+fn missing_model_and_missing_link_are_upkeep() {
+    let h = setup();
+    let mut input = batch("unlinked");
+    input[0]["tasks"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("goal_link");
+    let result: Value = serde_json::from_str(&run(&h, &["work", "rank"], input.clone())).unwrap();
+    assert_eq!(result["tasks"][0]["kind"], "upkeep");
+    assert!(run(&h, SCREEN, input).contains("upkeep"));
+    assert_eq!(rank(&h)["tasks"][0]["kind"], "upkeep");
+}
+
+#[test]
+fn agent_text_budgets() {
+    assert!(include_bytes!("../../../commands/work.md").len() <= 7000);
+    assert!(include_bytes!("../../../docs/agent-hosts.md").len() <= 7000);
+}

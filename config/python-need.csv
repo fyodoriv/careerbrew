@@ -293,6 +293,7 @@ work.team.remove,init,native,handled
 work.brief,init,native,handled
 work.measure,init,native,handled
 work.rank,init,native,handled
+work.label,init,native,handled
 work.tokens,init,native,handled
 GET /api/changes,init,native,native-route
 GET /api/tab-key,init,native,native-route
@@ -660,6 +661,7 @@ work.team.remove,plugin,native,handled
 work.brief,plugin,native,handled
 work.measure,plugin,native,handled
 work.rank,plugin,native,handled
+work.label,plugin,native,handled
 work.tokens,plugin,native,handled
 GET /api/changes,plugin,native,native-route
 GET /api/tab-key,plugin,native,native-route
@@ -1027,6 +1029,7 @@ work.team.remove,tty,native,handled
 work.brief,tty,native,handled
 work.measure,tty,native,handled
 work.rank,tty,native,handled
+work.label,tty,native,handled
 work.tokens,tty,native,handled
 GET /api/changes,tty,native,native-route
 GET /api/tab-key,tty,native,native-route
@@ -1394,6 +1397,7 @@ work.team.remove,used,native,handled
 work.brief,used,native,handled
 work.measure,used,native,handled
 work.rank,used,native,handled
+work.label,used,native,handled
 work.tokens,used,native,handled
 GET /api/changes,used,native,native-route
 GET /api/tab-key,used,native,native-route
@@ -1761,6 +1765,7 @@ work.team.remove,seeded,native,handled
 work.brief,seeded,native,handled
 work.measure,seeded,native,handled
 work.rank,seeded,native,handled
+work.label,seeded,native,handled
 work.tokens,seeded,native,handled
 GET /api/changes,seeded,native,native-route
 GET /api/tab-key,seeded,native,native-route
