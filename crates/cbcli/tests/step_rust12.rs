@@ -1702,3 +1702,81 @@ fn missing_pytest_is_not_a_broken_pr_and_creates_no_task() {
         );
     }
 }
+
+#[test]
+fn damaged_deck_is_saved_before_cli_and_web_imports() {
+    strict(NOW);
+    for via in ["cli", "ui"] {
+        let home = recovery_home();
+        let source = home.home.join("readme.md");
+        std::fs::write(&source, "# Sample").unwrap();
+        let start = native_command(
+            &home,
+            &[
+                "learn",
+                "start",
+                "alpha",
+                "--file",
+                &format!("readme:{}", source.display()),
+            ],
+        )
+        .output()
+        .unwrap();
+        assert!(start.status.success(), "{start:?}");
+        let folder = home.data.join("learn/alpha");
+        let deck = folder.join("concepts.yaml");
+        let backup = "concepts-2026-11-20-090000.yaml";
+        let saved = folder.join(backup);
+        let log = folder.join("log.jsonl");
+        let answers="{\"concept\":\"queue\",\"result\":\"correct\"}\n{\"concept\":\"worker\",\"result\":\"wrong\"}\n";
+        let broken = "concepts: [unfinished\n";
+        std::fs::write(&deck, broken).unwrap();
+        std::fs::write(&log, answers).unwrap();
+        let input = home.home.join("new.yaml");
+        std::fs::write(&input, CONCEPTS).unwrap();
+        let mut cmd = native_command(
+            &home,
+            &[
+                "learn",
+                "concepts",
+                "alpha",
+                input.to_str().unwrap(),
+                "--consume",
+            ],
+        );
+        if via == "ui" {
+            cmd.env("CAREERBREW_NATIVE_VIA", "ui");
+        } else {
+            cmd.arg("--json");
+        }
+        std::fs::write(&saved, "earlier backup").unwrap();
+        let refused = cmd.output().unwrap();
+        assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+        assert!(String::from_utf8(refused.stderr).unwrap().contains(backup));
+        for (path, content) in [
+            (&deck, broken),
+            (&log, answers),
+            (&input, CONCEPTS),
+            (&saved, "earlier backup"),
+        ] {
+            assert_eq!(std::fs::read_to_string(path).unwrap(), content);
+        }
+        assert!(!folder.join("srs/decks/concepts.yaml").exists());
+        std::fs::remove_file(&saved).unwrap();
+        let imported = cmd.output().unwrap();
+        assert!(imported.status.success(), "{imported:?}");
+        let text = String::from_utf8(imported.stdout).unwrap();
+        if via == "ui" {
+            assert!(text.contains(backup), "{text}");
+        } else {
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&text).unwrap()["backup"],
+                backup
+            );
+        }
+        assert_eq!(std::fs::read_to_string(saved).unwrap(), broken);
+        assert_eq!(std::fs::read_to_string(log).unwrap(), answers);
+        assert!(std::fs::read_to_string(deck).unwrap().contains("The queue"));
+        assert!(!input.exists());
+    }
+}
