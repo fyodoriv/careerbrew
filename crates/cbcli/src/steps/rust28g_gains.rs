@@ -610,17 +610,22 @@ impl Round {
 }
 
 // Check uniqueness again under the save lock in case a second row appeared.
-fn find(rows: &[Canon], ident: &str) -> Option<(usize, Pairs)> {
+fn find(rows: &[Canon], ident: &str) -> Result<(usize, Pairs), Stop> {
     let mut matches = rows.iter().enumerate().filter_map(|(at, row)| match row {
         Canon::Map(pairs) if word(pairs, "id") == Some(ident) => Some((at, pairs)),
         _ => None,
     });
-    let (at, pairs) = matches.next()?;
-    matches.next().is_none().then(|| (at, pairs.clone()))
+    let (at, pairs) = matches
+        .next()
+        .ok_or_else(|| Stop::Gain(format!("no gain {ident} (careerbrew career gains)")))?;
+    if matches.next().is_some() {
+        return Err(Stop::Gain(format!("gain id {ident} is used twice, so nothing was saved. Give each gain a unique id with `careerbrew data edit career/gains.jsonl`.")));
+    }
+    Ok((at, pairs.clone()))
 }
 
 enum Stop {
-    /// No gain in this batch can safely start a model round.
+    /// Stop here and report the rows already processed.
     Storage(&'static str),
     /// A `GainError`.
     Gain(String),
@@ -639,8 +644,7 @@ fn bad_row(ident: &str, key: &str) -> Stop {
 fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     let ledger = Ledger::read(ctx).ok_or(Stop::Damaged(BAD_GAINS.into()))?;
     let damaged = || Stop::Damaged(BAD_GAINS.into());
-    let missing = || Stop::Gain(format!("no gain {ident} (careerbrew career gains)"));
-    let (_, gain) = find(&ledger.rows, ident).ok_or_else(missing)?;
+    let (_, gain) = find(&ledger.rows, ident)?;
     let state = word(&gain, "state")
         .ok_or_else(|| bad_row(ident, "state"))?
         .to_owned();
@@ -714,10 +718,11 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
         description = role.from_project.then(|| role.text.clone());
         let record =
             judge_record(ctx, &gain, &role.text).ok_or(Stop::Damaged(BAD_EVENTS.into()))?;
-        // The last round may need a task. Check both destinations before
-        // spending any calls, without holding a lock while the judges work.
-        careerbrew_projects::priorities::load_to_save(&ctx.root)
-            .map_err(|_| Stop::Storage(BAD_TASK))?;
+        // Only the final round can create a task.
+        if before + 1 >= MAX_ROUNDS {
+            careerbrew_projects::priorities::load_to_save(&ctx.root)
+                .map_err(|_| Stop::Storage(BAD_TASK))?;
+        }
         tempfile::NamedTempFile::new_in(ctx.root.join("career"))
             .and_then(|probe| probe.close())
             .map_err(|_| {
@@ -795,8 +800,9 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     // The judges took a while: another command may have saved the list. Their
     // answers are about the row as it was read, so a changed row keeps.
     Ledger::change(ctx, |mut ledger| {
-        let Some((at, mut row)) = find(&ledger.rows, ident) else {
-            return Some(Err(missing()));
+        let (at, mut row) = match find(&ledger.rows, ident) {
+            Ok(found) => found,
+            Err(why) => return Some(Err(why)),
         };
         if row != gain {
             return Some(Err(Stop::Gain(format!(
@@ -978,6 +984,7 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
     let named = requested.is_some();
     let mut results = Vec::new();
     let mut damaged = 0;
+    let mut storage_error = String::new();
     for item in &ids {
         let id = match item {
             Candidate::Id(id) => id,
@@ -985,13 +992,19 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
                 damaged += 1;
                 results.push(Round::failed(
                     &format!("row {row}"),
-                    format!("{why} in career/gains.jsonl. Give each gain a unique text id."),
+                    format!("{why}. Give each gain a unique text id with `careerbrew data edit career/gains.jsonl`."),
                 ));
                 continue;
             }
         };
         match judge_one(ctx, id, terms) {
-            Err(Stop::Storage(why)) => return stopped(why),
+            Err(Stop::Storage(why)) => {
+                if results.is_empty() {
+                    return stopped(why);
+                }
+                storage_error = format!("error: {why}\n");
+                break;
+            }
             Ok(result) => results.push(result),
             Err(Stop::Gain(why)) if named => return said(gain_error(&why)),
             Err(Stop::Damaged(why)) if named => return stopped(&why),
@@ -1005,6 +1018,7 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
     }
     let failed = results.iter().filter(|r| r.error.is_some()).count();
     let code = match failed {
+        _ if !storage_error.is_empty() => 1,
         0 => 0,
         // Nothing was judged, and damaged data is why.
         _ if damaged == results.len() => 1,
@@ -1014,7 +1028,7 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         let items = results.iter().map(round_json).collect::<Vec<_>>();
         return out(
             format!("{{\"results\": [{}]}}\n", items.join(", ")),
-            String::new(),
+            storage_error,
             code,
         );
     }
@@ -1038,5 +1052,5 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         );
     }
     lines.push_str(&super::say_text(&last, terms));
-    out(lines, String::new(), code)
+    out(lines, storage_error, code)
 }

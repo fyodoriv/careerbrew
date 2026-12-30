@@ -202,7 +202,7 @@ fn first_paragraph(text: &str) -> String {
         } else if comment || raw.starts_with("<!--") {
             comment = !raw.contains("-->");
         } else if !(front || fence) {
-            let line = markup.clean(raw, &mut tag);
+            let line = markup.clean(raw, &mut tag, words.is_empty());
             if underline(&line) {
                 // The lines above it were a title.
                 words.clear();
@@ -237,9 +237,8 @@ fn first_paragraph(text: &str) -> String {
 /// The HTML and Markdown that is not text. `<https://…>` and a placeholder
 /// such as `<name>` name no HTML element, so they stay.
 struct Markup {
-    code: Regex,
+    code_or_heading: Regex,
     link: Regex,
-    heading: Regex,
     tag: Regex,
     image: Regex,
     empty_link: Regex,
@@ -253,11 +252,12 @@ impl Markup {
         let attrs = r#"(?:[^<>"']|"[^"]*"|'[^']*')*"#;
         let destination = r"(?:\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])";
         Some(Self {
-            code: new(r"``[^`]*``|`[^`]*`")?,
+            code_or_heading: new(&format!(
+                r"(?i)``[^`]*``|`[^`]*`|<h[1-6](?:\s{attrs})?>.*?</h[1-6]\s*>"
+            ))?,
             link: new(&format!(
                 r"(?i)<a\s{attrs}>.*?</a\s*>|\[[^\]]+\]{destination}"
             ))?,
-            heading: new(r"(?i)<h[1-6](?:\s[^<>]*)?>.*?</h[1-6]\s*>")?,
             tag: new(&format!(
                 r"(?i)</?(a|abbr|b|big|blockquote|br|center|code|del|details|div|em|figcaption|figure|font|footer|h[1-6]|header|hr|i|img|kbd|li|nav|ol|p|picture|pre|s|section|small|span|strong|sub|summary|sup|svg|table|tbody|td|th|thead|tr|u|ul|video)(?:[\s/]{attrs})?(?:>|$)|<source[\s/]{attrs}(?:>|$)"
             ))?,
@@ -268,23 +268,28 @@ impl Markup {
     }
 
     /// The text of one line. `open` says that a tag runs on to a later line.
-    fn clean(&self, line: &str, open: &mut bool) -> String {
+    fn clean(&self, line: &str, open: &mut bool, leading: bool) -> String {
         // Navigation has no words outside its links and surrounding tags.
-        let outside = self.link.replace_all(line, "");
-        if outside != line
-            && !self
+        if leading && self.link.find_iter(line).nth(1).is_some() {
+            let outside = self.link.replace_all(line, "");
+            if !self
                 .tag
                 .replace_all(&outside, "")
                 .chars()
                 .any(char::is_alphanumeric)
-        {
-            return String::new();
+            {
+                return String::new();
+            }
         }
         let mut text = String::new();
         let mut at = 0;
-        for span in self.code.find_iter(line) {
+        // The outer span wins: skip a heading containing code and keep
+        // a literal heading inside code.
+        for span in self.code_or_heading.find_iter(line) {
             text.push_str(&self.prose(&line[at..span.start()], open));
-            text.push_str(span.as_str());
+            if span.as_str().starts_with('`') {
+                text.push_str(span.as_str());
+            }
             at = span.end();
         }
         text.push_str(&self.prose(&line[at..], open));
@@ -300,8 +305,7 @@ impl Markup {
             *open = false;
             rest = after;
         }
-        let text = self.heading.replace_all(rest, "");
-        let text = self.tag.replace_all(&text, |found: &Captures| {
+        let text = self.tag.replace_all(rest, |found: &Captures| {
             *open |= !found[0].ends_with('>');
             if found
                 .get(1)
