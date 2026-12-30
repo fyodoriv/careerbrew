@@ -75,6 +75,11 @@ pub fn pick(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value>>
         return Ok(None);
     }
     let mut pick = found.swap_remove(at);
+    // The same public merge can appear in several delivery windows. Retain
+    // only its object ID when Today or the reminder rolls the date forward.
+    if kept["taught_changes"].is_array() {
+        pick["taught_changes"] = kept["taught_changes"].clone();
+    }
     pick["date"] = json!(today);
     pick["work"] = json!(work);
     save(&ctx.root, &pick)?;
@@ -131,6 +136,7 @@ pub fn complete(ctx: &Ctx, lesson: &Value, confirmed: bool, seconds: i64) -> Res
             &step,
             &json!({"confirmed":confirmed}),
             Some(seconds),
+            false,
         )?;
     }
     Ok(())

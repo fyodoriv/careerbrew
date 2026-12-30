@@ -861,6 +861,20 @@ impl State {
         }
     }
 
+    // The request guard has checked the header. Also enforce the stored
+    // proof and wall-clock expiry used by the action subprocess.
+    fn drill_owner(&self, req: &Request) -> bool {
+        self.store_owner_proof();
+        token::stored_token(&self.ctx).is_some_and(|(stored, created)| {
+            let pinned = !self.tokens.pinned.is_empty();
+            (pinned
+                || req
+                    .header("X-Careerbrew-Token")
+                    .is_some_and(|given| ct_eq(given.as_bytes(), stored.as_bytes())))
+                && token::proof_now(&self.ctx) < token::expires(&self.ctx, created)
+        })
+    }
+
     /// `web_token()`: the stable token, made when missing or expired, under `day/web.lock`.
     pub fn web_token(&self) -> String {
         self.web_token_at(token::now(&self.ctx)).0
@@ -1552,6 +1566,9 @@ impl State {
                 path,
                 &parsed,
                 self.practice_runner,
+                path == "/api/teach/complete"
+                    && parsed["step"]["kind"] == "drill"
+                    && self.drill_owner(req),
             )
             .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
         })?;

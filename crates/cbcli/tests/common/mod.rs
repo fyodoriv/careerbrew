@@ -2300,13 +2300,20 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
         "",
     ),
-    (",rank,teacher,tokens,", ",rank,tokens,"),
-    (", rank, teacher, tokens,", ", rank, tokens,"),
+    (",label,teacher,tokens,", ",label,tokens,"),
+    (", label, teacher, tokens,", ", label, tokens,"),
     ("    teacher             open today's teaching chat beside the work\n", ""),
-    // Intentional difference #3160: remove brief before replaying the measure change.
+    // Intentional difference #3160: remove start and brief before replaying the measure change.
+    (",brief,start,measure,", ",brief,measure,"),
+    (", brief, start, measure,", ", brief, measure,"),
+    ("    start               print one worker launch and first message\n", ""),
     (",check,brief,measure,", ",check,measure,"),
     (", check, brief, measure,", ", check, measure,"),
     ("    brief               show the tracks and next steps for this /work chat\n", ""),
+    // Intentional difference #3163: a native label action.
+    (",rank,label,tokens,", ",rank,tokens,"),
+    (", rank, label, tokens,", ", rank, tokens,"),
+    ("    label               correct a work task label\n", ""),
     (",check,measure,rank,tokens,", ",check,measure,tokens,"),
     (", check, measure, rank, tokens,", ", check, measure, tokens,"),
     ("    rank                rank open tasks for the work plan\n", ""),
@@ -2321,7 +2328,9 @@ pub const NEWER_PAGES: &[&str] = &[
     "jobs levels-sign-in",
     "work measure",
     "work brief",
+    "work start",
     "work rank",
+    "work label",
     "work teacher",
 ];
 
@@ -2361,9 +2370,25 @@ pub fn recorded_repair_help(text: &str) -> String {
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
 }
 
+/// Intentional difference #3166. Only replay restores the two retired aliases.
+pub fn restore_retired_work_aliases(text: &str) -> String {
+    // Duplicate keys would hide a returned alias when a mask parses the JSON.
+    if let Some((_, tail)) = text.split_once(r#""arguments": {"#) {
+        let arguments = tail.split('}').next().unwrap_or_default();
+        if arguments.contains(r#""setup":"#) || arguments.contains(r#""corporate":"#) {
+            return text.to_owned();
+        }
+    }
+    text.replace(
+        r#""arguments": {"work": "work-day""#,
+        r#""arguments": {"setup": "corporate-setup", "corporate": "corporate-setup", "work": "work-day""#,
+    )
+}
+
 /// The recorded work-day contract is older than #50, which changed two phrases,
 /// and `work session open` now also prints the goal contract (#40).
 pub fn before_session_contract(text: &str) -> String {
+    let text = restore_retired_work_aliases(text);
     let goal = careerbrew_sessions::sessions::GOAL_CONTRACT;
     let key = format!(", \"goal_contract\": {}", serde_json::json!(goal));
     // #35 added the default work scope sentence.

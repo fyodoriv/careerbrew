@@ -19,6 +19,9 @@ fn main() {
     careerbrew_cli::routed::drop_unmarked_switches();
     // Before an update can replace the file.
     careerbrew_vault::checkout::exe();
+    if std::env::args_os().len() == 1 && careerbrew_cli::steps::work_visit::background() {
+        return;
+    }
     careerbrew_cli::routed::fold_dot_steps();
     let args: Vec<String> = match std::env::args_os()
         .skip(1)

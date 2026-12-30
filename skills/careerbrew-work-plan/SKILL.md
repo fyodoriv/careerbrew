@@ -36,6 +36,42 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 
 ## 3. Launch and check each worker
 
+Run each Bash block in its own call (US-3160).
+Replace the examples with the assigned values. Set unset choices to an empty string.
+
+```bash
+host=claude issue=42 model=sample-1 effort=low
+careerbrew work start --host "$host" --issue "$issue" \
+  ${model:+--model="$model"} ${effort:+--effort="$effort"} || exit 1
+```
+
+Check line 2 against step 4. Check the guide under `careerbrew where` and the target merge script when worker merging applies.
+On refusal, stop and report it. Keep all flags. Create one checkout without an agent.
+
+```bash
+host=claude issue=42 repo='/path/to/repo'
+orca worktree create --name "$host-$issue" --repo "path:$repo" --issue "$issue" --base-branch origin/main --json
+```
+
+Use the returned path for `folder` and the same choices as above. Line 1 includes the message.
+Match the host and checkout. An agent may be missing from the list until its first report.
+If the agent is missing or `orca agent list` returns no readable result, list again within the same minute.
+If the second list is still unreadable, report that. If the agent is still missing, report it absent.
+Report `done` as such. Never launch a duplicate.
+
+```bash
+host=claude issue=42 model=sample-1 effort=low folder='/path/to/checkout'
+recipe=$(careerbrew work start --host "$host" --issue "$issue" \
+  ${model:+--model="$model"} ${effort:+--effort="$effort"}) || exit 1
+line="${recipe%%$'\n'*}"
+[[ -n "$line" ]] || { echo "work start printed no launch line" >&2; exit 1; }
+orca terminal create --worktree "path:$folder" --command "$line" --json || exit 1
+orca agent list --worktree "path:$folder" --json
+```
+
+With `CAREERBREW_WORK_LEGACY=1`, use the original launch below instead.
+Kimi always uses this original launch.
+
 ```
 orca worktree create --name <host>-<issue> --repo path:<repo> --agent <host> \
   [--model <id> --effort <level>] --issue <N> --base-branch origin/main --prompt "<prompt>" --json
@@ -95,7 +131,7 @@ Use this only in the careerbrew repository, and only while `work_plan_merge` is 
    Run `scripts/worker-merge.sh <PR>`. It reads the setting again and checks the author, review, full gate, #2869, #2873 and registry changes. If it refuses, fix the cause or comment `ready for coordinator`.
    Two workers can see the same main. For changes without a new command, option or web route, we accept this because the full run on main after each merge catches conflicts. For registry changes the script checks the latest main just before merging. We accept the remaining gap of a few seconds.
 7. **Check the start.** After the merge, update the installed checkout (`careerbrew day start --update-only --force --json`). Then `careerbrew day run`, `day check`, `day history` and `day render` must each exit 0, and a new chat must start on the new version: `echo 'Run exactly: careerbrew day run --json >/dev/null; echo "exit $?"  Reply with only the line it prints.' | claude -p` prints `exit 0`. A sandbox that cannot write to the data folder makes them fail on a good merge too: exit 64 or 2 (`LESSONS.md`, 2026-12-28). After such a failure, run that one call again outside the sandbox, with the approval your host asks for. When you cannot leave the sandbox, do not revert: post the PR number on the message board and in a PR comment. The coordinator then runs the checks, and no worker merges before that. If one fails outside the sandbox, open the revert PR at once and say so on the message board. The revert goes through lines 1 to 6 like any change, and no worker merges anything else before it.
-8. **Say so.** Comment the merge commit on the issue. The coordinator writes the `done` row (step 3a) at its next pass.
+8. **Say so.** After deploying a merged plan step, run `careerbrew work measure --record-merge N` with its step number. Comment the merge commit on the issue. The coordinator writes the `done` row (step 3a) at its next pass.
 
 ### The coordinator merges
 

@@ -126,7 +126,7 @@ pub fn read(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 
 /// A served POST act (after the front's length and JSON checks), or None.
 pub fn act(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
-    act_with_practice(ctx, dist, path, body, None)
+    act_with_practice(ctx, dist, path, body, None, false)
 }
 
 pub(crate) fn act_with_practice(
@@ -135,9 +135,10 @@ pub(crate) fn act_with_practice(
     path: &str,
     body: &Value,
     practice: Option<crate::teach_view::PracticeRunnerFactory>,
+    owner_grade: bool,
 ) -> Option<Answer> {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
-        serve_post(ctx, dist, path, body, practice)
+        serve_post(ctx, dist, path, body, practice, owner_grade)
     }))
     .ok()
     .flatten()
@@ -167,6 +168,7 @@ fn serve_post(
     path: &str,
     body: &Value,
     practice: Option<crate::teach_view::PracticeRunnerFactory>,
+    owner_grade: bool,
 ) -> Option<Answer> {
     let body = body.as_object()?;
     if path == "/api/goals" {
@@ -180,6 +182,7 @@ fn serve_post(
             public_dir(dist)?,
             &body,
             practice,
+            owner_grade,
         );
     }
     match path.split('/').collect::<Vec<_>>().as_slice() {

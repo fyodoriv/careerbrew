@@ -10,6 +10,26 @@ use std::process::Command;
 
 const SKILL: &str = include_str!("../../skills/careerbrew-work-plan/SKILL.md");
 
+#[test]
+fn worker_options_are_single_arguments_in_zsh_and_bash() {
+    let section = SKILL
+        .split_once("## 3. Launch")
+        .unwrap()
+        .1
+        .split_once("## 3a.")
+        .unwrap()
+        .0;
+    let valid = |text: &str| {
+        text.matches(r#"${model:+--model="$model"} ${effort:+--effort="$effort"}"#)
+            .count()
+            == 2
+            && !text.contains(r#"${model:+--model "$model"}"#)
+    };
+    assert!(valid(section));
+    let broken = section.replacen(r#"--model="$model""#, r#"--model "$model""#, 1);
+    assert!(!valid(&broken));
+}
+
 /// Answers each check-runs call with the next file `runs.<n>`, or the last one.
 const GH: &str = r#"#!/bin/sh
 if [ "$1" = api ]; then

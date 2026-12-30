@@ -659,7 +659,7 @@ pub fn complete(
 
 enum Input<'a> {
     Command(&'a teacher::Given, bool),
-    Web(&'a Value, &'a Value),
+    Web(&'a Value, &'a Value, bool),
 }
 
 const STALE: &str = "This is no longer the current step. Refresh Teach me and try again.";
@@ -670,6 +670,7 @@ pub(crate) fn complete_with_practice(
     public: PathBuf,
     body: &Value,
     practice: Option<PracticeRunnerFactory>,
+    owner_grade: bool,
 ) -> Option<Answer> {
     let (step, result) = (&body["step"], &body["result"]);
     if !step.is_object() || !result.is_object() {
@@ -688,7 +689,7 @@ pub(crate) fn complete_with_practice(
         public,
         sid,
         seconds,
-        Input::Web(step, result),
+        Input::Web(step, result, owner_grade),
         practice,
     )
 }
@@ -710,7 +711,7 @@ fn checked(
         let rows = teacher::log(&ctx).ok()?;
         let opened = match input {
             Input::Command(..) => true,
-            Input::Web(sent, _) => sent["started"].is_string() || sent["id"].is_string(),
+            Input::Web(sent, ..) => sent["started"].is_string() || sent["id"].is_string(),
         };
         let (began, paid) = careerbrew_teacher::study::started(&ctx, &rows, seconds);
         let step = match named_step(&ctx, sid, &rows, opened.then_some(began))? {
@@ -730,7 +731,7 @@ fn checked(
                 Ok(result) => result,
                 Err(error) => return Some(Err((400, error.message))),
             },
-            Input::Web(sent, result) => {
+            Input::Web(sent, result, _) => {
                 if teacher::first_id(sent) != teacher::first_id(&step) {
                     return Some(Err((400, STALE.into())));
                 }
@@ -761,14 +762,7 @@ fn checked(
             },
         };
         let writable = teacher_ctx(vault, repo.clone(), public.clone(), runner);
-        save(
-            vault,
-            &writable,
-            &step,
-            &result,
-            paid,
-            matches!(input, Input::Command(..)),
-        )
+        save(vault, &writable, &step, &result, paid, &input)
     })
 }
 
@@ -805,13 +799,20 @@ fn save(
     step: &Value,
     result: &Value,
     paid: i64,
-    command: bool,
+    input: &Input<'_>,
 ) -> Option<Answer> {
+    let command = matches!(input, Input::Command(..));
     let since = Instant::now();
     if !ready(ctx, step, result)? {
         return None;
     }
-    let mut done = match teacher::complete_with_credit(ctx, step, result, Some(paid)) {
+    let mut done = match teacher::complete_with_credit(
+        ctx,
+        step,
+        result,
+        Some(paid),
+        matches!(input, Input::Web(_, _, true)),
+    ) {
         Ok(done) => done,
         // The runner fails before the first write.
         Err(error) if error.class == "RuntimeError" => return None,

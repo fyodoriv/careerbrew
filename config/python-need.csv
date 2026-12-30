@@ -291,8 +291,10 @@ work.team.feed,init,native,handled
 work.team.list,init,native,handled
 work.team.remove,init,native,handled
 work.brief,init,native,handled
+work.start,init,native,handled
 work.measure,init,native,handled
 work.rank,init,native,handled
+work.label,init,native,handled
 work.teacher,init,native,handled
 work.tokens,init,native,handled
 GET /api/changes,init,native,native-route
@@ -659,8 +661,10 @@ work.team.feed,plugin,native,handled
 work.team.list,plugin,native,handled
 work.team.remove,plugin,native,handled
 work.brief,plugin,native,handled
+work.start,plugin,native,handled
 work.measure,plugin,native,handled
 work.rank,plugin,native,handled
+work.label,plugin,native,handled
 work.teacher,plugin,native,handled
 work.tokens,plugin,native,handled
 GET /api/changes,plugin,native,native-route
@@ -1027,8 +1031,10 @@ work.team.feed,tty,native,handled
 work.team.list,tty,native,handled
 work.team.remove,tty,native,handled
 work.brief,tty,native,handled
+work.start,tty,native,handled
 work.measure,tty,native,handled
 work.rank,tty,native,handled
+work.label,tty,native,handled
 work.teacher,tty,native,handled
 work.tokens,tty,native,handled
 GET /api/changes,tty,native,native-route
@@ -1395,8 +1401,10 @@ work.team.feed,used,native,handled
 work.team.list,used,native,handled
 work.team.remove,used,native,handled
 work.brief,used,native,handled
+work.start,used,native,handled
 work.measure,used,native,handled
 work.rank,used,native,handled
+work.label,used,native,handled
 work.teacher,used,native,handled
 work.tokens,used,native,handled
 GET /api/changes,used,native,native-route
@@ -1763,8 +1771,10 @@ work.team.feed,seeded,native,handled
 work.team.list,seeded,native,handled
 work.team.remove,seeded,native,handled
 work.brief,seeded,native,handled
+work.start,seeded,native,handled
 work.measure,seeded,native,handled
 work.rank,seeded,native,handled
+work.label,seeded,native,handled
 work.teacher,seeded,native,handled
 work.tokens,seeded,native,handled
 GET /api/changes,seeded,native,native-route

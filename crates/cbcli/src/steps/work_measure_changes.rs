@@ -1,4 +1,4 @@
-//! Changed-line size for the same deliveries the shared S29 counter used.
+//! Local change lessons and the changed-line size of S29 deliveries.
 
 use chrono::NaiveDate;
 use serde_json::Value;
@@ -11,9 +11,20 @@ pub(super) const NO_ORIGIN: &str = "missing or unreadable GitHub origin";
 const INVALID: &str = "incomplete delivery receipt or invalid repository name";
 const NO_DIFF: &str = "delivery diff unavailable";
 
-fn git(repo: &Path, args: &[&str]) -> Option<String> {
+pub(super) fn git(repo: &Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new("git");
-    command.current_dir(repo).args(args);
+    // A hook's repository settings must not redirect the origin or history.
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(key);
+        }
+    }
+    command
+        .current_dir(repo)
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .args(args);
     let (status, text) =
         careerbrew_sources::transport::quiet_tool(command, Duration::from_secs(30))?;
     status.success().then_some(text)
@@ -85,7 +96,7 @@ fn receipt_window(receipt: &Value, since: NaiveDate, through: NaiveDate) -> Opti
     Some(changes)
 }
 
-fn sha(value: &Value) -> Option<&str> {
+pub(super) fn sha(value: &Value) -> Option<&str> {
     value.as_str().filter(|sha| {
         [40, 64].contains(&sha.len()) && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
     })
@@ -104,7 +115,7 @@ fn valid_name(name: &str) -> bool {
 }
 
 pub(super) fn origin(path: &Path) -> Option<String> {
-    if !path.is_absolute() {
+    if !path.is_absolute() || !path.join(".git").exists() {
         return None;
     }
     let remote = git(path, &["config", "--local", "--get", "remote.origin.url"])?;
@@ -117,17 +128,82 @@ pub(super) fn origin(path: &Path) -> Option<String> {
     valid_name(name).then(|| name.to_owned())
 }
 
-fn checkout(config: &Value, primary: &Path, name: &str) -> Option<PathBuf> {
+// One inventory per measurement, shared by the counters and the delivery reader.
+#[derive(Default)]
+pub(super) struct Checkouts {
+    found: BTreeMap<String, PathBuf>,
+    pub tooling: Option<PathBuf>,
+}
+
+fn discover(root: &Path) -> Option<BTreeMap<String, PathBuf>> {
+    use super::{
+        rust14::{get, read_yaml},
+        rust28b2_indie::{found_repos_with, scan_scope},
+    };
+    use careerbrew_vault::canon::Canon;
+    let settings = read_yaml(root, "settings.yaml")?;
+    let setting = |key, default: &str| match get(&settings, key) {
+        None => Some(default.to_owned()),
+        Some(Canon::Str(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let (roots, want) = scan_scope(
+        &setting("indie_roots", "~/apps")?,
+        &setting("indie_repos", "")?,
+        &std::env::var("HOME").ok()?,
+    )?;
+    let repos = found_repos_with(&roots, &want, |path| {
+        Some(origin(Path::new(path)).unwrap_or_default())
+    })?;
+    Some(
+        repos
+            .into_iter()
+            .filter(|r| !r.origin.is_empty())
+            .map(|r| (r.origin, PathBuf::from(r.path)))
+            .collect(),
+    )
+}
+
+impl Checkouts {
+    pub fn load(root: &Path) -> Self {
+        let found = discover(root).unwrap_or_default();
+        let override_path = std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT");
+        let checkout = match override_path {
+            Some(path) => {
+                let path = PathBuf::from(path);
+                origin(&path)
+                    .filter(|name| name.ends_with("/agentbrew"))
+                    .map(|_| path)
+            }
+            None => found
+                .iter()
+                .find(|(name, path)| name.ends_with("/agentbrew") && path.ends_with("agentbrew"))
+                .map(|(_, path)| path.clone()),
+        };
+        let tooling = checkout
+            .map(|path| path.join("revamp"))
+            .filter(|dir| dir.is_dir());
+        Self { found, tooling }
+    }
+}
+
+fn checkout(inventory: &Checkouts, config: &Value, primary: &Path, name: &str) -> Option<PathBuf> {
     if let Some(path) = config.get(name) {
         let path = PathBuf::from(path.as_str()?);
         return (origin(&path).as_deref() == Some(name)).then_some(path);
     }
-    // Only local settings and the two known checkout locations supply paths.
-    // The receipt supplies names, never filesystem locations.
-    let tooling = std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT").map(PathBuf::from);
-    std::iter::once(primary.to_owned())
-        .chain(tooling)
-        .find(|path| origin(path).as_deref() == Some(name))
+    if origin(primary).as_deref() == Some(name) {
+        return Some(primary.to_owned());
+    }
+    if let Some(path) = std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT").map(PathBuf::from) {
+        if origin(&path).as_deref() == Some(name) {
+            return Some(path);
+        }
+        if name.ends_with("/agentbrew") {
+            return None;
+        }
+    }
+    inventory.found.get(name).cloned()
 }
 
 struct Integration<'a> {
@@ -177,17 +253,114 @@ pub(super) fn delivered(receipt: &Value, since: NaiveDate, through: NaiveDate) -
     Some(rows.len() as u64)
 }
 
+fn checkouts_config() -> Value {
+    std::env::var("CAREERBREW_MEASURE_CHECKOUTS")
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .unwrap_or(Value::Null)
+}
+
+const TOPICS: &str = include_str!("change-topics.txt");
+
+pub(super) fn check(topic: &str) -> Option<&'static str> {
+    TOPICS.lines().find_map(|line| {
+        let (name, rest) = line.split_once('|')?;
+        (name == topic).then_some(rest.split_once('|')?.0)
+    })
+}
+
+fn topic(message: &str) -> Option<&'static str> {
+    let words = message
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let words = format!(" {words} ");
+    TOPICS.lines().find_map(|line| {
+        let mut fields = line.split('|');
+        let name = fields.next()?;
+        (careerbrew_teacher::seams::AI_PATTERNS.contains(&name)
+            && fields
+                .skip(1)
+                .any(|term| words.contains(&format!(" {term} "))))
+        .then_some(name)
+    })
+}
+
+fn local_lesson(repo: &Path, now: i64, kept: &Value) -> Option<(String, &'static str)> {
+    let log = git(
+        repo,
+        &[
+            "log",
+            "--first-parent",
+            "--max-count=100",
+            &format!("--since=@{}", now - 7 * 86400),
+            &format!("--until=@{now}"),
+            "--no-notes",
+            "--no-show-signature",
+            "--format=%H%x00%B",
+            "-z",
+            "refs/remotes/origin/main",
+            "--",
+        ],
+    )?;
+    let mut fields = log.split('\0');
+    while let (Some(commit), Some(message)) = (fields.next(), fields.next()) {
+        if kept["taught_changes"]
+            .as_array()
+            .is_some_and(|seen| seen.iter().any(|id| id == commit))
+        {
+            continue;
+        }
+        if let Some(name) = topic(message) {
+            return Some((commit.to_owned(), name));
+        }
+    }
+    None
+}
+
+pub(super) fn lesson(primary: &Path, root: &Path, kept: &Value) -> Option<(String, &'static str)> {
+    let remote = origin(primary)?;
+    let owner = remote.strip_suffix("/careerbrew")?;
+    let now = careerbrew_teacher::now_utc(root).timestamp();
+    if let Some(found) = local_lesson(primary, now, kept) {
+        return Some(found);
+    }
+    let expected = format!("{owner}/agentbrew");
+    let candidates = if let Some(path) =
+        std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT").filter(|p| !p.is_empty())
+    {
+        vec![PathBuf::from(path)]
+    } else {
+        let settings =
+            careerbrew_tutor::read_yaml(root, "settings.yaml", serde_json::json!({})).ok()?;
+        let roots = settings["indie_roots"].as_str().unwrap_or("~/apps");
+        let (folders, _) =
+            super::rust28b2_indie::scan_scope(roots, "", &std::env::var("HOME").ok()?)?;
+        folders
+            .into_iter()
+            .flat_map(|folder| {
+                let base = PathBuf::from(folder);
+                [base.join("agentbrew"), base.join("tooling/agentbrew"), base]
+            })
+            .collect()
+    };
+    let repo = candidates
+        .into_iter()
+        .find(|path| path.join(".git").exists() && origin(path).as_ref() == Some(&expected))?;
+    local_lesson(&repo, now, kept)
+}
+
 pub(super) fn median(
+    inventory: &Checkouts,
     primary: &Path,
     receipt: &Value,
     since: NaiveDate,
     through: NaiveDate,
 ) -> Result<f64, &'static str> {
     let rows = receipt_window(receipt, since, through).ok_or(INVALID)?;
-    let config = std::env::var("CAREERBREW_MEASURE_CHECKOUTS")
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .unwrap_or(Value::Null);
+    let config = checkouts_config();
     let mut checkouts = BTreeMap::new();
     let mut sizes = Vec::new();
     for Integration {
@@ -200,7 +373,8 @@ pub(super) fn median(
         let path = match checkouts.entry(repo) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(entry) => entry.insert(
-                checkout(&config, primary, repo).ok_or("missing checkout or mismatched origin")?,
+                checkout(inventory, &config, primary, repo)
+                    .ok_or("missing checkout or mismatched origin")?,
             ),
         };
         let actual_parent = git(path, &["rev-parse", &format!("{commit}^")]).ok_or(NO_DIFF)?;
@@ -312,21 +486,33 @@ mod tests {
         let day = "2026-01-05".parse().unwrap();
         let mut receipt = json!({"counter":"s29","complete":true,"from":"2026-01-05",
             "through":"2026-01-05","repos":["example/tool"],"merged":1,"changes":[row]});
-        assert_eq!(median(repo, &receipt, day, day).ok(), Some(3.0));
+        assert_eq!(
+            median(&Checkouts::default(), repo, &receipt, day, day).ok(),
+            Some(3.0)
+        );
         let mut unreadable = receipt.clone();
         unreadable["complete"] = json!(false);
         unreadable["reason"] = json!("unreadable");
         unreadable["changes"] = json!([]);
-        assert_eq!(median(repo, &unreadable, day, day).ok(), None);
+        assert_eq!(
+            median(&Checkouts::default(), repo, &unreadable, day, day).ok(),
+            None
+        );
 
         let mut second = receipt["changes"][0].clone();
         second["pr"] = json!(18);
         receipt["changes"].as_array_mut().unwrap().push(second);
         receipt["merged"] = json!(2);
-        assert_eq!(median(repo, &receipt, day, day).ok(), None);
+        assert_eq!(
+            median(&Checkouts::default(), repo, &receipt, day, day).ok(),
+            None
+        );
 
         receipt["changes"][0]["shared_commit"] = json!(true);
-        assert_eq!(median(repo, &receipt, day, day).ok(), None);
+        assert_eq!(
+            median(&Checkouts::default(), repo, &receipt, day, day).ok(),
+            None
+        );
         receipt["changes"][1]["shared_commit"] = json!(true);
         assert_eq!(
             integrations(receipt["changes"].as_array().unwrap())
@@ -334,12 +520,21 @@ mod tests {
                 .len(),
             1
         );
-        assert_eq!(median(repo, &receipt, day, day).ok(), Some(3.0));
+        assert_eq!(
+            median(&Checkouts::default(), repo, &receipt, day, day).ok(),
+            Some(3.0)
+        );
         receipt["changes"][1]["parent"] = json!("1".repeat(40));
-        assert_eq!(median(repo, &receipt, day, day).ok(), None);
+        assert_eq!(
+            median(&Checkouts::default(), repo, &receipt, day, day).ok(),
+            None
+        );
 
         receipt["changes"].as_array_mut().unwrap().pop();
         receipt["merged"] = json!(1);
-        assert_eq!(median(repo, &receipt, day, day).ok(), None);
+        assert_eq!(
+            median(&Checkouts::default(), repo, &receipt, day, day).ok(),
+            None
+        );
     }
 }

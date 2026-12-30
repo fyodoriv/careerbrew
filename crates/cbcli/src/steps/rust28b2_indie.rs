@@ -188,6 +188,16 @@ pub(super) struct Repo {
 
 /// `indie.found_repos`: each repo under the roots, one per origin.
 pub(super) fn found_repos(roots: &[String], want: &[String]) -> Option<Vec<Repo>> {
+    found_repos_with(roots, want, |d| {
+        git_out(d, &["remote", "get-url", "origin"])
+    })
+}
+
+pub(super) fn found_repos_with(
+    roots: &[String],
+    want: &[String],
+    read_origin: impl Fn(&str) -> Option<String>,
+) -> Option<Vec<Repo>> {
     let mut out: Vec<Repo> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for root in roots {
@@ -215,7 +225,7 @@ pub(super) fn found_repos(roots: &[String], want: &[String]) -> Option<Vec<Repo>
             {
                 continue;
             }
-            let origin = git_out(&d, &["remote", "get-url", "origin"])?;
+            let origin = read_origin(&d)?;
             if !origin.is_empty() && seen.contains(&origin) {
                 continue;
             }

@@ -846,7 +846,7 @@ fn set_union(value: &mut Value, key: &str, item: String) {
 
 /// `complete`: record a finished step and return the message and the next step.
 pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
-    complete_with_credit(ctx, step, result, None)
+    complete_with_credit(ctx, step, result, None, false)
 }
 
 /// Python's optional seconds argument carries the CLI credit. The web timer
@@ -856,6 +856,7 @@ pub fn complete_with_credit(
     step: &Value,
     result: &Value,
     credit: Option<i64>,
+    owner_grade: bool,
 ) -> Result<Value> {
     let kind = text(field(step, "kind"));
     // A skipped step earns no time.
@@ -894,7 +895,7 @@ pub fn complete_with_credit(
             outcome = "skipped".into();
         }
         "drill" => {
-            (message, outcome) = study::record_drill(ctx, step, result, seconds)?;
+            (message, outcome) = study::record_drill(ctx, step, result, seconds, owner_grade)?;
         }
         "approve" => {
             let id = text(field(&step["approval"], "id"));

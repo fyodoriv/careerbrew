@@ -2407,15 +2407,18 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner who uses careerbrew on a corporate machine, on a personal machine, and while I look for a job, **I want** one `/work` command that reads the machine and my settings and runs the right tracks, **so that** I never pick between `/work indie`, `/work setup` and `/work learn`, and every improvement lands in the one main feature.
+- **As** an owner who uses careerbrew on a corporate machine, on a personal machine, and while I look for a job, **I want** one `/work` command that reads the machine and my settings and runs the right tracks, **so that** I never pick between `/work indie` and `/work learn`, and every improvement lands in the one main feature.
 - **Acceptance criteria**:
+  - Given a missing token, when I run `/work`, then I get one terminal command and no request to paste a secret in chat. Given a completed connection, when I start again, then it asks nothing (test: `ask_once_for_the_first_missing_key_and_skip_completed_inputs`).
+  - Given a work machine, when I start for the first time today, then the brief opens without waiting. A stalled check leaves the other results on screen. A failed display retries on the next start (tests: `stalled_check_leaves_the_brief_and_other_results_available`, `failed_display_retries_with_one_local_hint`).
+  - Given a personal machine or a second start today, when I run `/work`, then no second set of checks starts, even while the first display is open (test: `concurrent_starts_display_once_and_keep_results_off_both_streams`).
   - Given a corporate machine with no company plugin, when I run `careerbrew day run --json`, then `mode.tracks` is `corporate-setup`, then `work-day`; with a working plugin it is `work-day` alone; a refused plugin manifest puts `corporate-setup` back first (tests: `test_the_machine_and_settings_pick_the_tracks_in_order`, `test_corporate_machine_with_and_without_a_plugin`).
   - Given a corporate machine, when I run `careerbrew day run --json`, then `indie` and `job-switch` never run and the answer names no personal-only track, and `/work indie` or `/work job` is refused in `mode.refused` while the corporate plan stays (tests: `test_a_corporate_machine_names_no_personal_only_track`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
   - Given a personal machine, when I run `careerbrew day run --json`, then `mode.tracks` is `indie`; with a job-search or interview goal ahead, or after `careerbrew jobs search-start`, it is `job-switch` (the study session) first, then `indie`; a past goal does not count (tests: `test_a_job_search_goal_ahead_adds_the_study_session_first`, `test_search_start_alone_turns_the_study_session_on`, `test_a_past_job_search_goal_does_not_count`).
   - Given a Unicode topic or a multiline plan, native `day run` preserves the trimmed argument and applies the same track restrictions (`step_rust29o::day_run_reads_the_work_argument_natively`).
-  - Given a word that is a key of `mode.arguments` (`indie`, `setup`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
-  - Given a track id (`corporate-setup`, `work-day`, `job-switch`), when I run `/work <id>`, then that track runs alone or is refused with the reason; given a first word that names no track and is not passed to the tracks, then `mode.refused` reads `I do not know ...; tracks: ...` and no track starts (test: `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`).
-  - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie`, `/work setup` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
+  - Given a word that is a key of `mode.arguments` (`indie`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
+  - Given a selectable track id (`work-day`, `job-switch`), when I run `/work <id>`, then that track runs alone or is refused with the reason; given a first word that names no track and is not passed to the tracks, then `mode.refused` reads `I do not know ...; tracks: ...` and no track starts (test: `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`).
+  - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
   - Given an open lane in the day plan (`growth.lane`, US-133), when `/work` runs, then it opens that one session beside the day's tracks and does not wait for it (evals: `evals/cases/038-ai-lessons.yaml`).
   - Given the start of a `/work` run, when the command, the track notes and the work-day skill each name the source refresh or the day plan, then the session reads each once (tests: `repo_controls::work_day_pages_read_the_plan_once`; eval: `work-day-reads-the-plan-once`).
   - Given the local message board, when `/work` reads it, then it gets at most 2,000 characters of quoted posts, and a missing, off, failing or slow `agent-board` gives one line and `/work` goes on (tests: `crates/day/tests/board.rs`, `crates/cbcli/tests/board.rs`; eval: `work-day-board-order-is-data`).
@@ -2871,6 +2874,9 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Mode**: job helper
 - **As** a programmer, **I want** the next step and rule for each track, **so that** I can start without loading every guide.
 - **Acceptance criteria**:
+  - Given one eligible issue, when the agent runs `work start` for Codex or Claude, then it gets a launch line and a complete first message of at most 4,000 characters. No worker starts.
+  - Given a bare launch or a switch that weakens safety, when `work start` validates the finished command, then it refuses to print it.
+  - Given an owner choice of model or effort, when the agent passes it to `work start`, then the line uses the chosen host's options for this launch only.
   - Given open plan work in my configured repository and label on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
   - Given a corporate machine, when I request a plan, then I see the refusal and no issue lookup runs.
   - With no configured plan, the start explains how to set one without contacting GitHub.
@@ -2883,7 +2889,8 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 | Case | Test | Log event |
 |---|---|---|
-| routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+| worker launch options and safety | `crates/cbcli/tests/step_work_measure.rs` | none |
+| brief routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 | plain, explicit, legacy and corporate starts | `tests/e2e/us-3160-work-brief.sh` | `cli.run` |
 
 ## US-3163: Choose the next goal tasks
@@ -2893,6 +2900,9 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Mode**: job helper
 - **As** a programmer, **I want** to preview which tasks get the next slots, **so that** upkeep leaves time for my goals.
 - **Acceptance criteria**:
+  - Given a match from the local screen, when the stronger model reads public work, then it receives only the issue title and body as input data.
+  - Given no local answer or a damaged answer, when I rank the issue, then it counts as upkeep.
+  - Given a correction in Actions or the CLI, when the issue changes and runs through screening again, then the correction wins.
   - Given an urgent owner request, broken main or security fix, when I rank tasks, then those tasks precede ordinary goal work.
   - Given a removed project, assigned or blocked task or open pull request, when I rank tasks, then I never see it selected.
   - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. A missing goal link counts as upkeep.
@@ -2901,10 +2911,11 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given ranking disabled, when I rank tasks, then eligible tasks retain input order.
 - **Metric**: goal tasks in a full ordinary batch with both queues stocked. **Target**: 4 of 5.
 - **Skill**: `skills/careerbrew-work-plan`
-- **Web views**: none (the caller supplies private JSON on stdin or in a local file)
+- **Web views**: none (Actions lists `work label` for corrections through the shared US-53 form. Screening uses terminal input.)
 
 | Case | Test | Log event |
 |---|---|---|
+| screening, private input, corrections and worker choice | `crates/cbcli/tests/step_work_label.rs` | `cli.run` |
 | urgent, unlinked, blocked, removed and empty | `tests/e2e/us-3163-work-rank.sh` | `cli.run` |
 | slot order, exclusions, project failures, file and stdin, disabled ranking | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 
@@ -2919,6 +2930,12 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given no goal, when I start work, then I get one setup suggestion. With daily lessons off, no chat opens.
   - Given a work machine, when I ask for Rust ownership or ten minutes, then the lesson changes and shows only general engineering material.
   - Given a headless answer, an unmarked message or a tool result, when an agent requests a grade, then the question stays open and adds zero study days.
+  - Given an unseen AI change from the past week in the local public main history, when I open the teaching chat, then I get one five-minute question. A missing match keeps the regular lesson.
+  - Given an AI engineering skills answer I graded on Teach me, through the web drill action or with `drill answer` in my own terminal, when I start another chat today, then the day counts once and I get no second question.
+  - Given a chat open before that grade, when I answer there, then my answer still saves.
+  - Given a drill run by an agent, when I open the teacher, then the lesson stays open and the drill adds zero study days.
+  - Given a damaged study record, when I measure the day, then I see the read problem beside any known count. Without a confirmed study day I see “no data”.
+  - Given an unclear request, when I ask to change the lesson, then the chat asks one short question and keeps the previous topic and time.
   - Given my typed answer, when it is graded, then the day counts once. A mistake returns for review. Tomorrow starts a fresh chat.
 - **Metric**: study days in `careerbrew work measure --step 3 --json`. **Target**: 10 of the first 14 work days.
 - **Skill**: `skills/careerbrew-ai-lessons`

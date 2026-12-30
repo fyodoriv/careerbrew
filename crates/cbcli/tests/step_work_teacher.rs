@@ -517,3 +517,435 @@ fn a_daily_card_uses_the_existing_schedule_and_lesson_log() {
         assert_eq!(serde_json::from_str::<Value>(&text).unwrap()[key], expected);
     }
 }
+
+#[test]
+fn work_instructions_fit_the_reading_budget() {
+    for text in [
+        include_str!("../../../commands/work.md"),
+        include_str!("../../../docs/agent-hosts.md"),
+    ] {
+        assert!(text.len() <= 7_000, "{} bytes", text.len());
+    }
+}
+
+#[test]
+fn one_sentence_changes_the_next_question_or_asks_for_clarification() {
+    let h = Home::corporate(ON);
+    h.grow();
+    h.run(DAY, "10:00", TEACH);
+    let id = h.session();
+    let change = |sentence| {
+        h.run(
+            DAY,
+            "10:01",
+            &["work", "teacher", "--session", &id, "--change", sentence],
+        )
+    };
+    assert!(change("Can we study SQL indexes?").contains("SQL indexes"));
+    assert!(change("I have 8 minutes.").contains("8 minutes"));
+    let before = h.kept();
+    let reply = change("Make it different");
+    assert_eq!(reply.matches('?').count(), 1);
+    assert_eq!(before, h.kept());
+    let next = h.run(DAY, "10:02", &["work", "teacher", "--session", &id]);
+    assert!(next.contains("SQL indexes") && next.contains("8 minutes"));
+}
+
+#[test]
+fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
+    let h = Home::new(ON);
+    h.grow();
+    let measure = || {
+        let out = h.run(DAY, "10:05", &["work", "measure", "--step", "3", "--json"]);
+        serde_json::from_str::<Value>(&out).unwrap()
+    };
+    let empty = measure();
+    for key in ["days", "study_days", "repeat_right_percent"] {
+        assert_eq!(empty[key], "no data");
+        assert!(empty[format!("{key}_reason")]
+            .as_str()
+            .is_some_and(|s| !s.is_empty()));
+    }
+    h.write(
+        "work/measure/merges.json",
+        r#"[{"step":3,"day":"2026-11-17","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1794916800}]"#,
+    );
+    for date in ["2026-11-19", DAY, DAY] {
+        h.run(
+            date,
+            "08:00",
+            &["work", "measure", "--record-start", "opened"],
+        );
+    }
+    terminal_grade(&h, "2026-11-19", false);
+    terminal_grade(&h, DAY, false);
+    assert!(h.run(DAY, "10:03", TEACH).contains("done for today"));
+    let drills = measure();
+    assert_eq!(drills["study_days"], 2);
+    assert_eq!(drills["repeat_right_percent"], 100.0);
+    assert!(!h.1.join("teach/steps.jsonl").exists());
+    h.write("teach/steps.jsonl",concat!(
+        "{\"at\":\"2026-11-19T10:00:00Z\",\"kind\":\"lesson\",\"ref\":\"evals\",\"outcome\":\"not-yet\"}\n",
+        "{\"at\":\"2026-11-20T10:00:00Z\",\"kind\":\"lesson\",\"ref\":\"evals\",\"outcome\":\"not-yet\"}\n"));
+    let report = measure();
+    assert_eq!(report["days"], 2);
+    assert_eq!(report["study_days"], 2);
+    assert_eq!(report["repeat_right_percent"], 50.0);
+    h.write("tutor/attempts.jsonl", "{broken\n");
+    h.write("work/measure/starts.jsonl", "{broken\n");
+    let partial = measure();
+    assert_eq!(partial["study_days"], 2);
+    assert_eq!(
+        partial["study_days_reason"],
+        "could not read drill attempts"
+    );
+    assert_eq!(partial["repeat_right_percent"], 0.0);
+    assert_eq!(partial["days"], "no data");
+    assert!(partial["days_reason"].as_str().unwrap().contains("read"));
+    fs::remove_file(h.1.join("teach/steps.jsonl")).unwrap();
+    let broken = measure();
+    for key in ["study_days", "repeat_right_percent"] {
+        assert_eq!(broken[key], "no data");
+        assert!(broken[format!("{key}_reason")]
+            .as_str()
+            .unwrap()
+            .contains("read"));
+    }
+}
+
+#[test]
+fn automated_drills_do_not_complete_a_lesson() {
+    let h = Home::new(ON);
+    h.grow();
+    h.write(
+        "work/measure/merges.json",
+        r#"[{"step":3,"day":"2026-11-17","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1794916800}]"#,
+    );
+    h.run(DAY, "09:00", DRILL);
+    let attempts = h.1.join("tutor/attempts.jsonl");
+    let old = fs::read_to_string(&attempts).unwrap();
+    let row: Value = serde_json::from_str(&old).unwrap();
+    assert_eq!(row["graded_by"], "self");
+    assert!(row.get("owner_grade").is_none());
+    terminal_grade(&h, DAY, true);
+    let out = h.run(DAY, "10:03", &["work", "measure", "--step", "3", "--json"]);
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["study_days"],
+        0
+    );
+    assert!(h.run(DAY, "10:00", TEACH).contains("claude --session-id"));
+}
+
+const DRILL: &[&str] = &["drill", "answer", "ai-debug-rag-1", "--seconds", "300"];
+
+// Give the real command a terminal even in headless CI.
+fn terminal_grade(h: &Home, day: &str, agent: bool) {
+    let base = h.command(day, "10:01", DRILL);
+    let mut cmd = std::process::Command::new("script");
+    cmd.env_clear()
+        .envs(base.get_envs().filter_map(|(k, v)| Some((k, v?))))
+        .current_dir(base.get_current_dir().unwrap())
+        .env("PROGRAM", base.get_program());
+    if agent {
+        cmd.env("CLAUDECODE", "1");
+    }
+    let command = r#""$PROGRAM" drill answer ai-debug-rag-1 --seconds 300 --met scope,scoring,data,flow,numbers,failure"#;
+    let out = with_terminal(cmd, command);
+    assert!(out.status.success(), "{out:?}");
+}
+
+fn with_terminal(mut cmd: std::process::Command, command: &str) -> std::process::Output {
+    if cfg!(target_os = "macos") {
+        cmd.args(["-q", "/dev/null", "sh", "-c", command]);
+    } else {
+        cmd.args(["-qec", command, "/dev/null"]);
+    }
+    cmd.output().unwrap()
+}
+
+#[test]
+fn terminal_fixture_supplies_a_tty_and_preserves_exit_status() {
+    let out = with_terminal(std::process::Command::new("script"), "test -t 0 && exit 17");
+    assert_eq!(out.status.code(), Some(17), "{out:?}");
+}
+
+#[test]
+fn drill_credit_never_discards_an_open_chat() {
+    let h = Home::new(ON);
+    h.grow();
+    h.run(DAY, "10:00", TEACH);
+    let id = h.session();
+    terminal_grade(&h, DAY, false);
+    let request = h.run(
+        DAY,
+        "10:01",
+        &[
+            "work",
+            "teacher",
+            "--session",
+            &id,
+            "--change",
+            "Can we study SQL indexes?",
+        ],
+    );
+    assert!(request.contains("SQL indexes"), "{request}");
+    h.chat("user", false);
+    let result = h.run(
+        DAY,
+        "10:03",
+        &["work", "teacher", "--session", &id, "--grade", "confirmed"],
+    );
+    assert!(result.contains("confirmed"), "{result}");
+    assert!(fs::read_to_string(h.1.join("teach/steps.jsonl"))
+        .unwrap()
+        .contains("confirmed"));
+}
+
+fn checkout(h: &Home, name: &str, date: &str, message: &str) -> std::path::PathBuf {
+    let repo = h.0.path().join(name);
+    fs::create_dir_all(&repo).unwrap();
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for folder in ["knowledge", "config"] {
+        std::os::unix::fs::symlink(source.join(folder), repo.join(folder)).unwrap();
+    }
+    if date.is_empty() {
+        return repo;
+    }
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .current_dir(&repo)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "Fixture")
+            .env("GIT_COMMITTER_NAME", "Fixture")
+            .env("GIT_AUTHOR_EMAIL", "test@example.com")
+            .env("GIT_COMMITTER_EMAIL", "test@example.com")
+            .env("GIT_AUTHOR_DATE", format!("{date}T09:00:00Z"))
+            .env("GIT_COMMITTER_DATE", format!("{date}T09:00:00Z"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    git(&["init", "-q"]);
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        &format!("https://github.com/example/{name}.git"),
+    ]);
+    git(&["commit", "--allow-empty", "-qm", message]);
+    git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    repo
+}
+
+#[test]
+fn first_start_uses_only_recent_public_ai_changes() {
+    for (date, title, eligible) in [
+        (
+            "2026-11-19",
+            "Test prompt injection with synthetic-canary",
+            true,
+        ),
+        ("2026-11-12", "Test prompt injection", false),
+        ("2026-11-19", "Fix the shell prompt colors", false),
+        (
+            "2026-11-19",
+            "Fix type inference in the config parser",
+            false,
+        ),
+        ("2026-11-19", "Fix system prompt", true),
+        ("2026-11-19", "Improve model inference", true),
+        ("", "No checkout", false),
+    ] {
+        let h = Home::new(ON);
+        h.grow();
+        let repo = checkout(&h, "careerbrew", date, title);
+        let run = |day| {
+            let out = h
+                .command(day, "10:00", TEACH)
+                .env("CAREERBREW_NATIVE_REPO", &repo)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let open = run(DAY);
+        assert!(
+            open.contains(if eligible {
+                "(5 minutes)"
+            } else {
+                "(15 minutes)"
+            }),
+            "{title}: {open}"
+        );
+        assert!(!open.contains("synthetic-canary"));
+        assert!(!h.kept().unwrap().to_string().contains("synthetic-canary"));
+        if eligible {
+            let question = h.run(
+                DAY,
+                "10:01",
+                &["work", "teacher", "--session", &h.session()],
+            );
+            assert_eq!(question.matches('?').count(), 1, "{question}");
+            assert!(run(DAY).contains("already open"));
+            assert!(run("2026-11-21").contains("(15 minutes)"));
+        }
+    }
+}
+
+#[test]
+fn work_machine_never_looks_up_changes() {
+    for work in [true, false] {
+        let h = if work {
+            Home::corporate(ON)
+        } else {
+            Home::new(ON)
+        };
+        h.grow();
+        let repo = checkout(&h, "careerbrew", DAY, "Adjust spacing");
+        let other = checkout(&h, "agentbrew", DAY, "Fix prompt template");
+        let tool = h.0.path().join("bin/git");
+        fs::create_dir_all(tool.parent().unwrap()).unwrap();
+        // The card reader can also run Git to recover old card links.
+        fs::write(
+            &tool,
+            r#"#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        remote.origin.url) touch "$HOME/origin-called" ;;
+        refs/remotes/origin/main) touch "$HOME/history-called" ;;
+    esac
+done
+exec /usr/bin/git "$@"
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        let out = h
+            .command(DAY, "10:00", TEACH)
+            .env("CAREERBREW_NATIVE_REPO", repo)
+            .env("CAREERBREW_AGENTBREW_CHECKOUT", other)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        for marker in ["origin-called", "history-called"] {
+            assert_eq!(h.1.join(marker).exists(), !work, "{marker}: {text}");
+        }
+        assert!(
+            text.contains(if work { "(15 minutes)" } else { "(5 minutes)" }),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn indie_root_must_hold_a_matching_origin() {
+    for same_owner in [false, true] {
+        let h = Home::new(ON);
+        h.grow();
+        h.write(
+            "settings.yaml",
+            &format!("{ON}indie_roots: {}\n", h.0.path().display()),
+        );
+        let repo = checkout(&h, "careerbrew", DAY, "Adjust spacing");
+        let other = checkout(&h, "agentbrew", DAY, "Improve model inference");
+        if !same_owner {
+            assert!(std::process::Command::new("git")
+                .current_dir(other)
+                .args([
+                    "remote",
+                    "set-url",
+                    "origin",
+                    "https://github.com/other/agentbrew.git"
+                ])
+                .status()
+                .unwrap()
+                .success());
+        }
+        let out = h
+            .command(DAY, "10:00", TEACH)
+            .env("CAREERBREW_NATIVE_REPO", repo)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            text.contains(if same_owner {
+                "(5 minutes)"
+            } else {
+                "(15 minutes)"
+            }),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_partial_study_window_never_freezes_a_false_zero() {
+    let day = "2026-12-10";
+    for broken in [
+        "{bad\n",
+        "{\"kind\":\"lesson\",\"outcome\":\"confirmed\",\"at\":\"bad\"}\n",
+    ] {
+        for credited in [false, true] {
+            let h = Home::new(ON);
+            h.grow();
+            h.write(
+                "work/measure/merges.json",
+                r#"[{"step":3,"day":"2026-12-01","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1796126400}]"#,
+            );
+            h.write("teach/steps.jsonl", broken);
+            terminal_grade(&h, day, !credited);
+            let report = || {
+                serde_json::from_str::<Value>(&h.run(
+                    day,
+                    "10:03",
+                    &["work", "measure", "--step", "3", "--json"],
+                ))
+                .unwrap()
+            };
+            let current = report();
+            let expected = if credited {
+                serde_json::json!(1)
+            } else {
+                serde_json::json!("no data")
+            };
+            assert_eq!(current["study_days"], expected);
+            let reason = &current["study_days_reason"];
+            assert!(
+                reason.as_str().is_some_and(|r| r.contains("read")),
+                "{current}"
+            );
+            let source = tempfile::tempdir().unwrap();
+            fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
+            let save = || {
+                serde_json::from_str::<Value>(&h.run(
+                    day,
+                    "10:05",
+                    &[
+                        "work",
+                        "measure",
+                        "--save-baseline",
+                        source.path().to_str().unwrap(),
+                        "--json",
+                    ],
+                ))
+                .unwrap()
+            };
+            let saved = save();
+            assert_eq!(saved["baseline"]["metrics"]["study_days"], expected);
+            assert_eq!(&saved["study_days_reason"], reason);
+            assert_eq!(&report()["baseline"]["study_days_reason"], reason);
+
+            h.write(
+                "teach/steps.jsonl",
+                r#"{"kind":"lesson","outcome":"confirmed","at":"2026-12-09T12:00:00Z"}"#,
+            );
+            let repaired = save();
+            let count = 1 + u64::from(credited);
+            assert_eq!(repaired["baseline"]["metrics"]["study_days"], count);
+            assert!(repaired.get("study_days_reason").is_none());
+            let current = report();
+            assert_eq!(current["baseline"]["metrics"]["study_days"], count);
+            assert!(current["baseline"].get("study_days_reason").is_none());
+        }
+    }
+}

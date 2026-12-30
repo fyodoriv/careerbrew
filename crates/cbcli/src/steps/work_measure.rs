@@ -1,5 +1,9 @@
 //! Local measurements for the /work change plan.
-use super::{rust31, unowned, work_measure_changes, work_measure_chats, work_measure_surface, Ctx};
+use super::work_measure_changes::Checkouts;
+use super::{
+    rust31, unowned, work_measure_changes, work_measure_chats, work_measure_surface, work_study,
+    Ctx,
+};
 use crate::{args::Parsed, Outcome};
 use careerbrew_tutor as data;
 use chrono::{DateTime, Days, FixedOffset, NaiveDate, Utc};
@@ -9,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-pub const COMMANDS: &[&str] = &["work.measure", "work.brief"];
+pub const COMMANDS: &[&str] = &["work.measure", "work.brief", "work.start"];
 pub const STEP: super::Step = super::Step {
     id: "work-measure",
     commands: COMMANDS,
@@ -107,15 +111,6 @@ fn outcome(message: String, code: i32) -> Outcome {
     }
 }
 
-fn tooling() -> Option<PathBuf> {
-    let checkout = PathBuf::from(std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT")?);
-    if !checkout.is_absolute() {
-        return None;
-    }
-    let path = checkout.join("revamp");
-    path.is_dir().then_some(path)
-}
-
 fn counter(program: &Path, args: &[&str]) -> Option<Value> {
     counter_with_timeout(program, args, std::time::Duration::from_secs(30))
 }
@@ -185,8 +180,13 @@ fn latest_owner(result: &Value, since: Option<NaiveDate>, today: NaiveDate) -> O
         .filter(|minutes| *minutes >= 0.0)
 }
 
-fn tooling_numbers(report: &mut Value, since: Option<NaiveDate>, now: DateTime<FixedOffset>) {
-    let Some(tooling) = tooling() else { return };
+fn tooling_numbers(
+    tooling: Option<&Path>,
+    report: &mut Value,
+    since: Option<NaiveDate>,
+    now: DateTime<FixedOffset>,
+) {
+    let Some(tooling) = tooling else { return };
     let today = now.with_timezone(&Utc).date_naive();
     let script = tooling.join("token-usage.mjs");
     let tokens = script.to_str().and_then(|script| {
@@ -268,13 +268,23 @@ pub fn guards(report: &mut Value, saved: &Value) {
     };
 }
 
-fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) {
-    let Ok(rows) = data::read_jsonl(root, STARTS) else {
-        return;
-    };
+fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> {
+    let rows = data::read_jsonl(root, STARTS)
+        .map_err(|_| {
+            report["days_reason"] = json!("could not read work starts");
+        })
+        .ok()?;
+    let mut opened = BTreeSet::new();
     let times = rows.iter().filter_map(|row| {
         let date = NaiveDate::from_num_days_from_ce_opt(i32::try_from(row["day"].as_i64()?).ok()?)?;
-        (since <= date && date <= today).then_some(row["result"].as_u64()?)
+        let result = row["result"].as_u64()?;
+        if !(since..=today).contains(&date) {
+            return None;
+        }
+        if result == 1 {
+            opened.insert(date);
+        }
+        Some(result)
     });
     let (good, tried) = times.fold((0u64, 0u64), |(good, tried), result| {
         (
@@ -294,27 +304,7 @@ fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) {
             );
         }
     }
-}
-
-fn study_days(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> {
-    let path = "teach/steps.jsonl";
-    if !root.join(path).is_file() {
-        return None;
-    }
-    let zone = data::local_zone(root);
-    let mut days = BTreeSet::new();
-    for row in data::read_jsonl(root, path).ok()? {
-        if row["kind"] == "lesson"
-            && matches!(row["outcome"].as_str(), Some("confirmed" | "not-yet"))
-        {
-            let at = careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
-            let date = at.with_timezone(&zone).date_naive();
-            if (since..=today).contains(&date) {
-                days.insert(date);
-            }
-        }
-    }
-    Some(days.len())
+    (!opened.is_empty()).then_some(opened.len())
 }
 
 fn start_tokens(root: &Path, first: NaiveDate, last: NaiveDate) -> Option<u64> {
@@ -454,7 +444,12 @@ fn delivery_count(
     }
 }
 
-fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -> Option<Value> {
+fn delivery_receipt(
+    tooling: Option<&Path>,
+    archive: Option<&Path>,
+    first: NaiveDate,
+    last: NaiveDate,
+) -> Option<Value> {
     if first > last {
         return None;
     }
@@ -465,7 +460,7 @@ fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -
             Err(_) => return None,
         }
     }
-    let script = tooling()?.join("token-usage.mjs");
+    let script = tooling?.join("token-usage.mjs");
     let range = format!("{first}..{last}");
     counter_with_timeout(
         Path::new("node"),
@@ -587,6 +582,9 @@ fn attach_baseline(report: &mut Value, baseline: Option<&Value>) {
             metrics[key] = saved["metrics"][key].clone();
         }
         report["baseline"] = json!({"from":FIRST,"through":LAST,"metrics":metrics});
+        if let Some(reason) = work_study::saved_problem(saved) {
+            report["baseline"]["study_days_reason"] = json!(reason);
+        }
     }
 }
 
@@ -601,16 +599,22 @@ fn save_baseline(
     );
     let first: NaiveDate = FIRST.parse().ok()?;
     let last: NaiveDate = LAST.parse().ok()?;
+    let previous_problem = baseline["study_days_reason"].clone();
     let mut report = baseline["metrics"].clone();
     if report["start_ok_percent"] == NO_DATA || report["work_starts_ok"] == NO_DATA {
-        starts(&mut report, &ctx.root, first, last);
+        let _ = starts(&mut report, &ctx.root, first, last);
     }
-    if report["study_days"] == NO_DATA {
-        set(
-            &mut report,
-            "study_days",
-            study_days(&ctx.root, first, last),
-        );
+    if report["study_days"] == NO_DATA || baseline.get("study_days_reason").is_some() {
+        let study = work_study::read(&ctx.root, first, last);
+        report["study_days"] = study
+            .days
+            .map(Value::from)
+            .unwrap_or_else(|| json!(NO_DATA));
+        if let Some(reason) = study.problem {
+            baseline["study_days_reason"] = json!(reason);
+        } else {
+            baseline.as_object_mut()?.remove("study_days_reason");
+        }
     }
     if report["start_tokens"] == NO_DATA {
         set(
@@ -626,10 +630,21 @@ fn save_baseline(
             repo.and_then(|repo| work_measure_surface::read(repo, ctx.reg)),
         );
     }
+    let inventory = Checkouts::load(&ctx.root);
     let receipt = (report["lines_per_merge"] == NO_DATA || report["cost_per_merge"] == NO_DATA)
-        .then(|| delivery_receipt(Some(&source.join("delivered-changes.json")), first, last))
+        .then(|| {
+            delivery_receipt(
+                inventory.tooling.as_deref(),
+                Some(&source.join("delivered-changes.json")),
+                first,
+                last,
+            )
+        })
         .flatten();
     let mut reasons = json!({});
+    if let Some(reason) = work_study::saved_problem(&baseline) {
+        reasons["study_days_reason"] = json!(reason);
+    }
     let delivered = delivery_count(receipt.as_ref(), first, last);
     let need_cost = report["cost_per_merge"] == NO_DATA;
     let need_share = report["long_chat_percent"] == NO_DATA;
@@ -694,15 +709,17 @@ fn save_baseline(
         let size = repo
             .zip(receipt.as_ref())
             .ok_or("checkout or delivery receipt unavailable")
-            .and_then(|(repo, r)| work_measure_changes::median(repo, r, first, last));
+            .and_then(|(repo, r)| work_measure_changes::median(&inventory, repo, r, first, last));
         match size {
             Ok(lines) => report["lines_per_merge"] = json!(lines),
             Err(reason) => reasons["lines_per_merge_reason"] = json!(reason),
         }
     }
     if report["owner_minutes_week"] == NO_DATA {
-        let owner = tooling()
-            .and_then(|tooling| owner_weeks(&tooling))
+        let owner = inventory
+            .tooling
+            .as_deref()
+            .and_then(owner_weeks)
             .and_then(|weeks| owner_average(&weeks, first, last));
         set(&mut report, "owner_minutes_week", owner);
     }
@@ -717,7 +734,7 @@ fn save_baseline(
         });
         set(&mut report, "runner_minutes_per_merge", runner);
     }
-    if report != baseline["metrics"] {
+    if report != baseline["metrics"] || previous_problem != baseline["study_days_reason"] {
         baseline["metrics"] = report;
         data::write_json(&ctx.root, BASELINE, &baseline).ok()?;
     }
@@ -731,88 +748,207 @@ fn save_baseline(
     (saved == baseline).then_some((saved, reasons))
 }
 
-fn merge_rows(root: &Path) -> Option<Value> {
-    let rows = data::read_json(root, MERGES, json!([])).ok()?;
-    rows.is_array().then_some(rows)
+const PLAN_ISSUES: [u32; 14] = [
+    3159, 3158, 3160, 3161, 3162, 3163, 3164, 3165, 3166, 3167, 3168, 3169, 3170, 3171,
+];
+
+const DAMAGED_MERGES: &str =
+    "merges.json is damaged and was left unchanged. Restore it from a backup and retry.";
+
+fn merge_rows(root: &Path) -> Result<Value, &'static str> {
+    use careerbrew_vault::{atomic::StoreError, canon::Canon};
+    const READ: &str =
+        "cannot read merges.json. It was left unchanged. Check the data key and read permissions, then retry.";
+    // The tutor helper erases the difference between storage and JSON errors.
+    let saved = data::context()
+        .map_err(|_| READ)?
+        .store()
+        .read_json(&root.join(MERGES), Canon::List(Vec::new()), false)
+        .map_err(|error| match error {
+            StoreError::Codec("json") | StoreError::Utf8 => DAMAGED_MERGES,
+            _ => READ,
+        })?;
+    let rows = careerbrew_setup::value::from_canon(&saved);
+    rows.as_array()
+        .ok_or(DAMAGED_MERGES)?
+        .iter()
+        .all(|row| {
+            row["step"].as_u64().is_some_and(|n| n < 14)
+                && day(&row["day"]).is_some()
+                && work_measure_changes::sha(&row["commit"]).is_some()
+                && row["merged_at"].is_i64()
+                && matches!(row.get("inside"), Some(Value::Bool(_) | Value::Null))
+        })
+        .then_some(rows)
+        .ok_or(DAMAGED_MERGES)
 }
 
-fn record_merge(root: &Path, repo: &Path, step: i64, today: NaiveDate) -> Option<()> {
-    let issues = [
-        3159, 3158, 3160, 3161, 3162, 3163, 3164, 3165, 3166, 3167, 3168, 3169, 3170, 3171,
+struct HistoryEntry<'a> {
+    parents: Vec<&'a str>,
+    timestamp: i64,
+    matches: bool,
+}
+
+fn deployed_merges(repo: &Path, issue: u32) -> Result<Vec<(String, i64)>, &'static str> {
+    use work_measure_changes::git;
+    const HISTORY: &str = "cannot read local history. Restore the careerbrew checkout and retry.";
+    const MAIN: &str = "checkout is not on main. Deploy careerbrew from main and retry.";
+    // Resolve the range without a separate log walk. A young repo has no HEAD~300.
+    let refs = git(repo, &["rev-parse", "--revs-only", "HEAD", "HEAD~300"]).ok_or(HISTORY)?;
+    let mut refs = refs.lines();
+    let head = refs.next().ok_or(HISTORY)?;
+    let boundary = refs.next().map(|sha| format!("^{sha}"));
+    let mut args = vec![
+        "log",
+        "--topo-order",
+        "--no-show-signature",
+        "-z",
+        "--format=%H %ct %P%n%B",
+        "origin/main",
     ];
-    let issue = issues.get(usize::try_from(step).ok()?)?;
-    let published = Command::new("git")
-        .current_dir(repo)
-        .args(["merge-base", "--is-ancestor", "HEAD", "origin/main"])
-        .output()
-        .ok()?;
-    if !published.status.success() {
-        return None;
-    }
-    let output = Command::new("git")
-        .current_dir(repo)
-        .args(["show", "-s", "--format=%H%n%cI%n%B", "HEAD"])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let info = std::str::from_utf8(&output.stdout).ok()?;
-    let (commit, info) = info.trim().split_once('\n')?;
-    let (merged_at, message) = info.split_once('\n')?;
-    let merged_at = careerbrew_vault::clock::aware_at(merged_at)?;
+    args.extend(boundary.as_deref());
+    args.push("--");
+    let log = git(repo, &args).ok_or(MAIN)?;
     let reference = format!("Refs #{issue}");
-    let title_suffix = format!("(#{issue})");
-    if !message.lines().any(|line| line.trim() == reference)
-        && !message
-            .lines()
-            .next()
-            .is_some_and(|title| title.ends_with(&title_suffix))
-    {
-        return None;
-    }
-    let receipt = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .and_then(|home| {
-            std::fs::read_to_string(home.join(".local/state/revamp/workers.tsv")).ok()
+    let tag = format!("(#{issue})");
+    let title = regex::Regex::new(concat!(
+        r"^(?:test|docs|fix|feat|chore|perf|ci|refactor|build|style|security)",
+        r"(?:\([^()]+\))?: \S.*?((?: \(#[0-9]+\))+)$"
+    ))
+    .map_err(|_| HISTORY)?;
+    let mut graph = std::collections::HashMap::new();
+    let mut tip = None;
+    for record in log.split_terminator('\0') {
+        let (header, message) = record.split_once('\n').ok_or(HISTORY)?;
+        let mut fields = header.split_whitespace();
+        let sha = fields.next().ok_or(HISTORY)?;
+        tip.get_or_insert(sha);
+        let timestamp = fields.next().and_then(|n| n.parse().ok()).ok_or(HISTORY)?;
+        let matches = message.lines().enumerate().any(|(i, line)| {
+            let line = line.trim();
+            if line == reference {
+                return true;
+            }
+            let subject = if i == 0 {
+                line
+            } else if let Some(item) = line.strip_prefix("* ").or_else(|| line.strip_prefix("- ")) {
+                item
+            } else {
+                return false;
+            };
+            title
+                .captures(subject)
+                .is_some_and(|parts| parts[1].contains(&tag))
         });
-    let issue = format!("careerbrew#{issue}");
-    let merge_day = merged_at
-        .with_timezone(&data::local_zone(root))
-        .date_naive();
-    let inside = receipt.as_ref().and_then(|receipt| {
-        let first = receipt
-            .lines()
-            .filter_map(|line| {
-                let fields: Vec<_> = line.split('\t').collect();
-                match fields.as_slice() {
-                    [date, _, task, "working"] if *task == issue => date.parse::<NaiveDate>().ok(),
-                    _ => None,
-                }
-            })
-            .min()?;
-        (merge_day <= today).then_some(first <= merge_day)
-    });
-    let _lock = careerbrew_vault::lock::acquire_parent(&root.join(MERGES)).ok()?;
-    let mut rows = merge_rows(root)?;
-    let rows_list = rows.as_array_mut()?;
-    if rows_list
-        .iter()
-        .any(|row| row["step"] == step && row["commit"] == commit)
-    {
-        return Some(());
+        graph.insert(
+            sha,
+            HistoryEntry {
+                parents: fields.collect(),
+                timestamp,
+                matches,
+            },
+        );
     }
-    rows_list.push(
-        json!({"step": step, "day": today.to_string(), "commit": commit,
-        "merged_at": merged_at.timestamp(), "inside": inside}),
-    );
-    data::write_json(root, MERGES, &rows).ok()
+    // Deployments may be detached and behind main. Skip everything newer.
+    let mut deployed = Vec::new();
+    while let Some(sha) = tip {
+        let Some(entry) = graph.get(sha) else { break };
+        if sha == head || !deployed.is_empty() {
+            deployed.push(sha);
+        }
+        tip = entry.parents.first().copied();
+    }
+    if deployed.is_empty() {
+        return Err(MAIN);
+    }
+    // Oldest first assigns shared ancestors to the first merge that brought them in.
+    let mut found = Vec::new();
+    for sha in deployed.into_iter().rev() {
+        let timestamp = graph[sha].timestamp;
+        let mut stack = vec![sha];
+        let mut matched = false;
+        while let Some(id) = stack.pop() {
+            if let Some(entry) = graph.remove(id) {
+                matched |= entry.matches;
+                stack.extend(entry.parents);
+            }
+        }
+        if matched {
+            found.push((sha.to_owned(), timestamp));
+        }
+    }
+    if found.is_empty() {
+        return Err("no merge names this step in the last 300 main commits. The merge may be older or the checkout may be shallow. Check the step number and the available local history.");
+    }
+    Ok(found)
+}
+
+fn record_merge(
+    root: &Path,
+    repo: Option<&Path>,
+    step: i64,
+    today: NaiveDate,
+) -> Result<(), &'static str> {
+    let issue = usize::try_from(step)
+        .ok()
+        .and_then(|i| PLAN_ISSUES.get(i))
+        .ok_or("unknown step. Use --record-merge with a number from 0 to 13.")?;
+    let found = deployed_merges(
+        repo.ok_or("missing careerbrew checkout. Deploy main and retry.")?,
+        *issue,
+    )?;
+    let task = format!("careerbrew#{issue}");
+    let first = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .and_then(|home| std::fs::read_to_string(home.join(".local/state/revamp/workers.tsv")).ok())
+        .and_then(|receipt| {
+            receipt
+                .lines()
+                .filter_map(|line| {
+                    let fields: Vec<_> = line.split('\t').collect();
+                    match fields.as_slice() {
+                        [date, _, name, "working"] if *name == task => {
+                            date.parse::<NaiveDate>().ok()
+                        }
+                        _ => None,
+                    }
+                })
+                .min()
+        });
+    let zone = data::local_zone(root);
+    const WRITE: &str = "cannot save merges.json. Check write permissions and retry.";
+    let _lock = careerbrew_vault::lock::acquire_parent(&root.join(MERGES)).map_err(|_| WRITE)?;
+    let mut rows = merge_rows(root)?;
+    let list = rows.as_array_mut().ok_or(DAMAGED_MERGES)?;
+    let before = list.len();
+    for (commit, timestamp) in found {
+        if list
+            .iter()
+            .any(|row| row["step"] == step && row["commit"] == commit)
+        {
+            continue;
+        }
+        let date = DateTime::from_timestamp(timestamp, 0)
+            .ok_or("invalid merge date. Check the local history.")?
+            .with_timezone(&zone)
+            .date_naive();
+        let inside = first.filter(|_| date <= today).map(|start| start <= date);
+        list.push(json!({
+            "step": step, "day": date.to_string(), "commit": commit,
+            "merged_at": timestamp, "inside": inside,
+        }));
+    }
+    if list.len() != before {
+        data::write_json(root, MERGES, &rows).map_err(|_| WRITE)?;
+    }
+    Ok(())
 }
 
 fn first_day(root: &Path, step: Option<i64>, today: NaiveDate) -> Option<NaiveDate> {
     match step {
         None => today.checked_sub_days(Days::new(7)),
-        Some(step) => merge_rows(root)?
+        Some(step) => merge_rows(root)
+            .ok()?
             .as_array()?
             .iter()
             .filter(|row| row["step"].as_i64() == Some(step))
@@ -822,7 +958,7 @@ fn first_day(root: &Path, step: Option<i64>, today: NaiveDate) -> Option<NaiveDa
 }
 
 fn inside(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<f64> {
-    let rows = merge_rows(root)?;
+    let rows = merge_rows(root).ok()?;
     let mut taken = 0;
     let mut all = 0;
     for row in rows.as_array()? {
@@ -837,6 +973,7 @@ fn inside(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<f64> {
 }
 
 fn shared_readings(
+    inventory: &Checkouts,
     report: &mut Value,
     root: &Path,
     repo: Option<&Path>,
@@ -849,13 +986,24 @@ fn shared_readings(
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
         .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")));
-    let receipt = delivery_receipt(archive.as_deref(), since, through);
+    let receipt = delivery_receipt(
+        inventory.tooling.as_deref(),
+        archive.as_deref(),
+        since,
+        through,
+    );
     let delivered = delivery_count(receipt.as_ref(), since, through);
     let size = repo
         .ok_or(work_measure_changes::NO_ORIGIN)
         .and_then(|repo| {
             delivered?;
-            work_measure_changes::median(repo, receipt.as_ref().ok_or(NO_DELIVERY)?, since, through)
+            work_measure_changes::median(
+                inventory,
+                repo,
+                receipt.as_ref().ok_or(NO_DELIVERY)?,
+                since,
+                through,
+            )
         });
     match size {
         Ok(lines) => report["lines_per_merge"] = json!(lines),
@@ -894,9 +1042,10 @@ fn report(
     since: Option<NaiveDate>,
     today: NaiveDate,
     read_shared: bool,
-    step_window: bool,
+    step: Option<i64>,
     baseline: Option<Value>,
 ) -> Value {
+    let step_window = step.is_some();
     let mut report = measure_slots();
     attach_baseline(&mut report, baseline.as_ref());
     if repo.is_some_and(super::rust28b::start::work_hold::tested) {
@@ -913,17 +1062,24 @@ fn report(
         repo.and_then(|repo| work_measure_surface::read(repo, ctx.reg)),
     );
     if let Some(since) = since {
-        set(
-            &mut report,
-            "days",
-            (today >= since).then(|| (today - since).num_days()),
-        );
-        starts(&mut report, &ctx.root, since, today);
-        set(
-            &mut report,
-            "study_days",
-            study_days(&ctx.root, since, today),
-        );
+        let opened = starts(&mut report, &ctx.root, since, today);
+        if step == Some(3) {
+            set(&mut report, "days", opened);
+        } else {
+            set(
+                &mut report,
+                "days",
+                (today >= since).then(|| (today - since).num_days()),
+            );
+        }
+        let study = work_study::read(&ctx.root, since, today);
+        set(&mut report, "study_days", study.days);
+        set(&mut report, "repeat_right_percent", study.repeat_right);
+        if let Some(problem) = study.problem {
+            for field in ["study_days", "repeat_right_percent"] {
+                report[format!("{field}_reason")] = json!(problem);
+            }
+        }
         set(
             &mut report,
             "inside_percent",
@@ -932,7 +1088,8 @@ fn report(
         if read_shared {
             let now = careerbrew_teacher::now_utc(&ctx.root);
             let cutoff = step_window.then_some(since);
-            tooling_numbers(&mut report, cutoff, now);
+            let inventory = Checkouts::load(&ctx.root);
+            tooling_numbers(inventory.tooling.as_deref(), &mut report, cutoff, now);
             let utc = now.date_naive();
             let from = if step_window {
                 Some(since)
@@ -940,7 +1097,14 @@ fn report(
                 utc.checked_sub_days(Days::new(7))
             };
             if let Some(window) = from.zip(utc.pred_opt()) {
-                shared_readings(&mut report, &ctx.root, repo, window, baseline.as_ref());
+                shared_readings(
+                    &inventory,
+                    &mut report,
+                    &ctx.root,
+                    repo,
+                    window,
+                    baseline.as_ref(),
+                );
             }
             let runner = runner_receipt()
                 .and_then(|path| std::fs::read_to_string(path).ok())
@@ -948,7 +1112,8 @@ fn report(
             set(&mut report, "runner_minutes_per_merge", runner);
 
             if let Some(name) = repo.and_then(work_measure_changes::origin) {
-                if tooling().is_some() && !careerbrew_vault::test_home::is_marked(&ctx.root) {
+                if inventory.tooling.is_some() && !careerbrew_vault::test_home::is_marked(&ctx.root)
+                {
                     set(
                         &mut report,
                         "waiting_changes",
@@ -1064,12 +1229,25 @@ fn read_saved(root: &Path) -> Result<Option<Value>, Outcome> {
 }
 
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name == "work.start" {
+        return super::work_start::run(args, ctx);
+    }
     if name == "work.brief" {
         return super::work_brief::run(ctx);
     }
     if name != "work.measure" {
         return None;
     }
+    measure(args, ctx, true)
+}
+
+// The local screen uses the same report without recording another daily row.
+pub(super) fn screen(ctx: &Ctx) -> Option<Outcome> {
+    let args = crate::args::parse(ctx.reg, "work.measure", &[])?;
+    measure(&args, ctx, false)
+}
+
+fn measure(args: &Parsed, ctx: &Ctx, record_daily: bool) -> Option<Outcome> {
     let today = careerbrew_teacher::today(&ctx.root);
     let repo = unowned::repo_root();
     let step = args.int("step");
@@ -1122,7 +1300,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .iter()
                     .filter_map(|(key, value)| {
                         let name = key.strip_suffix("_reason")?;
-                        Some(format!("{name} no data ({})\n", value.as_str()?))
+                        let reading = if name == "study_days" {
+                            metric_text(&saved["metrics"][name])
+                        } else {
+                            NO_DATA.to_owned()
+                        };
+                        Some(format!("{name} {reading} ({})\n", value.as_str()?))
                     })
                     .collect::<String>()
             )
@@ -1130,12 +1313,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(outcome(text, 0));
     }
     if let Some(merge) = merge {
-        if repo
-            .as_deref()
-            .and_then(|repo| record_merge(&ctx.root, repo, merge, today))
-            .is_none()
-        {
-            return Some(err());
+        if let Err(reason) = record_merge(&ctx.root, repo.as_deref(), merge, today) {
+            return Some(outcome(format!("error: {reason}\n"), 2));
         }
         return Some(outcome("work measure: deployed merge recorded\n".into(), 0));
     }
@@ -1159,16 +1338,38 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(err());
         }
     }
-    let report = report(
+    let since = first_day(&ctx.root, step, today);
+    let mut report = report(
         ctx,
         repo.as_deref(),
-        first_day(&ctx.root, step, today),
+        since,
         today,
         start.is_none(),
-        step.is_some(),
+        step,
         baseline,
     );
-    if start.is_some() || step.is_none() {
+    if step == Some(3) {
+        for (field, reason) in [
+            ("days", "no recorded work starts"),
+            (
+                "study_days",
+                "no readable lesson or AI engineering skills record",
+            ),
+            (
+                "repeat_right_percent",
+                "no subject answered on two different days",
+            ),
+        ] {
+            if report[field] == NO_DATA && report[format!("{field}_reason")].is_null() {
+                report[format!("{field}_reason")] = json!(if since.is_none() {
+                    "no step 3 deployment date"
+                } else {
+                    reason
+                });
+            }
+        }
+    }
+    if record_daily && (start.is_some() || step.is_none()) {
         let Some((_lock, saved)) = daily_row.or_else(locked_daily) else {
             return Some(damaged(DAILY));
         };
@@ -1252,8 +1453,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("delivered-changes.json");
         std::fs::write(&path, r#"{"complete":true,"merged":0,"changes":["#).unwrap();
-        assert!(
-            delivery_receipt(Some(&path), FIRST.parse().unwrap(), LAST.parse().unwrap()).is_none()
-        );
+        assert!(delivery_receipt(
+            None,
+            Some(&path),
+            FIRST.parse().unwrap(),
+            LAST.parse().unwrap()
+        )
+        .is_none());
     }
 }

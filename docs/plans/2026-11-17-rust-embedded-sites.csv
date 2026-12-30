@@ -224,3 +224,4 @@ agent-skill,skills/careerbrew-meeting-invite/SKILL.md,skills/careerbrew-meeting-
 agent-skill,skills/careerbrew-meeting-deck/SKILL.md,skills/careerbrew-meeting-deck/SKILL.md,rust-27
 embedded,skills/careerbrew-meeting-deck/references/deck.html,<script>,rust-27
 workflow-run,.github/workflows/day-sync-probe.yml,run: bash scripts/day-sync-probe.sh,rust-27
+embedded,tests/e2e/us-3160-work-brief.sh,"argv=""$(PATH=""$SCRATCH/bin:$PATH"" bash -c ""${out%%$'\n'*}"")""",rust-27

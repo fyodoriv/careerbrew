@@ -10,6 +10,7 @@ Native commands that use the generated argument parser accept both
 
 | Task | Command |
 |---|---|
+| Prepare a worker | Run `careerbrew work start --host codex --issue 42` or use `--host claude`. Pass `--model <id>` and `--effort <level>` independently when set. Both hosts accept low, medium, high, xhigh and max. Codex also accepts persistent and ultra. Inspect line 2. Only line 1 runs in the assigned checkout. The printer launches nothing. Step 3 of the plan skill uses the original start with `CAREERBREW_WORK_LEGACY=1`. |
 | Start a work chat | `careerbrew work brief` reads `CAREERBREW_WORK_ARGS`. To resume a plan on plain personal starts, set `CAREERBREW_WORK_PLAN=owner/repo:label` in the host environment. Unset it to skip GitHub. Set `CAREERBREW_WORK_LEGACY=1` in the host environment to restore the full start. Unset it to return to the brief. |
 | Start everything (watcher, web app, refresh) | `careerbrew` (agents: `/careerbrew`) |
 | Check the native build version or its checkout | `target/release/careerbrew-native --version` or `target/release/careerbrew-native where` |
@@ -135,6 +136,15 @@ The command prints indented JSON by default. Use `--json` for a single line.
 Use the [private settings](privacy.md#private-plan-ranking-3163) for project goals.
 Supply an array of batches in today's order. Each has a `project` from the ranked list and a `tasks` array.
 A failed read supplies `error: true` instead. Only the project name appears in `failed_projects`.
+
+Pipe the same batches to `careerbrew work label --screen` before ranking. Include `title` and `body` on each task. Read the repository visibility before setting `public: true`. Set it only for a public repository and send only the public issue title and body. Omit it when unsure.
+A private Ollama screen checks the project goal once per changed input. A match goes to a stronger local `work-strong` Ollama route if configured. On personal machines, public issues can use the free hosted route if no stronger local model is configured. Missing or invalid replies leave the task in upkeep until the next screen retries it.
+A screen skips failed batches and invalid issue numbers. New tasks run before fallback retries across all batches. Each pass saves each completed batch under a lock. `work label --screen` can take up to 480 seconds. Agents should set a 10-minute limit for the call. The screen reports how many tasks remain. Pipe the same input again to continue.
+Ranking warns about damaged labels and uses the intact rows. If it cannot read project priority, it ignores labels and keeps caller order.
+
+Correct a decision with `careerbrew work label --project sample --number 7 --kind goal --worker cheap` or use **Actions → work label** with Screen off and confirm.
+Choose `goal` for the project goal or `upkeep` for maintenance. Choose `cheap` for easy work or `strong` for complex work.
+A saved label overrides the caller link and adds `worker` to the ranked task. An owner decision survives edits and future screens. Changing the project goal invalidates the old link until corrected.
 
 Each open task needs a positive integer `number`. Supply a nonblank `goal_link` string for linked work.
 Set the boolean flags `assigned`, `blocked`, `open_pr`, `broken_main`, `security` and `urgent` when true.

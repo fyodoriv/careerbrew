@@ -320,7 +320,8 @@ pub fn attempts(root: &Path) -> Result<Vec<Value>> {
 }
 
 /// `engine.AI_DRILL_TOPICS`.
-const AI_DRILL_TOPICS: [&str; 3] = ["llm system design", "ai debugging", "ai project deep-dive"];
+pub const AI_DRILL_TOPICS: [&str; 3] =
+    ["llm system design", "ai debugging", "ai project deep-dive"];
 
 /// `engine.goal_topics`: whether the current goal (the nearest dated one still
 /// ahead, else the first undated one) asks for AI engineering.
@@ -464,10 +465,19 @@ pub fn select_next(
 pub struct LockedSchedule<'a> {
     root: &'a Path,
     _directory: std::fs::File,
+    owner_grade: bool,
+}
+
+impl LockedSchedule<'_> {
+    /// Applies only to the one attempt that consumes this lock.
+    pub fn mark_owner_grade(&mut self) {
+        self.owner_grade = true;
+    }
 }
 
 pub fn lock_schedule(root: &Path) -> Result<LockedSchedule<'_>> {
     Ok(LockedSchedule {
+        owner_grade: false,
         root,
         _directory: careerbrew_vault::lock::acquire_parent(&root.join(cards_path()))?,
     })
@@ -558,7 +568,7 @@ pub fn record_locked(
     careerbrew_setup::team_settings::under_saved(root, &mut settings)
         .map_err(|_| TutorError::value("cannot read the team settings"))?;
     save_cards(root, &cards)?;
-    let row = json!({
+    let mut row = json!({
         "item": item_id,
         "topic": text(field(item, "topic")),
         "round": text(field(item, "round")),
@@ -578,6 +588,12 @@ pub fn record_locked(
         "due": stamp_at(cards[item_id].due),
         "origin": field(item, "origin").cloned().unwrap_or_else(|| json!("base")),
     });
+    if schedule.owner_grade
+        && graded_by == "self"
+        && AI_DRILL_TOPICS.contains(&row["topic"].as_str().unwrap_or_default())
+    {
+        row["owner_grade"] = json!(true);
+    }
     append_jsonl(root, attempts_path(), std::slice::from_ref(&row))?;
     let topics = target_topics(&text(field(&settings, "target_level")));
     let readiness = readiness(

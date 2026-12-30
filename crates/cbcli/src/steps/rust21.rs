@@ -1634,7 +1634,23 @@ fn grade(
         return None;
     }
     // A different process may have graded this item while we waited.
-    let schedule = careerbrew_tutor::engine::lock_schedule(&vault.root).ok()?;
+    use std::io::IsTerminal;
+    let mut schedule = careerbrew_tutor::engine::lock_schedule(&vault.root).ok()?;
+    if super::owner_ui()
+        || (std::io::stdin().is_terminal()
+            && ![
+                "CLAUDECODE",
+                "CODEX_SANDBOX",
+                "CLAUDE_CODE_SESSION_ID",
+                "CODEX_THREAD_ID",
+                "ORCA_AGENT_SESSION_ID",
+                "OPENCODE",
+            ]
+            .iter()
+            .any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty())))
+    {
+        schedule.mark_owner_grade();
+    }
     grade_ready(vault)?;
     vault.store().prepare_write_key().ok()?;
     careerbrew_tutor::pin_event_version(crate::events::version());
