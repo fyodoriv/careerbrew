@@ -130,6 +130,31 @@ fn assert_miss_then_hit(state: &State, body: &Value, name: &str) {
             want = want.replace(&format!("\"{key}\": 0.0"), &format!("\"{key}\": null"));
         }
     }
+    // Intentional difference #3398: only one follow-up fits after prep and
+    // the pivot warning. Replace just that action in the recorded bytes.
+    let old = match page["next"][2]["id"].as_str() {
+        Some("follow-up-acme widgets") => {
+            r#"{"id": "follow-up-acme widgets", "do": "Follow up with Acme Widgets", "why": "applied with no change for 19 days", "command": "careerbrew jobs log 'Acme Widgets' target <stage>", "link": null}"#
+        }
+        Some("follow-up-quibblefrost inc.") => {
+            r#"{"id": "follow-up-quibblefrost inc.", "do": "Follow up with Quibblefrost Inc.", "why": "applied with no change for 9 days", "command": "careerbrew ops mode followup", "link": null}"#
+        }
+        _ => "",
+    };
+    if !old.is_empty() {
+        assert!(page["pipeline"]["live"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| {
+                row["company"] == "O'Quib Labs"
+                    && row["quiet_days"] == 31
+                    && row["follow_up"] == true
+            }));
+        assert_eq!(want.matches(old).count(), 1);
+        let longest = r#"{"id": "follow-up-o'quib labs", "do": "Follow up with O'Quib Labs", "why": "applied with no change for 31 days", "command": "careerbrew jobs log \"O'Quib Labs\" practice <stage>", "link": null}"#;
+        want = want.replacen(old, longest, 1);
+    }
     for cache in ["miss", "hit"] {
         assert_eq!(
             ask(state),
