@@ -178,24 +178,31 @@ mod tests {
     }
 
     #[test]
-    fn archived_cost_uses_whole_matching_windows_and_a_strict_context_limit() {
+    fn chats_present_in_only_one_window_do_not_change_the_share() {
         let first = FIRST.parse().unwrap();
         let last = LAST.parse().unwrap();
         let read = |args: &[&str]| {
             Some(if args[1] == "list" {
-                assert_eq!(args[5], FIRST);
-                assert_eq!(args[7], LAST);
                 assert!(args
                     .windows(2)
                     .any(|pair| pair == ["--min-messages", "150"]));
                 assert!(!args.contains(&"--include-children"));
-                json!({"sessions":[{"id":"fixture", "message_count":150}]})
+                let extra = if args[5] == FIRST {
+                    "only-start"
+                } else {
+                    "only-current"
+                };
+                json!({"sessions":[{"id":"fixture", "message_count":150},
+                    {"id":extra,"message_count":151}]})
             } else {
                 assert!(args.ends_with(&["--", "fixture"]));
                 batch()
             })
         };
-        assert_eq!(long_chat_percent(first, last, read), Some(25.0));
+        let next = last.succ_opt().unwrap();
+        let (start, cohort) = freeze((first, last), (next, next), read).unwrap();
+        assert_eq!(start, 25.0);
+        assert_eq!(current((next, next), &cohort, read), Some(100.0));
     }
 
     #[test]

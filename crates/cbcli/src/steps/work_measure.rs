@@ -918,7 +918,12 @@ mod tests {
         let unreadable = r#"{"timestamp":"2026-08-17T10:00:00Z","properties":{"name":"ci_runner_min_per_merge_7d","readable":false}}"#;
         let current = runner_minutes(reading, None, now);
         assert!(runner_change(current, Some(100.0)).is_some_and(|value| value > 25.0));
-        assert_eq!(runner_change(Some(125.0), Some(100.0)), None);
+        assert_eq!(runner_change(Some(125.0), Some(100.0)), Some(25.0));
+        for (minutes, red) in [(125, 0), (126, 1)] {
+            let mut report = json!({"runner_minutes_per_merge":minutes});
+            guards(&mut report, &json!({"runner_minutes_per_merge":100}));
+            assert_eq!(report["runner_guard_red"], red);
+        }
         assert_eq!(
             runner_minutes(&format!("{reading}\n{unreadable}"), None, now),
             None
@@ -926,6 +931,26 @@ mod tests {
         assert_eq!(
             runner_minutes(reading, None, "2026-08-25T12:00:00Z".parse().unwrap()),
             None
+        );
+    }
+
+    #[test]
+    fn lower_cost_fails_when_change_size_drops_twenty_one_percent() {
+        let saved = json!({"cost_per_merge":10,"lines_per_merge":100});
+        for (lines, red) in [(79, 1), (80, 0)] {
+            let mut report = json!({"cost_per_merge":9,"lines_per_merge":lines});
+            guards(&mut report, &saved);
+            assert_eq!(report["cost_guard_red"], red);
+        }
+    }
+
+    #[test]
+    fn cut_delivery_receipt_is_not_a_zero() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("delivered-changes.json");
+        std::fs::write(&path, r#"{"complete":true,"merged":0,"changes":["#).unwrap();
+        assert!(
+            delivery_receipt(Some(&path), FIRST.parse().unwrap(), LAST.parse().unwrap()).is_none()
         );
     }
 }
