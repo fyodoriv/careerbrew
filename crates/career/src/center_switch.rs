@@ -452,6 +452,7 @@ impl Switch {
             .rfind(|w| w.start <= today)
             .unwrap_or(first);
         Some(search::Plan {
+            start: first.start,
             end: self.plan_end()? + 1,
             weeks: self.weeks.len() as f64,
             hours: py_round(self.weeks.iter().map(Week::planned).sum(), 1),

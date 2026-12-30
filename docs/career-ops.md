@@ -85,10 +85,10 @@ for `jobs log`:
 
 careerbrew reads the earlier stage from the status ledger, so set each stage
 through career-ops when it happens. A hand-edited row that goes straight to
-Rejected shows no interview, so it counts as closed, not as a loop. The rule
-reads rows by company, in date order: a rejection ends the newest interview
-stage of that company, unless an `applied` row came between them. One
-exception: the Notion import already sends a resume rejection to `applied`,
+Rejected shows no interview, so it counts as closed, not as a loop. For pass rates, an application for
+another role at the same employer leaves a pending screen open. A later
+rejection or withdrawal still counts as an interview result. The Notion
+import already sends a resume rejection to `applied`,
 so its `rejected` rows always count as a loop. Code: `strategy.used_companies`,
 `strategy.pass_rates`, `strategy.INTERVIEW_STAGES`. Tests:
 `crates/cbcli/tests/step_map_d_jobs.rs`, `crates/cbcli/tests/port_jobs_center.rs`.

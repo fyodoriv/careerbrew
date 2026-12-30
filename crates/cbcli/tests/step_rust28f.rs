@@ -112,6 +112,14 @@ fn same(home: &Home, args: &[&str], label: &str) {
             .unwrap();
         target["from_week"] = 11.into();
         target["tripped"] = false.into();
+        // Intentional difference #3344. The same seven-week gap pauses the 2x clock.
+        let pivot = week["lines"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|line| line["id"] == "past-pivot")
+            .unwrap();
+        pivot["from_week"] = 27.into();
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&got.stdout).unwrap(),
             week

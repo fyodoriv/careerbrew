@@ -335,7 +335,7 @@ impl Interview {
             "rejected" | "withdrawn" if self.screened || (stage == "rejected" && notion) => {
                 self.outcome.get_or_insert(false);
             }
-            "applied" => self.screened = false,
+            // Another application at this employer can be for a different role.
             _ => {}
         }
     }
