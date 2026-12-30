@@ -246,7 +246,7 @@ pattern!(
 );
 pattern!(
     BEFORE,
-    r#"(?<![\w-])(hourly|daily|weekly|monthly)\b((?:[ \t]+(?:base|gross|net|starting|target|average))*)[ \t]*(?:salary|pay|wages?|rate|compensation)?(?:[ \t]+(?:range|band|scale))?(?:[ \t]*\([^)\d]*\))?(?:[ \t]*(?::|=|–|-|is|of|from|between))*[ \t]*$"#,
+    r#"(?<![\w-])(paid[ \t]+)?(hourly|daily|weekly|monthly)\b(?:[ \t]+(?:base|gross|net|starting|target|average))*[ \t]*(?:salary|pay|wages?|rate|compensation)?(?:[ \t]+(?:range|band|scale))?(?:[ \t]*\([^)\d]*\))?(?:[ \t]*(?::|=|–|-|is|of|from|between))*[ \t]*$"#,
     true
 );
 pattern!(TWO_AMOUNTS, r#"\d\D* and \D*\d"#, false);
@@ -610,8 +610,9 @@ fn pay_scale(before: &str, after: &str, high: f64) -> Option<f64> {
     }
     let period = if let Some(unit) = AFTER.captures(after).ok()? {
         unit.get(1).or_else(|| unit.get(2))?.as_str()
-    } else if let Some(unit) = BEFORE.captures(before).ok()? {
-        group(&unit, 1)
+    } else if let Some(unit) = BEFORE.captures(before).ok()?.filter(|m| m.get(1).is_none()) {
+        // “Paid monthly” describes the payment schedule.
+        group(&unit, 2)
     } else if high < 30_000. && has(&PER_OTHER, after) {
         return None;
     } else {
