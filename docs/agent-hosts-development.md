@@ -126,6 +126,14 @@ If the cache is gone and the checkout is detached, say “take the next version�
 - **Pivot** — If any count differs, keep the restart check and narrow the conditions for rereading instructions.
 - **Anchor** — [Update before work](https://github.com/fyodoriv/careerbrew/issues/3166) requires one warning and records a repeated stale start as a fault.
 
+The owner extended the goal to every background update before the first hosted result. This replaces the one-stop target above.
+
+- **Hypothesis** — Rereading commands and skills in the current chat avoids even the first interruption. Comparing only runtime parts on consent keeps a later instruction change from invalidating the decision.
+- **Measurement** — Run the same hosted suite for the first start, two consecutive updates, an already open chat, consent, and concurrent runtime changes.
+- **Success** — 0 stops for readable instruction changes, 0 skipped runtime warnings and 0 approvals transferred to another runtime version.
+- **Pivot** — On 1 missed runtime change, stop the rollout and separate runtime approval from the instruction check.
+- **Anchor** — [US-124](user-stories.md#update-before-work-3166-part-of-us-124) covers updates during startup and version-specific consent.
+
 #### One version back on the work machine
 
 Say `/work go back` or run `careerbrew day start --go-back` in a clean installation.
