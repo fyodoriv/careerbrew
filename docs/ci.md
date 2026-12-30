@@ -400,6 +400,11 @@ The hosted xtask suite checks these counts in `xtask/tests/gate_queue.rs`.
 
 ### Hosted timing regressions (#3327, #3417)
 
+After reaping a hook command, the fixture checks its process group every 20 ms for up to 60 seconds.
+A successful probe can still see an exiting child. On macOS an unreaped child can also give EPERM.
+Only ESRCH proves the group is gone. The fixture stops waiting on that result and never signals a reaped leader's group.
+The final evidence check does not restart the wait. A group still present at the deadline fails the test.
+
 The report test waits for the Report 11 link after each Next click and the first page count after Previous.
 It still checks that the open report and the address agree with the list.
 
