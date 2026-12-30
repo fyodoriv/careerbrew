@@ -1567,7 +1567,7 @@ impl Refresh {
         store: &Store<'_>,
         extra: &dyn Fn(&str) -> bool,
     ) -> Result<CycleStats, &'static str> {
-        self.run_with_notifier(ctx, store, extra, &pop_up)
+        self.run_with_notifier(ctx, store, extra, &pop_up, &|_| {})
     }
 
     pub(super) fn run_with_notifier(
@@ -1576,6 +1576,7 @@ impl Refresh {
         store: &Store<'_>,
         extra: &dyn Fn(&str) -> bool,
         notify: &dyn Fn(&Path, &str) -> Option<()>,
+        log: &dyn Fn(&str),
     ) -> Result<CycleStats, &'static str> {
         let root = ctx.root.as_path();
         let (cpu_before, _) = usage();
@@ -1599,9 +1600,15 @@ impl Refresh {
             match *name {
                 // The pull logs its own rows.
                 "feed" if !self.feed.is_empty() => {
-                    failed = crate::steps::rust09::populated::pull_turn(root, &self.feed)
-                        .err()
-                        .map(str::to_owned);
+                    failed = match crate::steps::rust09::populated::pull_turn(root, &self.feed) {
+                        Ok(note) => {
+                            if let Some(note) = note {
+                                log(&format!("note: {note}"));
+                            }
+                            None
+                        }
+                        Err(class) => Some(class.to_owned()),
+                    };
                 }
                 "feed" => {
                     // A removed source takes its message with it (#3332). A
