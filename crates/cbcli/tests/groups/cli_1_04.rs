@@ -1,9 +1,9 @@
 #![allow(clippy::duplicate_mod)]
 
-#[path = "../feed_source_errors.rs"]
-mod feed_source_errors;
 #[path = "../feed_questions_clock.rs"]
 mod feed_questions_clock;
+#[path = "../feed_source_errors.rs"]
+mod feed_source_errors;
 #[path = "../question_trust.rs"]
 mod question_trust;
 #[path = "../session_ask_complete.rs"]

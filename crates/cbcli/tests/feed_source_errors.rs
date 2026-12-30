@@ -19,12 +19,14 @@ const TASK: (&str, &str) = (
 );
 const TOKEN: &str = "test-token-not-real";
 const STATE: &str = "work/feed/source-errors.json";
+/// A watcher runs a turn only when its state is on.
+const WATCH: (&str, &str) = ("day/watch.json", r#"{"state":"on"}"#);
 
 fn home(connector: &str) -> Home {
     // The web answers resolve the secret in this process.
     std::env::set_var("CB_TEST_TOKEN", TOKEN);
     let connectors = format!("connectors:\n- {connector}\n");
-    Home::new(&[SETTINGS, TASK, ("work/connectors.yaml", &connectors)])
+    Home::new(&[SETTINGS, TASK, WATCH, ("work/connectors.yaml", &connectors)])
 }
 
 fn slack_home() -> Home {
@@ -66,10 +68,33 @@ impl Slack {
             ("CB_TEST_TOKEN", TOKEN),
             ("CAREERBREW_NOTIFY", "off"),
         ];
-        let (code, out, err) = home.run_with(now, &envs, args);
-        assert_eq!(code, i32::from(out.contains(", 1 error(s)")), "{out}{err}");
-        out
+        let run = || {
+            let (code, out, err) = home.run_with(now, &envs, args);
+            assert_eq!(code, i32::from(out.contains(", 1 error(s)")), "{out}{err}");
+            out
+        };
+        if args == TURN {
+            turn_that_pulls(home, run)
+        } else {
+            run()
+        }
     }
+}
+
+/// The feed reads that the home has logged.
+fn pulls(home: &Home) -> usize {
+    let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
+    log.matches("\"work.feed.pull\"").count()
+}
+
+/// One watcher turn that reads the feed. The checkpoint goes first: it keeps
+/// the real time, so the next turn of a test would skip the feed.
+fn turn_that_pulls(home: &Home, run: impl FnOnce() -> String) -> String {
+    let _ = std::fs::remove_file(home.data.join("day/cursors.json"));
+    let before = pulls(home);
+    let out = run();
+    assert_eq!(pulls(home), before + 1, "the turn read no feed: {out}");
+    out
 }
 
 /// One search answer with a message in each of these channels, newest first.
@@ -201,8 +226,11 @@ fn an_ended_pagerduty_sign_in_is_named_and_goes_after_a_good_turn() {
     ));
     let envs = [("CB_TEST_TOKEN", TOKEN), ("CAREERBREW_NOTIFY", "off")];
     let turn = |now: &str| {
-        let (code, out, err) = home.run_with(now, &envs, TURN);
-        assert_eq!(code, 0, "{out}{err}");
+        turn_that_pulls(&home, || {
+            let (code, out, err) = home.run_with(now, &envs, TURN);
+            assert_eq!(code, 0, "{out}{err}");
+            out
+        });
     };
     turn(NINE);
     assert_named(&home, NINE, "pagerduty", "PagerDuty", "HTTPError");
