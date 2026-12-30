@@ -1047,3 +1047,31 @@ fn a_linked_parent_of_the_data_folder_does_not_refuse_the_day_plan() {
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("/review-prs"), "{out}");
 }
+
+/// #1978: a link above the data folder is normal. The data folder, its `plugins` folder or
+/// one plugin being a link is not: the native day plan leaves it (exit 64).
+#[test]
+fn a_linked_data_or_plugin_folder_still_refuses_the_day_plan() {
+    for linked in ["data", "data/plugins", "data/plugins/steps-co"] {
+        let home = Home::new(&[]);
+        let source = home.base.join("steps-co");
+        std::fs::create_dir(&source).unwrap();
+        std::fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            "name: steps-co\nversion: 1.0.0\nwork_steps: [/review-prs]\n",
+        )
+        .unwrap();
+        let (code, out, err) = home.run_with(
+            &at("2026-12-07"),
+            &[],
+            &["plugin", "add", source.to_str().unwrap()],
+        );
+        assert_eq!(code, 0, "{linked}: {out}{err}");
+        let folder = home.base.join(linked);
+        let moved = home.base.join("moved");
+        std::fs::rename(&folder, &moved).unwrap();
+        std::os::unix::fs::symlink(&moved, &folder).unwrap();
+        let (code, out, err) = home.run_with(&at("2026-12-07"), &[], &["day", "run", "--json"]);
+        assert_eq!(code, 64, "{linked}: {out}{err}");
+    }
+}

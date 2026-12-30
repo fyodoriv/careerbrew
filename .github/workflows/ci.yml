@@ -38,14 +38,14 @@ on:
       part:
         description: choose all for the gate, or one part or batch for a focused run
         type: choice
-        options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof, batch]
+        options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof, batch, story-trace]
         default: all
       parts:
         description: For batch, two or three of native checks native-cli separated by spaces
         type: string
         default: ""
       suites:
-        description: Test names for record-steps or short native-cli (empty is quick, all runs every suite), oracle-drivers for the pinned fixture recorders, or story names for short e2e
+        description: Test names for record-steps or short native-cli (empty is quick, all runs every suite), oracle-drivers for the pinned fixture recorders, or story names for short e2e and story-trace (all, or all i/n)
         type: string
         default: ""
       rehearse:
@@ -109,9 +109,9 @@ jobs:
           native=false checks=false cli=false
           for name in "${names[@]}"; do
             case "$name" in
-              native) [[ $native == false ]] || exit 1; native=true ;;
-              checks) [[ $checks == false ]] || exit 1; checks=true ;;
-              native-cli) [[ $cli == false ]] || exit 1; cli=true ;;
+              native) [[ $native == false ]] || { echo "Name each part once"; exit 1; }; native=true ;;
+              checks) [[ $checks == false ]] || { echo "Name each part once"; exit 1; }; checks=true ;;
+              native-cli) [[ $cli == false ]] || { echo "Name each part once"; exit 1; }; cli=true ;;
               *) echo "Choose native, checks or native-cli"; exit 1 ;;
             esac
           done
@@ -505,6 +505,21 @@ jobs:
       os: ubuntu-24.04
       steps: e2e
       proof: true
+      gitleaks_asset: linux_x64
+      rust_cache: true
+      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+  # A manual run only: what the gate stories start, under strace (#316). The gate
+  # step runs one web story first, so that no traced story builds.
+  story-trace:
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'story-trace'
+    name: story exec trace (ubuntu-24.04)
+    uses: ./.github/workflows/gate-part.yml
+    with:
+      os: ubuntu-24.04
+      steps: e2e
+      stories: us-35-web-app
+      trace: ${{ inputs.suites || 'none' }}
       gitleaks_asset: linux_x64
       rust_cache: true
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb

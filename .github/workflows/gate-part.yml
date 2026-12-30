@@ -58,6 +58,10 @@ on:
         description: the e2e share (E2E_SHARD) or CLI test share (NATIVE_SHARD) i/n, empty for a whole part
         type: string
         default: ""
+      trace:
+        description: after an e2e part, trace what these story files start (#316); names, all, or all i/n
+        type: string
+        default: ""
       no_python:
         description: after an e2e part, run its stories again with no python3 and no uv (a report)
         type: boolean
@@ -457,6 +461,11 @@ jobs:
         if: inputs.proof
         run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture
 
+      # Linux images hold ShellCheck. Only the nightly run uses a Mac.
+      - name: ShellCheck (a Mac image has none)
+        if: runner.os == 'macOS' && contains(inputs.steps, 'rust-test')
+        run: command -v shellcheck || brew install shellcheck
+
       - name: Gate part (scripts/check.sh)
         id: gate
         timeout-minutes: 90
@@ -548,6 +557,18 @@ jobs:
         # Each folder that holds an interpreter: the pass stands in for them, absolute paths too.
         run: |
           E2E_NO_PYTHON_DIRS="$(tr : ' ' <<<"$PATH") /usr/bin /usr/local/bin $(echo /opt/hostedtoolcache/Python/*/*/bin "${UV_PYTHON_INSTALL_DIR:-/nonexistent}"/*/bin)" scripts/e2e.sh
+
+      # A report of what the stories start (#316). It fails on a file with no inventory row.
+      - name: Process tracer for the story trace
+        if: inputs.trace != '' && steps.setup.outcome == 'success'
+        run: command -v strace || { sudo apt-get update -qq && sudo apt-get install -y strace; }
+
+      - name: Story exec trace
+        if: inputs.trace != '' && steps.setup.outcome == 'success'
+        timeout-minutes: 90
+        env:
+          STORIES: ${{ inputs.trace }}
+        run: cargo xtask migration inventory --story-exec-check "$STORIES"
 
       # After the quick checks, in the same job and build folder: no second run for a draft.
       - name: Tests of the suites named in the pull request

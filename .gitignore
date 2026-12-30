@@ -630,6 +630,7 @@ __pycache__/
 !/xtask/src/ci_minutes.rs
 !/xtask/src/inventory.rs
 !/xtask/src/story_batches.rs
+!/xtask/src/story_exec.rs
 !/xtask/src/leak_check.rs
 !/xtask/src/input_key.rs
 !/xtask/src/check_docs.rs

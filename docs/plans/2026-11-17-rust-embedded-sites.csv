@@ -148,6 +148,7 @@ workflow-run,.github/workflows/gate-part.yml,run: npm ci --ignore-scripts --no-a
 workflow-run,.github/workflows/gate-part.yml,"run: cat .github/browser-cargo.toml >> ""${CARGO_HOME:-$HOME/.cargo}/config.toml""",rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/visual-pictures.sh failures,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: command -v shellcheck || brew install shellcheck,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: |,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #2,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #3,rust-27
@@ -168,6 +169,8 @@ workflow-run,.github/workflows/gate-part.yml,"run: df -Pk . | awk 'END {print ""
 workflow-run,.github/workflows/gate-part.yml,run: exit 1,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: exit 1 #2,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: exit 1 #3,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: command -v strace || { sudo apt-get update -qq && sudo apt-get install -y strace; },rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: cargo xtask migration inventory --story-exec-check ""$STORIES""",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/nightly-verdict.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/transport-repeat.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: |,rust-27

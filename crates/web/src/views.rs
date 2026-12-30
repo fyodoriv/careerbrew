@@ -1249,6 +1249,7 @@ fn note_row(
         careerbrew_day::inbox::py_str(value, "").ok()
     };
     let suggestion = kind == "suggestion";
+    let mut resolved_page = false;
     let (live, title, url, link, accept) = if suggestion {
         let item = targets.inbox.get(string_field("item")?);
         let is_open = item.and_then(|item| cstr(item, "status")) == Some("open");
@@ -1290,6 +1291,10 @@ fn note_row(
             return None;
         };
         let event = targets.feed.get(last.as_str());
+        resolved_page = kind == "page"
+            && event.is_some_and(|e| {
+                cstr(e, "source") == Some("pagerduty") && cstr(e, "status") == Some("resolved")
+            });
         if event
             .and_then(|event| get(event, "personal"))
             .is_some_and(truthy)
@@ -1342,7 +1347,14 @@ fn note_row(
         "count",
         "at",
     ] {
-        fields.push((name.to_owned(), canon_to_j(mget(r, name)?)?));
+        let replacement = careerbrew_live::notify::RESOLVED_PAGE
+            .iter()
+            .find(|(key, _)| resolved_page && status == "done" && name == *key);
+        let value = match replacement {
+            Some((_, value)) => crate::json::s(*value),
+            None => canon_to_j(mget(r, name)?)?,
+        };
+        fields.push((name.to_owned(), value));
     }
     fields.push(("status".into(), J::Str(status.clone())));
     fields.push(("snooze_until".into(), canon_to_j(mget(r, "snooze_until")?)?));
@@ -1389,6 +1401,8 @@ pub(crate) fn notifications_in(
         }
     }
     let mut rows: Vec<NoteRow> = Vec::new();
+    let mut open_count = 0;
+    let mut unread = 0;
     if !items.is_empty() {
         let saved_feed;
         let feed = if let Some(feed) = changed_feed {
@@ -1431,6 +1445,20 @@ pub(crate) fn notifications_in(
             inbox: index(inbox)?,
             live,
         };
+        let notices = items.iter().filter_map(|r| {
+            let Canon::Str(status) = mget(r, "status")? else {
+                return None;
+            };
+            let last = match mget(r, "refs") {
+                Some(Canon::List(refs)) => match refs.last() {
+                    Some(Canon::Str(id)) => Some(id.as_str()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            Some((status.as_str(), last))
+        });
+        (open_count, unread) = careerbrew_live::notify::notice_counts(notices, &feed_values);
         for r in &items {
             if let Some(row) = note_row(ctx, r, &unconfirmed, &targets)? {
                 rows.push(row);
@@ -1440,17 +1468,6 @@ pub(crate) fn notifications_in(
     // Newest first, then open before closed, unread first, by priority (both stable).
     rows.sort_by_key(|a| std::cmp::Reverse(a.0));
     rows.sort_by_key(|r| (!OPEN.contains(&r.1.as_str()), r.1 != "new", -r.2));
-    let stored_status = |r: &[(Canon, Canon)]| match mget(r, "status") {
-        Some(Canon::Str(s)) => Some(s.clone()),
-        _ => None,
-    };
-    let mut open_count = 0;
-    let mut unread = 0;
-    for r in &items {
-        let s = stored_status(r)?;
-        open_count += i64::from(OPEN.contains(&s.as_str()));
-        unread += i64::from(s == "new");
-    }
     let today = crate::token::local_now(ctx).date_naive();
     let mut sent_today = 0;
     for p in &popups {

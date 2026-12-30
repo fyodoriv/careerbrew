@@ -7,6 +7,7 @@ use crate::log_view::LogDay;
 use crate::{field, log_detail, log_parts, parse_iso, py_str, strip, truthy, value_error};
 use crate::{words, Result, Stamp};
 use careerbrew_career::py::Re;
+use careerbrew_career::ranking::own_prep;
 use careerbrew_projects::{priorities, project_priority};
 use chrono::NaiveDate;
 use serde_json::{json, Map, Value};
@@ -92,11 +93,6 @@ fn one_action(a: &(Option<String>, Option<&str>), b: &(Option<String>, Option<&s
     let differ = matches!((&a.0, &b.0), (Some(a), Some(b)) if a != b)
         || matches!((a.1, b.1), (Some(a), Some(b)) if a != b);
     !differ
-}
-
-/// Prep gates and study blocks are the owner's own prep.
-fn own_prep(task: &str) -> bool {
-    task.starts_with("goal:") || task.starts_with("gate:")
 }
 
 /// The row's `key` as a set member; an unhashable value raises in Python.

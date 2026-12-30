@@ -75,7 +75,9 @@ pub fn build(repo: &Path, role: &str, since: Option<&str>, public_metrics: bool)
     items.sort_by_key(|item| rank(item).0);
     let mut rows = Vec::new();
     let mut scan = Vec::new();
-    for item in items.iter().take(40) {
+    // Every accomplishment: the page has no length limit, and an agent gets
+    // counts only. The LinkedIn suggestions below keep their own limits.
+    for item in &items {
         let title = text_of(item.get("title"));
         let base = if truthy(item.get("impact")) {
             format!("{title}: {}", py_str(item.get("impact")))

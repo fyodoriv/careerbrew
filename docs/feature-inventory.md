@@ -56,7 +56,7 @@ The native privacy scanner can check an explicit checkout or just its staged cha
 <a name="today"></a>
 ### Today, Dashboard and day planning
 
-**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. [Workflow guide](web.md).
+**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. Week shows a repair for failed calendars. Free time is an upper bound after a partial read and unknown if all calendars fail. [Workflow guide](web.md).
 
 `day next` can suggest a higher-ranked task due today or overdue if it fits the free slot. It keeps the saved plan.
 
@@ -435,6 +435,7 @@ It uses the active AI engineering goal and the saved staff level when choosing t
 With closed input, `drill session` shows the next prompt and records no grade.
 Use `drill next --item ID` to repeat a lesson without changing its review date.
 After practice, `drill progress` can build the readiness chart from saved attempts and reviews in Rust.
+Practice explains how to install ffmpeg when a local speech tool needs WAV recordings.
 
 - **Actions** — `drill.next`, `drill.answer`, `drill.speak`, `drill.session`, `drill.progress`, `drill.list`
 - **Native coverage** — `drill answer` can save a first grade for a built-in
@@ -581,6 +582,8 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Learning · Rank 36.** Goals, Teach me, `careerbrew teach next`. [Workflow guide](practice.md).
 Teach me shows the current step when another tab already saved the answer.
+An exercise solved after three failed tries returns for review, including after a passing terminal submission.
+Daily plans rotate activities by date when ten minutes per activity would exceed the goal budget.
 With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one lesson a day](practice.md#one-short-lesson-a-day).
 
 **Setup (2/5)** — An owner-set goal and learning context.
