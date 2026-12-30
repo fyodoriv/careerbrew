@@ -403,6 +403,10 @@ The explanation report form also keeps edits made while a report is sending (#33
 
 ## Block order and paging
 
+Opening a report link shows the page that contains it.
+Previous keeps the report open in the reader.
+The URL keeps an explicit first page (`runs=1`) when the open report is on a later page (#3379).
+
 Today’s Show all stays available while open asks refresh. A response for the older, shorter list cannot replace the expanded result.
 
 Issue #146 (US-73). Each view puts the block you act on first at the top, and no list of live data makes a page grow without limit.
