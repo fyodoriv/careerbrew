@@ -407,10 +407,10 @@ careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-
 ## Raw postings for the profession-switch report
 
 The report converts stated pay to a year using 2,080 hours, 260 days, 52 weeks or 12 months.
-A period after the range takes priority.
-A period before it must be on the same line and in the same sentence, with no other amount in between.
-Plain salary ranges keep their yearly meaning. A meeting schedule or a separate bonus does not set the salary period.
-The report skips ranges with conflicting periods, a detached short-period heading or an unclear shared period in a list.
+A unit attached to the range, such as “per month”, takes priority over a pay label such as “monthly gross salary”.
+Without either, a range ending at 30,000 or more counts as yearly.
+For smaller amounts, the report looks for a period on the same or adjacent line or sentence, without crossing another amount.
+It skips the range unless the hints yield one yearly range between 10,000 and 3,000,000.
 
 When you set a pay floor, a majority of wrong pay labels or six wrong labels blocks the estimate.
 This includes a sample with no usable pay left.

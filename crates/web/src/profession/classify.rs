@@ -233,36 +233,20 @@ pattern!(
 pattern!(ONSITE, r#"\bon-?site\b|\bin[- ]office\b"#, true);
 pattern!(URL, r#"https?://\S+"#, false);
 pattern!(NO, r#"\bno\b"#, true);
+// A connector ties the following unit to this amount, even after a bracket.
 pattern!(
     UNIT,
-    r#"^[^\w.!?;\r\n|]*(?:(?:per|an?)\b[^\w.!?;\r\n|]*)?(?:calendar[ \t]+)?(hourly|hour|hr|daily|day|weekly|week|monthly|month|yearly|year|yr|annual(?:ly)?|annum)\b(?![ \t]+(?:meetings?|standups?|bonus(?:es)?)\b)"#,
+    r#"^[^\w.!?;\r\n|]*(?:per\b|an?\b|/)[^\w.!?;\r\n|]*(?:calendar[ \t]+)?(\w+)\b"#,
     true
 );
+// Allow modifiers between the period and the pay noun. The rest of the
+// label may describe the offer, but cannot cross a sentence or an amount.
 pattern!(
-    LEADING_PERIOD,
-    r#"\b(hourly|daily|weekly|monthly|yearly|annual|biweekly|bi-weekly|bimonthly|quarterly|semiannual|fortnightly)\b"#,
+    PAY_PERIOD,
+    r#"(?<!bi-)\b(hourly|daily|weekly|monthly|yearly|annual)\b(?:[ \t]+(?!bonus\b)[\p{L}-]+){0,2}[ \t]+(?:salary|pay|wages?|rate|compensation)\b[^.!?;|\r\n\d]*$"#,
     true
 );
-pattern!(
-    UNCLEAR_UNIT,
-    r#"^[^\w.!?;\r\n|]*(?:per\b|/|quarterly|bi-?weekly|fortnightly|bimonthly|semiannual)"#,
-    true
-);
-pattern!(
-    PAY_LABEL,
-    r#"^(?:[ \t:=(),–—-]|\b(?:base|salary|pay|wages?|rate|compensation|range|band|of|is|from|between|in|for this (?:role|position)|CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\b)*$"#,
-    true
-);
-pattern!(
-    PERIOD_CHOICE,
-    r#"\b(?:hourly|daily|weekly|monthly|yearly|annual)[ \t]*(?:or|/)[ \t]*$"#,
-    true
-);
-pattern!(
-    PAY_LIST,
-    r#"^(?:[ \t:$€£,–—-]|\b(?:base|salary|pay|bonus|range|CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN)\b)*\d[\d,.$€£ \t–—-]*k?[ \t]*(?:,|and\b)[ \t]*(?:salary[ \t]*:?[ \t]*)?$"#,
-    true
-);
+pattern!(PAY_BREAK, r#"[.!?]+[ \t]*(?:\r?\n)?|\r?\n"#, false);
 pattern!(TWO_AMOUNTS, r#"\d\D* and \D*\d"#, false);
 pattern!(
     BONUS_RANGE,
@@ -624,35 +608,57 @@ fn annual_scale(unit: &str) -> Option<f64> {
     }
 }
 
-fn pay_scale(before: &str, after: &str) -> Option<f64> {
-    if let Some(unit) = UNIT.captures(after).ok()? {
+fn plausible_pay(low: f64, high: f64) -> bool {
+    low >= 10_000. && low <= high && high <= 3_000_000.
+}
+
+fn pay_scale(before: &str, after: &str, low: f64, high: f64) -> Option<f64> {
+    if let Some(scale) = UNIT
+        .captures(after)
+        .ok()?
+        .and_then(|unit| annual_scale(group(&unit, 1)))
+    {
+        return Some(scale);
+    }
+    if let Some(unit) = PAY_PERIOD.captures(before).ok()? {
         return annual_scale(group(&unit, 1));
     }
-    if has(&UNCLEAR_UNIT, after) {
-        return None;
-    }
-    // Only a pay label can override the normal yearly reading. A meeting
-    // schedule or a period in an earlier sentence says nothing about pay.
-    let Some(period) = LEADING_PERIOD.find_iter(before).last().transpose().ok()? else {
+    if high >= 30_000. {
         return Some(1.);
-    };
-    let label = &before[period.end()..];
-    if has(&PAY_LABEL, label) {
-        if has(&PERIOD_CHOICE, &before[..period.start()]) {
-            return None;
+    }
+
+    // A hint may come from the adjoining sentence or line, never across
+    // another amount. A full stop followed by a newline is one boundary.
+    let digit = |c: char| c.is_ascii_digit();
+    let left = before.rsplit(digit).next()?;
+    let right = after.split(digit).next()?;
+    let mut start = 0;
+    let mut last = 0;
+    for boundary in PAY_BREAK.find_iter(left) {
+        start = last;
+        last = boundary.ok()?.end();
+    }
+    let end = PAY_BREAK
+        .find_iter(right)
+        .nth(1)
+        .transpose()
+        .ok()?
+        .map_or(right.len(), |m| m.start());
+    let mut hint = None;
+    for part in [&left[start..], &right[..end]] {
+        for word in part.split(|c: char| !c.is_alphabetic() && c != '-') {
+            let Some(scale) = annual_scale(word) else {
+                continue;
+            };
+            if plausible_pay(low * scale, high * scale) {
+                if hint.is_some_and(|prior| prior != scale) {
+                    return None;
+                }
+                hint = Some(scale);
+            }
         }
-        return annual_scale(period.as_str());
     }
-    if annual_scale(period.as_str()) == Some(1.) {
-        return Some(1.);
-    }
-    // A detached pay heading or a shared label on a list leaves the
-    // period unclear. Never carry the multiplier over to another amount.
-    let heading = label.trim_end_matches(['.', '\r', '\n', ' ', '\t']);
-    if has(&PAY_LABEL, heading) || has(&PAY_LIST, label) {
-        return None;
-    }
-    Some(1.)
+    hint
 }
 
 fn text_pay(text: &str) -> Vec<Value> {
@@ -737,18 +743,13 @@ fn text_pay(text: &str) -> Vec<Value> {
         let left = hit.end() - hit.as_str().trim_start().len();
         let right = hit.start() + hit.as_str().trim_end().len();
         let prefix = &text[back(text, left, 250)..left];
-        let suffix = &text[right..hit.end() + after.len()];
-        let Some(scale) = pay_scale(prefix, suffix) else {
+        let suffix = &text[right..end.min(forward(text, right, 250))];
+        let Some(scale) = pay_scale(prefix, suffix, low, high) else {
             continue;
         };
         low *= scale;
         high *= scale;
-        if low < 10_000.
-            || low > high
-            || high > 3_000_000.
-            || not_salary(before)
-            || has(&BONUS_RANGE, before)
-        {
+        if !plausible_pay(low, high) || not_salary(before) || has(&BONUS_RANGE, before) {
             continue;
         }
         let mut currency = currency(m, &near);
