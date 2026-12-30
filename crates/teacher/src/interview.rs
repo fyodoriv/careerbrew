@@ -234,6 +234,17 @@ pub fn used_by_most(count: usize, companies: usize) -> bool {
     count * 2 > companies
 }
 
+/// Use an explicit completeness flag when available. Otherwise a loop
+/// missing a study round is partial, as in the study focus (#780).
+pub fn complete_for_median(company: &Pairs, steps: &[String]) -> bool {
+    match get(company, "complete") {
+        Some(Canon::Bool(complete)) => *complete,
+        _ => ROUNDS
+            .iter()
+            .all(|(_, ids)| steps.iter().any(|step| ids.contains(&step.as_str()))),
+    }
+}
+
 /// A whole number of rounds must fit below a fractional median.
 pub fn median_length(lengths: &mut [usize]) -> Option<usize> {
     lengths.sort_unstable();
@@ -255,7 +266,9 @@ pub fn patterns(vault: &Context, base: &Path) -> Option<Patterns> {
     let mut ai: Vec<(String, i64)> = Vec::new();
     for (_, c) in &cs {
         let steps: Vec<String> = loop_steps(c)?.into_iter().map(|(s, _)| s).collect();
-        lengths.push(steps.len());
+        if complete_for_median(c, &steps) {
+            lengths.push(steps.len());
+        }
         let denom = steps.len().saturating_sub(1).max(1) as f64;
         let mut unique: Vec<&String> = Vec::new();
         for step in &steps {
@@ -387,22 +400,32 @@ pub fn default_loop(pt: &Patterns, seniority: i64) -> Vec<String> {
         out.insert(at, "system-design".to_owned());
     }
     // Keep the most common rounds, preferring the earlier round on a tie.
-    // Reserve the last slot for the offer and keep senior design if it fits.
+    // Reserve a slot for the offer. A partial guide uses this same loop
+    // to fill gaps, so never remove the last step of a study round.
     if let Some(limit) = pt.median_length {
         let priority = |step: &String| {
-            if step == "system-design" {
-                return 2.0;
-            }
             pt.share
                 .iter()
                 .find(|(id, _)| id == step)
                 .map_or(0.0, |(_, share)| *share)
         };
-        while out.len() >= limit && !out.is_empty() {
-            let drop = (0..out.len())
+        while out.len() >= limit {
+            let removable = |&i: &usize| {
+                ROUNDS.iter().all(|(_, ids)| {
+                    !ids.contains(&out[i].as_str())
+                        || out
+                            .iter()
+                            .enumerate()
+                            .any(|(j, step)| j != i && ids.contains(&step.as_str()))
+                })
+            };
+            let Some(drop) = (0..out.len())
                 .rev()
+                .filter(removable)
                 .min_by(|&i, &j| priority(&out[i]).total_cmp(&priority(&out[j])))
-                .unwrap();
+            else {
+                break;
+            };
             out.remove(drop);
         }
     }

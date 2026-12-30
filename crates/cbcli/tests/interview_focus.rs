@@ -145,6 +145,19 @@ fn check_short_loops(vault: &Context, base: &Path) {
         interview::uncovered(&pt, &["pair-programming".to_owned()], 3),
         ["system-design", "behavioral"]
     );
+    // Partial research still contributes to step frequencies, but a lone
+    // recruiter call must not reduce the median of the five complete loops.
+    for i in 0..6 {
+        fs::write(
+            companies.join(format!("partial-{i}.yaml")),
+            format!("id: partial-{i}\nloop:\n  - step: recruiter-screen\n"),
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        interview::patterns(vault, base).unwrap().median_length,
+        Some(2)
+    );
 }
 
 // One test owns this binary's environment for the plugin and goal readers.

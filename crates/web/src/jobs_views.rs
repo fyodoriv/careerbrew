@@ -32,6 +32,7 @@ use careerbrew_career::career_ops::{report_files_listed, report_files_utf8};
 use careerbrew_career::search::J as Center;
 use careerbrew_career::strategy::{self, Choice, TIERS};
 use careerbrew_policy::text::{is_alnum, is_space};
+use careerbrew_teacher::interview::{complete_for_median, default_loop, uncovered, Patterns};
 use careerbrew_tutor::casefold;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -580,8 +581,6 @@ struct Know<'a> {
     knowledge: PathBuf,
 }
 
-use careerbrew_teacher::interview::{default_loop, Patterns};
-
 fn bump<K: PartialEq>(counts: &mut Vec<(K, i64)>, key: K) {
     match counts.iter_mut().find(|(k, _)| *k == key) {
         Some(slot) => slot.1 += 1,
@@ -777,7 +776,9 @@ impl Know<'_> {
         let mut ai: Vec<(String, i64)> = Vec::new();
         for (_, c) in cs {
             let steps: Vec<String> = loop_steps(c)?.into_iter().map(|(id, _)| id).collect();
-            lengths.push(steps.len());
+            if complete_for_median(c, &steps) {
+                lengths.push(steps.len());
+            }
             let denom = steps.len().saturating_sub(1).max(1) as f64;
             let mut unique: Vec<&String> = Vec::new();
             for step in &steps {
@@ -1190,43 +1191,6 @@ fn patterns_j(pt: &Patterns) -> Option<J> {
         ),
         ("ai_shared_patterns", cj(&pt.shared)?),
     ]))
-}
-
-/// `interview.ROUNDS`: the kinds of round study prepares for, and their steps.
-const ROUNDS: &[(&str, &[&str])] = &[
-    (
-        "coding",
-        &[
-            "technical-phone-screen",
-            "coding-onsite",
-            "online-assessment",
-            "pair-programming",
-            "take-home",
-        ],
-    ),
-    ("system design", &["system-design"]),
-    (
-        "behavioral",
-        &["behavioral", "hiring-manager", "bar-raiser"],
-    ),
-];
-
-/// `interview.uncovered(steps, seniority)`: default-loop steps for a kind of
-/// round the sourced loop does not name (issue #780).
-fn uncovered(pt: &Patterns, steps: &[String], seniority: i64) -> Vec<String> {
-    let have: Vec<&str> = ROUNDS
-        .iter()
-        .filter(|(_, ids)| ids.iter().any(|id| steps.iter().any(|s| s == id)))
-        .map(|(kind, _)| *kind)
-        .collect();
-    default_loop(pt, seniority)
-        .into_iter()
-        .filter(|s| {
-            ROUNDS
-                .iter()
-                .any(|(kind, ids)| ids.contains(&s.as_str()) && !have.contains(kind))
-        })
-        .collect()
 }
 
 enum CompanyMatch<'a> {
