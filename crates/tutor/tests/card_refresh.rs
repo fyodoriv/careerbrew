@@ -1003,3 +1003,22 @@ fn legacy_rewrite_without_topic_and_override_without_original_still_load() {
     assert_eq!(restored["answer"], "First in, first out.");
     assert_eq!(restored["topic"], "queues");
 }
+
+#[test]
+fn keeping_a_changed_import_retires_the_old_rewrite() {
+    let c = Case::new();
+    let import =
+        |answer: &str| {
+            c.seed_private(NOTION,&json!([
+        {"id":"one","question":"What is FIFO?","answer":answer,"topic":"general","tags":[]}
+    ]))
+        };
+    import("A");
+    c.apply(json!([{"deck":"private","action":"rewrite","id":"one","answer":"B"}]));
+    import("Z");
+    c.apply(json!([{"deck":"private","action":"keep","id":"one"}]));
+    c.refresh(&["check"], 0);
+    c.refresh(&["reapply"], 0);
+    assert_eq!(c.records(NOTION)["cards"][0]["answer"], "Z");
+    assert_eq!(c.records(LEDGER)["cards"]["one"]["action"], "keep");
+}

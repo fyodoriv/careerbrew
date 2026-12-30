@@ -215,6 +215,20 @@ fn a_saved_fix_updates_a_card_the_user_added() {
 // Intentional difference from the recorded importer (#3380).
 #[test]
 fn teach_fix_after_refresh_tracks_the_source_answer() {
+    check_refresh_fix("What is FIFO?", false);
+}
+
+#[test]
+fn teach_fix_survives_a_rewritten_question() {
+    check_refresh_fix("What does FIFO mean?", false);
+}
+
+#[test]
+fn teach_fix_between_import_and_reapply_survives() {
+    check_refresh_fix("What is FIFO?", true);
+}
+
+fn check_refresh_fix(question: &str, fix_after_import: bool) {
     use careerbrew_tutor::refresh::{run, Request};
     let _guard = LIBRARY_ENV.lock().unwrap();
     let home = Home::new(true);
@@ -242,7 +256,8 @@ fn teach_fix_after_refresh_tracks_the_source_answer() {
     let plan = home.0.path().join("plan.yaml");
     fs::write(
         &plan,
-        json!([{"deck":"private","action":"rewrite","id":id,"answer":"B"}]).to_string(),
+        json!([{"deck":"private","action":"rewrite","id":id,"question":question,"answer":"B"}])
+            .to_string(),
     )
     .unwrap();
     let (ok, report) = run(Request::Apply {
@@ -254,12 +269,19 @@ fn teach_fix_after_refresh_tracks_the_source_answer() {
     assert!(ok, "{report}");
     let answer = || card(&home.deck("notion"), id)["answer"].clone();
     assert_eq!(answer(), "B");
+    if fix_after_import {
+        import();
+        assert_eq!(answer(), "A");
+    }
     let fixed = "First in, first out.";
     assert_eq!(home.fix(id, fixed)["message"], "Fixed and validated.");
-    for _ in 0..2 {
-        import();
+    for round in 0..2 {
+        if !fix_after_import || round > 0 {
+            import();
+        }
         run(Request::Reapply { dry_run: false }).unwrap();
         assert_eq!(answer(), fixed);
+        assert_eq!(card(&home.deck("notion"), id)["question"], question);
         assert_eq!(schedule(), before);
     }
     // Even a source edit to the intermediate rewrite is a real edit.
