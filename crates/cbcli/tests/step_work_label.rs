@@ -59,6 +59,20 @@ fn reply(answer: &str) -> (u16, Vec<u8>) {
 const SCREEN: &[&str] = &["work", "label", "--screen"];
 
 #[test]
+fn web_corrections_require_confirmation() {
+    let name = "work.label";
+    let body = json!({"values":{
+        "project":"sample", "number":7, "kind":"upkeep", "worker":"cheap"
+    }});
+    let (status, message) =
+        careerbrew_web::actions_run::post(&format!("/api/actions/{name}"), &body)
+            .expect("the native web action handles corrections")
+            .expect_err("an unconfirmed correction must not write a label");
+    assert_eq!(status, 400);
+    assert!(message.contains("confirm to run it"));
+}
+
+#[test]
 fn only_public_text_reaches_the_second_route_once() {
     let mut h = setup();
     let server = Fixture::start(vec![
