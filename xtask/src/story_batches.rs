@@ -149,6 +149,14 @@ fn one(story: &Story, logs: &Path) -> io::Result<i32> {
         story.file,
         started.elapsed().as_secs()
     );
+    let shown = fs::read(logs.join(Path::new(&story.file).file_name().unwrap()))?;
+    for line in String::from_utf8_lossy(&shown)
+        .lines()
+        .filter(|line| line.starts_with("slowest: "))
+        .take(12)
+    {
+        println!("{line}");
+    }
     Ok(code)
 }
 
