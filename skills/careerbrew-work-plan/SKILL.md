@@ -42,7 +42,7 @@ Replace the examples with the assigned values. Set unset choices to an empty str
 ```bash
 host=claude issue=42 model=sample-1 effort=low
 careerbrew work start --host "$host" --issue "$issue" \
-  ${model:+--model "$model"} ${effort:+--effort "$effort"} || exit 1
+  ${model:+--model="$model"} ${effort:+--effort="$effort"} || exit 1
 ```
 
 Check line 2 against step 4. Check the guide under `careerbrew where` and the target merge script when worker merging applies.
@@ -54,16 +54,17 @@ orca worktree create --name "$host-$issue" --repo "path:$repo" --issue "$issue" 
 ```
 
 Use the returned path for `folder` and the same choices as above. Line 1 includes the message.
-Match the host and checkout. A terminal appears only after its first report.
-If missing, wait up to one minute and list again before reporting it absent.
+Match the host and checkout. An agent may be missing from the list until its first report.
+If the agent is missing or `orca agent list` returns no readable result, list again within the same minute.
+If the second list is still unreadable, report that. If the agent is still missing, report it absent.
 Report `done` as such. Never launch a duplicate.
 
 ```bash
 host=claude issue=42 model=sample-1 effort=low folder='/path/to/checkout'
 recipe=$(careerbrew work start --host "$host" --issue "$issue" \
-  ${model:+--model "$model"} ${effort:+--effort "$effort"}) || exit 1
+  ${model:+--model="$model"} ${effort:+--effort="$effort"}) || exit 1
 line="${recipe%%$'\n'*}"
-[[ -n "$line" ]] || exit 1
+[[ -n "$line" ]] || { echo "work start printed no launch line" >&2; exit 1; }
 orca terminal create --worktree "path:$folder" --command "$line" --json || exit 1
 orca agent list --worktree "path:$folder" --json
 ```
