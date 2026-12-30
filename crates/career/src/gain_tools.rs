@@ -168,9 +168,11 @@ fn describe(repo: &str, name: &str, terms: &[String]) -> Result<String, String> 
             "{name}'s VISION.md has no line of text to describe the tool, so add one sentence that says what it does and judge the gain again"
         ));
     }
-    if paragraph
-        .trim_start_matches(['_', '*'])
-        .starts_with("FILL:")
+    let wrapper = |c: char| c.is_whitespace() || "_*`'\"“”‘’".contains(c);
+    let marker = paragraph.trim_start_matches(wrapper);
+    if marker
+        .split_once(':')
+        .is_some_and(|(word, _)| word.trim_end_matches(wrapper).eq_ignore_ascii_case("fill"))
     {
         return Err(format!(
             "{name}'s VISION.md still has its template text (FILL:), so write what the tool does and judge the gain again"
@@ -200,7 +202,7 @@ fn first_paragraph(text: &str) -> String {
         } else if comment || raw.starts_with("<!--") {
             comment = !raw.contains("-->");
         } else if !(front || fence) {
-            let line = markup.clean(raw, &mut tag);
+            let line = markup.clean(raw, &mut tag, words.is_empty());
             if underline(&line) {
                 // The lines above it were a title.
                 words.clear();
@@ -235,7 +237,8 @@ fn first_paragraph(text: &str) -> String {
 /// The HTML and Markdown that is not text. `<https://…>` and a placeholder
 /// such as `<name>` name no HTML element, so they stay.
 struct Markup {
-    heading: Regex,
+    code_or_heading: Regex,
+    link: Regex,
     tag: Regex,
     image: Regex,
     empty_link: Regex,
@@ -244,19 +247,56 @@ struct Markup {
 impl Markup {
     fn new() -> Option<Self> {
         let new = |pattern| Regex::new(pattern).ok();
+        // Quoted attributes can contain an angle bracket. A bare <source>
+        // is a placeholder here; media sources have attributes.
+        let attrs = r#"(?:[^<>"']|"[^"]*"|'[^']*')*"#;
+        let destination = r"(?:\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])";
         Some(Self {
-            heading: new(r"(?i)<h[1-6](?:\s[^<>]*)?>.*?</h[1-6]\s*>")?,
-            tag: new(
-                r"(?i)</?(a|abbr|b|big|blockquote|br|center|code|del|details|div|em|figcaption|figure|font|footer|h[1-6]|header|hr|i|img|kbd|li|nav|ol|p|picture|pre|s|section|small|source|span|strong|sub|summary|sup|svg|table|tbody|td|th|thead|tr|u|ul|video)(?:[\s/][^<>]*)?(?:>|$)",
-            )?,
-            image: new(r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])")?,
+            code_or_heading: new(&format!(
+                r"(?i)``[^`]*``|`[^`]*`|<h[1-6](?:\s{attrs})?>.*?</h[1-6]\s*>"
+            ))?,
+            link: new(&format!(
+                r"(?i)<a\s{attrs}>.*?</a\s*>|\[[^\]]+\]{destination}"
+            ))?,
+            tag: new(&format!(
+                r"(?i)</?(a|abbr|b|big|blockquote|br|center|code|del|details|div|em|figcaption|figure|font|footer|h[1-6]|header|hr|i|img|kbd|li|nav|ol|p|picture|pre|s|section|small|span|strong|sub|summary|sup|svg|table|tbody|td|th|thead|tr|u|ul|video)(?:[\s/]{attrs})?(?:>|$)|<source[\s/]{attrs}(?:>|$)"
+            ))?,
+            image: new(&format!(r"!\[[^\]]*\]{destination}"))?,
             // What is left of a badge.
-            empty_link: new(r"\[\s*\](?:\([^)]*\)|\[[^\]]*\])")?,
+            empty_link: new(&format!(r"\[\s*\]{destination}"))?,
         })
     }
 
     /// The text of one line. `open` says that a tag runs on to a later line.
-    fn clean(&self, line: &str, open: &mut bool) -> String {
+    fn clean(&self, line: &str, open: &mut bool, leading: bool) -> String {
+        // Navigation has no words outside its links and surrounding tags.
+        if leading && self.link.find_iter(line).nth(1).is_some() {
+            let outside = self.link.replace_all(line, "");
+            if !self
+                .tag
+                .replace_all(&outside, "")
+                .chars()
+                .any(char::is_alphanumeric)
+            {
+                return String::new();
+            }
+        }
+        let mut text = String::new();
+        let mut at = 0;
+        // The outer span wins: skip a heading containing code and keep
+        // a literal heading inside code.
+        for span in self.code_or_heading.find_iter(line) {
+            text.push_str(&self.prose(&line[at..span.start()], open));
+            if span.as_str().starts_with('`') {
+                text.push_str(span.as_str());
+            }
+            at = span.end();
+        }
+        text.push_str(&self.prose(&line[at..], open));
+        text.trim().to_owned()
+    }
+
+    fn prose(&self, line: &str, open: &mut bool) -> String {
         let mut rest = line;
         if *open {
             let Some((_, after)) = rest.split_once('>') else {
@@ -265,17 +305,19 @@ impl Markup {
             *open = false;
             rest = after;
         }
-        let text = self.heading.replace_all(rest, "");
-        let text = self.tag.replace_all(&text, |found: &Captures| {
+        let text = self.tag.replace_all(rest, |found: &Captures| {
             *open |= !found[0].ends_with('>');
-            if found[1].eq_ignore_ascii_case("br") {
+            if found
+                .get(1)
+                .is_some_and(|tag| tag.as_str().eq_ignore_ascii_case("br"))
+            {
                 " "
             } else {
                 ""
             }
         });
         let text = self.image.replace_all(&text, "");
-        self.empty_link.replace_all(&text, "").trim().to_owned()
+        self.empty_link.replace_all(&text, "").into_owned()
     }
 }
 

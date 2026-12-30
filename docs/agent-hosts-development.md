@@ -118,6 +118,22 @@ A missing program can be rebuilt from its saved commit. Release checks out `main
 A damaged JSON document moves to `state.json.bad-*` once edits and commits are safe. The start names the file and resumes updates.
 If the cache is gone and the checkout is detached, say “take the next version” to return to `main`.
 
+#### Consecutive updates on restart (#3166)
+
+- **Hypothesis** — A fresh chat that loads the last prompted versions can reread new commands and skills if its own refresh changes them again. The current check treats each new version as a first warning.
+- **Measurement** — Run `cargo test -p careerbrew-cli --test replay_08 step_rust28b::work_update::` on hosted CI. Count stops across two successive updates and check the next start in the same chat.
+- **Success** — Exactly 1 stop for 2 consecutive instruction updates, 0 repeat stops on an unchanged retry and 0 missed first warnings or runtime changes.
+- **Pivot** — If any count differs, keep the restart check and narrow the conditions for rereading instructions.
+- **Anchor** — [Update before work](agent-hosts.md#update-before-work) requires one warning and records a repeated stale start as a fault.
+
+The owner extended the goal to every background update before the first hosted result. This replaces the one-stop target above.
+
+- **Hypothesis** — Rereading commands and skills in the current chat avoids even the first interruption. Comparing only runtime parts on consent keeps a later instruction change from invalidating the decision.
+- **Measurement** — Run the same hosted suite for the first start, two consecutive updates, an already open chat, consent, and concurrent runtime changes.
+- **Success** — 0 stops for readable instruction changes, 0 skipped runtime warnings and 0 approvals transferred to another runtime version.
+- **Pivot** — On 1 missed runtime change, stop the rollout and separate runtime approval from the instruction check.
+- **Anchor** — [US-124](user-stories.md#update-before-work-3166-part-of-us-124) covers updates during startup and version-specific consent.
+
 #### One version back on the work machine
 
 Say `/work go back` or run `careerbrew day start --go-back` in a clean installation.
