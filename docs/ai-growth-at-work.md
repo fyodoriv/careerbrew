@@ -34,12 +34,13 @@ on a corporate machine the growth goal still drives your lessons.
 
 Run `/work` in your agent, as on any day.
 When the growth goal drives study, it opens one session named `AI lessons` and keeps it all day.
-If a dated `learn` goal takes priority, the day plan hides that session through the due date.
+The plan checks the nearest goal due today or later, then falls back to the first undated goal.
+Learning, interview and job-search goals can take priority over AI lessons, as can promotion and custom goals on personal machines.
 You still get the growth report, work suggestions and task ranking.
 The session returns when the growth goal drives study again.
 Each step is short: a lesson, an exercise, a card or a drill.
 You give the answers. The agent never answers for you.
-`/work teach` starts the lesson at any time.
+`/work teach` starts an AI lesson only while the growth goal leads and you have study time left.
 A lesson ends with one question about the mistake it warns of.
 You get one drill a week. After the last AI exercise you get one a day, through all of system design.
 A repeat and a new drill take turns. No other subject starts.
