@@ -124,7 +124,7 @@ If the cache is gone and the checkout is detached, say “take the next version�
 - **Measurement** — Run `cargo test -p careerbrew-cli --test replay_08 step_rust28b::work_update::` on hosted CI. Count stops across two successive updates and check the next start in the same chat.
 - **Success** — Exactly 1 stop for 2 consecutive instruction updates, 0 repeat stops on an unchanged retry and 0 missed first warnings or runtime changes.
 - **Pivot** — If any count differs, keep the restart check and narrow the conditions for rereading instructions.
-- **Anchor** — [Update before work](https://github.com/fyodoriv/careerbrew/issues/3166) requires one warning and records a repeated stale start as a fault.
+- **Anchor** — [Update before work](agent-hosts.md#update-before-work) requires one warning and records a repeated stale start as a fault.
 
 The owner extended the goal to every background update before the first hosted result. This replaces the one-stop target above.
 
