@@ -1,5 +1,6 @@
 //! `tests/unit/test_telemetry.py`: the key lookups and `telemetry users`.
 //! Every home, key and collector is made here; no request leaves this machine.
+mod lock_probe;
 mod port_home;
 
 use careerbrew_voice::http::{Fixture, Reply};
@@ -543,7 +544,7 @@ fn no_answer_asks_again_at_most_once_a_day_and_three_times() {
 fn two_terminals_never_both_ask() {
     let home = bare();
     let lock = fs::File::create(home.data.join("telemetry-ask.lock")).unwrap();
-    lock.try_lock().unwrap();
+    lock_probe::acquire(&lock).unwrap();
     let screen = asked(&home, &[], "y\n");
     assert!(!screen.contains(QUESTION), "{screen}");
     assert!(!saved(&home, "telemetry.json").contains("ask_count"));
