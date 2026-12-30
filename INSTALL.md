@@ -371,14 +371,14 @@ If a helper copy fails, free disk space and retry `scripts/build-native.sh`. The
 ### Roll back to the previous release
 
 The [rollback pin](config/rollback-commit.txt) selects the revision that checks saved command approvals and accepts older proof IDs.
-Without Rust, that exact commit needs a release tag and a program for your platform. Until a release is available, install the pinned Rust tools to build locally.
+Without Rust, that exact commit needs a release tag and a program for your platform. If either is missing, install the pinned Rust tools to build locally.
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
 On a work machine, get approval **before starting the block** for all downloads, including uv, Cargo, npm and the native program. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
-The current program can read encrypted machine settings. If it cannot and Rust is available, the block uses cached dependencies offline.
+If the current program cannot read the machine settings, answer `personal` only on a personal Mac to allow downloads. On a work machine, answer `work` to try the cached dependencies with Rust. Without Rust or with missing dependencies, get approval before enabling downloads.
 The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work.
-On a personal Mac with a sealed `machine.yaml`, no Rust and no working program, type `personal` when the block asks. Do not run the installer first. The block prepares a temporary launcher and replaces the installed one only after all checks pass.
+Do not run the installer first. The block prepares a temporary launcher and replaces the installed one only after all checks pass.
 The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
 ```bash
@@ -426,6 +426,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   git diff --quiet HEAD --
   unset CAREERBREW_NATIVE_BIN CAREERBREW_WEB_BIN CAREERBREW_MACHINE_ROLE
   role=
+  offline_hint=
   if [ -e "$original/machine.yaml" ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
     hint='For a corporate machine or unreadable role, get approval for downloads first. Only after approval, run git config careerbrew.allowDownload true in the original checkout and repeat the block.'
     if shown=$(CAREERBREW_NATIVE_REPO="$current" "$current/target/release/careerbrew-native" machine show 2>/dev/null); then
@@ -433,11 +434,18 @@ The old server needs its own web pages. Build them in the rollback checkout and 
         "role: personal label:"*) role=personal ;;
         *) exit 1 ;;
       esac
-    elif (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1; then
-      export UV_OFFLINE=1 CARGO_NET_OFFLINE=true npm_config_offline=true
     else
-      printf 'Cannot read machine settings. Only on a personal Mac, type personal to allow downloads: ' >&2
-      read -r role && [ "$role" = personal ] || exit 1
+      printf 'Cannot read machine settings. Type personal to allow downloads on a personal Mac, or work for offline setup: ' >&2
+      read -r answer || answer=
+      case "$answer" in
+        personal) role=personal ;;
+        work|"")
+          (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 || exit 1
+          export UV_OFFLINE=1 CARGO_NET_OFFLINE=true npm_config_offline=true
+          offline_hint='Offline setup failed. Get approval for downloads, then run git config careerbrew.allowDownload true in the original checkout and repeat the block.'
+          ;;
+        *) exit 1 ;;
+      esac
     fi
   fi
   if ! (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 &&
@@ -448,15 +456,12 @@ The old server needs its own web pages. Build them in the rollback checkout and 
       test -n "$(git tag --points-at "$pin" --list 'v[0-9]*')"
     fi
   fi
-  hint='Check the network and disk space, then retry from the original checkout.'
-  if [ "${UV_OFFLINE:-}" = 1 ]; then
-    hint='Offline dependencies are missing. Obtain approval before enabling downloads with git config careerbrew.allowDownload true and retry.'
-  fi
+  hint="${offline_hint:-Check the network and disk space, then retry from the original checkout.}"
   uv sync --locked
   hint='Check the launcher folder permissions and free disk space, then repeat the block.'
   stage=$(mktemp -d "$bin/.rollback.XXXXXX")
   export CAREERBREW_BIN_DIR="$stage"
-  hint='Reconnect or install the pinned Rust tools, then retry.'
+  hint="${offline_hint:-Reconnect or install the pinned Rust tools, then retry.}"
   CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh
   marker_file=target/release/careerbrew-native.release
   if [ -e "$marker_file" ]; then
@@ -466,7 +471,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
     test "$(git rev-parse --verify "refs/tags/$tag^{commit}")" = "$pin"
   fi
   target/release/careerbrew-native --version
-  hint='Install Node.js with npm if missing, then retry from the original checkout with a network connection.'
+  hint="${offline_hint:-Install Node.js with npm if missing, then retry from the original checkout with a network connection.}"
   scripts/build-web.sh
   test -s web/dist/index.html
   hint='Check the launcher folder permissions and free disk space, then retry from the original checkout.'
