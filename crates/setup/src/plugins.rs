@@ -2558,6 +2558,12 @@ mod metadata_tests {
 
     #[test]
     fn a_kept_lock_still_blocks_after_the_deadline() {
+        for _ in 0..50 {
+            a_kept_lock_still_blocks_after_the_deadline_once();
+        }
+    }
+
+    fn a_kept_lock_still_blocks_after_the_deadline_once() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("held");
         let owner = fs::File::create(&path).unwrap();
@@ -2570,6 +2576,12 @@ mod metadata_tests {
 
     #[test]
     fn failed_identity_leaves_an_unverified_path() {
+        for _ in 0..50 {
+            failed_identity_leaves_an_unverified_path_once();
+        }
+    }
+
+    fn failed_identity_leaves_an_unverified_path_once() {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path();
         let file = folder.join("Agentfile.yaml");

@@ -327,6 +327,13 @@ fn stamp_keeps_a_question_synced_after_validation() {
 #[cfg(target_os = "linux")]
 #[test]
 fn owner_waits_for_clock_handoff_without_locking_the_home() {
+    for _ in 0..50 {
+        owner_waits_for_clock_handoff_without_locking_the_home_once();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn owner_waits_for_clock_handoff_without_locking_the_home_once() {
     let home = Home::new(&[
         ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
         (

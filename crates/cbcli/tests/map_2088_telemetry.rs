@@ -543,6 +543,12 @@ fn no_answer_asks_again_at_most_once_a_day_and_three_times() {
 
 #[test]
 fn two_terminals_never_both_ask() {
+    for _ in 0..50 {
+        two_terminals_never_both_ask_once();
+    }
+}
+
+fn two_terminals_never_both_ask_once() {
     let home = bare();
     let lock = fs::File::create(home.data.join("telemetry-ask.lock")).unwrap();
     lock_probe::acquire(&lock).unwrap();
