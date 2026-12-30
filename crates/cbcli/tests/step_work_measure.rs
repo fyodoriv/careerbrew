@@ -532,7 +532,7 @@ fn brief_home() -> common::Home {
         &mut home,
         &[(
             "gh",
-            r#"test "$*" = "issue list --state open --label work-revamp --limit 1 --json number" || exit 1
+            r#"test "$*" = "issue list --repo sample/project --state open --label roadmap --limit 1 --json number" || exit 1
 echo '[{"number":42}]'"#,
         )],
     );
@@ -541,6 +541,7 @@ echo '[{"number":42}]'"#,
 
 fn brief(home: &common::Home, words: &str, legacy: bool) -> String {
     let out = common::native_command(home, &["work", "brief"])
+        .env("CAREERBREW_WORK_PLAN", "sample/project:roadmap")
         .env("CAREERBREW_WORK_ARGS", words)
         .env("CAREERBREW_WORK_LEGACY", if legacy { "1" } else { "0" })
         .output()
@@ -555,12 +556,12 @@ fn brief(home: &common::Home, words: &str, legacy: bool) -> String {
 fn work_brief_tracks_and_rollback() {
     let home = brief_home();
     let plain = brief(&home, "", false);
-    assert!(plain.contains("Continue the open work-revamp plan"));
+    assert!(plain.contains("Continue open issue #42"));
     assert!(plain.contains("indie: careerbrew indie run --json"));
     let named = brief(&home, "plan second roadmap", false);
     assert!(named.contains("plan:") && named.contains("careerbrew-work-plan"));
-    assert!(!named.contains("work-revamp") && !named.contains("indie:"));
-    assert!(!brief(&home, "review", false).contains("work-revamp"));
+    assert!(!named.contains("Continue open issue") && !named.contains("indie:"));
+    assert!(!brief(&home, "review", false).contains("Continue open issue"));
     assert!(brief(&home, "unknown", false).contains("start nothing"));
     assert_eq!(
         brief(&home, "", true),
@@ -583,11 +584,11 @@ fn work_brief_tracks_and_rollback() {
     seed(&home, "machine.yaml", "role: corporate\n");
     let refused = brief(&home, "plan", false);
     assert!(refused.contains("personal-only"));
-    assert!(!refused.contains("work-revamp") && !refused.contains("plan:"));
+    assert!(!refused.contains("Continue open issue") && !refused.contains("plan:"));
     let corporate = brief(&home, "", false);
     assert!(corporate.contains("corporate-setup: careerbrew machine ready"));
     assert!(corporate.contains("work-day: careerbrew day start"));
-    assert!(!corporate.contains("work-revamp"));
+    assert!(!corporate.contains("Continue open issue"));
 }
 
 #[test]
@@ -598,7 +599,7 @@ fn work_brief_large_home_keeps_rules_whole() {
     // input is bigger than the six files the old start read.
     let about = "syntheticword".repeat(240);
     let steps = (0..careerbrew_workday::steps::MAX_STEPS)
-        .map(|i| format!("- step: /synthetic-{i}\n  about: {about}\n"))
+        .map(|i| format!("- step: /synthetic-{i:052}\n  about: {about}\n"))
         .collect::<String>();
     assert!(steps.len() > 88_356);
     seed(
@@ -606,12 +607,24 @@ fn work_brief_large_home_keeps_rules_whole() {
         "settings.yaml",
         &format!("timezone: Etc/UTC\nwork_steps:\n{steps}"),
     );
+    seed(
+        &home,
+        "day/work-2026-11-20.json",
+        r#"{"day":"2026-11-20","questions":[{"id":"q1","step":"/one","ask":"Which choice?"}]}"#,
+    );
+    seed(&home, "out/day-gate/fixes-2026-11-20.md", "- retry\n");
     let text = brief(&home, "", false);
+    assert!(
+        text.contains("Questions (1): q1") && text.contains("Fixes (1):"),
+        "{text}"
+    );
+    assert!(text.contains("$(careerbrew where)"));
+    assert!(text.find("job-switch:").unwrap() < text.find("Continue open issue").unwrap());
     assert!(text.find("job-switch:").unwrap() < text.find("indie:").unwrap());
     assert!(text.contains("Never apply or message anyone."));
-    assert!(text.contains("step 30 stage") && text.contains("careerbrew day run --json"));
+    assert!(text.contains("Details omitted.") && text.contains("careerbrew day run --json"));
     assert!(!text.contains("syntheticword"));
-    assert!(!text.contains("synthetic-"));
+    assert!(!text.contains("step 30 stage"));
     let text = brief(&home, &format!("learn {}", "界".repeat(16000)), false);
     assert!(text.contains("learn: careerbrew learn list"));
     assert!(!text.contains('界'));
@@ -634,4 +647,157 @@ fn work_brief_overflow_keeps_only_complete_rules_after_redaction() {
     let text = bounded(&input, &[term]);
     assert!(!text.contains("syntheticcanary"));
     assert!(text.ends_with(" end\n") && text.chars().count() <= 4000);
+}
+
+fn same_day_error(home: &common::Home, needle: &str) {
+    let invoke = |args: &[&str]| common::native_command(home, args).output().unwrap();
+    let day = invoke(&["day", "run", "--json"]);
+    let short = invoke(&["work", "brief"]);
+    assert!(!day.status.success(), "{day:?}");
+    assert!(
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&day.stdout),
+            String::from_utf8_lossy(&day.stderr)
+        )
+        .contains(needle),
+        "{day:?}"
+    );
+    assert_eq!(short, day);
+}
+
+#[test]
+fn brief_keeps_day_failures() {
+    let home = brief_home();
+    seed(&home, "settings.yaml", "work_steps: invalid\n");
+    same_day_error(&home, "work_steps");
+    seed(&home, "settings.yaml", "timezone: Etc/UTC\n");
+    seed(
+        &home,
+        "plugins.lock.json",
+        r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+    );
+    seed(
+        &home,
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: '1'\nwork_steps:\n  - step: /a\n    after:\n",
+    );
+    same_day_error(&home, "invalid manifest");
+}
+
+#[test]
+fn brief_keeps_write_failure() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = brief_home();
+    seed(&home, "settings.yaml", "work_steps: [/one]\n");
+    let folder = home.data.join("day");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    same_day_error(&home, "cannot write");
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+fn brief_prepares_day_settings_except_for_rollback() {
+    let home = brief_home();
+    seed(&home, "settings.yaml", "work_end: impossible\n");
+    same_day_error(&home, "work_end");
+    assert!(brief(&home, "", true).starts_with("Legacy:"));
+}
+
+#[test]
+fn brief_names_damaged_input() {
+    let home = brief_home();
+    seed(&home, "jobs/search.json", "{");
+    let out = common::native_command(&home, &["work", "brief"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.contains("careerbrew data edit jobs/search.json"),
+        "{text}"
+    );
+    assert!(!text.contains("unsupported"));
+}
+
+#[test]
+fn brief_lists_all_nonempty_groups() {
+    let plan = json!({
+        "question_records":[{"id":"q1"},{"id":"q2"}],
+        "pm_promises":{"items":[{"due":"2026-11-20"}]},
+        "chat_promises":{"items":[{"due":"2026-11-19"}]},
+        "skipped":[{"step":"/skip","why":"off"}],
+        "dashboard":{"rows":[{"step":"/wait","status":"blocked","needs_you":true},{"step":"/broken","status":"failed"}]}
+    });
+    let lines = careerbrew_cli::steps::work_brief::alerts(&plan, Some("- tool failed\n- retry\n"));
+    for first in [
+        "Questions (2): q1",
+        "PM promises (1): 2026-11-20",
+        "Chat promises (1): 2026-11-19",
+        "Skipped (1): /skip",
+        "Attention (1): /wait",
+        "Blocked (1): /wait",
+        "Failed (1): /broken",
+        "Fixes (2): tool failed",
+    ] {
+        assert!(
+            lines
+                .iter()
+                .any(|s| s.contains(first) && s.contains("careerbrew day run --json")),
+            "{first}: {lines:?}"
+        );
+    }
+}
+
+#[test]
+fn brief_next_step_follows_live_status() {
+    let home = brief_home();
+    seed(&home, "settings.yaml", "work_steps: [/one, /two]\n");
+    seed(
+        &home,
+        "day/work-2026-11-20.json",
+        r#"{"day":"2026-11-20","rows":[{"step":"/one","status":"done"},{"step":"/two","status":"running"}]}"#,
+    );
+    let text = brief(&home, "work", false);
+    assert!(text.contains("Next /two (running)"), "{text}");
+}
+
+#[test]
+fn brief_unconfigured_never_probes_gh() {
+    let mut home = brief_home();
+    common::fake_tools(
+        &mut home,
+        &[("gh", "touch \"$CAREERBREW_HOME/probed\"; exit 1")],
+    );
+    let out = common::native_command(&home, &["work", "brief"])
+        .env_remove("CAREERBREW_WORK_PLAN")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("CAREERBREW_WORK_PLAN=") && !text.contains("lookup unavailable"));
+    assert!(!home.data.join("probed").exists());
+}
+
+#[test]
+fn brief_and_full_start_share_routing_rules() {
+    let command = include_str!("../../../commands/work.md");
+    let shared = command.split_once("## Both starts").unwrap().1;
+    for phrase in [
+        "never pick tracks yourself",
+        "mode.skipped",
+        "done_when",
+        "end of day",
+        "review",
+    ] {
+        assert!(shared.contains(phrase));
+    }
+    let home = brief_home();
+    assert!(brief(&home, "indie", false).contains("careerbrew indie end"));
+    assert!(brief(&home, "study", false).contains("taught and graded"));
 }
