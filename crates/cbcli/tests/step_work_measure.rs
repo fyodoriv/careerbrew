@@ -1993,6 +1993,67 @@ fn record(home: &common::Home, repo: &std::path::Path, step: &str) -> std::proce
         .unwrap()
 }
 
+fn review_history(message: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    git(repo, &["commit", "--allow-empty", "-m", message]);
+    git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    dir
+}
+
+fn assert_no_delivery(message: &str, step: &str) {
+    let home = fixture();
+    let dir = review_history(message);
+    let result = record(&home, dir.path(), step);
+    assert!(
+        !result.status.success(),
+        "unexpected delivery for {message}"
+    );
+    let reason = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        reason.contains("no merge") && reason.contains("older") && reason.contains("shallow"),
+        "{reason}"
+    );
+    assert!(!home.data.join("work/measure/merges.json").exists());
+}
+
+#[test]
+fn squash_prose_is_not_a_plan_delivery() {
+    assert_no_delivery(
+        "docs: describe the reader (#99)\n\n- reuses the reader from the plan (#3159)",
+        "0",
+    );
+}
+
+#[test]
+fn reverted_title_is_not_a_plan_delivery() {
+    assert_no_delivery(r#"Revert "feat: brief (#3160)""#, "2");
+}
+
+#[test]
+fn only_trailing_plan_tags_count() {
+    assert_no_delivery("fix: reuse (#3159) in another change (#99)", "0");
+    let home = fixture();
+    let dir = review_history("fix(cli): repair the reader (#3159) (#99)");
+    assert!(record(&home, dir.path(), "0").status.success());
+}
+
+#[test]
+fn unreadable_merges_do_not_suggest_restoring_a_backup() {
+    let home = fixture();
+    let dir = review_history("fix: reader (#3159)");
+    let file = home.data.join("work/measure/merges.json");
+    // A directory gives a deterministic read failure even as root.
+    std::fs::create_dir_all(&file).unwrap();
+    let result = record(&home, dir.path(), "0");
+    assert!(!result.status.success());
+    let reason = String::from_utf8_lossy(&result.stderr);
+    assert!(reason.contains("cannot read merges.json"), "{reason}");
+    assert!(!reason.contains("damaged") && !reason.contains("backup"));
+    assert!(file.is_dir());
+}
+
 #[test]
 fn deployed_history_records_squashes_and_side_commits_once() {
     let home = fixture();
@@ -2082,7 +2143,7 @@ fn deployed_history_records_squashes_and_side_commits_once() {
         std::fs::write(&file, bad).unwrap();
         let result = record(&home, repo, "0");
         assert!(!result.status.success());
-        assert!(String::from_utf8_lossy(&result.stderr).contains("merges.json"));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("merges.json is damaged"));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), bad);
     }
     git(repo, &["commit", "--allow-empty", "-m", "local (#3159)"]);
