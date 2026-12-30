@@ -36,18 +36,19 @@ const dayLogFresh = (q: Loadable<DayLogView>) => q.data !== null && !q.loading &
 export function DashboardCopyBar() {
   const log = useData(api.daylog, [], { live: true });
   // Today already has this warning in the editor. Dashboard has only the copy bar.
-  return <><RefreshError q={log} label="the PM update" /><PmCopyBar log={log} /></>;
+  return <><RefreshError q={log} label="the PM update" /><PmCopyBar log={log} dashboard /></>;
 }
 
 // On Today the heading and PM box share one answer, including its cache status.
-export function PmCopyBar({ log: q }: { log: Loadable<DayLogView> }) {
+export function PmCopyBar({ log: q, dashboard = false }: { log: Loadable<DayLogView>; dashboard?: boolean }) {
   const { copied, copy, clear } = useCopy();
   const d = q.data;
   useOpened("pm_update", d !== null);
   return (
     <div className="day-head" data-block="copy-update" data-daylog-fresh={dayLogFresh(q)}>
       <h2>{d ? longDay(d.log.day) : "Today"}</h2>
-      <button type="button" className="primary" disabled={!d} onClick={() => { if (!d) return; timeDone("pm_update", "copy"); const payload = pmCopyPayload(d.pm, pmBoxText.get(d.log.day) ?? d.pm.body); copy(payload.text, payload.html); }}>Copy update</button>
+      <button type="button" className="primary" disabled={!d || (dashboard && !dayLogFresh(q))} onClick={() => { if (!d) return; timeDone("pm_update", "copy"); const payload = pmCopyPayload(d.pm, dashboard ? d.pm.body : pmBoxText.get(d.log.day) ?? d.pm.body); copy(payload.text, payload.html); }}>Copy update</button>
+      {dashboard && d && q.loading && <span role="status" className="muted small">New data, refreshing…</span>}
       {d ? (
         <span className="muted small" data-pm-source={d.pm.edited ? "edit" : "draft"}>
           {d.pm.edited ? "your edit" : "generated draft"}{d.pm.updated_at ? ` · updated ${hhmm(d.pm.updated_at)}` : ""}
@@ -151,9 +152,11 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       throw e;
     }));
     if (!r) return;
-    stored.current = text;
-    // An empty save resets to the draft, so the box holds the draft then.
-    if (waiting.current === 1 && (box.current === text || (text === "" && box.current === (pm.draft ?? pm.body)))) setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
+    stored.current = edit.text;
+    // Typing invalidates the pending edit even if the box ends up empty again.
+    if (waiting.current !== 1 || pmEdits.get(day) !== edit) return;
+    if (!text && !r.edited && box.current === "") setBody(edit.text);
+    if (box.current === text || box.current === edit.text) setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
   };
   const save = (text: string) => {
     waiting.current += 1;
@@ -189,17 +192,22 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
     await save("");
   };
   const { copied, copy, clear } = useCopy();
-  const [sent, setSent] = useState<{ to: string; warning?: string } | null>(null);
+  const message = `*${pm.subject}*\n${body}`;
+  type Submission = { message: string; to: string };
+  const submission = { message, to: pm.to };
+  const matches = (request: Submission | null) => request?.message === message && request.to === pm.to;
+  const [receipt, setReceipt] = useState<(Submission & { warning?: string }) | null>(null);
+  const sent = matches(receipt) ? receipt : null;
   // This editor arms a repeat after a duplicate warning or an explicit Slack check.
-  const [again, setAgain] = useState(false);
+  const [repeat, setRepeat] = useState<Submission | null>(null);
+  const again = matches(repeat);
   useOpened("pm_update", true);
   // A new answer (the fresh one after the page's cached one, issue #142, or a live refresh) brings the server's text.
   // The box takes it, unless it holds typing the server does not have yet: what the owner types is never dropped.
   const [base, setBase] = useState(pm.body);
   if (pm.body !== base) {
     setBase(pm.body);
-    setSent(null);
-    setAgain(false);
+    setRepeat(null);
     if (body === base) {
       setBody(pm.body);
       setSaved(pm.edited ? "Your edits are saved for this day." : null);
@@ -210,24 +218,24 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
     return () => { pmBoxText.delete(day); };
   }, [day, body]);
   const slackReady = Boolean(pm.to) && pm.slack_configured === true;
-  const checkSlack = Boolean(sent?.warning || sendAct.error?.endsWith(uncertain));
-  const deliveryWarning = sent?.warning
+  const checkSlack = Boolean(receipt?.warning || sendAct.error?.endsWith(uncertain));
+  const deliveryWarning = receipt?.warning
     ? "Sent, but the receipt was not saved. Check the conversation before you send again."
     : sendAct.error;
   const sendSlack = async () => {
-    if (!slackReady || (checkSlack && !again)) return;
+    if (!slackReady || !body.trim() || (checkSlack && !again)) return;
     if (checkSlack) {
-      setSent(null);
-      setAgain(false);
+      setReceipt(null);
+      setRepeat(null);
     }
     timeDone("pm_update", "send");
-    const r = await sendAct.run(() => api.sendPm(`*${pm.subject}*\n${body}`, pm.to ?? "", again).catch((e: unknown) => {
-      setAgain(e instanceof ApiError && e.status === 409);
+    const r = await sendAct.run(() => api.sendPm(message, pm.to, again).catch((e: unknown) => {
+      setRepeat(e instanceof ApiError && e.status === 409 ? submission : null);
       throw e;
     }));
     if (r) {
-      setAgain(false);
-      setSent(r.sent);
+      setRepeat(null);
+      setReceipt({ ...submission, warning: r.sent.warning });
     }
   };
   const { cuts, unknown } = pmCuts(pm, body);
@@ -236,13 +244,14 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       {/* under the card's title, not above the card: there it stacked under Copy update's own line */}
       <About block="pm-update" />
       <label className="sr-only" htmlFor="pm-body">PM update</label>
-      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); typed(e.target.value); setAgain(false); clear(); }} onBlur={() => { hold(); void save(body); }} />
+      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); typed(e.target.value); setRepeat(null); clear(); }} onBlur={() => { hold(); void save(body); }} />
       <div className="quick-add">
         <button type="button" onClick={() => { timeDone("pm_update", "copy"); const payload = pmCopyPayload(pm, body); copy(payload.text, payload.html); }}>{copied?.ok ? "Copied" : "Copy"}</button>
         {pm.via === "slack" ? (
           <>
-            {checkSlack && <label><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> I checked Slack and the update is missing</label>}
-            <button type="button" onClick={sendSlack} disabled={sendAct.busy || !slackReady || (checkSlack ? !again : sent !== null)}>
+            {receipt && !sent && <span role="status" className="muted small">Changes not sent</span>}
+            {checkSlack && <label><input type="checkbox" checked={again} onChange={(e) => setRepeat(e.target.checked ? submission : null)} /> I checked Slack and the update is missing</label>}
+            <button type="button" onClick={sendSlack} disabled={sendAct.busy || !slackReady || !body.trim() || (checkSlack ? !again : sent !== null)}>
               {checkSlack ? (again ? "Send again" : "Check Slack") : sent ? `Sent to ${sent.to}` : pm.to ? `Send to Slack ${pm.to}${again ? " again" : ""}` : "Send to Slack"}
             </button>
           </>
@@ -356,7 +365,7 @@ function Item({ item, onDone, draft, onDraft }: { item: InboxItem; onDone: (v: D
     onDraft?.(item.id, () => ({ ask: item.text, text, sending: true }));
     try {
       const v = await api.inbox(item.id, action, action === "answer" ? text : undefined);
-      onDraft?.(item.id, () => null);
+      onDraft?.(item.id, (now) => now && now.text !== text ? { ask: item.text, text: now.text } : null);
       return v;
     } catch (e) {
       // The box stays open to typing while the request runs: keep what it holds now, not what was sent.
