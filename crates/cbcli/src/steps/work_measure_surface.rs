@@ -595,7 +595,9 @@ mod tests {
                             .iter()
                             .any(|kind| line.starts_with(&format!("- **{kind}**")))
                     })
-                    .flat_map(|line| line.split('`').skip(1).step_by(2))
+                    // A later sentence can cite a script that is not a group member.
+                    .map(|line| line.split_once(". ").map_or(line, |(list, _)| list))
+                    .flat_map(|list| list.split('`').skip(1).step_by(2))
                     .filter(|name| {
                         name.bytes().all(|byte| {
                             byte.is_ascii_lowercase()
