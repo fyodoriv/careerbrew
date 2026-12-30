@@ -24,6 +24,7 @@ mod news;
 mod switch;
 
 type Pairs = [(Canon, Canon)];
+type ApplicationRows = [Vec<(Canon, Canon)>];
 
 /// `TARGET_DEFAULTS`: key, default, low, high.
 const TARGETS: [(&str, i64, i64, i64); 5] = [
@@ -73,7 +74,7 @@ pub fn build(
         &files,
         report_dir,
         report_stamp,
-        Some(&picks),
+        Some((&picks, &apps)),
     )?;
     let (companies, chosen) = companies(&plan, &latest)?;
     let picked = picks.len() as i64;
@@ -591,6 +592,69 @@ pub fn strategy_snapshot(ctx: &Context, knowledge: &Path) -> Option<Canon> {
     .map(Canon::Map)
 }
 
+/// Compare actual cooldowns even if a tracker edit preserved the file timestamp.
+fn current_cooldowns(
+    source: &Io,
+    reports: &[ReportFile],
+    plan: &Pairs,
+    apps: Option<&ApplicationRows>,
+) -> Option<bool> {
+    let cooldowns = get(plan, "used_this_season");
+    let saved = list(cooldowns)?;
+    if reports.is_empty()
+        || (saved.is_empty()
+            && !crate::career_ops::tracker_paths(&source.root)
+                .iter()
+                .any(|path| path.is_file())
+            && !source.jobs("applications.jsonl")?.is_file())
+    {
+        return Some(saved.is_empty());
+    }
+    let loaded;
+    let rows = match apps {
+        Some(rows) => rows,
+        None => {
+            loaded = applications(source, reports, &[])?;
+            &loaded
+        }
+    };
+    let spent = strategy::spent(rows, crate::clock::py_now_utc(&source.root)?)?;
+    // Older plans record no cooldown set. A spent company elsewhere in
+    // the history does not invalidate their unrelated suggestions.
+    if cooldowns.is_none() {
+        let Some(Canon::Map(suggested)) = get(plan, "suggested") else {
+            return Some(true);
+        };
+        for tier in TIERS {
+            let Some(Canon::List(rows)) = get(suggested, tier) else {
+                continue;
+            };
+            for row in rows {
+                let Canon::Map(fields) = row else { continue };
+                let Some(Canon::Str(company)) = get(fields, "company") else {
+                    continue;
+                };
+                if spent.contains(&company_key(company)) {
+                    return Some(false);
+                }
+            }
+        }
+        return Some(true);
+    }
+    let mut names = std::collections::BTreeSet::new();
+    for report in reports {
+        if spent.contains(&company_key(&report.company)) && report.score()?.is_some() {
+            names.insert(report.company.as_str());
+        }
+    }
+    Some(
+        names.len() == saved.len()
+            && saved
+                .iter()
+                .all(|s| matches!(s, Canon::Str(name) if names.contains(name.as_str()))),
+    )
+}
+
 /// Use the saved strategy while it is current, otherwise calculate it in memory.
 fn current_strategy(
     source: &Io,
@@ -598,7 +662,7 @@ fn current_strategy(
     reports: &[ReportFile],
     report_dir: Option<SystemTime>,
     report_stamp: Option<SystemTime>,
-    picks: Option<&Pairs>,
+    inputs: Option<(&Pairs, &ApplicationRows)>,
 ) -> Option<Vec<(Canon, Canon)>> {
     let path = source.jobs("strategy.json")?;
     if path.is_file() {
@@ -609,7 +673,10 @@ fn current_strategy(
             newest = newest.max(Some(checks.metadata().ok()?.modified().ok()?));
         }
         if newest.is_none_or(|newest| newest <= saved) {
-            return or_map(Some(&source.read_json(&path)?));
+            let plan = or_map(Some(&source.read_json(&path)?))?;
+            if current_cooldowns(source, reports, &plan, inputs.map(|(_, apps)| apps))? {
+                return Some(plan);
+            }
         }
     } else if report_stamp.is_none() {
         return Some(Vec::new());
@@ -619,7 +686,7 @@ fn current_strategy(
         source.ctx,
         knowledge?,
         reports.to_vec(),
-        picks.map(<[_]>::to_vec),
+        inputs.map(|(picks, _)| picks.to_vec()),
     )?;
     or_map(Some(&plan.into_saved_value()))
 }

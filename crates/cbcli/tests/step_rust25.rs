@@ -2237,7 +2237,43 @@ fn changes_rebuilds_the_strategy_in_a_plugin_home_like_python() {
         saved.join("snapshot.json"),
     )
     .unwrap();
-    assert_same(&home, &["changes", "--fetch"], true, "plugin strategy");
+    let args = ["changes", "--fetch"];
+    let label = "plugin strategy";
+    if oracle::recording() {
+        assert_same(&home, &args, true, label);
+        return;
+    }
+    // Intentional difference #3344. The rebuilt strategy has no ended
+    // interviews in any tier. Python stored zero for all three missing rates.
+    let case = oracle::replay_case(&home, &args, label);
+    let mut got = common::observe(&home, &args, &Side::Native);
+    let path = "jobs/strategy.json";
+    let text = std::fs::read_to_string(home.data.join(path)).unwrap();
+    let empty = r#""pass_rates": {
+    "dream": {
+      "loops": 0,
+      "pass_rate": null
+    },
+    "practice": {
+      "loops": 0,
+      "pass_rate": null
+    },
+    "target": {
+      "loops": 0,
+      "pass_rate": null
+    }
+  }"#;
+    assert_eq!(text.matches(empty).count(), 1, "{path}");
+    let text = common::portable(text, &home.aliases);
+    let observed = common::file_line(path, text.as_bytes());
+    let entry = got
+        .files
+        .iter_mut()
+        .find(|line| **line == observed)
+        .unwrap();
+    let recorded = text.replacen(empty, &empty.replace("null", "0.0"), 1);
+    *entry = common::file_line(path, recorded.as_bytes());
+    oracle::compare(&case, &got, true, label);
 }
 
 /// A `/` in a ladder name is a folder of the document: `paths.sub` makes it

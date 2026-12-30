@@ -27,6 +27,10 @@ original and import it under a new label.
 `--consume`. If it changed, review the retained file and import it again.
 If the source disappeared, restore it before retrying.
 
+If the old concepts YAML cannot be parsed or contains invalid UTF-8, the CLI and web action save it beside the deck as `concepts-YYYY-MM-DD-HHMMSS.yaml` before importing a valid replacement.
+The message names the backup. JSON includes it in `backup`. Title comparison is unavailable for this import.
+The answer log stays intact. If the backup fails or the name is taken, the import stops and keeps the input. Check the destination and retry. If a later write fails, the error names the backup.
+
 ```
 careerbrew learn start <project> --repo PATH --doc "Design:$TMPDIR/design.md" --consume
 careerbrew learn note <project> 01-core/queue.md --set FILE --consume
@@ -73,6 +77,8 @@ and 500 changed lines) in the project's staged repo. `learn replay start <projec
 makes a shared clone at the PR's parent with only the PR's tests brought in; you make them
 pass, and `learn replay check` grades it.
 Start and measure require a failing run before the PR and a passing run on the PR in a separate temporary clone.
+Start reports each stage on stderr. When pytest is missing, measure reports the missing dependency in the JSON `why` field.
+If Python reports that pytest is missing, choose an interpreter with pytest using `--python PATH`. Start leaves no task.
 A missing import can qualify. Check needs a passing suite including the test that first passed on the PR.
 A 300-second timeout counts as a failed check. Measure reports the timeout and continues.
 To restart an older task without this evidence, move both paths in the message aside and run start again. The PR title is the brief; the diff stays hidden.
