@@ -517,12 +517,7 @@ fn read_tracker_stages(
         {
             continue;
         }
-        let id = link_id(row.report)?;
-        let company = match reports.iter().rev().find(|r| r.id == id) {
-            Some(r) => r.company.clone(),
-            None if matches!(row.company, "" | "?") => format!("? #{num}"),
-            None => row.company.to_owned(),
-        };
+        let (id, company) = tracker_company(row.report, row.company, &num, reports)?;
         let mut push = |stage: &str, at: &str| {
             apps.push(TrackerStage {
                 company: company.clone(),
@@ -560,6 +555,42 @@ fn stage(status: &str) -> Option<&'static str> {
         "rejected" | "rechazado" | "rechazada" => Some("rejected"),
         "discarded" | "descartado" | "descartada" | "lapsed" => Some("withdrawn"),
         _ => None,
+    }
+}
+
+fn tracker_company(
+    link: &str,
+    company: &str,
+    num: &str,
+    reports: &[ReportFile],
+) -> Option<(String, String)> {
+    let target = link
+        .split_once("](")
+        .map(|(_, path)| path.trim_end_matches(')'))
+        .or_else(|| link.contains("reports/").then_some(link));
+    if let Some(path) = target {
+        let name = path.rsplit('/').next()?.split(['?', '#']).next()?;
+        if let Some(file) = reports.iter().find(|file| file.name == name) {
+            return Some((file.id.clone(), file.company.clone()));
+        }
+    }
+    let id = link_id(link)?;
+    let unknown = matches!(company, "" | "?");
+    // A tracker row number can also belong to an unrelated report.
+    let number = if id.is_empty() && unknown { num } else { &id };
+    let candidates: Vec<_> = reports.iter().filter(|r| r.id == number).collect();
+    match candidates.as_slice() {
+        [file] if target.is_none() => Some((file.id.clone(), file.company.clone())),
+        [_, _, ..] => {
+            let names = candidates
+                .iter()
+                .map(|file| file.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            Some((String::new(), format!("ambiguous reports {names}")))
+        }
+        _ if unknown => Some((id, format!("? #{num}"))),
+        _ => Some((id, company.to_owned())),
     }
 }
 

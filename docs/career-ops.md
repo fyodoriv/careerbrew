@@ -58,8 +58,9 @@ career-ops report, such as a referral or a recruiter call.
 | Evaluated, Speculative, SKIP | not an application |
 
 Each stage a row reached is dated from the ledger; with no ledger line, the
-row's own date. A row with a report takes the report's company name, so it
-joins the openings by report number. Other rows join by company name, with
+row's own date. A report link identifies the file by name. Without a link,
+a report number can identify one file. If several files fit, the native
+view names them so you can fix the link. Other rows join by company name, with
 case, spaces and a trailing legal form ignored ("Acme" is "Acme Inc.").
 Code: `career_ops.applications`, `strategy.application_rows`,
 `strategy.company_key`. Tests: `crates/cbcli/tests/step_map_d_jobs.rs`, `crates/cbcli/tests/port_jobs_center.rs`, `crates/career/src/career_ops.rs`. While a
