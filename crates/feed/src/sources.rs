@@ -537,7 +537,7 @@ pub fn slack(transport: &Transport, cfg: &Value, notes: &mut Vec<String>) -> Res
         }
     }
     let base = text(field(&who, "url")).trim_end_matches('/').to_owned();
-    for item in slack_replies(transport, &auth, &me, &roots, &base)? {
+    for item in slack_replies(transport, &auth, &me, &roots, &base, notes)? {
         let id = text(field(&item, "id"));
         if let Some(selected) = found.iter_mut().find(|old| text(field(old, "id")) == id) {
             if field(selected, "thread") == field(selected, "id")
