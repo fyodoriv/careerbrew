@@ -226,6 +226,18 @@ fn damaged_measurements_are_named_and_left_alone() {
             "{note}"
         );
         assert!(output.stdout.is_empty());
+        let recording = if file.ends_with("baseline.json") {
+            ["--save-baseline", home.home.to_str().unwrap()]
+        } else {
+            ["--record-start", "opened"]
+        };
+        let refused = common::native_command(&home, &["work", "measure"])
+            .args(recording)
+            .output()
+            .unwrap();
+        assert_eq!(refused.status.code(), Some(2));
+        assert_eq!(refused.stderr, note.as_bytes());
+        assert!(!home.data.join("work/measure/starts.jsonl").exists());
         assert_eq!(
             std::fs::read_to_string(home.data.join(file)).unwrap(),
             "{cut"

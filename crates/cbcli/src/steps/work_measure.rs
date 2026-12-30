@@ -316,7 +316,7 @@ fn study_days(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> 
 }
 
 fn start_tokens(root: &Path, first: NaiveDate, last: NaiveDate) -> Option<u64> {
-    let (sessions, note) = rust31::session_ids(root);
+    let (sessions, note) = rust31::session_ids(root, Some(first..=last));
     if note.is_some() {
         return None;
     }
@@ -332,28 +332,28 @@ fn start_tokens(root: &Path, first: NaiveDate, last: NaiveDate) -> Option<u64> {
 }
 
 fn baseline_read(root: &Path) -> Option<Value> {
-    let value = data::read_json(root, BASELINE, Value::Null).ok()?;
+    let mut value = data::read_json(root, BASELINE, Value::Null).ok()?;
     if value["from"] != FIRST || value["through"] != LAST {
         return None;
     }
-    let metrics = value["metrics"].as_object()?;
-    if metrics.len() != FIELDS.len()
-        || !FIELDS.iter().all(|field| {
-            let entry = &value["metrics"][field];
-            entry.is_number()
-                || entry == NO_DATA
-                || (*field == "surface"
-                    && entry.as_object().is_some_and(|surface| {
-                        surface.len() == 5
-                            && ["groups", "views", "skills", "commands", "actions"]
-                                .iter()
-                                .all(|name| surface.get(*name).is_some_and(Value::is_u64))
-                    }))
-        })
-    {
-        return None;
+    // Keep fields written by newer versions on disk. Only known metrics may leave the store.
+    let metrics = value["metrics"].as_object_mut()?;
+    for &field in FIELDS {
+        let entry = metrics.entry(field).or_insert_with(|| json!(NO_DATA));
+        if !(entry.is_number()
+            || entry.as_str() == Some(NO_DATA)
+            || (field == "surface"
+                && entry.as_object().is_some_and(|surface| {
+                    surface.len() == 5
+                        && ["groups", "views", "skills", "commands", "actions"]
+                            .iter()
+                            .all(|name| surface.get(*name).is_some_and(Value::is_u64))
+                })))
+        {
+            return None;
+        }
     }
-    Some(json!({"from": FIRST, "through": LAST, "metrics": metrics, "cohort":value["cohort"]}))
+    Some(value)
 }
 
 fn chat_reader() -> impl Fn(&[&str]) -> Option<Value> {
@@ -516,19 +516,23 @@ fn attach_baseline(report: &mut Value, baseline: Option<&Value>) {
     report["baseline_open"] = json!(open);
     report["baseline_saved"] = json!(u8::from(open < START_FIELDS.len()));
     if let Some(saved) = baseline {
-        report["baseline"] = json!({"from":FIRST,"through":LAST,"metrics":saved["metrics"]});
+        let mut metrics = measure_slots();
+        for &key in FIELDS {
+            metrics[key] = saved["metrics"][key].clone();
+        }
+        report["baseline"] = json!({"from":FIRST,"through":LAST,"metrics":metrics});
     }
 }
 
-fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<Value> {
-    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(BASELINE)).ok()?;
-    let mut baseline = match ctx.root.join(BASELINE).symlink_metadata() {
-        Ok(_) => baseline_read(&ctx.root)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            json!({"from":FIRST,"through":LAST,"metrics":measure_slots(),"cohort":null})
-        }
-        Err(_) => return None,
-    };
+fn save_baseline(
+    ctx: &Ctx,
+    source: &Path,
+    repo: Option<&Path>,
+    saved: Option<Value>,
+) -> Option<Value> {
+    let mut baseline = saved.unwrap_or_else(
+        || json!({"from":FIRST,"through":LAST,"metrics":measure_slots(),"cohort":null}),
+    );
     let first: NaiveDate = FIRST.parse().ok()?;
     let last: NaiveDate = LAST.parse().ok()?;
     let mut report = baseline["metrics"].clone();
@@ -725,9 +729,9 @@ fn report(
     today: NaiveDate,
     read_shared: bool,
     step_window: bool,
+    baseline: Option<Value>,
 ) -> Value {
     let mut report = measure_slots();
-    let baseline = baseline_read(&ctx.root);
     attach_baseline(&mut report, baseline.as_ref());
     set(
         &mut report,
@@ -817,9 +821,18 @@ fn report(
     report
 }
 
-fn daily(ctx: &Ctx, today: NaiveDate, report: &Value) -> Option<()> {
-    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(DAILY)).ok()?;
-    let mut saved = data::read_json(&ctx.root, DAILY, json!({})).ok()?;
+fn daily_read(root: &Path) -> Option<Value> {
+    let saved = data::read_json(root, DAILY, json!({})).ok()?;
+    for (date, row) in saved.as_object()? {
+        date.parse::<NaiveDate>().ok()?;
+        if !row.as_object()?.values().all(Value::is_number) {
+            return None;
+        }
+    }
+    Some(saved)
+}
+
+fn daily(ctx: &Ctx, today: NaiveDate, report: &Value, mut saved: Value) -> Option<()> {
     let rows = saved.as_object_mut()?;
     let metrics: Map<_, _> = report
         .as_object()?
@@ -861,6 +874,25 @@ fn record_start(root: &Path, today: NaiveDate, result: &str) -> Option<()> {
     .ok()
 }
 
+fn damaged(file: &str) -> Outcome {
+    let message = careerbrew_vault::damaged::file_message(
+        file,
+        "the saved measurements are damaged or unreadable",
+        &format!("repair them with careerbrew data edit {file}"),
+    );
+    outcome(format!("{message}\n"), 2)
+}
+
+fn read_saved(root: &Path) -> Result<Option<Value>, Outcome> {
+    match root.join(BASELINE).symlink_metadata() {
+        Ok(_) => baseline_read(root)
+            .map(Some)
+            .ok_or_else(|| damaged(BASELINE)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(damaged(BASELINE)),
+    }
+}
+
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "work.measure" {
         return None;
@@ -885,8 +917,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     if let Some(source) = baseline {
-        let Some(saved) = save_baseline(ctx, Path::new(source), repo.as_deref()) else {
-            return Some(err());
+        let Ok(_lock) = careerbrew_vault::lock::acquire_parent(&ctx.root.join(BASELINE)) else {
+            return Some(damaged(BASELINE));
+        };
+        let previous = match read_saved(&ctx.root) {
+            Ok(value) => value,
+            Err(error) => return Some(error),
+        };
+        let Some(saved) = save_baseline(ctx, Path::new(source), repo.as_deref(), previous) else {
+            let message = format!(
+                "error: could not save or verify {BASELINE}. Check permissions and inspect it with careerbrew data edit {BASELINE}.\n"
+            );
+            return Some(outcome(message, 2));
         };
         let mut status = json!({});
         attach_baseline(&mut status, Some(&saved));
@@ -910,7 +952,22 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return Some(outcome("work measure: deployed merge recorded\n".into(), 0));
     }
+    let baseline = match read_saved(&ctx.root) {
+        Ok(value) => value,
+        Err(error) => return Some(error),
+    };
+    // Validate the daily file before appending a start. Keep its directory lock
+    // through the write, but do not hold it while collecting the full report.
+    let locked_daily = || {
+        let lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(DAILY)).ok()?;
+        Some((lock, daily_read(&ctx.root)?))
+    };
+    let mut daily_row = None;
     if let Some(start) = start {
+        daily_row = locked_daily();
+        if daily_row.is_none() {
+            return Some(damaged(DAILY));
+        }
         if record_start(&ctx.root, today, start).is_none() {
             return Some(err());
         }
@@ -922,9 +979,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         today,
         start.is_none(),
         step.is_some(),
+        baseline,
     );
-    if (start.is_some() || step.is_none()) && daily(ctx, today, &report).is_none() {
-        return Some(err());
+    if start.is_some() || step.is_none() {
+        let Some((_lock, saved)) = daily_row.or_else(locked_daily) else {
+            return Some(damaged(DAILY));
+        };
+        if daily(ctx, today, &report, saved).is_none() {
+            return Some(outcome(
+                format!("error: could not save {DAILY}. Check write permissions.\n"),
+                2,
+            ));
+        }
     }
     if start.is_some() {
         return Some(outcome("work measure: start recorded\n".into(), 0));

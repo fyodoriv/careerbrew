@@ -21,7 +21,11 @@ check() {
 }
 check '.start_tokens == 19 and (.surface.groups | numbers) > 0' "the complete chat has a start count"
 printf '%s' '{"type":"assistant","message":{"usage":' >>"$chat"
-check '.start_tokens == "no data"' "the cut chat has no start count"
+check '.start_tokens == 19' "a cut tail leaves the first call intact"
+head -n 1 "$chat" >"$SCRATCH/start"
+printf '%s' '{"type":"assistant","message":{"usage":' >>"$SCRATCH/start"
+mv "$SCRATCH/start" "$chat"
+check '.start_tokens == "no data"' "a cut first call has no start count"
 rm "$chat"
 check '.start_tokens == "no data"' "the missing chat has no start count"
 cb work measure --record-start other >/dev/null

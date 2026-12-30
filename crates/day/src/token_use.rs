@@ -89,7 +89,8 @@ impl Day {
 #[derive(Debug, Default)]
 pub struct Report {
     pub days: BTreeMap<NaiveDate, Day>,
-    incomplete: bool,
+    incomplete: usize,
+    cut_starts: BTreeSet<NaiveDate>,
     starts: Vec<(NaiveDate, u64)>,
     missing_session: bool,
 }
@@ -97,7 +98,7 @@ pub struct Report {
 impl Report {
     /// Initial input context of each work chat, counting cached input once.
     pub fn median_start(&self, through: NaiveDate) -> Option<u64> {
-        if self.incomplete || self.missing_session {
+        if self.missing_session || self.cut_starts.range(..=through).next().is_some() {
             return None;
         }
         median(
@@ -167,9 +168,6 @@ pub fn around(report: &Report, change: NaiveDate) -> (Option<u64>, usize, Option
         .map(|(_, d)| new(d))
         .collect();
     let (b, a) = (before.len(), after.len());
-    if report.incomplete {
-        return (None, b, None, a);
-    }
     (median(before), b, median(after), a)
 }
 
@@ -185,6 +183,7 @@ struct Call {
 struct Chat {
     id: String,
     incomplete: bool,
+    cut_starts: BTreeSet<NaiveDate>,
     /// The chat that started this one, for a subagent.
     parent: String,
     calls: Vec<Call>,
@@ -238,6 +237,7 @@ fn contract(text: &str) -> bool {
 struct Reader<'a> {
     input: &'a Input,
     chat: Chat,
+    last_day: Option<NaiveDate>,
     /// Codex: the first `session_meta` names this chat. Later ones are the
     /// copied history of a parent.
     named: bool,
@@ -249,12 +249,26 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
+    fn damaged_row(&mut self) {
+        self.chat.incomplete = true;
+        if let Some(day) = self.last_day {
+            if !self.chat.calls.iter().any(|call| call.day == day) {
+                self.chat.cut_starts.insert(day);
+            }
+        }
+    }
+
     fn day(&mut self, line: &Value) -> Option<NaiveDate> {
         let at = careerbrew_vault::clock::aware_at(line["timestamp"].as_str()?)?;
         let at = at.with_timezone(&self.input.zone);
         let fixed = at.fixed_offset();
         self.chat.first = Some(self.chat.first.map_or(fixed, |first| first.min(fixed)));
-        Some(at.date_naive())
+        let day = at.date_naive();
+        if self.last_day.is_none() && self.chat.incomplete {
+            self.chat.cut_starts.insert(day);
+        }
+        self.last_day = Some(day);
+        Some(day)
     }
 
     fn message(&mut self, day: NaiveDate, text: &str, codex: bool) {
@@ -395,6 +409,7 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
             ..Chat::default()
         },
         named: false,
+        last_day: None,
         seen: HashMap::new(),
         spoke: false,
         total: 0,
@@ -403,24 +418,31 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
     let mut bytes = Vec::new();
     loop {
         bytes.clear();
-        if lines.read_until(b'\n', &mut bytes).ok()? == 0 {
-            break;
+        match lines.read_until(b'\n', &mut bytes) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(_) => {
+                reader.damaged_row();
+                break;
+            }
         }
         let Ok(text) = std::str::from_utf8(&bytes) else {
-            reader.chat.incomplete = true;
+            reader.damaged_row();
             continue;
         };
         if text.trim().is_empty() {
             continue;
         }
         if !MARKS.iter().any(|mark| text.contains(mark)) {
-            if !bytes.ends_with(b"\n") && serde_json::from_str::<Value>(text).is_err() {
-                reader.chat.incomplete = true;
+            if !text.trim_end().ends_with('}')
+                && serde_json::from_str::<serde::de::IgnoredAny>(text).is_err()
+            {
+                reader.damaged_row();
             }
             continue;
         }
         let Ok(line) = serde_json::from_str::<Value>(text) else {
-            reader.chat.incomplete = true;
+            reader.damaged_row();
             continue;
         };
         if codex {
@@ -434,29 +456,38 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
 
 /// Every `.jsonl` file under `dir` written on or after `since`, sorted.
 /// A link is not followed.
-fn files(dir: &Path, since: SystemTime, depth: u8, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+fn files(dir: &Path, since: SystemTime, depth: u8, out: &mut Vec<PathBuf>) -> usize {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) => return usize::from(error.kind() != std::io::ErrorKind::NotFound),
     };
-    let mut entries: Vec<_> = entries.flatten().collect();
+    let mut unreadable = 0;
+    let mut entries: Vec<_> = entries
+        .filter_map(|entry| {
+            if entry.is_err() {
+                unreadable += 1;
+            }
+            entry.ok()
+        })
+        .collect();
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
         let Ok(kind) = entry.file_type() else {
+            unreadable += 1;
             continue;
         };
         let path = entry.path();
         if kind.is_dir() && depth > 0 {
-            files(&path, since, depth - 1, out);
-        } else if kind.is_file()
-            && path.extension().is_some_and(|ext| ext == "jsonl")
-            && entry
-                .metadata()
-                .and_then(|meta| meta.modified())
-                .is_ok_and(|at| at >= since)
-        {
-            out.push(path);
+            unreadable += files(&path, since, depth - 1, out);
+        } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "jsonl") {
+            match entry.metadata().and_then(|meta| meta.modified()) {
+                Ok(at) if at >= since => out.push(path),
+                Ok(_) => {}
+                Err(_) => unreadable += 1,
+            }
         }
     }
+    unreadable
 }
 
 /// Claude keeps a chat's subagents in `<chat>/subagents/`.
@@ -505,11 +536,10 @@ pub fn report(input: &Input) -> Report {
         });
     let mut chats = Vec::new();
     let mut paths = Vec::new();
-    let mut unreadable = false;
-    files(&input.claude, since, 5, &mut paths);
+    let mut unreadable = files(&input.claude, since, 5, &mut paths);
     for path in paths {
         let Some(mut chat) = read_chat(input, &path, false) else {
-            unreadable = true;
+            unreadable += 1;
             continue;
         };
         if let Some(parent) = claude_parent(&path) {
@@ -526,16 +556,17 @@ pub fn report(input: &Input) -> Report {
         chats.push(chat);
     }
     let mut paths = Vec::new();
-    files(&input.codex, since, 4, &mut paths);
+    unreadable += files(&input.codex, since, 4, &mut paths);
     for path in paths {
         if let Some(chat) = read_chat(input, &path, true) {
             chats.push(chat);
         } else {
-            unreadable = true;
+            unreadable += 1;
         }
     }
     let mut report = count(input, chats);
-    report.incomplete |= unreadable;
+    report.incomplete += unreadable;
+    report.missing_session |= unreadable > 0;
     report
 }
 
@@ -558,7 +589,8 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
 
     let mut days: BTreeMap<NaiveDate, Day> = BTreeMap::new();
     let mut starts = Vec::new();
-    let mut incomplete = false;
+    let incomplete = chats.iter().filter(|chat| chat.incomplete).count();
+    let mut cut_starts = BTreeSet::new();
     let missing_session = input
         .sessions
         .iter()
@@ -582,19 +614,17 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
                 .map_or("", |other| other.parent.as_str());
         }
         let Some(&role) = roles.get(top) else {
-            incomplete |= chat.incomplete && chat.first.is_none();
             continue;
         };
-        incomplete |= chat.incomplete;
         if role == Role::Main && chat.parent.is_empty() {
             for date in &chat.work_days {
                 if *date < input.since {
                     continue;
                 }
-                if let Some(call) = chat.calls.iter().find(|call| call.day == *date) {
+                if chat.cut_starts.contains(date) {
+                    cut_starts.insert(*date);
+                } else if let Some(call) = chat.calls.iter().find(|call| call.day == *date) {
                     starts.push((*date, call.count.new_input + call.count.cached_input));
-                } else {
-                    incomplete = true;
                 }
             }
         }
@@ -633,6 +663,7 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
     Report {
         days,
         incomplete,
+        cut_starts,
         starts,
         missing_session,
     }
@@ -643,9 +674,6 @@ fn change_percent(before: u64, after: u64) -> Option<f64> {
 }
 
 fn median_new(report: &Report) -> Option<u64> {
-    if report.incomplete {
-        return None;
-    }
     median(
         report
             .days
@@ -678,7 +706,7 @@ pub fn json_report(report: &Report, change: Option<NaiveDate>) -> Value {
             })
         })
         .collect();
-    let mut out = json!({"days": days, "median_new_tokens": median_new(report)});
+    let mut out = json!({"days": days, "median_new_tokens": median_new(report), "incomplete_chats": report.incomplete});
     if let Some(change) = change {
         let (before, before_days, after, after_days) = around(report, change);
         out["change"] = json!({
@@ -693,7 +721,15 @@ pub fn json_report(report: &Report, change: Option<NaiveDate>) -> Value {
 
 /// The terminal answer.
 pub fn text_report(report: &Report, change: Option<NaiveDate>) -> String {
+    let warning = match report.incomplete {
+        0 => String::new(),
+        1 => "1 chat or folder could not be read completely. Counts may be low.\n".to_owned(),
+        n => format!("{n} chats or folders could not be read completely. Counts may be low.\n"),
+    };
     let Some(middle) = median_new(report) else {
+        if !warning.is_empty() {
+            return format!("no data: no readable /work calls in these days\n{warning}");
+        }
         return "no data: no /work chat on this machine in these days\n".to_owned();
     };
     let row = |name: &str, c: Count| {
@@ -740,6 +776,7 @@ pub fn text_report(report: &Report, change: Option<NaiveDate>) -> String {
             )),
         }
     }
+    text.push_str(&warning);
     text
 }
 
@@ -896,7 +933,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cut_work_chat_cannot_supply_a_median() {
+    fn a_cut_tail_keeps_complete_calls_and_warns_once() {
         use std::io::Write;
 
         let temp = home();
@@ -910,10 +947,11 @@ mod tests {
             .open(path)
             .expect("a chat");
         write!(chat, "{{\"type\":\"assistant\",\"message\":{{\"usage\":").expect("a cut usage row");
-        assert_eq!(
-            json_report(&report(&input(temp.path())), None)["median_new_tokens"],
-            Value::Null
-        );
+        let counts = report(&input(temp.path()));
+        let json = json_report(&counts, None);
+        assert_eq!(json["median_new_tokens"], 177);
+        assert_eq!(json["incomplete_chats"], 1);
+        assert_eq!(counts.median_start(day("2026-05-04")), Some(1011));
     }
 
     #[test]

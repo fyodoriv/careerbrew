@@ -5923,7 +5923,7 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": null,
+   "confirm": "can save daily measurements, start values, a work start or a deployment",
    "agent_note": null
   },
   {

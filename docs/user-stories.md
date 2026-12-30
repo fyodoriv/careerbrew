@@ -2679,6 +2679,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
   - Given local Claude Code and Codex chats, when I run `careerbrew work tokens`, then each `/work` day shows new input, cached input, output and calls for the main session, each step and each project session, and the steps done (test: `counts_the_main_session_each_step_and_each_project_session_once`, `tests/e2e/us-137-work-tokens.sh`).
   - Given chats that hold any text, when the command answers, then the answer holds numbers, dates, step names and fixed labels only, and nothing is sent anywhere (test: `no_chat_text_reaches_an_answer`).
   - Given no `/work` chat, when I run it, then it says there is no data and gives no median (test: `no_chats_is_no_data`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given a cut chat, when I run it, then it keeps the readable rows and medians and reports the incomplete count (test: `cut_tail_preserves_token_rows_and_medians`).
   - Given a change date, when I pass `--change-day`, then it compares the medians of up to 5 work days before and after it (test: `medians_leave_the_change_day_out_and_take_five_days_a_side`).
   - Given a development chat that only mentions or runs `careerbrew day` commands, when I run the command, then it is not a `/work` day: only the `/work` command or the work skill starts one (test: `counts_the_main_session_each_step_and_each_project_session_once`, `the_work_skill_starts_a_work_day`).
   - Given a clock change between a chat and today, when the command answers, then each call falls on its own local date (test: `each_time_takes_the_offset_of_its_own_date`).
@@ -2817,7 +2818,9 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 - **Mode**: job helper
 - **As** a programmer changing my work routine, **I want** a count from each available source, **so that** I can keep changes that help and undo changes that hurt.
 - **Acceptance criteria**:
-  - Given a complete work chat, when I run `work measure`, then it shows the first input context. A cut or missing chat gives `no data`.
+  - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or a missing session in the window gives `no data`.
+  - Given a damaged baseline or daily file, when I run the report, then it names the file, leaves it alone and explains how to repair it.
+  - Given the web form, when I select a recording option, then I must confirm before it runs.
   - Given only a plan dispatch, when I read the report, then it gives `no data` for the full-start count.
   - Given a full attempt, when I run `work measure --json`, then it counts the recorded result.
   - Given a saved start value and a runner reading 26% higher, when I read the change, then the 25% guard fails.
