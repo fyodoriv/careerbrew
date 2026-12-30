@@ -263,6 +263,12 @@ fn cited_hash(repo: &Path, key: &str, rows: &[Value]) -> Result<Option<String>> 
     Ok(Some(format!("cited:{:x}", hash.finalize())))
 }
 
+fn has_cited_baseline(record: &Value) -> bool {
+    record["hash"]
+        .as_str()
+        .is_some_and(|s| s.starts_with("cited:"))
+}
+
 /// Capture the files as taught, before the first restage can miss an edit.
 pub fn baseline_citations(manifest: &mut Value, rows: &[Value]) -> Result<bool> {
     let mut updated = false;
@@ -279,10 +285,7 @@ pub fn baseline_citations(manifest: &mut Value, rows: &[Value]) -> Result<bool> 
         let key = text(field(source, "key"));
         let hash = match cited_hash(&repo, &key, rows)? {
             Some(hash) => hash,
-            None if source["hash"]
-                .as_str()
-                .is_some_and(|s| s.starts_with("cited:")) =>
-            {
+            None if has_cited_baseline(source) => {
                 let (hash, count) = document_hash(&repo)?;
                 source["docs"] = json!(count);
                 hash
@@ -297,7 +300,12 @@ pub fn baseline_citations(manifest: &mut Value, rows: &[Value]) -> Result<bool> 
     Ok(updated)
 }
 
-fn source(kind: &str, spec: &str, rows: &[Value], old: &BTreeMap<String, Value>) -> Result<Source> {
+fn source(
+    kind: &str,
+    spec: &str,
+    rows: Option<&[Value]>,
+    old: &BTreeMap<String, Value>,
+) -> Result<Option<Source>> {
     if kind == "repo" {
         let expanded = if let Some(rest) = spec.strip_prefix("~/") {
             std::env::var_os("HOME")
@@ -323,7 +331,13 @@ fn source(kind: &str, spec: &str, rows: &[Value], old: &BTreeMap<String, Value>)
             .to_string_lossy()
             .into_owned();
         let key = format!("repo:{name}");
-        let (digest, count) = if let Some(hash) = cited_hash(&repo, &key, rows)? {
+        // An unreadable deck cannot establish which files to compare.
+        // Leave this record untouched and out of both freshness counts.
+        if rows.is_none() && old.get(&key).is_some_and(has_cited_baseline) {
+            return Ok(None);
+        }
+        let (digest, count) = if let Some(hash) = cited_hash(&repo, &key, rows.unwrap_or_default())?
+        {
             // Preserve the initial document count without walking unrelated directories.
             let count = old
                 .get(&key)
@@ -333,11 +347,11 @@ fn source(kind: &str, spec: &str, rows: &[Value], old: &BTreeMap<String, Value>)
         } else {
             document_hash(&repo)?
         };
-        return Ok(Source {
+        return Ok(Some(Source {
             record: json!({"key": key, "kind": "repo", "label": name, "path": repo, "sha": git(&repo, &["rev-parse", "HEAD"]), "hash": digest, "docs": count}),
             origin: None,
             data: None,
-        });
+        }));
     }
     let pair = if kind == "web" {
         spec.rsplit_once(':')
@@ -376,11 +390,11 @@ fn source(kind: &str, spec: &str, rows: &[Value], old: &BTreeMap<String, Value>)
         .extension()
         .map(|value| format!(".{}", value.to_string_lossy()))
         .unwrap_or_else(|| ".md".into());
-    Ok(Source {
+    Ok(Some(Source {
         record: json!({"key": format!("{kind}:{}", slug(label)), "kind": kind, "label": label, "file": format!("inputs/{kind}/{}{suffix}", slug(label)), "hash": format!("{:x}", Sha256::digest(&data))}),
         origin: Some(src),
         data: Some(data),
-    })
+    }))
 }
 
 /// A manifest hash cannot prove that the saved file still exists.
@@ -449,20 +463,23 @@ pub fn start_with_notes(
     let mut inputs = Vec::new();
     let mut notices = Vec::new();
     let rows = if specs.iter().any(|(kind, _)| kind == "repo") && !old.is_empty() {
-        read_concepts(root, project).unwrap_or_else(|_| {
-            notices.push(
-                "concepts.yaml cannot be read. Checking repository documents instead.".into(),
-            );
-            Vec::new()
-        })
+        read_concepts(root, project).ok()
     } else {
-        Vec::new()
+        Some(Vec::new())
     };
+    if rows.is_none() {
+        notices.push(format!(
+            "learn/{}/concepts.yaml cannot be read. Cited file changes were not checked in this run. Repair the file or import the deck again.",
+            slug(project)
+        ));
+    }
     for (kind, spec) in specs {
         if !KINDS.contains(&kind.as_str()) {
             return Err(error("ValueError", format!("unknown source kind {kind:?}")));
         }
-        inputs.push(source(kind, spec, &rows, &old)?);
+        if let Some(input) = source(kind, spec, rows.as_deref(), &old)? {
+            inputs.push(input);
+        }
     }
     if consume {
         check_import_keys(
@@ -475,12 +492,11 @@ pub fn start_with_notes(
     let mut pending = Vec::new();
     for mut source in inputs {
         let key = text(field(&source.record, "key"));
-        let cited = |record: &Value| {
-            record["hash"]
-                .as_str()
-                .is_some_and(|s| s.starts_with("cited:"))
-        };
-        if cited(&source.record) && old.get(&key).is_some_and(|saved| !cited(saved)) {
+        if has_cited_baseline(&source.record)
+            && old
+                .get(&key)
+                .is_some_and(|saved| !has_cited_baseline(saved))
+        {
             notices.push(format!(
                 "{key} has no baseline yet for cited files. Marked changed once."
             ));

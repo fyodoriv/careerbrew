@@ -64,7 +64,8 @@ untouched section, then the weakest section's next concept whose prerequisites a
   An edit to an uncited README outside that folder leaves the lesson current.
   A whole-repository citation checks the repository documents, as does a repository
   with no citations of its own. A note citation alone does not narrow that check.
-  If `concepts.yaml` cannot be read, staging warns you and checks the documents.
+  If `concepts.yaml` cannot be read, staging skips cited file checks and keeps their saved baselines.
+  Repair the file or import the deck again. Document checks still run for other repositories.
   Older lessons without a file baseline report a change once and explain why.
   Restaging keeps your answers, scores and review dates.
 
