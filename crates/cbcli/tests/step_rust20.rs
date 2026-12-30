@@ -2655,7 +2655,9 @@ fn explanation_home(questions: &[&str]) -> common::Home {
 }
 
 fn explanations(h: &common::Home) -> Vec<serde_json::Value> {
-    serde_json::from_str(&said(h, &["cards", "explain-queue", "--json"])).unwrap()
+    let output: serde_json::Value =
+        serde_json::from_str(&said(h, &["cards", "explain-queue", "--json"])).unwrap();
+    output["cards"].as_array().unwrap().clone()
 }
 
 fn publish_explanations(h: &common::Home, rows: &mut [serde_json::Value], private: bool) {
