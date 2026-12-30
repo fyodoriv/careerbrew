@@ -24,6 +24,8 @@ const FIRST: &str = "2026-11-30";
 const LAST: &str = "2026-12-27";
 
 const FIELDS: &[&str] = &[
+    "unpriced_chats",
+    "unpriced_token_percent",
     "start_ok_percent",
     "long_chat_percent",
     "cost_per_merge",
@@ -126,6 +128,9 @@ fn counter_with_timeout(
     command.args(args);
     if program == Path::new("agentsview") {
         command.env("AGENTSVIEW_NO_DAEMON", "1").env("TZ", "UTC");
+        // AgentsView announces excluded children on stderr even on success.
+        let stdout = careerbrew_sources::transport::read_tool(command, timeout)?;
+        return serde_json::from_str(&stdout).ok();
     }
     let (status, stdout) = careerbrew_sources::transport::quiet_tool(command, timeout)?;
     status
@@ -604,7 +609,7 @@ fn save_baseline(
         work_measure_chats::Archive::load(
             (first, last),
             need_share.then_some(recent),
-            need_cost && delivered.is_ok(),
+            true,
             chat_reader(&ctx.root, 600),
         )
     });
@@ -616,6 +621,11 @@ fn save_baseline(
             .map_err(|e| *e)
     };
     let mut fallback = None;
+    if let Ok(chats) = viewer() {
+        if need_cost && need_share || report["unpriced_chats"] == NO_DATA {
+            chats.report_coverage(&mut report);
+        }
+    }
     if need_cost {
         let cost = delivered.and_then(|count| viewer()?.cost_per_merge(count));
         match cost {
@@ -825,10 +835,13 @@ fn shared_readings(
         .and_then(|b| b.get("cohort"))
         .filter(|v| v.is_array());
     let chats = if delivered.is_ok() || group.is_some() {
-        Archive::load(window, None, delivered.is_ok(), chat_reader(root, 180))
+        Archive::load(window, None, true, chat_reader(root, 180))
     } else {
         Err(NO_DELIVERY)
     };
+    if let Ok(archive) = &chats {
+        archive.report_coverage(report);
+    }
     match delivered.and_then(|count| chats.as_ref().map_err(|e| *e)?.cost_per_merge(count)) {
         Ok(cost) => report["cost_per_merge"] = json!(cost),
         Err(reason) => report["cost_per_merge_reason"] = json!(reason),
@@ -1058,9 +1071,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             format!("{status}\n")
         } else {
             format!(
-                "baseline_saved {}\nbaseline_open {}\n{}",
+                "baseline_saved {}\nbaseline_open {}\nunpriced_chats {}\nunpriced_token_percent {}\n{}",
                 status["baseline_saved"],
                 status["baseline_open"],
+                status["baseline"]["metrics"]["unpriced_chats"],
+                status["baseline"]["metrics"]["unpriced_token_percent"],
                 status
                     .as_object()?
                     .iter()

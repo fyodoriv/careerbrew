@@ -204,12 +204,13 @@ exit {exit}"#
         if exit == 0 {
             assert_eq!(metrics["cost_per_merge"], 0.00004);
             assert_eq!(metrics["unpriced_chats"], 1);
-            assert!(metrics["unpriced_token_percent"].as_f64().unwrap() < 1.0);
+            assert_eq!(metrics["unpriced_token_percent"], 100_000.0 / 301_001.0);
             assert_eq!(measure(&home)["baseline"]["metrics"], *metrics);
             let text = common::native_command(&home, &args[..4]).output().unwrap();
-            assert!(String::from_utf8(text.stdout)
-                .unwrap()
-                .contains("unpriced_chats 1"));
+            assert!(text.status.success());
+            let text = String::from_utf8(text.stdout).unwrap();
+            assert!(text.contains("unpriced_chats 1"));
+            assert!(text.contains("unpriced_token_percent 0.33"));
         } else {
             assert_eq!(metrics["cost_per_merge"], "no data");
             assert_eq!(saved["cost_per_merge_reason"], BAD);
@@ -247,6 +248,31 @@ fn partial_pricing_excludes_both_sides_and_checks_the_period() {
             assert!(archive.freeze().unwrap_err().contains("5%"));
         }
     }
+}
+
+#[test]
+fn short_chats_count_toward_the_period_limit() {
+    let window = (FIRST.parse().unwrap(), LAST.parse().unwrap());
+    let archive = Archive::load(window, Some(window), true, |args| {
+        if args[1] == "list" {
+            return if args.contains(&"--max-messages") {
+                Ok(json!({"sessions":[{"id":"short","message_count":2}]}))
+            } else {
+                Ok(json!({"sessions":[{"id":"fixture","message_count":150}]}))
+            };
+        }
+        let mut data = batch();
+        if args.contains(&"short") {
+            data["results"][0]["requested_id"] = json!("short");
+            let rows = &mut data["results"][0]["usage"]["breakdown"];
+            rows[0]["has_cost"] = json!(false);
+            rows[1]["has_cost"] = json!(false);
+        }
+        Ok(data)
+    })
+    .unwrap();
+    assert!(archive.cost_per_merge(1).unwrap_err().contains("5%"));
+    assert!(archive.freeze().unwrap_err().contains("5%"));
 }
 
 #[test]
@@ -708,6 +734,11 @@ fn older_and_newer_baselines_keep_saved_numbers() {
     assert_eq!(report["baseline_saved"], 1);
     assert_eq!(report["baseline"]["metrics"]["study_days"], 4);
     assert_eq!(report["baseline"]["metrics"]["start_tokens"], "no data");
+    assert_eq!(report["baseline"]["metrics"]["unpriced_chats"], "no data");
+    assert_eq!(
+        report["baseline"]["metrics"]["unpriced_token_percent"],
+        "no data"
+    );
     assert!(!report.to_string().contains("future_number"));
     let source = tempfile::tempdir().unwrap();
     std::fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
