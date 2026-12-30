@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/work_label.rs,keep-native,rust-00,Screen tasks and correct encrypted labels (US-3163)
+crates/cbcli/tests/step_work_label.rs,keep-native,rust-00,Verify model requests and correction precedence (US-3163)

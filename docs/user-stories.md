@@ -2874,6 +2874,9 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Mode**: job helper
 - **As** a programmer, **I want** the next step and rule for each track, **so that** I can start without loading every guide.
 - **Acceptance criteria**:
+  - Given one eligible issue, when the agent runs `work start` for Codex or Claude, then it gets a launch line and a complete first message of at most 4,000 characters. No worker starts.
+  - Given a bare launch or a switch that weakens safety, when `work start` validates the finished command, then it refuses to print it.
+  - Given an owner choice of model or effort, when the agent passes it to `work start`, then the line uses the chosen host's options for this launch only.
   - Given open plan work in my configured repository and label on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
   - Given a corporate machine, when I request a plan, then I see the refusal and no issue lookup runs.
   - With no configured plan, the start explains how to set one without contacting GitHub.
@@ -2886,7 +2889,8 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 | Case | Test | Log event |
 |---|---|---|
-| routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+| worker launch options and safety | `crates/cbcli/tests/step_work_measure.rs` | none |
+| brief routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 | plain, explicit, legacy and corporate starts | `tests/e2e/us-3160-work-brief.sh` | `cli.run` |
 
 ## US-3163: Choose the next goal tasks
@@ -2896,6 +2900,9 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Mode**: job helper
 - **As** a programmer, **I want** to preview which tasks get the next slots, **so that** upkeep leaves time for my goals.
 - **Acceptance criteria**:
+  - Given a match from the local screen, when the stronger model reads public work, then it receives only the issue title and body as input data.
+  - Given no local answer or a damaged answer, when I rank the issue, then it counts as upkeep.
+  - Given a correction in Actions or the CLI, when the issue changes and runs through screening again, then the correction wins.
   - Given an urgent owner request, broken main or security fix, when I rank tasks, then those tasks precede ordinary goal work.
   - Given a removed project, assigned or blocked task or open pull request, when I rank tasks, then I never see it selected.
   - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. A missing goal link counts as upkeep.
@@ -2904,10 +2911,11 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given ranking disabled, when I rank tasks, then eligible tasks retain input order.
 - **Metric**: goal tasks in a full ordinary batch with both queues stocked. **Target**: 4 of 5.
 - **Skill**: `skills/careerbrew-work-plan`
-- **Web views**: none (the caller supplies private JSON on stdin or in a local file)
+- **Web views**: none (Actions lists `work label` for corrections through the shared US-53 form. Screening uses terminal input.)
 
 | Case | Test | Log event |
 |---|---|---|
+| screening, private input, corrections and worker choice | `crates/cbcli/tests/step_work_label.rs` | `cli.run` |
 | urgent, unlinked, blocked, removed and empty | `tests/e2e/us-3163-work-rank.sh` | `cli.run` |
 | slot order, exclusions, project failures, file and stdin, disabled ranking | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 

@@ -427,8 +427,10 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             // Native only: the levels.fyi sign-in, and the page of the work day.
             let text = without(&text, r#""jobs.levels-sign-in","#, r#""command_names""#);
             let text = without(&text, r#""work.brief","#, r#""command_names""#);
+            let text = without(&text, r#""work.start","#, r#""command_names""#);
             let text = without(&text, r#""work.measure","#, r#""command_names""#);
             let text = without(&text, r#""work.rank","#, r#""command_names""#);
+            let text = without(&text, r#""work.label","#, r#""command_names""#);
             let text = without(&text, r#""work.teacher","#, r#""command_names""#);
             let text = without(&text, r#","workday""#, r#""view_routes":["#);
             // Native only (#2002): a clicked Open that did not open the web app.

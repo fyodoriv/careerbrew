@@ -20,6 +20,8 @@ routes:
     model: claude-sonnet-5-5
     api_key_env: ANTHROPIC_API_KEY
     private_data: false         # set true only after you accept the provider's data terms
+# Stronger public issue classification on the free hosted route only.
+work_label_model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 judge:                          # EVALS_LLM=1 evals/run.sh (crates/voice/src/judge.rs, evals/README.md)
   route: local                  # eval grader; a paid judge only for disagreements
   answer_route: local           # answers the eval cases the judge grades (synthetic input only)

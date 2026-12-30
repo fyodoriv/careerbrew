@@ -129,6 +129,10 @@ fn daily(stall: bool) -> String {
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             if stalled {
+                // Marked homes can also exercise cleanup of a blocked reader's child.
+                if let Some(tool) = super::rust28b::start::which("visit-stall") {
+                    let _ = Command::new(tool).status();
+                }
                 loop {
                     std::thread::park();
                 }
@@ -184,13 +188,46 @@ display dialog (messageText as text) with title "Daily work checks" buttons {"OK
         .is_ok_and(|mut tty| tty.is_terminal() && tty.write_all(text.as_bytes()).is_ok())
 }
 
-fn due(root: &std::path::Path) -> Option<Value> {
-    if !super::regular_or_missing(&root.join(DATE)) {
-        return None;
+fn record(root: &std::path::Path, name: &'static str) -> Result<Option<String>, &'static str> {
+    let path = root.join(name);
+    match path.symlink_metadata() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Ok(meta) if meta.is_file() => (),
+        _ => return Err(name),
     }
-    let today = Value::String(careerbrew_teacher::today(root).to_string());
-    let saved = data::read_json(root, DATE, Value::Null).ok()?;
-    (saved != today).then_some(today)
+    data::context()
+        .map_err(|_| name)?
+        .store()
+        .read_text_nofollow(&path, false)
+        .map(Some)
+        .map_err(|_| name)
+}
+
+fn due(root: &std::path::Path) -> Result<Option<(Value, bool)>, &'static str> {
+    let saved = record(root, DATE)?
+        .map(|text| {
+            let day = serde_json::from_str::<String>(&text).map_err(|_| DATE)?;
+            day.parse::<chrono::NaiveDate>().map_err(|_| DATE)
+        })
+        .transpose()?;
+    let pending = record(root, PENDING)?
+        .map(|text| serde_json::from_str::<bool>(&text).map_err(|_| PENDING))
+        .transpose()?
+        .unwrap_or(false);
+    let today = careerbrew_teacher::today(root);
+    Ok((saved != Some(today)).then(|| (Value::String(today.to_string()), pending)))
+}
+
+fn stop_worker_group() -> ! {
+    let worker = std::process::id() as libc::pid_t;
+    // SAFETY: target only this process's own dedicated group, never the
+    // caller's inherited group. The worker stays alive through the signal.
+    unsafe {
+        if worker > 1 && libc::getpgrp() == worker {
+            libc::killpg(worker, libc::SIGKILL);
+        }
+    }
+    std::process::exit(1)
 }
 
 // Enter before command dispatch, telemetry and handover recording. The worker
@@ -207,15 +244,11 @@ pub fn background() -> bool {
     std::env::remove_var(MODE);
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(900));
-        // SAFETY: this worker leads its own group. No memory is accessed.
-        unsafe {
-            libc::killpg(0, libc::SIGKILL);
-        }
-        std::process::exit(1);
+        stop_worker_group();
     });
     if let Ok(root) = careerbrew_live::root() {
         let _ = careerbrew_vault::lock::try_with_exact_lock(&root.join(LOCK), || {
-            let today = due(&root)?;
+            let (today, _) = due(&root).ok()??;
             data::write_json(&root, PENDING, &Value::Bool(true)).ok()?;
             if careerbrew_setup::machine::role().ok()?.as_str() != "corporate" {
                 return None;
@@ -234,25 +267,27 @@ pub fn background() -> bool {
             Some(())
         });
     }
-    true
+    // All store writes and the lock guard are finished. A reader that timed
+    // out may still have a child, even after a successful display.
+    stop_worker_group()
 }
 
-fn launch(ctx: &Ctx) -> std::io::Result<bool> {
+fn launch(ctx: &Ctx) -> std::io::Result<String> {
     use std::os::unix::process::CommandExt;
     let fixture = careerbrew_vault::test_home::is_marked(&ctx.root);
-    if fixture && super::rust28b::start::which("visit-display").is_none() {
-        return Ok(false);
-    }
     let lock = ctx.root.join(LOCK);
-    let Some(pending) = careerbrew_vault::lock::try_with_exact_lock(&lock, || {
-        due(&ctx.root)?;
-        data::read_json(&ctx.root, PENDING, Value::Bool(false))
-            .ok()?
-            .as_bool()
-    })?
-    .flatten() else {
-        return Ok(false);
+    let pending = match careerbrew_vault::lock::try_with_exact_lock(&lock, || due(&ctx.root))? {
+        Some(Ok(Some((_, pending)))) => pending,
+        Some(Err(file)) => {
+            return Ok(format!(
+                "Cannot read {file}. Remove it and run /work again.\n"
+            ))
+        }
+        _ => return Ok(String::new()),
     };
+    if fixture && super::rust28b::start::which("visit-display").is_none() {
+        return Ok(String::new());
+    }
     let mode = if fixture {
         "fixture"
     } else if cfg!(target_os = "macos")
@@ -272,7 +307,11 @@ fn launch(ctx: &Ctx) -> std::io::Result<bool> {
     std::thread::spawn(move || {
         let _ = child.wait();
     });
-    Ok(pending)
+    Ok(if pending {
+        RETRY.to_owned()
+    } else {
+        String::new()
+    })
 }
 
 pub(super) fn start(ctx: &Ctx) -> String {
@@ -294,8 +333,6 @@ pub(super) fn start(ctx: &Ctx) -> String {
         _ => lines
             .push_str("Cannot read work/connectors.yaml. Repair the file and run /work again.\n"),
     }
-    if launch(ctx).unwrap_or(true) {
-        lines.push_str(RETRY);
-    }
+    lines.push_str(&launch(ctx).unwrap_or_else(|_| RETRY.to_owned()));
     lines
 }

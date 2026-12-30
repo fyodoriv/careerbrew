@@ -17,6 +17,7 @@ struct Candidate<'a> {
     rank: usize,
     number: u64,
     goal: bool,
+    worker: Option<&'a str>,
     emergency: Option<&'static str>,
 }
 
@@ -31,8 +32,12 @@ impl Candidate<'_> {
         } else {
             "upkeep slot: no active goal link"
         };
-        json!({"project":self.project, "number":self.number,
-            "kind":if self.goal {"goal"} else {"upkeep"}, "reason":reason})
+        let mut result = json!({"project":self.project, "number":self.number,
+            "kind":if self.goal {"goal"} else {"upkeep"}, "reason":reason});
+        if let Some(worker) = self.worker {
+            result["worker"] = json!(worker);
+        }
+        result
     }
 }
 
@@ -120,7 +125,7 @@ pub(super) const FILE: &str = "work/ranking.yaml";
 const PRIORITY_HELP: &str = "settings.yaml: set project_priority to a list of project names or [] to exclude all. Using caller order.";
 const RANK_HELP: &str = "work/ranking.yaml: write projects as a mapping of project names to kind and goal. Using caller order.";
 
-fn read_config(ctx: &Ctx, file: &str) -> Option<Value> {
+pub(super) fn read_config(ctx: &Ctx, file: &str) -> Option<Value> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let saved = vault
         .store()
@@ -133,7 +138,7 @@ fn read_config(ctx: &Ctx, file: &str) -> Option<Value> {
     Some(careerbrew_setup::value::from_canon(&saved))
 }
 
-fn membership(ctx: &Ctx) -> Result<Vec<Value>, &'static str> {
+pub(super) fn membership(ctx: &Ctx) -> Result<Vec<Value>, &'static str> {
     let mut settings = read_config(ctx, "settings.yaml").ok_or(
         "settings.yaml could not be read. Run careerbrew data show settings.yaml --keys. Using caller order."
     )?;
@@ -157,7 +162,7 @@ fn membership(ctx: &Ctx) -> Result<Vec<Value>, &'static str> {
         .ok_or(PRIORITY_HELP)
 }
 
-fn ranking(ctx: &Ctx) -> Result<Value, &'static str> {
+pub(super) fn ranking(ctx: &Ctx) -> Result<Value, &'static str> {
     let config = read_config(ctx, FILE).ok_or(
         "work/ranking.yaml could not be read. Run careerbrew data show work/ranking.yaml --keys. Using caller order."
     )?;
@@ -202,7 +207,7 @@ fn check_names(config: &Value, projects: Option<&[Value]>, warnings: &mut Vec<St
     }
 }
 
-fn snapshot(ctx: &Ctx, path: Option<&str>) -> Result<Vec<Value>, String> {
+pub(super) fn snapshot(ctx: &Ctx, path: Option<&str>) -> Result<Vec<Value>, String> {
     let Some(path) = path.filter(|p| *p != "-") else {
         let stdin = super::stdin_text()
             .filter(|s| !s.trim().is_empty())
@@ -261,6 +266,11 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
         warnings.push(message.to_string());
     }
     let repair = (!warnings.is_empty()).then(|| warnings.join(" "));
+    let labels = if projects.is_some() {
+        super::work_label::for_rank(ctx, &mut warnings)
+    } else {
+        Value::Null
+    };
     let config = settings.unwrap_or_default();
     check_names(&config, projects.as_deref(), &mut warnings);
     let ranked = repair.is_none() && config["enabled"] != false;
@@ -320,6 +330,7 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                 warnings.push(format!("{location}: supply a positive integer number"));
                 continue;
             };
+            let label = &labels[name][number.to_string()];
             let availability = eligible(task);
             if let Err(key) = availability {
                 warnings.push(format!(
@@ -339,12 +350,18 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     rank,
                     number,
                     goal: false,
+                    worker: label["worker"].as_str(),
                     emergency: None,
                 });
                 queue.len() - 1
             });
             let candidate = &mut queue[position];
-            candidate.goal |= goal && nonempty(&task["goal_link"]);
+            candidate.goal |= goal
+                && if label.is_null() {
+                    nonempty(&task["goal_link"])
+                } else {
+                    super::work_label::linked(label, &config["projects"][name])
+                };
             for (key, reason) in [
                 ("broken_main", "broken main"),
                 ("security", "security fix"),

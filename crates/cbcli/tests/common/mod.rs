@@ -2300,13 +2300,20 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
         "",
     ),
-    (",rank,teacher,tokens,", ",rank,tokens,"),
-    (", rank, teacher, tokens,", ", rank, tokens,"),
+    (",label,teacher,tokens,", ",label,tokens,"),
+    (", label, teacher, tokens,", ", label, tokens,"),
     ("    teacher             open today's teaching chat beside the work\n", ""),
-    // Intentional difference #3160: remove brief before replaying the measure change.
+    // Intentional difference #3160: remove start and brief before replaying the measure change.
+    (",brief,start,measure,", ",brief,measure,"),
+    (", brief, start, measure,", ", brief, measure,"),
+    ("    start               print one worker launch and first message\n", ""),
     (",check,brief,measure,", ",check,measure,"),
     (", check, brief, measure,", ", check, measure,"),
     ("    brief               show the tracks and next steps for this /work chat\n", ""),
+    // Intentional difference #3163: a native label action.
+    (",rank,label,tokens,", ",rank,tokens,"),
+    (", rank, label, tokens,", ", rank, tokens,"),
+    ("    label               correct a work task label\n", ""),
     (",check,measure,rank,tokens,", ",check,measure,tokens,"),
     (", check, measure, rank, tokens,", ", check, measure, tokens,"),
     ("    rank                rank open tasks for the work plan\n", ""),
@@ -2321,7 +2328,9 @@ pub const NEWER_PAGES: &[&str] = &[
     "jobs levels-sign-in",
     "work measure",
     "work brief",
+    "work start",
     "work rank",
+    "work label",
     "work teacher",
 ];
 
