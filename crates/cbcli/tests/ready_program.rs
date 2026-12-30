@@ -346,7 +346,8 @@ impl Rollback {
         );
         script(
             &repo.join("scripts/build-web.sh"),
-            "mkdir -p web/dist && echo ready > web/dist/index.html",
+            r#"if [ -x "$HOME/.local/bin/npm" ]; then npm ci || exit 1; fi
+mkdir -p web/dist && echo ready > web/dist/index.html"#,
         );
         script(
             &repo.join("scripts/rust-readiness.sh"),
@@ -355,7 +356,8 @@ impl Rollback {
         script(&repo.join("scripts/build-native.sh"), "exit 1");
         script(
             &repo.join("scripts/native-program.sh"),
-            r#"mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native
+            r#"if [ -x "$HOME/.local/bin/cargo" ]; then cargo build || exit 1; fi
+mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native
 if [ -n "${FIXTURE_RELEASE:-}" ]; then echo "$FIXTURE_RELEASE" > target/release/careerbrew-native.release; fi
 if [ -n "${FIXTURE_PREPARE:-}" ]; then
   [ "$CAREERBREW_MACHINE_ROLE" = personal ] || exit 1
@@ -625,6 +627,56 @@ fn rollback_without_the_current_program_builds_or_requires_download_approval() {
         }
         ok(&mut fixture.install());
         assert!(ok(fixture.command("careerbrew").arg("where")).contains("careerbrew-rollback"));
+    }
+}
+
+#[test]
+fn unreadable_machine_prompts_before_building_and_explains_each_offline_miss() {
+    for (missing, expected) in [
+        ("uv", "uv\n"),
+        ("cargo", "uv\ncargo\n"),
+        ("npm", "uv\ncargo\nnpm\n"),
+        ("", "uv\ncargo\nnpm\n"),
+    ] {
+        let fixture = Rollback::new("client");
+        std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+        for tool in ["uv", "cargo", "npm"] {
+            script(
+                &fixture.bin.join(tool),
+                r#"tool=${0##*/}
+[ "$UV_OFFLINE:$CARGO_NET_OFFLINE:$npm_config_offline" = "$EXPECTED_MODE" ] || exit 2
+echo "$tool" >> "$HOME/tools"
+[ "$tool" != "$MISSING" ]"#,
+            );
+        }
+        let personal = missing.is_empty();
+        let answer = if personal { "personal" } else { "work" };
+        let done = fixture
+            .command("bash")
+            .args(["-c", &format!("{} <<< {answer}", fixture.steps.trim())])
+            .env("MISSING", missing)
+            .env("EXPECTED_MODE", if personal { "::" } else { "1:true:true" })
+            .output()
+            .unwrap();
+        let log = text(&done);
+        assert_eq!(
+            std::fs::read_to_string(fixture.repo.parent().unwrap().join("tools"))
+                .unwrap_or_default(),
+            expected,
+            "{log}"
+        );
+        assert_eq!(done.status.success(), personal, "{log}");
+        assert_eq!(fixture.bin.join("careerbrew").exists(), personal);
+        if !personal {
+            assert!(
+                log.contains("git config careerbrew.allowDownload true"),
+                "{log}"
+            );
+            assert!(
+                !log.contains("Reconnect") && !log.contains("network"),
+                "{log}"
+            );
+        }
     }
 }
 
