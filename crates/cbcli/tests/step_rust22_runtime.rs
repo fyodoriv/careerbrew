@@ -191,3 +191,41 @@ exec "$python" "$@"
         }]}),
     );
 }
+
+// Intentional difference: a rotated copy alone used to count as solved.
+#[test]
+fn rotation_requires_both_the_changed_input_and_the_return_value() {
+    use careerbrew_exercises::{catalog, decide, runner::PythonPractice};
+
+    let mut ex = catalog::load(&common::repo().join("knowledge/exercises"))
+        .unwrap()
+        .into_iter()
+        .find(|ex| ex["id"] == "rotate-image")
+        .unwrap();
+    let practice = PythonPractice {
+        interpreter: "python3".into(),
+    };
+    let copy = "def rotate(matrix): return [list(row) for row in zip(*matrix[::-1])]";
+    let out = practice.run(&ex, copy).unwrap();
+    assert_eq!(decide::grade(&ex, &out, &[])["correct"], false, "{out}");
+    let square = ex["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|case| case["args"][0] == json!([[1, 2], [3, 4]]))
+        .unwrap();
+    assert_eq!(
+        out["results"][square]["error"],
+        "Rotate the input matrix in place."
+    );
+
+    let changed = "def rotate(matrix): matrix[:] = [list(row) for row in zip(*matrix[::-1])]";
+    let out = practice.run(&ex, changed).unwrap();
+    assert_eq!(out["results"][square]["ok"], false);
+    let out = practice.run(&ex, ex["solution"].as_str().unwrap()).unwrap();
+    assert_eq!(decide::grade(&ex, &out, &[])["passed"], 6, "{out}");
+
+    ex["id"] = json!("rotate-copy");
+    let out = practice.run(&ex, copy).unwrap();
+    assert_eq!(decide::grade(&ex, &out, &[])["passed"], 6, "{out}");
+}
