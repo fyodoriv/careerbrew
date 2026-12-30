@@ -2,9 +2,10 @@
 //! `skills/careerbrew-switch-strategy/SKILL.md`. A part the file does not have is never required.
 
 use crate::plan_checks::{field, list, pattern, Week};
+use careerbrew_career::career_ops::company_key;
 use regex::Regex;
 use serde_json::{Map, Value};
-use std::sync::OnceLock;
+use std::{collections::HashSet, sync::OnceLock};
 
 /// The smallest warm-up wave where no reply at all is a signal: 0.8 to the power of 8 is under one in five.
 const MIN_WARM_UPS: u32 = 8;
@@ -139,9 +140,13 @@ fn named_fallbacks(weeks: &[Week], data: &Map<String, Value>) -> Vec<String> {
 }
 
 fn warm_up_size(data: &Map<String, Value>) -> Vec<String> {
+    // Different employers, as the Command center tells them apart.
     let listed = open_companies(data)
         .filter(|row| field(row.get("stage")).eq_ignore_ascii_case("warm-up"))
-        .count();
+        .map(|row| company_key(&field(row.get("company"))))
+        .filter(|key| !key.is_empty())
+        .collect::<HashSet<_>>()
+        .len();
     let mut problems = Vec::new();
     for (i, measure) in list(data, "measures").iter().enumerate() {
         let pivot = field(measure.get("pivot"));

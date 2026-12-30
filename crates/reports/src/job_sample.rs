@@ -220,26 +220,39 @@ fn amount(text: &str) -> Option<i64> {
 fn pay_in_text(text: &str) -> Vec<Pay> {
     let number = r"(\d{2,3}(?:,\d{3})+(?:\.\d+)?|\d{2,3}(?:\.\d+)?\s?[Kk]\b)";
     let range = Regex::new(&format!(
-        r"(?:(CA|C|US)?(\$)\s?)?{number}\s*(CAD|USD)?\s*(?:-|–|—|\bto\b|\band\b)\s*(?:(?:CA|C|US)?\$\s?)?{number}(?:\s*(CAD|USD)\b)?"
+        r"(?:(?:\b(CAD|USD)\s*|(CA|C|US)?)(\$)\s?)?{number}\s*(CAD|USD)?\s*(?:-|–|—|\bto\b|\band\b)\s*(?:(?:\b(CAD|USD)\s*|(?:CA|C|US)?)\$\s?)?{number}(?:\s*(CAD|USD)\b)?"
     ))
     .expect("a fixed pattern");
     let mut found = Vec::new();
     let mut end = 0;
-    for row in range.captures_iter(text) {
+    while let Some(row) = range.captures_at(text, end) {
         let whole = row.get(0).expect("group 0 is the match");
         let group = |index| row.get(index).map(|m: regex::Match| m.as_str());
         let before = &text[end..whole.start()];
-        end = whole.end();
-        let currency = group(6).or(group(4)).map(str::to_owned).or(match group(1) {
-            Some("CA" | "C") => Some("CAD".to_owned()),
-            Some("US") => Some("USD".to_owned()),
-            _ => None,
+        // A code after this range opens the next one when a range starts at it.
+        let next = row.get(8).filter(|code| {
+            range
+                .find_at(text, code.start())
+                .is_some_and(|found| found.start() == code.start())
         });
+        end = next.map_or(whole.end(), |code| code.start());
+        let after = group(8).filter(|_| next.is_none());
+        // A code after a number wins over one before the dollar sign.
+        let currency = after
+            .or(group(5))
+            .or(group(1))
+            .or(group(6))
+            .map(str::to_owned)
+            .or(match group(2) {
+                Some("CA" | "C") => Some("CAD".to_owned()),
+                Some("US") => Some("USD".to_owned()),
+                _ => None,
+            });
         // Without a dollar sign or a currency code, the numbers are not pay.
-        if group(2).is_none() && currency.is_none() {
+        if group(3).is_none() && currency.is_none() {
             continue;
         }
-        let (Some(low), Some(high)) = (group(3).and_then(amount), group(5).and_then(amount)) else {
+        let (Some(low), Some(high)) = (group(4).and_then(amount), group(7).and_then(amount)) else {
             continue;
         };
         if low < LEAST_SALARY || high < low {

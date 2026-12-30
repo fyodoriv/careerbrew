@@ -785,7 +785,8 @@ mod tests {
     fn a_warm_up_employer_listed_twice_counts_once() {
         let mut plan = sample();
         let companies = plan["companies"].as_array_mut().unwrap();
-        companies.retain(|row| !["Woodgrove", "Lucerne"].contains(&row["company"].as_str().unwrap()));
+        companies
+            .retain(|row| !["Woodgrove", "Lucerne"].contains(&row["company"].as_str().unwrap()));
         let mut again = companies
             .iter()
             .find(|row| row["stage"] == "Warm-up")
