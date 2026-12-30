@@ -133,6 +133,9 @@ fn a_goal_gives_the_share_the_moves_and_the_lane() {
         ],
     );
     assert!(!report.contains("Add vector search"), "no task title");
+    // Intentional difference from Python (#3161): the daily chat verifies the turn.
+    assert!(report.contains("careerbrew work teacher --session"));
+    assert!(!report.contains("teach complete"));
     has(
         &served(&home, &["work", "growth"]).stdout,
         &["25%; target 20%", "Next moves:"],

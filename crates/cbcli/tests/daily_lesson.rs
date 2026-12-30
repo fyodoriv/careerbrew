@@ -82,14 +82,19 @@ impl Home {
     }
 
     fn run(&self, day: &str, time: &str, args: &[&str]) -> String {
+        let out = self.output(day, time, args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    fn output(&self, day: &str, time: &str, args: &[&str]) -> std::process::Output {
         let path = format!("{}:/usr/bin:/bin", self.0.path().join("bin").display());
         let mut cmd = Command::new(BIN);
         cmd.env_clear();
         if self.0.path().join("bin/orca").exists() {
             cmd.env("ORCA_AGENT_SESSION_ID", "synthetic");
         }
-        let out = cmd
-            .args(args)
+        cmd.args(args)
             .current_dir(repo())
             .env("PATH", path)
             .env("HOME", &self.1)
@@ -104,9 +109,7 @@ impl Home {
             .env("DO_NOT_TRACK", "1")
             .env("TZ", "UTC")
             .output()
-            .unwrap();
-        assert!(out.status.success(), "{args:?}: {out:?}");
-        String::from_utf8(out.stdout).unwrap()
+            .unwrap()
     }
 
     fn lesson(&self, day: &str) -> Value {
@@ -130,6 +133,7 @@ impl Home {
     fn chat(&self, role: &str, meta: bool) {
         let id = self.session();
         let row = serde_json::json!({"type":role, "sessionId":id, "isMeta":meta,
+            "entrypoint":"cli", "origin":{"kind":"human"}, "promptSource":"typed",
             "timestamp":"2026-11-20T10:02:00Z",
             "message":{"role":role,"content":"Answer: Move the value twice. (3 minutes)"}});
         self.write(
@@ -257,9 +261,11 @@ fn only_an_answer_in_the_teaching_chat_counts_and_a_miss_returns() {
 
 #[test]
 fn teacher_respects_the_off_switch() {
-    let h = Home::new("timezone: UTC\n");
+    let h = Home::new("timezone: UTC\ndaily_lesson: false\n");
     h.grow();
-    assert!(h.run(DAY, "10:00", TEACH).contains("daily_lesson"));
+    assert!(h
+        .run(DAY, "10:00", TEACH)
+        .contains("config set daily_lesson true"));
     let retry = [
         "work",
         "teacher",
@@ -270,6 +276,146 @@ fn teacher_respects_the_off_switch() {
     ];
     assert!(h.run(DAY, "10:01", &retry).contains("daily_lesson"));
     assert!(h.kept().is_none());
+}
+
+#[test]
+fn work_start_with_a_goal_needs_no_reminder_setting() {
+    let h = Home::corporate("timezone: UTC\n");
+    h.grow();
+    let start = std::time::Instant::now();
+    let out = h.run(DAY, "10:00", TEACH);
+    let elapsed = start.elapsed();
+    assert!(out.contains("claude --session-id"), "{out}");
+    eprintln!("work teacher start: {elapsed:?}");
+}
+
+#[test]
+fn only_typed_or_queued_human_turns_count() {
+    let h = Home::new(ON);
+    h.grow();
+    h.run(DAY, "10:00", TEACH);
+    let id = h.session();
+    let grade = ["work", "teacher", "--session", &id, "--grade", "confirmed"];
+    h.write("teach/steps.jsonl", "");
+    h.chat("user", false);
+    let file = format!(".claude/projects/example/{id}.jsonl");
+    let typed: Value = serde_json::from_str(&fs::read_to_string(h.1.join(&file)).unwrap()).unwrap();
+    for patch in [
+        serde_json::json!({"entrypoint":"sdk-cli","promptSource":"sdk"}),
+        serde_json::json!({"entrypoint":"sdk-cli"}),
+        serde_json::json!({"promptSource":"sdk"}),
+        serde_json::json!({"origin":null,"promptSource":null}),
+        serde_json::json!({"origin":{"kind":"agent"}}),
+        serde_json::json!({"toolUseResult":{"result":"synthetic"}}),
+    ] {
+        let mut row = typed.clone();
+        row.as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        h.write(&file, &row.to_string());
+        let out = h.run(DAY, "10:03", &grade);
+        assert!(
+            out.contains("Answer:") && out.contains("terminal"),
+            "{patch}: {out}"
+        );
+        assert_ne!(h.kept().unwrap()["done"], true);
+        assert_eq!(
+            fs::read_to_string(h.1.join("teach/steps.jsonl")).unwrap(),
+            ""
+        );
+    }
+    let mut queued = typed;
+    queued["promptSource"] = "queued".into();
+    h.write(&file, &format!("broken\n{queued}\ninvalid\n"));
+    assert!(h.run(DAY, "10:03", &grade).contains("confirmed"));
+}
+
+#[test]
+fn grading_survives_a_new_leading_goal_or_a_spent_budget() {
+    for spent in [true, false] {
+        let h = Home::new(ON);
+        h.grow();
+        h.run(DAY, "10:00", TEACH);
+        h.chat("user", false);
+        if spent {
+            h.write(
+                "teach/steps.jsonl",
+                "{\"at\":\"2026-11-20T10:01:00Z\",\"seconds\":1800,\"outcome\":\"confirmed\"}\n",
+            );
+        } else {
+            h.write("goals.yaml", "queue: []\n");
+        }
+        let out = h.run(
+            DAY,
+            "10:04",
+            &[
+                "work",
+                "teacher",
+                "--session",
+                &h.session(),
+                "--grade",
+                "confirmed",
+            ],
+        );
+        assert!(out.contains("confirmed"), "{out}");
+        let rows = fs::read_to_string(h.1.join("teach/steps.jsonl")).unwrap();
+        let last: Value = serde_json::from_str(rows.lines().last().unwrap()).unwrap();
+        assert_eq!(last["daily_session"], h.session());
+    }
+}
+
+#[test]
+fn yesterday_is_not_silently_credited_to_today() {
+    let h = Home::new(ON);
+    h.grow();
+    h.run(DAY, "10:00", TEACH);
+    h.chat("user", false);
+    let out = h.run(
+        "2026-11-21",
+        "00:01",
+        &[
+            "work",
+            "teacher",
+            "--session",
+            &h.session(),
+            "--grade",
+            "confirmed",
+        ],
+    );
+    assert!(out.contains("not saved"), "{out}");
+    assert_eq!(h.kept().unwrap()["date"], DAY);
+}
+
+#[test]
+fn teacher_errors_name_the_record_and_exit_unsuccessfully() {
+    let h = Home::new(ON);
+    h.grow();
+    let fails = |args: &[&str], file: &str| {
+        let out = h.output(DAY, "10:03", args);
+        let error = String::from_utf8(out.stderr).unwrap();
+        assert!(!out.status.success() && error.contains(file), "{error}");
+        assert_eq!(error.lines().count(), 1);
+    };
+    h.run(DAY, "10:00", TEACH);
+    h.write(".claude/projects", "synthetic");
+    fails(
+        &[
+            "work",
+            "teacher",
+            "--session",
+            &h.session(),
+            "--grade",
+            "confirmed",
+        ],
+        "projects",
+    );
+    h.write("teach/daily.json", "broken");
+    fails(TEACH, "teach/daily.json");
+    let bad = h.output(DAY, "10:03", &["work", "teacher", "--grade", "yes"]);
+    assert!(!bad.status.success());
+    assert!(String::from_utf8(bad.stderr)
+        .unwrap()
+        .contains("confirmed, not-yet"));
 }
 
 fn assert_no_job_talk(lesson: &Value) {

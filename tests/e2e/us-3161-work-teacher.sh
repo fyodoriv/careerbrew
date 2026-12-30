@@ -6,7 +6,6 @@ export CLAUDE_CONFIG_DIR="$SCRATCH/teacher"
 growth_home
 expect "$(cb work teacher)" "goals set" "the person chooses a goal"
 cb goals set "Grow" --kind grow --topics "ai engineering" --minutes 30 >/dev/null
-cb config set daily_lesson true >/dev/null
 out="$(cb work teacher)"
 expect "$out" "15 minutes" "the lesson fits the growth budget"
 expect "$out" "claude --session-id" "without Orca the person gets a command"
