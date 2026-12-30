@@ -1,6 +1,6 @@
 //! Intentional differences #3344. Only replay comparisons restore Python's
 //! zero for no data, pending screens as losses and plural for one employer.
-use crate::common::{file_line, Home};
+use super::common::{file_line, Home};
 use careerbrew_vault::{open, seal, synthetic::key_for_data, MAGIC};
 use std::path::Path;
 
