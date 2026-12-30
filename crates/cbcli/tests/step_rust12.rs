@@ -1681,6 +1681,15 @@ fn committed_retry_change_marks_only_the_cited_source() {
 // Intentional difference from Python: Git diff alone misses untracked steps.
 #[test]
 fn edited_untracked_tour_step_is_stale_on_export() {
+    check_untracked_export(true);
+}
+
+#[test]
+fn just_approved_untracked_step_does_not_claim_an_edit() {
+    check_untracked_export(false);
+}
+
+fn check_untracked_export(edit: bool) {
     let home = retry_lesson();
     let before = study_records(&home);
     let demo = home.home.join("toyrepo/demo.py");
@@ -1693,13 +1702,81 @@ fn edited_untracked_tour_step_is_stale_on_export() {
             "learn", "tour", "approve", "toy", "demo", "--by", "Reviewer",
         ],
     );
-    std::fs::write(&demo, "print(5)\n").unwrap();
+    if edit {
+        std::fs::write(&demo, "print(5)\n").unwrap();
+    }
     let out = toy_cli(&home, &["learn", "tour", "export", "toy", "demo"]);
     assert!(out.contains("stale, 0/1"), "{out}");
     let exported: serde_json::Value =
         serde_json::from_slice(&std::fs::read(home.data.join("out/tours/toy-demo.tour")).unwrap())
             .unwrap();
     let note = exported["steps"][0]["description"].as_str().unwrap();
-    assert!(note.contains("approved it: demo.py."), "{note}");
+    assert!(
+        note.contains("Git does not track demo.py, so changes cannot be checked."),
+        "{note}"
+    );
+    assert!(!note.contains("Changed since"), "{note}");
+    assert_eq!(study_records(&home), before);
+}
+
+#[test]
+fn folder_whole_repo_and_note_citations_keep_their_scope() {
+    let home = retry_lesson();
+    let lesson = home.home.join("lesson.yaml");
+    let original = std::fs::read_to_string(&lesson).unwrap();
+    let import = |cite: &str| {
+        std::fs::write(&lesson, original.replace("repo:toyrepo/src/retry.py", cite)).unwrap();
+        toy_cli(&home, &["learn", "concepts", "toy", "lesson.yaml"]);
+        let out = toy_cli(&home, START_TOY);
+        assert!(out.contains("changed: none"), "{cite}: {out}");
+    };
+    let repo = home.home.join("toyrepo");
+    import("repo:toyrepo/src");
+    std::fs::write(repo.join("src/local.rs"), "local").unwrap();
+    std::fs::write(repo.join("README.md"), "outside").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: none"));
+    std::fs::write(repo.join("src/retry.py"), "RETRIES = 5\n").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    import("repo:toyrepo");
+    std::fs::write(repo.join("README.md"), "whole").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    toy_cli(
+        &home,
+        &["learn", "note", "toy", "retry.md", "--set", "lesson.yaml"],
+    );
+    import("note:retry.md");
+    std::fs::write(repo.join("README.md"), "note").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    let second = home.home.join("second");
+    std::fs::create_dir(&second).unwrap();
+    std::fs::write(second.join("README.md"), "second").unwrap();
+    toy_cli(&home, &["learn", "start", "toy", "--repo", "./second"]);
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("learn/toy/manifest.json")).unwrap())
+            .unwrap();
+    assert_eq!(manifest["sources"][0]["key"], "repo:second");
+    assert_eq!(manifest["sources"][0]["docs"], 1);
+}
+
+#[test]
+fn unreadable_concepts_warn_once_and_stage_documents() {
+    let home = retry_lesson();
+    let before = study_records(&home);
+    let file = home.data.join("learn/toy/concepts.yaml");
+    let saved = std::fs::read(&file).unwrap();
+    std::fs::write(&file, "concepts: [").unwrap();
+    let out = toy_cli(&home, START_TOY);
+    assert_eq!(
+        out.matches("concepts.yaml cannot be read").count(),
+        1,
+        "{out}"
+    );
+    assert!(toy_cli(&home, START_TOY).contains("changed: none"));
+    std::fs::write(home.home.join("toyrepo/README.md"), "edited").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    std::fs::write(&file, saved).unwrap();
+    let out = toy_cli(&home, START_TOY);
+    assert!(out.contains("no baseline yet"), "{out}");
+    assert!(!toy_cli(&home, START_TOY).contains("no baseline yet"));
     assert_eq!(study_records(&home), before);
 }
