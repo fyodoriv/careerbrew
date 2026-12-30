@@ -389,12 +389,14 @@ fn open_replaces_the_old_server_after(first: &str, hung: bool, fails: u32) {
 
 /// #2323: a lookup that never answers gets a time limit and a second try.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only Linux asks the lsof on PATH")]
 fn open_outlasts_a_listener_lookup_that_hangs() {
     open_replaces_the_old_server_after("exec sleep 60", false, 1);
 }
 
 /// #2323: the limit also holds when a child of the lookup keeps its output open.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only Linux asks the lsof on PATH")]
 fn open_outlasts_a_lookup_whose_child_keeps_the_pipe() {
     let asked = "\"${0%/bin/lsof}/asked\"";
     let first = format!("sleep 60 &\necho $! > {asked}\nexit 0");
@@ -403,12 +405,14 @@ fn open_outlasts_a_lookup_whose_child_keeps_the_pipe() {
 
 /// #2323: a lookup that fails is asked again while the port stays taken.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only Linux asks the lsof on PATH")]
 fn open_retries_a_listener_lookup_that_fails() {
     open_replaces_the_old_server_after("echo busy >&2; exit 1", false, 1);
 }
 
 /// #2323: the second try replaces a tracked server that no longer answers.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only Linux asks the lsof on PATH")]
 fn open_retries_and_replaces_a_tracked_server_that_hangs() {
     // A tracked server that hangs is also looked up while its pings are tried,
     // before the lookup that decides what to stop.
@@ -417,6 +421,7 @@ fn open_retries_and_replaces_a_tracked_server_that_hangs() {
 
 /// #2323: the second try names a program that is not a careerbrew server.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only Linux asks the lsof on PATH")]
 fn open_retries_and_names_a_program_that_is_not_careerbrew() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();
@@ -433,6 +438,7 @@ fn open_retries_and_names_a_program_that_is_not_careerbrew() {
 /// #2398: the lookup of this user's own processes can fail alone. It is asked
 /// again, so the old server is still replaced.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only Linux asks the lsof on PATH")]
 fn open_retries_an_owner_lookup_that_fails() {
     // Every run reaches this script, and only the first `-u` run fails.
     let first = format!(

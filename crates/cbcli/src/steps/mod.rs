@@ -593,7 +593,11 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
     let Some(root) = env.caps.data_root() else {
         return Some(refuse(name, "home"));
     };
-    if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
+    if std::env::var_os("CAREERBREW_HOME")
+        .map(PathBuf::from)
+        .as_deref()
+        != Some(root.as_path())
+    {
         return Some(refuse(name, "home"));
     }
     use crate::args::{Read, DATA_SET, UNRECOGNIZED};

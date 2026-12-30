@@ -725,6 +725,28 @@ fn generate(
     ))
 }
 
+/// An exclusive lock on the fixture folder. The drop releases it by name:
+/// a program that another thread starts holds a copy of the descriptor for a
+/// short time, and a close alone would leave the folder locked (#1978).
+struct FolderLock(fs::File);
+
+impl FolderLock {
+    fn take(folder: fs::File) -> Result<Self, String> {
+        // SAFETY: `folder` is an open descriptor for the whole call.
+        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        Ok(Self(folder))
+    }
+}
+
+impl Drop for FolderLock {
+    fn drop(&mut self) {
+        // SAFETY: the file is still open. A failed unlock ends with the close.
+        unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
+    }
+}
+
 /// Runs the command in `repo`. One run at a time holds a lock on the
 /// fixture folder. Returns the line to print, or the error text.
 pub fn run(
@@ -734,16 +756,27 @@ pub fn run(
     onto: Option<&str>,
 ) -> Result<String, String> {
     let folder = fs::File::open(repo.join(FIXTURES)).map_err(|error| error.to_string())?;
-    // SAFETY: `folder` is an open descriptor for the whole call.
-    if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err(std::io::Error::last_os_error().to_string());
-    }
+    let _lock = FolderLock::take(folder)?;
     generate(repo, name, rebase, onto)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_of_the_descriptor_does_not_keep_the_folder_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || fs::File::open(dir.path()).unwrap();
+        let folder = open();
+        // A program that another thread starts holds such a copy.
+        let copy = folder.try_clone().unwrap();
+        let lock = FolderLock::take(folder).unwrap();
+        assert!(FolderLock::take(open()).is_err());
+        drop(lock);
+        assert!(FolderLock::take(open()).is_ok());
+        drop(copy);
+    }
 
     #[test]
     fn a_value_is_written_as_python_writes_it() {

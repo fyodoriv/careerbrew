@@ -21,7 +21,7 @@ use careerbrew_vault::{
     snapshots::{self, Backups},
     transfer::Context,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The routed commands, as route-table keys. The parity test fails when a
 /// `native` route in `config/native-routes.txt` is not listed here.
@@ -93,7 +93,11 @@ pub(crate) fn run(
     };
     // The domain crates read the data root from `CAREERBREW_HOME`, as the
     // synthetic components do. `main` sets it from `Caps` before `run`.
-    if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
+    if std::env::var_os("CAREERBREW_HOME")
+        .map(PathBuf::from)
+        .as_deref()
+        != Some(root.as_path())
+    {
         return Some(refuse(name, "home"));
     }
     let result = match name {

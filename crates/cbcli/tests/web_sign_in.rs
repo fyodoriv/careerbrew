@@ -92,7 +92,7 @@ fn restart(sealed: bool) {
     let _stop = Stop(|| read(home.data.join("day/web.json")));
     let server = |port| {
         Server(
-            Command::new("/bin/true").spawn().unwrap(),
+            Command::new("/usr/bin/true").spawn().unwrap(),
             port,
             String::new(),
         )

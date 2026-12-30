@@ -54,7 +54,11 @@ pub fn all_terms(root: &Path) -> Option<(Vec<String>, bool)> {
     {
         return Some((Vec::new(), false));
     }
-    if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
+    if std::env::var_os("CAREERBREW_HOME")
+        .map(PathBuf::from)
+        .as_deref()
+        != Some(root)
+    {
         return None;
     }
     let plugins = crate::redaction::installed()?;
