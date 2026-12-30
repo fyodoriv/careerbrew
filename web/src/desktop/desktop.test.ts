@@ -7,9 +7,9 @@ import { claudeTarget } from "./host.ts";
 import { pairing } from "./server.ts";
 import { destination, rows, track, type Link, type Place, type Project } from "./sessions.ts";
 
-const a = "00000000-0000-4000-8000-000000000001";
-const b = "00000000-0000-4000-8000-000000000002";
-const c = "00000000-0000-4000-8000-000000000003";
+const a = "11111111-1111-1111-1111-111111111111";
+const b = "22222222-2222-2222-2222-222222222222";
+const c = "33333333-3333-3333-3333-333333333333";
 const project: Project = { id: a, state: "live", project: "Review", attention: "now" };
 const link: Link = { id: a, target: a, host: "codex", label: "Review", attention: "working" };
 const chat = { orcaSessionId: c, state: "working", title: "Other", workspace: "Other" } as Place;
@@ -89,6 +89,12 @@ it("uses the Interview Vim profile, keeps edits and refuses paths outside practi
     const rc = join(dir, "vimrc-interview");
     writeFileSync(rc, "set number");
     expect(interviewProfile(home)).toBe(rc);
+    const alt = join(home, "custom");
+    mkdirSync(alt);
+    writeFileSync(join(alt, "vimrc"), "");
+    writeFileSync(join(alt, "vimrc-interview"), "set number");
+    symlinkSync(join(alt, "vimrc"), join(home, ".vimrc"));
+    expect(interviewProfile(home)).toBe(join(alt, "vimrc-interview"));
     const file = exerciseFile(home, "parse-log", "pass");
     expect(readFileSync(file, "utf8")).toBe("pass");
     writeFileSync(file, "my answer");

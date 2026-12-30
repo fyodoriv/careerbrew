@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { command, orca, workspace } from "./host.ts";
 
 export function exerciseFile(home: string, id: string, starter: string) {
@@ -21,8 +21,13 @@ export function exerciseFile(home: string, id: string, starter: string) {
 }
 
 export function interviewProfile(home: string) {
-  const paths = [join(home, "apps/tooling/dotfiles/home/vimrc-interview"), join(home, ".vimrc-interview")];
-  return paths.find(p => existsSync(p));
+  const paths = [join(home, ".vimrc-interview"), join(home, "apps/tooling/dotfiles/home", "vimrc-interview")];
+  // The installed vimrc links to the dotfiles checkout, wherever it lives.
+  const rc = join(home, ".vimrc");
+  if (existsSync(rc) && lstatSync(rc).isSymbolicLink()) {
+    paths.unshift(join(dirname(realpathSync(rc)), "vimrc-interview"));
+  }
+  return paths.find(p => existsSync(p) && lstatSync(p).isFile());
 }
 
 export function edit(id: string) {
