@@ -407,6 +407,7 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         value.as_array().cloned().or_else(|| empty.then(Vec::new))
     };
     let mut concepts = Vec::new();
+    let mut subjects = BTreeMap::new();
     let file = at("concepts.yaml");
     if let Some(list) = object("concepts.yaml")?.get("concepts") {
         let Some(list) = items(list) else {
@@ -420,6 +421,10 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
                     Some(Some(_)) => {}
                 }
             }
+            subjects.insert(
+                py_key(&concept["id"]).ok_or(Stop::HandOver)?,
+                lp::subject(concept),
+            );
             concepts.push(concept["id"].clone());
         }
     }
@@ -446,7 +451,9 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
                 return damaged(&file, problem);
             };
             let open = list.iter().filter(|row| row.get("result").is_none());
-            pending.extend(open.filter_map(|row| row["due"].as_str().map(str::to_owned)));
+            pending.extend(
+                open.filter_map(|row| row["due"].as_str().map(|due| (id.clone(), due.to_owned()))),
+            );
         }
     }
     if let Some(log) = model.get("retest_log") {
@@ -457,6 +464,7 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
     }
     let file = at("log.jsonl");
     let mut answers = BTreeMap::<String, Vec<serde_json::Value>>::new();
+    let mut replaced = BTreeSet::new();
     for (line, row) in rows(store, root, &file)? {
         let missing = |key: &str| row.get(key).is_none();
         if missing("concept") || missing("mode") || (row["mode"] != "pretest" && missing("result"))
@@ -475,9 +483,20 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
             let problem = format!("line {line} needs confidence low, medium or high");
             return damaged(&file, problem);
         }
-        answers.entry(concept).or_default().push(row);
+        if row
+            .get("subject")
+            .zip(subjects.get(&concept))
+            .is_some_and(|(key, current)| key != current)
+        {
+            if let Some(id) = row["concept"].as_str() {
+                replaced.insert(id.to_owned());
+            }
+        } else {
+            answers.entry(concept).or_default().push(row);
+        }
     }
     let mut mastered = 0;
+    let mut mastered_ids = BTreeSet::new();
     for id in &concepts {
         let rows = py_key(id).and_then(|key| answers.get(&key));
         let Ok(done) = is_mastered(rows.map_or(&[], Vec::as_slice)) else {
@@ -487,6 +506,9 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
             );
             return damaged(&file, problem);
         };
+        if done {
+            mastered_ids.extend(id.as_str());
+        }
         mastered += usize::from(done);
     }
     let file = at("manifest.json");
@@ -617,10 +639,23 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         ));
     }
     let folder = root.join("learn").join(dir);
-    let card_ids = cards.into_keys().collect();
+    let card_ids = cards
+        .into_keys()
+        .filter(|id| {
+            !replaced.contains(id)
+                || answers
+                    .get(&format!("s{id}"))
+                    .is_some_and(|rows| rows.iter().any(|row| row["mode"] != "pretest"))
+        })
+        .collect();
     let (mut due, now) =
         careerbrew_learn::cards::due_now(root, &folder, &card_ids).map_err(|_| Stop::HandOver)?;
-    due += pending.iter().filter(|due| **due <= now).count() as u64;
+    due += pending
+        .iter()
+        .filter(|(id, due)| {
+            (!replaced.contains(id) || mastered_ids.contains(id.as_str())) && *due <= now
+        })
+        .count() as u64;
     Ok(format!(
         "{name}: {mastered}/{} mastered, {due} due",
         concepts.len()
@@ -1106,6 +1141,12 @@ fn status_json(st: &Value, order: &[String]) -> Option<String> {
 fn step_json(root: &Path, slug: &str, step: &Value) -> Option<String> {
     let plain = |key: &str| Some((key.to_owned(), json_of(step.get(key)?)?));
     let mut fields = vec![plain("mode")?, plain("why")?];
+    if let Some(skipped) = step.get("skipped") {
+        fields.push((
+            "skipped".into(),
+            json_of_canon(&careerbrew_setup::value::to_canon(skipped))?,
+        ));
+    }
     if let Some(id) = str_of(step, "concept") {
         for key in ["concept", "section", "title", "level"] {
             fields.push(plain(key)?);
@@ -1884,7 +1925,7 @@ fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outc
     }) {
         return None;
     }
-    let log = lp::by_concept(&log);
+    let log = lp::current_rows(&concepts, &log);
     let out_dir = root.join("out").join("tours");
     let out = out_dir.join(format!("{slug}-{name}.tour"));
     let plain_or_absent = |path: &Path| {
@@ -2300,6 +2341,7 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let file = super::rust28b2_indie::py_path(given);
     let file = file.as_str();
     let check = args.flag("check");
+    let json = args.flag("json");
     let consume = args.flag("consume");
     let root = &ctx.root;
     // A sealed folder needs the key (Python could make one); a plaintext
@@ -2446,7 +2488,11 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         ));
         return Some(Outcome {
-            stdout: out,
+            stdout: if json {
+                format!("{}\n", serde_json::json!({"problems":problems}))
+            } else {
+                out
+            },
             stderr: String::new(),
             code: i32::from(!problems.is_empty()),
             emit_event: true,
@@ -2475,6 +2521,7 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let manifest = manifest_ok(root, &slug)?;
     let plan = import_plan(root, &slug, &rows, &manifest)?;
+    let changed = lp::changed_titles(root, project, &values).ok()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     store
@@ -2508,10 +2555,16 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             sections.push(section);
         }
     }
-    done(format!(
-        "imported {} concept(s) in {} section(s); each is a card with spaced reviews\n",
+    if json {
+        return done(format!(
+            "{}\n",
+            serde_json::json!({"concepts":rows.len(),"sections":sections.len(),"changed_titles":changed})
+        ));
+    }
+    done(careerbrew_learn::cli::import_summary(
         rows.len(),
-        sections.len()
+        sections.len(),
+        &changed,
     ))
 }
 

@@ -995,6 +995,20 @@ fn parity(step: &str) {
         if step == "rust11" {
             answer = component_replay::memory(&answer, started, chrono::Utc::now());
         }
+        if step == "rust12" && engine == "rust" {
+            // Intentional difference (#3349). The deploy pretest asks the
+            // only question in its deck, at apply. Python called it understand.
+            let schedule = cases
+                .iter()
+                .find(|row| row["id"] == "learning-schedule")
+                .unwrap();
+            let deploy = &schedule["result"]["steps"][1];
+            assert_eq!(deploy["concept"], "deploy");
+            assert_eq!(deploy["level"], "apply");
+            let actual = serde_json::to_string(deploy).unwrap();
+            assert!(answer.contains(&actual));
+            answer = answer.replace(&actual, &actual.replace("apply", "understand"));
+        }
         if step == "rust20" {
             answer = card_with_private_link(&answer);
         }

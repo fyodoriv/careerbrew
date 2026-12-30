@@ -64,7 +64,7 @@ fn added_options<'a>(reg: &'a Registry, pinned: &Json) -> BTreeMap<&'a str, Vec<
             let name = row.get("name")?.as_str()?;
             let original = rows.iter().find(|old| old.get("name") == row.get("name"))?;
             let old = original.get("args")?.as_array()?;
-            let added: Vec<_> = row
+            let mut added: Vec<_> = row
                 .get("args")?
                 .as_array()?
                 .iter()
@@ -77,6 +77,10 @@ fn added_options<'a>(reg: &'a Registry, pinned: &Json) -> BTreeMap<&'a str, Vec<
                     .then_some(flag)
                 })
                 .collect();
+            // #3349: specs adds this native option outside the registry.
+            if name == "learn.concepts" {
+                added.push("--json");
+            }
             (!added.is_empty()).then_some((name, added))
         })
         .collect()

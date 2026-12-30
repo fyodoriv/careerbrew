@@ -1975,6 +1975,8 @@ mod learnw {
             );
         };
         let section = str_of(row, "section")?.to_owned();
+        let subject =
+            lp::subject(&serde_json::json!({"title":str_of(row, "title").unwrap_or_default()}));
         let model_path = folder.join("model.json");
         let mut model = read_map(&model_path)?;
         match get(&model, "retests") {
@@ -2003,7 +2005,9 @@ mod learnw {
             if !tidy(value) {
                 return None;
             }
-            if matches!(this, Canon::Str(c) if c == concept) {
+            if matches!(this, Canon::Str(c) if c == concept)
+                && str_of(p, "subject").is_none_or(|key| key == subject)
+            {
                 rows.push([
                     str_of(p, "mode")?,
                     str_of(p, "result")?,
@@ -2053,6 +2057,7 @@ mod learnw {
         let new_row = Canon::Map(vec![
             (s("concept"), s(concept)),
             (s("section"), Canon::Str(section)),
+            (s("subject"), Canon::Str(subject)),
             (s("result"), s(result)),
             (s("confidence"), s(confidence)),
             (s("level"), s(level)),
@@ -3073,7 +3078,13 @@ mod learnw {
             );
             let tests = careerbrew_learn::strings(task.get("tests")).join(", ");
             if task["resumed"] == true {
-                return ran(say(vec![format!("Kept your work in {}. To restart, move that folder aside and run start again.", task["dir"].as_str()?)]), 0);
+                return ran(
+                    say(vec![format!(
+                        "Kept your work. {}",
+                        replay::restart(root, project, pr)
+                    )]),
+                    0,
+                );
             }
             return ran(
                 say(vec![
