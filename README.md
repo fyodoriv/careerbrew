@@ -240,7 +240,7 @@ careerbrew jobs week            # compare nine metrics with their baselines, tar
 careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
 careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
-careerbrew career gain judge    # 3 blind judges: would it have happened in the same time without the tool?
+careerbrew career gain judge    # check storage, then ask 3 blind judges about each pending gain with a unique ID
 careerbrew career gains --tool careerbrew --confirmed   # confirmed gains; the last line is the count (the enabler bets' measure)
 careerbrew jobs metric income-per-hour   # yearly pay / (hours a week x 48 weeks), from private/jobs/preferences-2027.yaml; prints two decimal places; higher is better
 careerbrew jobs metric income-per-hour --json   # current ratio, activation baseline, target and pivot for the configured careerbrew income bet

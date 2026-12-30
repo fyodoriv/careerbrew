@@ -609,14 +609,24 @@ impl Round {
     }
 }
 
-fn find(rows: &[Canon], ident: &str) -> Option<(usize, Pairs)> {
-    rows.iter().enumerate().find_map(|(at, row)| match row {
-        Canon::Map(pairs) if word(pairs, "id") == Some(ident) => Some((at, pairs.clone())),
+// Check uniqueness again under the save lock in case a second row appeared.
+fn find(rows: &[Canon], ident: &str) -> Result<(usize, Pairs), Stop> {
+    let mut matches = rows.iter().enumerate().filter_map(|(at, row)| match row {
+        Canon::Map(pairs) if word(pairs, "id") == Some(ident) => Some((at, pairs)),
         _ => None,
-    })
+    });
+    let (at, pairs) = matches
+        .next()
+        .ok_or_else(|| Stop::Gain(format!("no gain {ident} (careerbrew career gains)")))?;
+    if matches.next().is_some() {
+        return Err(Stop::Gain(format!("gain id {ident} is used twice, so nothing was saved. Give each gain a unique id with `careerbrew data edit career/gains.jsonl`.")));
+    }
+    Ok((at, pairs.clone()))
 }
 
 enum Stop {
+    /// Stop here and report the rows already processed.
+    Storage(&'static str),
     /// A `GainError`.
     Gain(String),
     /// A file or a saved row that cannot be read, or a model that cannot be
@@ -634,8 +644,7 @@ fn bad_row(ident: &str, key: &str) -> Stop {
 fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     let ledger = Ledger::read(ctx).ok_or(Stop::Damaged(BAD_GAINS.into()))?;
     let damaged = || Stop::Damaged(BAD_GAINS.into());
-    let missing = || Stop::Gain(format!("no gain {ident} (careerbrew career gains)"));
-    let (_, gain) = find(&ledger.rows, ident).ok_or_else(missing)?;
+    let (_, gain) = find(&ledger.rows, ident)?;
     let state = word(&gain, "state")
         .ok_or_else(|| bad_row(ident, "state"))?
         .to_owned();
@@ -709,6 +718,18 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
         description = role.from_project.then(|| role.text.clone());
         let record =
             judge_record(ctx, &gain, &role.text).ok_or(Stop::Damaged(BAD_EVENTS.into()))?;
+        // Only the final round can create a task.
+        if before + 1 >= MAX_ROUNDS {
+            careerbrew_projects::priorities::load_to_save(&ctx.root)
+                .map_err(|_| Stop::Damaged(BAD_TASK.into()))?;
+        }
+        tempfile::NamedTempFile::new_in(ctx.root.join("career"))
+            .and_then(|probe| probe.close())
+            .map_err(|_| {
+                Stop::Storage(
+                    "cannot save career/gains.jsonl, so allow writes to career/ and judge again.",
+                )
+            })?;
         for (name, lens) in LENSES {
             let asked = prompt(&record, lens, role.from_project);
             let (reply, route) =
@@ -779,8 +800,9 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     // The judges took a while: another command may have saved the list. Their
     // answers are about the row as it was read, so a changed row keeps.
     Ledger::change(ctx, |mut ledger| {
-        let Some((at, mut row)) = find(&ledger.rows, ident) else {
-            return Some(Err(missing()));
+        let (at, mut row) = match find(&ledger.rows, ident) {
+            Ok(found) => found,
+            Err(why) => return Some(Err(why)),
         };
         if row != gain {
             return Some(Err(Stop::Gain(format!(
@@ -906,41 +928,83 @@ fn routes_allowed(ctx: &Ctx) -> std::result::Result<(), &'static str> {
     super::remote_routes(&routes).ok_or(BAD_ROUTES)?
 }
 
+enum Candidate {
+    Id(String),
+    Invalid(usize, &'static str),
+}
+
+fn candidates(rows: &[Canon], named: Option<&str>) -> Vec<Candidate> {
+    let mut counts = BTreeMap::new();
+    for row in rows {
+        if let Canon::Map(pairs) = row {
+            if let Some(id) = word(pairs, "id") {
+                *counts.entry(id).or_insert(0usize) += 1;
+            }
+        }
+    }
+    if let Some(id) = named {
+        if counts.get(id).copied().unwrap_or_default() <= 1 {
+            return vec![Candidate::Id(id.to_owned())];
+        }
+    }
+    let mut batch = Vec::new();
+    for (at, row) in rows.iter().enumerate() {
+        let Canon::Map(pairs) = row else { continue };
+        let id = word(pairs, "id");
+        if named.is_some() {
+            if id != named {
+                continue;
+            }
+        } else if word(pairs, "state").is_some_and(|s| FINISHED.contains(&s)) {
+            continue;
+        }
+        batch.push(match id {
+            Some(id) if counts[id] > 1 => Candidate::Invalid(at + 1, "duplicate id"),
+            Some(id) if !id.trim().is_empty() => Candidate::Id(id.to_owned()),
+            _ => Candidate::Invalid(at + 1, "missing or invalid id"),
+        });
+    }
+    batch
+}
+
 pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let said = |outcome: Option<Outcome>| super::said(outcome?, terms, super::Said::One);
-    let ids = match args.text("id").filter(|id| !id.is_empty()) {
-        Some(id) => vec![id.to_owned()],
-        None => {
-            let Some(ledger) = Ledger::read(ctx) else {
-                return stopped(BAD_GAINS);
-            };
-            ledger
-                .rows
-                .iter()
-                .filter_map(|row| match row {
-                    // A bad state is judged too, so that it is named.
-                    Canon::Map(pairs)
-                        if !word(pairs, "state").is_some_and(|s| FINISHED.contains(&s)) =>
-                    {
-                        word(pairs, "id").map(str::to_owned)
-                    }
-                    _ => None,
-                })
-                .collect()
-        }
+    let requested = args.text("id").filter(|id| !id.is_empty());
+    let Some(ledger) = Ledger::read(ctx) else {
+        return stopped(BAD_GAINS);
     };
-    if !ids.is_empty() {
+    let ids = candidates(&ledger.rows, requested);
+    if ids.iter().any(|item| matches!(item, Candidate::Id(_))) {
         if let Err(why) = routes_allowed(ctx) {
             return stopped(why);
         }
     }
     // One gain the owner named stops with its error. In a batch it is
     // reported, and the others are judged.
-    let named = args.text("id").is_some_and(|id| !id.is_empty());
+    let named = requested.is_some();
     let mut results = Vec::new();
     let mut damaged = 0;
-    for id in &ids {
+    let mut storage_error = String::new();
+    for item in &ids {
+        let id = match item {
+            Candidate::Id(id) => id,
+            Candidate::Invalid(row, why) => {
+                damaged += 1;
+                results.push(Round::failed(
+                    &format!("row {row}"),
+                    format!("{why}. Give each gain a unique text id with `careerbrew data edit career/gains.jsonl`."),
+                ));
+                continue;
+            }
+        };
         match judge_one(ctx, id, terms) {
+            Err(Stop::Storage(why)) => {
+                if results.is_empty() {
+                    return stopped(why);
+                }
+                storage_error = format!("error: {why}\n");
+                break;
+            }
             Ok(result) => results.push(result),
             Err(Stop::Gain(why)) if named => return said(gain_error(&why)),
             Err(Stop::Damaged(why)) if named => return stopped(&why),
@@ -954,6 +1018,7 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
     }
     let failed = results.iter().filter(|r| r.error.is_some()).count();
     let code = match failed {
+        _ if !storage_error.is_empty() => 1,
         0 => 0,
         // Nothing was judged, and damaged data is why.
         _ if damaged == results.len() => 1,
@@ -963,7 +1028,7 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         let items = results.iter().map(round_json).collect::<Vec<_>>();
         return out(
             format!("{{\"results\": [{}]}}\n", items.join(", ")),
-            String::new(),
+            storage_error,
             code,
         );
     }
@@ -987,5 +1052,5 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         );
     }
     lines.push_str(&super::say_text(&last, terms));
-    out(lines, String::new(), code)
+    out(lines, storage_error, code)
 }
