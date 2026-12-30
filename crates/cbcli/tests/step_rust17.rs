@@ -1247,6 +1247,53 @@ fn learn_studied(id: &'static str, files: &'static [(&'static str, &'static str)
     home
 }
 
+// Intentional difference (#3349). Every new answer carries a subject.
+// Compare the bytes of all the old fields, including the sealed case.
+fn compare_answer(home: &Home, args: &[&str], label: &str) {
+    if oracle::recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = oracle::replay_case(home, args, label);
+    let mut got = observe(home, args, &Side::Native);
+    if got.code == Some(0) {
+        let rel = "learn/alpha/log.jsonl";
+        let raw = std::fs::read(home.data.join(rel)).unwrap();
+        let key = raw.starts_with(careerbrew_vault::MAGIC).then(|| {
+            careerbrew_vault::synthetic::key_for_data(
+                &home.data,
+                std::path::Path::new(&home.key),
+                false,
+            )
+            .unwrap()
+        });
+        let plain = key
+            .as_ref()
+            .map(|k| careerbrew_vault::open(Some(k), &raw).unwrap())
+            .unwrap_or(raw);
+        let rows = String::from_utf8(plain).unwrap();
+        let last: serde_json::Value = serde_json::from_str(rows.lines().last().unwrap()).unwrap();
+        let title = match args[3] {
+            "queue" => "The queue",
+            "worker" => "The worker",
+            "deploy" => "Deploys",
+            _ => unreachable!(),
+        };
+        let hash = careerbrew_learn::project::subject(&serde_json::json!({"title":title}));
+        assert_eq!(last["subject"], hash);
+        let old = rows.replace(&format!(r#", "subject": "{hash}""#), "");
+        let bytes = match key {
+            Some(k) => careerbrew_vault::seal(&k, old.as_bytes()).unwrap(),
+            None => old.into_bytes(),
+        };
+        *got.files
+            .iter_mut()
+            .find(|line| line.starts_with(rel))
+            .unwrap() = file_line(rel, &bytes);
+    }
+    oracle::compare(&case, &got, true, label);
+}
+
 #[test]
 fn learn_answer_pretest_matches_python() {
     strict(NOW);
@@ -1289,10 +1336,10 @@ fn learn_answer_pretest_matches_python() {
         }),
     ];
     for (label, args) in cases {
-        assert_same(&home, &args, true, label);
+        compare_answer(&home, &args, label);
     }
     let sealed = learn_studied("answer-sealed", &[]);
-    assert_same(
+    compare_answer(
         &sealed,
         &[
             "learn",
@@ -1308,7 +1355,6 @@ fn learn_answer_pretest_matches_python() {
             "--mode",
             "pretest",
         ],
-        true,
         "learn.answer sealed",
     );
 }
@@ -1326,7 +1372,7 @@ fn learn_graded_answers_match_python() {
     ] {
         let args = answer_args(concept, "wrong", "high", level, mode);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        assert_same(&home, &args, true, label);
+        compare_answer(&home, &args, label);
     }
 }
 
@@ -1692,12 +1738,29 @@ fn learn_replay_check_runs_the_task_command() {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("7.json"), task).unwrap();
         learn_extend(&home, &[], &[]);
-        assert_same(
-            &home,
-            &["learn", "replay", "check", "alpha", "7"],
-            true,
-            label,
+        // Intentional difference (#3349): neither legacy command has
+        // evidence that any test failed. Never award or log a grade.
+        let args = ["learn", "replay", "check", "alpha", "7"];
+        if oracle::recording() {
+            assert_same(&home, &args, true, label);
+            continue;
+        }
+        let old = oracle::replay_case(&home, &args, label);
+        assert_eq!(
+            old["python"]["code"],
+            if id == "replay-pass" { 0 } else { 1 }
         );
+        let got = observe(&home, &args, &Side::Native);
+        assert!(
+            got.stdout.contains("No failing test was recorded"),
+            "{got:?}"
+        );
+        assert_ne!(got.code, Some(0));
+        assert_eq!(
+            std::fs::read_to_string(folder.join("7.json")).unwrap(),
+            task
+        );
+        assert!(!folder.with_extension("jsonl").exists());
     }
 }
 
@@ -1766,6 +1829,7 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
                 (
                     "usable",
                     r#"
+if [ "$*" != "-m pytest --version" ]; then echo 'FAILED tests/test_add.py::test_add'; exit 1; fi
 [ "$PWD" = / ] && [ -z "$CAREERBREW_HOME$CAREERBREW_KEY_FILE$PYTHONHOME$PYTHONPATH" ] || exit 1
 [ -z "$PYTHONNOUSERSITE" ] && [ -f "$PYTHONUSERBASE/pytest" ] || exit 1
 [ "$*" = "-m pytest --version" ]"#,
@@ -1785,6 +1849,7 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
             .into_string()
             .unwrap();
     }
+    let runner = failing_runner(&mut home);
     // Starting a replay records the interpreter for subsequent checks.
     let check = |args: &[&str], python: &std::path::Path| {
         let started = observe(&home, args, &Side::Native);
@@ -1801,10 +1866,10 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
     let venv = checkout.join(".venv/bin");
     std::fs::create_dir_all(&venv).unwrap();
     let checkout_python = venv.join("python");
-    std::os::unix::fs::symlink("/usr/bin/true", &checkout_python).unwrap();
+    std::os::unix::fs::symlink(&runner, &checkout_python).unwrap();
     check(&args, &checkout_python);
-    let explicit = [args.as_slice(), &["--python", "/bin/sh"]].concat();
-    check(&explicit, std::path::Path::new("/bin/sh"));
+    let explicit = [args.as_slice(), &["--python", runner.to_str().unwrap()]].concat();
+    check(&explicit, &runner);
 }
 
 /// The PR's tests never see the owner's data folder or key path, and get no
@@ -1822,7 +1887,8 @@ fn learn_replay_check_hides_the_data_folder_from_the_tests() {
     std::fs::create_dir_all(&folder).unwrap();
     let task = serde_json::json!({
         "dir": "/",
-        "cmd": ["/bin/sh", "-c", "/usr/bin/env > \"$1\"", "sh", out],
+        "cmd": ["/bin/sh", "-c", "/usr/bin/env > \"$1\"; echo 'PASSED tests/test_add.py::test_add'", "sh", out],
+        "failed_test": careerbrew_learn::digest("tests/test_add.py::test_add"),
         "tests": [],
     });
     std::fs::write(folder.join("7.json"), task.to_string()).unwrap();
@@ -2518,9 +2584,21 @@ fn preservation_home() -> Home {
     )
 }
 
+fn failing_runner(home: &mut Home) -> std::path::PathBuf {
+    fake_tools(
+        home,
+        &[(
+            "failure",
+            "echo 'FAILED tests/test_add.py::test_add'; exit 1",
+        )],
+    );
+    home._dir.path().join("fake-bin/failure")
+}
+
 #[test]
 fn replay_start_preserves_the_solution() {
-    let home = preservation_home();
+    let mut home = preservation_home();
+    let runner = failing_runner(&mut home);
     let repo = merged_repo(&home);
     let args = [
         "learn",
@@ -2531,7 +2609,7 @@ fn replay_start_preserves_the_solution() {
         "--repo",
         repo.to_str().unwrap(),
         "--python",
-        "/bin/sh",
+        runner.to_str().unwrap(),
     ];
     assert_eq!(observe(&home, &args, &Side::Native).code, Some(0));
     let dir = home.data.join("learn/alpha/replay/7");

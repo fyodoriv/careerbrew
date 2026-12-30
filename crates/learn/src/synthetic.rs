@@ -532,6 +532,13 @@ fn learning_schedule(base: &Path) -> Result<Value> {
 }
 
 fn replay_repo(base: &Path) -> Result<PathBuf> {
+    replay_fixture(
+        base,
+        "from toy import double\n\n\ndef test_double():\n    assert double(4) == 8\n",
+    )
+}
+
+fn replay_fixture(base: &Path, test: &str) -> Result<PathBuf> {
     let repo = base.join("toyrepo");
     std::fs::create_dir_all(&repo)?;
     let status = Command::new("git")
@@ -559,10 +566,7 @@ fn replay_repo(base: &Path) -> Result<PathBuf> {
                 "src/toy/__init__.py",
                 "def add(a, b):\n    return a + b\n\n\ndef double(n):\n    return add(n, n)\n",
             ),
-            (
-                "tests/test_double.py",
-                "from toy import double\n\n\ndef test_double():\n    assert double(4) == 8\n",
-            ),
+            ("tests/test_double.py", test),
         ],
     )?;
     commit(
@@ -588,12 +592,18 @@ fn replay_case(base: &Path) -> Result<Value> {
         false,
     )?;
     let rows = replay::candidates(&repo, 50)?;
+    // Intentional difference (#3349). Keep the original commit ids for the
+    // list. For grading, fail inside the test instead of during collection.
+    let repo = replay_fixture(
+        &ws.base.join("grading"),
+        "def test_double():\n    from toy import double\n    assert double(4) == 8\n",
+    )?;
     let before = git(&repo, &["status", "--porcelain", "--ignored"])?;
     let refs = std::fs::read_dir(repo.join(".git"))?
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect::<BTreeSet<_>>();
     let python = std::env::var("CAREERBREW_RUST12_PYTHON").unwrap_or_else(|_| "python3".into());
-    let task = replay::start(&ws.root, "Toy", 7, None, Some(&python))?;
+    let task = replay::start(&ws.root, "Toy", 7, repo.to_str(), Some(&python))?;
     let work = PathBuf::from(text(field(&task, "dir")));
     let parent_has_no_double =
         !std::fs::read_to_string(work.join("src/toy/__init__.py"))?.contains("double");

@@ -13,6 +13,22 @@ use std::sync::Mutex;
 static ENV: Mutex<()> = Mutex::new(());
 
 #[test]
+fn subject_changes_filter_credit_without_rewriting_legacy_answers() {
+    let lesson = json!({"id":"queue","title":"The Queue"});
+    let same = json!({"id":"queue","title":" THE  queue ","questions":[{"prompt":"Why?"}]});
+    let replacement = json!({"id":"queue","title":"Retry limits"});
+    let old = json!({"concept":"queue","level":"understand","confidence":"high","result":"correct","mode":"quiz"});
+    let mut new = old.clone();
+    new["subject"] = json!(project::subject(&lesson));
+    new["level"] = json!("apply");
+    let log = [old.clone(), new];
+    assert!(project::mastered(
+        &project::current_rows(&[same], &log)["queue"]
+    ));
+    assert_eq!(project::current_rows(&[replacement], &log)["queue"], [old]);
+}
+
+#[test]
 fn mastery_requires_two_counted_answers_and_one_apply_level() {
     let row = |mode, result, confidence, level| json!({"mode": mode, "result": result, "confidence": confidence, "level": level});
     assert!(!project::mastered(&[

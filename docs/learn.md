@@ -40,6 +40,12 @@ careerbrew learn list
 `learn next` picks, in this order: a due retest, a due spaced review, a pretest for an
 untouched section, then the weakest section's next concept whose prerequisites are mastered.
 
+- Use the level shown by `learn next`. A missing level earns no extra credit.
+  Add the missing question to the deck and run `careerbrew learn concepts <project> concepts.yaml`.
+  A saved mastery mark stays in place. A due review needs a real question at the saved level.
+- Keep the concept ID and title when rewording a prompt or adding a question.
+  Case and spacing in the title do not matter. Change the title or ID for a new subject.
+  Old answers stay in the log. Entries made before subject tracking still count by ID.
 - A missed retest or review takes mastery away. Only answers after the miss count again, and
   re-mastery schedules new retests.
 - A card forgotten 8 times (a leech) is not suspended here: answering it again is the re-teach,
@@ -49,8 +55,13 @@ untouched section, then the weakest section's next concept whose prerequisites a
 
 ## Replay a PR
 
-Starting the same exercise resumes your checkout. To restart, move the checkout
-folder to a safe location and run the same start command again.
+Start runs the tests before saving an exercise. An already passing suite or a failure
+to run the tests leaves no exercise. Check requires the suite to pass, including the
+specific test that failed at start. Skipping that test earns no credit.
+
+Starting the same exercise resumes your checkout. To restart or replace a legacy task
+without a recorded failure, move both the checkout and its sibling task file to a safe
+location and run the same start command again.
 
 `learn replay list <project>` lists the newest small squash-merged PRs (at most 12 files
 and 500 changed lines) in the project's staged repo. `learn replay start <project> <pr>`

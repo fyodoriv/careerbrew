@@ -229,9 +229,36 @@ fn command(tests: &[String], python: &str) -> Vec<String> {
     .collect()
 }
 
+struct Outcome {
+    code: Option<i32>,
+    last: String,
+    failed: Option<String>,
+    passed: Vec<String>,
+}
+
+fn cannot_run() -> careerbrew_projects::ProjectError {
+    error(
+        "ValueError",
+        "The tests could not run. Check the interpreter, build and test dependencies.",
+    )
+}
+
+// Use pytest's short report, not just exit 1 (also used for setup errors).
+// Only the digest of the failed node id is kept in the replay record.
+fn report(output: &str, status: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let node = line.strip_prefix(status)?;
+            let node = node.split_once(" - ").map_or(node, |(id, _)| id);
+            node.contains("::").then(|| crate::digest(node))
+        })
+        .collect()
+}
+
 /// `now` is the `CAREERBREW_NOW` the caller was started with.
-fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, String)> {
-    let mut process = Command::new(&command[0]);
+fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<Outcome> {
+    let mut process = Command::new(command.first().ok_or_else(cannot_run)?);
     process
         .args(&command[1..])
         .current_dir(folder)
@@ -250,13 +277,10 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, 
             folder.display()
         ),
     );
-    let mut child = process.spawn()?;
+    let mut child = process.spawn().map_err(|_| cannot_run())?;
     let deadline = std::time::Instant::now() + TEST_TIMEOUT;
     let Some(done) = careerbrew_vault::capture::read_within(&mut child, deadline)? else {
-        return Ok((
-            false,
-            format!("timed out after {} s", TEST_TIMEOUT.as_secs()),
-        ));
+        return Err(cannot_run());
     };
     let (status, stdout, stderr) = (done.status, done.stdout, done.stderr);
     let combined =
@@ -269,7 +293,12 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, 
         .last()
         .unwrap_or("")
         .to_owned();
-    Ok((status.success(), last))
+    Ok(Outcome {
+        code: status.code(),
+        last,
+        failed: report(&combined, "FAILED ").into_iter().next(),
+        passed: report(&combined, "PASSED "),
+    })
 }
 
 fn clone(repo: &Path, dest: &Path, parent: &str, sha: &str, tests: &[String]) -> Result<()> {
@@ -328,34 +357,55 @@ pub fn start(
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
-    let resumed = dest.try_exists()?;
-    if resumed {
-        let previous = read_json(
+    if dest.try_exists()? {
+        let mut previous = read_json(
             root,
             &format!("learn/{}/replay/{pr}.json", project::slug(project_name)),
             Value::Null,
         )?;
-        if !dest.join(".git").is_dir() || previous["sha"] != sha {
+        if !dest.join(".git").is_dir()
+            || previous["sha"] != sha
+            || !previous["failed_test"].is_string()
+        {
             return Err(error(
                 "ValueError",
                 format!(
-                    "Move {} aside and run start again to restart",
+                    "Move {} and its sibling task file aside and run start again to restart",
                     dest.display()
                 ),
             ));
         }
-    } else {
-        clone(&repo, &dest, &parent, &sha, &tests)?;
+        previous["resumed"] = json!(true);
+        return Ok(previous);
     }
-    let mut task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": command(&tests, &python), "started": stamp()});
-    write_json(
-        root,
-        &format!("learn/{}/replay/{pr}.json", project::slug(project_name)),
-        &task,
-    )?;
-    if resumed {
-        task["resumed"] = json!(true);
+    let relative = format!("learn/{}/replay/{pr}.json", project::slug(project_name));
+    if root.join(&relative).try_exists()? {
+        return Err(error(
+            "ValueError",
+            "Move the existing replay record aside before restarting.",
+        ));
     }
+    let folder = dest.parent().expect("replay folder");
+    std::fs::create_dir_all(folder)?;
+    let scratch = tempfile::tempdir_in(folder)?;
+    let work = scratch.path().join("clone");
+    clone(&repo, &work, &parent, &sha, &tests)?;
+    let mut cmd = command(&tests, &python);
+    cmd.extend(["-rA".into(), "--color=no".into(), "--no-header".into()]);
+    let before = run(&work, &cmd, careerbrew_vault::clock::raw().as_deref())?;
+    let failed = match before.code {
+        Some(0) => {
+            return Err(error(
+                "ValueError",
+                "The tests already pass before the PR. Pick another exercise.",
+            ))
+        }
+        Some(1) => before.failed.ok_or_else(cannot_run)?,
+        _ => return Err(cannot_run()),
+    };
+    std::fs::rename(work, &dest)?;
+    let task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": cmd, "failed_test": failed, "started": stamp()});
+    write_json(root, &relative, &task)?;
     Ok(task)
 }
 
@@ -372,7 +422,19 @@ pub fn check_at(root: &Path, project_name: &str, pr: u64, now: Option<&OsStr>) -
         return Err(error("KeyError", format!("no replay task #{pr} in {project_name}; start it with `careerbrew learn replay start {project_name} {pr}`")));
     }
     let command = crate::strings(field(&task, "cmd"));
-    let (passed, last) = run(Path::new(&text(field(&task, "dir"))), &command, now)?;
+    let failed = task["failed_test"].as_str().ok_or_else(|| {
+        error(
+            "ValueError",
+            "No failing test was recorded at start. Move the old replay aside and start again.",
+        )
+    })?;
+    let outcome = run(Path::new(&text(field(&task, "dir"))), &command, now)?;
+    let passed = outcome.code == Some(0) && outcome.passed.iter().any(|node| node == failed);
+    let last = if outcome.code == Some(0) && !passed {
+        "The test that failed at start did not pass.".to_owned()
+    } else {
+        outcome.last
+    };
     let row = json!({"pr": pr, "passed": passed, "at": stamp()});
     append_jsonl(
         root,
@@ -411,20 +473,20 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
     clone(repo, &dest, &parent, &sha, &tests)?;
     let command = command(&tests, &python);
     let now = careerbrew_vault::clock::raw();
-    let (before, _) = run(&dest, &command, now.as_deref())?;
-    if before {
+    let before = run(&dest, &command, now.as_deref())?;
+    if before.code == Some(0) {
         return Ok((false, "the tests already pass before the PR".into()));
     }
     git(&dest, &["checkout", "-q", "--detach", &sha], true)?;
-    let (after, last) = run(&dest, &command, now.as_deref())?;
-    if after {
+    let after = run(&dest, &command, now.as_deref())?;
+    if after.code == Some(0) {
         Ok((true, "fails before, passes after".into()))
     } else {
         Ok((
             false,
             format!(
                 "the tests fail on the PR itself: {}",
-                careerbrew_policy::outputs::cut(&last, 80, &[])
+                careerbrew_policy::outputs::cut(&after.last, 80, &[])
             ),
         ))
     }

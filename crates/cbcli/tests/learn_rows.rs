@@ -166,6 +166,45 @@ fn step(mode: &str, concept: &str) -> (String, String) {
 }
 
 #[test]
+fn legacy_mastery_survives_reads_and_needs_a_real_review() {
+    let toy = Toy::bare("learn-legacy");
+    std::fs::create_dir_all(&toy.home.data).unwrap();
+    std::fs::write(toy.home.data.join(".plaintext"), "").unwrap();
+    toy.start_repo();
+    let basic = QUEUE.replace(", {bloom: apply, prompt: Why?, answer: Because.}", "");
+    toy.import(&[&basic]);
+    let folder = toy.home.data.join("learn/toy");
+    let log = ["understand", "apply"]
+        .map(|level| {
+            json!({
+                "concept":"queue","section":"core","mode":"quiz","result":"correct",
+                "confidence":"high","level":level,"at":T0,"mastered":level=="apply"
+            })
+            .to_string()
+                + "\n"
+        })
+        .concat();
+    let model = json!({"retests":{"queue":[{"kind":"+1d","due":DAY_1}]}}).to_string();
+    std::fs::write(folder.join("log.jsonl"), &log).unwrap();
+    std::fs::write(folder.join("model.json"), &model).unwrap();
+    assert_eq!(toy.status(DAY_2)["mastered"], 1);
+    let next = toy.ok(DAY_2, &["learn", "next", "Toy"]);
+    assert!(next.contains("No apply question"), "{next}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("log.jsonl")).unwrap(),
+        log
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("model.json")).unwrap(),
+        model
+    );
+    toy.import(&[QUEUE]);
+    let review = toy.json(DAY_2, "next");
+    assert_eq!(review["mode"], "retest");
+    assert_eq!(review["question"]["bloom"], "apply");
+}
+
+#[test]
 fn replay_needs_a_real_failure_before_work() {
     let mut toy = Toy::bare("learn-before");
     toy.start_repo();
@@ -284,7 +323,11 @@ fn wording_keeps_credit_but_a_reused_id_does_not() {
     for at in [T0, DAY_7] {
         let next = toy.ok(at, &["learn", "next", "Toy"]);
         assert!(next.starts_with("teach: Retry limits"), "{next}");
-        assert_eq!(toy.status(at)["mastered"], 0);
+        let status = toy.status(at);
+        assert_eq!(status["mastered"], 0);
+        assert_eq!(status["due_retests"], 0);
+        assert_eq!(status["due_reviews"], 0);
+        assert!(toy.ok(at, &["learn", "list"]).contains("0/1 mastered"));
     }
     assert_eq!(std::fs::read(path).unwrap(), before);
     assert!(!toy

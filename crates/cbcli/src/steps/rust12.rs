@@ -407,6 +407,7 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         value.as_array().cloned().or_else(|| empty.then(Vec::new))
     };
     let mut concepts = Vec::new();
+    let mut subjects = BTreeMap::new();
     let file = at("concepts.yaml");
     if let Some(list) = object("concepts.yaml")?.get("concepts") {
         let Some(list) = items(list) else {
@@ -420,6 +421,10 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
                     Some(Some(_)) => {}
                 }
             }
+            subjects.insert(
+                py_key(&concept["id"]).ok_or(Stop::HandOver)?,
+                lp::subject(concept),
+            );
             concepts.push(concept["id"].clone());
         }
     }
@@ -446,7 +451,9 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
                 return damaged(&file, problem);
             };
             let open = list.iter().filter(|row| row.get("result").is_none());
-            pending.extend(open.filter_map(|row| row["due"].as_str().map(str::to_owned)));
+            pending.extend(
+                open.filter_map(|row| row["due"].as_str().map(|due| (id.clone(), due.to_owned()))),
+            );
         }
     }
     if let Some(log) = model.get("retest_log") {
@@ -475,9 +482,15 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
             let problem = format!("line {line} needs confidence low, medium or high");
             return damaged(&file, problem);
         }
-        answers.entry(concept).or_default().push(row);
+        if row
+            .get("subject")
+            .is_none_or(|key| subjects.get(&concept).is_some_and(|s| key == s))
+        {
+            answers.entry(concept).or_default().push(row);
+        }
     }
     let mut mastered = 0;
+    let mut mastered_ids = BTreeSet::new();
     for id in &concepts {
         let rows = py_key(id).and_then(|key| answers.get(&key));
         let Ok(done) = is_mastered(rows.map_or(&[], Vec::as_slice)) else {
@@ -487,6 +500,9 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
             );
             return damaged(&file, problem);
         };
+        if done {
+            mastered_ids.extend(id.as_str());
+        }
         mastered += usize::from(done);
     }
     let file = at("manifest.json");
@@ -617,10 +633,20 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         ));
     }
     let folder = root.join("learn").join(dir);
-    let card_ids = cards.into_keys().collect();
+    let card_ids = cards
+        .into_keys()
+        .filter(|id| {
+            answers
+                .get(&format!("s{id}"))
+                .is_some_and(|rows| rows.iter().any(|row| row["mode"] != "pretest"))
+        })
+        .collect();
     let (mut due, now) =
         careerbrew_learn::cards::due_now(root, &folder, &card_ids).map_err(|_| Stop::HandOver)?;
-    due += pending.iter().filter(|due| **due <= now).count() as u64;
+    due += pending
+        .iter()
+        .filter(|(id, due)| mastered_ids.contains(id.as_str()) && *due <= now)
+        .count() as u64;
     Ok(format!(
         "{name}: {mastered}/{} mastered, {due} due",
         concepts.len()
@@ -1884,7 +1910,7 @@ fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outc
     }) {
         return None;
     }
-    let log = lp::by_concept(&log);
+    let log = lp::current_rows(&concepts, &log);
     let out_dir = root.join("out").join("tours");
     let out = out_dir.join(format!("{slug}-{name}.tour"));
     let plain_or_absent = |path: &Path| {
