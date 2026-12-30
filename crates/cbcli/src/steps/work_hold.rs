@@ -400,7 +400,7 @@ fn output(json: bool, ok: bool, message: &str) -> Outcome {
     }
 }
 
-pub(super) fn failure(json: bool, message: &str) -> Outcome {
+pub(in super::super) fn failure(json: bool, message: &str) -> Outcome {
     output(json, false, message)
 }
 
