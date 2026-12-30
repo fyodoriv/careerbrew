@@ -258,6 +258,15 @@ fn report(output: &str, status: &str) -> Vec<String> {
 
 /// `now` is the `CAREERBREW_NOW` the caller was started with.
 fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<Outcome> {
+    run_with_limit(folder, command, now, TEST_TIMEOUT)
+}
+
+fn run_with_limit(
+    folder: &Path,
+    command: &[String],
+    now: Option<&OsStr>,
+    limit: Duration,
+) -> Result<Outcome> {
     let mut process = Command::new(command.first().ok_or_else(cannot_run)?);
     process
         .args(&command[1..])
@@ -278,7 +287,7 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<Outcome
         ),
     );
     let mut child = process.spawn().map_err(|_| cannot_run())?;
-    let deadline = std::time::Instant::now() + TEST_TIMEOUT;
+    let deadline = std::time::Instant::now() + limit;
     let Some(done) = careerbrew_vault::capture::read_within(&mut child, deadline)? else {
         return Err(cannot_run());
     };
@@ -513,6 +522,14 @@ pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timeout_is_a_failed_result_not_a_spawn_error() {
+        let cmd = ["/bin/sh".into(), "-c".into(), "exec /bin/sleep 2".into()];
+        let result = run_with_limit(Path::new("."), &cmd, None, Duration::ZERO).unwrap();
+        assert_ne!(result.code, Some(0));
+        assert_eq!(result.last, "timed out after 0 s");
+    }
 
     #[test]
     fn replay_takes_the_supplied_python() {
