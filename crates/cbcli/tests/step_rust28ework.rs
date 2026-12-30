@@ -983,6 +983,12 @@ fn sheet_redirect(
 ) -> std::thread::JoinHandle<()> {
     use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
     let dir = h._dir.path();
+    // Without a file of its own, OpenSSL 1.1.1 adds a second basicConstraints.
+    std::fs::write(
+        dir.join("openssl.cnf"),
+        "[req]\ndistinguished_name = dn\n[dn]\n",
+    )
+    .unwrap();
     let made = std::process::Command::new("openssl")
         .current_dir(dir)
         .args([
@@ -1003,6 +1009,8 @@ fn sheet_redirect(
             "server.key",
             "-out",
             "server.pem",
+            "-config",
+            "openssl.cnf",
         ])
         .output()
         .unwrap();
