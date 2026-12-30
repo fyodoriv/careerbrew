@@ -1958,6 +1958,138 @@ fn another_odd_setting_does_not_lose_the_saved_interval() {
     assert!(home.state()["last_cycle"].is_object());
 }
 
+/// A pre-#3429 replacement answers 86 even with extra probe arguments.
+/// Read its own mask before installing handlers or starting children.
+#[cfg(target_os = "linux")]
+#[test]
+fn rollback_leaves_both_controls_unblocked_and_counts_once() {
+    let home = Home::new();
+    home.set_state("paused");
+    let dir = home.dir.path();
+    let binary = dir.join("native");
+    fs::copy(BIN, &binary).unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch", "--interval=1"]);
+    cmd.env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    until("paused watcher", || home.state()["pid"] == watcher.0.id());
+    let older = dir.join("older");
+    fs::write(
+        &older,
+        r#"#!/bin/sh
+[ "$2" = --probe ] && exit 86
+[ "$CAREERBREW_RELOADED" = 1 ] || exit 1
+while read -r key value; do
+    if [ "$key" = SigBlk: ]; then
+        echo "$value" > "$HOME/mask"
+        exit 0
+    fi
+done < /proc/self/status
+exit 2
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&older, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::rename(older, binary).unwrap();
+    watcher.signal("-USR1");
+    until("older watcher", || watcher.0.try_wait().unwrap().is_some());
+    assert!(watcher.0.wait().unwrap().success());
+    let mask = fs::read_to_string(dir.join("mask")).unwrap();
+    let blocked = u64::from_str_radix(mask.trim(), 16).unwrap();
+    let controls = (1 << (libc::SIGUSR1 - 1)) | (1 << (libc::SIGUSR2 - 1));
+    assert_eq!(
+        (blocked & controls, home.state()["reloads"].as_u64()),
+        (0, Some(1))
+    );
+}
+
+#[test]
+fn upgrade_accepts_the_old_probe_and_preserves_the_old_count() {
+    let home = Home::new();
+    assert_eq!(
+        home.run(&["__day-watch", "--probe"]).status.code(),
+        Some(86)
+    );
+    home.write("day/watch.json", r#"{"state":"paused","reloads":1}"#);
+    let _watcher = start(&home, &[("CAREERBREW_RELOADED", "1")]);
+    until("replacement starts", || reloaded(&home));
+    assert_eq!(home.state()["reloads"], 1);
+}
+
+#[test]
+fn paused_reload_survives_a_signal_delivered_during_exec_handoff() {
+    let home = Home::new();
+    home.set_state("paused");
+    let dir = home.dir.path();
+    let binary = dir.join("native");
+    fs::copy(BIN, &binary).unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch", "--interval=1"]);
+    cmd.env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    let pid = watcher.0.id();
+    until("paused watcher", || home.state()["pid"] == pid);
+
+    // Delay the send after the real control path has validated the loop PID.
+    // Give the next image a shared status probe to wait behind, so the
+    // signal reaches it after exec but before it can install its handlers.
+    let mut sent = false;
+    careerbrew_workexec::watch::signal_loop(&home.data(), |target| {
+        assert_eq!(target as u32, pid);
+        let lock = home.data().join("day/watch.lock");
+        fs::rename(&lock, dir.join("old.lock")).unwrap();
+        let probe = fs::File::create(&lock).unwrap();
+        probe.lock_shared().unwrap();
+        let lock = lock.canonicalize().unwrap();
+        let update = dir.join("update");
+        fs::copy(BIN, &update).unwrap();
+        fs::rename(update, binary).unwrap();
+        watcher.signal("-USR1");
+        until("replacement waiting on the probe", || has_open(pid, &lock));
+        assert_eq!(home.state()["reloads"].as_u64().unwrap_or(0), 0);
+        watcher.signal("-USR2");
+        sent = true;
+    });
+    assert!(sent);
+    until("both reloads", || {
+        if let Some(status) = watcher.0.try_wait().unwrap() {
+            panic!("paused watcher exited during reload: {status}");
+        }
+        home.state()["reloads"] == 2 && day_watcher_running(&home.data()).unwrap()
+    });
+    assert_eq!(home.state()["pid"], pid);
+    assert_eq!(home.state()["state"], "paused");
+}
+
+#[test]
+fn status_explains_a_watcher_lost_while_paused() {
+    let home = Home::new();
+    home.set_state("paused");
+    let mut watcher = start(&home, &[]);
+    let status = || {
+        let out = home.run(&["day", "watch", "status"]);
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(status().contains("state: paused  running: True"));
+    watcher.0.kill().unwrap();
+    watcher.0.wait().unwrap();
+    let stopped = status();
+    assert!(
+        stopped.contains("state: stopped  running: False"),
+        "{stopped}"
+    );
+    assert!(stopped.contains("watcher lock"), "{stopped}");
+    assert!(stopped.contains("careerbrew day watch on"), "{stopped}");
+    home.write("sensitive-terms.txt", "watcher lock\n");
+    let hidden = status();
+    assert!(
+        hidden.contains("No process holds the [REDACTED]"),
+        "{hidden}"
+    );
+    assert!(!hidden.contains("watcher lock"));
+}
+
 #[test]
 fn a_watcher_replaced_while_waiting_for_a_status_probe_can_reload() {
     let home = Home::new();
@@ -2460,9 +2592,8 @@ fn the_command_line_controls_a_running_loop() {
         "watcher asked to load the current code at the next safe point \
          (state, pause, and results are kept)",
     );
-    // The counter is saved before exec. Wait until the replacement has
-    // installed its signal handlers before sending the stop signal.
-    until("the watcher restarts", || reloaded(&home));
+    // The counter now acknowledges a replacement ready for controls.
+    until("the watcher restarts", || home.state()["reloads"] == 1);
     assert_eq!(home.state()["reloads"], 1);
     control("off", "day watcher off (still running: False)");
     assert_eq!(home.state()["state"], "off");
