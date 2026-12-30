@@ -20,6 +20,8 @@ const PRACTICE: &str = "queue:\n- {id: g, kind: custom, title: Practice, minutes
 fn a_solve_after_three_failures_starts_the_review_clock() {
     for source in ["submit", "sync", "teach"] {
         let (home, dir) = (home(PRACTICE), catalog());
+        // New public cards can otherwise fill the day before a review.
+        std::fs::create_dir(home.base.join("empty-cards")).unwrap();
         confirm_lesson(&home, &dir);
         for _ in 0..3 {
             solve(&home, &dir, MONDAY, &work(&home, &dir, MONDAY), CRASH);
@@ -47,12 +49,12 @@ fn a_solve_after_three_failures_starts_the_review_clock() {
                 solve(&home, &dir, LATER, &work(&home, &dir, LATER), GOOD);
             }
         }
-        let before = home.read("teach/state.json");
         assert_ne!(
             work(&home, &dir, "2027-02-03T10:00+00:00")["kind"],
             "exercise",
             "{source}"
         );
+        let before = home.read("teach/state.json");
         let review = work(&home, &dir, "2027-02-04T10:00+00:00");
         assert_eq!(review["exercise"]["id"], id, "{source}: {review}");
         assert_eq!(review["attempts"], 0);
@@ -114,7 +116,12 @@ fn rows(home: &Home, name: &str) -> Vec<Value> {
 
 /// A teach command over the exercise catalog in `dir`.
 fn teach(home: &Home, dir: &str, now: &str, args: &[&str]) -> Value {
-    let (code, out, err) = home.run_with(now, &[("CAREERBREW_EXERCISES", dir)], args);
+    let mut envs = vec![("CAREERBREW_EXERCISES", dir)];
+    let cards = home.base.join("empty-cards");
+    if cards.is_dir() {
+        envs.push(("CAREERBREW_PUBLIC_CARDS", cards.to_str().unwrap()));
+    }
+    let (code, out, err) = home.run_with(now, &envs, args);
     assert_eq!(code, 0, "{args:?}: {out}{err}");
     serde_json::from_str(&out).unwrap()
 }
