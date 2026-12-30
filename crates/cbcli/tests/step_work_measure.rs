@@ -261,6 +261,25 @@ fn older_and_newer_baselines_keep_saved_numbers() {
     assert_eq!(report["baseline"]["metrics"]["study_days"], 4);
     assert_eq!(report["baseline"]["metrics"]["start_tokens"], "no data");
     assert!(!report.to_string().contains("future_number"));
+    let source = tempfile::tempdir().unwrap();
+    std::fs::write(source.path().join("delivered-changes.json"), "{").unwrap();
+    let saved = common::native_command(
+        &home,
+        &[
+            "work",
+            "measure",
+            "--save-baseline",
+            source.path().to_str().unwrap(),
+            "--json",
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(saved.status.success());
+    let saved: Value = serde_json::from_slice(&saved.stdout).unwrap();
+    assert_eq!(saved["baseline"]["metrics"]["study_days"], 4);
+    assert!(!saved.to_string().contains("future_number"));
+    assert_eq!(measure(&home)["baseline"]["metrics"]["study_days"], 4);
 }
 
 #[test]
@@ -306,6 +325,7 @@ fn cut_tail_preserves_token_rows_and_medians() {
     }
     rows.push_str("{\"type\":\"assistant\",");
     std::fs::write(chat, rows).unwrap();
+    std::fs::write(project.join("unrelated.jsonl"), "{\"type\":\"assistant\",").unwrap();
     let run = |json: bool| {
         let mut cmd =
             common::native_command(&home, &["work", "tokens", "--change-day", "2026-12-28"]);
@@ -324,6 +344,110 @@ fn cut_tail_preserves_token_rows_and_medians() {
     let report: Value = serde_json::from_str(&run(true)).unwrap();
     assert_eq!(report["incomplete_chats"], 1);
     assert_eq!(report["median_new_tokens"], 13);
+}
+
+#[test]
+fn a_cut_between_work_days_can_hide_the_next_first_call() {
+    let home = fixture();
+    let project = home.home.join(".claude/projects/example");
+    std::fs::create_dir_all(&project).unwrap();
+    let path = project.join("work.jsonl");
+    let day = |date: &str| {
+        let at = format!("{date}T12:00:00Z");
+        format!(
+            "{}\n{}\n",
+            json!({"type":"user","timestamp":at,"message":{"content":"<command-name>/work</command-name>"}}),
+            json!({"type":"assistant","timestamp":at,"message":{"id":date,"usage":{"input_tokens":9}}})
+        )
+    };
+    std::fs::write(
+        path,
+        format!(
+            "{}{{\"type\":\"assistant\",\n{}",
+            day("2026-12-28"),
+            day("2026-12-29")
+        ),
+    )
+    .unwrap();
+    assert_eq!(measure(&home)["start_tokens"], "no data");
+}
+
+#[test]
+fn delivered_changes_follow_settings_and_require_matching_origins() {
+    let home = fixture();
+    let app = tempfile::tempdir().unwrap();
+    let tool = tempfile::tempdir().unwrap();
+    let git = |root: &std::path::Path, args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .env("GIT_AUTHOR_NAME", "Fixture")
+            .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
+            .env("GIT_COMMITTER_NAME", "Fixture")
+            .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    for (root, name) in [(app.path(), "example/app"), (tool.path(), "example/tool")] {
+        git(root, &["init", "-q", "-b", "main"]);
+        git(
+            root,
+            &[
+                "remote",
+                "add",
+                "origin",
+                &format!("git@github.com:{name}.git"),
+            ],
+        );
+    }
+    git(tool.path(), &["commit", "-qm", "base", "--allow-empty"]);
+    std::fs::write(tool.path().join("example.rs"), "one\ntwo\nthree\n").unwrap();
+    git(tool.path(), &["add", "example.rs"]);
+    git(tool.path(), &["commit", "-qm", "change"]);
+    let receipt = app.path().join("receipt.json");
+    let row = json!({"repo":"example/tool","pr":9,"parent":git(tool.path(),&["rev-parse","HEAD^"]),
+        "commit":git(tool.path(),&["rev-parse","HEAD"])});
+    std::fs::write(
+        &receipt,
+        json!({"counter":"s29","from":"2026-12-23","through":"2026-12-29",
+        "repos":["example/tool"],"complete":true,"merged":1,"changes":[row]})
+        .to_string(),
+    )
+    .unwrap();
+    let read = || {
+        let output = common::native_command(&home, &["work", "measure", "--json"])
+            .env("CAREERBREW_NATIVE_REPO", app.path())
+            .env("REVAMP_DELIVERED_CHANGES", &receipt)
+            .env(
+                "CAREERBREW_MEASURE_CHECKOUTS",
+                json!({"example/tool":tool.path()}).to_string(),
+            )
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert!(!value.to_string().contains("example/"));
+        value
+    };
+    assert_eq!(read()["lines_per_merge"].as_f64(), Some(3.0));
+    git(tool.path(), &["remote", "remove", "origin"]);
+    let missing = read();
+    assert_eq!(missing["lines_per_merge"], "no data");
+    assert!(missing["lines_per_merge_reason"]
+        .as_str()
+        .unwrap()
+        .contains("origin"));
+    git(app.path(), &["remote", "remove", "origin"]);
+    let missing = read();
+    for key in ["waiting_changes", "main_red"] {
+        assert_eq!(missing[key], "no data");
+        assert!(missing[format!("{key}_reason")]
+            .as_str()
+            .unwrap()
+            .contains("origin"));
+    }
 }
 
 #[test]
