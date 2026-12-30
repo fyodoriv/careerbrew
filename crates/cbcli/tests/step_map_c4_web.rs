@@ -199,7 +199,7 @@ fn a_priority_change_in_another_session_invalidates_put_back() {
     assert_eq!(poll(), after);
 
     let settings = home.data.join("settings.yaml");
-    std::fs::set_permissions(settings, std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(settings, std::fs::Permissions::from_mode(0o000)).unwrap();
     assert_eq!(poll(), after);
 }
 

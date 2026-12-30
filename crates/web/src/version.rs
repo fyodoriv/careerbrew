@@ -166,7 +166,7 @@ mod tests {
         let missing = poll();
         assert_eq!(poll(), missing);
         std::fs::write(&path, "project_priority: [beta]\n").unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
         let present = poll();
         assert_ne!(present, missing);
         assert_eq!(poll(), present);
