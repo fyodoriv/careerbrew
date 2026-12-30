@@ -1576,3 +1576,104 @@ fn learn_missing_file_names_print_as_python_prints_them() {
         assert_same(&home, &["learn", "concepts", "alpha", file], true, label);
     }
 }
+
+fn toy_git(home: &Home, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .current_dir(home.home.join("toyrepo"))
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+        ])
+        .args(args)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn toy_cli(home: &Home, args: &[&str]) -> String {
+    let out = native_command(home, args)
+        .current_dir(&home.home)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+const START_TOY: &[&str] = &["learn", "start", "toy", "--repo", "./toyrepo"];
+
+fn retry_lesson() -> Home {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "retry-lesson",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let repo = home.home.join("toyrepo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("src/retry.py"), "RETRIES = 3\n").unwrap();
+    std::fs::write(repo.join("README.md"), "Toy\n").unwrap();
+    toy_git(&home, &["init", "-q"]);
+    toy_git(&home, &["add", "."]);
+    toy_git(&home, &["commit", "-qm", "Three retries"]);
+    toy_cli(&home, START_TOY);
+    std::fs::write(home.home.join("lesson.yaml"), "concepts:\n  - {id: retry, section: core, title: Retries, cites: [repo:toyrepo/src/retry.py], questions: [{bloom: apply, prompt: How many retries?, answer: Three}]}\n").unwrap();
+    toy_cli(&home, &["learn", "concepts", "toy", "lesson.yaml"]);
+    for _ in 0..2 {
+        toy_cli(
+            &home,
+            &[
+                "learn",
+                "answer",
+                "toy",
+                "retry",
+                "--result",
+                "correct",
+                "--confidence",
+                "high",
+                "--level",
+                "apply",
+                "--mode",
+                "quiz",
+            ],
+        );
+    }
+    home
+}
+
+fn study_records(home: &Home) -> Vec<Vec<u8>> {
+    [
+        "log.jsonl",
+        "model.json",
+        "srs/card-state.json",
+        "srs/card-reviews.jsonl",
+    ]
+    .iter()
+    .map(|file| std::fs::read(home.data.join("learn/toy").join(file)).unwrap())
+    .collect()
+}
+
+// Intentional difference from Python: code citations take precedence over docs.
+#[test]
+fn committed_retry_change_marks_only_the_cited_source() {
+    let home = retry_lesson();
+    let before = study_records(&home);
+    let repo = home.home.join("toyrepo");
+    std::fs::write(repo.join("src/retry.py"), "RETRIES = 5\n").unwrap();
+    toy_git(&home, &["commit", "-qam", "Five retries"]);
+    let result = toy_cli(&home, START_TOY);
+    assert!(
+        result.contains("changed: repo:toyrepo; unchanged: 0"),
+        "{result}"
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("learn/toy/manifest.json")).unwrap())
+            .unwrap();
+    assert_eq!(manifest["stale"], serde_json::json!(["repo:toyrepo"]));
+    assert_eq!(study_records(&home), before);
+}
