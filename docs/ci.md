@@ -400,6 +400,9 @@ The hosted xtask suite checks these counts in `xtask/tests/gate_queue.rs`.
 
 ### Hosted timing regressions (#3327, #3417)
 
+The report test waits for the Report 11 link after each Next click and the first page count after Previous.
+It still checks that the open report and the address agree with the list.
+
 - Hypothesis: A hook child can still be visible when the runner reaps the leader (#3327). The report test can query the list before it changes (#3417).
 - Measurement: Track group-outlived-reaped-leader in hosted portable_hooks results for 14 days and the Report 11 case in the next 30 full runs on main and pull requests.
 - Success: Reproduce the group race first, reject every persistent group, then see 0 hook recurrences in 14 days and 0 pager failures in 30 runs.
