@@ -3368,6 +3368,13 @@ fn focus_tasks(
         ));
     }
     calendar_errors_on(ctx, &planner.inputs.calendar, reads);
+    for repair in careerbrew_day::page::week_repairs(&planner.inputs.calendar, day_plan.day.0, 7) {
+        if owner {
+            out.push_str(&super::say_text(&repair, terms));
+        } else {
+            out.push_str(&say(&repair));
+        }
+    }
     emit(
         ctx,
         "work.focus",

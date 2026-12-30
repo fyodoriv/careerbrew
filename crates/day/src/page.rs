@@ -542,6 +542,37 @@ pub fn out_all_day(plan: &Value) -> bool {
         .is_some_and(|meetings| meetings.iter().any(covers))
 }
 
+/// Render only known source labels. A provider error may contain private text.
+fn calendar_repair(error: &str) -> (String, &'static str) {
+    let edit = "careerbrew data edit day/calendars.yaml";
+    let (name, command) = match error {
+        crate::meetings::RECONNECT => ("Outlook", "careerbrew connect outlook"),
+        note if note.starts_with("graph:") => ("graph", edit),
+        note if note.starts_with("ics:") => ("ics", edit),
+        _ => ("subscription", edit),
+    };
+    (format!("Calendar {name} could not be read"), command)
+}
+
+/// A failure repeated on several days needs only one repair in the week.
+pub fn week_repairs(calendar: &crate::meetings::Calendar, start: i64, days: i64) -> Vec<String> {
+    let mut repairs = Vec::new();
+    for day in start..start + days {
+        for note in calendar.errors_on(day) {
+            let message = if crate::meetings::damage::is_subscription_note(note) {
+                note.clone()
+            } else {
+                let (label, command) = calendar_repair(note);
+                format!("{label}. Run `{command}` in your terminal.")
+            };
+            if !repairs.contains(&message) {
+                repairs.push(message);
+            }
+        }
+    }
+    repairs
+}
+
 /// `runs.day_plan` for the plan record the planner built. None refuses a
 /// record of another shape.
 pub fn day_plan(plan: &Value) -> Option<Run> {
@@ -587,12 +618,12 @@ pub fn day_plan(plan: &Value) -> Option<Run> {
     let mut blockers = Vec::new();
     for (n, error) in plan["calendar_errors"].as_array()?.iter().enumerate() {
         let error = error.as_str()?;
-        let name = error.split(':').next().unwrap_or(error);
+        let (label, command) = calendar_repair(error);
         blockers.push(Item {
             id: format!("calendar-{}", n + 1),
-            label: format!("Calendar {name} could not be read"),
+            label,
             why: error.into(),
-            command: "careerbrew data edit day/calendars.yaml".into(),
+            command: command.into(),
             ..Item::default()
         });
     }

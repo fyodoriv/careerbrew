@@ -487,6 +487,27 @@ fn lookup(key: &str, start: &str) -> Value {
             case["python"]["stdout"] = json!(text.replace("(540 min free)", "(450 min free)"));
         }
     }
+    // Intentional difference #3342: work focus used to log the error
+    // without printing a repair. Keep the rest of each answer byte exact.
+    if case["args"] == json!(["work", "focus"]) {
+        let repair = match case["label"].as_str() {
+            Some("outlook-expired work focus") =>
+                "Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal.",
+            Some("outlook-server-error work focus" | "outlook-offline work focus"
+                | "outlook-locked-keychain work focus" | "calendar token") =>
+                "Calendar graph could not be read. Run `careerbrew data edit day/calendars.yaml` in your terminal.",
+            Some("unknown-rule" | "missing-to" | "missing-start" | "link words focus"
+                | "owner-false" | "calendar-missing" | "calendar-two" | "calendar-link"
+                | "calendar-reference" | "calendar-week-ahead")
+                if case["python"]["events"].to_string().contains("calendar.error") =>
+                "Calendar ics could not be read. Run `careerbrew data edit day/calendars.yaml` in your terminal.",
+            _ => "",
+        };
+        if !repair.is_empty() {
+            let text = case["python"]["stdout"].as_str().unwrap();
+            case["python"]["stdout"] = json!(format!("{text}{repair}\n"));
+        }
+    }
     if let Some(stdout) = case.pointer_mut("/python/stdout") {
         named_gaps(stdout);
         if let Value::String(text) = stdout {
