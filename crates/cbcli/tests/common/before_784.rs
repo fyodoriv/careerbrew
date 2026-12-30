@@ -6,7 +6,7 @@ use std::fs;
 #[path = "interview_text.rs"]
 mod interview_text;
 
-const NEW_INTRO: &str = "built from the steps that more than half of the sourced companies use, with room for system design from level 3 and offer negotiation. We trim the default to the median length of complete loops unless that would remove the last round of a kind (see";
+const NEW_INTRO: &str = "built from the steps that more than half of the sourced companies use, with room for system design from level 3 and offer negotiation. We trim the default to the median length of complete loops unless that would drop a kind of round (see";
 const OLD_INTRO: &str = "built from the steps most sourced companies use (see";
 
 /// The guide section as recorded; `{n}` is its number and `{k}` its second source.
