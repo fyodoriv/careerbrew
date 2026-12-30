@@ -8928,7 +8928,12 @@ fn review_rows(
             Some(Canon::Str(status)) => Some(status.clone()),
             _ => None,
         };
-        let held = super::rust25::held_since(&bet.id, bet.decided, &bet.first_reading, &readings);
+        let held = careerbrew_reports::review::indie_held_since(
+            &bet.id,
+            bet.decided,
+            &bet.first_reading,
+            &readings,
+        );
         rows.push(BetRow {
             id: bet.id.clone(),
             state: bet.state.clone(),

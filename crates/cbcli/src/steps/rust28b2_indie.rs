@@ -1187,7 +1187,12 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             row.order = 4;
             row.reason = format!("{} by the owner", b.state);
             row.next = Next::new("none", format!("nothing until the owner decides again (careerbrew indie decide {id} persevere --yes)"));
-        } else if super::rust25::held_since(id, b.decided, &b.first_reading, &readings) {
+        } else if careerbrew_reports::review::indie_held_since(
+            id,
+            b.decided,
+            &b.first_reading,
+            &readings,
+        ) {
             row.order = 2;
             row.reason = "its metric was under the pivot line twice in a row: held".into();
             row.next = Next::new(
