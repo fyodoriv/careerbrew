@@ -792,7 +792,7 @@ mod tests {
         assert_eq!(read(&trace).unwrap(), [exec("/usr/bin/true", &[])]);
         assert_eq!(
             read("10  ????() = 0\n").unwrap_err(),
-            "not an exec call: ????"
+            "not an exec call: ???? = 0"
         );
     }
 
@@ -810,6 +810,30 @@ mod tests {
             read("10  openat(1) = 0\n").unwrap_err(),
             "not an exec call: openat"
         );
+    }
+
+    // Run 52647992151 refused 12 stories on this name (#3355).
+    #[test]
+    fn a_call_with_three_marks_is_skipped_only_when_it_did_not_succeed() {
+        for name in ["???", "????"] {
+            let trace = [
+                line(10, "/usr/bin/true", &[]),
+                format!("13  {name}()                             = ?\n"),
+                format!("14  {name}( <unfinished ...>\n"),
+                format!("14  <... {name} resumed>) = -1 ENOSYS (Function not implemented)\n"),
+            ]
+            .concat();
+            assert_eq!(
+                read(&trace).unwrap(),
+                [exec("/usr/bin/true", &[])],
+                "{name}"
+            );
+            assert_eq!(
+                read(&format!("10  {name}() = 0\n")).unwrap_err(),
+                format!("not an exec call: {name} = 0")
+            );
+        }
+        assert!(read("10  execveat(3) x\n").is_err());
     }
 
     #[test]
