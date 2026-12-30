@@ -721,7 +721,7 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
         // Only the final round can create a task.
         if before + 1 >= MAX_ROUNDS {
             careerbrew_projects::priorities::load_to_save(&ctx.root)
-                .map_err(|_| Stop::Storage(BAD_TASK))?;
+                .map_err(|_| Stop::Damaged(BAD_TASK.into()))?;
         }
         tempfile::NamedTempFile::new_in(ctx.root.join("career"))
             .and_then(|probe| probe.close())
