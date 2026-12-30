@@ -575,18 +575,22 @@ fn tracker_company(
         }
     }
     let id = link_id(link)?;
-    if !matches!(company, "" | "?") {
-        return Some((id, company.to_owned()));
-    }
+    let unnamed = matches!(company, "" | "?");
+    let fallback = || {
+        if unnamed {
+            format!("? #{num}")
+        } else {
+            company.to_owned()
+        }
+    };
     // The row number labels an unknown company. Only the report cell can identify a file.
     if id.is_empty() {
-        return Some((id, format!("? #{num}")));
+        return Some((id, fallback()));
     }
     let candidates: Vec<_> = reports.iter().filter(|r| r.id == id).collect();
     match candidates.as_slice() {
-        [] => Some((id, format!("? #{num}"))),
         [file] => Some((id, file.company.clone())),
-        [_, _, ..] => {
+        [_, _, ..] if unnamed => {
             let names = candidates
                 .iter()
                 .map(|file| file.name.as_str())
@@ -594,6 +598,7 @@ fn tracker_company(
                 .join(", ");
             Some((String::new(), format!("ambiguous reports {names}")))
         }
+        _ => Some((id, fallback())),
     }
 }
 

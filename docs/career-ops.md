@@ -58,11 +58,12 @@ career-ops report, such as a referral or a recruiter call.
 | Evaluated, Speculative, SKIP | not an application |
 
 Each stage a row reached is dated from the ledger; with no ledger line, the
-row's own date. The linked filename identifies the employer. If the file
-is missing or there is no link, the tracker’s company name takes precedence.
-With no company name, the report cell’s number can identify one report.
-If several reports match, the native view lists their filenames.
-The tracker row number only labels an unknown company, such as `? #7`.
+row's own date. The linked filename identifies the employer first.
+Without a matching file, a number in the report cell identifies the employer
+if exactly one report matches, even when the tracker uses an alias.
+Otherwise the tracker’s company name applies. If the company is unknown,
+the native view lists all matching filenames for a tie or shows the row
+label (such as `? #7`) for a missing or unmatched number.
 Other rows join by company name, with
 case, spaces and a trailing legal form ignored ("Acme" is "Acme Inc.").
 Code: `career_ops.applications`, `strategy.application_rows`,
