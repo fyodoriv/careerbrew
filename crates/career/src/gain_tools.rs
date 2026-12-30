@@ -176,9 +176,7 @@ fn first_paragraph(text: &str) -> String {
         }
         if line.starts_with("```") {
             fence = !fence;
-        } else if line.starts_with("<!--") {
-            comment = !line.contains("-->");
-        } else if comment {
+        } else if comment || line.starts_with("<!--") {
             comment = !line.contains("-->");
         } else if !(front
             || fence
