@@ -1759,7 +1759,7 @@ fn system_proxy() -> bool {
 
 /// Why a tool gave no answer.
 #[derive(Debug, PartialEq, Eq)]
-enum NoAnswer {
+pub enum NoAnswer {
     /// It could not be started.
     Start,
     /// It started and did not finish in time; it is then stopped.
@@ -1774,6 +1774,15 @@ fn run(
 ) -> std::result::Result<(bool, String), NoAnswer> {
     let (status, stdout, _) = run_with_status(command, input, limit, false)?;
     Ok((status.success(), stdout))
+}
+
+/// Preserve the exit status for callers with tool-specific retry rules. Discard stderr.
+pub fn read_tool_status(
+    command: Command,
+    limit: Duration,
+) -> std::result::Result<(std::process::ExitStatus, String), NoAnswer> {
+    let (status, stdout, _) = run_with_status(command, None, limit, false)?;
+    Ok((status, stdout))
 }
 
 /// Some tools use a nonzero exit for a normal empty answer. Return the

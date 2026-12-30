@@ -10,6 +10,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 pub const COMMANDS: &[&str] = &["work.measure", "work.brief"];
 pub const STEP: super::Step = super::Step {
@@ -27,6 +28,8 @@ const FIRST: &str = "2026-11-30";
 const LAST: &str = "2026-12-27";
 
 const FIELDS: &[&str] = &[
+    "unpriced_chats",
+    "unpriced_token_percent",
     "start_ok_percent",
     "long_chat_percent",
     "cost_per_merge",
@@ -127,9 +130,6 @@ fn counter_with_timeout(
 ) -> Option<Value> {
     let mut command = Command::new(program);
     command.args(args);
-    if program == Path::new("agentsview") {
-        command.env("AGENTSVIEW_NO_DAEMON", "1").env("TZ", "UTC");
-    }
     let (status, stdout) = careerbrew_sources::transport::quiet_tool(command, timeout)?;
     status
         .success()
@@ -347,29 +347,58 @@ fn baseline_read(root: &Path) -> Option<Value> {
     Some(value)
 }
 
-fn chat_reader(
-    root: &Path,
-    seconds: u64,
+fn chat_reader(root: &Path) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
+    let program = if careerbrew_vault::test_home::is_marked(root) {
+        None
+    } else {
+        super::rust28b::start::which("agentsview")
+    };
+    archive_reader(program, Duration::from_secs(600), Duration::from_secs(5))
+}
+
+/// All pages and batches in one archive scan share this deadline.
+pub fn archive_reader(
+    program: Option<PathBuf>,
+    budget: Duration,
+    retry_delay: Duration,
 ) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
-    use std::time::{Duration, Instant};
+    use careerbrew_sources::transport::{read_tool_status, NoAnswer};
     use work_measure_chats::{BAD, MISSING, TIMEOUT};
-    let deadline = Instant::now() + Duration::from_secs(seconds);
-    let available = !careerbrew_vault::test_home::is_marked(root)
-        && super::rust28b::start::which("agentsview").is_some();
+    let deadline = Instant::now() + budget;
     move |args| {
-        if !available {
-            return Err(MISSING);
-        }
-        let now = Instant::now();
-        let remaining = deadline.checked_duration_since(now).ok_or(TIMEOUT)?;
-        let limit = remaining.min(Duration::from_secs(30));
-        counter_with_timeout(Path::new("agentsview"), args, limit).ok_or_else(|| {
-            if now.elapsed() >= limit {
-                TIMEOUT
-            } else {
-                BAD
+        let mut failures = 0;
+        loop {
+            let program = program
+                .as_deref()
+                .filter(|path| path.is_file())
+                .ok_or(MISSING)?;
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(TIMEOUT);
             }
-        })
+            let mut command = Command::new(program);
+            command
+                .args(args)
+                .env("AGENTSVIEW_NO_DAEMON", "1")
+                .env("TZ", "UTC");
+            let limit = remaining.min(Duration::from_secs(30));
+            let started = Instant::now();
+            match read_tool_status(command, limit) {
+                Ok((status, stdout)) if status.success() => {
+                    return serde_json::from_str(&stdout).map_err(|_| BAD);
+                }
+                Ok((status, _)) if status.code() == Some(69) => {}
+                Err(NoAnswer::Unfinished) if started.elapsed() >= limit => {}
+                _ => {
+                    failures += 1;
+                    if failures >= 3 {
+                        return Err(BAD);
+                    }
+                }
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            std::thread::sleep(left.min(retry_delay));
+        }
     }
 }
 
@@ -428,7 +457,7 @@ pub(super) fn recent_changes(today: NaiveDate) -> Option<Value> {
 }
 
 fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -> Option<Value> {
-    read_delivery(archive, first, last, 90)
+    read_delivery(archive, first, last, 180)
 }
 
 fn read_delivery(
@@ -452,7 +481,7 @@ fn read_delivery(
     counter_with_timeout(
         Path::new("node"),
         &[script.to_str()?, "--delivered", &range, "--json"],
-        std::time::Duration::from_secs(seconds),
+        Duration::from_secs(seconds),
     )
 }
 
@@ -550,6 +579,12 @@ const START_FIELDS: &[&str] = &[
     "coordinator_percent",
 ];
 
+fn metric_text(value: &Value) -> String {
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
+}
+
 fn attach_baseline(report: &mut Value, baseline: Option<&Value>) {
     let open = START_FIELDS
         .iter()
@@ -615,8 +650,8 @@ fn save_baseline(
         work_measure_chats::Archive::load(
             (first, last),
             need_share.then_some(recent),
-            need_cost && delivered.is_ok(),
-            chat_reader(&ctx.root, 600),
+            true,
+            chat_reader(&ctx.root),
         )
     });
     let viewer = || {
@@ -627,6 +662,11 @@ fn save_baseline(
             .map_err(|e| *e)
     };
     let mut fallback = None;
+    if let Ok(chats) = viewer() {
+        if need_cost && need_share || report["unpriced_chats"] == NO_DATA {
+            chats.report_coverage(&mut report);
+        }
+    }
     if need_cost {
         let cost = delivered.and_then(|count| viewer()?.cost_per_merge(count));
         match cost {
@@ -814,7 +854,7 @@ fn shared_readings(
     window: work_measure_chats::Window,
     baseline: Option<&Value>,
 ) {
-    use work_measure_chats::{Archive, NO_BASELINE, NO_DELIVERY};
+    use work_measure_chats::{window_reason, Archive, NO_BASELINE, NO_DELIVERY};
     let (since, through) = window;
     let archive = delivery_archive();
     let receipt = delivery_receipt(archive.as_deref(), since, through);
@@ -827,19 +867,22 @@ fn shared_readings(
         });
     match size {
         Ok(lines) => report["lines_per_merge"] = json!(lines),
-        Err(reason) => report["lines_per_merge_reason"] = json!(reason),
+        Err(reason) => report["lines_per_merge_reason"] = json!(window_reason(window, reason)),
     }
     let group = baseline
         .and_then(|b| b.get("cohort"))
         .filter(|v| v.is_array());
     let chats = if delivered.is_ok() || group.is_some() {
-        Archive::load(window, None, delivered.is_ok(), chat_reader(root, 180))
+        Archive::load(window, None, true, chat_reader(root))
     } else {
         Err(NO_DELIVERY)
     };
+    if let Ok(archive) = &chats {
+        archive.report_coverage(report);
+    }
     match delivered.and_then(|count| chats.as_ref().map_err(|e| *e)?.cost_per_merge(count)) {
         Ok(cost) => report["cost_per_merge"] = json!(cost),
-        Err(reason) => report["cost_per_merge_reason"] = json!(reason),
+        Err(reason) => report["cost_per_merge_reason"] = json!(window_reason(window, reason)),
     }
     match group
         .ok_or(NO_BASELINE)
@@ -849,7 +892,7 @@ fn shared_readings(
             reading.percent
         }) {
         Ok(share) => report["long_chat_percent"] = json!(share),
-        Err(reason) => report["long_chat_percent_reason"] = json!(reason),
+        Err(reason) => report["long_chat_percent_reason"] = json!(window_reason(window, reason)),
     }
 }
 
@@ -1081,9 +1124,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             format!("{status}\n")
         } else {
             format!(
-                "baseline_saved {}\nbaseline_open {}\n{}",
+                "baseline_saved {}\nbaseline_open {}\nunpriced_chats {}\nunpriced_token_percent {}\n{}",
                 status["baseline_saved"],
                 status["baseline_open"],
+                metric_text(&status["baseline"]["metrics"]["unpriced_chats"]),
+                metric_text(&status["baseline"]["metrics"]["unpriced_token_percent"]),
                 status
                     .as_object()?
                     .iter()
@@ -1186,12 +1231,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         _ => String::new(),
                     };
                 }
-                format!(
-                    "{key} {}\n",
-                    value
-                        .as_str()
-                        .map_or_else(|| value.to_string(), str::to_owned)
-                )
+                format!("{key} {}\n", metric_text(value))
             })
             .collect()
     };
