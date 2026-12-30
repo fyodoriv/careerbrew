@@ -139,16 +139,23 @@ fn assert_miss_then_hit(state: &State, body: &Value, name: &str) {
     }
 }
 
-/// Python's recorded answer, plus the resource date that only Rust shows (#768).
-fn with_checked(recorded: &Value) -> Value {
+/// Python's recorded answer with the native resource and shortlist dates.
+fn switch_answer(name: &str, recorded: &Value) -> Value {
     let link = r#""link": "https://example.com/book""#;
     let text = recorded.as_str().unwrap();
     assert!(text.contains(&format!("{link}}}")));
-    text.replace(
+    let mut answer = text.replace(
         &format!("{link}}}"),
         &format!(r#"{link}, "checked": null}}"#),
-    )
-    .into()
+    );
+    // Intentional difference (#3346): on Nov 20 the companies are from
+    // Nov 17. The Nov 19 file supplies only the plan and stays the repair target.
+    if name == "borrow a shortlist" {
+        let old = r#""switch": {"date": "2026-11-19", "days_old": 1,"#;
+        assert!(answer.contains(old));
+        answer = answer.replacen(old, r#""switch": {"date": "2026-11-17", "days_old": 3,"#, 1);
+    }
+    answer.into()
 }
 
 /// Intentional difference (#3273): when no job-switch file is read, the plan
@@ -221,7 +228,7 @@ fn the_command_center_answers_like_python_or_forwards() {
         let name = case["name"].as_str().unwrap();
         let home = home(&switch, case);
         let state = front(&switch, case["now"].as_str().unwrap(), &home);
-        assert_miss_then_hit(&state, &with_checked(&case["want"]), name);
+        assert_miss_then_hit(&state, &switch_answer(name, &case["want"]), name);
         only_read_rows(&home, name);
         for (path, before) in case["files"].as_object().unwrap() {
             assert_eq!(

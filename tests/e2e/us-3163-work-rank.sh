@@ -10,6 +10,7 @@ printf 'projects:\n  sample: {kind: goal, goal: example}\n' > "$CAREERBREW_HOME/
 printf '%s\n' '[{"project":"sample","tasks":[{"number":1},{"number":2,"goal_link":"example"},{"number":3,"urgent":true},{"number":4,"blocked":true},{"number":5}]}]' > "$SCRATCH/tasks"
 cb work rank --tasks "$SCRATCH/tasks" --json | jq -e '([.tasks[].number] == [3,2,1]) and .tasks[2].kind == "upkeep"' >/dev/null
 printf 'project_priority: []\n' > "$CAREERBREW_HOME/settings.yaml"
-cb work rank --json < "$SCRATCH/tasks" | jq -e '.tasks == [] and (.warnings[0] | contains("sample"))' >/dev/null
+cb work rank --json < "$SCRATCH/tasks" | jq -e '.tasks == [] and .notice == "project_priority is empty: every project is excluded" and .warnings == []' >/dev/null
+printf 'project_priority: [sample]\n' > "$CAREERBREW_HOME/settings.yaml"
 printf '[]\n' | cb work rank --json | jq -e '.tasks == [] and (.notice | contains("empty"))' >/dev/null
 echo "PASS us-3163"

@@ -232,6 +232,7 @@ fn command(tests: &[String], python: &str) -> Vec<String> {
 }
 
 struct Outcome {
+    missing_pytest: bool,
     code: Option<i32>,
     last: String,
     timed_out: bool,
@@ -349,6 +350,7 @@ fn run_with_limit(
     let deadline = std::time::Instant::now() + limit;
     let Some(done) = careerbrew_vault::capture::read_within(&mut child, deadline)? else {
         return Ok(Outcome {
+            missing_pytest: false,
             code: None,
             timed_out: true,
             last: format!("timed out after {} s", limit.as_secs()),
@@ -356,12 +358,17 @@ fn run_with_limit(
         });
     };
     let (status, stdout, stderr) = (done.status, done.stdout, done.stderr);
-    let combined = decode(&stdout) + &decode(&stderr);
+    let stderr = decode(&stderr);
+    // Match the interpreter's -m diagnostic, not an import in a traceback.
+    let missing_pytest =
+        status.code() == Some(1) && stderr.trim_end().ends_with(": No module named pytest");
+    let combined = decode(&stdout) + &stderr;
     let terms = careerbrew_setup::redaction::terms_from_env()
         .map_err(|message| error("ValueError", message))?;
     let hidden = careerbrew_policy::outputs::redact(&combined, &terms);
     let last = last_line(&hidden);
     Ok(Outcome {
+        missing_pytest,
         code: status.code(),
         last,
         timed_out: false,
@@ -418,10 +425,15 @@ fn evaluate(
     sha: &str,
     tests: &[String],
     cmd: &[String],
+    progress: impl Fn(&str),
 ) -> Result<Exercise> {
     clone(repo, work, parent, sha, tests)?;
     let now = careerbrew_vault::clock::raw();
+    progress("Running tests before the change.");
     let before = run(work, cmd, now.as_deref())?;
+    if before.missing_pytest {
+        return Err(error("ValueError", "pytest is missing in this Python. Pass --python PATH to an interpreter with pytest installed."));
+    }
     if before.timed_out {
         return Ok(Exercise::Unusable(before.last));
     }
@@ -431,6 +443,7 @@ fn evaluate(
     let scratch = tempfile::tempdir()?;
     let solution = scratch.path().join("solution");
     clone(repo, &solution, sha, sha, tests)?;
+    progress("Running tests with the change.");
     let after = run(&solution, cmd, now.as_deref())?;
     if after.code != Some(0) {
         return Ok(Exercise::Unusable(format!(
@@ -509,7 +522,9 @@ pub fn start(
     let scratch = tempfile::tempdir_in(folder)?;
     let work = scratch.path().join("clone");
     let cmd = command(&tests, &python);
-    let failed = match evaluate(&repo, &work, &parent, &sha, &tests, &cmd)? {
+    let failed = match evaluate(&repo, &work, &parent, &sha, &tests, &cmd, |stage| {
+        eprintln!("{stage}")
+    })? {
         Exercise::Ready(id) => id,
         Exercise::AlreadyPassed => {
             return Err(error(
@@ -590,11 +605,13 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
         .tempdir()?;
     let dest = temp.path().join("clone");
     let cmd = command(&tests, &python);
-    Ok(match evaluate(repo, &dest, &parent, &sha, &tests, &cmd)? {
-        Exercise::Ready(_) => (true, "fails before, passes after".into()),
-        Exercise::AlreadyPassed => (false, "the tests already pass before the PR".into()),
-        Exercise::Unusable(reason) => (false, reason),
-    })
+    Ok(
+        match evaluate(repo, &dest, &parent, &sha, &tests, &cmd, |_| {})? {
+            Exercise::Ready(_) => (true, "fails before, passes after".into()),
+            Exercise::AlreadyPassed => (false, "the tests already pass before the PR".into()),
+            Exercise::Unusable(reason) => (false, reason),
+        },
+    )
 }
 
 pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value> {

@@ -759,3 +759,50 @@ fn rank_rejects_zero_and_explains_where_to_supply_input() {
         );
     }
 }
+
+#[test]
+fn empty_priority_explains_all_exclusions_once() {
+    let home = ranked_home();
+    seed(&home, "settings.yaml", "project_priority: []\n");
+    let report = rank(
+        &home,
+        json!([
+            {"project":"alpha","tasks":[{"number":1}]},
+            {"project":"beta","tasks":[{"number":2}]}
+        ]),
+        "5",
+        true,
+    );
+    assert!(numbers(&report).is_empty());
+    assert_eq!(
+        report["notice"],
+        "project_priority is empty: every project is excluded"
+    );
+    assert_eq!(report["warnings"], json!([]));
+}
+
+#[test]
+fn misspelled_metadata_warns_once_per_key_or_project() {
+    let home = ranked_home();
+    for (text, bad_name) in [
+        ("projets: {alpha: {kind: upkeep}}", "projets"),
+        ("projects: {Alpha: {kind: goal, goal: canary}}", "Alpha"),
+    ] {
+        seed(&home, "work/ranking.yaml", text);
+        let report = rank(
+            &home,
+            json!([{"project":"alpha","tasks":[
+            {"number":1,"goal_link":"canary"},{"number":2}]}]),
+            "5",
+            false,
+        );
+        let warnings = report["warnings"].as_array().unwrap();
+        assert_eq!(warnings.len(), 1);
+        let warning = warnings[0].as_str().unwrap();
+        assert!(
+            warning.contains("work/ranking.yaml") && warning.contains(bad_name),
+            "{warning}"
+        );
+        assert_eq!(report["tasks"][0]["kind"], "upkeep");
+    }
+}

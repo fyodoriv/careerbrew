@@ -319,12 +319,37 @@ fn tracker(
     Some(())
 }
 
+/// One employer's interview results across the dated rows in a report.
+/// A rejection before a screen is not an interview, except on import (#835).
+#[derive(Default)]
+pub struct Interview {
+    screened: bool,
+    outcome: Option<bool>,
+}
+
+impl Interview {
+    pub fn record(&mut self, stage: &str, notion: bool) {
+        match stage {
+            "screen" => self.screened = true,
+            "onsite" | "offer" => self.outcome = Some(true),
+            "rejected" | "withdrawn" if self.screened || (stage == "rejected" && notion) => {
+                self.outcome.get_or_insert(false);
+            }
+            // Another application at this employer can be for a different role.
+            _ => {}
+        }
+    }
+
+    pub fn result(&self) -> Option<bool> {
+        self.outcome
+    }
+}
+
 #[derive(Default)]
 struct History {
     tier: String,
     in_loop: bool,
-    looped: bool,
-    passed: bool,
+    interview: Interview,
     used: bool,
 }
 
@@ -379,8 +404,7 @@ fn history(mut apps: Vec<Application>, since: &str) -> BTreeMap<String, History>
         }
         let interview = matches!(application.stage.as_str(), "screen" | "onsite" | "offer");
         let looped = interview || (application.notion && application.stage == "rejected");
-        h.looped |= looped;
-        h.passed |= matches!(application.stage.as_str(), "onsite" | "offer");
+        h.interview.record(&application.stage, application.notion);
         if (looped || (application.stage != "applied" && h.in_loop)) && !application.at.is_empty() {
             h.used |= application.at.as_str() >= &since[..since.len().min(application.at.len())];
         }
@@ -583,9 +607,16 @@ fn steps(
     if tiers.iter().all(Vec::is_empty) {
         out.push("First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).".into());
     }
+    let count = tiers[2]
+        .iter()
+        .map(|entry| &entry.report.key)
+        .collect::<BTreeSet<_>>()
+        .len()
+        .min(5);
+    let noun = if count == 1 { "company" } else { "companies" };
     for (name, step) in [
         ("learn", format!("Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now {percent}).")),
-        ("practice", format!("Practice: apply to {} practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).", tiers[2].len().min(5))),
+        ("practice", format!("Practice: apply to {count} practice {noun}; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).")),
         ("target", "Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.".into()),
         ("dream", "Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.".into()),
     ] {
@@ -893,16 +924,23 @@ pub fn prepare(
     for &tier in TIERS.iter().rev() {
         let mut loops: usize = 0;
         let mut passes: usize = 0;
-        for h in history.values().filter(|h| h.tier == tier && h.looped) {
+        for passed in history
+            .values()
+            .filter(|h| h.tier == tier)
+            .filter_map(|h| h.interview.result())
+        {
             loops += 1;
-            passes += usize::from(h.passed);
+            passes += usize::from(passed);
         }
         let rate = py_round(passes as f64 / loops.max(1) as f64, 3);
         rates.push((
             tier,
             obj(vec![
                 ("loops", number(loops)),
-                ("pass_rate", J::Float(rate)),
+                (
+                    "pass_rate",
+                    if loops == 0 { J::Null } else { J::Float(rate) },
+                ),
             ]),
         ));
         if tier == "practice" && loops >= 3 && rate >= 0.5 && ready >= 0.7 {

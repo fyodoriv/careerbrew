@@ -147,6 +147,27 @@ fn ranking(ctx: &Ctx) -> Result<Value, &'static str> {
     Ok(config)
 }
 
+fn check_names(config: &Value, projects: Option<&[Value]>, warnings: &mut Vec<String>) {
+    if let Some(fields) = config.as_object() {
+        for key in fields.keys() {
+            if !matches!(key.as_str(), "enabled" | "projects") {
+                warnings.push(format!(
+                    "{FILE}: unknown key {key:?}. Use projects for goal metadata or enabled for the switch."
+                ));
+            }
+        }
+    }
+    if let (Some(entries), Some(metadata)) = (projects, config["projects"].as_object()) {
+        for name in metadata.keys() {
+            if !entries.iter().any(|entry| entry["name"] == name.as_str()) {
+                warnings.push(format!(
+                    "{FILE}: project {name:?} does not match project_priority. Check spelling and case."
+                ));
+            }
+        }
+    }
+}
+
 fn snapshot(ctx: &Ctx, path: Option<&str>) -> Result<Vec<Value>, String> {
     let Some(path) = path.filter(|p| *p != "-") else {
         let stdin = super::stdin_text()
@@ -192,6 +213,12 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
         .ok_or("set --limit to a positive integer")?;
     let batches = snapshot(ctx, args.text("tasks"))?;
     let projects = membership(ctx);
+    if projects.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(json!({
+            "tasks": [], "warnings": [], "failed_projects": [],
+            "notice": "project_priority is empty: every project is excluded"
+        }));
+    }
     let settings = ranking(ctx);
     let mut warnings = Vec::new();
     if projects.is_none() {
@@ -202,6 +229,7 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     }
     let repair = (!warnings.is_empty()).then(|| warnings.join(" "));
     let config = settings.unwrap_or_default();
+    check_names(&config, projects.as_deref(), &mut warnings);
     let ranked = repair.is_none() && config["enabled"] != false;
     let mut queue: Vec<Candidate<'_>> = Vec::new();
     let mut failed = Vec::new();
