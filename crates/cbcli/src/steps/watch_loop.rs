@@ -445,15 +445,17 @@ fn native_turn(
                 || refresh::WORK_RECORDS.contains(&rel)
                 || rel == "work/feed/originals.jsonl"
         };
-        return Some(match cycle.run_with_notifier(ctx, &store, &extra, notify) {
-            Ok(stats) => stats.added as u64,
-            Err(step) => {
-                log(&format!(
-                    "watcher: the {step} step failed; the next turn tries again"
-                ));
-                0
-            }
-        });
+        return Some(
+            match cycle.run_with_notifier(ctx, &store, &extra, notify, &log) {
+                Ok(stats) => stats.added as u64,
+                Err(step) => {
+                    log(&format!(
+                        "watcher: the {step} step failed; the next turn tries again"
+                    ));
+                    0
+                }
+            },
+        );
     }
     if work_home(ctx, &store)? {
         return work_turn(ctx, &vault, &examples, workday, notify, unread);
@@ -461,7 +463,7 @@ fn native_turn(
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
     unread.extend(&cycle.unread);
-    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
+    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify, &log) {
         Ok(stats) => stats,
         Err(step) => {
             log(&format!(
@@ -566,7 +568,7 @@ fn work_turn(
     if today != day {
         return None;
     }
-    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
+    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify, &log) {
         Ok(stats) => stats,
         Err(step) => {
             log(&format!(

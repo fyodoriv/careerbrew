@@ -656,14 +656,19 @@ impl PageAccount {
 const UNCHECKED: &str = "work/feed/unchecked.json";
 
 impl PageLists {
-    fn finish(self, root: &Path, components: &dyn ComponentProvider, mut stats: Value) -> Value {
+    fn finish(
+        self,
+        root: &Path,
+        components: &dyn ComponentProvider,
+        stats: &mut Value,
+    ) -> Option<String> {
         if self.accounts.is_empty() {
-            return stats;
+            return None;
         }
         // All source results are already stored. Preserve them even if the
         // follow-up read or write fails. Only the static error class is safe.
-        let note = match self.check_missing(root, components, &mut stats) {
-            Ok(None) => return stats,
+        let note = match self.check_missing(root, components, stats) {
+            Ok(None) => return None,
             Ok(Some(note)) => note,
             Err(error) => format!("pagerduty: missing pages could not be checked ({}). They stay open. The next pull tries again.", error.class),
         };
@@ -671,7 +676,7 @@ impl PageLists {
             Some(all) => all.push(json!(note)),
             None => stats["notes"] = json!([note]),
         }
-        stats
+        Some(note)
     }
 
     fn check_missing(
@@ -1172,15 +1177,26 @@ pub fn pull_configured(
     config: &[Value],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
+    Ok(pull_with_page_note(root, config, components)?.0)
+}
+
+/// Only the bounded page summary is safe for the watcher log. Other source
+/// notes can include error messages from remote services.
+pub fn pull_with_page_note(
+    root: &Path,
+    config: &[Value],
+    components: &dyn ComponentProvider,
+) -> Result<(Value, Option<String>)> {
     let lists = Arc::new(std::sync::Mutex::new(PageLists::default()));
     let collecting = lists.clone();
     let read: Reader = Arc::new(move |transport, cfg, notes| {
         validate_fields(cfg)?;
         read_with_pages(transport, cfg, notes, Some(&collecting))
     });
-    let stats = pull_reading(root, config, components, &read, PULL_TIMEOUT)?;
+    let mut stats = pull_reading(root, config, components, &read, PULL_TIMEOUT)?;
     let lists = std::mem::take(&mut *lists.lock().expect("PagerDuty lists"));
-    Ok(lists.finish(root, components, stats))
+    let note = lists.finish(root, components, &mut stats);
+    Ok((stats, note))
 }
 
 /// Check the fields before this connector can look up credentials or send a request.
@@ -1500,7 +1516,10 @@ mod pull_tests {
         );
         std::env::remove_var("SYNTH_PAGE_TOKEN");
         let lists = std::mem::take(&mut *lists.lock().unwrap());
-        let stats = lists.finish(&root, &SyntheticComponents, stats);
+        let mut stats = stats;
+        assert!(lists
+            .finish(&root, &SyntheticComponents, &mut stats)
+            .is_none());
         assert_eq!(stats["errors"], 0, "{stats}");
         assert_eq!(stats["new"], 1, "{stats}");
         assert_eq!(stats["updated"], 1, "{stats}");
@@ -1522,8 +1541,12 @@ mod pull_tests {
         let path = crate::feed::events_path(&root);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "{broken").unwrap();
-        let mut result = lists.finish(&root, &SyntheticComponents, stats.clone());
+        let mut result = stats.clone();
+        let summary = lists
+            .finish(&root, &SyntheticComponents, &mut result)
+            .unwrap();
         let note = result["notes"].as_array_mut().unwrap().pop().unwrap();
+        assert_eq!(note, summary);
         assert_eq!(result, stats);
         assert_eq!(note,"pagerduty: missing pages could not be checked (StoreError). They stay open. The next pull tries again.");
         std::fs::remove_dir_all(root).unwrap();

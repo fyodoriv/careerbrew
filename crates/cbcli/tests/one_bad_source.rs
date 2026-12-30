@@ -906,7 +906,7 @@ fn pagerduty_checks_only_the_twenty_newest_open_pages_once_per_pull() {
     );
 }
 
-/// `count` numbered rows, as `row` writes each one.
+/// One list, then empty lists. Only the oldest of 21 has a confirmed resolution.
 fn missing_pages(count: usize) -> (Home, Asked) {
     use serde_json::json;
     let initial = std::sync::atomic::AtomicBool::new(true);
@@ -979,6 +979,7 @@ fn watcher_reports_unchecked_pages_once() {
     assert!(!out.contains("pagerduty:P"));
 }
 
+/// `count` numbered rows, as `row` writes each one.
 fn numbered(count: usize, row: impl Fn(usize) -> String) -> String {
     (0..count).map(row).collect::<Vec<_>>().join(",")
 }
