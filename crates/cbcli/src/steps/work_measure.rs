@@ -7,6 +7,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 pub const COMMANDS: &[&str] = &["work.measure"];
 pub const STEP: super::Step = super::Step {
@@ -126,12 +127,6 @@ fn counter_with_timeout(
 ) -> Option<Value> {
     let mut command = Command::new(program);
     command.args(args);
-    if program == Path::new("agentsview") {
-        command.env("AGENTSVIEW_NO_DAEMON", "1").env("TZ", "UTC");
-        // AgentsView announces excluded children on stderr even on success.
-        let stdout = careerbrew_sources::transport::read_tool(command, timeout)?;
-        return serde_json::from_str(&stdout).ok();
-    }
     let (status, stdout) = careerbrew_sources::transport::quiet_tool(command, timeout)?;
     status
         .success()
@@ -363,29 +358,43 @@ fn baseline_read(root: &Path) -> Option<Value> {
     Some(value)
 }
 
-fn chat_reader(
-    root: &Path,
-    seconds: u64,
+fn chat_reader(root: &Path) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
+    let program = if careerbrew_vault::test_home::is_marked(root) {
+        None
+    } else {
+        super::rust28b::start::which("agentsview")
+    };
+    archive_reader(program, Duration::from_secs(600))
+}
+
+/// All pages and batches in one archive scan share this deadline.
+pub fn archive_reader(
+    program: Option<PathBuf>,
+    budget: Duration,
 ) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
-    use std::time::{Duration, Instant};
     use work_measure_chats::{BAD, MISSING, TIMEOUT};
-    let deadline = Instant::now() + Duration::from_secs(seconds);
-    let available = !careerbrew_vault::test_home::is_marked(root)
-        && super::rust28b::start::which("agentsview").is_some();
-    move |args| {
-        if !available {
-            return Err(MISSING);
+    let deadline = Instant::now() + budget;
+    move |args| loop {
+        let program = program
+            .as_deref()
+            .filter(|path| path.is_file())
+            .ok_or(MISSING)?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(TIMEOUT);
         }
-        let now = Instant::now();
-        let remaining = deadline.checked_duration_since(now).ok_or(TIMEOUT)?;
+        let mut command = Command::new(program);
+        command
+            .args(args)
+            .env("AGENTSVIEW_NO_DAEMON", "1")
+            .env("TZ", "UTC");
         let limit = remaining.min(Duration::from_secs(30));
-        counter_with_timeout(Path::new("agentsview"), args, limit).ok_or_else(|| {
-            if now.elapsed() >= limit {
-                TIMEOUT
-            } else {
-                BAD
-            }
-        })
+        // Discard stderr, including the normal notice about excluded child sessions.
+        if let Some(stdout) = careerbrew_sources::transport::read_tool(command, limit) {
+            return serde_json::from_str(&stdout).map_err(|_| BAD);
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        std::thread::sleep(left.min(Duration::from_secs(5)));
     }
 }
 
@@ -446,7 +455,7 @@ fn delivery_receipt(archive: Option<&Path>, first: NaiveDate, last: NaiveDate) -
     counter_with_timeout(
         Path::new("node"),
         &[script.to_str()?, "--delivered", &range, "--json"],
-        std::time::Duration::from_secs(90),
+        Duration::from_secs(180),
     )
 }
 
@@ -616,7 +625,7 @@ fn save_baseline(
             (first, last),
             need_share.then_some(recent),
             true,
-            chat_reader(&ctx.root, 600),
+            chat_reader(&ctx.root),
         )
     });
     let viewer = || {
@@ -819,7 +828,7 @@ fn shared_readings(
     window: work_measure_chats::Window,
     baseline: Option<&Value>,
 ) {
-    use work_measure_chats::{Archive, NO_BASELINE, NO_DELIVERY};
+    use work_measure_chats::{window_reason, Archive, NO_BASELINE, NO_DELIVERY};
     let (since, through) = window;
     let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
         .filter(|path| !path.is_empty())
@@ -835,13 +844,13 @@ fn shared_readings(
         });
     match size {
         Ok(lines) => report["lines_per_merge"] = json!(lines),
-        Err(reason) => report["lines_per_merge_reason"] = json!(reason),
+        Err(reason) => report["lines_per_merge_reason"] = json!(window_reason(window, reason)),
     }
     let group = baseline
         .and_then(|b| b.get("cohort"))
         .filter(|v| v.is_array());
     let chats = if delivered.is_ok() || group.is_some() {
-        Archive::load(window, None, true, chat_reader(root, 180))
+        Archive::load(window, None, true, chat_reader(root))
     } else {
         Err(NO_DELIVERY)
     };
@@ -850,7 +859,7 @@ fn shared_readings(
     }
     match delivered.and_then(|count| chats.as_ref().map_err(|e| *e)?.cost_per_merge(count)) {
         Ok(cost) => report["cost_per_merge"] = json!(cost),
-        Err(reason) => report["cost_per_merge_reason"] = json!(reason),
+        Err(reason) => report["cost_per_merge_reason"] = json!(window_reason(window, reason)),
     }
     match group
         .ok_or(NO_BASELINE)
@@ -860,7 +869,7 @@ fn shared_readings(
             reading.percent
         }) {
         Ok(share) => report["long_chat_percent"] = json!(share),
-        Err(reason) => report["long_chat_percent_reason"] = json!(reason),
+        Err(reason) => report["long_chat_percent_reason"] = json!(window_reason(window, reason)),
     }
 }
 

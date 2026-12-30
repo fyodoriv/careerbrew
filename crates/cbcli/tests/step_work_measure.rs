@@ -2,7 +2,7 @@
 mod common;
 
 use careerbrew_cli::steps::{
-    work_measure::guards,
+    work_measure::{archive_reader, guards},
     work_measure_chats::{Archive, Window, BAD},
 };
 use common::{observe, prepare_setup, strict, Setup, Side};
@@ -155,7 +155,7 @@ fn batch() -> Value {
 
 #[test]
 fn archive_note_neither_hides_success_nor_excuses_failure() {
-    for (exit, broken) in [(0, false), (0, true), (1, false), (69, false)] {
+    for (exit, broken) in [(0, false), (0, true), (69, false)] {
         let mut home = fixture();
         common::with_env(&mut home, common::UNMARKED, "1");
         let mut answer = batch();
@@ -186,8 +186,7 @@ case "$*" in
   *) echo '{answer}'; exit 0 ;;
 esac
 echo 'Excluded at least 1 child sessions by default. Use --include-children to include them.' >&2
-[ {exit} -eq 69 ] && exit 0
-exit {exit}"#
+exit 0"#
         );
         common::fake_tools(&mut home, &[("agentsview", &script)]);
         let dir = tempfile::tempdir().unwrap();
@@ -213,7 +212,7 @@ exit {exit}"#
         }
         let saved: Value = serde_json::from_slice(&output.stdout).unwrap();
         let metrics = &saved["baseline"]["metrics"];
-        if exit != 1 && !broken {
+        if !broken {
             assert_eq!(metrics["cost_per_merge"], 0.00004);
             assert_eq!(metrics["unpriced_chats"], 1);
             assert_eq!(metrics["unpriced_token_percent"], 100_000.0 / 301_001.0);
@@ -226,14 +225,47 @@ exit {exit}"#
         } else {
             assert_eq!(metrics["cost_per_merge"], "no data");
             assert_eq!(saved["cost_per_merge_reason"], BAD);
-            if exit == 1 {
-                let text = common::native_command(&home, &args[..4]).output().unwrap();
-                assert!(text.status.success());
-                let text = String::from_utf8(text.stdout).unwrap();
-                assert!(text.contains("unpriced_chats no data\n"));
-                assert!(text.contains("unpriced_token_percent no data\n"));
-            }
+            let text = common::native_command(&home, &args[..4]).output().unwrap();
+            assert!(text.status.success());
+            let text = String::from_utf8(text.stdout).unwrap();
+            assert!(text.contains("unpriced_chats no data\n"));
+            assert!(text.contains("unpriced_token_percent no data\n"));
         }
+    }
+}
+
+#[test]
+fn archive_outage_uses_one_deadline_but_malformed_json_ends_immediately() {
+    use std::time::{Duration, Instant};
+    for exit in [69, 1, 0] {
+        let mut home = fixture();
+        let script = format!(
+            r#"
+echo 'Excluded at least 1 child sessions by default. Use --include-children to include them.' >&2
+if [ {exit} -eq 0 ]; then echo '{{'; else echo '{{"sessions":[]}}'; fi
+exit {exit}"#
+        );
+        common::fake_tools(&mut home, &[("agentsview", &script)]);
+        let program = home._dir.path().join("fake-bin/agentsview");
+        let limit = if exit == 0 {
+            Duration::from_secs(4)
+        } else {
+            Duration::from_millis(250)
+        };
+        let start = Instant::now();
+        let read = archive_reader(Some(program), limit);
+        let reason = read(&["session", "list"]).unwrap_err();
+        if exit == 0 {
+            assert_eq!(reason, BAD);
+        } else {
+            assert_eq!(
+                reason,
+                "chat archive did not answer. Wait a few minutes and retry"
+            );
+            assert!(start.elapsed() >= limit);
+            assert_eq!(read(&["session", "list"]).unwrap_err(), reason);
+        }
+        assert!(start.elapsed() < Duration::from_secs(3));
     }
 }
 
@@ -261,7 +293,8 @@ fn recent_week_pricing_includes_chats_with_no_priced_calls() {
         if extra == 0 {
             assert_eq!(archive.freeze().unwrap().0, 25.0);
         } else {
-            assert!(archive.freeze().unwrap_err().contains("5%"));
+            let reason = archive.freeze().unwrap_err();
+            assert!(reason.contains("5%") && reason.contains("last seven days"));
         }
     }
 }
@@ -1027,7 +1060,7 @@ fn delivered_changes_follow_settings_and_require_matching_origins() {
     assert!(read()["cost_per_merge_reason"]
         .as_str()
         .unwrap()
-        .contains("no deliveries"));
+        .contains("no deliveries in the last seven days"));
     std::fs::write(&receipt, original).unwrap();
     git(tool.path(), &["remote", "remove", "origin"]);
     let missing = read();

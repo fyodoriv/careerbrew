@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 pub type Reading<T> = Result<T, &'static str>;
 pub const BAD: &str = "unreadable chat answer. Check AgentsView and retry";
 pub const MISSING: &str = "chat program missing. Install AgentsView and retry";
-pub const TIMEOUT: &str = "chat time limit reached. Check the local archive and retry";
+pub const TIMEOUT: &str = "chat archive did not answer. Wait a few minutes and retry";
 pub const NO_COST: &str = "no priced calls. Check the archive dates and retry";
 pub const NO_DELIVERY: &str = "no complete delivery list. Refresh the S29 receipt and retry";
 pub const ZERO_DELIVERIES: &str = "no deliveries in this period. Check again after a merge";
@@ -16,6 +16,9 @@ const EMPTY: &str = "no shared chats with priced calls. Check both periods and r
 // Above this percentage, missing prices make both period estimates unreliable.
 const MAX_UNPRICED_PERCENT: u64 = 5;
 const UNPRICED: &str = "more than 5% of tokens have no price. Refresh local pricing and retry";
+const WEEK_UNPRICED: &str =
+    "more than 5% of tokens in the last seven days have no price. Refresh local pricing and retry";
+const IDLE: &str = "no saved chat was active in this period";
 const INCOMPLETE: &str = "incomplete chat usage. Refresh the local archive and retry";
 
 const CONTEXT_LIMIT: u64 = 150_000;
@@ -183,6 +186,18 @@ fn priced(session: &Value, (since, through): Window) -> Reading<(u64, u64, Cover
 
 pub type Window = (NaiveDate, NaiveDate);
 
+pub(super) fn window_reason((first, last): Window, reason: &'static str) -> &'static str {
+    if (last - first).num_days() != 6 {
+        return reason;
+    }
+    match reason {
+        ZERO_DELIVERIES => "no deliveries in the last seven days. Check again after a merge",
+        IDLE => "no saved chat was active in the last seven days",
+        UNPRICED => WEEK_UNPRICED,
+        _ => reason,
+    }
+}
+
 // Keep only fingerprints in the encrypted baseline. Never emit them in a report.
 fn fingerprint(id: &str) -> [u8; 32] {
     use sha2::{Digest, Sha256};
@@ -313,7 +328,7 @@ impl Archive {
         };
         Ok(Self {
             chats,
-            comparison: later.and_then(|_| recent_coverage.check()),
+            comparison: later.and_then(|_| recent_coverage.check().map_err(|_| WEEK_UNPRICED)),
             short_cost,
             coverage,
         })
@@ -379,7 +394,7 @@ impl Archive {
         Ok(CurrentShare {
             not_listed: saved.len() - listed,
             percent: if listed == 0 {
-                Err("no saved chat was active in this period")
+                Err(IDLE)
             } else {
                 self.share(&saved)
             },
