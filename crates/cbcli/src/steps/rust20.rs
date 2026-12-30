@@ -1316,15 +1316,6 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
             public.push(card);
         }
     }
-    let linted = careerbrew_tutor::public::load(&public_dir).ok()?;
-    if linted.len() != public.len()
-        || linted.iter().zip(&public).any(|(value, card)| {
-            careerbrew_tutor::text(careerbrew_tutor::field(value, "id"))
-                != text(card, "id").unwrap_or("")
-        })
-    {
-        return None;
-    }
     // `prompt_version()`: Python's text read turns `\r` into `\n`.
     let prompt = std::fs::read_to_string(repo.join("prompts/card-explainer.md")).ok()?;
     if prompt.contains('\r') {
@@ -1503,13 +1494,16 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
             private: id.starts_with("me-"),
         });
     }
-    for (card, value) in public.iter().zip(&linted) {
+    // Lint the same validated rows used for matching. A second read can
+    // see a different deck and make the native command refuse the queue.
+    for card in &public {
         let id = text(card, "id")?;
         // A public card names it `explainer`, a private one `prompt`.
         let written = get(card, "explainer").or_else(|| get(card, "prompt"));
         let current = matches!(written, Some(Canon::Str(prompt)) if *prompt == version);
         let why = if current {
-            let problems = careerbrew_tutor::public::lint(value);
+            let problems =
+                careerbrew_tutor::public::lint(&careerbrew_setup::value::from_canon(card));
             if problems.is_empty() {
                 String::new()
             } else {
