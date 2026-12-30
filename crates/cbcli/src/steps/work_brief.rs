@@ -118,7 +118,8 @@ fn lines(plan: &Value, plain: bool) -> Option<String> {
     Some(lines.join("\n"))
 }
 
-fn bounded(text: &str, terms: &[String]) -> String {
+/// Hide terms in the complete brief, then fit whole lines and a recovery command.
+pub fn bounded(text: &str, terms: &[String]) -> String {
     let safe = careerbrew_policy::outputs::redact(text, terms);
     if safe.chars().count() < LIMIT {
         return format!("{safe}\n");

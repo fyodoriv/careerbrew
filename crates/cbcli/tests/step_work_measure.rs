@@ -594,9 +594,13 @@ fn work_brief_tracks_and_rollback() {
 fn work_brief_large_home_keeps_rules_whole() {
     let home = brief_home();
     seed(&home, "jobs/search.json", r#"{"started":"2026-10-01"}"#);
-    let steps = (0..500)
-        .map(|i| format!("- /synthetic-{i}\n"))
+    // Fill one source to the planner's limit. Use large descriptions so the
+    // input is bigger than the six files the old start read.
+    let about = "syntheticword".repeat(240);
+    let steps = (0..careerbrew_workday::steps::MAX_STEPS)
+        .map(|i| format!("- step: /synthetic-{i}\n  about: {about}\n"))
         .collect::<String>();
+    assert!(steps.len() > 88_356);
     seed(
         &home,
         "settings.yaml",
@@ -605,9 +609,29 @@ fn work_brief_large_home_keeps_rules_whole() {
     let text = brief(&home, "", false);
     assert!(text.find("job-switch:").unwrap() < text.find("indie:").unwrap());
     assert!(text.contains("Never apply or message anyone."));
-    assert!(text.contains("omitted") && text.contains("careerbrew day run --json"));
+    assert!(text.contains("step 30 stage") && text.contains("careerbrew day run --json"));
+    assert!(!text.contains("syntheticword"));
     assert!(!text.contains("synthetic-"));
     let text = brief(&home, &format!("learn {}", "界".repeat(16000)), false);
     assert!(text.contains("learn: careerbrew learn list"));
     assert!(!text.contains('界'));
+}
+
+#[test]
+fn work_brief_overflow_keeps_only_complete_rules_after_redaction() {
+    use careerbrew_cli::steps::work_brief::bounded;
+    let exact = "界".repeat(3999);
+    assert_eq!(bounded(&exact, &[]), format!("{exact}\n"));
+    let first = "Never send a draft.";
+    let oversized = format!("{first}\nStart {} end", "界".repeat(4000));
+    let text = bounded(&oversized, &[]);
+    assert!(text.starts_with(&format!("{first}\nDetails omitted.")));
+    assert!(text.contains("careerbrew day run --json"));
+    assert!(!text.contains("Start") && text.chars().count() <= 4000);
+    // The term crosses the boundary. Hiding it first makes the whole line fit.
+    let term = "syntheticcanary".repeat(8);
+    let input = format!("{} {term} end", "x".repeat(3950));
+    let text = bounded(&input, &[term]);
+    assert!(!text.contains("syntheticcanary"));
+    assert!(text.ends_with(" end\n") && text.chars().count() <= 4000);
 }
