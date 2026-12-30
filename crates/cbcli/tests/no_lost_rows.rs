@@ -5,6 +5,7 @@
 #[cfg(target_os = "linux")]
 mod common;
 #[cfg(target_os = "linux")]
+#[path = "common/lock_probe.rs"]
 mod lock_probe;
 mod port_home;
 

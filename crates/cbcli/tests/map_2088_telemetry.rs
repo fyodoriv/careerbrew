@@ -1,5 +1,6 @@
 //! `tests/unit/test_telemetry.py`: the key lookups and `telemetry users`.
 //! Every home, key and collector is made here; no request leaves this machine.
+#[path = "common/lock_probe.rs"]
 mod lock_probe;
 mod port_home;
 
