@@ -386,10 +386,90 @@ fn detached_without_a_cache_needs_an_explicit_release() {
     run(&h, "--update-only", true);
     run(&h, "--go-back", true);
     fs::remove_dir_all(top.join("target/work-version")).unwrap();
-    assert!(run(&h, "--update-only", false).contains("take the next version"));
+    for edited in [false, true] {
+        if edited {
+            fs::write(top.join("binary"), "edit").unwrap();
+        }
+        let line = "The checkout is detached. Say take the next version to return to main.";
+        assert!(plain_start(&h, &top).contains(line));
+        let reply: Value = serde_json::from_str(&run(&h, "--update-only", false)).unwrap();
+        assert_eq!(reply["refresh"][0]["status"], "detached");
+        assert!(reply["warning"].as_str().unwrap().contains(line));
+        if edited {
+            assert_eq!(fs::read_to_string(top.join("binary")).unwrap(), "edit");
+        }
+    }
+    fs::write(top.join("binary"), fs::read(top.join(PROGRAM)).unwrap()).unwrap();
     installed(&h, &top, "old");
     run(&h, "--take-next-version", true);
     installed(&h, &top, "new");
+}
+
+fn plain_start(h: &Home, top: &std::path::Path) -> String {
+    let out = native_command(h, &["day", "start", "--json"])
+        .current_dir(top)
+        .env("CAREERBREW_NATIVE_REPO", top)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let row: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(row["preflight"].is_array(), "{row}");
+    assert_eq!(row["refresh"][0]["status"], "detached");
+    String::from_utf8(out.stderr).unwrap()
+}
+
+#[test]
+fn held_day_plan_survives_untracked_files_and_pending_switches() {
+    let (h, top) = fixture();
+    run(&h, "--update-only", true);
+    run(&h, "--go-back", true);
+    assert!(plain_start(&h, &top).contains("Holding careerbrew"));
+    fs::write(top.join("keep"), "mine").unwrap();
+    assert!(plain_start(&h, &top).contains("Holding careerbrew"));
+    fs::copy(
+        h.home.join("at-checkout"),
+        top.join("target/work-version/state.json"),
+    )
+    .unwrap();
+    assert!(plain_start(&h, &top).contains("finish the switch"));
+    assert_eq!(fs::read_to_string(top.join("keep")).unwrap(), "mine");
+    installed(&h, &top, "old");
+}
+
+#[test]
+fn busy_main_leaves_the_linked_worktree_held_without_a_release_goal() {
+    let (h, top) = fixture();
+    run(&h, "--update-only", true);
+    run(&h, "--go-back", true);
+    let linked = h._dir.path().join("linked");
+    branch_git(
+        &h,
+        &top,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            linked.to_str().unwrap(),
+            "HEAD",
+        ],
+    );
+    copy_tree(&top.join("target"), &linked.join("target"));
+    branch_git(&h, &top, &["switch", "main"]);
+    let state = linked.join("target/work-version/state.json");
+    let before = fs::read(&state).unwrap();
+    let out = start(&h, "--take-next-version")
+        .current_dir(&linked)
+        .env("CAREERBREW_NATIVE_REPO", &linked)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("Git cannot check out main here"),
+        "{out:?}"
+    );
+    assert_eq!(fs::read(&state).unwrap(), before);
+    plain_start(&h, &linked);
+    installed(&h, &linked, "old");
 }
 
 #[test]
