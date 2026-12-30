@@ -3,7 +3,7 @@
 //!
 //! Judges see only the content-free record: never `how`, the spend or another
 //! judge's answer. A gain is saved only after its round is complete.
-use super::rust28g::{emit, gain_error, out, quote, stopped, BAD_EVIDENCE, BAD_GAINS};
+use super::rust28g::{emit, gain_error, out, quote, repeated_id, stopped, BAD_EVIDENCE, BAD_GAINS};
 use super::Ctx;
 use crate::args::{Parsed, Value};
 use crate::Outcome;
@@ -343,7 +343,21 @@ pub(super) fn add(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     }
     let gain_day = gain_day.format("%Y-%m-%d").to_string();
     let added = Ledger::change(ctx, |mut ledger| {
-        let id = format!("g{:03}", ledger.rows.len() + 1);
+        let ids: Vec<&str> = ledger
+            .rows
+            .iter()
+            .filter_map(|row| match row {
+                Canon::Map(pairs) => word(pairs, "id"),
+                _ => None,
+            })
+            .collect();
+        if let Some(why) = repeated_id(&ids) {
+            return Some(Err(why));
+        }
+        // A deleted row leaves the row count plus one in use (#3445).
+        let id = (ledger.rows.len() + 1..)
+            .map(|n| format!("g{n:03}"))
+            .find(|id| !ids.contains(&id.as_str()))?;
         ledger.rows.push(Canon::Map(
             [
                 ("id", text(&id)),
@@ -363,10 +377,12 @@ pub(super) fn add(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
             .collect(),
         ));
         ledger.save()?;
-        Some((id, ledger.rows.len()))
+        Some(Ok((id, ledger.rows.len())))
     });
-    let Some((id, gains)) = added else {
-        return stopped(BAD_GAINS);
+    let (id, gains) = match added {
+        Some(Ok(added)) => added,
+        Some(Err(why)) => return stopped(&why),
+        None => return stopped(BAD_GAINS),
     };
     emit(
         ctx,

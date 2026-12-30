@@ -376,3 +376,90 @@ fn three_judges_share_one_log_pass() {
         .lines()
         .all(|line| line.contains("cli.run") && !line.contains("left out")));
 }
+
+// #3445 intentionally differs from Python, which numbers a gain by the row count.
+
+/// A home whose ledger holds one pending gain for each id.
+fn numbered(name: &'static str, ids: &[&str]) -> Home {
+    let ledger: String = ids.iter().map(|id| PENDING.1.replace("g001", id)).collect();
+    let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+        ZONE,
+        PLAIN,
+        ("career/gains.jsonl", Box::leak(ledger.into_boxed_str())),
+    ]));
+    home(name, files)
+}
+
+const ADD: [&str; 13] = [
+    "career",
+    "gain",
+    "add",
+    "--stage",
+    "reply",
+    "--tool",
+    "careerbrew",
+    "--how",
+    "synthetic",
+    "--evidence",
+    "https://github.com/example/tool/pull/1",
+    "--spend-usd",
+    "10",
+];
+
+fn ledger(home: &Home) -> String {
+    std::fs::read_to_string(home.data.join(PENDING.0)).unwrap()
+}
+
+#[test]
+fn an_added_gain_never_repeats_an_id() {
+    strict(NOW);
+    // g001 of three was deleted, so the row count plus one is taken.
+    let h = numbered("gain-id-gap", &["g002", "g003"]);
+    let before = ledger(&h);
+    let adds: Vec<_> = (0..2)
+        .map(|_| {
+            let mut add = std::process::Command::new(BIN);
+            add.args(ADD)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            base(&mut add, &h);
+            add.spawn().unwrap()
+        })
+        .collect();
+    for add in adds {
+        let done = add.wait_with_output().unwrap();
+        assert_eq!(done.status.code(), Some(0), "{done:?}");
+    }
+    let after = ledger(&h);
+    let ids: Vec<String> = after
+        .lines()
+        .map(|line| {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            row["id"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    let unique: std::collections::BTreeSet<&String> = ids.iter().collect();
+    assert_eq!((ids.len(), unique.len()), (4, 4), "{ids:?}");
+    for (old, kept) in before.lines().zip(after.lines()) {
+        let parsed = |row| serde_json::from_str::<serde_json::Value>(row).unwrap();
+        assert_eq!(parsed(old), parsed(kept));
+    }
+}
+
+#[test]
+fn a_repeated_id_stops_add_and_the_list() {
+    strict(NOW);
+    let h = numbered("gain-id-twice", &["g003", "g003"]);
+    let before = ledger(&h);
+    let needle = "uses the gain id g003 more than once";
+    for args in [
+        &ADD[..],
+        &["career", "gains"],
+        &["career", "gains", "--json"],
+        &["career", "gains", "--confirmed"],
+        &["career", "gains", "--tool", "careerbrew"],
+    ] {
+        rust_stops(&h, args, needle, &args.join(" "));
+    }
+    assert_eq!(ledger(&h), before);
+}
