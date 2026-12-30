@@ -1161,7 +1161,7 @@ pub fn tools_without_popups() {
 /// `git init` on a Mac adds two settings for its file system. Recorded answers come from
 /// Linux, where Git writes neither.
 pub fn as_linux_git_config(name: &str, bytes: Vec<u8>) -> Vec<u8> {
-    if !name.ends_with(".git/config") {
+    if !cfg!(target_os = "macos") || !name.ends_with(".git/config") {
         return bytes;
     }
     match String::from_utf8(bytes) {

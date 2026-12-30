@@ -261,7 +261,10 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
             }
             // A Mac on Apple silicon answers 1 and Linux records 0. Both mean that the
             // hardware matches the program (`checkup_fixture`).
-            if entry.file_name() == "sysctl" && text == "#!/bin/sh\necho 1\n" {
+            if cfg!(target_os = "macos")
+                && entry.file_name() == "sysctl"
+                && text == "#!/bin/sh\necho 1\n"
+            {
                 text = "#!/bin/sh\necho 0\n".to_owned();
             }
             scripts.insert(entry.file_name().into_string().unwrap(), (mode, text));
