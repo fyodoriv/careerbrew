@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { checkout, claudeTarget, dataRoot, orca, workspace } from "./host.ts";
 import { draftFile, draftScope, edit, exercise } from "./interview.ts";
-import { serve } from "./server.ts";
+import { BUILD, serve } from "./server.ts";
 
 const state = join(homedir(), ".local/state/careerbrew/desktop");
 
@@ -43,7 +43,11 @@ function current() {
   return found;
 }
 
-export function control(to: Target, input: object): Promise<{ port?: number }> {
+// What a daemon hands to the next one: daemon-process state, held here in memory.
+type Handover = { links?: unknown; windows?: unknown };
+type Reply = Handover & { port?: number; build?: string };
+
+export function control(to: Target, input: object): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const socket = connect(to.path);
     let data = "";
@@ -62,33 +66,70 @@ export function control(to: Target, input: object): Promise<{ port?: number }> {
   });
 }
 
-function spawnDaemon(to: Target) {
-  // The daemon serves every window of one data root, so it keeps that root
-  // and not this caller's identity. It runs elsewhere: paths must be absolute.
-  const env: NodeJS.ProcessEnv = { ...process.env, CAREERBREW_HOME: to.root };
+// The daemon serves every window of one data root, so it keeps that root and
+// not this caller's identity. It runs elsewhere: paths must be absolute.
+export function daemonEnv(root: string, from: NodeJS.ProcessEnv) {
+  const env: NodeJS.ProcessEnv = { ...from, CAREERBREW_HOME: root };
   for (const name of ["CAREERBREW_KEY_FILE", "CAREERBREW_PAIR_KEY_FILE"]) {
     const file = env[name];
     if (file && !file.startsWith("~")) env[name] = absolute(file);
   }
-  delete env.ORCA_AGENT_SESSION_ID;
-  delete env.ORCA_TERMINAL_HANDLE;
+  for (const name of ["ORCA_AGENT_SESSION_ID", "ORCA_TERMINAL_HANDLE", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"]) {
+    delete env[name];
+  }
+  return env;
+}
+
+function spawnDaemon(to: Target) {
   spawn(process.execPath, [fileURLToPath(import.meta.url), "serve"], {
-    detached: true, stdio: "ignore", cwd: homedir(), env,
+    detached: true, stdio: "ignore", cwd: homedir(), env: daemonEnv(to.root, process.env),
   }).unref();
 }
 
-// Connect to this root's daemon, or start one.
+// Replay through the normal operations, so the new code checks every entry.
+async function restore(to: Target, { links, windows }: Handover) {
+  let lost = 0;
+  const send = async (input: () => object) => {
+    try { await control(to, input()); } catch { lost++; }
+  };
+  for (const entry of Array.isArray(windows) ? windows : []) {
+    await send(() => {
+      const [key, { host, tree }] = entry;
+      return { op: "window", key, host, tree };
+    });
+  }
+  for (const link of Array.isArray(links) ? links : []) await send(() => ({ op: "track", link }));
+  if (lost || !Array.isArray(links) || !Array.isArray(windows)) {
+    console.error("Some panel links were not restored. Register those workers again.");
+  }
+}
+
+// Connect to this root's daemon, or start one. Replace a daemon that runs other
+// code. The caller holds the launch lock, so only one start does this at a time.
 export async function daemon(to: Target, launchDaemon: (to: Target) => void = spawnDaemon) {
-  try { return void await control(to, { op: "ping" }); }
+  let running: Reply | undefined;
+  try { running = await control(to, { op: "ping" }); }
   catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ECONNREFUSED" && lstatSync(to.path).isSocket()) unlinkSync(to.path);
     else if (code !== "ENOENT") throw error;
   }
+  if (running?.build === BUILD) return;
+  let handover: Reply | undefined;
+  if (running) {
+    // The old daemon exits by itself. No signal, and only it removes its socket.
+    try { handover = await control(to, { op: "retire" }); }
+    catch {
+      console.error("The existing panel is still available. Close its tab and run /work again after the 12-hour idle timeout to update the bridge.");
+      return;
+    }
+  }
   launchDaemon(to);
   for (let n = 0; n < 25; n++) {
     await sleep(100);
-    try { return void await control(to, { op: "ping" }); } catch { /* Wait for the socket. */ }
+    try { await control(to, { op: "ping" }); } catch { continue; }
+    if (handover) await restore(to, handover);
+    return;
   }
   throw new Error("No panel listener.");
 }
@@ -141,8 +182,9 @@ async function show(origin: string, key: string, tree?: string) {
     + "Otherwise open it there once: " + url;
 }
 
-// Serialise only window creation. Two simultaneous /work starts must not
-// both observe an empty tab list. Drop an interrupted launch lock after 90 s.
+// Serialize panel and terminal creation separately. Worker changes share
+// the data root's replacement lock only while its daemon is moving.
+// Drop an interrupted launch lock after 90 s.
 async function launch(name: string, run: () => Promise<void>) {
   privateDir(state);
   const lock = join(state, name + ".opening");
@@ -176,7 +218,7 @@ async function start() {
   // Opening the web app first also creates a new data root.
   const origin = await webOrigin();
   const to = current();
-  await daemon(to);
+  await launch("roster-" + to.id, () => daemon(to));
   const { host, id } = caller();
   const tree = host === "orca" ? await workspace().catch(() => undefined) : undefined;
   // Names a window. It grants nothing: every request still needs sign-in.
@@ -237,11 +279,12 @@ async function main([op, ...args]: string[]) {
   }
   if (op === "start") return launch("panel", start);
   if (op === "approve" && !args.length) return approve();
-  if (op === "end") await control(current(), { op, id: args[0] });
-  else if (op === "track") {
+  if (op !== "end" && op !== "track") throw new Error();
+  const to = current();
+  return launch("roster-" + to.id, async () => {
     const [id, host, target, label, attention = "working", parent] = args;
-    await control(current(), { op, link: { id, host, target, label, attention, parent } });
-  } else throw new Error();
+    await control(to, op === "end" ? { op, id } : { op, link: { id, host, target, label, attention, parent } });
+  });
 }
 
 // Tests import the helpers above without running a command. The checkout path

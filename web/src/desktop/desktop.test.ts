@@ -7,7 +7,7 @@ import { draftScope, exerciseFile, interviewProfile } from "./interview.ts";
 import { connect } from "node:net";
 import { claudeTarget, navigate } from "./host.ts";
 import { listen, panel, pairing } from "./server.ts";
-import { control, daemon, dataRoot, plainOrigin, privateDir, reusable, target } from "./work.ts";
+import { control, daemon, daemonEnv, dataRoot, plainOrigin, privateDir, reusable, target } from "./work.ts";
 import { captureToken } from "../api";
 import { capturePanel } from "./panel.ts";
 import { destination, rows, track, type Link, type Place, type Project } from "./sessions.ts";
@@ -400,6 +400,15 @@ it("treats a link to the checkout's own data folder as the default", () => {
   } finally { rmSync(base, { recursive:true, force:true }); }
 });
 
+it("opens general practice without pulling the current personal lesson", async () => {
+  await lessons(["private"], async ({ home, log, open }) => {
+    expect((await open("private", { general:true })).message).toBe("Requested Interview Vim in Orca.");
+    expect(log()).toContain("Interview Vim · practice");
+    expect(readFileSync(join(home, "interview-practice/practice.py"), "utf8")).toBe("");
+    expect(existsSync(join(home, "interview-practice/bee.py"))).toBe(false);
+  });
+}, 30000);
+
 it("offers a scratch file when Practice has no exercise and refuses a stale lesson", async () => {
   await lessons(["fresh"], async ({ home, log, open }) => {
     expect((await open("fresh", { expected:"bee" })).message).toContain("Load the current step");
@@ -407,5 +416,97 @@ it("offers a scratch file when Practice has no exercise and refuses a stale less
     expect((await open("fresh", {})).message).toBe("Requested Interview Vim in Orca.");
     const scope = target(join(home, "fresh"), home).id.slice(0, 16);
     expect(readFileSync(join(home, "interview-practice", scope, "practice.py"), "utf8")).toBe("");
+  });
+}, 30000);
+
+it("gives the daemon no caller identity", () => {
+  const caller = { ORCA_AGENT_SESSION_ID:a, ORCA_TERMINAL_HANDLE:"t", CODEX_THREAD_ID:b, CLAUDE_CODE_SESSION_ID:c };
+  expect(daemonEnv("/data", { ...caller, PATH:"/bin" })).toEqual({ CAREERBREW_HOME:"/data", PATH:"/bin" });
+});
+
+// Real daemons with stand-in CLIs. `spawnFrom` runs the daemon code in a folder.
+async function upgrade(run: (at: {
+  home: string; to: ReturnType<typeof target>; children: ChildProcess[];
+  spawnFrom: (dir: string) => () => void; labels: () => Promise<string[]>;
+}) => Promise<void>) {
+  const home = realpathSync(mkdtempSync("/tmp/builds-"));
+  const children: ChildProcess[] = [];
+  try {
+    const bin = join(home, "bin");
+    mkdirSync(bin);
+    mkdirSync(join(home, "data"));
+    writeFileSync(join(bin, "careerbrew"), '#!/bin/sh\necho \'{"sessions":[]}\'\n', { mode:0o755 });
+    writeFileSync(join(bin, "orca"), '#!/bin/sh\necho "$*" >>"$HOME/orca.log"\n'
+      + 'echo \'{"ok":true,"result":{"agents":[]}}\'\n', { mode:0o755 });
+    const to = target(join(home, "data"), home);
+    privateDir(to.dir);
+    await run({
+      home, to, children,
+      spawnFrom: dir => () => {
+        children.push(spawn(process.execPath, [join(dir, "work.ts"), "serve"], {
+          stdio:"ignore", env:{ HOME:home, CAREERBREW_HOME:to.root, PATH:bin + ":/usr/bin:/bin" },
+        }));
+      },
+      labels: async () =>
+        (await control(to, { op:"list" }) as unknown as { rows: { label:string }[] }).rows.map(row => row.label),
+    });
+  } finally {
+    for (const child of children) child.kill("SIGKILL");
+    rmSync(home, { recursive:true, force:true });
+  }
+}
+
+it("replaces a daemon that runs other code and keeps its links and windows, not its codes", async () => {
+  await upgrade(async ({ home, to, children, spawnFrom, labels }) => {
+    const old = join(home, "old");
+    mkdirSync(old);
+    writeFileSync(join(old, "package.json"), '{"type":"module"}');
+    for (const name of ["host.ts", "interview.ts", "server.ts", "sessions.ts", "work.ts"]) {
+      writeFileSync(join(old, name), readFileSync(join(__dirname, name), "utf8") + "\n// An older build.\n");
+    }
+    await daemon(to, spawnFrom(old));
+    await control(to, { op:"window", key:"a".repeat(32), host:"orca", tree:"id:tree" });
+    await control(to, { op:"track", link });
+    await control(to, { op:"track", link:{ ...link, id:"child", target:b, label:"Read", parent:a } });
+    const pair = { op:"pair", tab:"a".repeat(64), port:8737 };
+    const { code } = await control(to, pair) as unknown as { code:string };
+
+    await daemon(to, spawnFrom(__dirname));
+    expect(children).toHaveLength(2);
+    await expect.poll(() => children[0].exitCode).toBe(0);
+    expect(await labels()).toEqual(["Review", "Read"]);
+    // Only a restored Orca window makes the new daemon ask Orca.
+    expect(readFileSync(join(home, "orca.log"), "utf8")).toContain("agent list");
+    await expect(control(to, { op:"approve", code })).rejects.toThrow("refused");
+    expect(await control(to, pair)).not.toHaveProperty("approved");
+    // The same code on the next start keeps this daemon.
+    await daemon(to, spawnFrom(__dirname));
+    expect(children).toHaveLength(2);
+  });
+}, 30000);
+
+it("restores only valid state, and keeps a daemon that cannot hand over", async () => {
+  await upgrade(async ({ to, children, spawnFrom, labels }) => {
+    const listening = async (handle: ReturnType<typeof panel>) => {
+      const server = listen(to.path, handle);
+      await new Promise(done => server.on("listening", done));
+      return server;
+    };
+    const stuck = await listening(async input => {
+      if (input.op === "retire") throw new Error("Unknown operation.");
+      return {};
+    });
+    await daemon(to, spawnFrom(__dirname));
+    expect(children).toHaveLength(0);
+    await new Promise(done => stuck.close(done));
+
+    await listening(async input => input.op !== "retire" ? { build:"old" } : {
+      retired: true,
+      links: [link, { ...link, id:"bad", target:"https://example.com" }, null],
+      windows: [["x", { host:"codex" }], null],
+    });
+    await daemon(to, spawnFrom(__dirname));
+    expect(children).toHaveLength(1);
+    expect(await labels()).toEqual(["Review"]);
   });
 }, 30000);

@@ -38,6 +38,16 @@ The web server relays `/api/desktop/sessions`, `/focus` and `/vim` to a small lo
 
 Each data folder has its own socket and daemon, so two `CAREERBREW_HOME` values under one account never share workers, lessons or sign-in codes. The socket name is a hash of the folder's real path: a link or a relative path to the same folder reaches the same daemon. The web server and the daemon name that folder in every request and refuse any other. If the socket path is too long for macOS, both use `/tmp/careerbrew-desktop-<user id>`, private to the owner. Run `start`, `track`, `end` and `approve` with the same `CAREERBREW_HOME` as the window.
 
+### Updates
+
+An open panel keeps its daemon running, so each `start` checks the daemon's Node code. If that code differs, the start replaces the daemon for this data folder. The launch lock allows one replacement at a time.
+
+1. The old daemon hands over its worker links and windows on the private socket. It then removes its own socket, refuses further requests and exits. No process is signalled.
+2. The new daemon checks every link and window again. A rejected one is dropped with a message: register that worker again.
+3. Sign-in codes, pending approvals and row keys are not handed over. A tab that waits for approval shows a new code.
+
+The `track` and `end` commands wait up to nine seconds for this data folder’s replacement lock. Retry a command that times out. If the replacement does not start, the links are gone: register the workers again. If a daemon cannot hand over, it keeps running and `start` says how to recover. Drafts are files, so no update changes them.
+
 ## Register locations
 
 In these examples `panel` means `node "$(careerbrew where)/web/src/desktop/work.ts"`. Pass values as separate arguments. Never run text supplied by a worker as a command.
