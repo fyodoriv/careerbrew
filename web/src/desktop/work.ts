@@ -224,6 +224,12 @@ function confirmed(to: Target) {
   return now && existsSync(answerFile) && readFileSync(answerFile, "utf8") === answerFor(to, now) ? now : undefined;
 }
 
+// An Orca chat can be listed with or without its prefix. Its end clears both forms.
+function chatIds(id: string) {
+  const chat = /^(?:orca_session_id:)?([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.exec(id)?.[1];
+  return chat ? [chat, "orca_session_id:" + chat] : [id];
+}
+
 async function keepReleasedPanel(origin: string, host: Host, id?: string, tree?: string) {
   if (tree) {
     try {
@@ -234,9 +240,10 @@ async function keepReleasedPanel(origin: string, host: Host, id?: string, tree?:
     } catch { /* Leave the existing panel available in its host. */ }
   }
   const only = id && existsSync(answerFile) ? confirmed(current()) : undefined;
-  if (id && only) {
-    // The old list names an Orca chat by its bare id.
-    await released({ op: "track", link: coordinator(host, id.replace(/^orca_session_id:/, "")) }, only)
+  // The old list may hold an Orca chat under either id form and cannot be read here.
+  // Adding it could make a second row, so keep the row that the old panel has.
+  if (id && only && host !== "orca") {
+    await released({ op: "track", link: coordinator(host, id) }, only)
       .catch(() => console.error("Add the coordinator with its desktop session id."));
   }
   console.log("The released work panel is still running at " + origin + ". Keep using its tab. "
@@ -426,7 +433,8 @@ async function main([op, ...args]: string[]) {
         process.exitCode = 1;
         return;
       }
-      await released(input, only);
+      const inputs = op === "end" ? chatIds(id).map(alias => ({ op, id: alias })) : [input];
+      for (const each of inputs) await released(each, only);
     }
   });
 }
