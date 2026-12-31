@@ -3540,11 +3540,53 @@ impl Home {
 const ONE_TASK: &str =
     "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  source: user\n";
 
+const TEST_MAIL: &str = "accounts:\n- {kind: graph, name: sample, token: 'env:CB_SYNTH_ITEM'}\n";
+const CHAT: &str =
+    "- {kind: slack, token: 'env:CB_SYNTH_ITEM', feed_queries: ['3'], feed_days: 7}\n";
+const ALERT: &str = "- {kind: pagerduty, token: 'env:CB_SYNTH_ITEM'}\n";
+
+fn watcher_replies(home: &Home) -> Command {
+    let fixtures = home.dir.path().join("replies");
+    for (name, body) in [
+        (
+            "graph.microsoft.com/v1.0_me_mailFolders_inbox_messages",
+            r#"{"value":[{"id":"new-mail","subject":"Interview invitation","receivedDateTime":"2026-12-03T08:00:00Z","from":{"emailAddress":{"address":"sample@example.com"}}}]}"#,
+        ),
+        ("slack.com/api_auth.test", r#"{"ok":true,"user_id":"U0"}"#),
+        (
+            "slack.com/api_search.messages",
+            r#"{"ok":true,"messages":{"matches":[]}}"#,
+        ),
+        (
+            "slack.com/api_search.messages@query=3%20after%3A2026-11-25&count=100",
+            r#"{"ok":true,"messages":{"matches":[{"ts":"1796288400.000001","user":"U1","text":"Dentist","channel":{"id":"D2","is_im":true}}]}}"#,
+        ),
+        ("api.pagerduty.com/users_me", r#"{"user":{"id":"sample"}}"#),
+        (
+            "api.pagerduty.com/users_sample_log_entries",
+            r#"{"log_entries":[],"more":false}"#,
+        ),
+    ] {
+        let path = fixtures.join(format!("{name}.json"));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    }
+    let mut cmd = home.command(&["__day-watch", "--interval=1", "--turns=1"]);
+    cmd.env("CAREERBREW_HTTP_FIXTURES", fixtures)
+        .env("CB_SYNTH_ITEM", "synthetic");
+    cmd
+}
+
 // One real loop turn with every reader due. The stub counts any handover.
 fn isolated_source(source: &str, file: &str, bad: &str, kept: &str, previous: &str) {
     let home = Home::new();
     home.write("work/tasks.yaml", ONE_TASK);
     home.write("settings.yaml", "timezone: Etc/UTC\nnotify_events: true\n");
+    home.write("mail.yaml", TEST_MAIL);
+    home.write(
+        "work/connectors.yaml",
+        &format!("connectors:\n{CHAT}{ALERT}"),
+    );
     home.write(
         "work/feed-rules.yaml",
         "rules:\n- {name: personal, when: {text: [dentist]}, personal: true}\n",
@@ -3575,11 +3617,17 @@ esac"#,
     );
     home.write(kept, previous);
     home.write(file, bad);
-    let out = home
-        .command(&["__day-watch", "--interval=1", "--turns=1"])
-        .env("PATH", path)
-        .output()
+    if source == "feed" {
+        let path = home.dir.path().join("working.ics");
+        fs::write(
+            &path,
+            fs::read_to_string(&path)
+                .unwrap()
+                .replace("Dentist", "Planning"),
+        )
         .unwrap();
+    }
+    let out = watcher_replies(&home).env("PATH", path).output().unwrap();
     assert!(out.status.success(), "{out:?}");
     assert!(home.python_starts().is_empty(), "{source} started Python");
     let log = String::from_utf8(out.stdout).unwrap();
@@ -3612,12 +3660,30 @@ esac"#,
         "{events:?}"
     );
     if source != "notify" {
-        assert!(home.data().join("day/notifications.json").is_file());
+        let notices: Value =
+            serde_json::from_slice(&fs::read(home.data().join("day/notifications.json")).unwrap())
+                .unwrap();
+        assert!(notices["items"].is_array() && notices["popups"].is_array());
     }
     if source == "notify" {
         assert!(events
             .iter()
             .any(|e| e["event"] == "day.source.error" && e["source_kind"] == "notify"));
+    }
+    if source != "mail" {
+        assert!(fs::read_to_string(home.data().join("jobs/inbox.jsonl"))
+            .unwrap()
+            .contains("Interview invitation"));
+    }
+    if source != "feed" {
+        let feed = fs::read_to_string(home.data().join("work/feed/events.jsonl")).unwrap();
+        assert!(
+            feed.lines().any(|line| {
+                let row: Value = serde_json::from_str(line).unwrap();
+                row["id"] == "slack:D2:1796288400.000001" && row["personal_by"] == "rule:personal"
+            }),
+            "{feed}"
+        );
     }
     if source != "evidence" {
         assert!(fs::read_to_string(home.data().join("work/evidence.jsonl"))
@@ -3686,6 +3752,96 @@ fn isolate_damaged_rules() {
         "work/feed/originals.jsonl",
         "{\"id\":\"previous\",\"at\":\"2026-12-02T09:00:00Z\"}\n",
     );
+}
+
+#[test]
+fn isolate_bad_source_rows() {
+    for row in ["3", "text", "null"] {
+        isolated_source("evidence","work/sources.yaml",&format!("sources: [{row}]\n"),"work/evidence.jsonl","{\"id\":\"previous\",\"at\":\"2026-12-02T09:00:00\",\"title\":\"Previous change\",\"kind\":\"commit\"}\n");
+    }
+}
+
+#[test]
+fn isolate_graph_api_beside_local_calendar() {
+    isolated_source("calendar","day/calendars.yaml","calendars:\n- {kind: ics, path: ~/working.ics}\n- {kind: graph, token: 'env:CB_SYNTH_ITEM', api: 3}\n","day/log-2026-12-03.md","Previous meeting\n");
+}
+
+#[test]
+fn damaged_mail_warns_once_over_three_due_pulls() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("mail.yaml", "accounts: [\n");
+    let mut watcher = Watcher(
+        home.command(&["__day-watch", "--interval=1", "--turns=3"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    for n in 1..=2 {
+        until("mail poll", || home.cycles() >= n);
+        fs::remove_file(home.data().join("day/cursors.json")).unwrap();
+    }
+    until("three pulls", || watcher.0.try_wait().unwrap().is_some());
+    let log = std::io::read_to_string(watcher.0.stdout.take().unwrap()).unwrap();
+    assert_eq!(
+        home.events()
+            .iter()
+            .filter(|e| e["event"] == "day.source.error" && e["source_kind"] == "mail")
+            .count(),
+        3,
+        "{log}"
+    );
+    assert_eq!(log.matches("mail.yaml").count(), 1, "{log}");
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
+fn unsupported_mail_transport_is_not_file_damage() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("mail.yaml", TEST_MAIL);
+    let out = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("https_proxy", "http://127.0.0.1:bad")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(!String::from_utf8(out.stdout).unwrap().contains("mail.yaml"));
+    assert_eq!(home.python_starts().len(), 1);
+}
+
+#[test]
+fn a_partial_feed_pull_keeps_unseen_errors_until_a_full_pull() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("work/sources.yaml", &format!("sources:\n{CHAT}"));
+    home.write("work/connectors.yaml", "connectors: 3\n");
+    let file = "work/feed/source-errors.json";
+    let old = serde_json::json!({"origin":"user","kind":"pagerduty","place":1,"of":1,"since":"2026-12-02T09:00:00Z","error":"TimeoutError","fix":"careerbrew connect pagerduty"});
+    home.write(file, &serde_json::json!({"user/pagerduty":old}).to_string());
+    let saved =
+        || serde_json::from_slice::<Value>(&fs::read(home.data().join(file)).unwrap()).unwrap();
+    for partial in [true, false] {
+        if !partial {
+            home.write("work/connectors.yaml", &format!("connectors:\n{ALERT}"));
+            fs::remove_file(home.data().join("day/cursors.json")).unwrap();
+        }
+        let out = watcher_replies(&home).output().unwrap();
+        assert!(
+            out.status.success() && home.python_starts().is_empty(),
+            "{out:?}"
+        );
+        assert!(
+            fs::read_to_string(home.data().join("work/feed/events.jsonl"))
+                .unwrap()
+                .contains("slack:D2:1796288400.000001")
+        );
+        if partial {
+            assert_eq!(saved()["user/pagerduty"], old);
+        } else {
+            assert_eq!(saved(), serde_json::json!({}));
+        }
+    }
 }
 
 #[test]
