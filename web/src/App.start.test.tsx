@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "./App";
+import { DesktopSignIn } from "./desktop/DesktopSignIn";
 
 afterEach(() => {
   cleanup();
@@ -8,6 +9,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "#/dashboard");
   sessionStorage.clear();
+});
+
+it("shows the storage repair on first desktop sign-in without asking for a code", async () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("synthetic detail", "SecurityError"); });
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  render(<DesktopSignIn><App /></DesktopSignIn>);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Allow browser storage");
+  expect(document.body).not.toHaveTextContent("synthetic detail");
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("recovers from blocked tab storage without printing the exception", async () => {

@@ -2694,7 +2694,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
   - Given `work_weekly_maintenance` on and a personal machine, when `day run` runs, then it starts `dotfiles maintenance work-session` and does not wait for it. Dotfiles runs one pass in seven days. A missing command or a failed pass leaves the session as it is.
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
 - **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
-- **Web views**: none
+- **Web views**: Today, Job hunt, Practice
 
 | Case | Test | Log event |
 |---|---|---|

@@ -7,7 +7,7 @@ import { captureToken, keepSignIn, SIGNED_OUT_EVENT, signIn, type SignIn } from 
 export type Session = SignIn | "checking";
 
 const storageError = { error: "This tab cannot save your sign-in. Allow browser storage and retry." };
-function initialSession(): Session {
+export function initialSession(): Session {
   try {
     return captureToken() ? "ok" : "checking";
   } catch {

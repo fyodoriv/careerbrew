@@ -1,7 +1,8 @@
 // The first sign-in of a desktop panel tab. An already signed-in browser passes
 // straight through. A new one shows a code that only the owner can approve.
 import { useEffect, useState, type ReactNode } from "react";
-import { captureToken, pairDesktop, signIn } from "../api";
+import { pairDesktop, signIn } from "../api";
+import { initialSession } from "../session";
 
 const TAB = "careerbrew-panel-tab";
 
@@ -16,7 +17,7 @@ function tabSecret(): string {
 }
 
 export function DesktopSignIn({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(() => captureToken() !== null);
+  const [open, setOpen] = useState(() => initialSession() !== "checking");
   const [code, setCode] = useState("");
   useEffect(() => {
     if (open) return;
@@ -49,7 +50,7 @@ export function DesktopSignIn({ children }: { children: ReactNode }) {
       <section className="card signin" aria-labelledby="pair-title">
         <h2 id="pair-title">Approve this panel</h2>
         <p>Code: <code>{code}</code></p>
-        <p>Approval signs this browser in to careerbrew, not only this tab. New tabs and restarts stay signed in until the sign-in expires or you run <code>careerbrew web rotate-token</code>.</p>
+        <p>Approval gives this browser full access to Careerbrew. New tabs and restarts stay signed in until the sign-in expires or you run <code>careerbrew web rotate-token</code>.</p>
         <p>In this app’s terminal, run this and type the code:</p>
         <p><code>node "$(careerbrew where)/web/src/desktop/work.ts" approve</code></p>
         <p className="muted">Type only the code you see in your own panel. It works once and expires in two minutes. If this window sets <code>CAREERBREW_HOME</code>, set the same value in that terminal.</p>

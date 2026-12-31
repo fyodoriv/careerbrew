@@ -824,7 +824,9 @@ fn a_desktop_start_prints_the_plain_address_and_opens_no_browser() {
 /// approval, and only from this app's own page.
 #[test]
 fn a_desktop_tab_signs_in_only_after_the_daemon_approves_it() {
+    use sha2::{Digest, Sha256};
     use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixListener;
 
@@ -843,20 +845,32 @@ fn a_desktop_tab_signs_in_only_after_the_daemon_approves_it() {
     let dir = user.path().join(".local/state/careerbrew/desktop");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let listener = UnixListener::bind(dir.join("panel-v2.sock")).unwrap();
-    std::thread::spawn(move || {
+    let root = home.data.canonicalize().unwrap();
+    let id = format!("{:x}", Sha256::digest(root.as_os_str().as_bytes()));
+    let listener = UnixListener::bind(dir.join(format!("p3-{}.sock", &id[..16]))).unwrap();
+    let port = server.1;
+    let daemon = std::thread::spawn(move || {
         for reply in [
             r#"{"ok":true,"code":"0123456789"}"#,
             r#"{"ok":true,"approved":true}"#,
         ] {
             let (stream, _) = listener.accept().unwrap();
             let mut reader = BufReader::new(stream);
-            reader.read_line(&mut String::new()).unwrap();
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let request: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["op"], "pair");
+            assert_eq!(request["root"], &id[..32]);
+            assert_eq!(request["port"], port);
             writeln!(reader.get_mut(), "{reply}").unwrap();
         }
     });
 
-    assert_eq!(pair(&[tab.clone()]).status, 403, "no Sec-Fetch-Site");
+    assert_eq!(
+        pair(std::slice::from_ref(&tab)).status,
+        403,
+        "no Sec-Fetch-Site"
+    );
     assert_eq!(pair(&[site("cross-site"), tab.clone()]).status, 403);
     let rebound = [
         site("same-origin"),
@@ -871,6 +885,7 @@ fn a_desktop_tab_signs_in_only_after_the_daemon_approves_it() {
     assert!(!waiting.body.contains(TOKEN));
     let approved = pair(&own);
     assert_eq!(approved.json()["token"], TOKEN);
+    daemon.join().unwrap();
     scoped_cookie(&approved, "/api/session");
     proof_header(&approved);
     let list = ask(&server, "POST", "/api/desktop/sessions", &[], "{}");
