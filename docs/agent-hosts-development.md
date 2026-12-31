@@ -392,6 +392,14 @@ Prediction recorded against 97555bc51, before the change.
 - **Pivot** — Any unapproved access, second window, skipped validation or overwritten answer stops rollout. Keep the original chat usable.
 - **Anchor** — US-124 requires one app. US-115 keeps sessions with their tasks.
 
+### Keep work feed repairs in the current app (#3460)
+
+- **Hypothesis** — Two source warnings name one assistant even in another app. Referring to the current work chat lets the owner request either repair without switching apps.
+- **Measurement** — Run `cd web && npm test -- feedHealth` on hosted CI and inspect Today in Orca with no sources set up.
+- **Success** — Each of five warning states keeps the request text. Neither repair asks for a named assistant.
+- **Pivot** — If one warning points outside the current chat or loses the repair request, revise it before release.
+- **Anchor** — US-124 keeps the work day in one app.
+
 ### Keep the desktop bridge current during updates (#3460)
 
 - **Hypothesis** — A live panel keeps the daemon running past the idle limit. Checking its build on the next start will load new behavior without losing active worker links or moving the user's draft.
