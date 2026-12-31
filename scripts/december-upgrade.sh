@@ -125,27 +125,25 @@ SH
     echo "December checkout did not fast-forward" >&2
     exit 1
   fi
-  if [[ $target == "$control" ]]; then
+  if [[ $target == "$control" || $scenario == missing-agentbrew ]]; then
     test "$status" != 0
+    if [[ $scenario == missing-agentbrew ]]; then
+      grep -Fq 'agent commands: install agentbrew' "$HOME/old.log"
+    fi
     grep -q 'exec uv run' "$launcher"
     test ! -e target/release/careerbrew-native
-    # Keep uv on PATH, but avoid looking up the broken launcher recursively.
-    if PATH="${PATH#*:}" "$launcher" --version >"$HOME/version.log" 2>&1; then exit 1; fi
-    echo "RED: no manifest, December launcher stranded"
-    exit 0
-  fi
-  if [[ $scenario == missing-agentbrew ]]; then
-    test "$status" != 0
-    grep -Fq 'agent commands: install agentbrew' "$HOME/old.log"
-    grep -q 'exec uv run' "$launcher"
-    test ! -e target/release/careerbrew-native
-    # The old updater returned before sync. Run the repair exactly as published.
+    # With the installed launcher on PATH, uv resolves the launcher again.
+    rc=0
+    timeout 60 "$launcher" --version >"$HOME/version.log" 2>&1 || rc=$?
+    test "$rc" != 0 && test "$rc" != 124 || exit 1
+    grep -Fq 'recursively invoked' "$HOME/version.log"
+    # Run the repair exactly as published.
     awk '/^## Update from a version before 2027/ { section=1 }
          section && /^scripts\/native-program.sh$/ { print; getline; print; exit }' INSTALL.md >"$HOME/repair.sh"
     bash -e "$HOME/repair.sh"
     grep -qx 'mode=native' "$launcher"
-    test "$(careerbrew --version)" = "$expected"
-    echo "GREEN: recovered the December launcher without agentbrew"
+    test "$(timeout 60 "$launcher" --version)" = "$expected"
+    echo "GREEN ($scenario): recovered the December launcher"
     exit 0
   fi
   # Late imports in the retired process can fail after a successful install.

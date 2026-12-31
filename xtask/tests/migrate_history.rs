@@ -234,6 +234,20 @@ impl World {
 }
 
 #[test]
+fn migrate_checkouts_before_and_after_the_rust_workspace() {
+    for legacy in [true, false] {
+        let w = World::checkout(None, false, false);
+        if legacy {
+            fs::create_dir_all(w.repo.join("src/careerbrew")).unwrap();
+            w.git(&["mv", NOTE, "src/careerbrew/README.md"]);
+            w.git(&["commit", "-qm", "legacy layout"]);
+        }
+        w.run(0);
+        assert_eq!(w.rev("HEAD"), w.first);
+    }
+}
+
+#[test]
 fn keep_branches_tag_stashes_and_local_file() {
     let w = World::new();
     let keep = w.linked("scratch/fixture.txt", "untouched\n");

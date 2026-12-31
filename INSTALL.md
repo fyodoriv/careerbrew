@@ -18,6 +18,8 @@ choice is, what each option does, and what changes for the person.
 
 ## Check scheduled jobs before updating
 
+This section is only for a Mac that already has careerbrew. For a first installation, skip the update instructions and continue with [Choose where the code goes](#1-choose-where-the-code-goes).
+
 First leave the virtual environment with `deactivate`, or open a shell outside it. Run `hash -r` to clear cached command paths.
 Run `command -v careerbrew` and check that the result is `${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew` after shell expansion.
 Check that `grep -Fx '# careerbrew launcher, written by scripts/install-launcher.sh' "$(command -v careerbrew)"` prints the marker.
@@ -80,7 +82,11 @@ The December updater needs uv for this last sync. It removes the old package and
 If the old process reports a missing Python module at exit, check the version and repeat `careerbrew day start --update-only` with the new launcher.
 Use `careerbrew update` or the `--force` option only after upgrading.
 
-If you see “agent commands: install agentbrew” or the update stops because another checkout has local edits, the launcher needs repair.
+Repair the launcher if another checkout has local edits that stop the update or you see either message.
+
+- “agent commands: install agentbrew”
+- “error: `uv run` was recursively invoked 101 times which exceeds the limit of 100”
+
 Repeating the old command cannot repair it. Work from the updated careerbrew checkout. Install agentbrew afterward to refresh your agent commands.
 
 On a **personal Mac** with a sealed `machine.yaml`, no Rust and no working native program, confirm the role and install the launcher in one step. Skip the next two commands.
@@ -540,7 +546,10 @@ To install the server directly, run `pipx install --force mcp-server-linkedin==4
 ### After upgrading
 
 Check the native launcher on each machine before you remove the old environment.
-You can delete the old `.venv`. If a saved exercise used it, repeat `careerbrew learn replay start PROJECT PR --python PATH` with an interpreter that has pytest. This keeps your edits and updates the saved command.
+Resuming a replay keeps its saved interpreter, even with a new `--python PATH`.
+Keep the old `.venv` until you finish any replay that needs it, or restore the interpreter at its saved path.
+To switch interpreters, move both the replay checkout (`learn/PROJECT/replay/PR/`) and its sibling `PR.json` aside together in your records folder. Keep them to preserve your edits.
+Run `careerbrew learn replay start PROJECT PR --python PATH` with an interpreter that has pytest, then copy your edits into the fresh checkout.
 `careerbrew day watch on` replaces a watcher that the Python program started.
 The native default needs 0 `port` rows in the [handover ledger](config/handover-ledger.csv): `cargo xtask handover-ledger` refuses it otherwise.
 A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).

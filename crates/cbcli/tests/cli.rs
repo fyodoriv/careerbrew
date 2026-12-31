@@ -28,19 +28,7 @@ fn native(home: &Path, args: &[&str]) -> Output {
 }
 
 #[test]
-fn project_set_rejects_ambiguous_group_and_goal_prefixes() {
-    let home = tempfile::tempdir().unwrap();
-    for args in ["--g team", "--g=team"] {
-        let mut words = vec!["work", "project", "set", "billing"];
-        words.extend(args.split_whitespace());
-        let out = native(home.path(), &words);
-        let error = text(&out.stderr);
-        assert_eq!(out.status.code(), Some(2), "{error}");
-        assert!(
-            error.contains("ambiguous option: --g") && error.contains("--group, --goal"),
-            "{error}"
-        );
-    }
+fn project_set_distinguishes_group_and_goal_prefixes() {
     let registry = careerbrew_cli::registry::Registry::load().unwrap();
     let project = |options: &str| {
         let args = options
@@ -53,14 +41,8 @@ fn project_set_rejects_ambiguous_group_and_goal_prefixes() {
     assert_eq!(both.text("group"), Some("team"));
     assert_eq!(both.text("goal"), Some("delivery"));
     for short in ["--go", "--goa"] {
-        assert_eq!(
-            project(&format!("billing --group team {short} delivery")),
-            both
-        );
-        assert_eq!(
-            project(&format!("billing --group=team {short}=delivery")),
-            both
-        );
+        assert_eq!(project(&format!("billing --g team {short} delivery")), both);
+        assert_eq!(project(&format!("billing --g=team {short}=delivery")), both);
     }
 }
 
