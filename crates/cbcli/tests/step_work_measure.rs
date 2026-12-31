@@ -100,6 +100,359 @@ fn lower_cost_fails_when_change_size_drops_twenty_one_percent() {
     }
 }
 
+fn check_line(step: i64, mut report: Value, expected: Value, reasons: &[&str]) {
+    careerbrew_cli::steps::work_measure_success::check(step, &mut report);
+    assert_eq!(report["success_red"], expected, "{report}");
+    if reasons.is_empty() {
+        assert!(report.get("success_red_reason").is_none());
+    }
+    for reason in reasons {
+        assert!(
+            report["success_red_reason"]
+                .as_str()
+                .unwrap()
+                .contains(reason),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn step_five_counts_only_goals_outside_the_plan() {
+    for (share, days, expected, reasons) in [
+        (json!(40.0), 7, json!(0), &[][..]),
+        (json!(39.9), 7, json!(1), &["goal_percent_without_rebuild"]),
+        (json!(20), 7, json!(1), &["goal_percent_without_rebuild"]),
+        (
+            json!("no data"),
+            7,
+            json!("no data"),
+            &["goal_percent_without_rebuild"],
+        ),
+        (json!(40), 6, json!(1), &["days"]),
+    ] {
+        check_line(
+            5,
+            json!({"goal_percent":90,"goal_percent_without_rebuild":share,"days":days}),
+            expected,
+            reasons,
+        );
+    }
+}
+
+#[test]
+fn step_seven_checks_both_unrounded_limits() {
+    for (cost, bad, days, expected, reasons) in [
+        (4.50, 18.2, 14, json!(0), &[][..]),
+        (4.50, 18.21, 14, json!(1), &["bad_merge_percent"]),
+        (4.51, 18.2, 14, json!(1), &["cost_per_merge"]),
+        (4.50, 18.2, 13, json!(1), &["days"]),
+        (
+            -1.0,
+            f64::INFINITY,
+            14,
+            json!("no data"),
+            &["cost_per_merge", "bad_merge_percent"],
+        ),
+    ] {
+        check_line(
+            7,
+            json!({"cost_per_merge":cost,"bad_merge_percent":bad,"days":days}),
+            expected,
+            reasons,
+        );
+    }
+}
+
+#[test]
+fn step_twelve_requires_two_files_even_with_no_repeat_topics() {
+    for (topics, files, days, expected, reasons) in [
+        (0, json!(2), 28, json!(0), &[][..]),
+        (0, json!(1), 28, json!(1), &["score_files"]),
+        (0, Value::Null, 28, json!("no data"), &["score_files"]),
+        (1, json!(2), 28, json!(1), &["taught_twice"]),
+        (0, json!(2), 27, json!(1), &["days"]),
+        (1, Value::Null, 27, json!(1), &["taught_twice", "days"]),
+    ] {
+        check_line(
+            12,
+            json!({"taught_twice":topics,"score_files":files,"days":days}),
+            expected,
+            reasons,
+        );
+    }
+}
+
+fn deploy(home: &common::Home, step: u8) {
+    seed(home,"work/measure/merges.json",&json!([{"step":step,"day":"2026-12-01","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1796126400}]).to_string());
+}
+
+fn step_report(home: &common::Home, step: &str, repo: Option<&std::path::Path>) -> Value {
+    let mut command = common::native_command(home, &["work", "measure", "--step", step, "--json"]);
+    if let Some(path) = repo {
+        command.env("CAREERBREW_NATIVE_REPO", path);
+    }
+    let output = command.output().unwrap();
+    assert!(output.status.success());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn step_seven_flags_a_repaired_merge_even_without_cost() {
+    let home = fixture();
+    deploy(&home, 7);
+    let dir = review_history("feat: sample #42 (#90)");
+    git(
+        dir.path(),
+        &["commit", "--allow-empty", "-m", "fix: repair #42 (#91)"],
+    );
+    git(
+        dir.path(),
+        &["update-ref", "refs/remotes/origin/main", "HEAD"],
+    );
+    let report = step_report(&home, "7", Some(dir.path()));
+    assert_eq!(report["bad_merge_percent"], 50.0);
+    assert_eq!(report["success_red"], 1);
+    assert!(report["success_red_reason"]
+        .as_str()
+        .unwrap()
+        .contains("bad_merge_percent"));
+}
+
+#[test]
+fn other_reports_keep_their_shape() {
+    let home = fixture();
+    for report in [measure(&home), step_report(&home, "2", None)] {
+        for field in ["success_red", "success_red_reason", "repeat_answers"] {
+            assert!(report.get(field).is_none());
+        }
+    }
+}
+
+fn study_home(work: &[u32], study: &[u32], repeats: u32, right: u32) -> common::Home {
+    let home = fixture();
+    deploy(&home, 3);
+    let starts = work
+        .iter()
+        .map(|day| format!("{}\n", json!({"day":739950+day,"result":1})))
+        .collect::<String>();
+    seed(&home, "work/measure/starts.jsonl", &starts);
+    let lessons = study
+        .iter()
+        .map(|&day| {
+            let subject = if day <= repeats + 1 || day > 15 {
+                1
+            } else {
+                day
+            };
+            let outcome = if day <= right + 1 {
+                "confirmed"
+            } else {
+                "not-yet"
+            };
+            let lesson = json!({
+                "at":format!("2026-12-{day:02}T16:00:00Z"), "kind":"lesson",
+                "ref":subject.to_string(), "outcome":outcome
+            });
+            format!("{lesson}\n")
+        })
+        .collect::<String>();
+    seed(&home, "teach/steps.jsonl", &lessons);
+    home
+}
+
+#[test]
+fn step_three_text_names_the_failed_target() {
+    let work = (1..=14).collect::<Vec<_>>();
+    for (right, expected) in [
+        (4, "repeat_right_percent 80.0\nstudy_days 10\nsuccess_red 0"),
+        (
+            3,
+            concat!(
+                "repeat_right_percent 60.0\nstudy_days 10\nsuccess_red 1\n",
+                "success_red_reason repeat_right_percent 60, needs 80 or more"
+            ),
+        ),
+    ] {
+        let home = study_home(&work, &work[..10], 5, right);
+        let output = common::native_command(&home, &["work", "measure", "--step", "3"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).unwrap();
+        let mut excerpt = text
+            .lines()
+            .filter(|line| {
+                line.starts_with("repeat_answers ")
+                    || line.starts_with("repeat_right_percent ")
+                    || line.starts_with("study_days ")
+                    || line.starts_with("success_red")
+            })
+            .collect::<Vec<_>>();
+        excerpt.sort_unstable();
+        assert_eq!(excerpt.join("\n"), format!("repeat_answers 5\n{expected}"));
+    }
+}
+
+#[test]
+fn step_three_freezes_lessons_and_answers_after_fourteen_starts() {
+    let work = (1..=20).collect::<Vec<_>>();
+    for count in [9, 10] {
+        let study = (1..=count).chain(16..=20).collect::<Vec<_>>();
+        let report = step_report(&study_home(&work, &study, 5, 4), "3", None);
+        assert_eq!(report["days"], 20);
+        assert_eq!(report["study_days"], count);
+        assert_eq!(report["repeat_answers"], 5);
+        assert_eq!(report["repeat_right_percent"], 80.0);
+        assert_eq!(report["success_red"], u8::from(count == 9));
+        if count == 9 {
+            assert!(report["success_red_reason"]
+                .as_str()
+                .unwrap()
+                .contains("study_days 9, needs 10 or more"));
+        } else {
+            assert!(report.get("success_red_reason").is_none());
+        }
+    }
+}
+
+#[test]
+fn step_three_needs_work_dates_and_enough_right_repeats() {
+    let study = (1..=10).collect::<Vec<_>>();
+    let work = (1..=14).collect::<Vec<_>>();
+    let gap = (1..=15).filter(|&day| day != 4).collect::<Vec<_>>();
+    for (dates, repeats, right, reason) in [
+        (&work[..], 5, 4, ""),
+        (&gap[..], 5, 4, "study_days"),
+        (&work[..], 4, 4, "repeat_answers"),
+        (&work[..], 5, 3, "repeat_right_percent"),
+        (&work[..13], 5, 4, "days"),
+        (&work[..], 0, 0, "repeat_answers"),
+    ] {
+        let report = step_report(&study_home(dates, &study, repeats, right), "3", None);
+        assert_eq!(report["repeat_answers"], repeats);
+        assert_eq!(report["success_red"], u8::from(!reason.is_empty()));
+        if !reason.is_empty() {
+            assert!(
+                report["success_red_reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains(reason),
+                "{report}"
+            );
+        }
+    }
+}
+
+#[test]
+fn step_three_distinguishes_unreadable_records_from_zero_repeats() {
+    let home = fixture();
+    deploy(&home, 3);
+    seed(&home, "teach/steps.jsonl", "{broken\n");
+    let report = step_report(&home, "3", None);
+    assert_eq!(report["repeat_answers"], "no data");
+    assert_eq!(report["success_red"], "no data");
+    assert!(report["success_red_reason"]
+        .as_str()
+        .unwrap()
+        .contains("repeat_answers"));
+}
+
+fn seed_drills(home: &common::Home) {
+    let rows = (1..=3)
+        .map(|day| {
+            let row = json!({
+                "at":format!("2026-12-{day:02}T16:00:00Z"), "item":"ai-debug-rag-1",
+                "topic":"ai debugging", "owner_grade":true, "graded_by":"self", "rating":"good"
+            });
+            format!("{row}\n")
+        })
+        .collect::<String>();
+    seed(home, "tutor/attempts.jsonl", &rows);
+}
+
+#[test]
+fn unreadable_starts_withhold_the_entire_study_window() {
+    let work = (1..=14).collect::<Vec<_>>();
+    let home = study_home(&work, &[1, 16, 17, 18, 19, 20], 0, 0);
+    seed_drills(&home);
+    assert_eq!(step_report(&home, "3", None)["repeat_answers"], 2);
+    seed(&home, "work/measure/starts.jsonl", "{broken\n");
+    let report = step_report(&home, "3", None);
+    assert_eq!(report["days_reason"], "could not read work starts");
+    for key in [
+        "days",
+        "study_days",
+        "repeat_answers",
+        "repeat_right_percent",
+    ] {
+        assert_eq!(report[key], "no data", "{key}");
+        assert_eq!(report[format!("{key}_reason")], report["days_reason"]);
+    }
+    assert_eq!(report["success_red"], "no data");
+}
+
+#[test]
+fn partial_drills_cannot_decide_but_complete_work_days_can() {
+    for days in [14, 13] {
+        let home = study_home(&(1..=days).collect::<Vec<_>>(), &[], 0, 0);
+        seed_drills(&home);
+        seed(&home, "teach/steps.jsonl", "{broken\n");
+        let report = step_report(&home, "3", None);
+        assert_eq!(report["study_days"], 3);
+        if days == 14 {
+            assert_eq!(report["success_red"], "no data");
+            assert!(report["success_red_reason"]
+                .as_str()
+                .unwrap()
+                .contains("study_days (could not read lesson steps)"));
+        } else {
+            assert_eq!(report["success_red"], 1);
+            assert_eq!(report["success_red_reason"], "days 13, needs 14 or more");
+        }
+    }
+}
+
+#[test]
+fn step_seven_calendar_days_survive_unreadable_starts() {
+    let home = fixture();
+    seed(&home, "work/measure/starts.jsonl", "{broken\n");
+    for (day, days, expected, reasons) in [
+        (16, 14, json!(0), &[][..]),
+        (17, 13, json!(1), &["days 13, needs 14 or more"]),
+    ] {
+        let merge = json!([{
+            "step":7, "day":format!("2026-12-{day}"), "inside":true,
+            "commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "merged_at":1796126400 + (day - 1) * 86400
+        }]);
+        seed(&home, "work/measure/merges.json", &merge.to_string());
+        let report = step_report(&home, "7", None);
+        assert_eq!(report["days"], days);
+        assert_eq!(report["days_reason"], "could not read work starts");
+        check_line(
+            7,
+            json!({
+                "days":report["days"], "days_reason":report["days_reason"],
+                "cost_per_merge":4.50, "bad_merge_percent":18.2
+            }),
+            expected,
+            reasons,
+        );
+    }
+}
+
+#[test]
+fn step_seven_ignores_an_incomplete_repair_share() {
+    check_line(
+        7,
+        json!({"days":14,"cost_per_merge":4.5,"bad_merge_percent":50,
+        "bad_merge_percent_reason":"incomplete history"}),
+        json!("no data"),
+        &["bad_merge_percent (incomplete history)"],
+    );
+}
+
 fn cost_per_merge(
     window: Window,
     count: u64,
@@ -895,7 +1248,16 @@ fn older_and_newer_baselines_keep_saved_numbers() {
     let saved: Value = serde_json::from_slice(&saved.stdout).unwrap();
     assert_eq!(saved["baseline"]["metrics"]["study_days"], 4);
     assert!(!saved.to_string().contains("future_number"));
-    assert_eq!(measure(&home)["baseline"]["metrics"]["study_days"], 4);
+    deploy(&home, 3);
+    let compared = step_report(&home, "3", None);
+    assert_eq!(
+        compared["baseline"]["metrics"],
+        saved["baseline"]["metrics"]
+    );
+    for field in ["repeat_answers", "success_red", "success_red_reason"] {
+        assert!(saved["baseline"]["metrics"].get(field).is_none());
+    }
+    assert_eq!(compared["baseline"]["metrics"]["study_days"], 4);
 }
 
 #[test]
