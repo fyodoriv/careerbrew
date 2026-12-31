@@ -16,6 +16,8 @@ mod step_collect_1770;
 mod step_collect_3297;
 #[path = "../step_project_any_language.rs"]
 mod step_project_any_language;
+#[path = "../step_question_due.rs"]
+mod step_question_due;
 #[path = "../step_team_level.rs"]
 mod step_team_level;
 #[path = "../storage_contracts.rs"]

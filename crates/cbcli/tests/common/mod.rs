@@ -2272,6 +2272,12 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "  --sources            print what to write the update from; sends nothing\n",
         "",
     ),
+    // #3160: recorded help predates timed owner questions.
+    ("stamp,due,recheck,", "stamp,recheck,"),
+    ("stamp, due, recheck,", "stamp, recheck,"),
+    ("    due                 recheck and show questions due now\n", ""),
+    ("                                   [--urgent {leak,main-broken}]\n", ""),
+    ("  --urgent {leak,main-broken}\n                     ask now for a leak or after an hour for a broken main branch\n", ""),
     // #170: the native command `day budget`, in the group's page and errors.
     (",loop,budget}", ",loop}"),
     (", loop, budget)", ", loop)"),
@@ -2325,6 +2331,7 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
 /// Pages of commands that only the native program has.
 pub const NEWER_PAGES: &[&str] = &[
     "day budget",
+    "day question due",
     "jobs levels-sign-in",
     "work measure",
     "work brief",

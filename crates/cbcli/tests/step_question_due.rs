@@ -23,6 +23,40 @@ fn ask(h: &Home, time: &str) -> Vec<Value> {
     h.json(&at(time), DUE)["ask"].as_array().unwrap().clone()
 }
 #[test]
+fn owner_terminal_transcript() {
+    let h = home();
+    h.ok(
+        &at("08:50"),
+        &[
+            "day",
+            "question",
+            "add",
+            "plan",
+            "Choose a label?",
+            "--pick",
+            "Blue",
+            "--recheck",
+            "true",
+        ],
+    );
+    for (time, line) in [
+        (
+            "09:00",
+            "q-de226c5c  /plan  10 min old [open]  Choose a label?; pick: Blue",
+        ),
+        ("11:30", "1 question waiting until 16:00."),
+        (
+            "16:00",
+            "q-de226c5c  /plan  7 h old [open]  Choose a label?; pick: Blue",
+        ),
+    ] {
+        let (code, out) = h.tty(&at(time), &[], &DUE[..3]);
+        assert_eq!(code, 0, "{out}");
+        assert_eq!(out.trim(), line, "{time}");
+    }
+}
+
+#[test]
 fn windows_and_private_text() {
     let h = home();
     let marker = h.base.join("seen");
@@ -186,6 +220,49 @@ fn damaged_or_unwritable_times_never_lose_an_ask() {
     assert_eq!(code, 0);
     assert!(err.contains("now") && err.lines().count() == 1, "{err}");
 }
+#[test]
+fn saving_a_batch_prunes_closed_and_expired_marks() {
+    let h = home();
+    add(&h, "09:00", "Synthetic release", "leak", "true");
+    let id = ask(&h, "09:01")[0]["id"].as_str().unwrap().to_owned();
+    h.ok(&at("09:02"), &["day", "question", "close", &id]);
+    add(&h, "09:03", "Synthetic cleanup", "leak", "true");
+    let saved = || serde_json::from_str::<Value>(&h.read(TIMES)).unwrap();
+    assert_eq!(saved()["urgent"].as_object().unwrap().len(), 1);
+    h.ok(
+        "2026-12-17T10:00:00+00:00",
+        &[
+            "day",
+            "question",
+            "add",
+            "plan",
+            "Synthetic deadline",
+            "--urgent",
+            "leak",
+            "--recheck",
+            "true",
+        ],
+    );
+    assert_eq!(saved()["urgent"].as_object().unwrap().len(), 1);
+}
+
+#[test]
+fn due_has_the_web_confirmation_of_recheck() {
+    let registry: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
+    let row = |name: &str| {
+        registry["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == name)
+            .unwrap()
+    };
+    let due = row("day.question.due");
+    assert_eq!(due["ui"], true);
+    assert!(due["confirm"].is_string());
+    assert_eq!(due["confirm"], row("day.question.recheck")["confirm"]);
+}
+
 #[test]
 fn stale_urgent_mark_does_not_follow_a_reused_id() {
     let h = home();
