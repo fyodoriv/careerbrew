@@ -260,6 +260,7 @@ day.question.add native
 day.question.list native
 day.question.check-text native
 day.question.stamp native
+day.question.due native
 day.question.recheck native
 day.question.close native
 day.loop native

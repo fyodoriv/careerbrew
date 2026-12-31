@@ -1149,12 +1149,14 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
     ), // #20, #2
     ("work.project.source", &["crucial", "changed_at"]), // #33
     ("work.promise.add", &["ask"]), // #119
+    ("day.question.add", &["urgent"]), // #3160
     ("work.session.open", &["always_on"]), // #144
 ];
 
 /// Commands that only the native program has.
 const NEW_COMMANDS: &[&str] = &[
     "day.budget",
+    "day.question.due",
     "jobs.levels-sign-in",
     "work.measure",
     // Intentional difference #3160: omit the native-only brief and start rows from replay.

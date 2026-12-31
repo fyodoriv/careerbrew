@@ -32,7 +32,7 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "day.inbox" => &[INBOX],
         "day.history" => &[STEPS, WRAP, "work_checkouts"],
         "day.question.add" => &["work_steps work_step_timeout work_slow_percent", WRAP, "work_checkouts"],
-        "day.question.check-text" | "day.question.recheck" | "day.question.stamp" => &["timezone"],
+        "day.question.check-text" | "day.question.due" | "day.question.recheck" | "day.question.stamp" => &["timezone"],
         "day.end" => &[STEPS, WRAP, PLAN, REPORT, "agent_keep_days work_checkouts"],
         "day.loop" if args.text("action") == Some("end") => &["agent_keep_days"],
         "day.loop" if matches!(args.text("action"), Some("pass" | "run" | "catch-up")) => {
