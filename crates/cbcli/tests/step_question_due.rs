@@ -244,6 +244,29 @@ fn closed_items_leave_the_window_free() {
     assert!(h.ok(&at("09:03"), &DUE[..3]).contains("suggested answer"));
 }
 #[test]
+fn a_close_between_recheck_and_claim_wins() {
+    let h = home();
+    let day = h.data.join("day/work-2026-12-03.json");
+    let closed = h.base.join("closed.json");
+    add(&h, "09:00", "Synthetic first", "", "true");
+    // The second probe publishes a concurrent close after the first probe passed.
+    let probe = format!(
+        "sh -c 'test ! -f \"$1\" || mv \"$1\" \"$2\"' probe {} {}",
+        closed.display(),
+        day.display()
+    );
+    add(&h, "09:01", "Synthetic second", "", &probe);
+    let mut snapshot: Value = serde_json::from_slice(&fs::read(&day).unwrap()).unwrap();
+    snapshot["questions"][0]["closed"] = serde_json::json!("answered");
+    snapshot["questions"][0]["closedAt"] = serde_json::json!(at("09:02"));
+    fs::write(&closed, snapshot.to_string()).unwrap();
+    let rows = ask(&h, "09:02");
+    assert!(!closed.exists());
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], snapshot["questions"][1]["id"]);
+}
+
+#[test]
 fn damaged_or_unwritable_times_never_lose_an_ask() {
     let h = home();
     add(&h, "09:00", "Synthetic first", "", "true");
