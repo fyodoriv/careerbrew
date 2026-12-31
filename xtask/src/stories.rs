@@ -395,7 +395,11 @@ pub fn check() -> io::Result<ExitCode> {
             ))
         }
     }
-    if Path::new("web/src/desktop/panel.html").exists() {
+    // Pre-panel compatibility fixtures have neither tabs nor panel stories.
+    if router.contains("tab:")
+        || text.contains("## One work panel")
+        || text.contains("- **Panel**:")
+    {
         panel(&text, &router, &mut errors);
     }
     for error in &errors {

@@ -42,10 +42,23 @@ for (const role of ["personal", "corporate"]) {
     expect(actions).toEqual([{ key: worker }, { window: windowKey }]);
     expect(context.pages()).toHaveLength(1);
     if (role === "corporate") {
-      expect(requests.filter(p => /^\/api\/(jobs|interviews|cards|library|drill|exercises)(\/|$)/.test(p))).toEqual([]);
+      expect(requests.filter(p => /^\/api\/(jobs|interviews|cards|library|drill|exercises|study|indie)(\/|$)/.test(p))).toEqual([]);
     }
   });
 }
+
+test("US-117 jobs_tab_first: next actions and pipeline are on Jobs, the rest is one link away", async ({ page }) => {
+  await page.goto(`/?panel=${windowKey}#/jobs&token=${TOKEN}`);
+  const next = page.getByRole("heading", { name: "Next 3 actions", exact: true });
+  const pipeline = page.getByRole("heading", { name: "Pipeline", exact: true });
+  await expect(next).toBeVisible();
+  await expect(pipeline).toBeVisible();
+  await page.getByRole("link", { name: "Target, openings, news and hours" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Command center" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Target and timeline", exact: true })).toBeVisible();
+  await expect(next).toHaveCount(0);
+  await expect(pipeline).toHaveCount(0);
+});
 
 test("US-124 work_page_needs_you_first: many decisions fold to previews and a waiting worker stays on the first screen", async ({ page }) => {
   const sent: string[] = [];

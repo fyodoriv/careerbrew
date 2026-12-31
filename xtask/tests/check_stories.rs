@@ -782,7 +782,7 @@ mod panel_gate {
     use std::process::Command;
 
     const ROUTER: &str = r#"
-      { id: "today", label: "Today" },
+      { id: "today", label: "Today", tab: "Today" },
       { id: "jobs", label: "Job hunt", personalOnly: true },
     "#;
 
@@ -827,7 +827,6 @@ mod panel_gate {
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path();
         write(repo, "web/src/router.ts", ROUTER);
-        write(repo, "web/src/desktop/panel.html", "");
         write(repo, "config/goals.yaml", "metrics: {}\n");
         write(
             repo,
@@ -874,6 +873,7 @@ mod panel_gate {
                 "**Panel**: Dashboard",
                 "US-01: no **Panel**",
             ),
+            ("- **Panel**: Today", "", "US-01: no **Panel**"),
             ("**Panel**: Today", "**Panel**: None", "US-01: no **Panel**"),
             (
                 "Given story 01, when the panel opens",

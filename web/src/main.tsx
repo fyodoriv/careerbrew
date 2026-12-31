@@ -2,7 +2,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { ApiError, exercisePage, ExerciseStorageError, storageWarning } from "./api";
-import { DesktopSignIn } from "./desktop/DesktopSignIn";
 import { capturePanel } from "./desktop/panel";
 import "./styles.css";
 
@@ -24,10 +23,10 @@ if (window.location.pathname === "/exercises") {
   });
 } else {
   // Read before the router drops the hash state.
-  const panel = capturePanel();
+  capturePanel();
   createRoot(root).render(
     <StrictMode>
-      {panel ? <DesktopSignIn><App /></DesktopSignIn> : <App />}
+      <App />
     </StrictMode>,
   );
 }

@@ -5,6 +5,7 @@ import { api } from "./api";
 import { startLiveRefresh, useLiveStatus } from "./live";
 import { ReportsView } from "./reports";
 import { JobSearchView, PipelineFirst } from "./search";
+import { DesktopSignIn } from "./desktop/DesktopSignIn";
 import { capturePanel } from "./desktop/panel";
 import { InterviewVim } from "./desktop/WorkPanel";
 import { BackLink, DetailNav, PanelNav } from "./nav";
@@ -103,6 +104,8 @@ export default function App() {
             <Loading label="your sign-in" />
           ) : typeof session.state === "object" ? (
             <BlockError label="your sign-in" error={session.state.error} busy={session.retrying} retry={session.retry} />
+          ) : session.state === "signed-out" && capturePanel() ? (
+            <DesktopSignIn onPaired={session.adopt} onRecheck={session.retry} busy={session.retrying} />
           ) : session.state !== "ok" ? (
             <SignInPage state={session.state} view={route.view} onRetry={session.retry} busy={session.retrying} />
           ) : blocked && role === null ? null : blocked && role === "corporate" ? (

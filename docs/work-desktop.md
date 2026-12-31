@@ -18,14 +18,15 @@ node "$(careerbrew where)/web/src/desktop/work.ts" start
 
 ## First sign-in
 
-A browser that is already signed in opens the app at once. A new one shows a ten-character code. The owner runs this in the app's terminal and types the code:
+A browser that is already signed in opens the app at once. A signed-out one shows a ten-character code in the same tab, also after the sign-in expires or is rotated. The panel has no button that opens another browser. The owner runs this in the app's terminal and types the code:
 
 ```sh
 node "$(careerbrew where)/web/src/desktop/work.ts" approve
 ```
 
 - **Only the owner approves. An agent never runs `approve`**, never types a code and never reads a code from a tab.
-- Type only the code in your own panel. It works once, for that tab and the server that showed it, and expires after two minutes.
+- Type only the code in your own panel. It works once, for that tab and the server that showed it, and expires after two minutes. The panel then shows the next code by itself.
+- A failed request is retried after 1.5, 3 and 6 seconds. Then the panel stops and waits for **Check again**, which also picks up a sign-in made in another tab.
 - **Approval signs the browser in to careerbrew, not only that tab**, the same as `careerbrew open`. New tabs and restarts stay signed in until the sign-in expires or `careerbrew web rotate-token` runs. Never publish the panel or pair a different window.
 - The check for an interactive terminal stops accidents. It does not stop a hostile program that already runs as you.
 

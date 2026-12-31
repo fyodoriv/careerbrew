@@ -1,10 +1,12 @@
-// The first sign-in of a desktop panel tab. An already signed-in browser passes
-// straight through. A new one shows a code that only the owner can approve.
-import { useEffect, useState, type ReactNode } from "react";
-import { pairDesktop, signIn } from "../api";
-import { initialSession } from "../session";
+// Sign-in for a desktop panel tab with no token and no cookie: at first, or after rotation or expiry.
+// It shows a code that only the owner can approve. The panel never offers to open another browser:
+// that browser has its own cookies, so it cannot sign this tab in.
+import { useEffect, useState } from "react";
+import { pairDesktop } from "../api";
 
 const TAB = "careerbrew-panel-tab";
+const POLL = 1500;
+const RETRY = [POLL, 3000, 6000];  // then stop, and wait for "Check again"
 
 // Browser-tab scope. It never leaves this origin and works for one approval.
 function tabSecret(): string {
@@ -16,55 +18,61 @@ function tabSecret(): string {
   return secret;
 }
 
-export function DesktopSignIn({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(() => initialSession() !== "checking");
+export function DesktopSignIn({ onPaired, onRecheck, busy }: { onPaired: () => void; onRecheck: () => void; busy: boolean }) {
   const [code, setCode] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
   useEffect(() => {
-    if (open) return;
     let stopped = false;
     let timer = 0;
+    let misses = 0;
     const pair = async () => {
-      const reply = await pairDesktop(tabSecret());
+      let reply: Awaited<ReturnType<typeof pairDesktop>>;
+      // Blocked storage or a failed request counts as one miss.
+      try { reply = await pairDesktop(tabSecret()); } catch { reply = "unavailable"; }
       if (stopped) return;
-      // With no daemon, or a refusal, the app shows its usual sign-in page.
-      if (typeof reply !== "object") return setOpen(true);
-      setCode(reply.code);
-      timer = window.setTimeout(() => void pair().catch(() => setOpen(true)), 1500);
+      if (reply === "ready") return onPaired();
+      if (reply !== "unavailable") {
+        misses = 0;
+        setCode(reply.code);
+      } else if (misses === RETRY.length) {
+        setCode("");
+        return setFailed(true);
+      }
+      timer = window.setTimeout(() => void pair(), reply === "unavailable" ? RETRY[misses++] : POLL);
     };
-    const start = async () => {
-      const state = await signIn();
-      if (stopped) return;
-      if (state !== "signed-out") return setOpen(true);
-      await pair();
-    };
-    // A signed link can arrive in the already open tab. The app's own
-    // hash listener only mounts after this screen closes.
-    const linked = () => {
-      if (/token=[A-Za-z0-9_-]+/.test(window.location.hash) && initialSession() !== "checking") setOpen(true);
-    };
-    window.addEventListener("hashchange", linked);
-    void start().catch(() => setOpen(true));
+    void pair();
     return () => {
       stopped = true;
-      window.removeEventListener("hashchange", linked);
       window.clearTimeout(timer);
     };
-  }, [open]);
-  if (open) return children;
-  if (!code) return <p role="status">Signing in…</p>;
+  }, [round, onPaired]);
+  // Try the cookie again (another tab may have signed in), and restart stopped polling.
+  const recheck = () => {
+    onRecheck();
+    if (!failed) return;
+    setFailed(false);
+    setRound(n => n + 1);
+  };
   return (
-    <main>
-      <section className="card signin" aria-labelledby="pair-title">
-        <h2 id="pair-title">Approve this panel</h2>
-        <p>Code: <code>{code}</code></p>
-        <p>Approval gives this browser full access to Careerbrew. New tabs and restarts stay signed in until the sign-in expires or you run <code>careerbrew web rotate-token</code>.</p>
-        <p>In this app’s terminal, run this and type the code:</p>
-        <p><code>node "$(careerbrew where)/web/src/desktop/work.ts" approve</code></p>
-        <p className="muted">Type only the code you see in your own panel. It works once and expires in two minutes. If this window sets <code>CAREERBREW_HOME</code>, set the same value in that terminal.</p>
-        <div className="buttons">
-          <button type="button" onClick={() => setOpen(true)}>Use the usual sign-in</button>
-        </div>
-      </section>
-    </main>
+    <section className="card signin" aria-labelledby="pair-title">
+      <h2 id="pair-title">Approve this panel</h2>
+      {failed ? (
+        <p role="alert">No code yet: careerbrew did not give this panel one. Run <code>/work</code> again in this app, then check again.</p>
+      ) : !code ? (
+        <p role="status">Getting a code…</p>
+      ) : (
+        <>
+          <p>Code: <code>{code}</code></p>
+          <p>Approval gives this browser full access to Careerbrew. New tabs and restarts stay signed in until the sign-in expires or you run <code>careerbrew web rotate-token</code>.</p>
+          <p>In this app’s terminal, run this and type the code:</p>
+          <p><code>node "$(careerbrew where)/web/src/desktop/work.ts" approve</code></p>
+          <p className="muted">Type only the code you see in your own panel. It works once and expires in two minutes. If this window sets <code>CAREERBREW_HOME</code>, set the same value in that terminal.</p>
+        </>
+      )}
+      <div className="buttons">
+        <button type="button" aria-busy={busy} aria-disabled={busy} onClick={busy ? undefined : recheck}>{busy ? "Checking…" : "Check again"}</button>
+      </div>
+    </section>
   );
 }
