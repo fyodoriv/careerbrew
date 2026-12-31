@@ -160,7 +160,7 @@ fn death_and_pid_reuse_but_never_age_allow_takeover() {
             1
         )
         .contains("alive"));
-        if reuse {
+        let takeover = if reuse {
             row["process"]["started_at"] = "earlier".into();
             let key = careerbrew_vault::synthetic::key_for_data(
                 &h.data,
@@ -173,15 +173,16 @@ fn death_and_pid_reuse_but_never_age_allow_takeover() {
                 careerbrew_vault::seal(key.trim(), format!("{row}\n").as_bytes()).unwrap(),
             )
             .unwrap();
+            let takeover = output(&mut cmd(&h, "b", TAKE), 0);
+            child.kill().unwrap();
+            child.wait().unwrap();
+            takeover
         } else {
             child.kill().unwrap();
             child.wait().unwrap();
-        }
-        assert!(output(&mut cmd(&h, "b", TAKE), 0).contains("@2"));
-        if reuse {
-            child.kill().unwrap();
-            child.wait().unwrap();
-        }
+            output(&mut cmd(&h, "b", TAKE), 0)
+        };
+        assert!(takeover.contains("@2"));
         output(&mut cmd(&h, "a", RELEASE), 2);
         for kind in ["handover", "fact"] {
             output(&mut add(&h, "a", kind, FIRST), 2);
