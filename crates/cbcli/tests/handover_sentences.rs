@@ -140,7 +140,11 @@ fn empty_week_stops_focus_but_measure_can_report_no_data() {
             1,
             "No workdays are set. Add at least one day to work_days",
         ),
-        ("measure", 0, "bad_merge_percent no data"),
+        (
+            "measure",
+            0,
+            "days_behind no data\ndays_behind_reason days_behind: no workday outcome recorded",
+        ),
     ] {
         let out = native_command(&home, &["work", verb]).output().unwrap();
         assert_eq!(out.status.code(), Some(code), "{verb}: {out:?}");
