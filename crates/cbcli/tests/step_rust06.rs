@@ -136,7 +136,10 @@ fn score_transfer_is_closed_in_both_directions() {
     let saved = std::fs::read(&record).unwrap();
     assert!(saved.starts_with(careerbrew_vault::MAGIC));
     std::fs::write(&path, &raw[..raw.len() / 2]).unwrap();
-    score_cli(&b, &import, 2);
+    assert_eq!(
+        score_cli(&b, &import, 2),
+        "error: Check the pairing key and copy the complete score file again.\n"
+    );
     assert_eq!(std::fs::read(&record).unwrap(), saved);
     let other = score_home("personal");
     put(
@@ -166,7 +169,11 @@ fn imported_mastery_skips_the_first_lesson_until_undo() {
     .unwrap();
     std::fs::write(b.data.join("goals.yaml"),"queue:\n- id: ai\n  kind: learn\n  title: Learn AI\n  topics: [ai engineering]\n  minutes_per_day: 60\n").unwrap();
     let next = || -> Value {
-        serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap()
+        let mut step: Value =
+            serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap();
+        // Each call starts a new wall-clock timer, even for the same lesson.
+        step.as_object_mut().unwrap().remove("started");
+        step
     };
     let measure = || -> Value {
         let out = native_command(&b, &["work", "measure", "--step", "12", "--json"])
