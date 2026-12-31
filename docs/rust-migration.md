@@ -9817,8 +9817,9 @@ branch back to the default branch when it has no unsaved file (untracked ones
 count), tracks an upstream and holds no commit that is on no remote; any other
 branch stays and is named. It deletes, resets and stashes nothing.
 An ignored file that the default branch tracks keeps the branch too. The switch
-counts in `updated` and `changed_files`. With the setting on, a plugin without a
-tree digest hands over to Python before any switch, so no branch returns.
+counts in `updated` and `changed_files`. If a nonlocal plugin lacks a tree digest
+in `plugins.lock.json`, `day start --update-only --force` names the problem before
+any switch. Plain startup and a release of a held version still run natively.
 `day_recommended_items "program=install command,…"` names each program that is
 not installed, with its command. It installs nothing while
 `day_install_recommended` is off (the default). When it is on, each command of

@@ -1186,3 +1186,4 @@ day.plan;day.next;day.log;work.focus;day.send;day.pm-grade;day.watch;start,"An i
 day.start,"A copy of a handoff file is in the day folder, so move or delete it, then start again.",crates/cbcli/src/steps/rust28b_day.rs::start_day,rare,refuse,
 day.handoff;start,"A copy of a handoff file is in the day folder, so move or delete it, then run the command again.",crates/cbcli/src/steps/rust28b_day.rs::handoff_copy_stop,rare,refuse,
 day.*,"careerbrew cannot write to its data folder, so give this command write access to it (an agent sandbox can also refuse the write).",crates/cbcli/src/steps/mod.rs::closed_home,state,refuse,
+day.start,"A plugin entry in plugins.lock.json has no tree digest, so reinstall that plugin with careerbrew plugin add <trusted-source-folder>.",crates/cbcli/src/steps/rust28b_start.rs::update_inner,rare,refuse,

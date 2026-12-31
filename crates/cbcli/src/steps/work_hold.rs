@@ -120,6 +120,14 @@ fn read(repo: &Path) -> Check<Value> {
     }
 }
 
+fn is_idle(state: &Value) -> bool {
+    state["held"] != true && state["goal"].is_null()
+}
+
+pub(super) fn idle(repo: &Path) -> bool {
+    read(repo).is_ok_and(|state| is_idle(&state))
+}
+
 pub(crate) fn tested(repo: &Path) -> bool {
     read(repo).is_ok_and(|s| s["tested"] == true)
 }
@@ -520,7 +528,7 @@ impl Version {
             }
             other => other?,
         };
-        let idle = state["held"] != true && state["goal"].is_null();
+        let idle = is_idle(&state);
         if ordinary && detached && idle && warning.is_none() {
             return Ok(Self::unavailable(DETACHED));
         }

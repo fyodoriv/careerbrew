@@ -624,7 +624,8 @@ fn each_blamed_part_names_one_ledger_row() {
         ("Unset CAREERBREW_EXTRA_KNOWLEDGE", 2),
         ("data file or folder is a link", 3),
     ];
-    let mut sites = NAMED.len() + CASES.len() + 1; // closed data folder below
+    // Closed data folder below and the missing plugin digest in refresh_checkouts.
+    let mut sites = NAMED.len() + CASES.len() + 2;
     for (part, count) in watcher {
         assert_eq!(
             parts.iter().filter(|&&p| p == part).count(),
