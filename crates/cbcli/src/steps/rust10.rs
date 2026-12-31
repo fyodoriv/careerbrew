@@ -56,7 +56,19 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Read before any write: a refusal here leaves the home as it was.
-    let terms = ctx.say_terms()?;
+    let terms = match ctx.say_terms() {
+        Some(terms) => terms,
+        None if matches!(name, "work.claim.take" | "work.claim.release")
+            && args
+                .text("resource")
+                .is_some_and(|r| r.starts_with("issue:")) =>
+        {
+            return Some(super::work_board::outcome(Err(
+                "Cannot check private terms.".into(),
+            )));
+        }
+        None => return None,
+    };
     let json = args.flag("json");
     let (out, how) = match name {
         "draft.fit" => return draft_fit(args, ctx, &terms),
@@ -1056,7 +1068,7 @@ pub(crate) mod work {
         let value = raw.trim_matches(is_space);
         let short = value.chars().count() <= 200;
         if let Some(rest) = value.strip_prefix("pr:") {
-            return pull_resource(rest)
+            return numbered_resource("pr", rest)
                 .filter(|_| raw == value && short)
                 .ok_or_else(|| {
                     "a PR claim is pr:owner/repo#number, with no whitespace or leading zeroes"
@@ -1077,8 +1089,8 @@ pub(crate) mod work {
         ))
     }
 
-    /// `owner/repo#number` after `pr:`, with owner and repo in lower case.
-    fn pull_resource(rest: &str) -> Option<String> {
+    /// `owner/repo#number` after `pr:` or `issue:`, with owner and repo in lower case.
+    pub(in crate::steps) fn numbered_resource(kind: &str, rest: &str) -> Option<String> {
         let (owner, rest) = rest.split_once('/')?;
         let (repo, number) = rest.split_once('#')?;
         let part = |s: &str| {
@@ -1091,7 +1103,7 @@ pub(crate) mod work {
             && number.bytes().next().is_some_and(|b| b != b'0');
         (part(owner) && part(repo) && number_ok).then(|| {
             format!(
-                "pr:{}/{}#{number}",
+                "{kind}:{}/{}#{number}",
                 owner.to_ascii_lowercase(),
                 repo.to_ascii_lowercase()
             )
@@ -1144,6 +1156,10 @@ pub(crate) mod work {
     // ---------- work claim take ----------
 
     pub(super) fn claim_take(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        if args.text("resource")?.starts_with("issue:") {
+            use super::super::work_board;
+            return Some(work_board::outcome(work_board::claim(args, ctx, false)));
+        }
         take_claim(
             args.text("resource")?,
             args.text("session")?,
@@ -1305,6 +1321,10 @@ pub(crate) mod work {
     // ---------- work claim release ----------
 
     pub(super) fn claim_release(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        if args.text("resource")?.starts_with("issue:") {
+            use super::super::work_board;
+            return Some(work_board::outcome(work_board::claim(args, ctx, true)));
+        }
         let (raw_res, raw_session) = (args.text("resource")?, args.text("session")?);
         let res = match resource(raw_res, &ctx.say_terms()?) {
             Ok(res) => res,
@@ -1769,6 +1789,19 @@ pub(crate) mod work {
     /// resources in full where business data shows and hidden elsewhere.
     pub(super) fn claim_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let show = show_work_records(ctx, args.flag("json"))?;
+        let (issues, stderr, code) =
+            match super::super::work_board::list(ctx, show, args.flag("json")) {
+                Ok(rows) => (rows, String::new(), 0),
+                Err(msg) => (Vec::new(), format!("{msg}\n"), 1),
+            };
+        let finish = |stdout| {
+            Some(Outcome {
+                stdout,
+                stderr,
+                code,
+                emit_event: true,
+            })
+        };
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
@@ -1800,7 +1833,8 @@ pub(crate) mod work {
         }
         let mut out = String::new();
         if args.flag("json") && show {
-            return served(format!("{{\"claims\": [{}]}}\n", full.join(", ")), 0);
+            full.extend(issues);
+            return finish(format!("{{\"claims\": [{}]}}\n", full.join(", ")));
         }
         if args.flag("json") {
             out.push_str("{\"claims\": [");
@@ -1816,8 +1850,14 @@ pub(crate) mod work {
                     quote(kind)
                 ));
             }
+            for (i, issue) in issues.iter().enumerate() {
+                if i > 0 || !rows.is_empty() {
+                    out.push_str(", ");
+                }
+                out.push_str(issue);
+            }
             out.push_str("]}\n");
-            return served(out, 0);
+            return finish(out);
         }
         for (i, [session, _, until, kind]) in rows.iter().enumerate() {
             let hhmm = until.chars().skip(11).take(5).collect::<String>();
@@ -1827,8 +1867,11 @@ pub(crate) mod work {
             };
             out.push_str(&format!("  {resource}  session {session}  until {hhmm}\n"));
         }
-        out.push_str(&format!("claims: {} held\n", rows.len()));
-        served(out, 0)
+        for issue in &issues {
+            out.push_str(issue);
+        }
+        out.push_str(&format!("claims: {} held\n", rows.len() + issues.len()));
+        finish(out)
     }
 
     /// Owner JSON keeps all fields of a stored claim in their saved order.

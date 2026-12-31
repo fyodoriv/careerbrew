@@ -2648,7 +2648,7 @@ fn dated(rel: &str, prefix: &str) -> bool {
 fn unread_record(rel: &str) -> bool {
     matches!(
         rel,
-        "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
+        "work/board.jsonl" | "work/.board.jsonl.lock" | "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
         // Python never opens a sync copy of a handoff file here.
         || super::rust15::handoff_copy(rel)

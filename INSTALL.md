@@ -193,6 +193,12 @@ the failed count. The installer creates `.metrics/` and `private/`.
 If only `.metrics/` is missing, run `mkdir -p .metrics` in the checkout.
 This repair works without Rust.
 
+If the native dependency or deployed commands check crashes, the line
+shows a Rust error code or a short reason. The crash line recommends
+`cargo fetch --locked` only for a missing package. For a compiler error
+or unknown failure, run the command on the line locally. Its full output
+can contain paths and source code. Keep it out of shared reports.
+
 If you use `local-models`, it reads `.agents/local-models` from this checkout
 under its scan roots and keeps the Ollama model during cleanup. Run
 `local-models status` to check the reservation. If you change the `local`

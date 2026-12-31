@@ -182,6 +182,8 @@ work.task-set native
 work.impact native
 work.task native
 work.done native
+board.add native
+board.next native
 ladder.list native
 ladder.import native
 ladder.levels native

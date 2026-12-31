@@ -8,6 +8,8 @@ approvals.show,init,native,handled
 backup.create,init,native,handled
 backup.restore,init,native,handled
 backup.verify,init,native,handled
+board.add,init,native,handled
+board.next,init,native,handled
 cards.add,init,native,handled
 cards.explain-queue,init,native,handled
 cards.grade,init,native,handled
@@ -380,6 +382,8 @@ approvals.show,plugin,native,handled
 backup.create,plugin,native,handled
 backup.restore,plugin,native,handled
 backup.verify,plugin,native,handled
+board.add,plugin,native,handled
+board.next,plugin,native,handled
 cards.add,plugin,native,handled
 cards.explain-queue,plugin,native,handled
 cards.grade,plugin,native,handled
@@ -752,6 +756,8 @@ approvals.show,tty,native,handled
 backup.create,tty,native,handled
 backup.restore,tty,native,handled
 backup.verify,tty,native,handled
+board.add,tty,native,handled
+board.next,tty,native,handled
 cards.add,tty,native,handled
 cards.explain-queue,tty,native,handled
 cards.grade,tty,native,handled
@@ -1124,6 +1130,8 @@ approvals.show,used,native,handled
 backup.create,used,native,handled
 backup.restore,used,native,handled
 backup.verify,used,native,handled
+board.add,used,native,handled
+board.next,used,native,handled
 cards.add,used,native,handled
 cards.explain-queue,used,native,handled
 cards.grade,used,native,handled
@@ -1496,6 +1504,8 @@ approvals.show,seeded,native,handled
 backup.create,seeded,native,handled
 backup.restore,seeded,native,handled
 backup.verify,seeded,native,handled
+board.add,seeded,native,handled
+board.next,seeded,native,handled
 cards.add,seeded,native,handled
 cards.explain-queue,seeded,native,handled
 cards.grade,seeded,native,handled
