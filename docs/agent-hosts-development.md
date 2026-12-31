@@ -384,6 +384,14 @@ Prediction recorded against 97555bc51, before the change.
 - **Pivot** — One lost workflow, duplicate, unsafe request or changed draft stops rollout. If a host lacks direct focus, keep its verified destination and explain the remaining action. A simulated host does not prove a live handoff.
 - **Anchor** — The [desktop guide](work-desktop.md), [user stories](user-stories.md) and [agent hosts](agent-hosts.md) define the checks.
 
+### Recover in the existing desktop panel (#3460)
+
+- **Hypothesis** — Expiry falls through to browser sign-in because the panel handles only the initial load. A deleted HTML entry also disables story validation. Using the current session and router keeps recovery in the app and makes the check run on this build.
+- **Measurement** — Run hosted web unit tests, `check-stories` and its negative controls. Reload an isolated desktop panel after expiry. Check that refreshing a lesson or starting the next build preserves work.
+- **Success** — One replacement code after expiry, zero outside windows, all 139 current stories checked and a missing Panel line rejected. No lost drafts.
+- **Pivot** — Any unapproved access, second window, skipped validation or overwritten answer stops rollout. Keep the original chat usable.
+- **Anchor** — US-124 requires one app. US-115 keeps sessions with their tasks.
+
 ## Desktop session panel and interview practice (US-115, US-124)
 
 - **Hypothesis**. A single live view of the existing project records plus host worker locations will let an owner find work across three desktop apps without starting a second session. Routing exercises through the host terminal will preserve answers across repeated starts.
