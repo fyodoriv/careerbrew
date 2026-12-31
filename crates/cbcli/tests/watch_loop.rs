@@ -3629,6 +3629,10 @@ fn isolated_source(source: &str, file: &str, bad: &str, kept: &str, previous: &s
     let cursors: Value =
         serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
     for name in ["calendar", "mail", "evidence", "feed"] {
+        if name == "calendar" && source == "feed" {
+            assert!(cursors.get(name).is_none(), "{cursors}");
+            continue;
+        }
         let incomplete = name == source || (name == "mail" && source == "evidence");
         assert_eq!(cursors[name]["ok"], !incomplete, "{name}: {cursors}");
     }
@@ -3794,20 +3798,23 @@ fn repaired_rules_classify_the_deferred_meeting() {
         );
         String::from_utf8(out.stdout).unwrap()
     };
+    let previous = serde_json::json!({"at": "2026-12-02T09:00:00", "ok": true});
+    home.write(
+        "day/cursors.json",
+        &serde_json::json!({"calendar": previous}).to_string(),
+    );
     home.write("work/feed-rules.yaml", "rules: [\n");
     let log = pull();
     assert!(log.contains("work/feed-rules.yaml"), "{log}");
     assert!(saved_meetings(&home).is_empty());
+    let cursors: Value =
+        serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["calendar"], previous);
 
     home.write(
         "work/feed-rules.yaml",
         "rules:\n- {name: personal, when: {text: [dentist]}, personal: true}\n",
     );
-    // Make the next calendar pull due without changing any saved results.
-    let mut cursors: Value =
-        serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
-    cursors.as_object_mut().unwrap().remove("calendar");
-    home.write("day/cursors.json", &cursors.to_string());
     let log = pull();
     let meetings = saved_meetings(&home);
     assert_eq!(meetings.len(), 1, "{log}");

@@ -1214,19 +1214,28 @@ fn plan_as(
     } else {
         None
     };
-    let source = watch_source(store, root, "calendar")?;
-    if quiet && matches!(source, WatchSource::Linked) {
+    let rules_unreadable = careerbrew_web::watch_input::invalid_rules(store, root);
+    let source = if rules_unreadable {
+        None
+    } else {
+        Some(watch_source(store, root, "calendar")?)
+    };
+    if quiet && matches!(source, Some(WatchSource::Linked)) {
         return None;
     }
-    let calendar_error = source.failure();
+    let calendar_error = source.as_ref().and_then(WatchSource::failure);
     // Every turn reads this list and leaves the day log out when it is
     // damaged, so every turn says so, also when the calendar is not due.
     if calendar_error.is_some() {
         unread.push("day/calendars.yaml");
     }
     let pivots = changes.as_ref().and_then(|preview| preview.pivots.as_ref());
-    let meetings = if runs.contains(&"calendar") {
-        match source {
+    let meetings = if rules_unreadable {
+        // A skipped pull must stay due when the rules are repaired.
+        runs.retain(|name| *name != "calendar");
+        MeetingPlan::default()
+    } else if runs.contains(&"calendar") {
+        match source? {
             WatchSource::Mail => return None,
             WatchSource::Failed(class) => {
                 source_errors.push(("calendar", class));
@@ -1242,7 +1251,7 @@ fn plan_as(
     } else {
         MeetingPlan {
             // Even a fresh cursor may have a linked Outlook source outside calendars.yaml.
-            linked: matches!(source, WatchSource::Linked)
+            linked: matches!(source, Some(WatchSource::Linked))
                 || (!quiet
                     && calendar_error.is_none()
                     && calendar(ctx, store, day, CalendarRead::Check)?.linked),
@@ -1309,7 +1318,7 @@ fn plan_as(
         unread.push(file);
         source_errors.push(("evidence", "ValueError"));
     }
-    let feed = if careerbrew_web::watch_input::invalid_rules(store, root) {
+    let feed = if rules_unreadable {
         unread.push("work/feed-rules.yaml");
         source_errors.push(("feed", "ValueError"));
         Vec::new()
