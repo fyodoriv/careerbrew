@@ -7,7 +7,7 @@ use careerbrew_vault::{
 use careerbrew_workday::task_board::{Board, Kind, Process, Record, Take};
 use chrono::Utc;
 use serde_json::{json, Value};
-use std::{fs, io::ErrorKind, path::Path, process::Command};
+use std::{io::ErrorKind, path::Path, process::Command};
 
 const FILE: &str = "work/board.jsonl";
 const DAMAGED: &str = "Check the damaged or unreadable work/board.jsonl before retrying.";
@@ -15,7 +15,7 @@ type Result<T> = std::result::Result<T, String>;
 type Reply = Result<(String, i32)>;
 
 fn error(err: StoreError) -> String {
-    if matches!(&err,StoreError::Io(e) if matches!(e.kind(),ErrorKind::PermissionDenied|ErrorKind::ReadOnlyFilesystem))
+    if matches!(&err, StoreError::Io(e) if matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem))
     {
         return work_chat::save_error("save the board", err);
     }
@@ -133,7 +133,6 @@ fn change(
     decide: impl FnOnce(&Board) -> Result<(Option<Record>, String, i32)>,
 ) -> Reply {
     let path = ctx.root.join(FILE);
-    fs::create_dir_all(ctx.root.join("work")).map_err(|e| error(e.into()))?;
     lock::with_lock(&path, || {
         let vault = Context::from_env().map_err(|_| DAMAGED)?;
         let store = vault.store();
@@ -343,6 +342,9 @@ fn next(args: &Parsed, ctx: &Ctx) -> Reply {
         )
     };
     let terms = ctx.say_terms().ok_or("Cannot check private terms.")?;
+    if careerbrew_policy::outputs::redact(&r.task, &terms) != r.task {
+        return Err("Cannot show a task that contains private terms.".into());
+    }
     let text = careerbrew_policy::outputs::redact(&r.text, &terms);
     let kind = json!(r.kind);
     let render = |text: &str, cut: bool| {

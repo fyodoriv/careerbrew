@@ -55,19 +55,20 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if matches!(name, "work.claim.take" | "work.claim.release")
-        && args
-            .text("resource")
-            .is_some_and(|r| r.starts_with("issue:"))
-    {
-        return Some(super::work_board::outcome(super::work_board::claim(
-            args,
-            ctx,
-            name == "work.claim.release",
-        )));
-    }
     // Read before any write: a refusal here leaves the home as it was.
-    let terms = ctx.say_terms()?;
+    let terms = match ctx.say_terms() {
+        Some(terms) => terms,
+        None if matches!(name, "work.claim.take" | "work.claim.release")
+            && args
+                .text("resource")
+                .is_some_and(|r| r.starts_with("issue:")) =>
+        {
+            return Some(super::work_board::outcome(Err(
+                "Cannot check private terms.".into(),
+            )));
+        }
+        None => return None,
+    };
     let json = args.flag("json");
     let (out, how) = match name {
         "draft.fit" => return draft_fit(args, ctx, &terms),
@@ -1088,7 +1089,7 @@ pub(crate) mod work {
         ))
     }
 
-    /// `owner/repo#number` after `pr:`, with owner and repo in lower case.
+    /// `owner/repo#number` after `pr:` or `issue:`, with owner and repo in lower case.
     pub(in crate::steps) fn numbered_resource(kind: &str, rest: &str) -> Option<String> {
         let (owner, rest) = rest.split_once('/')?;
         let (repo, number) = rest.split_once('#')?;
@@ -1155,6 +1156,10 @@ pub(crate) mod work {
     // ---------- work claim take ----------
 
     pub(super) fn claim_take(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        if args.text("resource")?.starts_with("issue:") {
+            use super::super::work_board;
+            return Some(work_board::outcome(work_board::claim(args, ctx, false)));
+        }
         take_claim(
             args.text("resource")?,
             args.text("session")?,
@@ -1316,6 +1321,10 @@ pub(crate) mod work {
     // ---------- work claim release ----------
 
     pub(super) fn claim_release(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        if args.text("resource")?.starts_with("issue:") {
+            use super::super::work_board;
+            return Some(work_board::outcome(work_board::claim(args, ctx, true)));
+        }
         let (raw_res, raw_session) = (args.text("resource")?, args.text("session")?);
         let res = match resource(raw_res, &ctx.say_terms()?) {
             Ok(res) => res,

@@ -430,6 +430,8 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             let text = without(&text, r#""work.brief","#, r#""command_names""#);
             let text = without(&text, r#""work.start","#, r#""command_names""#);
             let text = without(&text, r#""work.chat","#, r#""command_names""#);
+            let text = without(&text, r#""board.add","#, r#""command_names""#);
+            let text = without(&text, r#""board.next","#, r#""command_names""#);
             let text = without(&text, r#""work.measure","#, r#""command_names""#);
             let text = without(&text, r#""work.rank","#, r#""command_names""#);
             let text = without(&text, r#""work.label","#, r#""command_names""#);

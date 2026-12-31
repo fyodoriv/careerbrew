@@ -69,6 +69,7 @@ fn forty_processes_one_claim() {
     assert_eq!(v["claims"].as_array().unwrap().len(), 1);
     assert_eq!(v["claims"][0]["number"], 1);
     // Same decision without a transaction. All readers see the empty snapshot.
+    let claim = records(&h);
     let path = h.home.join("control");
     fs::write(&path, "").unwrap();
     thread::scope(|s| {
@@ -87,7 +88,7 @@ fn forty_processes_one_claim() {
                         .append(true)
                         .open(&path)
                         .unwrap()
-                        .write_all(b"claim\n")
+                        .write_all(claim.as_bytes())
                         .unwrap();
                 }
             });
@@ -337,4 +338,33 @@ fn damage_preserves_every_byte() {
             assert_eq!(fs::read(&path).unwrap(), bad);
         }
     }
+}
+
+#[test]
+fn no_plaintext_writes_or_anonymous_reads() {
+    let h = home();
+    fs::write(h.data.join(".plaintext"), "").unwrap();
+    assert!(output(&mut cmd(&h, "alpha", TAKE), 2).contains("encryption"));
+    output(&mut add(&h, "beta", "question", TASK), 2);
+    assert!(!h.data.join(FILE).exists());
+    output(&mut native_command(&h, NEXT), 2);
+}
+#[test]
+fn next_needs_no_writer_lock_or_token_count() {
+    let h = home();
+    let log = h.home.join(".codex/sessions/rollout-sample-beta.jsonl");
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    fs::write(log, "").unwrap();
+    let v: Value =
+        serde_json::from_str(&output(add(&h, "beta", "question", TASK).arg("--json"), 0)).unwrap();
+    assert_eq!(
+        v,
+        serde_json::json!({"id":"b1","task":TASK,"kind":"question","number":0})
+    );
+    let row: Value = serde_json::from_str(&records(&h)).unwrap();
+    assert_eq!(row["host"], "codex");
+    let lock = h.data.join("work/.board.jsonl.lock");
+    fs::remove_file(&lock).unwrap();
+    fs::create_dir(lock).unwrap();
+    assert!(output(&mut cmd(&h, "alpha", NEXT), 0).contains("synthetic checkpoint"));
 }

@@ -2313,6 +2313,10 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
     (",label,teacher,tokens,", ",label,tokens,"),
     (", label, teacher, tokens,", ", label, tokens,"),
     ("    teacher             open today's teaching chat beside the work\n", ""),
+    // #3162 adds a native-only group.
+    (",work,board,ladder,", ",work,ladder,"),
+    (", work, board, ladder,", ", work, ladder,"),
+    ("    board               messages for workers\n", ""),
     // Intentional difference #3160: remove chat, start and brief before replaying the measure change.
     (",start,chat,measure,", ",start,measure,"),
     (", start, chat, measure,", ", start, measure,"),
@@ -2344,6 +2348,9 @@ pub const NEWER_PAGES: &[&str] = &[
     "work brief",
     "work start",
     "work chat",
+    "board",
+    "board add",
+    "board next",
     "work rank",
     "work label",
     "work teacher",

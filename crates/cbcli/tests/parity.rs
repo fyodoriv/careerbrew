@@ -1055,6 +1055,8 @@ fn separator_before_action_values_matches_python() {
             assert!(!got.stdout.contains("careerbrew work brief"));
             assert!(!got.stdout.contains("careerbrew work start"));
             assert!(!got.stdout.contains("careerbrew work chat"));
+            assert!(!got.stdout.contains("careerbrew board add"));
+            assert!(!got.stdout.contains("careerbrew board next"));
             // Intentional difference #3166: the native day.start consent note.
             got.stdout = common::before_loaded_stamp(&recorded_repair_help(&got.stdout))
                 // #1 intentional difference: the note names `day update --skip`.
