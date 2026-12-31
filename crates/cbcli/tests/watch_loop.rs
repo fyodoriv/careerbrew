@@ -3425,6 +3425,18 @@ fn once_keeps_the_cursor_error_before_a_bad_impact() {
 }
 
 #[test]
+fn once_keeps_the_cursor_error_when_pm_edits_are_unused() {
+    let home = Home::new();
+    home.write("day/cursors.json", r#"{"feed":{"at":"invalid"}}"#);
+    // Without a saved update or a matching draft, this log is never needed.
+    home.write("day/pm-edits.jsonl", "{");
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. Cannot use the source cursors in day/cursors.json. Check each source and its time.",
+    );
+}
+
+#[test]
 fn once_names_a_bad_cursor_time() {
     let home = Home::new();
     home.write("day/cursors.json", r#"{"feed":{"at":"invalid"}}"#);
