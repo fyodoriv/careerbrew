@@ -1325,7 +1325,11 @@ fn plan_as(
         return None;
     }
     // A missing list could also hold Outlook. Keep the previous log and plan.
-    let calendar_error = calendar_error.or(missing.map(|_| "ValueError"));
+    let outlook = careerbrew_web::watch_input::invalid_outlook(store, root);
+    if outlook.is_some() {
+        unread.push("outlook");
+    }
+    let calendar_error = calendar_error.or(missing.or(outlook).map(|_| "ValueError"));
     let sourced = !quiet && missing.is_none() && runs.contains(&"evidence");
     if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
         // The evidence plan starts `git`: what can hand over comes first.
@@ -1598,10 +1602,12 @@ impl Refresh {
         let results_lock = root.join(format!("day/.{}.jsonl.lock", self.day));
         let mut added = 0;
         let mut new_mail = 0;
-        let partial_feed = self
-            .unread
-            .iter()
-            .any(|f| matches!(*f, "work/sources.yaml" | "work/connectors.yaml"));
+        use careerbrew_feed::unread::MissingList;
+        let partial_feed = self.unread.iter().find_map(|file| match *file {
+            "work/sources.yaml" => Some(MissingList::Sources),
+            "work/connectors.yaml" => Some(MissingList::Connectors),
+            _ => None,
+        });
         for name in &self.runs {
             let state = read_state(store, root).ok_or("refresh")?;
             if get_pair(&state, "state") == Some(&key("paused")) {
@@ -1635,7 +1641,7 @@ impl Refresh {
                 "feed" => {
                     // A removed source takes its message with it (#3332). A
                     // list that cannot be written fails no turn.
-                    if !partial_feed {
+                    if partial_feed.is_none() {
                         let _ = careerbrew_feed::unread::clear(root);
                     }
                     emit_fields(
@@ -1700,6 +1706,9 @@ impl Refresh {
                             .map_err(|_| "refresh")?;
                         calendar_added = saved > 0;
                         added += saved;
+                    }
+                    if self.unread.contains(&"outlook") {
+                        failed = Some("ValueError".to_owned());
                     }
                 }
                 "mail" => {

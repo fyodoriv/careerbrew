@@ -509,6 +509,26 @@ pub fn invalid_sources(store: &Store, root: &Path) -> Option<(&'static str, Stri
     source_problem(store, root, true)
 }
 
+/// Report only the list name. Connector values can contain credentials.
+pub fn invalid_outlook(store: &Store, root: &Path) -> Option<&'static str> {
+    for (name, key) in [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ] {
+        let Some(saved) = Record::read(store, root, name).and_then(|record| record.yaml()) else {
+            continue;
+        };
+        let Some(Canon::List(rows)) = get(&saved, key) else {
+            continue;
+        };
+        if rows.iter().any(|row| matches!(row, Canon::Map(fields) if careerbrew_day::loader::invalid_outlook(fields)))
+        {
+            return Some(name);
+        }
+    }
+    None
+}
+
 fn source_problem(store: &Store, root: &Path, watching: bool) -> Option<(&'static str, String)> {
     for (name, field) in [
         ("work/sources.yaml", "sources"),

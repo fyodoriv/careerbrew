@@ -75,12 +75,21 @@ pub(crate) fn fix(cfg: &Value, class: &str, message: &str) -> String {
     }
 }
 
-/// A full pull replaces all entries. A partial pull can clear a group only
-/// when it saw all the connectors that determined their positions.
+/// User sources precede user connectors in the full pull.
+#[derive(Clone, Copy)]
+pub enum MissingList {
+    Sources,
+    Connectors,
+}
+
+type Counts<'a> = BTreeMap<(String, &'a str), usize>;
+
+/// A full pull replaces all entries. On a partial pull, the last full
+/// group size tells us how many places belong to the missing list.
 pub(crate) fn record(
     root: &Path,
     pull: Pull,
-    partial: Option<&BTreeMap<(String, &str), usize>>,
+    partial: Option<(MissingList, &Counts<'_>)>,
 ) -> Result<()> {
     if pull.is_empty() && !root.join(FILE).exists() {
         return Ok(());
@@ -90,16 +99,34 @@ pub(crate) fn record(
         .ok()
         .filter(Value::is_object);
     let mut next = Map::new();
-    if let (Some(counts), Some(Value::Object(previous))) = (partial, &old) {
+    let mut positions = BTreeMap::new();
+    if let (Some((missing, counts)), Some(Value::Object(previous))) = (partial, &old) {
         for (key, row) in previous {
-            if let Some(saved) = entry(row) {
-                if counts.get(&(saved.origin, saved.kind.as_str())) != Some(&saved.of) {
-                    next.insert(key.clone(), row.clone());
-                }
+            let Some(saved) = entry(row) else { continue };
+            let seen = counts
+                .get(&(saved.origin.clone(), saved.kind.as_str()))
+                .copied()
+                .unwrap_or(0);
+            if saved.origin != "user" || saved.of <= seen {
+                continue;
+            }
+            let offset = match missing {
+                MissingList::Sources => saved.of - seen,
+                MissingList::Connectors => 0,
+            };
+            positions.insert(saved.kind, (offset, saved.of));
+            if saved.place <= offset || saved.place > offset + seen {
+                next.insert(key.clone(), row.clone());
             }
         }
     }
-    for ((origin, kind, place, of), fault) in pull {
+    for ((origin, kind, mut place, mut of), fault) in pull {
+        if origin == "user" {
+            if let Some(&(offset, total)) = positions.get(&kind) {
+                place += offset;
+                of = total;
+            }
+        }
         let key = match place {
             1 => format!("{origin}/{kind}"),
             _ => format!("{origin}/{kind}#{place}"),

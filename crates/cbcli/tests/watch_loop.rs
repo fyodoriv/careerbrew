@@ -829,10 +829,6 @@ fn watcher_and_start_collect_the_configured_readers() {
             ),
             ("api.pagerduty.com/users_me", r#"{"user":{"id":"sample"}}"#),
             (
-                "api.pagerduty.com/incidents",
-                r#"{"incidents":[],"more":false}"#,
-            ),
-            (
                 "api.pagerduty.com/users_sample_log_entries",
                 r#"{"log_entries":[],"more":false}"#,
             ),
@@ -3567,6 +3563,10 @@ fn watcher_replies(home: &Home) -> Command {
         ),
         ("api.pagerduty.com/users_me", r#"{"user":{"id":"sample"}}"#),
         (
+            "api.pagerduty.com/incidents",
+            r#"{"incidents":[],"more":false}"#,
+        ),
+        (
             "api.pagerduty.com/users_sample_log_entries",
             r#"{"log_entries":[],"more":false}"#,
         ),
@@ -3595,26 +3595,7 @@ fn isolated_source(source: &str, file: &str, bad: &str, kept: &str, previous: &s
         "work/feed-rules.yaml",
         "rules:\n- {name: personal, when: {text: [dentist]}, personal: true}\n",
     );
-    home.write(
-        "day/calendars.yaml",
-        "calendars:\n- {kind: ics, path: ~/working.ics}\n",
-    );
-    fs::write(home.dir.path().join("working.ics"), "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:sample\nSUMMARY:Dentist\nDTSTART:20261203T010000Z\nDTEND:20261203T013000Z\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
-    home.write(
-        "work/sources.yaml",
-        &format!(
-            "sources:\n- kind: git\n  path: {}\n",
-            home.dir.path().join("healthy").display()
-        ),
-    );
-    let path = home.fake_tool(
-        "git",
-        r#"head=1111111111111111111111111111111111111111
-case "$3" in
-rev-parse) echo "$head" ;;
-log) printf '%s\037%s\037sample@example.com\037Fresh change\n' "$head" "$CAREERBREW_NOW" ;;
-esac"#,
-    );
+    let path = working_calendar_and_git(&home);
     home.write(
         "day/cursors.json",
         r#"{"mail":{"last_good":"2026-12-02T09:00:00"}}"#,
@@ -3648,11 +3629,12 @@ esac"#,
     let cursors: Value =
         serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
     for name in ["calendar", "mail", "evidence", "feed"] {
-        assert_eq!(cursors[name]["ok"], name != source, "{name}: {cursors}");
+        let incomplete = name == source || (name == "mail" && source == "evidence");
+        assert_eq!(cursors[name]["ok"], !incomplete, "{name}: {cursors}");
     }
     assert_eq!(
         cursors["mail"]["last_good"] == "2026-12-02T09:00:00",
-        source == "mail"
+        matches!(source, "mail" | "evidence")
     );
     assert!(cursors["mail"]["last_good"].is_string());
     let events = home.events();
@@ -3771,6 +3753,72 @@ fn isolate_graph_api_beside_local_calendar() {
 }
 
 #[test]
+fn mail_reaches_back_over_two_skipped_outlook_pulls() {
+    let home = Home::new();
+    home.write("settings.yaml", "timezone: Etc/UTC\n");
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("mail.yaml", TEST_MAIL);
+    home.write("work/connectors.yaml", "connectors: [\n");
+    // Force the full 14-day window regardless of the runner's wall clock.
+    let old = "2001-01-01T00:00:00";
+    home.write(
+        "day/cursors.json",
+        &serde_json::json!({"mail":{"last_good":old}}).to_string(),
+    );
+    let graph = home.dir.path().join("replies/graph.microsoft.com");
+    for turn in 1..=3 {
+        let mut cmd = watcher_replies(&home);
+        let inbox = graph.join("v1.0_me_mailFolders_inbox_messages.json");
+        let message = fs::read_to_string(&inbox).unwrap();
+        fs::write(
+            &inbox,
+            message
+                .replace("new-mail", &format!("mail-{turn}"))
+                .replace("invitation", &format!("invitation {turn}")),
+        )
+        .unwrap();
+        if turn == 3 {
+            home.write("work/connectors.yaml", "connectors:\n- {kind: outlook, api: 'https://graph.microsoft.com/beta', token: 'env:CB_SECOND_MAIL'}\n");
+            cmd.env("CB_SECOND_MAIL", "synthetic");
+            fs::write(
+                graph.join("beta_me.json"),
+                r#"{"mail":"sample@example.com"}"#,
+            )
+            .unwrap();
+            fs::write(graph.join("beta_me_messages.json"), r#"{"value":[]}"#).unwrap();
+            fs::write(graph.join("beta_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
+            fs::write(
+                graph.join("beta_me_mailFolders_inbox_messages@ge%202026-11-19.json"),
+                message
+                    .replace("new-mail", "missed-mail")
+                    .replace("invitation", "during outage")
+                    .replace("2026-12-03", "2026-12-01"),
+            )
+            .unwrap();
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success() && home.python_starts().is_empty(),
+            "{out:?}"
+        );
+        let saved = fs::read_to_string(home.data().join("jobs/inbox.jsonl")).unwrap();
+        assert!(saved.contains(&format!("invitation {turn}")), "{saved}");
+        let mut cursor: Value =
+            serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap())
+                .unwrap();
+        if turn < 3 {
+            assert_eq!(cursor["mail"]["last_good"], old);
+            cursor["mail"].as_object_mut().unwrap().remove("at");
+            home.write("day/cursors.json", &cursor.to_string());
+        } else {
+            assert!(saved.contains("during outage"), "{saved}");
+            assert_ne!(cursor["mail"]["last_good"], old);
+            assert_eq!(cursor["mail"]["ok"], true);
+        }
+    }
+}
+
+#[test]
 fn damaged_mail_warns_once_over_three_due_pulls() {
     let home = Home::new();
     home.write("work/tasks.yaml", ONE_TASK);
@@ -3815,6 +3863,41 @@ fn unsupported_mail_transport_is_not_file_damage() {
 }
 
 #[test]
+fn partial_feed_keeps_the_position_of_each_slack_reader() {
+    for missing_first in [true, false] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        let broken = "- {kind: slack, token: 'env:CB_NO_SUCH_TOKEN'}";
+        let (first, second) = if missing_first {
+            ("  3", broken)
+        } else {
+            (broken, "  3")
+        };
+        home.write("work/sources.yaml", &format!("sources:\n{first}\n"));
+        home.write("work/connectors.yaml", &format!("connectors:\n{second}\n"));
+        let file = "work/feed/source-errors.json";
+        let (held, current, place) = if missing_first {
+            ("user/slack", "user/slack#2", 1)
+        } else {
+            ("user/slack#2", "user/slack", 2)
+        };
+        let old = serde_json::json!({"origin":"user","kind":"slack","place":place,"of":2,"since":"2026-12-02T09:00:00Z","error":"TimeoutError","fix":"careerbrew connect slack"});
+        home.write(file, &serde_json::json!({(held):old}).to_string());
+        let out = watcher_replies(&home).output().unwrap();
+        assert!(
+            out.status.success() && home.python_starts().is_empty(),
+            "{out:?}"
+        );
+        let saved: Value =
+            serde_json::from_slice(&fs::read(home.data().join(file)).unwrap()).unwrap();
+        assert_eq!(saved[held], old);
+        assert_eq!(saved[current]["place"], 3 - place, "{saved}");
+        assert_eq!(saved[current]["of"], 2);
+        assert!(saved[current]["error"].is_string());
+    }
+}
+
+#[test]
 fn a_partial_feed_pull_keeps_unseen_errors_until_a_full_pull() {
     let home = Home::new();
     home.write("work/tasks.yaml", ONE_TASK);
@@ -3846,6 +3929,104 @@ fn a_partial_feed_pull_keeps_unseen_errors_until_a_full_pull() {
             assert_eq!(saved(), serde_json::json!({}));
         }
     }
+}
+
+fn working_calendar_and_git(home: &Home) -> String {
+    home.write(
+        "day/calendars.yaml",
+        "calendars:\n- {kind: ics, path: ~/working.ics}\n",
+    );
+    fs::write(home.dir.path().join("working.ics"), "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:sample\nSUMMARY:Dentist\nDTSTART:20261203T010000Z\nDTEND:20261203T013000Z\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
+    home.write(
+        "work/sources.yaml",
+        &format!(
+            "sources:\n- kind: git\n  path: {}\n",
+            home.dir.path().join("healthy").display()
+        ),
+    );
+    home.fake_tool(
+        "git",
+        r#"head=1111111111111111111111111111111111111111
+case "$3" in
+rev-parse) echo "$head" ;;
+log) printf '%s\037%s\037sample@example.com\037Fresh change\n' "$head" "$CAREERBREW_NOW" ;;
+esac"#,
+    )
+}
+
+#[test]
+fn bad_outlook_keeps_direct_calendar_and_git() {
+    for fields in ["api: 3, token: 'env:CB_SYNTH_ITEM'", "token: 3"] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write(
+            "work/connectors.yaml",
+            &format!("connectors:\n- {{kind: outlook, {fields}}}\n"),
+        );
+        let path = working_calendar_and_git(&home);
+        let out = watcher_replies(&home).env("PATH", path).output().unwrap();
+        assert!(
+            out.status.success() && home.python_starts().is_empty(),
+            "{out:?}"
+        );
+        let log = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(log.matches("invalid Outlook connector").count(), 1, "{log}");
+        assert!(fs::read_to_string(home.data().join("work/evidence.jsonl"))
+            .unwrap()
+            .contains("Fresh change"));
+        assert!(fs::read_to_string(home.data().join("day/2026-12-03.jsonl"))
+            .unwrap()
+            .contains("Dentist"));
+    }
+}
+
+#[test]
+fn broken_local_calendar_names_the_component_once() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write(
+        "day/calendars.yaml",
+        "calendars:\n- {kind: ics, path: ~/synthetic.ics}\n",
+    );
+    fs::write(
+        home.dir.path().join("synthetic.ics"),
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:synthetic\nEND:VCALENDAR\n",
+    )
+    .unwrap();
+    let out = home
+        .command(&["__day-watch", "--interval=1", "--turns=2"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success() && home.python_starts().is_empty(),
+        "{out:?}"
+    );
+    let log = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        log.matches("line 2: invalid calendar component at key BEGIN")
+            .count(),
+        1,
+        "{log}"
+    );
+    assert!(
+        !log.contains("restore") && !log.contains("synthetic"),
+        "{log}"
+    );
+}
+
+#[test]
+fn only_damaged_rules_still_complete_a_native_turn() {
+    let home = Home::new();
+    home.write("work/feed-rules.yaml", "rules: [\n");
+    let out = watcher_replies(&home).output().unwrap();
+    assert!(
+        out.status.success() && home.python_starts().is_empty(),
+        "{out:?}"
+    );
+    assert_eq!(home.cycles(), 1);
+    assert!(String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("work/feed-rules.yaml"));
 }
 
 #[test]

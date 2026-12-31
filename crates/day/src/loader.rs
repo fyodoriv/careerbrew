@@ -786,7 +786,7 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    calendar_except(root, store, plan, None)
+    calendar_inputs(root, store, plan, None, false)
 }
 
 /// A watcher can still read direct subscriptions beside a failed source list.
@@ -795,6 +795,23 @@ pub fn calendar_except(
     store: &Store,
     plan: &DayPlan,
     unread: Option<&str>,
+) -> Option<meetings::Calendar> {
+    calendar_inputs(root, store, plan, unread, true)
+}
+
+/// Watcher preflight rejects malformed connector fields before any reader runs.
+pub fn invalid_outlook(fields: &[(Canon, Canon)]) -> bool {
+    matches!(field(fields, "kind"), Some(Canon::Str(kind)) if kind == "outlook")
+        && (matches!(field(fields,"api"), Some(value) if !matches!(value, Canon::Str(_)))
+            || matches!(field(fields,"token"),Some(value) if !matches!(value, Canon::Str(t) if !t.trim().is_empty())))
+}
+
+fn calendar_inputs(
+    root: &Path,
+    store: &Store,
+    plan: &DayPlan,
+    unread: Option<&str>,
+    watching: bool,
 ) -> Option<meetings::Calendar> {
     let mut outlook = if unread.is_none()
         && plan.refresh_outlook
@@ -831,6 +848,9 @@ pub fn calendar_except(
             .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
             .collect::<Vec<_>>()
     };
+    if watching {
+        outlook.retain(|row| !invalid_outlook(row));
+    }
     // Match connectors.graph_sources without changing the evidence sources.
     outlook.retain(|row| careerbrew_projects::views::truthy(field(row, "token")));
     if (!plan.remote_calendars && !outlook.is_empty())

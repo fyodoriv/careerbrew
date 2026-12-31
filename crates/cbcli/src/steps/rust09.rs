@@ -1743,6 +1743,12 @@ pub(super) mod populated {
                     // The evidence step owns malformed kinds in a turn.
                     match row.get("kind").and_then(Value::as_str) {
                         None if !turn => return None,
+                        Some("outlook")
+                            if turn
+                                && matches!(careerbrew_setup::value::to_canon(row), Canon::Map(fields) if careerbrew_day::loader::invalid_outlook(&fields)) =>
+                        {
+                            continue
+                        }
                         Some("slack" | "pagerduty" | "outlook") => {
                             let mut cfg = row.clone();
                             cfg["origin"] = Value::from("user");
@@ -1798,7 +1804,7 @@ pub(super) mod populated {
     pub(crate) fn pull_turn(
         root: &Path,
         configs: &[Value],
-        partial: bool,
+        partial: Option<careerbrew_feed::unread::MissingList>,
     ) -> std::result::Result<Option<String>, &'static str> {
         sources::pull_with_page_note(root, configs, &Ingest(root), partial)
             .map(|(_, note)| note)

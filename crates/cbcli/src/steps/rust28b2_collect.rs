@@ -1732,6 +1732,11 @@ fn collect(
     let mut origins = std::collections::BTreeMap::new();
     for (origin, item) in &items {
         if matches!(run, Run::TurnChecks | Run::Turn(_)) {
+            if matches!(item, Canon::Map(fields) if careerbrew_day::loader::invalid_outlook(fields))
+            {
+                // The watcher reports this connector once, across all its readers.
+                continue;
+            }
             if let Some(class) = turn_error(item) {
                 wanted.push(Want::Invalid(class));
                 continue;

@@ -1215,7 +1215,7 @@ pub fn pull_configured(
     config: &[Value],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
-    Ok(pull_with_page_note(root, config, components, false)?.0)
+    Ok(pull_with_page_note(root, config, components, None)?.0)
 }
 
 /// Only the bounded page summary is safe for the watcher log. Other source
@@ -1224,7 +1224,7 @@ pub fn pull_with_page_note(
     root: &Path,
     config: &[Value],
     components: &dyn ComponentProvider,
-    partial: bool,
+    partial: Option<crate::unread::MissingList>,
 ) -> Result<(Value, Option<String>)> {
     let lists = Arc::new(std::sync::Mutex::new(PageLists::default()));
     let collecting = lists.clone();
@@ -1275,7 +1275,7 @@ fn pull_reading(
     read: &Reader,
     limit: Duration,
     lists: &std::sync::Mutex<PageLists>,
-    partial: bool,
+    partial: Option<crate::unread::MissingList>,
 ) -> Result<(Value, Option<String>)> {
     let transport = Transport::from_env();
     let selected: Vec<_> = config
@@ -1409,7 +1409,7 @@ fn pull_reading(
             note
         });
     // The items are stored by now, so this list stops no pull (#3332).
-    if crate::unread::record(root, faults, partial.then_some(&counts)).is_err() {
+    if crate::unread::record(root, faults, partial.map(|missing| (missing, &counts))).is_err() {
         let note = json!(crate::unread::NOT_SAVED);
         match stats["notes"].as_array_mut() {
             Some(all) => all.push(note),
@@ -1505,7 +1505,7 @@ mod pull_tests {
             &read,
             limit,
             &Mutex::default(),
-            false,
+            None,
         )
         .unwrap()
         .0
@@ -1590,7 +1590,7 @@ mod pull_tests {
             &read,
             STORE_MARGIN + Duration::from_millis(10),
             &lists,
-            false,
+            None,
         )
         .unwrap();
         std::env::remove_var("SYNTH_PAGE_TOKEN");

@@ -2584,6 +2584,7 @@ pub(super) mod hunt {
     use std::time::Duration;
 
     pub(crate) struct MailPlan {
+        skipped_list: bool,
         invalid: Vec<bool>,
         accounts: Vec<Value>,
         corporate: bool,
@@ -2604,6 +2605,7 @@ pub(super) mod hunt {
         let corporate = corporate(store, root)?;
         let policy = careerbrew_setup::plugins::effective_policy().ok()?;
         let mut outlook = Vec::new();
+        let mut skipped_list = false;
         let allowed = policy.get("allowed_connectors")?;
         if allowed.is_null() || allowed.as_array()?.iter().any(|kind| kind == "outlook") {
             if !absent(
@@ -2622,6 +2624,7 @@ pub(super) mod hunt {
                     && careerbrew_web::watch_input::invalid_sources(store, root)
                         .is_some_and(|(name, _)| name == file)
                 {
+                    skipped_list = true;
                     continue;
                 }
                 let data = read_map_yaml(store, &root.join(file))?;
@@ -2638,6 +2641,12 @@ pub(super) mod hunt {
                 store, &plugins,
             )?);
             for (origin, row) in entries {
+                if watching
+                    && matches!(&row,Canon::Map(fields) if careerbrew_day::loader::invalid_outlook(fields))
+                {
+                    skipped_list = true;
+                    continue;
+                }
                 let cfg = careerbrew_setup::value::from_canon(&row);
                 cfg.as_object()?;
                 if cfg["kind"] != "outlook" || cfg["token"].as_str().is_none_or(str::is_empty) {
@@ -2758,6 +2767,7 @@ pub(super) mod hunt {
             return None;
         }
         Some(MailPlan {
+            skipped_list,
             invalid,
             accounts,
             corporate,
@@ -2776,10 +2786,10 @@ pub(super) mod hunt {
             day: chrono::NaiveDate,
         ) -> Result<(usize, bool), &'static str> {
             if self.accounts.is_empty() {
-                return Ok((0, false));
+                return Ok((0, self.skipped_list));
             }
             let read = self.fetch(ctx, days).ok_or("ValueError")?;
-            let partial = !read.errors.is_empty() || !read.cuts.is_empty();
+            let partial = self.skipped_list || !read.errors.is_empty() || !read.cuts.is_empty();
             if self.corporate {
                 return Ok((0, partial));
             }
@@ -2889,7 +2899,7 @@ pub(super) mod hunt {
                     }
                 }
             }
-            let partial = !errors.is_empty() || !cuts.is_empty();
+            let partial = self.skipped_list || !errors.is_empty() || !cuts.is_empty();
             emit(
                 ctx,
                 "mail.fetch",

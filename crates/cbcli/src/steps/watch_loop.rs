@@ -549,6 +549,7 @@ fn work_turn(
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(&day));
     if workday
         && careerbrew_web::watch_input::invalid_sources(&store, root).is_none()
+        && careerbrew_web::watch_input::invalid_outlook(&store, root).is_none()
         && crate::steps::rust28c::watch_source(&store, root, "calendar")?
             .failure()
             .is_none()
@@ -809,6 +810,7 @@ fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     Some(
         holds_work(&ctx.root, &today)
             || careerbrew_web::watch_input::invalid_sources(store, &ctx.root).is_some()
+            || careerbrew_web::watch_input::invalid_rules(store, &ctx.root)
             || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?
             // A calendar or mailbox can create the first result in an empty home.
             || matches!(watch_source(store, &ctx.root, "calendar"), Some(WatchSource::Linked | WatchSource::Local))
@@ -862,7 +864,11 @@ fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
     Some(Outcome {
         stdout: crate::steps::say_text(&line, &terms),
         stderr: crate::steps::rust23::watch_damage::loops_warning(&vault.store(), &ctx.root)
-            + &crate::steps::rust23::watch_damage::skipped_sources(&cycle.unread),
+            + &crate::steps::rust23::watch_damage::skipped_sources(
+                &vault.store(),
+                &ctx.root,
+                &cycle.unread,
+            ),
         code,
         emit_event: true,
     })
@@ -1068,7 +1074,7 @@ fn warn_once(
     }
     for &file in unread {
         if !told.contains(&file) {
-            log(watch_damage::skipped_sources(&[file]).trim_end());
+            log(watch_damage::skipped_sources(store, root, &[file]).trim_end());
             told.push(file);
         }
     }
