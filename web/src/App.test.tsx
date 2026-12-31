@@ -173,7 +173,7 @@ describe("sign-in across restarts (issue #141)", () => {
     const calls = stubSession({ cookie: "fresh-token", token: "fresh-token" });
     window.location.hash = "#/review";
     render(<App />);
-    expect(await screen.findByRole("link", { name: "Job hunt" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Jobs" })).toBeInTheDocument();
     expect(sessionStorage.getItem("careerbrew-token")).toBe("fresh-token");
     expect(calls[0]).toBe("GET /api/session");
     expect(screen.queryByRole("heading", { name: "Sign in to careerbrew" })).toBeNull();
@@ -183,7 +183,7 @@ describe("sign-in across restarts (issue #141)", () => {
     const calls = stubSession({ cookie: null, token: "synthetic-token" });
     window.location.hash = "#/review";
     render(<App />);
-    expect(await screen.findByRole("link", { name: "Job hunt" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Jobs" })).toBeInTheDocument();
     expect(calls.filter((c) => c === "POST /api/session")).toHaveLength(1);
     expect(calls).not.toContain("GET /api/session");
   });
@@ -192,7 +192,7 @@ describe("sign-in across restarts (issue #141)", () => {
     stubSession({ cookie: null, token: "synthetic-token" });
     window.location.hash = "#/review";
     render(<App />);
-    await screen.findByRole("link", { name: "Job hunt" });
+    await screen.findByRole("link", { name: "Jobs" });
     act(() => {
       sessionStorage.clear();
       window.history.replaceState(null, "", "#/goals&token=synthetic-token");
@@ -235,7 +235,7 @@ describe("sign-in across restarts (issue #141)", () => {
       expect(await screen.findByText(/A signed-in tab opened/)).toBeInTheDocument();
       expect(opened).toHaveBeenCalledTimes(1);
       await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
-      expect(await screen.findByRole("link", { name: "Job hunt" })).toBeInTheDocument();
+      expect(await screen.findByRole("link", { name: "Jobs" })).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Sign in to careerbrew" })).toBeNull();
       expect(sessionStorage.getItem("careerbrew-token")).toBe("new-token");
     } finally {
