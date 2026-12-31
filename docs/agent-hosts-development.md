@@ -399,3 +399,11 @@ Prediction against 0546e2aef before changing selection.
 - **Success** — One winner out of two contenders. One retry after release. Zero starts counted before confirmation. Zero stale approvals.
 - **Pivot** — One duplicate launch, one lost retry or one unconfirmed start counted stops rollout.
 - **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163). Checking the allowance only after launch can leave a live worker without a receipt.
+
+### Preserve ready work after screening or a partial merge (#3163)
+
+- **Hypothesis** — An unavailable classifier currently writes a fallback upkeep label. The weekly cap then hides linked goal tasks. A merge can also look like completion while the issue stays open. Separating those cases keeps ready work visible.
+- **Measurement** — Run the hosted `step_work_rank` and `step_work_label` suites and the US-3163 story. Compare fallback, explicit owner labels, stopped workers, stale snapshots and a partial delivery.
+- **Success** — Two linked tasks still start without the strong route. Zero owner labels are overridden. Zero held tasks take a preview place. An open issue after a partial delivery gets zero finishes. A stale snapshot never starts a closed task.
+- **Pivot** — Any duplicate launch, bypass of a blocked task or silent loss of a correction stops rollout. Keep the reservation and report the repair.
+- **Anchor** — US-3163 calls for four goal starts per upkeep start. A failed screen gives no evidence that the task is upkeep.
