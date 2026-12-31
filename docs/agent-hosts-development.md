@@ -391,3 +391,11 @@ Prediction against 0546e2aef before changing selection.
 - **Success** — Zero blocked or assigned suggestions. At most one ordinary upkeep start per five weekly slots, including partial batches. Zero slots spent on a preview or repeated receipt. At least 40% goal work after seven days with at least ten completed non-rebuild tasks.
 - **Pivot** — One excluded project starting, one missed emergency or one extra upkeep start stops rollout. Under 20% goal work after seven days calls for reviewing the supply of ready tasks. Missing readings stay unknown.
 - **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163), #3163 and #3195. The owner controls the goals and can correct each label.
+
+### Simultaneous launch attempts (#3163)
+
+- **Hypothesis** — Reserving a place under the data folder lock before launching prevents two coordinators from spending the last upkeep place.
+- **Measurement** — Run the hosted `step_work_rank` suite with competing reservations, a failed launch and a stale confirmation.
+- **Success** — One winner out of two contenders. One retry after release. Zero starts counted before confirmation. Zero stale approvals.
+- **Pivot** — One duplicate launch, one lost retry or one unconfirmed start counted stops rollout.
+- **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163). Checking the allowance only after launch can leave a live worker without a receipt.
