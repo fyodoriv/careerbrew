@@ -17,11 +17,11 @@ The tests run the native side directly. A refusal with its own normal error code
 |---|---:|---|
 | native | 71 | input groups already handled |
 | decided | 46 | groups covered by a refusal, including five environment decisions added here |
-| missing | 5 | groups that returned 64 before the repair, all five repaired |
+| missing | 6 | groups that returned 64, five repaired here and one tracked in #3494 |
 | old text | 27 | historical lines dropped before grouping |
 
 Each input group represents one cause. The same cause can affect several commands, and one line can mention several causes.
-The table covers 172 lines plus the mail note.
+The table covers 172 search matches plus the mail note and three additional sentences identified in #3494.
 The historical lines are 3682, 3845, 3984, 4098, 4209, 4354, 6718, 8664, 8702, 8737, 8769, 9002, 10041, 10113, 10169, 10177, 10191, 10196, 14257, 15150, 15429, 15493, 15774, 16238, 16432, 17186 and `3232.md:33`.
 The remaining lines split as follows.
 
@@ -35,7 +35,7 @@ Each try used the native binary with a temporary home, a synthetic key path and 
 The initial checks returned 0 for `day run --json`, `day watch status`, `config set serve_port 8123`, `day check`, `day history`, `day plan`, `day loop status`, `day render` and `work measure`.
 `privacy scan --file` on the synthetic settings inside the data root returned 1 for a protected path.
 
-Before the repair all five groups returned 64.
+Before the repair all five groups fixed here returned 64.
 After the repair, startup with an empty workweek returns 1 and names `work_days` in both refresh modes.
 With the knowledge flag set to 1, seven commands finish with 0 and unconfirmed send returns 2.
 The task ID and saved reason cases return 0 and print `[REDACTED]`.
@@ -101,6 +101,7 @@ Startup returns 0 beside each dated PM file.
 | 9393, 9412, 9414, 9764 | `checkup, machine` | Readiness and update check | native | `checkup_with_an_installed_plugin_matches_python`, `checkup_on_a_corporate_machine_matches_python`, `new_user_with_an_installed_plugin_writes_the_same_page_as_python` |
 | 9823 | `plugin` | Digest mismatch | decided | ledger 347 |
 | 9847, 9959, 9980, 9983, 9997, 10023, 15112 | `start` | Existing setup, refresh and background options | native | `a_start_with_run_pages_off_is_like_python`, `a_start_on_a_terminal_after_a_yes_is_served`, `a_start_with_daily_settings_is_like_python` |
+| 9879–9880, 9896, 9915–9917 | `day plan, day next, day log, day check, day end, day history, day render, work focus` | After `day end` and `day pm-sent`, the saved PM records stop these commands on the same day and the next day | missing | #3494, native tries with synthetic records returned 64 |
 | 10071, 15128 | `work collect` | Configured sources | native | `work_collect_reads_command_sources_and_connectors`, `work_collect_reads_plugin_evidence_sources`, `work_collect_handles_odd_git_logs` |
 | 10089, 12797, 12798 | `day plan` | Outlook and installed plugins | native | `a_plugin_outlook_source_is_planned_as_python_does`, `a_teams_project_priority_matches_python`, `a_task_home_with_a_plugin_is_planned_natively` |
 | 12210 | `draft` | Invalid saved input | decided | ledger 222 |
