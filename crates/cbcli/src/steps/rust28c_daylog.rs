@@ -563,7 +563,11 @@ fn save<T>(
     why: &mut &'static str,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Watch(_) | View::CheckWatch | View::Start(_) | View::Log(_) | View::Sending(_) => {
+        View::CheckWatch if crate::steps::unowned::knowledge_changed() => {
+            return crate::handover::watch_blame("Unset CAREERBREW_EXTRA_KNOWLEDGE");
+        }
+        View::CheckWatch => true,
+        View::Watch(_) | View::Start(_) | View::Log(_) | View::Sending(_) => {
             !crate::steps::unowned::knowledge_changed()
         }
         // The web app is the owner's own screen. Python builds its day log with

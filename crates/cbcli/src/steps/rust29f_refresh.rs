@@ -26,6 +26,7 @@
 //! open item other than one goal proposal, a sent update, a cursor or a
 //! snapshot Python reads differently, a change to pivot on.
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
+use crate::handover::{watch_blame, WATCH_SUGGESTIONS};
 use crate::steps::rust28c::{watch_source, WatchSource};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
@@ -177,7 +178,7 @@ const INBOX_ABSENT: [&str; 9] = [
     "work/feed/events.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
-    "day/suggestions.jsonl",
+    WATCH_SUGGESTIONS,
     "work/projects.yaml",
     "goals.yaml",
     "work/evidence.jsonl",
@@ -616,16 +617,21 @@ pub(super) fn plan_work(
 ) -> Option<Refresh> {
     // The checks of the rebuild: the log and the inbox of `day`.
     let checked = |day: &str, calendar_ok: bool| -> Option<Work> {
-        let wall = crate::steps::rust28c::wall_now(ctx)?;
+        let wall = crate::steps::rust28c::wall_now(ctx)
+            .or_else(|| watch_blame("Cannot confirm the local date"))?;
         // The log is written for the plan's day; midnight between refuses.
-        let logged = chrono::DateTime::from_timestamp_micros(wall)?;
+        let logged = chrono::DateTime::from_timestamp_micros(wall)
+            .or_else(|| watch_blame("Cannot confirm the local date"))?;
         if logged.date_naive().to_string() != day {
-            return None;
+            return watch_blame("Cannot confirm the local date");
         }
-        if calendar_ok && !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
-            return None;
+        if calendar_ok
+            && crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false) != Some(true)
+        {
+            return watch_blame("Cannot build today's log");
         }
-        let inbox = crate::steps::rust13::watch::plan(ctx, store)?;
+        let inbox = crate::steps::rust13::watch::plan(ctx, store)
+            .or_else(|| watch_blame("Cannot build today's inbox"))?;
         Some(Work {
             inbox,
             wall,
@@ -1140,12 +1146,13 @@ fn plan_as(
     let at = crate::steps::rust18::py_now(ctx)?;
     let day = at.date_naive();
     let sent = sent_days(store, root, day)?;
-    let state = read_state(store, root)?;
+    let state =
+        read_state(store, root).or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     let paused = !watch_on && get_pair(&state, "state") == Some(&key("paused"));
     match get_pair(&state, "cpu_history") {
         None | Some(Canon::List(_)) => {}
         Some(other) if !truthy(other) => {}
-        Some(_) => return None,
+        Some(_) => return watch_blame("cpu_history field"),
     }
     let cursors = match store
         .read_json(&root.join("day/cursors.json"), Canon::Null, false)
@@ -1153,7 +1160,7 @@ fn plan_as(
     {
         Canon::Map(pairs) => pairs,
         other if !truthy(&other) => Vec::new(),
-        _ => return None,
+        _ => return watch_blame("Cannot use the source cursors"),
     };
     let now = wall_now();
     let mut runs = Vec::new();
@@ -1166,14 +1173,14 @@ fn plan_as(
                     Some(Canon::Str(s)) if s.is_empty() => None,
                     Some(Canon::Str(s)) => Some(s.clone()),
                     Some(other) if !truthy(other) => None,
-                    Some(_) => return None,
+                    Some(_) => return watch_blame("Cannot use the source cursors"),
                 },
                 Some(other) if !truthy(other) => None,
-                Some(_) => return None,
+                Some(_) => return watch_blame("Cannot use the source cursors"),
             };
             if let Some(last) = last {
-                let (last, None) = careerbrew_vault::clock::parse(&last).ok()? else {
-                    return None;
+                let Ok((last, None)) = careerbrew_vault::clock::parse(&last) else {
+                    return watch_blame("Cannot use the source cursors");
                 };
                 if gap > 0 && now - last < chrono::Duration::seconds(gap) {
                     continue;
@@ -1298,7 +1305,8 @@ fn plan_as(
     let (rebuild, goal) = if !quiet {
         (None, None)
     } else if absent(&log) || added > 0 || mail.is_some() {
-        let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
+        let (inbox, items) = regenerate(ctx, store, root, &at, day)
+            .or_else(|| watch_blame("Cannot build today's inbox"))?;
         let goal = open_goal(&items)?;
         (Some(inbox), goal)
     } else {
