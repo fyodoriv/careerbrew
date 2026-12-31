@@ -388,6 +388,8 @@ fn holds_work(root: &Path, today: &str) -> bool {
             "work/tasks.yaml",
             "goals.yaml",
             "work/projects.yaml",
+            "work/feed-rules.yaml",
+            "day/suggestions.jsonl",
             "day/notifications.json",
         ]
         .iter()
@@ -804,14 +806,26 @@ fn prepare_cycle(
     })
     .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     read_as_python(ctx, &store).or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
+    // Both log builders call this as they walk the saved records. Name a
+    // damaged record at the rejection, before the outer check names the log.
+    let log_input = |rel: &str| {
+        let allowed = extra(rel);
+        if !allowed
+            && rel == handover::WATCH_TODAY
+            && crate::steps::rust23::watch_damage::unreadable(&store, &ctx.root, rel).is_some()
+        {
+            let _ = watch_blame::<()>(handover::WATCH_TODAY);
+        }
+        allowed
+    };
     if work_home(ctx, &store)? {
-        return refresh::plan_work(ctx, &store, vault, false, extra, None)
+        return refresh::plan_work(ctx, &store, vault, false, &log_input, None)
             .or_else(|| watch_blame("Cannot check the inputs for this turn"));
     }
     let cycle = refresh::plan(ctx, &store, vault, false)
         .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     if cycle.calendar_error.is_none() {
-        crate::steps::rust28c::prepare_save(ctx, true, extra)
+        crate::steps::rust28c::prepare_save(ctx, true, &log_input)
             .or_else(|| watch_blame("Cannot build today's log"))?;
     }
     Some(cycle)
@@ -842,25 +856,26 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok();
     ctx.guard(vault.is_none(), "home");
     let vault = vault.or_else(|| handover::blame("data folder is unavailable"))?;
-    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault) {
+    if let Some(problem) = crate::steps::rust23::watch_damage::manual_turn(ctx, &vault) {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
         return Some(stop);
     }
-    // A refusal names the damaged file that caused it.
     if let Some(out) = run_once(ctx, &vault) {
         return Some(out);
     }
-    if let Some(problem) = crate::steps::rust23::watch_damage::refused(&vault.store(), &ctx.root) {
-        handover::clear_blame();
-        return Some(crate::steps::rust23::watch_damage::stop(problem));
-    }
-    if let Some(problem) = handover::watch_record_error() {
+    if let Some((code, problem)) = handover::watch_record_error() {
         return Some(Outcome {
-            code: crate::UNSUPPORTED,
+            code,
             ..crate::steps::rust23::watch_damage::stop(problem)
         });
+    }
+    if let Some(problem) =
+        crate::steps::rust23::watch_damage::manual_files(&vault.store(), &ctx.root)
+    {
+        handover::clear_blame();
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     debug_assert!(handover::blamed(), "unnamed day watch once refusal");
     None

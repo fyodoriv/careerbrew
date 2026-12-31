@@ -130,10 +130,15 @@ fn text(v: Option<&Canon>) -> bool {
     matches!(v, Some(Canon::Str(_)))
 }
 
-fn row_error(file: &str, row: &Canon) -> Option<(&'static str, &'static str)> {
+fn row_error(file: &str, row: &Canon, manual: bool) -> Option<(&'static str, &'static str)> {
+    let unkeyed_event = manual
+        && file == "work/feed/events.jsonl"
+        && matches!(row, Canon::Map(_))
+        && !get(row, "evidence").is_some_and(careerbrew_day::inbox::truthy)
+        && get(row, "id").is_none();
     match file {
         "work/evidence.jsonl" | "work/feed/events.jsonl" | "work/feed/originals.jsonl"
-            if !text(get(row, "id")) =>
+            if !unkeyed_event && !text(get(row, "id")) =>
         {
             return Some(("id", "id must be text"))
         }
@@ -183,14 +188,14 @@ fn row_error(file: &str, row: &Canon) -> Option<(&'static str, &'static str)> {
     None
 }
 
-fn rows(store: &Store, root: &Path, name: &str) -> Option<String> {
+fn rows(store: &Store, root: &Path, name: &str, manual: bool) -> Option<String> {
     let file = Record::read(store, root, name)?;
     let Some(raw) = file.raw.as_deref() else {
         return Some(file.invalid(&[], 0, "record", "cannot read the JSON record", RESTORE));
     };
     for (i, line) in raw.lines().filter(|s| !s.trim().is_empty()).enumerate() {
         let error = match json_yaml::json_read(line) {
-            Ok(row) => row_error(name, &row),
+            Ok(row) => row_error(name, &row, manual),
             Err(_) => Some(("record", "cannot read the JSON record")),
         };
         if let Some((key, wrong)) = error {
@@ -389,7 +394,12 @@ pub fn plugin_problem(ctx: &Context) -> Option<String> {
 }
 
 pub fn turn(ctx: &Context, today: &str) -> Option<String> {
-    check_turn(ctx, today, false)
+    check_turn(ctx, today, Turn::Start)
+}
+
+/// A manual refresh can read feed events saved before IDs were assigned.
+pub fn manual_turn(ctx: &Context, today: &str) -> Option<String> {
+    check_turn(ctx, today, Turn::Manual)
 }
 
 /// The running loop checkpoints damaged plain inputs at their source.
@@ -409,7 +419,7 @@ pub fn background_turn(ctx: &Context, today: &str) -> Option<String> {
             return Some(format!("error: {name} cannot be decrypted (fix: unlock or restore the store). Nothing was changed."));
         }
     }
-    check_turn(ctx, today, true)
+    check_turn(ctx, today, Turn::Background)
 }
 
 pub fn invalid_rules(store: &Store, root: &Path) -> bool {
@@ -441,15 +451,23 @@ pub fn watch_rules(store: &Store, root: &Path) -> Option<Vec<serde_json::Value>>
     careerbrew_feed::feed::rules(root).ok()
 }
 
-fn check_turn(ctx: &Context, today: &str, background: bool) -> Option<String> {
+enum Turn {
+    Start,
+    Manual,
+    Background,
+}
+
+fn check_turn(ctx: &Context, today: &str, turn: Turn) -> Option<String> {
     use careerbrew_day::saved_inputs::{self, Reader};
+    let background = matches!(turn, Turn::Background);
     let store = &ctx.store();
     let root = ctx.root.as_path();
     if let Some(problem) = plugin_problem(ctx) {
         return Some(problem);
     }
-    if let Some(problem) =
-        saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
+    if let Some(problem) = saved_inputs::tasks(store, root, Reader::Day)
+        .or_else(|| saved_inputs::tasks(store, root, Reader::Inbox { show: true }))
+        .or_else(|| saved_inputs::goals(store, root))
     {
         return Some(problem);
     }
@@ -459,7 +477,7 @@ fn check_turn(ctx: &Context, today: &str, background: bool) -> Option<String> {
         "work/feed/events.jsonl",
         "work/feed/originals.jsonl",
     ] {
-        if let Some(problem) = rows(store, root, name) {
+        if let Some(problem) = rows(store, root, name, matches!(turn, Turn::Manual)) {
             return Some(problem);
         }
     }
