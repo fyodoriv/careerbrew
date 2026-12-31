@@ -139,6 +139,7 @@ pub(super) fn candidates(root: &Path) -> Option<Vec<Value>> {
 pub(super) fn claim(
     root: &Path,
     checked: &[Value],
+    limit: usize,
     json: bool,
     show: bool,
     terms: &[String],
@@ -150,7 +151,8 @@ pub(super) fn claim(
     let mut ask = Vec::new();
     let mut agent = Vec::new();
     let mut text = String::new();
-    let mut normal = false;
+    let mut immediate = Vec::new();
+    let mut normal = json!({"ask":[]});
     for q in checked {
         if !eligible(&times, q, now)
             || !open.iter().any(|row| {
@@ -163,15 +165,19 @@ pub(super) fn claim(
         {
             continue;
         }
-        let id = q["id"].as_str()?;
-        if let Some(mark) = urgent(&times, q) {
-            if !legacy() && mark["kind"] == "main-broken" && q["state"] != "open" {
-                continue;
-            }
-            times["urgent"][id]["window"] = json!(window(now).to_string());
+        if urgent(&times, q).is_some() {
+            times["urgent"][q["id"].as_str()?]["window"] = json!(window(now).to_string());
+            immediate.push(q);
         } else {
-            normal = true;
+            normal["ask"].as_array_mut()?.push(q.clone());
         }
+    }
+    if !legacy() {
+        questions::cap(&mut normal, limit);
+    }
+    let normal = normal["ask"].as_array()?;
+    for q in immediate.into_iter().chain(normal) {
+        let id = q["id"].as_str()?;
         let needs = q["pick"].as_str().unwrap_or("").is_empty();
         if q["state"] == "agent" {
             agent.push(id);
@@ -209,7 +215,7 @@ pub(super) fn claim(
             ask.push(Value::Null);
         }
     }
-    if normal {
+    if !normal.is_empty() {
         times["window"] = json!(window(now).to_string());
         times["calledAt"] = json!(now.to_rfc3339());
     }

@@ -181,7 +181,7 @@ The same worker never gets a third round on that PR.
 
 ## 5. Report
 
-Report at 9 am and 6 pm by default. Use one table of host, task, PR and state. Save each question as above. Add `--urgent leak` for a leak or `--urgent main-broken` as soon as main fails. Each pass, run `careerbrew day question due --json`. Show only its asks with a pick (09:00 and 16:00, leaks immediately, main after an hour if still broken).
+Report at 9 am and 6 pm by default. Use one table of host, task, PR and state. Save each question as above. Add `--urgent leak` for a leak or `--urgent main-broken` as soon as main fails. Each pass, run `careerbrew day question due --json`. Show only its asks with a pick (09:00 and 16:00, leaks immediately, main after an hour unless the check says it is repaired).
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract

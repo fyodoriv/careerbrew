@@ -152,7 +152,62 @@ fn leak_has_its_own_window_and_no_day_fields() {
     h.ok(&at("16:01"), &["day", "question", "recheck", "--json"]);
 }
 #[test]
-fn broken_main_requires_more_than_an_hour_and_a_live_failure() {
+fn broken_main_with_a_link_goes_to_the_agent_after_an_hour() {
+    let h = home();
+    add(
+        &h,
+        "09:00",
+        "Synthetic link",
+        "main-broken",
+        "https://example.com/build",
+    );
+    assert!(ask(&h, "09:59").is_empty());
+    let due = h.json(&at("10:01"), DUE);
+    assert_eq!(due["ask"][0]["state"], "agent");
+    assert_eq!(due["agent"], serde_json::json!([due["ask"][0]["id"]]));
+}
+
+#[test]
+fn broken_main_with_an_untrusted_check_still_reaches_the_owner() {
+    let h = home();
+    add(
+        &h,
+        "09:00",
+        "Synthetic imported check",
+        "main-broken",
+        "true",
+    );
+    // A command changed by a sync has no local approval.
+    let path = h.data.join("day/work-2026-12-03.json");
+    let mut day: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    day["questions"][0]["recheck"] = serde_json::json!("test -d .");
+    fs::write(path, day.to_string()).unwrap();
+    assert_eq!(ask(&h, "10:01")[0]["state"], "unknown");
+}
+
+#[test]
+fn cap_leaves_the_leak_outside_the_two_oldest_normal_asks() {
+    let h = home();
+    h.write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nwork_checkouts: []\nbatched_ask_cap: 2\n",
+    );
+    add(&h, "09:00", "Synthetic oldest", "", "true");
+    add(&h, "09:01", "Synthetic second", "", "true");
+    add(&h, "09:02", "Synthetic waiting", "", "true");
+    add(&h, "09:03", "Synthetic urgent", "leak", "true");
+    let due = h.json(&at("09:04"), DUE);
+    let rows = due["ask"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    let mut ages: Vec<_> = rows.iter().map(|q| q["age"].as_str().unwrap()).collect();
+    ages.sort_unstable();
+    assert_eq!(ages, ["1 min", "3 min", "4 min"]);
+    assert_eq!(due["waiting"], 1);
+    assert!(ask(&h, "09:05").is_empty());
+}
+
+#[test]
+fn broken_main_requires_more_than_an_hour_and_drops_repaired_checks() {
     let h = home();
     let red = h.base.join("red");
     fs::write(&red, "").unwrap();

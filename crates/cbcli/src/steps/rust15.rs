@@ -3772,10 +3772,14 @@ fn question_recheck(
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let json = args.flag("json");
+    let limit = settings
+        .get("batched_ask_cap")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
     let (open, owner_keys) = if due {
         let open = due::candidates(root)?;
         if open.is_empty() {
-            return due::claim(root, &[], json, show, terms);
+            return due::claim(root, &[], limit, json, show, terms);
         }
         (open, None)
     } else if show && json {
@@ -3833,11 +3837,9 @@ fn question_recheck(
         return Some(failed());
     };
     if due {
-        return due::claim(root, got["ask"].as_array()?, json, show, terms);
+        return due::claim(root, got["ask"].as_array()?, limit, json, show, terms);
     }
-    // Off unless the owner sets it: `batched_ask_cap: <n>` in settings.yaml.
-    let limit = settings.get("batched_ask_cap").and_then(Value::as_u64);
-    questions::cap(&mut got, limit.unwrap_or(0) as usize);
+    questions::cap(&mut got, limit);
     let mut outcome =
         render_question_recheck(got, json, show, owner_keys.as_ref(), terms).unwrap_or_else(failed);
     if let Some(line) = waiting_line(root, day).filter(|_| !json && outcome.code == 0) {
