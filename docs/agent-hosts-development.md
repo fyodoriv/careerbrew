@@ -374,14 +374,6 @@ The launcher announced readiness before the child installed its worker check.
 - **Pivot**: One survivor or missed control stops the push. Keep the five-second limit.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-## Desktop session panel and interview practice (US-115, US-124)
-
-- **Hypothesis**. A single live view of the existing project records plus host worker locations will let an owner find work across three desktop apps without starting a second session. Routing exercises through the host terminal will preserve answers across repeated starts.
-- **Measurement**. Hosted `cd web && npm test -- desktop` checks mixed hosts, reuse, stale rows, navigation, pairing and practice files. On the Mac, open the panel twice and count tabs. Check the terminal command and the saved answer before and after a second start.
-- **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
-- **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
-- **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
-
 ## A ready queue for /work (#3163, #3160)
 
 Prediction against 0546e2aef before changing selection.
@@ -431,3 +423,11 @@ Prediction against 0546e2aef before changing selection.
 - **Success** — Zero matches lost to a failed concurrent write, zero stale matches applied to a changed task and zero lost owner decisions.
 - **Pivot** — One lost decision or stale match calls for revision tracking per task.
 - **Anchor** — US-3163 and the local match retry prediction above. A failed check cannot disprove a concurrent successful check.
+
+## Desktop session panel and interview practice (US-115, US-124)
+
+- **Hypothesis**. A single live view of the existing project records plus host worker locations will let an owner find work across three desktop apps without starting a second session. Routing exercises through the host terminal will preserve answers across repeated starts.
+- **Measurement**. Hosted `cd web && npm test -- desktop` checks mixed hosts, reuse, stale rows, navigation, pairing and practice files. On the Mac, open the panel twice and count tabs. Check the terminal command and the saved answer before and after a second start.
+- **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
+- **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
+- **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
