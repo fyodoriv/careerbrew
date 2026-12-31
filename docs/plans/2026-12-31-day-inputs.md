@@ -86,3 +86,11 @@ Success: 0 valid records stop a command and 0 changed answers against Python.
 Pivot: If more than 6 cells each need over 150 new lines, land ignored records first and file the remaining groups.
 
 Anchor: #2168, #3490 and #2767 (2026).
+
+## Follow-up prediction
+
+Hypothesis: Removing the two extra interval checks restores the answers for next and focus without losing any repaired answer.
+Measurement: Run the hosted day_inputs suite on Linux with the clock fixed. Compare with the 82 previously repaired answers.
+Success: All 13 commands exit 0 for `every: 1w`. Next and focus exit 0 for damaged `every: weekly`. All 6 watcher diagnostics match main.
+Pivot: Stop if more than 6 of the 82 repairs would be lost.
+Anchor: #3494 and #3489 (2026).

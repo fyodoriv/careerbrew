@@ -204,7 +204,7 @@ fn invalid_interval_names_the_check_only_when_read() {
         let out = run(&h, args);
         let err = String::from_utf8_lossy(&out.stderr);
         match args[1] {
-            "run" | "check" | "history" | "render" => {
+            "next" | "focus" | "run" | "check" | "history" | "render" => {
                 assert!(out.status.success(), "{args:?} {out:?}")
             }
             "watch" => continue, // The steps due in this turn determine the inputs.
@@ -216,6 +216,84 @@ fn invalid_interval_names_the_check_only_when_read() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn weekly_check_uses_a_numeric_interval() {
+    common::strict_here(TODAY);
+    let samples: Value = serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    let checks = sample(&samples, "work/checks.yaml");
+    assert!(checks.contains("every: 1w"));
+    let start: &[&str] = &["start", "--no-refresh", "--no-watch", "--no-web"];
+    for args in COMMANDS.iter().copied().chain([start]) {
+        let h = home();
+        put(&h, "work/checks.yaml", &checks);
+        write(&h, args);
+    }
+}
+
+#[test]
+fn manual_watch_keeps_the_saved_record_diagnostics() {
+    common::strict_here(TODAY);
+    let once = &["day", "watch", "once"];
+    for bytes in [b"[1]".as_slice(), b"3", b"\xff", b"CBV1\nlocked"] {
+        let h = home();
+        let file = "day/work-today.json";
+        put(&h, file, "");
+        fs::write(h.data.join(file), bytes).unwrap();
+        let out = run(&h, once);
+        assert_eq!(out.status.code(), Some(1), "{bytes:?} {out:?}");
+        assert_eq!(String::from_utf8(out.stderr).unwrap(),
+            "error: day/work-today.json, item 1, key record: cannot parse the file (fix: restore it from a backup). Nothing was changed.\n");
+    }
+    for link in [false, true] {
+        let h = home();
+        let path = h.data.join("day/suggestions.jsonl");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if link {
+            std::os::unix::fs::symlink("../.plaintext", path).unwrap();
+        } else {
+            fs::create_dir(path).unwrap();
+        }
+        let out = run(&h, once);
+        assert_eq!(out.status.code(), Some(64), "{link} {out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).lines().any(|line|
+            line == "refused: - Manual turn stopped. A data file or folder is a link, or a folder is in the place of a file. Put the real one back."), "{out:?}");
+    }
+}
+
+#[test]
+fn log_and_end_rank_saved_questions_without_rebuilding_suggestions() {
+    common::strict_here(TODAY);
+    for command in ["log", "end"] {
+        let args = &["day", command];
+        let h = home();
+        put(&h, "day/suggestions.jsonl", "{");
+        write(&h, args);
+        let h = home();
+        put(&h, "day/signal-resets.json", "{");
+        let out = run(&h, args);
+        assert_eq!(out.status.code(), Some(1), "{args:?} {out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("day/signal-resets.json"));
+    }
+}
+
+#[test]
+fn history_reads_the_history_and_only_render_reads_the_update_stamp() {
+    common::strict_here(TODAY);
+    let h = home();
+    put(&h, "day/work-history.json", "{");
+    let out = run(&h, &["day", "history"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    for command in ["check", "history", "run", "render"] {
+        let h = home();
+        let stamp = h.data.join("work/update-success.json");
+        fs::create_dir_all(stamp.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("../.plaintext", stamp).unwrap();
+        let out = run(&h, &["day", command]);
+        let code = if command == "render" { 64 } else { 0 };
+        assert_eq!(out.status.code(), Some(code), "{command} {out:?}");
     }
 }
 
