@@ -165,6 +165,29 @@ fn discover(root: &Path) -> Option<BTreeMap<String, PathBuf>> {
 }
 
 impl Checkouts {
+    /// Match historical folders lexically, even if the workspace no longer exists.
+    pub(super) fn measured_paths(&self, primary: Option<&Path>) -> Vec<PathBuf> {
+        let config = checkouts_config();
+        if let Some(paths) = config.as_object() {
+            return paths
+                .values()
+                .filter_map(Value::as_str)
+                .map(PathBuf::from)
+                .collect();
+        }
+        self.found
+            .values()
+            .cloned()
+            .chain(primary.map(Path::to_path_buf))
+            .chain(
+                self.tooling
+                    .as_deref()
+                    .and_then(Path::parent)
+                    .map(Path::to_path_buf),
+            )
+            .collect()
+    }
+
     pub fn load(root: &Path) -> Self {
         let found = discover(root).unwrap_or_default();
         let override_path = std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT");
@@ -404,6 +427,154 @@ pub(super) fn median(
     exact_median(sizes).ok_or(NO_DIFF)
 }
 
+/// Match archive PR links to local merge times and fetched pull-request tips.
+pub(super) fn pr_updates(
+    repo: &Path,
+    (first, last): (NaiveDate, NaiveDate),
+) -> Option<(String, BTreeMap<u64, Vec<i64>>)> {
+    let name = origin(repo)?;
+    let start = first.and_hms_opt(0, 0, 0)?.and_utc().timestamp();
+    let end = last.and_hms_opt(23, 59, 59)?.and_utc().timestamp();
+    let changes = git(
+        repo,
+        &[
+            "log",
+            "--no-show-signature",
+            "--first-parent",
+            "--format=%ct %s",
+            &format!("--since-as-filter=@{start}"),
+            "origin/main",
+            "--",
+        ],
+    )?;
+    let tips = git(
+        repo,
+        &[
+            "for-each-ref",
+            "--format=%(committerdate:unix) %(refname)",
+            "refs/pull/*/head",
+            "refs/remotes/origin/pr/*",
+        ],
+    )?;
+    let number = regex::Regex::new(
+        r"^(?:Merge pull request #|refs/pull/|refs/remotes/origin/pr/)(\d+)\b| \(#(\d+)\)$",
+    )
+    .ok()?;
+    let mut updates = BTreeMap::<u64, Vec<i64>>::new();
+    for row in changes.lines().chain(tips.lines()) {
+        let (stamp, subject) = row.split_once(' ')?;
+        if let Some(hit) = number.captures(subject) {
+            let at = stamp.parse().ok()?;
+            if (start..=end).contains(&at) {
+                let id = hit.get(1).or_else(|| hit.get(2))?.as_str().parse().ok()?;
+                updates.entry(id).or_default().push(at);
+            }
+        }
+    }
+    Some((name, updates))
+}
+
+/// The upper date is exclusive. Step reports still start at deployment.
+pub(super) fn repair_window(
+    today: NaiveDate,
+    step: Option<NaiveDate>,
+) -> Option<(NaiveDate, NaiveDate)> {
+    match step {
+        Some(first) => Some((first, today)),
+        None => Some((
+            today.checked_sub_days(chrono::Days::new(14))?,
+            today.checked_sub_days(chrono::Days::new(7))?,
+        )),
+    }
+}
+
+/// Read first-parent integrations and their follow-ups in one local walk.
+pub(super) fn bad_merges(repo: &Path, since: NaiveDate, until: NaiveDate, now: i64) -> Option<f64> {
+    let start = since.and_hms_opt(0, 0, 0)?.and_utc().timestamp();
+    let end = until.and_hms_opt(0, 0, 0)?.and_utc().timestamp();
+    if git(repo, &["rev-parse", "--is-shallow-repository"])?.trim() != "false" {
+        return None;
+    }
+    let log = git(
+        repo,
+        &[
+            "log",
+            "--first-parent",
+            "--no-show-signature",
+            "-z",
+            "--format=%H %ct%n%B",
+            &format!("--since-as-filter=@{start}"),
+            "origin/main",
+            "--",
+        ],
+    )?;
+    bad_share(&log, start, end, now)
+}
+
+fn bad_share(log: &str, start: i64, end: i64, now: i64) -> Option<f64> {
+    const WEEK: i64 = 7 * 86400;
+    let pr = regex::Regex::new(r" \(#\d+\)$").ok()?;
+    let issue = regex::Regex::new(r"#([0-9]+)\b").ok()?;
+    let fix = regex::Regex::new(r"^fix(?:\([^)]+\))?!?:").ok()?;
+    let revert = regex::Regex::new(r"(?im)^This reverts commit ([0-9a-f]{7,64})\b").ok()?;
+    let mut fixes = BTreeMap::new();
+    let mut reverts: BTreeMap<&str, i64> = BTreeMap::new();
+    let (mut bad, mut total) = (0, 0);
+    // Newest first. A follow-up can itself be a change in the denominator.
+    for row in log.split_terminator('\0') {
+        let (header, body) = row.split_once('\n')?;
+        let (sha, stamp) = header.split_once(' ')?;
+        let at = stamp.parse::<i64>().ok()?;
+        if at > now || at < start {
+            continue;
+        }
+        let mut lines = body.lines().filter(|s| !s.is_empty());
+        let subject = lines.next().unwrap_or_default();
+        let merge = subject.starts_with("Merge pull request #");
+        let title = if merge {
+            lines.next().unwrap_or_default()
+        } else {
+            subject
+        };
+        let change = merge || pr.is_match(title);
+        // The last suffix on a squash is the PR number, not an issue.
+        let title = if merge {
+            title
+        } else {
+            pr.find(title).map_or(title, |m| &title[..m.start()])
+        };
+        let refs: BTreeSet<_> = std::iter::once(title)
+            .chain(lines.filter(|line| {
+                matches!(
+                    line.split_whitespace().next(),
+                    Some("Refs" | "Closes" | "Fixes" | "Resolves")
+                )
+            }))
+            .flat_map(|line| issue.find_iter(line).map(|m| m.as_str()))
+            .collect();
+        if change && at < end && now - at >= WEEK {
+            total += 1;
+            let in_week = |date: &i64| (at..=at + WEEK).contains(date);
+            if refs.iter().any(|id| fixes.get(id).is_some_and(in_week))
+                || reverts
+                    .iter()
+                    .any(|(prefix, date)| sha.starts_with(*prefix) && in_week(date))
+            {
+                bad += 1;
+            }
+        }
+        if fix.is_match(title) {
+            for id in refs {
+                fixes.insert(id, at);
+            }
+        }
+        for hit in revert.captures_iter(body) {
+            reverts.insert(hit.get(1)?.as_str(), at);
+        }
+    }
+    (total > 0).then(|| 100.0 * f64::from(bad) / f64::from(total))
+}
+
 fn exact_median(mut sizes: Vec<u64>) -> Option<f64> {
     sizes.sort_unstable();
     let middle = sizes.len() / 2;
@@ -419,6 +590,37 @@ fn exact_median(mut sizes: Vec<u64>) -> Option<f64> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn weekly_repairs_use_the_last_full_week_with_follow_up() {
+        let today = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let (first, end) = repair_window(today, None).unwrap();
+        assert_eq!(first.to_string(), "2026-01-01");
+        assert_eq!(end.to_string(), "2026-01-08");
+        assert_eq!(repair_window(today, Some(first)), Some((first, today)));
+        let midnight = |day: NaiveDate| day.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp();
+        let start = midnight(first);
+        let until = midnight(end);
+        let now = midnight(today);
+        let log = format!("dddddddd {}\nfeat: six days old (#14)\0cccccccc {}\nfix: repair (#2) (#13)\0bbbbbbbb {}\nfeat: second (#12)\0aaaaaaaa {start}\nfeat: first (#2) (#11)\0",now-6*86400,until,until-1);
+        assert_eq!(bad_share(&log, start, until, now), Some(50.0));
+        assert_eq!(bad_share(&log, now - 6 * 86400, now, now), None);
+    }
+
+    #[test]
+    fn repairs_need_a_link_and_seven_days_of_observation() {
+        let log = concat!(
+            "eeeeeeee 900000\nfix: late (#1) (#15)\0",
+            "dddddddd 500000\nfix: repair (#2) (#14)\0",
+            "cccccccc 400000\nRevert change\nThis reverts commit bbbbbbbb.\0",
+            "bbbbbbbb 300000\nMerge pull request #13\n\nfeat: second (#3)\0",
+            "aaaaaaaa 200000\nfeat: first (#12)\nRefs #2\0",
+            "99999999 100000\nfeat: good (#1) (#11)\0"
+        );
+        assert_eq!(bad_share(log, 0, 901000, 910000), Some(200.0 / 3.0));
+        assert_eq!(bad_share(log, 400000, 901000, 910000), None);
+        assert_eq!(bad_share(log, 0, 150000, 910000), Some(0.0));
+    }
 
     #[test]
     fn generated_churn_does_not_count_towards_change_size() {

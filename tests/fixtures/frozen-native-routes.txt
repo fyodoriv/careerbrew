@@ -54,6 +54,7 @@ day.pm-sent
 day.question.add
 day.question.check-text
 day.question.close
+day.question.due
 day.question.list
 day.question.recheck
 day.question.stamp

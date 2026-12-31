@@ -55,6 +55,7 @@ day.pm-sent,init,native,handled
 day.question.add,init,native,handled
 day.question.check-text,init,native,handled
 day.question.close,init,native,handled
+day.question.due,init,native,handled
 day.question.list,init,native,handled
 day.question.recheck,init,native,handled
 day.question.stamp,init,native,handled
@@ -425,6 +426,7 @@ day.pm-sent,plugin,native,handled
 day.question.add,plugin,native,handled
 day.question.check-text,plugin,native,handled
 day.question.close,plugin,native,handled
+day.question.due,plugin,native,handled
 day.question.list,plugin,native,handled
 day.question.recheck,plugin,native,handled
 day.question.stamp,plugin,native,handled
@@ -795,6 +797,7 @@ day.pm-sent,tty,native,handled
 day.question.add,tty,native,handled
 day.question.check-text,tty,native,handled
 day.question.close,tty,native,handled
+day.question.due,tty,native,handled
 day.question.list,tty,native,handled
 day.question.recheck,tty,native,handled
 day.question.stamp,tty,native,handled
@@ -1165,6 +1168,7 @@ day.pm-sent,used,native,handled
 day.question.add,used,native,handled
 day.question.check-text,used,native,handled
 day.question.close,used,native,handled
+day.question.due,used,native,handled
 day.question.list,used,native,handled
 day.question.recheck,used,native,handled
 day.question.stamp,used,native,handled
@@ -1535,6 +1539,7 @@ day.pm-sent,seeded,native,handled
 day.question.add,seeded,native,handled
 day.question.check-text,seeded,native,handled
 day.question.close,seeded,native,handled
+day.question.due,seeded,native,handled
 day.question.list,seeded,native,handled
 day.question.recheck,seeded,native,handled
 day.question.stamp,seeded,native,handled

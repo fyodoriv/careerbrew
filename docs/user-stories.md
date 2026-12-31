@@ -1852,7 +1852,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job helper
 - **As** an owner whose agent runs the work day, **I want** each question a step raises saved as a record with its options, the agent's pick, and a recheck, and one batched ask that rechecks every item first, drops the closed ones, and shows each one's age, **so that** no step stops to ask me mid-run and I am never asked about a draft, a PR, or a sign-in that is already done (issue #261).
 - **Acceptance criteria**:
-  - Given a step's question, when the agent runs `careerbrew day question add <step> "<ask>" --option ... --pick ... --recheck ...`, then a record `{id, step, text, options, pick, createdAt, recheck}` is kept encrypted in the day's status file; the same ask twice is one record that keeps its first age; a pick that is not an option, a recheck a shell could not split, and a step outside today's plan are refused (tests: `test_a_question_is_a_record_stored_encrypted_with_the_days_work_data`, `test_the_same_question_twice_is_one_record_and_keeps_its_first_age`, `test_bad_records_are_refused_with_the_fix`).
+  - Given a step's question, when the agent runs `careerbrew day question add <step> "<ask>" --option ... --pick ... --recheck ...`, then a record `{id, step, text, options, pick, createdAt, recheck}` is kept encrypted in the day's status file; the same ask twice is one record that keeps its first age; a pick that is not an option, a recheck a shell could not split, and a step outside today's plan other than `plan` are refused (tests: `test_a_question_is_a_record_stored_encrypted_with_the_days_work_data`, `test_the_same_question_twice_is_one_record_and_keeps_its_first_age`, `test_bad_records_are_refused_with_the_fix`).
+  - Given open questions, `day question due --json` rechecks and returns one batch per local window starting at 09:00 and 16:00, including earlier days. New questions after a batch wait. Two chats share one delivery. Closed questions use no slot. Supply a suggested answer for each `needs_pick`.
+  - Given `--urgent leak`, show it immediately. For `--urgent main-broken`, show it after more than 60 minutes unless its check says that it is repaired. Repeat open urgent items in each new window without spending the normal slot. With `CAREERBREW_WORK_LEGACY=1`, return all open asks each time.
   - Given two sessions proposing the same action, the second receives the first question ID. A new ask needs a recheck. An ask closed today or already complete at add time is refused. The final-text check requires an open match and a successful recheck. An HTTPS question needs a live evidence stamp within 15 minutes.
   - Given open records, when `careerbrew day question recheck` runs, then each command recheck runs without a shell and its output is never read (exit 0 keeps the item, any other exit drops it), a link is left to the agent, except a pull request link on the configured GitHub connector (#118), and the ask lists the rest with their age and the dropped ones with theirs (tests: `test_the_ask_drops_a_record_whose_recheck_says_closed_and_shows_each_age`, `test_a_recheck_command_runs_without_a_shell_and_its_output_is_never_read`).
   - Given a question from a plugin's step, then its recheck command runs only when the plugin was added with `--allow-exec`; otherwise the item stays in the ask as `unknown`, with that fix (test: `test_a_plugin_recheck_runs_only_when_the_plugin_may_run_commands`).
@@ -2851,7 +2853,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Mode**: job helper
 - **As** a programmer changing my work routine, **I want** a count from each available source, **so that** I can keep changes that help and undo changes that hurt.
 - **Acceptance criteria**:
-  - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or a missing session in the window gives `no data`.
+  - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or more than 10% missing registered chats gives `no data`. I see the missing count beside the median.
   - Given a damaged baseline or daily file, when I run the report, then it names the file, leaves it alone and explains how to repair it.
   - Given the web form, when I select a recording option, then I must confirm before it runs.
   - Given only a plan dispatch, when I read the report, then it gives `no data` for the full-start count.
@@ -2884,6 +2886,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given open plan work in my configured repository and label on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
   - Given a corporate machine, when I request a plan, then I see the refusal and no issue lookup runs.
   - With no configured plan, the start explains how to set one without contacting GitHub.
+  - Given a daily AI budget, when I run `work brief`, then it stays silent at 79% and warns at 80% of the budget at list prices.
   - Given a busy day, the next step and state, open questions, promises, attention, blocked, failed and skipped steps and fixes precede the optional index.
   - Given a large day, when details do not fit, then the brief keeps whole rules and points to the full command.
   - Given `CAREERBREW_WORK_LEGACY=1`, when I start, then I use the old plan and tracks.
@@ -2894,6 +2897,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 | Case | Test | Log event |
 |---|---|---|
 | worker launch options and safety | `crates/cbcli/tests/step_work_measure.rs` | none |
+| daily AI budget and unavailable cost | `crates/cbcli/tests/step_work_budget.rs` | none |
 | brief routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 | plain, explicit, legacy and corporate starts | `tests/e2e/us-3160-work-brief.sh` | `cli.run` |
 

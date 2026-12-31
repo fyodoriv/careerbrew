@@ -164,7 +164,7 @@ After any merge, write a `done` row for that host (step 3a), then give it its ne
 - Resume at the reset time the host reported. Check the quota again at the next pass first.
 - Write each paused host and its reset time in the report.
 
-**Re-check cadence.** Check every worker and each host's quota at every pass, and write one receipt row per host (step 3a). Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
+**Re-check cadence.** Check every worker and each host's quota at every pass, and write one receipt row per host (step 3a). At each pass also run `careerbrew work brief | grep '^Daily AI budget'` and, if it prints a line, tell the owner once that day. Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
 
 **Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker, write a `stopped` row (step 3a), and put its task back as ready.
 
@@ -173,7 +173,7 @@ A worker whose last line is `HANDOVER #N` has unfinished work. Start the next ch
 **Review round cap.** A PR gets at most two failed judge or review rounds. A worker's answer to a finding, checked again by the same reviewer, is part of the same round. After the second failure, do one of these:
 
 - give the task to another host, or
-- add one ask to the owner's batched list in the next report.
+- save the question with `careerbrew day question add plan "<ask>" --pick "<answer>" --recheck "<check>"`.
 
 The same worker never gets a third round on that PR.
 
@@ -185,7 +185,7 @@ The same worker never gets a third round on that PR.
 
 ## 5. Report
 
-Report at the owner's report times (default 9 am and 6 pm). One table: host, task, PR, state (working, green, merged, blocked), and what the owner must do, if anything. Keep the owner's time small (about 30 minutes a day): batch every ask into one list.
+Report at 9 am and 6 pm by default in one table of host, task, PR and state. Save questions as above. Use `--urgent leak` for leaks or `--urgent main-broken` when main fails. Run `careerbrew day question due --json` each pass (09:00 and 16:00, leaks now, main after an hour unless repaired). Write a suggested answer for each `needs_pick`, then show all its asks.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
