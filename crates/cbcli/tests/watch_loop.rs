@@ -3823,6 +3823,89 @@ fn repaired_rules_classify_the_deferred_meeting() {
 }
 
 #[test]
+fn damaged_rules_keep_one_calendar_read_and_one_plan_notice() {
+    if std::env::var_os("CAPTURE_PLAN_NOTICE").is_some() {
+        let calls = std::cell::Cell::new(0);
+        let code = careerbrew_cli::steps::rust28a::watch_turn_with_notifier(&|args| {
+            if args.last()?.contains("Today's plan is ready") {
+                calls.set(calls.get() + 1);
+            }
+            Some(())
+        });
+        assert_eq!(code, 0);
+        assert_eq!(calls.get(), 1);
+        println!("plan notice checked");
+        return;
+    }
+    for rules in ["rules: [{}]\n", "rules: [\n"] {
+        let home = Home::new();
+        home.write("settings.yaml", "timezone: Etc/UTC\n");
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write("work/feed-rules.yaml", rules);
+        home.write(
+            "day/calendars.yaml",
+            "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+        );
+        let previous = serde_json::json!({"at": "2026-12-02T09:00:00", "ok": true});
+        home.write(
+            "day/cursors.json",
+            &serde_json::json!({"calendar": previous}).to_string(),
+        );
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/team.ics", listener.local_addr().unwrap());
+        let (send, reads) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\nSUMMARY:Planning\r\nDTSTART:20261203T110000Z\r\nDTEND:20261203T113000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            for mut stream in listener.incoming().flatten() {
+                let _ = stream.read(&mut [0; 4096]);
+                send.send(()).unwrap();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let out = home
+            .command_at(
+                &std::env::current_exe().unwrap(),
+                &[
+                    "--exact",
+                    std::thread::current().name().unwrap(),
+                    "--nocapture",
+                ],
+            )
+            .env("CAPTURE_PLAN_NOTICE", "1")
+            .env("SYNTHETIC_ICS", url)
+            .env("CAREERBREW_NOW", "2026-12-03T09:30:00+00:00")
+            .env("TZ", "UTC")
+            .env("CAREERBREW_NOTIFY", "on")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success() && home.python_starts().is_empty(),
+            "{out:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("plan notice checked"),
+            "{out:?}"
+        );
+        assert_eq!(reads.try_iter().count(), 1, "{rules}");
+        let plan: Value = serde_json::from_slice(
+            &fs::read(home.data().join("day/plan-2026-12-03.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(plan["meetings"].as_array().unwrap().len(), 1, "{plan}");
+        assert_eq!(home.state()["last_plan_day"], "2026-12-03");
+        let cursors: Value =
+            serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap())
+                .unwrap();
+        assert_eq!(cursors["calendar"], previous);
+    }
+}
+
+#[test]
 fn repaired_inputs_rebuild_the_inbox_without_another_result() {
     for (file, repaired) in [
         ("work/feed-rules.yaml", "rules: []\n"),

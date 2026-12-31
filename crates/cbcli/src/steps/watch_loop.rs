@@ -547,9 +547,7 @@ fn work_turn(
     // write, and before `plan_work` starts `git`.
     let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(&day));
-    // Building a plan without the deferred snapshot would fetch the calendar again.
-    let plan_today = workday && !careerbrew_web::watch_input::invalid_rules(&store, root);
-    if plan_today
+    if workday
         && careerbrew_web::watch_input::invalid_sources(&store, root).is_none()
         && careerbrew_web::watch_input::invalid_outlook(&store, root).is_none()
         && crate::steps::rust28c::watch_source(&store, root, "calendar")?
@@ -580,7 +578,7 @@ fn work_turn(
         }
     };
     // Collection can run on a day off without plan or suggestion notices.
-    if cycle.calendar_error.is_some() || !plan_today {
+    if cycle.calendar_error.is_some() || !workday {
         return Some(stats.added as u64);
     }
     // A promise in a message learned just now makes the project file.
