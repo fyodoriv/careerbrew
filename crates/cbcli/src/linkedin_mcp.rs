@@ -152,7 +152,7 @@ fn make_profile_parent() {
 }
 
 /// Say why the upstream did not start, as Python names the error.
-fn start_failed(failure: Option<&std::io::Error>, hint: &str) -> String {
+fn start_failed(failure: Option<&std::io::Error>) -> String {
     let kind = match failure.map(std::io::Error::kind) {
         Some(std::io::ErrorKind::NotFound) => "FileNotFoundError",
         Some(std::io::ErrorKind::PermissionDenied) => "PermissionError",
@@ -162,7 +162,11 @@ fn start_failed(failure: Option<&std::io::Error>, hint: &str) -> String {
         "linkedin.start",
         &[status("failed"), ("error", Canon::Str(kind.into()))],
     );
-    format!("could not start the LinkedIn server ({kind}); is uv installed?{hint}")
+    if failure.is_none() {
+        format!("LinkedIn needs {PACKAGE} {VERSION} on PATH (fix: pipx install --force {PACKAGE}=={VERSION}).")
+    } else {
+        format!("could not start the LinkedIn server ({kind})")
+    }
 }
 
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
@@ -182,12 +186,55 @@ fn catch_interrupt() {
     }
 }
 
+// The entry point can prefetch tools even for a probe. Read the installed
+// wheel metadata beside the resolved pipx launcher without executing it.
+fn pinned_launcher() -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var_os("PATH")?;
+    let exe = std::env::split_paths(&path)
+        .map(|dir| dir.join(PACKAGE))
+        .find(|p| {
+            p.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })?
+        .canonicalize()
+        .ok()?;
+    let lib = exe.parent()?.parent()?.join("lib");
+    let mut versions = Vec::new();
+    for dir in std::fs::read_dir(lib).ok()? {
+        let dir = dir.ok()?;
+        if !dir.file_name().to_string_lossy().starts_with("python3") {
+            continue;
+        }
+        let site = dir.path().join("site-packages");
+        if !site.is_dir() {
+            continue;
+        }
+        for item in std::fs::read_dir(site).ok()? {
+            let item = item.ok()?;
+            let name = item.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("mcp_server_linkedin-") && name.ends_with(".dist-info") {
+                let metadata = std::fs::read_to_string(item.path().join("METADATA")).ok()?;
+                let headers = || metadata.lines().take_while(|l| !l.is_empty());
+                if !headers().any(|l| l == format!("Name: {PACKAGE}")) {
+                    return None;
+                }
+                versions.extend(
+                    headers().filter_map(|l| l.strip_prefix("Version: ").map(str::to_owned)),
+                );
+            }
+        }
+    }
+    (versions == [VERSION]).then_some(exe)
+}
+
 /// The upstream command: the launcher, the fixed flags, then the mode's own.
 /// `CAREERBREW_LINKEDIN_UPSTREAM` names a test's server.
 fn upstream(mode: &str) -> Option<Command> {
     let launcher = match env("CAREERBREW_LINKEDIN_UPSTREAM") {
         Some(text) if !text.trim().is_empty() => shlex::split(text.trim())?,
-        _ => vec!["uvx".to_owned(), format!("{PACKAGE}@{VERSION}")],
+        _ => vec![pinned_launcher()?.to_str()?.to_owned()],
     };
     let mut command = Command::new(launcher.first()?);
     command
@@ -692,10 +739,7 @@ fn serve() -> i32 {
         });
         let Some(Ok(mut child)) = started else {
             let failure = started.and_then(Result::err);
-            proxy.fail_pending(
-                &start_failed(failure.as_ref(), &format!(" (`uvx` runs {PACKAGE})")),
-                false,
-            );
+            proxy.fail_pending(&start_failed(failure.as_ref()), false);
             continue;
         };
         inbox.queue.push_front(message);
@@ -871,10 +915,7 @@ pub fn main(args: &[String], home: bool) -> i32 {
             code
         }
         failed => {
-            eprintln!(
-                "{}",
-                start_failed(failed.and_then(Result::err).as_ref(), "")
-            );
+            eprintln!("{}", start_failed(failed.and_then(Result::err).as_ref()));
             2
         }
     }

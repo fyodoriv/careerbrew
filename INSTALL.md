@@ -16,6 +16,62 @@ questions. Use your structured question tool (`AskUserQuestion` in Claude
 Code) when you have one. Give every question its full context: what the
 choice is, what each option does, and what changes for the person.
 
+## Check scheduled jobs before updating
+
+On an existing Mac, run `careerbrew checkup --offline` **before** pulling or running the updater. Read its output for “LaunchAgent … uses the Python package”.
+The December program lacks this check. On that version or if the inventory is incomplete, inspect each job for calls to Python, uv or the old virtual environment.
+
+```bash
+for job in "$HOME"/Library/LaunchAgents/*.plist; do
+  [ -f "$job" ] || continue
+  if ! plutil -lint "$job" >/dev/null 2>&1; then
+    printf '%s unreadable\n' "${job##*/}"
+    continue
+  fi
+  label=$(plutil -extract Label raw -o - "$job" 2>/dev/null) || label=
+  present=no
+  if program=$(plutil -extract Program raw -o - "$job" 2>/dev/null); then present=yes; else program=; fi
+  if args=$(plutil -extract ProgramArguments json -o - "$job" 2>/dev/null); then present=yes; else args=; fi
+  if [ "$present" = no ]; then
+    printf '%s unreadable\n' "${job##*/}"
+    continue
+  fi
+  matches=$(printf '%s\n' "$program" "$args" | awk '
+    { line = tolower($0)
+      if (line ~ /python/) py = 1
+      if (line ~ /(^|[^[:alnum:]_])uv([^[:alnum:]_]|$)/) uv = 1
+      if (line ~ /careerbrew/) cb = 1 }
+    END { if (py) printf " python"; if (uv) printf " uv"; if (cb) printf " careerbrew" }')
+  if [ -n "$matches" ]; then
+    printf '%s %s%s\n' "${job##*/}" "${label:-unlabeled}" "$matches"
+  fi
+done
+```
+
+A job can use `Program`, `ProgramArguments` or both. The check marks a damaged file or a job with neither key as unreadable.
+Open each listed file locally to check it. Keep argument and environment values on the Mac.
+For each affected careerbrew job, replace the old program and its Python arguments in `ProgramArguments` with the absolute launcher path from `command -v careerbrew`. Keep the careerbrew arguments.
+If the job also has a `Program` key pointing to Python or uv, change it to the same launcher path.
+Replace `FILE` with that job's filename stem. The loaded job uses the plist's `Label`, which can differ from the filename.
+Reload the job, then repeat the check above.
+
+```bash
+(
+  set -eu
+  job="$HOME/Library/LaunchAgents/FILE.plist"
+  label=$(plutil -extract Label raw -o - "$job")
+  domain="gui/$(id -u)"
+  if launchctl print "$domain/$label" >/dev/null; then
+    launchctl bootout "$domain/$label"
+  fi
+  launchctl bootstrap "$domain" "$job"
+  launchctl print "$domain/$label" >/dev/null
+)
+```
+
+If the December updater says “agent commands: install agentbrew”, it stopped before refreshing the launcher.
+From the updated checkout, run `scripts/native-program.sh` and then `scripts/install-launcher.sh --native`. On a work machine, get approval before enabling downloads. Install agentbrew to refresh the agent commands.
+
 ## 1. Choose where the code goes
 
 Ask: "Where should I put the careerbrew code? It is a git clone; your own
@@ -44,14 +100,12 @@ instead: it gets the code and blocks pushes first.
 Tell the person, in your own short words:
 
 - what they need: git, a few minutes, network for the first install, and
-  Node.js for the web app (optional). [uv](https://docs.astral.sh/uv/) is
-  needed only for the Python install ([Without uv](#without-uv-and-rust)),
-- what will change: a `.venv` in the clone (not when a released program is
-  used), the built web app in `web/dist`,
+  Node.js for the web app (optional).
+- what will change: the built web app in `web/dist`,
   the built native program in `target/` (when Rust is installed),
   and their data root (`<DIR>/private`, or `$CAREERBREW_HOME`). Data records
   are encrypted at rest (`docs/privacy.md` lists the plaintext exceptions). Outside the clone, the install writes the data key
-  `~/.config/careerbrew/backup.key` and fills the uv and npm caches. The
+  `~/.config/careerbrew/backup.key` and fills the npm cache. The
   contributor setup (`scripts/setup.sh`) also writes the `careerbrew`
   launcher in `~/.local/bin` and fills the Cargo and Playwright caches. The agent step below
   (`agentbrew sync`) also writes commands and skills into each agent's own
@@ -61,7 +115,6 @@ Tell the person, in your own short words:
   remove `~/.local/bin/careerbrew` if the setup wrote it, and take careerbrew out of your agentbrew
   setup if you added it. The data key stays in `~/.config/careerbrew/`: keep
   it while any data or backup it sealed remains, and delete it last.
-- After you roll back to an older native program, it hands day commands to Python for up to 15 days.
 
 If `git` is missing, help install it first (`scripts/install.sh`
 names the command), then show the plan again.
@@ -110,9 +163,7 @@ New features live only in the native program. The install gets it with
 `scripts/native-program.sh`. That builds it when the Rust release in
 `rust-toolchain.toml` is installed, with Cargo, rustfmt and Clippy. A first
 build takes a few minutes. Without that Rust it downloads the released program.
-With `uv` and no program at all, the install still finishes, and its last lines
-say what is missing. A rebuild replaces a downloaded program, or any program on
-a machine without `uv`, only when the new one is ready. The daily refresh (`careerbrew day start --update-only`)
+If no program is available, installation stops with a repair step. The daily refresh (`careerbrew day start --update-only`)
 builds or downloads the program again after a pull.
 
 #### Without uv and Rust
@@ -186,7 +237,7 @@ scripts/check.sh fast                             # the fast gate: lint, types, 
 ```
 
 On a Mac without Node, run `brew install node`, then rerun setup.
-Setup and daily update use the native launcher unless you chose Python.
+Setup installs the native launcher.
 When the legacy launcher still points to a former checkout, setup reinstalls it.
 
 Setup retains an existing Git hook path and names `hooks/pre-commit` as this
@@ -304,27 +355,160 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.
 `~/.local/bin/careerbrew` starts the built native program, so a start needs no Python.
-A launcher that nobody chose a mode for moves to it at the next daily update.
-To choose a mode yourself:
+Run `scripts/install-launcher.sh` after installing the program. A first install exits with code 1 and writes no launcher if the program cannot start.
+If the binary is missing or cannot run, the launcher exits with code 1. Run `scripts/native-program.sh` in the checkout and retry.
+Unsupported inputs return exit 64 and print a repair message. The launcher never retries a command through uv.
+The watcher retries unsupported turns at the configured interval. Quiet, successful turns increase the wait. Web requests receive the refusal as JSON.
+The native build locks the checkout and stages all programs before switching releases.
+If a helper copy fails, free disk space and retry `scripts/build-native.sh`. The next build checks freshness and removes interrupted staging folders.
 
-1. Build it: `scripts/build-native.sh`. The build stages all executables before
-   replacing a working release. If a helper copy fails, free disk space and retry.
-   Concurrent builds wait for the same checkout lock. The next builder checks
-   freshness again and removes staging folders left by interrupted builds.
-2. Switch: `scripts/install-launcher.sh --native`.
+### Roll back to the previous release
 
-Daily refresh keeps explicitly chosen modes (`chosen=yes`). Other launchers follow the default.
-To switch back, run `scripts/install-launcher.sh --python`. Python mode needs `uv` and the careerbrew Python package in the checkout.
-If either is missing, the launcher announces that it will use Rust for this run. It keeps your choice and resumes Python when both are available.
-An unknown input exits with code 64 and prints `scripts/install-launcher.sh --python`. Check `careerbrew __handovers` for the rolling seven-day total.
-While the program is missing (a build replaces it, or failed), the native launcher starts Python.
-A checkout without `pyproject.toml` has no Python to start: the launcher runs the program, and with no program it says to run `scripts/native-program.sh`.
-A launcher from before that change has no such line, so let each machine take one daily update before the Python files leave.
+The [rollback pin](config/rollback-commit.txt) selects the revision that checks saved command approvals and accepts older proof IDs.
+Without Rust, that exact commit needs a release tag and a program for your platform. If either is missing, install the pinned Rust tools to build locally.
+Stop the web server. Quit agents that run careerbrew.
+If the program starts, run `careerbrew day watch off` and then `careerbrew config` alone. If the config command fails, stop and repair it first.
+If the program cannot start at all, stop any running watcher and continue with the rollback block. Do the following settings check with the rollback launcher immediately after the block instead.
+
+Record the value and source shown by `careerbrew config | awk '$1 == "day_branch_return" {print $2, $3}'`.
+If the filter prints nothing after a successful config read, the setting is off.
+If enabled, run `careerbrew config set day_branch_return false` so the updater cannot switch to main before reading the pin.
+Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
+The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
+On a work machine, get approval **before starting the block** for all downloads, including uv, Cargo, npm and the native program. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
+If the current program cannot read the machine settings, answer `personal` only on a personal Mac to allow downloads. On a work machine, answer `work` to try the cached dependencies with Rust. Without Rust or with missing dependencies, get approval before enabling downloads.
+The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work.
+Do not run the installer first. The block prepares a temporary launcher and replaces the installed one only after all checks pass.
+The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
+
+```bash
+(
+  set -eu
+  current=$PWD
+  original=${CAREERBREW_HOME-"$PWD/private"}
+  if [ -z "$original" ]; then
+    echo 'CAREERBREW_HOME is empty. Set it to the existing data folder or unset it.' >&2
+    exit 1
+  fi
+  case "$original" in
+    "~") original="$HOME" ;;
+    "~/"*) original="${HOME%/}/${original#??}" ;;
+    "~"*) echo 'Use ~ or ~/ followed by the folder name, or set an absolute path.' >&2; exit 1 ;;
+  esac
+  original=$(cd -- "$original" && pwd -P)
+  export CAREERBREW_HOME="$original"
+  bin=${CAREERBREW_BIN_DIR:-$HOME/.local/bin}
+  mkdir -p "$bin"
+  bin=$(cd "$bin" && pwd -P)
+  launcher="$bin/careerbrew"
+  marker='# careerbrew launcher, written by scripts/install-launcher.sh'
+  if test -e "$launcher"; then grep -Fxq "$marker" "$launcher"; fi
+  stage=
+  hint='Keep the previous rollback folder. Use a fresh clone in another parent folder with CAREERBREW_HOME set to your existing absolute path.'
+  trap 'if [ "$?" -ne 0 ]; then echo "Rollback stopped. $hint" >&2; fi
+        if [ -n "$stage" ]; then rm -f "$stage/careerbrew"; rmdir "$stage"; fi' EXIT
+  pin=$(git rev-parse --verify "$(cat config/rollback-commit.txt)^{commit}")
+  if ! git show-ref --verify --quiet refs/heads/careerbrew-pin; then
+    git branch careerbrew-pin "$pin"
+  fi
+  test "$(git rev-parse refs/heads/careerbrew-pin)" = "$pin"
+  common=$(git rev-parse --path-format=absolute --git-common-dir)
+  if ! test -e ../careerbrew-rollback; then
+    hint='Check free disk space and run git worktree list to locate any previous rollback checkout.'
+    git worktree add --track -b careerbrew-rollback ../careerbrew-rollback careerbrew-pin
+  fi
+  cd ../careerbrew-rollback
+  test -f .git
+  test "$(git rev-parse --path-format=absolute --git-common-dir)" = "$common"
+  test "$(git symbolic-ref HEAD)" = refs/heads/careerbrew-rollback
+  test "$(git rev-parse --symbolic-full-name '@{u}')" = refs/heads/careerbrew-pin
+  test "$(git rev-parse HEAD)" = "$pin"
+  git diff --quiet HEAD --
+  unset CAREERBREW_NATIVE_BIN CAREERBREW_WEB_BIN CAREERBREW_MACHINE_ROLE
+  role=
+  offline_hint=
+  if [ -e "$original/machine.yaml" ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
+    hint='For a corporate machine or unreadable role, get approval for downloads first. Only after approval, run git config careerbrew.allowDownload true in the original checkout and repeat the block.'
+    if shown=$(CAREERBREW_NATIVE_REPO="$current" "$current/target/release/careerbrew-native" machine show 2>/dev/null); then
+      case "${shown%%$'\n'*}" in
+        "role: personal label:"*) role=personal ;;
+        *) exit 1 ;;
+      esac
+    else
+      printf 'Cannot read machine settings. Type personal to allow downloads on a personal Mac, or work for offline setup: ' >&2
+      read -r answer || answer=
+      case "$answer" in
+        personal) role=personal ;;
+        work|"")
+          (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 || exit 1
+          export UV_OFFLINE=1 CARGO_NET_OFFLINE=true npm_config_offline=true
+          offline_hint='Offline setup failed. Get approval for downloads, then run git config careerbrew.allowDownload true in the original checkout and repeat the block.'
+          ;;
+        *) exit 1 ;;
+      esac
+    fi
+  fi
+  if ! (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 &&
+     ! bash scripts/build-native.sh --check-source; then
+    hint='No release tag points to the rollback pin. Fetch release tags with git fetch --tags origin or install the pinned Rust toolchain and retry.'
+    if [ -z "$(git tag --points-at "$pin" --list 'v[0-9]*')" ]; then
+      GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin
+      test -n "$(git tag --points-at "$pin" --list 'v[0-9]*')"
+    fi
+  fi
+  hint="${offline_hint:-Check the network and disk space, then retry from the original checkout.}"
+  uv sync --locked
+  hint='Check the launcher folder permissions and free disk space, then repeat the block.'
+  stage=$(mktemp -d "$bin/.rollback.XXXXXX")
+  export CAREERBREW_BIN_DIR="$stage"
+  hint="${offline_hint:-Reconnect or install the pinned Rust tools, then retry.}"
+  CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh
+  marker_file=target/release/careerbrew-native.release
+  if [ -e "$marker_file" ]; then
+    hint='The download does not contain the rollback pin or its tag cannot be verified. Install the pinned Rust toolchain and repeat the block from the original checkout.'
+    tag=$(cat "$marker_file")
+    git check-ref-format "refs/tags/$tag"
+    test "$(git rev-parse --verify "refs/tags/$tag^{commit}")" = "$pin"
+  fi
+  target/release/careerbrew-native --version
+  hint="${offline_hint:-Install Node.js with npm if missing, then retry from the original checkout with a network connection.}"
+  scripts/build-web.sh
+  test -s web/dist/index.html
+  hint='Check the launcher folder permissions and free disk space, then retry from the original checkout.'
+  tmp="$stage/careerbrew"
+  {
+    printf '#!/bin/bash\n%s\nmode=native\n' "$marker"
+    printf 'export CAREERBREW_HOME=%q\n' "$original"
+    printf '%s\n' 'unset CAREERBREW_WEB_BIN CAREERBREW_NATIVE_BIN CAREERBREW_LAUNCHER_FORCE'
+    printf 'root=%q\n' "$(pwd -P)"
+    printf '%s\n' 'if [[ ${1:-} == where ]]; then echo "$root"; exit 0; fi'
+    printf '%s\n' 'export CAREERBREW_NATIVE_REPO="$root" PATH="$root/target/release:$PATH"'
+    printf '%s\n' 'exec "$root/target/release/careerbrew-native" "$@"'
+  } > "$tmp"
+  bash -n "$tmp"
+  chmod 700 "$tmp"
+  "$tmp" --version
+  mv "$tmp" "$launcher"
+)
+```
+
+If a build or launcher write fails, correct the error and repeat the block from the original checkout. The last command switches launchers.
+If the original program could not start, run `careerbrew config` with the rollback launcher now. Stop if it fails.
+Record the setting as described above and turn off `day_branch_return` with `careerbrew config set day_branch_return false` if enabled. Do this before any day update or watcher restart.
+Keep both local branches and the worktree. The old updater fetches from the local pin so it can still refresh other sources and plugins. After the commands succeed, run `careerbrew open` and check that the homepage loads. Restart the watcher through the installed `careerbrew` command.
+Restart agents with that same launcher on PATH. For a scheduled job, service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it. Unset `CAREERBREW_WEB_BIN` and `CAREERBREW_NATIVE_BIN` there too. The rollback launcher clears both overrides. LinkedIn uses the native program installed in the rollback checkout.
+Check that the web app shows your existing records before writing anything.
+To switch back, stop those processes, run `scripts/install-launcher.sh --native` in the original checkout and restart them.
+Restore the previous `day_branch_return` setting after switching back, or if you cancel the rollback.
+If you disabled it, run `careerbrew config set day_branch_return true` for an explicit value or `careerbrew config unset day_branch_return` for an inherited value.
+A failed start check during a local build restores the previous executable.
+
+For LinkedIn, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.
+The default launcher checks package metadata before starting the server.
+
+Let each machine take one daily update before the Python files leave. Older launchers can still try to run the removed package.
 An old `.venv` is then only a note in `scripts/doctor.sh`: you can delete the folder.
 `careerbrew day watch on` replaces a watcher that the Python program started.
-An input that still needs Python ends with `native: unsupported`: report the command without private data.
-`careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.
-The `cli.start` row then still says `native`, so count the hand-overs too: `target/release/careerbrew-native __handovers` lists the last 7 days.
 The native default needs 0 `port` rows in the [handover ledger](config/handover-ledger.csv): `cargo xtask handover-ledger` refuses it otherwise.
 A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).
 

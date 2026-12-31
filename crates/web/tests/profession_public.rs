@@ -41,7 +41,6 @@ fn compare_public_report(expected: &Value, path: &std::ffi::OsStr) {
     for (name, content) in expected["files"].as_object().unwrap() {
         write(&data, name, content.as_str().unwrap());
     }
-    write(&checkout, "package.json", "{}\n");
     write(
         &checkout,
         "templates/portals.example.yml",
@@ -61,7 +60,7 @@ fn compare_public_report(expected: &Value, path: &std::ffi::OsStr) {
         careerbrew_vault::test_home::marked(&data),
     );
     std::env::set_var("CAREERBREW_KEY_FILE", top.path().join("key"));
-    std::env::set_var("CAREERBREW_CAREER_OPS_DIR", checkout);
+    std::env::set_var("CAREERBREW_CAREER_OPS_DIR", &checkout);
     let owner_ops = top.path().join("owner-ops-root");
     fs::create_dir(&owner_ops).unwrap();
     std::env::set_var("CAREER_OPS_ROOT", owner_ops.canonicalize().unwrap());
@@ -89,6 +88,17 @@ fn compare_public_report(expected: &Value, path: &std::ffi::OsStr) {
         ],
         http09: false,
     };
+    let Outcome::Answer(missing) = state.handle(&req, words.as_bytes()) else {
+        panic!("a missing posting reader handed over");
+    };
+    assert_eq!(missing.status, 400);
+    let reply: Value = serde_json::from_slice(&missing.body).unwrap();
+    assert_eq!(
+        reply["error"],
+        "career-ops is not installed; run `careerbrew ops install`"
+    );
+    assert!(!tools.join("request.json").exists());
+    write(&checkout, "package.json", "{}\n");
     for attempt in 0..2 {
         let Outcome::Answer(answer) = state.handle(&req, words.as_bytes()) else {
             panic!("the public read handed over on attempt {attempt}");

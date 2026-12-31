@@ -2,17 +2,6 @@
 use careerbrew_cli::{events, handovers, Env, Invocation};
 use std::io::{IsTerminal, Read, Write};
 
-fn report_refusal(command: &str, message: &str) {
-    // The console shares our streams and runs the command after a hand-over.
-    if std::env::var_os("CAREERBREW_NATIVE_HANDOFF").is_none() {
-        let _ = std::io::stderr().write_all(message.as_bytes());
-        if std::env::var("CAREERBREW_FROM_LAUNCHER").as_deref() == Ok("1") {
-            eprintln!("To switch back, run scripts/install-launcher.sh --python");
-        }
-    }
-    handovers::record(command, true);
-}
-
 fn main() {
     let started = std::time::Instant::now();
     // Before anything reads a switch or starts a thread (#1577).
@@ -30,12 +19,9 @@ fn main() {
     {
         Ok(args) => args,
         Err(_) => {
-            report_refusal(
-                "other",
-                &format!(
-                    "{}native: unsupported argv\n",
-                    careerbrew_web::refusal::lines("argv", "argv", None)
-                ),
+            eprintln!(
+                "{}native: unsupported argv",
+                careerbrew_web::refusal::lines("argv", "argv", None)
             );
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
@@ -77,11 +63,7 @@ fn main() {
         std::process::exit(1);
     }
     drop(stdout);
-    if outcome.code == careerbrew_cli::UNSUPPORTED {
-        report_refusal(command, &outcome.stderr);
-    } else {
-        let _ = std::io::stderr().write_all(outcome.stderr.as_bytes());
-    }
+    let _ = std::io::stderr().write_all(outcome.stderr.as_bytes());
     if outcome.emit_event {
         let ms = started.elapsed().as_millis() as u64;
         events::emit_command(&env.caps, command, outcome.code == 0, ms);
@@ -168,7 +150,7 @@ fn internal(command: &str, rest: &[String], env: &Env) {
             let written = write!(std::io::stdout(), "{status}\n{text}");
             std::process::exit(i32::from(written.is_err()));
         }
-        // The web and Python launcher use this entry point to start the same loop.
+        // The web launcher starts the same loop.
         ("__day-watch-start", _) => {
             std::process::exit(careerbrew_cli::steps::rust28a::run_watcher(
                 &[vec!["--start".into()], rest.to_vec()].concat(),

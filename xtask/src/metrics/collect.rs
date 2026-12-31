@@ -190,19 +190,14 @@ fn field(
     today: &str,
     machine: &str,
 ) -> io::Result<()> {
-    let raw = run(
-        "uv",
-        &[
-            "run",
-            "--quiet",
-            "python",
-            "-m",
-            "careerbrew",
-            "metrics",
-            "field",
-            "--json",
-        ],
-    )?;
+    let output = Command::new("scripts/native.sh")
+        .args(["metrics", "field", "--json"])
+        .output()?;
+    if !output.status.success() {
+        return Err(io::Error::other("native field collection failed"));
+    }
+    let data: Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| io::Error::other("invalid native field report"))?;
     let since = old
         .get("field_recording_since")
         .and_then(|m| m["value"].as_str())
@@ -214,12 +209,6 @@ fn field(
         &format!("real use, {machine}"),
         FIELD_CMD,
     );
-    let Some(data) = raw
-        .find('{')
-        .and_then(|i| serde_json::from_str::<Value>(&raw[i..]).ok())
-    else {
-        return Ok(());
-    };
     let start = data
         .get("since")
         .ok_or_else(|| io::Error::other("missing field start date"))?;
@@ -237,6 +226,23 @@ fn field(
     let failed = count("runs_failed")?;
     let measured = count("measured_baselines")?;
     let baselines = count("baselines")?;
+    let valid_rate = data.get("success_rate").is_some_and(|rate| {
+        if runs == 0 {
+            rate.is_null()
+        } else {
+            rate.is_number()
+        }
+    });
+    let valid_weeks = data["minutes_saved_by_week"]
+        .as_object()
+        .is_some_and(|weeks| weeks.values().all(Value::is_number));
+    if !(start.is_string() || (runs == 0 && start.is_null()))
+        || !data["minutes_saved"].is_number()
+        || !valid_weeks
+        || !valid_rate
+    {
+        return Err(io::Error::other("incomplete native field totals"));
+    }
     let entry = |value, unit: &str| metric(value, unit, &kind, FIELD_CMD);
     metrics["field_machine"] = entry(json!("one machine"), "machines measured");
     metrics["field_machine"]["since"] = json!(start);
