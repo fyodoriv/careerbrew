@@ -804,7 +804,7 @@ fn answering_pids(port: u16) -> Option<Vec<i64>> {
 }
 
 /// When the process `pid` started: with the pid, it names one process.
-fn started_at(pid: i64) -> Option<String> {
+pub(super) fn started_at(pid: i64) -> Option<String> {
     process_field(pid, "lstart=", || {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         // The name in brackets can hold spaces; the start is field 22.
@@ -813,14 +813,23 @@ fn started_at(pid: i64) -> Option<String> {
     })
 }
 
+fn process_command(pid: i64, field: &str) -> Command {
+    let mut ps = Command::new("/bin/ps");
+    ps.args(["-o", field, "-p", &pid.to_string()]);
+    // A saved process identity must compare across chats. Preserve command names verbatim.
+    if field == "lstart=" {
+        ps.env("TZ", "UTC").env("LC_ALL", "C");
+    }
+    ps
+}
+
 /// macOS has no `/proc`. An unreadable field cannot prove identity.
 fn process_field(pid: i64, field: &str, proc_field: impl Fn() -> Option<String>) -> Option<String> {
     PROCESS_LOOKUP.lookup(Instant::now, |limit| {
         if std::path::Path::new("/proc/self/stat").exists() {
             return proc_field().filter(|text| !text.trim().is_empty());
         }
-        let mut ps = Command::new("/bin/ps");
-        ps.args(["-o", field, "-p", &pid.to_string()]);
+        let ps = process_command(pid, field);
         let text = careerbrew_sources::transport::read_tool(ps, limit)?;
         let text = text.trim();
         (!text.is_empty()).then(|| text.to_owned())
@@ -1805,6 +1814,24 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
         .env_remove("CAREERBREW_NATIVE_HANDOFF")
         .exec();
     None
+}
+
+#[test]
+fn only_process_start_uses_a_fixed_locale_and_zone() {
+    for field in ["lstart=", "command="] {
+        let ps = process_command(42, field);
+        assert_eq!(ps.get_program(), "/bin/ps");
+        assert!(ps.get_args().eq(["-o", field, "-p", "42"]));
+        let env: Vec<_> = ps
+            .get_envs()
+            .map(|(k, v)| (k.to_str().unwrap(), v.unwrap().to_str().unwrap()))
+            .collect();
+        if field == "lstart=" {
+            assert_eq!(env, [("LC_ALL", "C"), ("TZ", "UTC")]);
+        } else {
+            assert!(env.is_empty());
+        }
+    }
 }
 
 #[cfg(test)]

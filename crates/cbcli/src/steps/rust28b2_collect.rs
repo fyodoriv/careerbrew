@@ -1724,12 +1724,19 @@ fn collect(
     // `evidence.sources_list`: the sources, then the connectors, both
     // "user", then each plugin's evidence files with its origin.
     let items = evidence_sources(root, &store, &plugins)?;
+    let skip_judged = matches!(run, Run::TurnChecks | Run::Turn(_))
+        && careerbrew_web::watch_input::invalid_rules(&store, root);
     let mut failure = None;
     let mut wanted = Vec::new();
     // The origin of each connector in `wanted`, by its place there.
     let mut origins = std::collections::BTreeMap::new();
     for (origin, item) in &items {
         if matches!(run, Run::TurnChecks | Run::Turn(_)) {
+            if matches!(item, Canon::Map(fields) if careerbrew_day::loader::invalid_outlook(fields))
+            {
+                // The watcher reports this connector once, across all its readers.
+                continue;
+            }
             if let Some(class) = turn_error(item) {
                 wanted.push(Want::Invalid(class));
                 continue;
@@ -1761,6 +1768,8 @@ fn collect(
                     None => return None,
                 });
             }
+            // Do not turn unclassified messages into evidence.
+            "slack" | "pagerduty" if skip_judged => continue,
             other if super::rust29b_connectors::KINDS.contains(&other) => {
                 origins.insert(wanted.len(), origin.clone());
                 let checkup = step.is_some() && !matches!(run, Run::Turn(_));

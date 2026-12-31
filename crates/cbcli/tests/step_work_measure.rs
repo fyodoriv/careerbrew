@@ -3227,3 +3227,61 @@ fn goal_share_without_recorded_starts_says_so() {
         );
     }
 }
+
+#[test]
+fn handover_days_follow_claim_order_even_when_the_clock_moves_back() {
+    let h = fixture();
+    strict("2026-12-30T12:00:00+00:00");
+    deploy(&h, 4);
+    let read = || step_report(&h, "4", None);
+    assert_eq!(read()["handover_on_board"], "no data");
+    let mut rows = String::new();
+    for (id, kind, n, chat, date) in [
+        (1, "claim", 1, "a", 2),
+        (2, "handover", 1, "a", 3),
+        (3, "claim", 2, "b", 2),
+        // The previous process died without handing over.
+        (4, "claim", 3, "c", 5),
+        (5, "handover", 3, "c", 8),
+        (6, "claim", 4, "d", 7),
+        (7, "handover", 4, "d", 16),
+        (8, "claim", 5, "e", 10),
+        (9, "finished", 5, "e", 10),
+        (10, "claim", 6, "f", 11),
+    ] {
+        let text = if kind == "handover" { "checkpoint" } else { "" };
+        let row = json!({"id":format!("b{id}"),"kind":kind,"task":"issue:sample/one#42",
+            "number":n,"chat":chat,"host":"codex","process":null,"at":format!("2026-12-{date:02}T12:00:00Z"),"text":text,"answers":null});
+        rows.push_str(&format!("{row}\n"));
+    }
+    seed(&h, "work/board.jsonl", &rows);
+    assert_eq!(read()["handover_on_board"], 2);
+    let paired = json!([{"repository":"sample/one","issue":42,"host":"codex","chat":"d","tokens":100,"saved":"2026-12-16T12:00:00Z","text":"checkpoint"}]);
+    seed(&h, "day/chat-notes.json", &paired.to_string());
+    assert_eq!(read()["handover_on_board"], 2);
+    seed(&h, "day/chat-notes.json", "[broken");
+    assert_eq!(read()["handover_on_board"], "no data");
+    let legacy = common::native_command(&h, &["work", "measure", "--step", "4", "--json"])
+        .env("CAREERBREW_WORK_LEGACY", "1")
+        .output()
+        .unwrap();
+    let old: Value = serde_json::from_slice(&legacy.stdout).unwrap();
+    assert_eq!(old["handover_on_board"], "no data");
+    assert_eq!(
+        old["handover_on_board_reason"],
+        "handover_on_board: no board handover receipt"
+    );
+    // The clock is December 30. No chat save has pruned the store.
+    let offline = |date| json!({"repository":"sample/one","issue":42,"host":"codex","chat":"f","tokens":100,"saved":format!("2026-12-{date}T12:00:00Z"),"text":"offline"});
+    seed(&h, "day/chat-notes.json", &json!([offline(15)]).to_string());
+    assert_eq!(read()["handover_on_board"], 2);
+    seed(&h, "day/chat-notes.json", &json!([offline(17)]).to_string());
+    assert_eq!(read()["handover_on_board"], 0);
+    seed(&h, "work/board.jsonl", &format!("{rows}broken\n"));
+    let damaged = read();
+    assert_eq!(damaged["handover_on_board"], "no data");
+    assert!(damaged["handover_on_board_reason"]
+        .as_str()
+        .unwrap()
+        .contains("damaged"));
+}

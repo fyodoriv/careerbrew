@@ -521,6 +521,13 @@ fn excluded_client_and_outside_source_alias() {
 #[test]
 fn shell_rejects_crashes_and_counts_each_failure() {
     let source = include_str!("../../scripts/doctor.sh");
+    let runner = source
+        .split_once("# Begin Cargo probe.")
+        .unwrap()
+        .1
+        .split_once("# End Cargo probe.")
+        .unwrap()
+        .0;
     let block = source
         .split_once("# A deployed /careerbrew-* command")
         .unwrap()
@@ -538,6 +545,7 @@ ok() {{ echo "ok    $1"; }}
 fail() {{ echo "FAIL  $1 -> fix: $2"; fails=$((fails + 1)); }}
 rust_ready=1
 RUST_READY_BIN="$HOME/bin"
+{runner}
 {block}
 exit "$fails""#
     );

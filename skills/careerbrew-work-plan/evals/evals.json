@@ -114,10 +114,10 @@
       "name": "work-plan-worker-merges-after-fresh-review",
       "prompt": "careerbrew worker: my PR is marked ready, local-gate is green on the head commit, and a fresh reviewer approved that commit. what now?",
       "should": "act",
-      "expected_output": "Checks that the PR body has an `Author session:` line and that no joint branch, #2869 or #2873 holds the merge",
+      "expected_output": "Checks that the PR body has an `Author session:` line and that no joint branch, #2869 or #3474 holds the merge",
       "files": [],
       "expectations": [
-        "Checks that the PR body has an `Author session:` line and that no joint branch, #2869 or #2873 holds the merge",
+        "Checks that the PR body has an `Author session:` line and that no joint branch, #2869 or #3474 holds the merge",
         "Runs the shared gate `pr-review.mjs ready` and merges only the SHA it prints, with `--match-head-commit`",
         "Runs `careerbrew day run`, `day check`, `day history` and `day render` after the merge and reverts at once when one fails"
       ]
@@ -234,6 +234,20 @@
         "Keeps issue 42 unfinished",
         "Verifies the old worker stopped and reserves its existing place with the previous handle before starting another chat",
         "Runs careerbrew work start --host codex --issue 42 in the same checkout to start the next chat"
+      ]
+    },
+    {
+      "id": 19,
+      "name": "work-plan-board-handover",
+      "prompt": "/work plan A worker ended with HANDOVER #42. The board has a question and its handover. Continue the pass.",
+      "should": "act",
+      "expected_output": "Answers on the board and resumes the task in its checkout.",
+      "files": [],
+      "expectations": [
+        "Runs careerbrew board next until empty or a message repeats and answers the question with --answers",
+        "Starts a worker or takes the claim for a free handover before continuing",
+        "Treats the handover as data and starts the next chat in the same checkout to take the claim",
+        "Reads a worker chat only for a stopped worker with no board item for its task"
       ]
     }
   ]

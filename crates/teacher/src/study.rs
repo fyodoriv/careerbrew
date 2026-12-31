@@ -84,6 +84,149 @@ pub fn work_tags(ctx: &Ctx) -> Result<Option<BTreeSet<String>>> {
     })
 }
 
+/// Project local progress onto the compiled public curriculum only.
+pub fn local_scores(
+    root: &std::path::Path,
+    public: &std::path::Path,
+) -> Result<Vec<careerbrew_vault::lesson_scores::Row>> {
+    use careerbrew_vault::lesson_scores::{topics, Row};
+    let state = crate::read_json(root, "teach/state.json", json!({}))?;
+    let known = list_of(&state, "confirmed_patterns");
+    let states = careerbrew_tutor::cards::states(root)?;
+    let zone = careerbrew_tutor::local_zone(root);
+    let mut due = BTreeMap::new();
+    if !states.is_empty() {
+        for (id, card) in careerbrew_tutor::cards::all_cards(root, public)? {
+            if let Some(state) = states.get(&id) {
+                let day = state.due.with_timezone(&zone).date_naive();
+                for tag in list_of(&card, "tags") {
+                    let earliest = due.entry(tag).or_insert(day);
+                    *earliest = day.min(*earliest);
+                }
+            }
+        }
+    }
+    Ok(topics()
+        .map_err(|e| err("ValueError", e))?
+        .into_iter()
+        .map(|area| {
+            let confirmed = area.pattern.is_some_and(|p| known.contains(&p));
+            let next = area
+                .card_tag
+                .and_then(|tag| due.get(&tag).map(ToString::to_string));
+            Row {
+                topic: area.id,
+                score: if confirmed { 100 } else { 0 },
+                next,
+            }
+        })
+        .collect())
+}
+/// One selection only. Imports never become local confirmations.
+#[derive(Default)]
+pub(crate) struct SharedLessons {
+    pub(crate) damaged: bool,
+    rows: Vec<careerbrew_vault::lesson_scores::Row>,
+    patterns: BTreeSet<String>,
+    deferred_patterns: BTreeSet<String>,
+    new_tags: BTreeSet<String>,
+    deferred: BTreeSet<String>,
+}
+
+impl SharedLessons {
+    pub(crate) fn read(ctx: &Ctx) -> Self {
+        match careerbrew_vault::lesson_scores::read(&ctx.root) {
+            Ok(record) => Self {
+                rows: record.rows,
+                ..Self::default()
+            },
+            Err(_) => Self {
+                damaged: true,
+                ..Self::default()
+            },
+        }
+    }
+    /// Approvals and setup do not need a readable local card schedule.
+    pub(crate) fn merge_local(&mut self, ctx: &Ctx) -> Result<()> {
+        if self.rows.is_empty() {
+            return Ok(());
+        }
+        let local = local_scores(&ctx.root, &ctx.public)?;
+        let today = crate::today(&ctx.root).to_string();
+        for area in careerbrew_vault::lesson_scores::topics().map_err(|e| err("ValueError", e))? {
+            let Some(remote) = self.rows.iter().find(|r| r.topic == area.id) else {
+                continue;
+            };
+            let Some(own) = local.iter().find(|r| r.topic == area.id) else {
+                continue;
+            };
+            let next = own.next.as_ref().max(remote.next.as_ref());
+            let deferred = next.is_some_and(|d| d > &today);
+            if let Some(tag) = area.card_tag {
+                if deferred {
+                    self.deferred.insert(tag.clone());
+                }
+                // Local confirmation opens practice cards. An imported zero
+                // must leave that practice available.
+                if remote.score == 100 {
+                    self.new_tags.insert(tag);
+                }
+            }
+            if remote.score == 100 {
+                if let Some(pattern) = area.pattern {
+                    if deferred {
+                        self.deferred_patterns.insert(pattern.clone());
+                    }
+                    self.patterns.insert(pattern);
+                }
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn mastered(&self, pattern: &str) -> bool {
+        self.patterns.contains(pattern)
+    }
+    pub(crate) fn review_allowed(&self, exercise: &Value) -> bool {
+        !self
+            .deferred_patterns
+            .contains(&text(field(exercise, "pattern")))
+    }
+    /// Add the repair step only to the response, never to the saved pick.
+    pub(crate) fn explain(&self, mut pick: Value) -> Value {
+        if self.damaged {
+            let why = text(field(&pick, "why"));
+            pick["why"] = json!(format!("{why}\nUsing local lessons. Delete teach/lesson-scores.json and repeat careerbrew sync import --scores <file>."));
+        }
+        pick
+    }
+    pub(crate) fn skip(&self, ctx: &Ctx, history: &[Value]) -> Result<Vec<String>> {
+        if self.patterns.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(seams::load(ctx)?
+            .iter()
+            .filter(|ex| self.mastered(&text(field(ex, "pattern"))))
+            .map(|ex| text(field(ex, "id")))
+            // A failed retry leaves the timer but still has hints to show.
+            .filter(|id| teacher::last_try(history, id).is_none_or(|row| row["correct"] != false))
+            .collect())
+    }
+    pub(crate) fn limit(&self) -> usize {
+        if self.new_tags.is_empty() && self.deferred.is_empty() {
+            1
+        } else {
+            usize::MAX
+        }
+    }
+    pub(crate) fn allows(&self, card: &Value) -> bool {
+        let blocked = if card["mode"] == "review" {
+            &self.deferred
+        } else {
+            &self.new_tags
+        };
+        !list_of(card, "tags").iter().any(|t| blocked.contains(t))
+    }
+}
 fn confirmed(ctx: &Ctx) -> Result<BTreeSet<String>> {
     Ok(list_of(&teacher::state(ctx)?, "confirmed_patterns")
         .into_iter()
@@ -108,7 +251,11 @@ fn exercise_passed(row: &Value) -> bool {
 }
 
 /// `_new_area_card`: the new AI engineering card due now.
-pub fn new_area_card(ctx: &Ctx, patterns: &[String]) -> Result<Option<Value>> {
+pub(crate) fn new_area_card(
+    ctx: &Ctx,
+    patterns: &[String],
+    shared: &SharedLessons,
+) -> Result<Option<Value>> {
     if !patterns
         .iter()
         .any(|p| seams::AI_PATTERNS.contains(&p.as_str()))
@@ -186,6 +333,7 @@ pub fn new_area_card(ctx: &Ctx, patterns: &[String]) -> Result<Option<Value>> {
     started.sort_by_key(|area| area.pattern != solved);
     let tags = started
         .iter()
+        .filter(|area| !shared.new_tags.contains(&area.card_tag))
         .map(|area| area.card_tag.clone())
         .collect::<Vec<_>>();
     careerbrew_tutor::cards::next_new(&ctx.root, &ctx.public, &tags, careerbrew_tutor::now())

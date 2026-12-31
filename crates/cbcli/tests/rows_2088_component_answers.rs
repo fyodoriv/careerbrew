@@ -1133,6 +1133,8 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
 /// Options that only the native program has, by command: an intentional
 /// difference of the named issue.
 const NEW_OPTIONS: &[(&str, &[&str])] = &[
+    ("sync.export", &["scores"]), // #3170
+    ("sync.import", &["scores"]),
     ("day.accept-all", &["review"]), // #3202
     ("day.dismiss-all", &["review"]),
     ("day.handoff", &["skill"]), // #1205
@@ -1163,6 +1165,8 @@ const NEW_COMMANDS: &[&str] = &[
     "work.brief",
     "work.start",
     "work.chat",
+    "board.add",
+    "board.next",
     "work.rank",
     "work.label",
     "work.teacher",

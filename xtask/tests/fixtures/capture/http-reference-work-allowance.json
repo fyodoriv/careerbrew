@@ -6886,6 +6886,95 @@
           "agent_note": null
         },
         {
+          "name": "board.add",
+          "command": "careerbrew board add",
+          "help": "post a message for workers on one issue",
+          "args": [
+            {
+              "name": "kind",
+              "flag": "--kind",
+              "kind": "choice",
+              "choices": [
+                "question",
+                "fact",
+                "review-request",
+                "review-result",
+                "handover",
+                "lesson-idea"
+              ],
+              "required": true,
+              "many": false,
+              "help": "message kind",
+              "default": null
+            },
+            {
+              "name": "task",
+              "flag": "--task",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "issue:owner/repo#N with @number for the holder",
+              "default": null
+            },
+            {
+              "name": "file",
+              "flag": "--file",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "regular UTF-8 file of up to 2,000 characters",
+              "default": null
+            },
+            {
+              "name": "answers",
+              "flag": "--answers",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "record ID on this issue",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "print the result as JSON",
+              "default": null
+            }
+          ],
+          "ui": false,
+          "terminal_only": "only the worker terminal knows the current chat and checkout",
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "board.next",
+          "command": "careerbrew board next",
+          "help": "show one waiting message for this chat",
+          "args": [
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "print the result as JSON",
+              "default": null
+            }
+          ],
+          "ui": false,
+          "terminal_only": "only the worker terminal knows the current chat and checkout",
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "ladder.list",
           "command": "careerbrew ladder list",
           "help": "list ladders",
@@ -8245,6 +8334,16 @@
           "help": "write an encrypted bundle (policy-filtered)",
           "args": [
             {
+              "name": "scores",
+              "flag": "--scores",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "transfer only public lesson scores in either direction",
+              "default": null
+            },
+            {
               "name": "file",
               "flag": null,
               "kind": "text",
@@ -8265,6 +8364,16 @@
           "command": "careerbrew sync import",
           "help": "import a bundle from the other machine",
           "args": [
+            {
+              "name": "scores",
+              "flag": "--scores",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "transfer only public lesson scores in either direction",
+              "default": null
+            },
             {
               "name": "file",
               "flag": null,
@@ -11263,7 +11372,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "207689",
+      "content-length": "209618",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -18229,6 +18338,95 @@
           "agent_note": null
         },
         {
+          "name": "board.add",
+          "command": "careerbrew board add",
+          "help": "post a message for workers on one issue",
+          "args": [
+            {
+              "name": "kind",
+              "flag": "--kind",
+              "kind": "choice",
+              "choices": [
+                "question",
+                "fact",
+                "review-request",
+                "review-result",
+                "handover",
+                "lesson-idea"
+              ],
+              "required": true,
+              "many": false,
+              "help": "message kind",
+              "default": null
+            },
+            {
+              "name": "task",
+              "flag": "--task",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "issue:owner/repo#N with @number for the holder",
+              "default": null
+            },
+            {
+              "name": "file",
+              "flag": "--file",
+              "kind": "text",
+              "choices": null,
+              "required": true,
+              "many": false,
+              "help": "regular UTF-8 file of up to 2,000 characters",
+              "default": null
+            },
+            {
+              "name": "answers",
+              "flag": "--answers",
+              "kind": "text",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "record ID on this issue",
+              "default": null
+            },
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "print the result as JSON",
+              "default": null
+            }
+          ],
+          "ui": false,
+          "terminal_only": "only the worker terminal knows the current chat and checkout",
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "board.next",
+          "command": "careerbrew board next",
+          "help": "show one waiting message for this chat",
+          "args": [
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "print the result as JSON",
+              "default": null
+            }
+          ],
+          "ui": false,
+          "terminal_only": "only the worker terminal knows the current chat and checkout",
+          "confirm": null,
+          "agent_note": null
+        },
+        {
           "name": "ladder.list",
           "command": "careerbrew ladder list",
           "help": "list ladders",
@@ -19588,6 +19786,16 @@
           "help": "write an encrypted bundle (policy-filtered)",
           "args": [
             {
+              "name": "scores",
+              "flag": "--scores",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "transfer only public lesson scores in either direction",
+              "default": null
+            },
+            {
               "name": "file",
               "flag": null,
               "kind": "text",
@@ -19608,6 +19816,16 @@
           "command": "careerbrew sync import",
           "help": "import a bundle from the other machine",
           "args": [
+            {
+              "name": "scores",
+              "flag": "--scores",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "transfer only public lesson scores in either direction",
+              "default": null
+            },
             {
               "name": "file",
               "flag": null,
@@ -22606,7 +22824,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "207689",
+      "content-length": "209618",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

@@ -2210,6 +2210,10 @@ pub fn still(body: &str) -> String {
 /// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
 /// recorded text.
 const NEWER_OPTIONS: &[(&str, &str)] = &[
+    // #3170: the recorded settings-only parser predates score transfer.
+    ("sync export [-h] [--scores] file", "sync export [-h] file"),
+    ("sync import [-h] [--scores] file", "sync import [-h] file"),
+    ("  --scores    transfer only public lesson scores in either direction\n", ""),
     (" [--review REVIEW]", ""),
     ("  --review REVIEW  eight-character code from the group preview\n", ""),
     (" --review <preview code>", ""),
@@ -2316,6 +2320,10 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
     (",label,teacher,tokens,", ",label,tokens,"),
     (", label, teacher, tokens,", ", label, tokens,"),
     ("    teacher             open today's teaching chat beside the work\n", ""),
+    // #3162 adds a native-only group.
+    (",work,board,ladder,", ",work,ladder,"),
+    (", work, board, ladder,", ", work, ladder,"),
+    ("    board               messages for workers\n", ""),
     // Intentional difference #3160: remove chat, start and brief before replaying the measure change.
     (",start,chat,measure,", ",start,measure,"),
     (", start, chat, measure,", ", start, measure,"),
@@ -2347,6 +2355,9 @@ pub const NEWER_PAGES: &[&str] = &[
     "work brief",
     "work start",
     "work chat",
+    "board",
+    "board add",
+    "board next",
     "work rank",
     "work label",
     "work teacher",

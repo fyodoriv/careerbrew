@@ -36,3 +36,31 @@ fn a_window_over_ninety_days_is_refused() {
     let got = observe(&home(), &["work", "tokens", "--days", "91"], &Side::Native);
     assert_eq!(got.code, Some(2), "{}", got.stdout);
 }
+
+#[test]
+fn board_messages_are_not_chat_usage_samples() {
+    let home = home();
+    std::fs::write(home.home.join("note"), "sample question").unwrap();
+    let posted = common::native_command(
+        &home,
+        &[
+            "board",
+            "add",
+            "--task",
+            "issue:sample/one#42",
+            "--kind",
+            "question",
+            "--file",
+            "note",
+        ],
+    )
+    .current_dir(&home.home)
+    .env("CLAUDE_CODE_SESSION_ID", "alpha")
+    .output()
+    .unwrap();
+    assert!(posted.status.success(), "{posted:?}");
+    let result = observe(&home, &["work", "tokens", "--json"], &Side::Native);
+    assert_eq!(result.code, Some(0));
+    let report: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(report["days"], serde_json::json!([]));
+}

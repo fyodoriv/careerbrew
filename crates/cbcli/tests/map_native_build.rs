@@ -718,6 +718,7 @@ fn scanner_key_covers_terms_plugins_storage_and_settings_but_no_command() {
         "crates/setup/src/plugins.rs",
         "crates/setup/src/team_settings.rs",
         "crates/vault/src/checkout.rs",
+        "knowledge/curricula/ai-engineering/areas.yaml",
         "crates/vault/src/store.rs",
         "crates/vault/src/settings.rs",
         "crates/policy/src/canary.rs",

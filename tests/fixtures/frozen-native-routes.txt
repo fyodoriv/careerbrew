@@ -7,6 +7,8 @@ approvals.show
 backup.create
 backup.restore
 backup.verify
+board.add
+board.next
 cards.add
 cards.explain-queue
 cards.grade

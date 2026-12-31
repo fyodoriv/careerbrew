@@ -6,6 +6,11 @@ unset CAREERBREW_WORK_ARGS CAREERBREW_WORK_LEGACY CAREERBREW_WORK_PLAN
 cb init >/dev/null
 out="$(CLAUDE_CODE_SESSION_ID= CODEX_THREAD_ID= ORCA_AGENT_SESSION_ID= cb work chat --json)"
 expect "$out" '"unknown"' "no calling chat in the story fixture"
+printf 'Which build?' > "$SCRATCH/note"
+out="$(CLAUDE_CODE_SESSION_ID=worker-a CODEX_THREAD_ID= cb board add --kind question --task issue:sample/project#42 --file "$SCRATCH/note")"
+expect "$out" "b1" "first board message"
+out="$(CLAUDE_CODE_SESSION_ID= CODEX_THREAD_ID=worker-b cb board next)"
+expect "$out" "Which build?" "a second worker reads the question"
 cat > "$SCRATCH/bin/gh" <<'GH'
 #!/bin/sh
 echo '[{"number":42,"labels":[],"assignees":[]}]'
