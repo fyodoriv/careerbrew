@@ -228,7 +228,7 @@ fn other_reports_keep_their_shape() {
     }
 }
 
-fn study_report(work: &[u32], study: &[u32], repeats: u32, right: u32) -> Value {
+fn study_home(work: &[u32], study: &[u32], repeats: u32, right: u32) -> common::Home {
     let home = fixture();
     deploy(&home, 3);
     let starts = work
@@ -236,13 +236,61 @@ fn study_report(work: &[u32], study: &[u32], repeats: u32, right: u32) -> Value 
         .map(|day| format!("{}\n", json!({"day":739950+day,"result":1})))
         .collect::<String>();
     seed(&home, "work/measure/starts.jsonl", &starts);
-    let lessons = study.iter().map(|&day| {
-        let subject = if day <= repeats+1 || day > 15 { 1 } else { day };
-        let outcome = if day <= right+1 { "confirmed" } else { "not-yet" };
-        format!("{}\n",json!({"at":format!("2026-12-{day:02}T16:00:00Z"),"kind":"lesson","ref":subject.to_string(),"outcome":outcome}))
-    }).collect::<String>();
+    let lessons = study
+        .iter()
+        .map(|&day| {
+            let subject = if day <= repeats + 1 || day > 15 {
+                1
+            } else {
+                day
+            };
+            let outcome = if day <= right + 1 {
+                "confirmed"
+            } else {
+                "not-yet"
+            };
+            let lesson = json!({
+                "at":format!("2026-12-{day:02}T16:00:00Z"), "kind":"lesson",
+                "ref":subject.to_string(), "outcome":outcome
+            });
+            format!("{lesson}\n")
+        })
+        .collect::<String>();
     seed(&home, "teach/steps.jsonl", &lessons);
-    step_report(&home, "3", None)
+    home
+}
+
+#[test]
+fn step_three_text_names_the_failed_target() {
+    let work = (1..=14).collect::<Vec<_>>();
+    for (right, expected) in [
+        (4, "repeat_right_percent 80.0\nstudy_days 10\nsuccess_red 0"),
+        (
+            3,
+            concat!(
+                "repeat_right_percent 60.0\nstudy_days 10\nsuccess_red 1\n",
+                "success_red_reason repeat_right_percent 60, needs 80 or more"
+            ),
+        ),
+    ] {
+        let home = study_home(&work, &work[..10], 5, right);
+        let output = common::native_command(&home, &["work", "measure", "--step", "3"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).unwrap();
+        let mut excerpt = text
+            .lines()
+            .filter(|line| {
+                line.starts_with("repeat_answers ")
+                    || line.starts_with("repeat_right_percent ")
+                    || line.starts_with("study_days ")
+                    || line.starts_with("success_red")
+            })
+            .collect::<Vec<_>>();
+        excerpt.sort_unstable();
+        assert_eq!(excerpt.join("\n"), format!("repeat_answers 5\n{expected}"));
+    }
 }
 
 #[test]
@@ -250,7 +298,7 @@ fn step_three_freezes_lessons_and_answers_after_fourteen_starts() {
     let work = (1..=20).collect::<Vec<_>>();
     for count in [9, 10] {
         let study = (1..=count).chain(16..=20).collect::<Vec<_>>();
-        let report = study_report(&work, &study, 5, 4);
+        let report = step_report(&study_home(&work, &study, 5, 4), "3", None);
         assert_eq!(report["days"], 20);
         assert_eq!(report["study_days"], count);
         assert_eq!(report["repeat_answers"], 5);
@@ -280,7 +328,7 @@ fn step_three_needs_work_dates_and_enough_right_repeats() {
         (&work[..13], 5, 4, "days"),
         (&work[..], 0, 0, "repeat_answers"),
     ] {
-        let report = study_report(dates, &study, repeats, right);
+        let report = step_report(&study_home(dates, &study, repeats, right), "3", None);
         assert_eq!(report["repeat_answers"], repeats);
         assert_eq!(report["success_red"], u8::from(!reason.is_empty()));
         if !reason.is_empty() {

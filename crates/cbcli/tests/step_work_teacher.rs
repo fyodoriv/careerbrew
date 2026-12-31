@@ -592,9 +592,11 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
     assert_eq!(report["study_days"], 2);
     assert_eq!(report["repeat_right_percent"], 50.0);
     h.write("tutor/attempts.jsonl", "{broken\n");
+    assert_eq!(measure()["study_days"], 2);
     h.write("work/measure/starts.jsonl", "{broken\n");
     let partial = measure();
-    assert_eq!(partial["study_days"], 2);
+    assert_eq!(partial["study_days"], "no data");
+    assert_eq!(partial["repeat_answers"], "no data");
     assert_eq!(
         partial["study_days_reason"],
         "could not read drill attempts"
@@ -893,6 +895,11 @@ fn a_partial_study_window_never_freezes_a_false_zero() {
                 r#"[{"step":3,"day":"2026-12-01","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1796126400}]"#,
             );
             h.write("teach/steps.jsonl", broken);
+            h.run(
+                day,
+                "08:00",
+                &["work", "measure", "--record-start", "opened"],
+            );
             terminal_grade(&h, day, !credited);
             let report = || {
                 serde_json::from_str::<Value>(&h.run(
