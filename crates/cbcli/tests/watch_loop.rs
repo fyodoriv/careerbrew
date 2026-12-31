@@ -3534,6 +3534,162 @@ impl Home {
 const ONE_TASK: &str =
     "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  source: user\n";
 
+// One real loop turn with every reader due. The stub counts any handover.
+fn isolated_source(source: &str, file: &str, bad: &str, kept: &str, previous: &str) {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("settings.yaml", "timezone: Etc/UTC\nnotify_events: true\n");
+    home.write(
+        "work/feed-rules.yaml",
+        "rules:\n- {name: personal, when: {text: [dentist]}, personal: true}\n",
+    );
+    home.write(
+        "day/calendars.yaml",
+        "calendars:\n- {kind: ics, path: ~/working.ics}\n",
+    );
+    fs::write(home.dir.path().join("working.ics"), "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:sample\nSUMMARY:Dentist\nDTSTART:20261203T010000Z\nDTEND:20261203T013000Z\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
+    home.write(
+        "work/sources.yaml",
+        &format!(
+            "sources:\n- kind: git\n  path: {}\n",
+            home.dir.path().join("healthy").display()
+        ),
+    );
+    let path = home.fake_tool(
+        "git",
+        r#"head=1111111111111111111111111111111111111111
+case "$3" in
+rev-parse) echo "$head" ;;
+log) printf '%s\037%s\037sample@example.com\037Fresh change\n' "$head" "$CAREERBREW_NOW" ;;
+esac"#,
+    );
+    home.write(
+        "day/cursors.json",
+        r#"{"mail":{"last_good":"2026-12-02T09:00:00"}}"#,
+    );
+    home.write(kept, previous);
+    home.write(file, bad);
+    let out = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("PATH", path)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(home.python_starts().is_empty(), "{source} started Python");
+    let log = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(home.cycles(), 1, "{source}: {log}");
+    assert!(
+        log.lines()
+            .any(|line| line.contains(file) && line.contains("fix:")),
+        "{log}"
+    );
+    assert_eq!(
+        fs::read(home.data().join(kept)).unwrap(),
+        previous.as_bytes()
+    );
+    let cursors: Value =
+        serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
+    for name in ["calendar", "mail", "evidence", "feed"] {
+        assert_eq!(cursors[name]["ok"], name != source, "{name}: {cursors}");
+    }
+    assert_eq!(
+        cursors["mail"]["last_good"] == "2026-12-02T09:00:00",
+        source == "mail"
+    );
+    assert!(cursors["mail"]["last_good"].is_string());
+    let events = home.events();
+    assert_eq!(
+        events
+            .iter()
+            .any(|e| e["event"] == "notify.check" && e["status"] != "off"),
+        source != "notify",
+        "{events:?}"
+    );
+    if source == "notify" {
+        assert!(events
+            .iter()
+            .any(|e| e["event"] == "day.source.error" && e["source_kind"] == "notify"));
+    }
+    if source != "evidence" {
+        assert!(fs::read_to_string(home.data().join("work/evidence.jsonl"))
+            .unwrap()
+            .contains("Fresh change"));
+    }
+    if source != "calendar" {
+        let results = fs::read_to_string(home.data().join("day/2026-12-03.jsonl")).unwrap();
+        assert!(
+            results.lines().any(|line| {
+                let row: Value = serde_json::from_str(line).unwrap();
+                row["kind"] == "meeting" && row["personal"] == true
+            }),
+            "{results}"
+        );
+    } else {
+        assert!(!log.to_lowercase().contains("no meetings"));
+        assert!(!home.data().join("day/plan-2026-12-03.json").exists());
+    }
+}
+
+#[test]
+fn isolate_sample_calendar() {
+    isolated_source(
+        "calendar",
+        "day/calendars.yaml",
+        "calendars:\n- kind: sample\n",
+        "day/log-2026-12-03.md",
+        "Previous meeting\n",
+    );
+}
+
+#[test]
+fn isolate_misspelled_calendar() {
+    isolated_source(
+        "calendar",
+        "day/calendars.yaml",
+        "calendars:\n- kind: isc\n",
+        "day/log-2026-12-03.md",
+        "Previous meeting\n",
+    );
+}
+
+#[test]
+fn isolate_unreadable_mail() {
+    isolated_source(
+        "mail",
+        "mail.yaml",
+        "accounts: &accounts [*accounts]\n",
+        "jobs/inbox.jsonl",
+        "{\"id\":\"previous\"}\n",
+    );
+}
+
+#[test]
+fn isolate_unreadable_repositories() {
+    isolated_source("evidence","work/sources.yaml","sources: 3\n","work/evidence.jsonl","{\"id\":\"previous\",\"at\":\"2026-12-02T09:00:00\",\"title\":\"Previous change\",\"kind\":\"commit\"}\n");
+}
+
+#[test]
+fn isolate_damaged_rules() {
+    isolated_source(
+        "feed",
+        "work/feed-rules.yaml",
+        "rules: [\n",
+        "work/feed/originals.jsonl",
+        "{\"id\":\"previous\",\"at\":\"2026-12-02T09:00:00Z\"}\n",
+    );
+}
+
+#[test]
+fn isolate_notification_setting() {
+    isolated_source(
+        "notify",
+        "settings.yaml",
+        "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: []\n",
+        "day/notifications.json",
+        "{\"items\": [], \"popups\": []}\n",
+    );
+}
+
 #[test]
 fn a_bad_source_field_does_not_block_the_next_command() {
     for (field, kind) in [
