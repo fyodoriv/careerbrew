@@ -361,7 +361,7 @@ fn staged_inbox_decisions_rebuild_the_log_as_python_does() {
 }
 
 #[test]
-fn an_unattached_source_for_a_prep_project_hands_over_unwritten() {
+fn an_undated_prep_project_accepts_a_source_without_adding_an_event() {
     let record = fixture();
     let case: Value =
         serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
@@ -374,12 +374,14 @@ fn an_unattached_source_for_a_prep_project_hands_over_unwritten() {
         "work/projects.yaml",
         "projects:\n  sample: {title: Sample, kind: prep, tasks: [], sources: []}\n",
     );
-    forwards(
-        &home,
-        case["route"].as_str().unwrap(),
-        &json!({}),
-        "the source could change a prep gate",
-    );
+    let (status, body) = served(&home.post(case["route"].as_str().unwrap(), &json!({})));
+    assert_eq!(status, 200, "{body}");
+    let answer: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(answer["item"]["status"], "accepted");
+    let files = home.files();
+    let projects = files["work/projects.yaml"].as_str().unwrap();
+    assert_eq!(projects.matches("https://example.com/guide").count(), 1);
+    assert!(!projects.contains("event_on"));
 }
 
 #[test]
