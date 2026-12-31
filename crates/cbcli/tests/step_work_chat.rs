@@ -434,3 +434,109 @@ fn fifty_first_note_evicts_only_the_oldest() {
         assert_eq!(v["handover"].is_null(), n == "1");
     }
 }
+
+const BOARD: &str = "work/board.jsonl";
+const TAKE: &[&str] = &[
+    "work",
+    "claim",
+    "take",
+    "--session",
+    "chat",
+    "issue:sample/one#42",
+];
+fn next(h: &Home) -> Value {
+    report(
+        native_command(h, &["board", "next"]).env(CODEX, "reader"),
+        0,
+    )
+}
+
+#[test]
+fn only_one_handover_wins_until_an_explicit_take() {
+    let h = home();
+    let mut children = ["alpha", "beta"].map(|id| {
+        chat(&h, CODEX, id, 500);
+        cmd(&h, CODEX, id).args(SAVE).spawn().unwrap()
+    });
+    let mut codes = children
+        .each_mut()
+        .map(|c| c.wait().unwrap().code().unwrap());
+    codes.sort();
+    assert_eq!(codes, [0, 2]);
+    assert_eq!(next(&h)["id"], "b2");
+    assert_eq!(next(&h)["waiting"], 0);
+    assert!(output(native_command(&h, TAKE).env(CODEX, "third"), 0).contains("@2"));
+    let err = output(cmd(&h, CODEX, "alpha").args(SAVE), 2);
+    assert!(
+        err.contains("temporary file")
+            && err.contains("2026-12-01")
+            && !err.contains("synthetic checkpoint")
+    );
+}
+
+#[test]
+fn retry_after_board_rename_restores_the_note_once() {
+    let h = home();
+    chat(&h, CODEX, "alpha", 500);
+    fs::write(h.data.join("sensitive-terms.txt"), "CanaryWord\n").unwrap();
+    fs::write(
+        h.home.join("note"),
+        format!("{} CanaryWord", "ø".repeat(1989)),
+    )
+    .unwrap();
+    let save = || output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    save();
+    let board = fs::read(h.data.join(BOARD)).unwrap();
+    // Recreate the on-disk state after only the first rename.
+    fs::remove_file(h.data.join(NOTES)).unwrap();
+    save();
+    assert_eq!(fs::read(h.data.join(BOARD)).unwrap(), board);
+    assert_eq!(next(&h)["id"], "b2");
+    assert!(!next(&h).to_string().contains("Canary"));
+    let note = output(cmd(&h, CODEX, "alpha").args(["--issue", "42"]), 0);
+    assert!(note.contains('ø') && !note.contains("Canary"));
+    let launch = || native_command(&h, &["work", "start", "--host", "claude", "--issue", "42"]);
+    let start = output(launch().current_dir(&h.home), 0);
+    assert!(!start.contains('ø'));
+    assert!(start
+        .lines()
+        .nth(2)
+        .unwrap()
+        .contains("2026-12-01 codex @1"));
+    let legacy = output(
+        launch()
+            .current_dir(&h.home)
+            .env("CAREERBREW_WORK_LEGACY", "1"),
+        0,
+    );
+    assert_eq!(legacy.lines().count(), 2);
+    assert!(!legacy.contains("claim take"));
+}
+
+#[test]
+fn note_only_for_legacy_and_other_forges() {
+    let h = home();
+    chat(&h, CODEX, "alpha", 500);
+    let legacy = output(
+        cmd(&h, CODEX, "alpha")
+            .args(SAVE)
+            .env("CAREERBREW_WORK_LEGACY", "1"),
+        0,
+    );
+    assert_eq!(legacy,"ok: 500 tokens, limit 150000.\nRun it in this same checkout.\ncareerbrew work start --host codex --issue 42\n");
+    git(
+        &h,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "https://forge.example.com/sample/two.git",
+        ],
+    );
+    assert!(output(cmd(&h, CODEX, "alpha").args(SAVE), 0).contains("board has no record"));
+    assert!(!h.data.join(BOARD).exists());
+    assert_eq!(
+        report(cmd(&h, CODEX, "alpha").args(["--issue", "42"]), 0)["handover"]["text"],
+        "synthetic checkpoint"
+    );
+}
