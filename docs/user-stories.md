@@ -3183,7 +3183,8 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **As** an employee, **I want** a short start brief as the top of Today, **so that** I know the day in a few seconds.
 - **Acceptance criteria**:
   - Given a check still running, when I open the Today tab of the panel, then the brief already shows with that check named as pending.
-  - Given one eligible issue, when the agent runs `work start` for Codex or Claude, then it gets a launch line and a complete first message of at most 4,000 characters. No worker starts.
+  - Given one eligible issue and no known pending approvals, when the agent runs `work start` for Codex or Claude, then it gets a launch line and a complete first message of at most 4,000 characters. No worker starts.
+  - Given enabled Codex hooks awaiting approval in the worker checkout, when the agent runs `work start`, then it exits 2 with empty stdout and gives the count and the `/hooks` instruction on stderr.
   - Given a bare launch or a switch that weakens safety, when `work start` validates the finished command, then it refuses to print it.
   - Given an owner choice of model or effort, when the agent passes it to `work start`, then the line uses the chosen host's options for this launch only.
   - Given open plan work in my configured repository and label on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.

@@ -660,6 +660,8 @@ Use the session ID from the agent tool. The first character must be an
 ASCII letter or digit. The ID can also contain dots, underscores, colons
 and hyphens, up to 64 characters in total.
 
+`work start` checks Codex hook approvals before printing a worker launch. [Launch tests](../crates/cbcli/tests/step_work_start.rs) cover both hosts.
+
 The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the daily terminal, public change lessons, self-graded AI engineering skills, repeat scores and who can answer.
 
 - **Panel** — Today

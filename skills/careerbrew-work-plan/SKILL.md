@@ -42,15 +42,17 @@ Replace the examples with the assigned values. Set unset choices to an empty str
 ```bash
 host=claude issue=42 model=sample-1 effort=low
 careerbrew work start --host "$host" --issue "$issue" \
-  ${model:+--model="$model"} ${effort:+--effort="$effort"} || exit 1
+  ${model:+--model="$model"} ${effort:+--effort="$effort"} || exit "$?"
 ```
 
 Check line 2 against step 4. Check the guide under `careerbrew where` and the target merge script when worker merging applies.
-On refusal, stop and report it. Keep all flags. Create one checkout without an agent.
+On exit 2, stop and relay stderr unchanged. On any other nonzero exit, stop and report it.
+On success with unknown approval status, relay the warning and continue with line 1.
+Keep all flags. Create one checkout without an agent.
 
 ```bash
 host=claude issue=42 repo='/path/to/repo'
-orca worktree create --name "$host-$issue" --repo "path:$repo" --issue "$issue" --base-branch origin/main --json
+orca worktree create --no-parent --name "$host-$issue" --repo "path:$repo" --issue "$issue" --base-branch origin/main --json
 ```
 
 Use the returned path for `folder` and the same choices as above. Line 1 includes the message.
@@ -61,8 +63,8 @@ Report `done` as such. Never launch a duplicate.
 
 ```bash
 host=claude issue=42 model=sample-1 effort=low folder='/path/to/checkout'
-recipe=$(careerbrew work start --host "$host" --issue "$issue" \
-  ${model:+--model="$model"} ${effort:+--effort="$effort"}) || exit 1
+recipe=$(cd "$folder" && careerbrew work start --host "$host" --issue "$issue" \
+  ${model:+--model="$model"} ${effort:+--effort="$effort"}) || exit "$?"
 line="${recipe%%$'\n'*}"
 [[ -n "$line" ]] || { echo "work start printed no launch line" >&2; exit 1; }
 orca terminal create --worktree "path:$folder" --command "$line" --json || exit 1
@@ -73,7 +75,7 @@ With `CAREERBREW_WORK_LEGACY=1`, use the original launch below instead.
 Kimi always uses this original launch.
 
 ```
-orca worktree create --name <host>-<issue> --repo path:<repo> --agent <host> \
+orca worktree create --no-parent --name <host>-<issue> --repo path:<repo> --agent <host> \
   [--model <id> --effort <level>] --issue <N> --base-branch origin/main --prompt "<prompt>" --json
 ```
 
