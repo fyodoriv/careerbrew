@@ -21,6 +21,17 @@ expect() {
   fail "$1: expected '$2', got '${seen:0:120}'"
 }
 
+check_version() {
+  local label=$1 actual rc=0
+  shift
+  actual=$("$@" --version 2>/dev/null) || rc=$?
+  if [[ $rc != 0 || $actual != "$expected" ]]; then
+    if [[ $actual == */* || $actual == *$'\n'* ]]; then actual='<unexpected output>'; fi
+    echo "December upgrade ($scenario): $label check failed: expected exit 0 '$expected', got $rc '${actual:0:120}'" >&3
+    return 1
+  fi
+}
+
 absent() {
   [[ ! -e $2 ]] || fail "$1: expected absent, got present"
 }
@@ -40,6 +51,16 @@ excerpt() {
 
 # Keep diagnostics separate from fixture output, even when errexit stops a scenario.
 exec 3>&2
+# A matching version must never hide a failed launcher.
+(
+  scenario=exit-7
+  expected=fixture-version
+  bad_launcher() { echo fixture-version; return 7; }
+  if check_version "planted version" bad_launcher; then
+    fail "accepted matching text from a failed launcher"
+  fi
+  echo "GREEN (exit-7): rejected matching version from failed launcher" >&3
+)
 old=38daf0192ea9c92badce8c5c823f1fd853245f03
 head=$(git rev-parse HEAD)
 check "December ancestry" git merge-base --is-ancestor "$old" "$head"
@@ -104,13 +125,13 @@ rollback() (
   matches "corporate refusal" 'corporate machine' "$HOME/refusal"
   expect "restored commit" "$pin" "$(git -C "$restored" rev-parse HEAD)"
   absent "unapproved rollback binary" "$restored/target/release/careerbrew-native"
-  expect "version after refusal" "$expected" "$(careerbrew --version)"
+  check_version "version after refusal" careerbrew
 
   careerbrew machine set personal --label rollback-fixture
   check "encrypted personal role" grep -qx CBV1 "$CAREERBREW_HOME/machine.yaml"
   if CAREERBREW_RELEASE_URL="file://$scratch/offline" bash "$HOME/rollback.sh" >"$HOME/offline.log" 2>&1; then fail "offline refusal: expected nonzero exit, got 0"; fi
   matches "offline advice" 'Reconnect' "$HOME/offline.log"
-  expect "version after offline rollback" "$expected" "$(careerbrew --version)"
+  check_version "version after offline rollback" careerbrew
   check "launcher still points to original checkout" test "$(careerbrew where)" = "$checkout"
   check "published rollback" bash "$HOME/rollback.sh"
   expect "restored release" "$local_tag" "$(cat "$restored/target/release/careerbrew-native.release")"
@@ -170,6 +191,7 @@ SH
     [[ $status != 0 ]] || fail "old updater: expected nonzero exit, got 0"
     if [[ $target == "$control" ]]; then
       absent "control manifest" pyproject.toml
+      matches "dependency sync failure" 'dependencies: failed' "$HOME/old.log"
     else
       matches "agentbrew repair advice" 'agent commands: install agentbrew' "$HOME/old.log"
       check "console before dependency sync" test -x .venv/bin/careerbrew
@@ -212,13 +234,7 @@ SH
     }
     exec 2>&3
     check "repaired launcher mode=native" grep -qx 'mode=native' "$launcher"
-    rc=0
-    actual=$(timeout 60 "$launcher" --version 2>/dev/null) || rc=$?
-    if [[ $rc != 0 || $actual != "$expected" ]]; then
-      if [[ $actual == */* || $actual == *$'\n'* ]]; then actual='<unexpected output>'; fi
-      echo "December upgrade ($scenario): repaired launcher version check failed: expected exit 0 '$expected', got $rc '${actual:0:120}'" >&2
-      exit 1
-    fi
+    check_version "repaired launcher version" timeout 60 "$launcher"
     echo "GREEN ($scenario): recovered the December launcher" >&3
     exit 0
   fi
@@ -267,7 +283,7 @@ SH
     expect "interrupted retry exit" 130 "$retry"
     rm "$CAREERBREW_BIN_DIR/mv"
   fi
-  expect "installed version" "$expected" "$(careerbrew --version)"
+  check_version "installed version" careerbrew
   check "installed launcher mode=native" grep -qx 'mode=native' "$launcher"
   expect "installed release" "$tag" "$(cat target/release/careerbrew-native.release)"
   check "native daily update" careerbrew day start --update-only
