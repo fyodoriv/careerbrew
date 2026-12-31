@@ -1,3 +1,4 @@
+import { explain } from "./act";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, captureToken, duration, exercisePage, ExerciseStorageError, hhmm, keepSignIn, openSignedInTab, pct, pmCopyText, SIGNED_OUT_EVENT, signIn } from "./api";
 
@@ -59,6 +60,27 @@ describe("sign-in across restarts (issue #141)", () => {
     expect(sessionStorage.getItem("careerbrew-token")).toBeNull();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     expect(await signIn()).toBe("offline");
+  });
+
+  it("recovers a refused session inside the work panel", async () => {
+    sessionStorage.setItem("careerbrew-panel", "a".repeat(32));
+    vi.stubGlobal("fetch", reply(403, {}));
+    const result = await signIn();
+    expect(result).toEqual({ error: expect.stringContaining("/work") });
+    expect(JSON.stringify(result)).not.toContain("careerbrew open");
+  });
+
+  it("keeps a refused action in the same panel even with external advice from the server", () => {
+    sessionStorage.setItem("careerbrew-panel", "b".repeat(32));
+    const message = explain(new ApiError(401, "missing token (fix: run careerbrew open)"));
+    expect(message).toContain("/work");
+    expect(message).not.toContain("careerbrew open");
+  });
+
+  it("keeps offline exercises in the same panel", async () => {
+    sessionStorage.setItem("careerbrew-panel", "c".repeat(32));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(exercisePage()).rejects.toThrow(/\/work/);
   });
 
   it("blocked storage directs signed-out exercises to the tab opened by the command", async () => {

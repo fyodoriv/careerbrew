@@ -423,3 +423,11 @@ Prediction recorded against 97555bc51, before the change.
 - **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
 - **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
 - **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
+
+### Recover a refused request inside the panel (#3460)
+
+- **Hypothesis** — Generic errors still suggest opening another browser. A hidden approval tab keeps requesting codes, preventing the desktop service from going idle.
+- **Measurement** — Run hosted `cd web && npm test -- api.test WorkPanel.test`. Refuse a session and an action, disconnect an exercise and switch away from approval for three poll intervals.
+- **Success** — All three panel recoveries direct the owner to the same app. No outside-browser instruction. Zero pairing requests while hidden and one fresh check on return.
+- **Pivot** — Any duplicate request on return, change to plain browser recovery or leaked server detail blocks this approach.
+- **Anchor** — US-124 keeps one panel per active app. Approval codes expire after two minutes.

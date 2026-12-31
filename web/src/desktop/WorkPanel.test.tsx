@@ -84,6 +84,23 @@ describe("panel sign-in", () => {
     expect(vi.mocked(pairDesktop).mock.calls[0][0]).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  it("pauses approval checks while hidden and checks once on return", async () => {
+    let hidden = false;
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    await open();
+    expect(pairDesktop).toHaveBeenCalledTimes(1);
+    hidden = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await wait(4500);
+    expect(pairDesktop).toHaveBeenCalledTimes(1);
+    hidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await wait();
+    expect(pairDesktop).toHaveBeenCalledTimes(2);
+    await wait(1500);
+    expect(pairDesktop).toHaveBeenCalledTimes(3);
+  });
+
   it("opens the app from the cookie without pairing", async () => {
     vi.mocked(signIn).mockResolvedValue("ok");
     await open();
