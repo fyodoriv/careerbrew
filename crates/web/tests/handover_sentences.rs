@@ -62,6 +62,71 @@ fn web_inputs_without_a_python_handler() {
     assert_eq!(refused["error"],"this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew data show <file> --keys` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)");
     assert!(!root.join("goals.yaml").exists());
 
+    #[cfg(unix)]
+    for (case, file, contents, mode) in [
+        ("terms", "sensitive-terms.txt", "SyntheticTerm", 0),
+        ("profile", "profile.yaml", "{}", 0),
+        ("damaged", "profile.yaml", "sensitive: [", 0o600),
+        ("long", "sensitive-terms.txt", "SyntheticTerm", 0),
+    ] {
+        use std::os::unix::fs::PermissionsExt;
+        let records = home.path().join(case);
+        std::fs::create_dir_all(records.join("work")).unwrap();
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&records),
+        );
+        std::fs::write(records.join(".plaintext"), "").unwrap();
+        std::fs::write(records.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+        let source = records.join(file);
+        std::fs::write(&source, contents).unwrap();
+        std::fs::set_permissions(source, std::fs::Permissions::from_mode(mode)).unwrap();
+        let mut links = json!([{"label":"Guide","url":"https://example.com/help"},
+            "Notes=https://example.com/info"]);
+        if case == "long" {
+            links[0]["url"] = json!(format!("https://example.com/{}", "a".repeat(281)));
+        }
+        std::fs::write(
+            records.join("work/tasks.yaml"),
+            json!({"tasks":[{
+                "id":"t001","title":"Synthetic task","impact":5,"urgency":5,"estimate_h":1,
+                "links":links
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        let server = state();
+        for target in [
+            "/api/today",
+            "/api/focus/now",
+            "/api/focus/today",
+            "/api/focus/tomorrow",
+            "/api/focus/week",
+            "/api/focus/month",
+            "/api/focus/quarter",
+            "/api/focus/year",
+            "/api/focus/company",
+        ] {
+            if case == "long" {
+                let answer = ask(&server, "GET", target, 500);
+                assert!(answer.contains("sensitive-terms.txt"), "{target}: {answer}");
+                continue;
+            }
+            let answer = ask(&server, "GET", target, 200);
+            if target == "/api/today" {
+                let body: Value = serde_json::from_str(&answer).unwrap();
+                assert_eq!(
+                    body["plan"]["schedule"][0]["links"],
+                    json!([
+                        {"label":"Guide","url":"https://example.com/help"},
+                        {"label":"Notes","url":"https://example.com/info"}
+                    ]),
+                    "{case}"
+                );
+            }
+        }
+    }
+    std::env::set_var("CAREERBREW_HOME", &root);
     let tasks = root.join("work/tasks.yaml");
     std::fs::write(root.join("sensitive-terms.txt"), "ZorblattExample\n").unwrap();
     let label = "é".repeat(80);
