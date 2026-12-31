@@ -59,6 +59,27 @@ esac"#,
     dir
 }
 
+#[test]
+fn a_crashed_probe_does_not_print_raw_compiler_output() {
+    let dir = fixture();
+    let root = dir.path();
+    tool(&root.join("bin/crash"), "echo PRIVATE_CANARY >&2; exit 101");
+    let out = Command::new("/bin/bash")
+        .arg("probe.sh")
+        .current_dir(root)
+        .env_clear()
+        .env("HOME", root)
+        .env("OFFLINE_DOCTOR", root.join("bin/crash"))
+        .env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("exit 101"));
+    for stream in [out.stdout, out.stderr] {
+        assert!(!String::from_utf8_lossy(&stream).contains("PRIVATE_CANARY"));
+    }
+}
+
 fn compare(root: &Path, full: bool, override_name: &str, expected: bool) {
     let run = |native| {
         let mut cmd = if native {

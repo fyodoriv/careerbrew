@@ -140,8 +140,13 @@ pub fn score_counts(
         return Err(BAD);
     }
     for (i, row) in rows.iter().enumerate() {
-        if row["kind"].as_str().ok_or(BAD)? != "lesson" || row["outcome"] == "skipped" {
+        if row["kind"].as_str().ok_or(BAD)? != "lesson" {
             continue;
+        }
+        match row["outcome"].as_str() {
+            Some("skipped") => continue,
+            Some("confirmed" | "not-yet") => {}
+            _ => return Err(BAD),
         }
         let pattern = row["ref"].as_str().ok_or(BAD)?;
         if !seen.insert(pattern) {
@@ -450,10 +455,11 @@ pub fn mistake_step(rep: &Value) -> Value {
 
 /// `next_step`: the single most useful thing to do now, worded for this machine.
 pub fn next_step(ctx: &Ctx) -> Result<Value> {
-    study::for_machine(ctx, next_any(ctx)?)
+    let shared = study::SharedLessons::load(ctx)?;
+    study::for_machine(ctx, shared.explain(next_any(ctx, &shared)?))
 }
 
-fn next_any(ctx: &Ctx) -> Result<Value> {
+fn next_any(ctx: &Ctx, shared: &study::SharedLessons) -> Result<Value> {
     let goal = goals::study_goal(ctx, None)?.unwrap_or(Value::Null);
     let has_goal = truthy(Some(&goal));
     let focus = goals::focus(ctx, if has_goal { Some(&goal) } else { None })?;
@@ -515,7 +521,6 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let drill = study::week_drill(ctx, &goal, None)?;
     let tags = study::work_tags(ctx)?;
     let topics = list_of(&focus, "card_topics");
-    let shared = study::SharedLessons::load(ctx)?;
     let mut due = careerbrew_tutor::cards::queue_tagged(
         &ctx.root,
         &ctx.public,
@@ -534,7 +539,9 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         |ex: &Value| !only_ai || seams::AI_PATTERNS.contains(&text(field(ex, "pattern")).as_str());
     let history = seams::attempts(ctx, None)?;
     let mut retry_later = pending_retries(&s, &history);
-    if let Some(back) = retry_due(ctx, &retry_later, &history, allowed)? {
+    if let Some(back) = retry_due(ctx, &retry_later, &history, |ex| {
+        allowed(ex) && shared.review_allowed(ex)
+    })? {
         return Ok(back);
     }
     let review_first = due
@@ -550,7 +557,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         ));
     }
     if !(low.contains("card") && !low.contains("exercise")) {
-        if let Some(card) = study::new_area_card(ctx, &list_of(&focus, "patterns"), &shared)? {
+        if let Some(card) = study::new_area_card(ctx, &list_of(&focus, "patterns"), shared)? {
             return Ok(step(
                 "card",
                 text(field(&card, "question")),
@@ -576,7 +583,11 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     );
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
         let patterns = list_of(&focus, "patterns");
-        if let Some(back) = seams::review_due(ctx, &history, &patterns, &retry_later, allowed)? {
+        if let Some(back) =
+            seams::review_due(ctx, &history, &patterns, &retry_later, |ex, active| {
+                allowed(ex) && (active || shared.review_allowed(ex))
+            })?
+        {
             let (tries, hints, review) = exercise_progress(&history, &back);
             let mut public = public_exercise(ctx, &back)?;
             // Unfinished work of this review survives a reload.

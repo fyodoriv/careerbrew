@@ -125,7 +125,9 @@ pub fn local_scores(
 /// One selection only. Imports never become local confirmations.
 #[derive(Default)]
 pub(crate) struct SharedLessons {
+    damaged: bool,
     patterns: BTreeSet<String>,
+    deferred_patterns: BTreeSet<String>,
     new_tags: BTreeSet<String>,
     deferred: BTreeSet<String>,
 }
@@ -134,7 +136,10 @@ impl SharedLessons {
     pub(crate) fn load(ctx: &Ctx) -> Result<Self> {
         use careerbrew_vault::lesson_scores::{read, topics};
         let mut shared = Self::default();
-        let record = read(&ctx.root).map_err(|e| err("ValueError", e))?;
+        let Ok(record) = read(&ctx.root) else {
+            shared.damaged = true;
+            return Ok(shared);
+        };
         if record.rows.is_empty() {
             return Ok(shared);
         }
@@ -148,8 +153,9 @@ impl SharedLessons {
                 continue;
             };
             let next = own.next.as_ref().max(remote.next.as_ref());
+            let deferred = next.is_some_and(|d| d > &today);
             if let Some(tag) = area.card_tag {
-                if next.is_some_and(|d| d > &today) {
+                if deferred {
                     shared.deferred.insert(tag.clone());
                 }
                 if own.score.max(remote.score) == 100 {
@@ -158,6 +164,9 @@ impl SharedLessons {
             }
             if remote.score == 100 {
                 if let Some(pattern) = area.pattern {
+                    if deferred {
+                        shared.deferred_patterns.insert(pattern.clone());
+                    }
                     shared.patterns.insert(pattern);
                 }
             }
@@ -166,6 +175,19 @@ impl SharedLessons {
     }
     pub(crate) fn mastered(&self, pattern: &str) -> bool {
         self.patterns.contains(pattern)
+    }
+    pub(crate) fn review_allowed(&self, exercise: &Value) -> bool {
+        !self
+            .deferred_patterns
+            .contains(&text(field(exercise, "pattern")))
+    }
+    /// Add the repair step only to the response, never to the saved pick.
+    pub(crate) fn explain(&self, mut pick: Value) -> Value {
+        if self.damaged {
+            let why = text(field(&pick, "why"));
+            pick["why"] = json!(format!("{why}\nUsing local lessons. Delete teach/lesson-scores.json and repeat careerbrew sync import --scores <file>."));
+        }
+        pick
     }
     pub(crate) fn skip(&self, ctx: &Ctx) -> Result<Vec<String>> {
         if self.patterns.is_empty() {

@@ -61,7 +61,7 @@ pub fn pick(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value>>
             && shared.mastered(&text(field(&kept, "ref")))
             && kept["session"].is_null())
     {
-        return Ok(Some(kept));
+        return Ok(Some(shared.explain(kept)));
     }
     let mut found = candidates(ctx, work, &shared)?;
     if work {
@@ -89,7 +89,7 @@ pub fn pick(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value>>
     pick["date"] = json!(today);
     pick["work"] = json!(work);
     save(&ctx.root, &pick)?;
-    Ok(Some(pick))
+    Ok(Some(shared.explain(pick)))
 }
 
 /// Keep that today's reminder was shown, so it is shown once.
