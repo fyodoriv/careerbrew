@@ -36,6 +36,13 @@ fn server(ctx: &Context) -> State {
 }
 
 fn request(state: &State, method: &str, target: &str, body: &[u8], token: bool) -> Response {
+    let Outcome::Answer(answer) = dispatch(state, method, target, body, token) else {
+        panic!("{method} {target} was handed over");
+    };
+    answer
+}
+
+fn dispatch(state: &State, method: &str, target: &str, body: &[u8], token: bool) -> Outcome {
     let mut headers = vec![
         ("Host".into(), format!("127.0.0.1:{PORT}")),
         ("Content-Length".into(), body.len().to_string()),
@@ -49,10 +56,7 @@ fn request(state: &State, method: &str, target: &str, body: &[u8], token: bool) 
         headers,
         http09: false,
     };
-    let Outcome::Answer(answer) = state.handle(&req, body) else {
-        panic!("{method} {target} was handed over");
-    };
-    answer
+    state.handle(&req, body)
 }
 
 fn json(response: &Response) -> Value {
@@ -759,4 +763,123 @@ fn the_warmer_builds_the_initial_views_and_refreshes_after_a_new_result() {
             "{row}"
         );
     }
+}
+
+fn priority_samples() -> [(&'static str, String); 2] {
+    use serde_json::json;
+    let url = format!("https://example.com/{}/browse/PROJ-7", "a".repeat(386));
+    assert_eq!(url.len(), 420);
+    let task = |link: Value| {
+        json!({"tasks":[{"id":"t001","title":"Synthetic task","status":"open",
+        "impact":5,"urgency":5,"estimate_h":1,"links":[link]}]})
+        .to_string()
+    };
+    [
+        ("map", task(json!({"label":"Issue","url":url}))),
+        ("text", task(json!("https://example.com/browse/PROJ-7"))),
+    ]
+}
+
+#[test]
+fn saved_links_rank_tasks_by_the_whole_address() {
+    let (_env, _home, ctx) = home();
+    let root = &ctx.root;
+    std::fs::create_dir_all(root.join("work")).unwrap();
+    let tasks = root.join("work/tasks.yaml");
+    for (_, sample) in priority_samples() {
+        std::fs::write(&tasks, sample).unwrap();
+        for ranked in [true, false] {
+            let settings = if ranked {
+                "project_priority: ['sample=PROJ-*']\n"
+            } else {
+                ""
+            };
+            std::fs::write(
+                root.join("settings.yaml"),
+                format!("timezone: Etc/UTC\n{settings}"),
+            )
+            .unwrap();
+            let reply: Value = json(&request(&server(&ctx), "GET", "/api/priority", b"", true));
+            if ranked {
+                assert_eq!(reply["projects"][0]["open_tasks"], 1);
+            } else {
+                assert_eq!(reply, serde_json::json!({"projects":[]}));
+            }
+        }
+    }
+}
+
+#[test]
+fn valid_sample_matrix() {
+    use careerbrew_web::{focus_views, plan_views, server::ROUTES};
+    if ran_beside_native_cli("valid_sample_matrix") {
+        return;
+    }
+    std::env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "0");
+    let mut targets = vec!["/api/session".to_owned()];
+    for route in ROUTES.iter().filter(|route| route.method == "GET") {
+        match route.path {
+            "/api/focus/" => {
+                for block in plan_views::BLOCKS.into_iter().chain(focus_views::BLOCKS) {
+                    targets.push(format!("/api/focus/{block}"));
+                }
+            }
+            "/api/daylog/" => targets.push("/api/daylog/2026-12-03".into()),
+            "/api/interviews/" => targets.push("/api/interviews/Synthetic".into()),
+            "/api/reports/" => targets.push("/api/reports/latest".into()),
+            "/api/library/" => targets.push("/api/library/sample".into()),
+            path => {
+                assert!(!route.prefix, "choose a GET example for {path}");
+                targets.push(path.to_owned());
+            }
+        }
+    }
+    let samples: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    let files = samples
+        .into_iter()
+        .map(|(file, body)| (file, "", body))
+        .chain(
+            priority_samples()
+                .into_iter()
+                .map(|(shape, body)| ("work/tasks.yaml".into(), shape, body)),
+        );
+    let mut forwarded = Vec::new();
+    for (file, shape, body) in files {
+        for target in &targets {
+            // A read can save a plan. Give each cell its own home and server cache.
+            let (_env, _home, ctx) = home();
+            std::env::set_var("CAREERBREW_NOW", "2026-12-03T09:00");
+            let path = ctx.root.join(&file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, &body).unwrap();
+            let server = State::new(
+                ctx,
+                PORT,
+                Some(TOKEN.into()),
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"),
+            );
+            match dispatch(&server, "GET", target, b"", true) {
+                // #3494 owns the day command's input list. Keep exercising this cell.
+                Outcome::Forward("rust-17")
+                    if target == "/api/daylog" && file == "work/live-sources.yaml" => {}
+                Outcome::Forward(step) => {
+                    forwarded.push(format!("GET {target} | {file} {shape} | {step}"));
+                }
+                Outcome::Answer(reply)
+                    if file == "tutor/private-explanations.yaml"
+                        && matches!(target.as_str(), "/api/library" | "/api/library/sample") =>
+                {
+                    assert_eq!(reply.status, 500, "{target}");
+                    assert_eq!(
+                        json(&reply)["error"],
+                        "server error: 'explanation'",
+                        "{target}"
+                    );
+                }
+                Outcome::Answer(_) => {}
+            }
+        }
+    }
+    assert!(forwarded.is_empty(), "{}", forwarded.join("\n"));
 }

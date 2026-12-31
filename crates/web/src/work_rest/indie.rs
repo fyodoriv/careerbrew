@@ -253,12 +253,11 @@ struct Project {
 }
 
 fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Project> {
-    let path = Path::new(string(bet, "path")?);
-    // A relative path resolves against the working folder, as in Python. An
-    // empty one is Python's ".": leave that bet to it.
-    if path.as_os_str().is_empty() {
-        return None;
-    }
+    // Python's Path("") means the working folder, just like Path(".").
+    let path = Path::new(match string(bet, "path")? {
+        "" => ".",
+        path => path,
+    });
     let exists = match path.metadata() {
         Ok(info) => info.is_dir(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
