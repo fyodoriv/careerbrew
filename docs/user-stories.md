@@ -30,7 +30,8 @@ The [pre-registration](agent-hosts-development.md#one-desktop-work-panel-us-115-
 | `today`, `workday`, `standup`, `notifications` | Today | work data only |
 | `search`, `jobs`, `interviews` | Jobs | blocked |
 | `teach` | Practice | general material only |
-| `practice`, `library` | Practice | blocked |
+| `practice` | Practice | general Interview Vim only, personal cards and hours blocked |
+| `library` | Practice | blocked |
 | `dashboard`, `week`, `goals`, `review`, `reports` | Menu: history and plans | work data only |
 | `work` | Menu: work evidence | work data only |
 | `actions`, `setup` | Menu: tools and settings | role rules apply |
@@ -2698,6 +2699,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+| signed-in narrow panel, worker handoff, Practice after reload, corporate restrictions | `web/e2e/work-panel.spec.ts` | none |
 | update timing, changed skill, consent, repeat fault and outgoing privacy check | `crates/cbcli/tests/common/work_update.rs` | `cli.run` |
 | the first work session of the week starts the weekly Mac pass | `crates/cbcli/tests/step_weekly_maintenance.rs` | none |
 

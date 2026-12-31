@@ -9,3 +9,4 @@ web/src/desktop/server.ts,keep-ui,,Desktop work panel and native editor integrat
 web/src/desktop/sessions.ts,keep-ui,,Desktop work panel and native editor integration
 web/src/desktop/work.ts,keep-ui,,Desktop work panel and native editor integration
 crates/web/src/desktop.rs,port,rust-25,Relay signed work session actions to the private desktop socket
+web/e2e/work-panel.spec.ts,keep-ui,,Exercise a signed desktop panel with synthetic native actions
