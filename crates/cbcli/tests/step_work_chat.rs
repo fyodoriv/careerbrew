@@ -316,7 +316,7 @@ fn unreadable_chat_is_distinct_from_an_empty_tail() {
     use std::os::unix::fs::PermissionsExt;
     let h = home();
     let path = chat(&h, CODEX, "first", 150001);
-    fs::set_permissions(path, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
     let v = report(&mut cmd(&h, CODEX, "first"), 0);
     assert_unknown(&v);
     assert_eq!(v["reason"], "cannot read the current chat file");

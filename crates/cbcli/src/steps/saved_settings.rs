@@ -56,6 +56,7 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "notify.status" => &[NOTIFY],
         "notify.check" | "notify.list" => &[NOTIFY, "project_priority"],
         "ops.status" => &["jobs_scan_daily timezone"],
+        "work.chat" => &["work_chat_limit"],
         "work.standup" => &["selected_team project_priority standup_days standup_time standup_tz standup_window standup_minutes standup_proof_minutes standup_me"],
         "work.priority.set" | "work.priority.show" | "work.priority.remove" => &["selected_team project_priority"],
         "work.team.feed" => &["selected_team project_priority timezone"],
