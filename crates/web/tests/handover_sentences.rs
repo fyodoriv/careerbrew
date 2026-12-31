@@ -72,7 +72,8 @@ fn web_inputs_without_a_python_handler() {
         json!({"id":"a","title":"A","links":[{"label":"x".repeat(81),"url":"https://example.com"}]}),
         json!({"id":"t001","title":"Synthetic task","impact":5,"urgency":5,"estimate_h":1,
             "links":[{"label":format!("{label}!"),"url":format!("{url}!")},
-                {"label":format!("{prefix} ZorblattExample"),"url":format!("{path}ZorblattExample")}]}),
+                {"label":format!("{prefix} ZorblattExample"),"url":format!("{path}ZorblattExample/tail")},
+                format!("{prefix} ZorblattExample={path}ZorblattExample/tail"), url]}),
     ] {
         let original = json!({"tasks":[task]}).to_string();
         std::fs::write(&tasks, &original).unwrap();
@@ -94,8 +95,10 @@ fn web_inputs_without_a_python_handler() {
                 assert_eq!(block["title"], "Synthetic task");
                 assert_eq!(
                     block["links"],
-                    json!([{"label":label,"url":url},
-                    {"label":format!("{prefix} [REDACTED]"),"url":format!("{path}[REDACTED]")}])
+                    json!([{"label":label,"url":format!("{url}!")},
+                    {"label":format!("{prefix} [REDACTED]"),"url":format!("{path}[REDACTED]/tail")},
+                    {"label":format!("{prefix} [REDACTED]"),"url":format!("{path}[REDACTED]/tail")},
+                    {"label":format!("example.com/{}", "a".repeat(68)), "url":url}])
                 );
             }
         }
@@ -103,22 +106,51 @@ fn web_inputs_without_a_python_handler() {
     }
 
     std::fs::remove_file(root.join("sensitive-terms.txt")).unwrap();
+    for (_, sample) in priority_samples() {
+        std::fs::write(&tasks, sample).unwrap();
+        for ranked in [true, false] {
+            let settings = if ranked {
+                "project_priority: ['sample=PROJ-*']\n"
+            } else {
+                ""
+            };
+            std::fs::write(
+                root.join("settings.yaml"),
+                format!("timezone: Etc/UTC\n{settings}"),
+            )
+            .unwrap();
+            let reply: Value =
+                serde_json::from_str(&ask(&state(), "GET", "/api/priority", 200)).unwrap();
+            if ranked {
+                assert_eq!(reply["projects"][0]["open_tasks"], 1);
+            } else {
+                assert_eq!(reply, json!({"projects":[]}));
+            }
+        }
+    }
     std::fs::create_dir_all(root.join("indie")).unwrap();
     std::fs::write(
         root.join("indie/bets.yaml"),
-        "bets:\n  sample: {path: '', state: proposed}\n",
+        "bets:\n  sample:\n    path: ''\n    state: proposed\n    users_command: sh -c 'touch marker && echo 9'\n    mrr_command: sh -c 'touch marker && echo 8'\n",
     )
     .unwrap();
     let server = state();
     let previous = std::env::current_dir().unwrap();
     let checkout = home.path().join("checkout");
     std::fs::create_dir(&checkout).unwrap();
-    std::env::set_current_dir(checkout).unwrap();
+    std::fs::write(checkout.join("Cargo.toml"), "").unwrap();
+    std::env::set_current_dir(&checkout).unwrap();
     let board = ask(&server, "GET", "/api/indie", 200);
     std::env::set_current_dir(previous).unwrap();
     let board: Value = serde_json::from_str(&board).unwrap();
     assert_eq!(board["projects"][0]["id"], "sample");
     assert_eq!(board["projects"][0]["path_exists"], true);
+    assert!(!checkout.join("marker").exists());
+    let project = &board["projects"][0];
+    assert_eq!(project["rust"]["value"], true);
+    for metric in ["users", "mrr"] {
+        assert_eq!(project[metric].get("value"), Some(&Value::Null));
+    }
 
     let handover = "this view needs Python, which is not installed for this checkout";
     let goal = root.join("goals.yaml");
@@ -160,4 +192,89 @@ fn web_inputs_without_a_python_handler() {
     std::fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
     std::fs::write(root.join("plugins.lock.json"), "{").unwrap();
     assert!(ask(&state(), "GET", "/api/setup", 500).contains("The setup view cannot be built"));
+    valid_sample_matrix();
+}
+
+fn priority_samples() -> [(&'static str, String); 2] {
+    let url = format!("https://example.com/{}/browse/PROJ-7", "a".repeat(386));
+    assert_eq!(url.len(), 420);
+    let task = |link: Value| {
+        json!({"tasks":[{"id":"t001","title":"Synthetic task","status":"open",
+        "impact":5,"urgency":5,"estimate_h":1,"links":[link]}]})
+        .to_string()
+    };
+    [
+        ("map", task(json!({"label":"Issue","url":url}))),
+        ("text", task(json!("https://example.com/browse/PROJ-7"))),
+    ]
+}
+
+fn valid_sample_matrix() {
+    use careerbrew_web::{focus_views, http::Request, plan_views, server::Outcome};
+    let mut targets = Vec::new();
+    for route in ROUTES.iter().filter(|route| route.method == "GET") {
+        match route.path {
+            "/api/focus/" => {
+                for block in plan_views::BLOCKS.into_iter().chain(focus_views::BLOCKS) {
+                    targets.push(format!("/api/focus/{block}"));
+                }
+            }
+            "/api/daylog/" => targets.push("/api/daylog/2026-12-03".into()),
+            "/api/interviews/" => targets.push("/api/interviews/Synthetic".into()),
+            "/api/reports/" => targets.push("/api/reports/latest".into()),
+            "/api/library/" => targets.push("/api/library/sample".into()),
+            path => {
+                assert!(!route.prefix, "choose a GET example for {path}");
+                targets.push(path.to_owned());
+            }
+        }
+    }
+    let samples: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../../cbcli/tests/broken_inputs/samples.json")).unwrap();
+    let files = samples
+        .into_iter()
+        .map(|(file, body)| (file, "", body))
+        .chain(
+            priority_samples()
+                .into_iter()
+                .map(|(shape, body)| ("work/tasks.yaml".into(), shape, body)),
+        );
+    std::env::set_var("CAREERBREW_NOW", "2026-12-03T09:00");
+    let mut forwarded = Vec::new();
+    for (file, shape, body) in files {
+        for target in &targets {
+            // A read can save a plan. Give each cell its own home and server cache.
+            let home = tempfile::tempdir().unwrap();
+            let root = home.path().join("records");
+            let path = root.join(&file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(root.join(".plaintext"), "").unwrap();
+            std::fs::write(path, &body).unwrap();
+            std::env::set_var("HOME", home.path());
+            std::env::set_var(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&root),
+            );
+            std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("synthetic.key"));
+            let server = State::new(
+                Context::from_env().unwrap(),
+                4173,
+                Some("synthetic".into()),
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"),
+            );
+            let request = Request {
+                method: "GET".into(),
+                target: target.clone(),
+                headers: vec![
+                    ("Host".into(), "127.0.0.1:4173".into()),
+                    ("X-Careerbrew-Token".into(), "synthetic".into()),
+                ],
+                http09: false,
+            };
+            if let Outcome::Forward(step) = server.handle(&request, b"") {
+                forwarded.push(format!("GET {target} | {file} {shape} | {step}"));
+            }
+        }
+    }
+    assert!(forwarded.is_empty(), "{}", forwarded.join("\n"));
 }
