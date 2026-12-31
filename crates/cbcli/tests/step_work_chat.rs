@@ -9,6 +9,19 @@ const CODEX: &str = "CODEX_THREAD_ID";
 const SAVE: &[&str] = &["--issue", "42", "--handover", "note"];
 const NOTES: &str = "day/chat-notes.json";
 
+#[test]
+fn current_chat_is_terminal_only() {
+    let registry: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
+    let chat = registry["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["name"] == "work.chat")
+        .unwrap();
+    assert_eq!(chat["ui"], false);
+    assert!(chat["terminal_only"].is_string());
+}
+
 fn home() -> Home {
     common::strict("2026-12-01T12:00:00+00:00");
     let h = common::prepare_setup(&Setup {
