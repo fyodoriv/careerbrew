@@ -516,13 +516,14 @@ it("reuses and ends the released coordinator under the id its own start stored",
     // A registration under the bare id is the same chat. Either form ends it.
     for (const ended of [stored, a]) {
       await node(__dirname, ["track", stored, "orca", stored, "Work coordinator", "working"]);
-      expect(await tree()).toContainEqual(["Worker", "Work coordinator"]);
+      expect(await tree()).toEqual(both);
       await node(__dirname, ["track", a, "orca", a, "Coordinator", "working"]);
-      expect(await tree()).toHaveLength(3);
+      // The old panel shows both forms of one chat as one row.
+      expect(await tree()).toEqual(both);
       await node(__dirname, ["end", ended]);
       expect(await tree()).toEqual([["Worker", ""]]);
     }
-    // The old list cannot be read, so a start adds no Orca row that could be a second one.
+    // The old list cannot be read, so a start adds no Orca entry that could be a second key.
     await node(__dirname, ["start"], chat);
     expect(await tree()).toEqual([["Worker", ""]]);
   });

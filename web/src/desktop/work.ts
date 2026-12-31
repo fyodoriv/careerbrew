@@ -241,7 +241,7 @@ async function keepReleasedPanel(origin: string, host: Host, id?: string, tree?:
   }
   const only = id && existsSync(answerFile) ? confirmed(current()) : undefined;
   // The old list may hold an Orca chat under either id form and cannot be read here.
-  // Adding it could make a second row, so keep the row that the old panel has.
+  // Adding it could store a second key for one chat, so keep the entry that the old panel has.
   if (id && only && host !== "orca") {
     await released({ op: "track", link: coordinator(host, id) }, only)
       .catch(() => console.error("Add the coordinator with its desktop session id."));
