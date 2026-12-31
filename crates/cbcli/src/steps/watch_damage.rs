@@ -115,26 +115,38 @@ pub(in crate::steps) fn web(store: &Store, root: &Path) -> Option<String> {
     None
 }
 
-/// The records and lists one watch turn reads. Only a turn that would refuse
-/// looks here, to name the damaged file.
+/// Check common inputs before a manual turn. Only sent_days knows whether
+/// the turn needs the PM history and resets.
 const TURN_FILES: &[&str] = &[
     "settings.yaml",
     "profile.yaml",
     "sensitive-terms.txt",
     "machine.yaml",
     "work/team.yaml",
-    "work/checks.yaml",
     "metrics.jsonl",
     "day/watch.json",
     "day/cursors.json",
     "day/inbox.json",
     "day/signal-resets.json",
-    "day/pm-edits.jsonl",
-    "day/pm-resets.json",
-    "day/work-today.json",
 ];
 
-pub(in crate::steps) fn refused(store: &Store, root: &Path) -> Option<String> {
+pub(in crate::steps) fn manual_files(store: &Store, root: &Path) -> Option<String> {
+    // These paths must be files even when the turn only lists them.
+    for file in [
+        "work/checks.yaml",
+        "day/work-today.json",
+        careerbrew_day::pm_learn::HISTORY,
+        careerbrew_day::pm_learn::RESETS,
+    ] {
+        if root.join(file).is_dir() {
+            return Some(message(
+                file,
+                "item 1, key record",
+                "cannot read the file",
+                RESTORE,
+            ));
+        }
+    }
     TURN_FILES
         .iter()
         .find_map(|file| unreadable(store, root, file))

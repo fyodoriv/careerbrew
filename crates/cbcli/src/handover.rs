@@ -67,11 +67,20 @@ pub(crate) const WATCH_TASKS: &str = "work/tasks.yaml";
 pub(crate) const WATCH_IMPACT: &str = "cannot use a measured impact";
 pub(crate) const WATCH_GOAL_DATE: &str = "cannot use a goal date";
 
-/// The inbox knows the damaged record at the read. Only these fixed names
-/// use the file diagnostic instead of a ledger sentence.
-pub(crate) fn watch_record_error() -> Option<String> {
+/// The failed read supplies the record name. PM damage stops the turn
+/// with exit 1. Unsupported inbox inputs keep exit 64.
+pub(crate) fn watch_record_error() -> Option<(i32, String)> {
+    use careerbrew_day::pm_learn;
+    use careerbrew_vault::damaged::file_message;
     let restore = "check its last change, or restore a backup";
     let (file, problem, fix) = match ROW.get()? {
+        file @ (pm_learn::HISTORY | pm_learn::RESETS) => {
+            clear_blame();
+            return Some((
+                1,
+                file_message(file, "cannot use the saved PM record", restore),
+            ));
+        }
         WATCH_SUGGESTIONS => (WATCH_SUGGESTIONS, "cannot use the suggestions", restore),
         WATCH_TASKS => (WATCH_TASKS, "cannot use the task list", restore),
         WATCH_IMPACT => (
@@ -83,7 +92,7 @@ pub(crate) fn watch_record_error() -> Option<String> {
         _ => return None,
     };
     clear_blame();
-    Some(careerbrew_vault::damaged::file_message(file, problem, fix))
+    Some((UNSUPPORTED, file_message(file, problem, fix)))
 }
 
 /// Forget a row named before this run.

@@ -850,17 +850,17 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
         return Some(stop);
     }
-    // A refusal names the damaged file that caused it.
+    if let Some(problem) =
+        crate::steps::rust23::watch_damage::manual_files(&vault.store(), &ctx.root)
+    {
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
+    }
     if let Some(out) = run_once(ctx, &vault) {
         return Some(out);
     }
-    if let Some(problem) = crate::steps::rust23::watch_damage::refused(&vault.store(), &ctx.root) {
-        handover::clear_blame();
-        return Some(crate::steps::rust23::watch_damage::stop(problem));
-    }
-    if let Some(problem) = handover::watch_record_error() {
+    if let Some((code, problem)) = handover::watch_record_error() {
         return Some(Outcome {
-            code: crate::UNSUPPORTED,
+            code,
             ..crate::steps::rust23::watch_damage::stop(problem)
         });
     }

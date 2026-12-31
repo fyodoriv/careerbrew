@@ -813,17 +813,20 @@ fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<V
     if read {
         for row in store
             .read_jsonl(&root.join(pm_learn::HISTORY), false)
-            .ok()?
+            .ok()
+            .or_else(|| watch_blame(pm_learn::HISTORY))?
         {
-            text_fields(&row, &["day", "from", "draft", "shown", "body", "saved"])?;
+            text_fields(&row, &["day", "from", "draft", "shown", "body", "saved"])
+                .or_else(|| watch_blame(pm_learn::HISTORY))?;
         }
         let resets = store
             .read_json(&root.join(pm_learn::RESETS), Canon::Null, false)
-            .ok()?;
+            .ok()
+            .or_else(|| watch_blame(pm_learn::RESETS))?;
         match &resets {
             Canon::Null => {}
             Canon::Map(pairs) if pairs.iter().all(|(_, at)| matches!(at, Canon::Str(_))) => {}
-            _ => return None,
+            _ => return watch_blame(pm_learn::RESETS),
         }
     }
     Some(days.into_iter().collect())
