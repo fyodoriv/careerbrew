@@ -36,6 +36,19 @@ fn caller() -> Result<String> {
         .pop()
         .ok_or_else(|| "Run this command in a known worker chat.".into())
 }
+fn writer() -> Result<String> {
+    if super::rust19ops::via_ui() {
+        return Err("Run this in the chat that does the work.".into());
+    }
+    caller()
+}
+fn check_task_name(ctx: &Ctx, task: &str) -> Result<()> {
+    let terms = ctx.say_terms().ok_or("Cannot check private terms.")?;
+    if careerbrew_policy::outputs::redact(task, &terms) != task {
+        return Err("Use the issue number without the private name.".into());
+    }
+    Ok(())
+}
 fn parent(pid: i32) -> Option<(i32, String)> {
     let output = Command::new("/bin/ps")
         .args(["-p", &pid.to_string(), "-o", "ppid=", "-o", "comm="])
@@ -186,7 +199,7 @@ fn parse(raw: &str) -> Result<(String, Option<u64>)> {
     }
 }
 pub(super) fn claim(args: &Parsed, ctx: &Ctx, release: bool) -> Reply {
-    let chat = caller()?;
+    let chat = writer()?;
     if !args
         .text("session")
         .is_some_and(|s| s == "chat" || s == chat)
@@ -204,6 +217,9 @@ pub(super) fn claim(args: &Parsed, ctx: &Ctx, release: bool) -> Reply {
             "Use issue:owner/repo#N to take."
         }
         .into());
+    }
+    if !release {
+        check_task_name(ctx, &task)?;
     }
     change(ctx, |b| {
         if release {
@@ -231,7 +247,8 @@ pub(super) fn claim(args: &Parsed, ctx: &Ctx, release: bool) -> Reply {
             }
             Take::Mine(n) => {
                 let r = record(b, &chat, &task, Kind::Claim, n);
-                let changed = r.process.is_some() && holder.is_some_and(|h| h.process != r.process);
+                let changed = (r.process.is_some() || state == "gone")
+                    && holder.is_some_and(|h| h.process != r.process);
                 (changed.then_some(r), n)
             }
             Take::New(n) => (Some(record(b, &chat, &task, Kind::Claim, n)), n),
@@ -297,13 +314,14 @@ fn inactive(r: &Record) -> bool {
 }
 
 fn add(args: &Parsed, ctx: &Ctx) -> Reply {
-    let chat = caller()?;
+    let chat = writer()?;
     let kind: Kind =
         serde_json::from_value(json!(args.text("kind"))).map_err(|_| "Choose a message kind.")?;
     if !kind.message() {
         return Err("Choose a message kind.".into());
     }
     let (task, n) = parse(args.text("task").ok_or("Use --task.")?)?;
+    check_task_name(ctx, &task)?;
     let text = work_chat::note(args.text("file").ok_or("Use --file.")?, "--file")?;
     let answers = args.text("answers");
     change(ctx, |b| {
