@@ -622,7 +622,6 @@ fn explain_missing(report: &mut Value, frozen: bool) {
         .collect::<Vec<_>>();
     for key in missing {
         let reason = match key.as_str() {
-            "goal_percent" | "goal_percent_without_rebuild" => "goal attribution awaits #3163",
             "board_text_percent" => "board text measurement is not available",
             _ if frozen => "no saved start value",
             "start_ok_percent" | "work_starts_ok" => {
@@ -1320,6 +1319,23 @@ fn report(
             "inside_percent",
             inside(&ctx.root, since, today),
         );
+        match super::work_rank::goal_share(ctx, since, today) {
+            Some(Ok((all, other))) => {
+                report["goal_percent"] = json!(all);
+                report["goal_percent_without_rebuild"] = json!(other);
+            }
+            Some(Err(reason)) => {
+                for field in ["goal_percent", "goal_percent_without_rebuild"] {
+                    report[format!("{field}_reason")] = json!(reason);
+                }
+            }
+            None => {
+                for field in ["goal_percent", "goal_percent_without_rebuild"] {
+                    report[format!("{field}_reason")] =
+                        json!(format!("{field}: no plan starts recorded yet"));
+                }
+            }
+        }
         if read_shared {
             let now = careerbrew_teacher::now_utc(&ctx.root);
             let cutoff = step_window.then_some(since);
