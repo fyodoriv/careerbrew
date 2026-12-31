@@ -8,6 +8,13 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 [Read errors](web.md#read-errors-3274) lists the views that distinguish unavailable records from empty results.
 
+## Panel places
+
+The selected [work panel](user-stories.md#one-work-panel) has **Today**, **Jobs**, **Practice** and a **Menu**.
+Each workflow below names its one primary place.
+The web view IDs stay as old links into those places.
+This is the target design; see the [pre-registration](agent-hosts-development.md#one-desktop-work-panel-us-115-us-124).
+
 ## Source maps
 
 - CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Read `.actions` from `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.
@@ -25,6 +32,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (3/5)** — Configured reports and evidence.
 
+- **Panel** — Today
 - **Actions** — `work.standup`
 - **Web views** — `standup`
 - **Stories** — `US-65`, `US-95`
@@ -37,6 +45,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (2/5)** — Personal role and search target.
 
+- **Panel** — Jobs
 - **Web views** — `search`
 - **Stories** — `US-117`
 
@@ -49,6 +58,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 The native privacy scanner can check an explicit checkout or just its staged changes.
 
+- **Panel** — None; it protects every tab
 - **Actions** — `data.status`, `data.encrypt`, `data.decrypt`, `data.edit`, `data.set`, `data.show`, `privacy.scan`, `web.rotate-token`
 - **Stories** — `US-13`, `US-37`, `US-43`, `US-71`
 - **Skills** — `careerbrew-privacy-guard`
@@ -70,6 +80,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 **Setup (2/5)** — Projects and calendar improve the plan.
 
+- **Panel** — Today; week and longer horizons under Menu
 - **Actions** — `day.plan`, `day.next`, `work.plan`
 - **Web views** — `today`, `dashboard`, `week`
 - **Stories** — `US-24`, `US-25`, `US-36`, `US-41`, `US-63`, `US-3013`, `US-3051`
@@ -82,6 +93,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 **Setup (5/5)** — Employer-approved provider, tool permissions, sign-ins and plugin policy.
 
+- **Panel** — Menu (settings)
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
 - **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
@@ -100,6 +112,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 `day handoff add lessons <text> --skill <name>` saves a skill's run lesson. On a pull-only or corporate checkout it goes to your private store, so the checkout stays clean.
 
+- **Panel** — Today
 - **Actions** — `day.handoff`, `day.end`, `day.wrap`, `day.sessions-page`
 - **Stories** — `US-85`, `US-106`, `US-115`
 
@@ -110,6 +123,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 **Setup (4/5)** — Backup key or trusted pairing material and second machine if needed.
 
+- **Panel** — Menu (settings)
 - **Actions** — `backup.create`, `backup.verify`, `backup.restore`, `pair.init`, `pair.join`, `sync.export`, `sync.import`
 - **Stories** — `US-08`, `US-15`
 
@@ -120,6 +134,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 **Setup (3/5)** — Personal role, project list and metrics sources.
 
+- **Panel** — Menu; personal machine only
 - **Actions** — `indie.dashboard`
 - **Web views** — `indie`
 - **Stories** — `US-119`
@@ -132,6 +147,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 **Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins. The `ops.install` result shows Git and npm diagnostics.
 
+- **Panel** — Jobs; personal machine only
 - **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `jobs.levels-sign-in`, `jobs.market`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
 - **Web views** — `jobs`
 - **Stories** — `US-48`, `US-126`, `US-128`, `US-132`
@@ -146,6 +162,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 Native promise scan recognizes owner plans, team commitments and short replies. A scope clarification in the same thread updates the open promise. The day plan puts overdue and current-week chat promises before PM promises. The scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
 
+- **Panel** — Today
 - **Actions** — `work.promise.list`, `work.promise.scan`, `work.promise.add`, `work.promise.accept`, `work.promise.stats`, `work.promise.done`, `work.promise.dropped`, `work.promise.step`
 - **Stories** — `US-99`
 
@@ -170,6 +187,7 @@ Slack confirmation stops if the destination or message differs from the latest v
 
 The send command uses the selected team's PM settings and saved draft. On a terminal or under a plugin grant, it shows the lines behind content checks. The send command checks the feed and sent-state locks before rebuilding the log. A blocked lock leaves the current log and send records untouched. PM reference checks use the same word boundaries for pasted Unicode text as the Python command.
 
+- **Panel** — Today
 - **Actions** — `day.send`, `day.pm-sent`, `day.pm-grade`, `work.promise.outcomes`
 - **Stories** — `US-59`, `US-88`, `US-110`
 
@@ -186,6 +204,7 @@ report and lists only counts in the report summary.
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
 - The public draft keeps ordinary phrases such as “help desk triage” and checks the result for sensitive terms before saving.
+- **Panel** — Menu (work evidence)
 - **Actions** — `work.linkedin`
 - **Stories** — `US-16`, `US-118`
 - **Skills** — `careerbrew-linkedin-profile`
@@ -218,6 +237,7 @@ Rust can also read changes through the configured GitHub, Jira, Slack or
 Google Docs connector when business reading is on. Absorb can save the
 fetched notes in the project's memory or the nearest parent's memory.
 
+- **Panel** — Menu (work evidence)
 - **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
 - **Stories** — `US-50`, `US-60`, `US-70`, `US-77`, `US-82`
 
@@ -237,6 +257,7 @@ If a linked day folder holds a sealed results log, restore the original
 key before reading it. Neither the results reader nor watcher status creates a key to read the log.
 A dated count of plaintext results works even when linked settings need a key.
 
+- **Panel** — Menu (work evidence); new results on Today
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 `work proofs list --check <draft>` gives each claim of a draft a status and the manager's rating first ([rules](proofs.md#check-a-draft)).
 `work proofs list --one-to-one` shows the manager-review predictions and their misses; off by default ([how](proofs.md#predict-a-one-to-one)).
@@ -258,6 +279,7 @@ Proof intake accepts YAML lists and cache folders with a local index. Select tho
 
 **Setup (2/5)** — Personal role, goals, a target and regular search inputs. With a preferences file, [save dated weeks](career-ops.md) before running `jobs plan`.
 
+- **Panel** — Jobs; personal machine only
 - **Actions** — `jobs.strategy`, `jobs.log`, `jobs.search-start`, `jobs.hours`, `jobs.metric`, `jobs.week`, `jobs.plan`
 - **Stories** — `US-04`, `US-116`
 
@@ -272,6 +294,7 @@ Native project commands list populated records, respect business-read grants for
 
 **Setup (3/5)** — A tracked project, source links and any memory file or gate. Include the event's local start time for same-day prep.
 
+- **Panel** — Menu; push stays in the terminal
 - **Actions** — `work.project.reference`, `work.project.absorb`, `work.project.memory`, `work.project.rules`, `work.project.rules-set`, `work.project.sync`, `work.project.next`, `work.project.gate`, `work.project.quiz`, `work.project.update`
 - **Stories** — `US-51`, `US-68`, `US-69`, `US-93`
 - **Skills** — `careerbrew-project-push`
@@ -287,6 +310,7 @@ Native gap and level views use the effective ladder and level from the selected 
 
 **Setup (4/5)** — Evidence and your actual promotion ladder.
 
+- **Panel** — Menu (work evidence)
 - **Actions** — `work.promo`, `work.gaps`, `ladder.list`, `ladder.import`, `ladder.levels`
 - **Native ladder inputs** — Installed plugin ladders, inherited promotion settings, and imports with Windows line endings.
 - **Web views** — `work`
@@ -302,6 +326,7 @@ Native gap and level views use the effective ladder and level from the selected 
 
 Accepting a suggestion to mark a task done closes it without recording hours.
 
+- **Panel** — Today
 - **Actions** — `approvals.request`, `approvals.list`, `approvals.guidance`, `approvals.show`, `approvals.decide`, `day.inbox`, `day.accept-all`, `day.dismiss-all`, `day.reopen`, `day.accept`, `day.dismiss`, `day.answer`, `day.suggest`, `day.suggestions`, `signals`
 - **Stories** — `US-74`, `US-84`
 
@@ -324,6 +349,7 @@ A native late catch-up that another pass already completed stays current. Loop s
 A PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app. You can select email in saved settings or pass the route on the command line.
 A dated day log keeps a saved log or builds the requested day if its log is missing. Its focus advice still uses today's plan. The terminal and permitted plugins can show the log text. A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
+- **Panel** — Today
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`, `day.budget`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
 - **Web views** — `workday`
@@ -340,6 +366,7 @@ A dated day log keeps a saved log or builds the requested day if its log is miss
 
 **Setup (1/5)** — A company, stage, interview context or story.
 
+- **Panel** — Practice
 - **Behavioral check** — Six complete stories covering four distinct competencies.
 - **Actions** — `prep.check`, `prep.story`, `jobs.interview-gaps`
 - **Stories** — `US-18`
@@ -351,6 +378,7 @@ A dated day log keeps a saved log or builds the requested day if its log is miss
 
 **Setup (4/5)** — Approved sources and source or plugin setup.
 
+- **Panel** — Today
 - **Actions** — `work.feed.show`, `work.feed.pull`, `work.feed.add`, `work.feed.transcript`, `work.feed.cycle`, `work.feed.mark`, `work.feed.rules`, `work.feed.retriage`, `work.feed.links`, `work.feed.research`, `work.feed.open`, `work.live.start`, `work.live.cycle`, `work.live.status`, `work.live.stop`, `work.team.add`, `work.team.remove`, `work.team.list`, `work.team.feed`, `draft.fit`, `draft.replace`, `draft.show`, `draft.check`, `draft.route`, `draft.judge`
 - **Stories** — `US-61`, `US-78`, `US-97`, `US-98`, `US-101`
 - **Skills** — `careerbrew-live-feed`
@@ -365,6 +393,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (2/5)** — A running local web app or compatible agent host.
 
+- **Panel** — Today, Jobs, Practice and Menu
 - **Actions** — `actions`
 - **Web views** — `actions`
 - **Stories** — `US-35`, `US-53`, `US-64`, `US-72`, `US-73`, `US-75`, `US-76`
@@ -376,6 +405,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (3/5)** — Local dependencies and machine role at first install.
 
+- **Panel** — Menu (settings)
 - **Actions** — `init`, `start`, `checklist`, `config.show`, `config.set`, `config.unset`, `machine.show`, `machine.new-user`, `machine.set`, `serve`, `changes`
 - **Web views** — `setup`
 - **Stories** — `US-01`, `US-29`, `US-30`
@@ -389,6 +419,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (1/5)** — Company or role. Fresh research needs source access.
 
+- **Panel** — Jobs; personal machine only
 - **Actions** — `interview`, `interview-patterns`, `research.page`, `research.stale`
 - **Web views** — `interviews`
 - **Stories** — `US-17`, `US-26`, `US-32`, `US-33`
@@ -401,6 +432,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (1/5)** — A run or agent emits a record.
 
+- **Panel** — Menu (history)
 - **Actions** — `report.latest`, `report.list`, `open`, `work.agent.event`, `work.agent.show`
 - **Web views** — `reports`
 - **Stories** — `US-58`, `US-67`, `US-91`
@@ -412,6 +444,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (3/5)** — Local checkout, suitable history or source links.
 
+- **Panel** — Menu
 - **Actions** — `learn.list`, `learn.start`, `learn.note`, `learn.concepts`, `learn.next`, `learn.answer`, `learn.status`, `learn.replay.list`, `learn.replay.start`, `learn.replay.check`, `learn.replay.measure`, `learn.tour.add`, `learn.tour.approve`, `learn.tour.export`
 - **Stories** — `US-80`, `US-83`
 - **Skills** — `careerbrew-learn-project`
@@ -426,6 +459,7 @@ Undo a reading with `careerbrew indie measure <bet> --remove-last --yes`.
 
 **Setup (4/5)** — Personal projects, income goal, signals and active bets.
 
+- **Panel** — Menu; personal machine only
 - **Actions** — `indie.goal`, `indie.income`, `indie.scan`, `indie.bets`, `indie.bet`, `indie.decide`, `indie.measure`, `indie.review`, `indie.run`, `indie.end`, `peer.status`, `peer.experiment`, `peer.export`, `peer.import`
 - **Stories** — `US-112`, `US-113`, `US-114`
 - **Skills** — `careerbrew-indie`, `careerbrew-bet-options`
@@ -444,6 +478,7 @@ Use `drill next --item ID` to repeat a lesson without changing its review date.
 After practice, `drill progress` can build the readiness chart from saved attempts and reviews in Rust.
 Practice explains how to install ffmpeg when a local speech tool needs WAV recordings.
 
+- **Panel** — Practice
 - **Actions** — `drill.next`, `drill.answer`, `drill.speak`, `drill.session`, `drill.progress`, `drill.list`
 - **Native coverage** — `drill answer` can save a first grade for a built-in
   item. Repeated grades and installed plugins still use Python.
@@ -458,6 +493,7 @@ Practice explains how to install ffmpeg when a local speech tool needs WAV recor
 
 **Setup (4/5)** — Personal role, target level, availability and fresh sources.
 
+- **Panel** — Jobs; personal machine only
 - **Actions** — `jobs.profession`
 - **Study measures** — `careerbrew jobs metric --help` lists the available commands. Keep manual checks in the weekly plan.
 - **Stories** — `US-121`, `US-122`, `US-123`, `US-131`
@@ -474,6 +510,7 @@ Practice explains how to install ffmpeg when a local speech tool needs WAV recor
 
 **Setup (3/5)** — Active feed or watched source and notification setup.
 
+- **Panel** — Today
 - **Actions** — `notify.status`, `notify.check`, `notify.list`, `notify.act`, `notify.open`
 - **Native queue inputs** — Open feed asks and saved notification state. An unreadable queue stops actions before they change a record.
 - **Web views** — `notifications`
@@ -486,6 +523,7 @@ Practice explains how to install ffmpeg when a local speech tool needs WAV recor
 
 **Setup (2/5)** — A tracked project and evidence sources.
 
+- **Panel** — Menu; the chat stays in the desktop app
 - **Actions** — `work.project.explain`, `work.project.prd`
 - **Stories** — `US-56`
 - **Skills** — `careerbrew-project-explainer`
@@ -502,6 +540,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Setup (3/5)** — Personal role and authorized mailbox access. For Outlook, run `careerbrew connect outlook` once to set up automatic refresh.
 
+- **Panel** — Jobs, with alerts on Today; personal machine only
 - **Actions** — `mail.scan`
 - **Native mailbox inputs** — Graph and JMAP metadata pages.
 - **Stories** — `US-21`
@@ -514,6 +553,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Setup (3/5)** — GitHub access and repository rules or reviewer configuration.
 
+- **Panel** — None; release step
 - **Actions** — `work.review-ask`
 - **Native review inputs** — Configured GitHub connector reads with the connector's host policy.
 - **Stories** — `US-90`
@@ -527,6 +567,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 Records when each check last ran, what it found and what is pending. Waiting checks show in the day plan, the day log and `/api/checks`.
 
+- **Panel** — Menu (settings)
 - **Actions** — `work.check.add`, `work.check.done`, `work.check.list`
 - **Stories** — `US-138`
 
@@ -544,6 +585,7 @@ Week keeps the full task title and accepts estimates from 0.05 to 200 hours, inc
 
 Native task changes report damaged records and invalid lock paths with a repair step. A task proposal and its inbox item are staged together. Finishing a task with actual hours stages the task and its estimate metric together. See [the task workflow](feedback-signals.md).
 
+- **Panel** — Today
 - **Actions** — `work.focus`, `work.task-set`, `work.impact`, `work.task`, `work.done`
 - **Stories** — `US-10`, `US-87`
 
@@ -554,6 +596,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (2/5)** — Baseline and outcome records for meaningful comparisons.
 
+- **Panel** — Menu (history)
 - **Actions** — `review`, `metrics.weekly`, `metrics.time-saved`, `time.baseline`
 - **Web views** — `review`
 - **Stories** — `US-11`, `US-31`, `US-86`
@@ -566,6 +609,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (3/5)** — A real outcome, evidence and judge inputs.
 
+- **Panel** — Menu (history)
 - **Actions** — `career.gain.add`, `career.gain.judge`, `career.gains`
 - **Stories** — `US-120`
 - **Skills** — `careerbrew-career-gains`
@@ -579,6 +623,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 - Practice and `cards next` put goal topics first among new cards, after due reviews.
 - After recall, use `cards next --answer ID` to reveal one answer without grading.
+- **Panel** — Practice
 - **Actions** — `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
 - **Web views** — `practice`
 - **Stories** — `US-39`, `US-44`
@@ -595,6 +640,7 @@ With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one less
 
 **Setup (2/5)** — An owner-set goal and learning context.
 
+- **Panel** — Practice; goal editing under Menu
 - **Actions** — `goals.show`, `goals.set`, `goals.remove`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.complete`, `teach.improvements`, `teach.feedback`
 - **Web views** — `goals`, `teach`
 - **Stories** — `US-45`, `US-47`, `US-49`, `US-133`, `US-134`, `US-135`, `US-136`
@@ -616,6 +662,7 @@ and hyphens, up to 64 characters in total.
 
 The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the daily terminal, public change lessons, self-graded AI engineering skills, repeat scores and who can answer.
 
+- **Panel** — Today
 - **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`, `work.start`, `work.rank`, `work.label`, `work.teacher`
 - **Stories** — `US-107`, `US-137`, `US-3159`, `US-3160`, `US-3163`, `US-3161`
 
@@ -626,6 +673,7 @@ The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the d
 
 **Setup (3/5)** — Language tools and exercise files.
 
+- **Panel** — Practice
 - **Actions** — `exercises.check`, `exercises.list`, `exercises.sync`, `exercises.submit`
 - **Stories** — `US-46`
 
@@ -636,6 +684,7 @@ The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the d
 
 **Setup (3/5)** — Contributor checkout, and hosted CI where applicable.
 
+- **Panel** — Menu (tools)
 - **Actions** — `checkup`, `report.public`
 - **Stories** — `US-27`, `US-34`, `US-66`, `US-79`, `US-111`
 - **Skills** — `careerbrew-best-practices`
@@ -648,6 +697,7 @@ The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the d
 
 **Setup (3/5)** — Notion access and an export or connector.
 
+- **Panel** — Menu (tools); imports land under Jobs, Practice and work evidence
 - **Actions** — `import.notion`, `library.list`, `library.show`
 - **Web views** — `library`
 - **Stories** — `US-38`
@@ -660,5 +710,6 @@ The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the d
 
 **Setup (3/5)** — Consent and role/policy eligibility.
 
+- **Panel** — None; content-free counts
 - **Actions** — `telemetry.status`, `telemetry.on`, `telemetry.off`, `telemetry.send`, `telemetry.users`, `telemetry.record-install`, `metrics.field`
 - **Stories** — `US-54`, `US-89`, `US-282`
