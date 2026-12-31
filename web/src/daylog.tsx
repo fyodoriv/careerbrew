@@ -18,6 +18,7 @@ import { CopyResult } from "./copy";
 import { useCopy } from "./useCopy";
 import { timeDone, useOpened } from "./timing";
 import { CachedNote, DataTable, Empty, RefreshError, Section, State } from "./views";
+import { Decision } from "./disclosure";
 
 // The daily log: done today, plan for tomorrow, the PM draft (copy or send), and what careerbrew needs from you.
 
@@ -576,7 +577,9 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
     return next;
   });
   const kept = items.data ? Object.entries(drafts).filter(([id, d]) => !d.sending && d.text.trim() && !rows.some((r) => r.id === id)) : [];
+  const empty = !!items.data && !items.error && !rows.length && !kept.length && !items.data.expired?.length && !Object.values(outcomes).some(Boolean);
   return (
+    <Decision label={b.title} empty={empty}>
     <Section title={items.data ? `${b.title} (${rows.length})` : b.title} block={b.block}>
       {type === "proposal" && <p className="explainer">{EXPLAINER}</p>}
       <State q={items} label={b.label}>
@@ -605,6 +608,7 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
       </State>
       {kept.length > 0 && <ul className="rows">{kept.map(([id, d]) => <KeptAnswer key={id} draft={d} onDiscard={() => setDraft(id, () => null)} />)}</ul>}
     </Section>
+    </Decision>
   );
 }
 

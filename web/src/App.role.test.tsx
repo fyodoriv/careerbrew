@@ -20,7 +20,7 @@ it("checks the role again when a new sign-in link replaces the session", async (
     return Response.json({}, { status: 503 });
   }));
   render(<App />);
-  expect(await screen.findByRole("link", { name: "Job hunt" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Jobs" })).toBeInTheDocument();
   personal = false;
   act(() => {
     window.history.replaceState(null, "", "#/jobs&token=second-synthetic");
@@ -42,7 +42,7 @@ it("holds personal links and requests until a role retry succeeds (#3275)", asyn
   }));
   render(<App />);
   expect(await screen.findByText(/Could not load the machine role/)).toBeVisible();
-  expect(screen.queryByRole("link", { name: "Job hunt" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Jobs" })).toBeNull();
   expect(requests.some((url) => url.startsWith("/api/jobs"))).toBe(false);
   const retry = screen.getByText("Retry");
   retry.focus();
@@ -52,5 +52,5 @@ it("holds personal links and requests until a role retry succeeds (#3275)", asyn
   expect(await screen.findByText("Retry")).toHaveFocus();
   ready = true;
   fireEvent.click(retry);
-  expect(await screen.findByRole("link", { name: "Job hunt" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Jobs" })).toBeInTheDocument();
 });

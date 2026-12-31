@@ -316,15 +316,56 @@ function OpeningsTable({ rows }: { rows: JobSearch["openings"]["rows"] }) {
   );
 }
 
+function NextActions({ d }: { d: JobSearch }) {
+  return (
+    <Section title="Next 3 actions" block="search-next">
+      {d.next.length ? <ol className="phases">{d.next.map((a) => <ActionLine key={a.id} a={a} />)}</ol> : <Empty>Nothing to do now: every block below is up to date.</Empty>}
+    </Section>
+  );
+}
+
+function Pipeline({ d }: { d: JobSearch }) {
+  return (
+    <Section title="Pipeline" block="search-pipeline" action={<span className="count">{STATUS_NAMES[d.pipeline.status] ?? d.pipeline.status}</span>}>
+      <div className="stats">
+        {Object.entries(d.pipeline.funnel).map(([stage, n]) => <Stat key={stage} label={STAGE_NAMES[stage] ?? stage} value={n} />)}
+      </div>
+      <p className="chips">{Object.entries(d.pipeline.rates).map(([k, v]) => <span key={k} className="tag">{RATE_NAMES[k] ?? k}: {pct(v)}</span>)}</p>
+      {d.pipeline.lines.map((l) => <p key={l.id} className="callout callout-warn">{l.rule}</p>)}
+      {d.pipeline.live.length ? (
+        <DataTable>
+          <thead><tr><th>Company</th><th>Stage</th><th>Last change</th><th>Follow up</th></tr></thead>
+          <tbody>{d.pipeline.live.map((r) => (
+            <tr key={r.company}><td>{r.company}</td><td><span className="tag">{STAGE_NAMES[r.stage] ?? r.stage}</span></td><td>{r.at ? friendlyDay(r.at) : ""}</td><td>{r.follow_up ? `yes, quiet ${r.quiet_days} days` : "no"}</td></tr>
+          ))}</tbody>
+        </DataTable>
+      ) : <Empty>No live applications. Log one with <code>careerbrew jobs log &lt;company&gt; &lt;tier&gt; applied</code>.</Empty>}
+    </Section>
+  );
+}
+
+// The Jobs tab opens on the next actions and the pipeline, from the same answer the command center reads.
+export function PipelineFirst() {
+  const q = useData(api.jobSearch);
+  return (
+    <State q={q} label="your pipeline">
+      {(d: JobSearch) => (
+        <div className="stack">
+          <NextActions d={d} />
+          <Pipeline d={d} />
+          <p className="more-link"><a href="#/search">Target, openings, news and hours</a></p>
+        </div>
+      )}
+    </State>
+  );
+}
+
 export function JobSearchView() {
   const q = useData(api.jobSearch);
   return (
     <State q={q} label="your job search">
       {(d: JobSearch) => (
         <div className="stack">
-          <Section title="Next 3 actions" block="search-next">
-            {d.next.length ? <ol className="phases">{d.next.map((a) => <ActionLine key={a.id} a={a} />)}</ol> : <Empty>Nothing to do now: every block below is up to date.</Empty>}
-          </Section>
           {d.switch ? (
             <Section title="Companies to apply to" block="search-companies" className="switch" action={<span className="count">{d.switch.ranked.length} ranked</span>}>
               <SwitchCompanies s={d.switch} />
@@ -372,21 +413,6 @@ export function JobSearchView() {
               ? <Empty>No target shown: goals.yaml is not read.</Empty>
               : <Empty>No target yet: run <code>careerbrew goals set "&lt;role&gt;" --kind job-search --date &lt;YYYY-MM-DD&gt;</code> with the day the new job starts.</Empty>}
             {d.target.problems.map((p) => <TargetProblem key={p} problem={p} />)}
-          </Section>
-          <Section title="Pipeline" block="search-pipeline" action={<span className="count">{STATUS_NAMES[d.pipeline.status] ?? d.pipeline.status}</span>}>
-            <div className="stats">
-              {Object.entries(d.pipeline.funnel).map(([stage, n]) => <Stat key={stage} label={STAGE_NAMES[stage] ?? stage} value={n} />)}
-            </div>
-            <p className="chips">{Object.entries(d.pipeline.rates).map(([k, v]) => <span key={k} className="tag">{RATE_NAMES[k] ?? k}: {pct(v)}</span>)}</p>
-            {d.pipeline.lines.map((l) => <p key={l.id} className="callout callout-warn">{l.rule}</p>)}
-            {d.pipeline.live.length ? (
-              <DataTable>
-                <thead><tr><th>Company</th><th>Stage</th><th>Last change</th><th>Follow up</th></tr></thead>
-                <tbody>{d.pipeline.live.map((r) => (
-                  <tr key={r.company}><td>{r.company}</td><td><span className="tag">{STAGE_NAMES[r.stage] ?? r.stage}</span></td><td>{r.at ? friendlyDay(r.at) : ""}</td><td>{r.follow_up ? `yes, quiet ${r.quiet_days} days` : "no"}</td></tr>
-                ))}</tbody>
-              </DataTable>
-            ) : <Empty>No live applications. Log one with <code>careerbrew jobs log &lt;company&gt; &lt;tier&gt; applied</code>.</Empty>}
           </Section>
           <Section title="Latest openings" block="search-openings" action={<span className="count">{d.openings.total}</span>}>
             <DailyScan />

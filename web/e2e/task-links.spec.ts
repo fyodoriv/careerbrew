@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { NOW, OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
 import { shortDay } from "../src/dates";
+import { openView } from "./open-view";
 
 // US-70 (issue #143): every task row shows the task's links and its own why. The seed gives its top task
 // "Fix the flaky checkout test" a file, a labeled ticket, a channel to post in, and a javascript: value
@@ -62,7 +63,7 @@ test("a task's links and its own why open in a new tab on Dashboard, Today, and 
   await noScriptLinks(page);
   await page.screenshot({ path: `${OUT}/task-links-dashboard.png`, fullPage: true });
 
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Today", exact: true }).click();
+  await openView(page, "Today");
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   if (isWorkday(TODAY)) {
     await expectTaskLinks(page.getByRole("region", { name: `Plan for ${shortDay(TODAY)}`, exact: true }).locator("li.block-task").filter({ hasText: TASK }));
@@ -73,7 +74,7 @@ test("a task's links and its own why open in a new tab on Dashboard, Today, and 
   await noScriptLinks(page);
   await page.screenshot({ path: `${OUT}/task-links-today.png`, fullPage: true });
 
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Week", exact: true }).click();
+  await openView(page, "Week");
   await expectTaskLinks(page.locator("article li.block-task").filter({ hasText: TASK }).first());
   await noScriptLinks(page);
   const ticket = page.locator("article li.block-task").filter({ hasText: TASK }).first().getByRole("link", { name: "ticket", exact: true });

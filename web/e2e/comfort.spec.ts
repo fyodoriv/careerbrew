@@ -9,6 +9,7 @@ import type { Payload } from "./switch-data";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
 import { VIEWS } from "../src/router";
+import { MENU } from "./open-view";
 
 // The comfort budget (goal 2026-10-22, the ui-ux-rankings comfort patterns): every view, on a phone and a desktop,
 // in light and dark, with reduced motion, after it has loaded:
@@ -37,10 +38,6 @@ const PAGES: { name: string; hash: string; ready: Marker }[] = [
 
 const MIN_TEXT = 14;
 const MIN_TARGET = 44;
-// A desktop window lower than this cannot show every sidebar link at MIN_TARGET, so there the sidebar rows are compact
-// (styles.css, the same height in its media query).
-const TALL = 1100;
-const MIN_SIDE_LINK = 32;
 
 const MODES = [
   { name: "phone-light", width: 375, height: 812, scheme: "light" as const, touch: true },
@@ -89,8 +86,7 @@ async function smallText(page: Page): Promise<string[]> {
 
 // Controls whose tap area is under MIN_TARGET in either direction. A checkbox or radio counts its label's box.
 async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(({ min, tall, side }) => {
-    const low = window.innerWidth > 760 && window.innerHeight < tall;
+  return page.evaluate((min) => {
     const out = new Set<string>();
     const sel = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [tabindex='0']";
     for (const el of document.querySelectorAll<HTMLElement>(sel)) {
@@ -100,12 +96,11 @@ async function smallTargets(page: Page): Promise<string[]> {
       // a link inside a sentence needs the height, not the width (WCAG 2.5.8 exempts targets in a sentence)
       const inSentence = el.matches("p a, dd a, .callout a") && [...el.parentElement!.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
       if ((r.width >= min || inSentence) && r.height >= min) continue;
-      if (low && el.matches(".side a") && r.width >= min && r.height >= side) continue;
       const name = (el.getAttribute("aria-label") || el.textContent || (el as HTMLInputElement).placeholder || el.tagName).trim().slice(0, 30);
       out.add(`${el.tagName.toLowerCase()} "${name}" ${Math.round(r.width)}x${Math.round(r.height)}`);
     }
     return [...out];
-  }, { min: MIN_TARGET, tall: TALL, side: MIN_SIDE_LINK });
+  }, MIN_TARGET);
 }
 
 // Text wider than its own box: it spills over its neighbours without scrolling, so the sideways check misses it
@@ -196,13 +191,13 @@ for (const mode of MODES) {
       return result;
     });
     PAGES.forEach((p, i) => { found[p.name] = checked[i]; });
-    // On a phone the views sit behind Menu: open it once and measure its links too.
+    // On a phone, open the menu once and measure its links too.
     if (mode.touch) {
-      await page.getByRole("button", { name: "Menu" }).click();
-      await expect(page.getByRole("navigation", { name: "Views" })).toBeVisible();
+      await page.getByRole("button", { name: MENU }).click();
+      await expect(page.locator("#views-menu")).toBeVisible();
       found.menu = { axe: [], text: await smallText(page), targets: await smallTargets(page), spills: await spills(page), sideways: await sideways(page) };
       await page.screenshot({ path: `${dir}/menu.png` });
-      await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("button", { name: MENU }).click();
     }
     writeFileSync(`${dir}/found.json`, JSON.stringify(found, null, 2));
     // The number of today, in the log: each small control once per page, and each different control once.
@@ -265,41 +260,41 @@ test("neighbour links in the job switch, the guide list and a source list do not
   }
 });
 
-test("a desktop sidebar shows every link without a scroll", async ({ screen }) => {
-  for (const [height, min] of [[800, MIN_SIDE_LINK], [TALL, MIN_TARGET]] as const) {
-    const page = await screen({ viewport: { width: 1280, height }, hasTouch: false });
-    await page.goto(`/#token=${TOKEN}`);
-    const nav = page.getByRole("navigation", { name: "Views" });
-    await expect(nav.getByRole("link")).toHaveCount(VIEWS.length);
-    await page.evaluate(() => document.fonts.ready);
-    const wrong = await page.locator(".side a").evaluateAll((els, limit) => els.flatMap((el) => {
-      const r = el.getBoundingClientRect();
-      const fits = r.top >= 0 && r.bottom <= window.innerHeight && r.height >= limit;
-      return fits ? [] : [`"${el.textContent!.trim()}" top ${Math.round(r.top)} bottom ${Math.round(r.bottom)} height ${Math.round(r.height)}`];
-    }), min);
-    expect(wrong, `sidebar links at 1280x${height}`).toEqual([]);
-  }
+test("the desktop top bar and its open menu show every link without a scroll", async ({ screen }) => {
+  const page = await screen({ viewport: { width: 1280, height: 800 }, hasTouch: false });
+  await page.goto(`/#token=${TOKEN}`);
+  await page.getByRole("button", { name: MENU }).click();
+  const nav = page.getByRole("navigation", { name: "Views" });
+  await expect(nav.getByRole("link")).toHaveCount(VIEWS.filter((v) => !("home" in v)).length);
+  await page.evaluate(() => document.fonts.ready);
+  const wrong = await page.locator(".side a").evaluateAll((els, limit) => els.flatMap((el) => {
+    const r = el.getBoundingClientRect();
+    const fits = r.top >= 0 && r.bottom <= window.innerHeight && r.height >= limit;
+    return fits ? [] : [`"${el.textContent!.trim()}" top ${Math.round(r.top)} bottom ${Math.round(r.bottom)} height ${Math.round(r.height)}`];
+  }), MIN_TARGET);
+  expect(wrong, "top bar and menu links at 1280x800").toEqual([]);
 });
 
-// The phone shell: one Menu button opens the grouped views, a view closes it again.
-test("on a phone, Menu opens the views, and opening one closes the menu", async ({ screen }) => {
+// The phone shell: the three tabs stay visible; one button opens the rest, and opening a page closes it.
+test("on a phone, the menu button opens the other pages, and opening one closes the menu", async ({ screen }) => {
   const page = await screen({ viewport: { width: 375, height: 812 }, hasTouch: true });
   await page.goto(`/#token=${TOKEN}`);
-  const menu = page.getByRole("button", { name: "Menu" });
+  const menu = page.getByRole("button", { name: MENU });
   const nav = page.getByRole("navigation", { name: "Views" });
+  const work = nav.getByRole("link", { name: "Work", exact: true });
   await expect(menu).toHaveAttribute("aria-expanded", "false");
-  await expect(nav).toBeHidden();
+  await expect(nav.getByRole("link", { name: "Today", exact: true })).toBeVisible();
+  await expect(work).toBeHidden();
   await menu.click();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
-  await expect(nav.getByRole("link", { name: "Week", exact: true })).toBeVisible();
-  await nav.getByRole("link", { name: "Week", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Week" })).toBeVisible();
-  await expect(nav).toBeHidden();
+  await work.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+  await expect(work).toBeHidden();
   await expect(menu).toHaveAttribute("aria-expanded", "false");
   // the view you are on closes the menu too: the route stays, so only the click can close it
   await menu.click();
-  await nav.getByRole("link", { name: "Week", exact: true }).click();
-  await expect(nav).toBeHidden();
+  await work.click();
+  await expect(work).toBeHidden();
   await page.screenshot({ path: `${OUT}/phone-menu.png` });
 });
 
@@ -309,7 +304,7 @@ test("on a phone, Menu opens the views, and opening one closes the menu", async 
 test("everyday jobs fit their tap budget on a phone", async ({ screen }) => {
   const page = await screen({ viewport: { width: 375, height: 812 }, hasTouch: true, permissions: ["microphone", "clipboard-read", "clipboard-write"] });
   await page.goto(`/#token=${TOKEN}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   let taps = 0;
   const tap = async (l: ReturnType<Page["getByRole"]>) => { taps += 1; await l.click(); };
   const job = async (name: string, budget: number, run: () => Promise<void>) => {
@@ -317,8 +312,8 @@ test("everyday jobs fit their tap budget on a phone", async ({ screen }) => {
     await run();
     expect(taps, `${name}: taps`).toBeLessThanOrEqual(budget);
   };
-  await job("open Today from another view", 2, async () => {
-    await tap(page.getByRole("button", { name: "Menu" }));
+  await page.evaluate(() => { window.location.hash = "#/week"; });
+  await job("open Today from another view", 1, async () => {
     await tap(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Today", exact: true }));
     await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   });

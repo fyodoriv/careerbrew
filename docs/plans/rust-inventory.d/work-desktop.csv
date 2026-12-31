@@ -10,3 +10,8 @@ web/src/desktop/sessions.ts,keep-ui,,Desktop work panel and native editor integr
 web/src/desktop/work.ts,keep-ui,,Desktop work panel and native editor integration
 crates/web/src/desktop.rs,port,rust-25,Relay signed work session actions to the private desktop socket
 web/e2e/work-panel.spec.ts,keep-ui,,Exercise a signed desktop panel with synthetic native actions
+web/e2e/open-view.ts,keep-ui,,Single work panel navigation and integration checks
+web/src/disclosure.tsx,keep-ui,,Single work panel navigation and integration checks
+web/src/nav.test.tsx,keep-ui,,Single work panel navigation and integration checks
+web/src/nav.tsx,keep-ui,,Single work panel navigation and integration checks
+web/visual/us-124-work-panel.spec.ts,keep-ui,,First desktop visit with a nested worker waiting for the owner

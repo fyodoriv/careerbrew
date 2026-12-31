@@ -168,6 +168,11 @@
   },
   "generated": [
     {
+      "match": "^.+: button History, tools and settings$",
+      "test": "comfort.spec.ts › on a phone, the menu button opens the other pages, and opening one closes the menu",
+      "why": "the same header button on every view"
+    },
+    {
       "match": "^Teach me: checkbox .+$",
       "test": "inputs.spec.ts › Teach me: a drill: send your answer, then tick what it covered; or skip it",
       "why": "one per rubric criterion of the drill step, named after the criterion"

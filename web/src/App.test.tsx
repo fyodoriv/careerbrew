@@ -39,51 +39,62 @@ describe("app shell on a corporate machine (issue #52)", () => {
     window.location.hash = "#/jobs";
     render(<App />);
     expect(await screen.findByText(/job-hunt views are personal-only/)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Job hunt" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Practice" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Jobs" })).toBeNull();
     expect(calls.some((c) => /\/api\/(jobs|interviews|cards|library)/.test(c))).toBe(false);
   });
 });
 
-describe("sidebar groups follow the blocked views (issue #65)", () => {
-  it("never shows a blocked link while the machine role loads, then drops the group whose every view is blocked", async () => {
+const openMenu = () => fireEvent.click(screen.getByRole("button", { name: "History, tools and settings" }));
+
+describe("tabs and menu follow the blocked views (issue #65)", () => {
+  it("never shows a blocked link while the machine role loads, then keeps only what this machine may open", async () => {
     const { calls, answer } = stubServer();
     window.location.hash = "#/jobs";
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "Job hunt" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Job hunt" })).toBeNull();  // the role is not known yet
-    expect(navLabels()).not.toContain("Job search");
+    expect(screen.queryByRole("link", { name: "Jobs" })).toBeNull();  // the role is not known yet
+    expect(navLabels()).toEqual([]);
     answer("corporate");
     expect(await screen.findByRole("link", { name: "Today" })).toBeInTheDocument();
-    expect(navLabels()).toEqual(["Plan", "System"]);
-    for (const name of ["Command center", "Job hunt", "Interviews", "Practice", "Library"]) expect(screen.queryByRole("link", { name })).toBeNull();
+    openMenu();
+    expect(navLabels()).toEqual(["History and plans", "Work evidence", "Tools and settings"]);
+    expect(screen.getByRole("link", { name: "Practice" })).toBeInTheDocument();
+    for (const name of ["Command center", "Jobs", "Interviews", "Library", "Indie"]) expect(screen.queryByRole("link", { name })).toBeNull();
     expect(screen.getByText(/job-hunt views are personal-only/)).toBeInTheDocument();
     expect(calls.some((c) => /\/api\/(jobs|interviews|cards|library|explanations|exercises|drill)/.test(c))).toBe(false);
   });
 
-  it("shows every group on a personal machine", async () => {
+  it("keeps Practice on a corporate machine with the general lesson and no personal calls", async () => {
+    const { calls, answer } = stubServer();
+    window.location.hash = "#/practice";
+    render(<App />);
+    answer("corporate");
+    expect(await screen.findByRole("link", { name: "Continue your lesson" })).toHaveAttribute("href", "#/teach");
+    expect(screen.queryByText(/job-hunt views are personal-only/)).toBeNull();
+    expect(calls.some((c) => /\/api\/(jobs|interviews|cards|study|library|explanations|exercises|drill|indie)/.test(c))).toBe(false);
+  });
+
+  it("shows all three tabs on a personal machine", async () => {
     const { answer } = stubServer();
     window.location.hash = "#/review";
     render(<App />);
     answer("personal");
-    expect(await screen.findByRole("link", { name: "Job hunt" })).toBeInTheDocument();
-    expect(navLabels()).toEqual(["Plan", "Job search", "System"]);
+    for (const name of ["Today", "Jobs", "Practice"]) expect(await screen.findByRole("link", { name })).toBeInTheDocument();
   });
 });
 
-describe("sidebar navigation (issue #311)", () => {
+describe("panel navigation (issue #311)", () => {
   it("mounts the destination's loading label in the click itself, before any hashchange event", async () => {
     const { answer } = stubServer();
     window.location.hash = "#/review";
     render(<App />);
     answer("personal");
-    const link = await screen.findByRole("link", { name: "Goals" });
+    const link = await screen.findByRole("link", { name: "Today" });
     fireEvent.click(link);
-    expect(window.location.hash).toBe("#/goals");
+    expect(window.location.hash).toBe("#/today");
     expect(link).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("heading", { level: 1, name: "Goals" })).toBeInTheDocument();
-    expect(screen.getByText("Loading your goals…")).toBeInTheDocument();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your goals");
+    expect(screen.getByRole("heading", { level: 1, name: "Today" })).toBeInTheDocument();
+    expect(screen.getByText("Loading the next step…")).toBeInTheDocument();
   });
 
   it("leaves modified clicks to the browser so they can open a new tab", async () => {
@@ -91,7 +102,7 @@ describe("sidebar navigation (issue #311)", () => {
     window.location.hash = "#/review";
     render(<App />);
     answer("personal");
-    const link = await screen.findByRole("link", { name: "Goals" });
+    const link = await screen.findByRole("link", { name: "Today" });
     fireEvent.click(link, { metaKey: true });
     expect(window.location.hash).toBe("#/review");
     expect(screen.getByRole("heading", { level: 1, name: "Review" })).toBeInTheDocument();
@@ -104,7 +115,7 @@ describe("sidebar navigation (issue #311)", () => {
     window.location.hash = "#/review";
     render(<App />);
     answer("personal");
-    await screen.findByRole("link", { name: "Goals" });
+    await screen.findByRole("link", { name: "Today" });
     act(() => {
       window.history.replaceState(null, "", "#/goals");
       window.dispatchEvent(new HashChangeEvent("hashchange"));

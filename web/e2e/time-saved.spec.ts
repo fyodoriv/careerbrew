@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Page, Request } from "@playwright/test";
 import { OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
 import type { TimeSaved } from "../src/api";
+import { openView } from "./open-view";
 
 // US-86, time-saved-user-time: Copy update, Copy standup, and Accept each log the owner's own seconds from the
 // result's open (`POST /api/timing`, ids and seconds only), `careerbrew metrics time-saved` counts them as web runs,
@@ -48,7 +49,7 @@ test("Copy update, Copy standup, and Accept log your own seconds, and Dashboard 
   expect(typeof pm.seconds).toBe("number");
 
   // Standup: Copy standup copies each item's talking point, and its time is logged.
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Standup", exact: true }).click();
+  await openView(page, "Standup");
   const standupCopy = timing(page, "copy");
   await page.getByRole("button", { name: "Copy standup" }).click();
   expect((await standupCopy).postDataJSON()).toMatchObject({ saves: "standup", step: "copy" });
@@ -65,7 +66,7 @@ test("Copy update, Copy standup, and Accept log your own seconds, and Dashboard 
     const res = await route.fetch({ url: route.request().url().replace(/\/api\/inbox\/.*$/, "/api/daylog"), method: "GET", postData: undefined });
     await route.fulfill({ response: res });
   });
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Today", exact: true }).click();
+  await openView(page, "Today");
   const row = page.locator('main [data-block="suggestions"] li[data-inbox]', { hasText: "Synthetic timed suggestion" });
   const accepted = timing(page, "accept");
   await row.getByRole("button", { name: "Accept" }).click();
@@ -75,7 +76,7 @@ test("Copy update, Copy standup, and Accept log your own seconds, and Dashboard 
   await expect.poll(() => webRuns(page.request)).toEqual({ pm_update: before.pm_update + 1, standup: before.standup + 1, inbox: before.inbox + 1 });
 
   // Dashboard: the Time saved block shows the week's minutes, and which runs used your time.
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Dashboard", exact: true }).click();
+  await openView(page, "Dashboard");
   const block = page.getByRole("region", { name: "Time saved" });
   await expect(block.locator("[data-this-week]")).toContainText(/min saved this week/);
   await expect(block.getByRole("table")).toContainText(/\d+ of \d+ timed in this app/);

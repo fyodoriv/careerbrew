@@ -58,5 +58,5 @@ it("offers a way back from a malformed encoded link", async () => {
   render(<App />);
   expect(await screen.findByRole("alert")).toHaveTextContent("This link is broken");
   fireEvent.click(screen.getByText("Retry"));
-  expect(window.location.hash).toBe("#/dashboard");
+  expect(window.location.hash).toBe("#/today");
 });
