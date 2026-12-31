@@ -43,19 +43,28 @@ fn replace(h: &Home, rows: &[Value]) {
 
 #[test]
 fn three_live_claims_change_no_work_file_or_data_version() {
-    use careerbrew_web::version::files_version;
+    use careerbrew_web::version::{files_version, CHANGE_DIRS};
     let h = setup();
     let mut children: Vec<_> = (1..=3)
         .map(|i| worker(&h, &format!("a{i}"), &format!("issue:sample/one#{i}")))
         .collect();
-    // The loop writes day state even without repairs. Check its work inputs here.
-    let version = || files_version(&h.data, &["work"]);
+    // Stop ordinary collection after repair so its writes cannot mask a quiet turn.
+    fs::write(h.data.join("day/plan-2026-12-02.json"), "{}").unwrap();
+    let version = || files_version(&h.data, CHANGE_DIRS);
     let before = version();
+    let work = common::data_tree(&h.data.join("work"));
     let log = output(&mut watch(&h), 0);
+    assert!(log.contains("schedule must be a list"), "{log}");
     assert!(!log.contains("tasks returned"));
     assert_eq!(version(), before);
+    assert_eq!(common::data_tree(&h.data.join("work")), work);
     assert_eq!(rows(&h).len(), 3);
-    for child in &mut children {
+    stop(&mut children[0]);
+    let log = output(&mut watch(&h), 0);
+    assert!(log.contains("watcher: tasks returned 1"));
+    assert!(log.contains("schedule must be a list"));
+    assert_eq!(rows(&h)[3]["host"], "watcher");
+    for child in &mut children[1..] {
         stop(child);
     }
 }
