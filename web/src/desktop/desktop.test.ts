@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { exerciseFile, interviewProfile } from "./interview.ts";
 import { connect } from "node:net";
 import { claudeTarget } from "./host.ts";
 import { listen, panel, pairing } from "./server.ts";
-import { plainOrigin, reusable } from "./work.ts";
+import { control, daemon, dataRoot, plainOrigin, privateDir, reusable, target } from "./work.ts";
+import { captureToken } from "../api";
+import { capturePanel } from "./panel.ts";
 import { destination, rows, track, type Link, type Place, type Project } from "./sessions.ts";
 
 const a = "11111111-1111-1111-1111-111111111111";
@@ -146,10 +149,122 @@ it("accepts only a bare local origin and reuses this server's panel tab", () => 
   const other = { url:"http://127.0.0.1:9999/#/today?panel=x", browserPageId:"1" };
   const view = { url:origin + "#/jobs", browserPageId:"2" };
   const own = { url:origin + "#/today?panel=x", browserPageId:"3" };
-  expect(reusable([other, view, own], origin)).toBe(own);
-  expect(reusable([other, view], origin)).toBe(view);
-  expect(reusable([other], origin)).toBeUndefined();
+  const exercises = { url:origin + "exercises?number=16", browserPageId:"4" };
+  const report = { url:origin + "#/reports/latest", browserPageId:"5" };
+  const window = { url:origin + "?panel=y#/today", browserPageId:"6" };
+  const panelTab = { url:origin + "?panel=x#/jobs", browserPageId:"7" };
+  expect(reusable([other, view, exercises, report, window, own, panelTab], origin, "x")).toBe(panelTab);
+  expect(reusable([other, view, exercises, report, window, own], origin, "x")).toBeUndefined();
 });
+
+it("keeps the panel key in the query through sign-in and routes", () => {
+  const key = "a".repeat(32);
+  try {
+    window.history.replaceState(null, "", "/#/today?panel=" + key);
+    expect(capturePanel()).toBe(key);
+    expect(window.location.search).toBe("?panel=" + key);
+    window.history.replaceState(null, "", "/?panel=" + key + "#token=synthetic");
+    captureToken();
+    window.location.hash = "#/jobs";
+    expect(window.location.search).toBe("?panel=" + key);
+    window.history.replaceState(null, "", "/#/teach");
+    expect(capturePanel()).toBe(key);
+    expect(window.location.search + window.location.hash).toBe("?panel=" + key + "#/teach");
+  } finally {
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+it("names one socket per real data root, within the macOS limit", () => {
+  const base = realpathSync(mkdtempSync("/tmp/roots-"));
+  try {
+    const a = join(base, "a"), b = join(base, "b"), link = join(base, "link");
+    mkdirSync(a);
+    mkdirSync(b);
+    symlinkSync(a, link);
+    const root = (set: string) => dataRoot({ HOME:base, CAREERBREW_HOME:set }, () => { throw new Error(); });
+    expect([a, link, "~/a", "~/link", relative(process.cwd(), link)].map(root)).toEqual([a, a, a, a, a]);
+    expect(dataRoot({}, () => { mkdirSync(join(base, "private")); return base; })).toBe(join(base, "private"));
+    for (const bad of ["", " ", "~other/a", join(base, "missing")]) expect(() => root(bad)).toThrow();
+    expect(target(a, base).path).not.toBe(target(b, base).path);
+    expect(target(a, base).path.startsWith(base + "/.local/state/careerbrew/desktop/p3-")).toBe(true);
+    // The Rust server computes this same digest (crates/web/src/desktop.rs).
+    expect(target("/data/a").id).toBe("46d2cd93b6563c6305b5e8c071660b73");
+    const long = target(a, "/h/" + "a".repeat(100));
+    expect(long.dir).toBe("/tmp/careerbrew-desktop-" + process.getuid!());
+    expect(Buffer.byteLength(long.path)).toBeLessThanOrEqual(103);
+    mkdirSync(join(base, "open"), { mode:0o755 });
+    chmodSync(join(base, "open"), 0o755);
+    expect(() => privateDir(join(base, "open"))).toThrow();
+  } finally { rmSync(base, { recursive:true, force:true }); }
+});
+
+it("refuses another root, and a code from another server", async () => {
+  const handle = panel(async () => ({ message:"opened" }), "one");
+  const tab = "a".repeat(64);
+  for (const input of [{ op:"ping" }, { op:"ping", root:"two" }, { op:"pair", tab, port:8737 },
+    { op:"pair", tab, root:"one" }]) {
+    await expect(handle(input)).rejects.toThrow();
+  }
+  const { code } = await handle({ op:"pair", tab, port:8737, root:"one" }) as { code:string };
+  expect(await handle({ op:"approve", code, root:"one" })).toEqual({ port:8737 });
+  await expect(handle({ op:"pair", tab, port:9999, root:"one" })).rejects.toThrow();
+  expect(await handle({ op:"pair", tab, port:8737, root:"one" })).toEqual({ approved:true });
+});
+
+it("asks Orca only after an Orca window or worker registered", async () => {
+  let asked = 0;
+  const handle = panel(undefined, "", { projects: async () => [project], places: async () => { asked++; return []; } });
+  await handle({ op:"track", link });
+  await handle({ op:"window", key:"a".repeat(32), host:"claude" });
+  await handle({ op:"list" });
+  expect(asked).toBe(0);
+  await handle({ op:"window", key:"b".repeat(32), host:"orca" });
+  await handle({ op:"list" });
+  expect(asked).toBe(1);
+});
+
+// Runs the real daemon processes, with a stand-in CLI that names its data root.
+it("keeps two data roots apart under one home, also after a restart", async () => {
+  const home = realpathSync(mkdtempSync("/tmp/homes-"));
+  const children: ChildProcess[] = [];
+  try {
+    const bin = join(home, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "careerbrew"), '#!/bin/sh\n'
+      + 'printf \'{"sessions":[{"id":"one","state":"live","project":"%s","attention":"working"}]}\' '
+      + '"$(basename "$CAREERBREW_HOME")"\n', { mode:0o755 });
+    const roots = ["personal", "corporate"].map(name => {
+      mkdirSync(join(home, name));
+      return target(join(home, name), home);
+    });
+    const start = (to: (typeof roots)[number]) => {
+      children.push(spawn(process.execPath, [join(__dirname, "work.ts"), "serve"], {
+        stdio:"ignore", env:{ HOME:home, CAREERBREW_HOME:to.root, PATH:bin + ":/usr/bin:/bin" },
+      }));
+    };
+    const labels = async (to: (typeof roots)[number]) =>
+      (await control(to, { op:"list" }) as unknown as { rows: { label:string }[] }).rows.map(row => row.label);
+    for (const to of roots) {
+      privateDir(to.dir);
+      await daemon(to, start);
+    }
+    expect(await labels(roots[0])).toEqual(["personal"]);
+    expect(await labels(roots[1])).toEqual(["corporate"]);
+    await expect(control({ ...roots[1], path:roots[0].path }, { op:"list" })).rejects.toThrow("refused");
+    // A killed daemon leaves its socket behind. The next start replaces it.
+    const gone = new Promise(done => children[0].on("exit", done));
+    children[0].kill("SIGKILL");
+    await gone;
+    await daemon(roots[0], start);
+    expect(await labels(roots[0])).toEqual(["personal"]);
+    expect(children).toHaveLength(3);
+  } finally {
+    for (const child of children) child.kill("SIGKILL");
+    rmSync(home, { recursive:true, force:true });
+  }
+}, 30000);
 
 it("answers one fixed request per connection and refuses the rest", async () => {
   const dir = mkdtempSync(join(tmpdir(), "panel-"));

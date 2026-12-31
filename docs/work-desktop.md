@@ -11,10 +11,10 @@ node "$(careerbrew where)/web/src/desktop/work.ts" start
 ```
 
 - The command starts or reuses the signed web server. It opens no browser. If it says to update careerbrew, update the installed checkout first.
-- Orca opens a right split or reuses its tab in the calling workspace, even after you changed views. A chat inside Orca belongs to Orca even when its model is Codex or Claude.
+- Orca opens a right split or reuses this window's panel tab in the calling workspace, even after you changed views. It never takes another tab of the app, such as an exercise or a report. A chat inside Orca belongs to Orca even when its model is Codex or Claude.
 - In Claude Code Desktop or Codex Desktop use the host's **built-in browser** to open the returned loopback URL beside the conversation. If a pane already shows the panel, reuse it. Then do not repeat the link in chat or send it as a new prompt: Claude can open a second tab for it. If the host cannot open it, offer the local link once. Never launch another browser.
 - Use only the app you are in. Never start another desktop app or Chrome for the panel. A click on a worker row is the one action that switches apps.
-- The `panel=` value in the link names the window. It grants no access.
+- The `panel=` value in the link's query names the window. Every view keeps it, so the tab is found again, also after the daemon restarts. It grants no access.
 
 ## First sign-in
 
@@ -25,13 +25,17 @@ node "$(careerbrew where)/web/src/desktop/work.ts" approve
 ```
 
 - **Only the owner approves. An agent never runs `approve`**, never types a code and never reads a code from a tab.
-- Type only the code in your own panel. It works once, for that tab, and expires after two minutes.
-- Approval gives that tab the normal careerbrew sign-in, the same as `careerbrew open`. Never publish the panel or pair a different window.
+- Type only the code in your own panel. It works once, for that tab and the server that showed it, and expires after two minutes.
+- **Approval signs the browser in to careerbrew, not only that tab**, the same as `careerbrew open`. New tabs and restarts stay signed in until the sign-in expires or `careerbrew web rotate-token` runs. Never publish the panel or pair a different window.
 - The check for an interactive terminal stops accidents. It does not stop a hostile program that already runs as you.
 
 ## How it connects
 
-The web server relays `/api/desktop/sessions`, `/focus` and `/vim` to a small local daemon. These need the normal token. `/api/desktop/pair` gives a token only after the approval above. The daemon listens on a Unix socket in `~/.local/state/careerbrew/desktop` that only the owner can open. It has no network port and receives no command, path or host id from the browser. On a work computer, Interview Vim from the panel opens general practice only.
+The web server relays `/api/desktop/sessions`, `/focus` and `/vim` to a small local daemon. These need the normal token. `/api/desktop/pair` gives a token only after the approval above. The daemon listens on a Unix socket in `~/.local/state/careerbrew/desktop` that only the owner can open. It has no network port and receives no command, path or host id from the browser. On a work computer, Interview Vim from the panel opens general practice only. The daemon asks Orca for sessions only after an Orca window or worker registered.
+
+### One daemon per data folder
+
+Each data folder has its own socket and daemon, so two `CAREERBREW_HOME` values under one account never share workers, lessons or sign-in codes. The socket name is a hash of the folder's real path: a link or a relative path to the same folder reaches the same daemon. The web server and the daemon name that folder in every request and refuse any other. If the socket path is too long for macOS, both use `/tmp/careerbrew-desktop-<user id>`, private to the owner. Run `start`, `track`, `end` and `approve` with the same `CAREERBREW_HOME` as the window.
 
 ## Register locations
 

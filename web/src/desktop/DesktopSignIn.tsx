@@ -49,9 +49,10 @@ export function DesktopSignIn({ children }: { children: ReactNode }) {
       <section className="card signin" aria-labelledby="pair-title">
         <h2 id="pair-title">Approve this panel</h2>
         <p>Code: <code>{code}</code></p>
+        <p>Approval signs this browser in to careerbrew, not only this tab. New tabs and restarts stay signed in until the sign-in expires or you run <code>careerbrew web rotate-token</code>.</p>
         <p>In this app’s terminal, run this and type the code:</p>
         <p><code>node "$(careerbrew where)/web/src/desktop/work.ts" approve</code></p>
-        <p className="muted">Type only the code you see in your own panel. It works once and expires in two minutes.</p>
+        <p className="muted">Type only the code you see in your own panel. It works once and expires in two minutes. If this window sets <code>CAREERBREW_HOME</code>, set the same value in that terminal.</p>
         <div className="buttons">
           <button type="button" onClick={() => setOpen(true)}>Use the usual sign-in</button>
         </div>

@@ -1,11 +1,11 @@
 // This desktop adapter runs in Node. It calls the installed CLI for all
 // career data. Host-specific commands stay outside the browser.
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, realpathSync, rmdirSync, unlinkSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve as absolute } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -14,46 +14,92 @@ import { claudeTarget, orca, workspace } from "./host.ts";
 import { edit, exercise } from "./interview.ts";
 import { serve } from "./server.ts";
 
-const dir = join(homedir(), ".local/state/careerbrew/desktop");
-// A new name, so a panel from an older release cannot answer here.
-const socketPath = join(dir, "panel-v2.sock");
+const state = join(homedir(), ".local/state/careerbrew/desktop");
 
-function control(input: object): Promise<void> {
+// The data root the careerbrew CLI and its web server use here, as a real path.
+export function dataRoot(env: NodeJS.ProcessEnv, checkout: () => string) {
+  const set = env.CAREERBREW_HOME;
+  if (set !== undefined && (!set.trim() || /^~[^/]/.test(set))) throw new Error("Check CAREERBREW_HOME.");
+  const root = set === undefined ? join(checkout(), "private")
+    : set === "~" || set.startsWith("~/") ? join(env.HOME ?? homedir(), set.slice(1)) : set;
+  return realpathSync.native(root);
+}
+
+// One socket per data root. `location` in crates/web/src/desktop.rs agrees.
+export function target(root: string, home = homedir()) {
+  const id = createHash("sha256").update(root).digest("hex").slice(0, 32);
+  const name = "p3-" + id.slice(0, 16) + ".sock";
+  let dir = join(home, ".local/state/careerbrew/desktop");
+  // macOS holds 103 bytes of a socket path.
+  if (Buffer.byteLength(join(dir, name)) > 103) dir = "/tmp/careerbrew-desktop-" + process.getuid!();
+  return { root, id, dir, path: join(dir, name) };
+}
+type Target = ReturnType<typeof target>;
+
+export function privateDir(dir: string) {
+  mkdirSync(dir, { mode: 0o700, recursive: true });
+  const stat = lstatSync(dir);
+  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077)) {
+    throw new Error("The desktop folder is not private.");
+  }
+}
+
+function current() {
+  const found = target(dataRoot(process.env, () => {
+    const checkout = execFileSync("careerbrew", ["where"], { encoding: "utf8", timeout: 30000 }).trim();
+    if (!checkout.startsWith("/")) throw new Error("Update careerbrew first.");
+    return checkout;
+  }));
+  privateDir(found.dir);
+  return found;
+}
+
+export function control(to: Target, input: object): Promise<{ port?: number }> {
   return new Promise((resolve, reject) => {
-    const socket = connect(socketPath);
+    const socket = connect(to.path);
     let data = "";
     socket.setTimeout(2000, () => socket.destroy(new Error("Timeout.")));
     socket.setEncoding("utf8");
-    socket.on("connect", () => socket.write(JSON.stringify(input) + "\n"));
+    socket.on("connect", () => socket.write(JSON.stringify({ ...input, root: to.id }) + "\n"));
     socket.on("data", chunk => { data += chunk; });
     socket.on("error", reject);
     socket.on("end", () => {
       try {
-        if (!JSON.parse(data).ok) throw new Error("Request refused.");
-        resolve();
+        const reply = JSON.parse(data);
+        if (!reply.ok) throw new Error("Request refused.");
+        resolve(reply);
       } catch (error) { reject(error); }
     });
   });
 }
 
-async function daemon() {
-  try { return await control({ op: "ping" }); }
-  catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ECONNREFUSED" && lstatSync(socketPath).isSocket()) unlinkSync(socketPath);
-    else if (code !== "ENOENT") throw error;
+function spawnDaemon(to: Target) {
+  // The daemon serves every window of one data root, so it keeps that root
+  // and not this caller's identity. It runs elsewhere: paths must be absolute.
+  const env: NodeJS.ProcessEnv = { ...process.env, CAREERBREW_HOME: to.root };
+  for (const name of ["CAREERBREW_KEY_FILE", "CAREERBREW_PAIR_KEY_FILE"]) {
+    const file = env[name];
+    if (file && !file.startsWith("~")) env[name] = absolute(file);
   }
-  // The daemon serves every window, so it must not keep this caller's identity.
-  const env = { ...process.env };
   delete env.ORCA_AGENT_SESSION_ID;
   delete env.ORCA_TERMINAL_HANDLE;
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve"], {
+  spawn(process.execPath, [fileURLToPath(import.meta.url), "serve"], {
     detached: true, stdio: "ignore", cwd: homedir(), env,
-  });
-  child.unref();
+  }).unref();
+}
+
+// Connect to this root's daemon, or start one.
+export async function daemon(to: Target, launchDaemon: (to: Target) => void = spawnDaemon) {
+  try { return void await control(to, { op: "ping" }); }
+  catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ECONNREFUSED" && lstatSync(to.path).isSocket()) unlinkSync(to.path);
+    else if (code !== "ENOENT") throw error;
+  }
+  launchDaemon(to);
   for (let n = 0; n < 25; n++) {
     await sleep(100);
-    try { return await control({ op: "ping" }); } catch { /* Wait for the socket. */ }
+    try { return void await control(to, { op: "ping" }); } catch { /* Wait for the socket. */ }
   }
   throw new Error("No panel listener.");
 }
@@ -77,17 +123,22 @@ async function webOrigin() {
 
 type Tab = { url: string; browserPageId: string };
 
-// One tab of this server per workspace, whichever view it now shows.
-export function reusable(tabs: Tab[], origin: string) {
-  const own = tabs.filter(t => t.url.startsWith(origin));
-  return own.find(t => /[?&]panel=/.test(t.url)) ?? own[0];
+// The panel tab of this window, whichever view it now shows. Its key is in the
+// query, which routes keep. Any other tab of this server is left alone.
+export function reusable(tabs: Tab[], origin: string, key: string) {
+  return tabs.find(tab => {
+    if (!tab.url.startsWith(origin)) return false;
+    const url = new URL(tab.url);
+    return url.pathname === "/" && url.searchParams.get("panel") === key;
+  });
 }
 
-async function show(origin: string, url: string, tree?: string) {
+async function show(origin: string, key: string, tree?: string) {
+  const url = origin + "?panel=" + key + "#/today";
   if (tree) {
     try {
       const { tabs } = await orca("browser", "tab", "list", "--worktree", tree) as { tabs: Tab[] };
-      const tab = reusable(tabs, origin);
+      const tab = reusable(tabs, origin, key);
       if (tab) {
         await orca("browser", "tab", "switch", "--worktree", tree, "--page", tab.browserPageId, "--focus");
       } else {
@@ -104,7 +155,8 @@ async function show(origin: string, url: string, tree?: string) {
 // Serialise only window creation. Two simultaneous /work starts must not
 // both observe an empty tab list. Drop an interrupted launch lock after 90 s.
 async function launch(name: string, run: () => Promise<void>) {
-  const lock = join(dir, name + ".opening");
+  privateDir(state);
+  const lock = join(state, name + ".opening");
   for (let n = 0; n < 60; n++) {
     try {
       mkdirSync(lock);
@@ -132,21 +184,23 @@ function caller() {
 }
 
 async function start() {
-  await daemon();
+  // Opening the web app first also creates a new data root.
   const origin = await webOrigin();
+  const to = current();
+  await daemon(to);
   const { host, id } = caller();
   const tree = host === "orca" ? await workspace().catch(() => undefined) : undefined;
   // Names a window. It grants nothing: every request still needs sign-in.
   const key = createHash("sha256").update([host, tree ?? id ?? ""].join("\n")).digest("hex").slice(0, 32);
-  await control({ op: "window", key, host, tree: tree?.startsWith("id:") ? tree : undefined });
+  await control(to, { op: "window", key, host, tree: tree?.startsWith("id:") ? tree : undefined });
   if (id) {
     const target = host === "claude" ? claudeTarget(homedir(), id) : id;
     const link = { host, id, target, label: "Work coordinator", attention: "working" };
-    await control({ op: "track", link }).catch(() => {
+    await control(to, { op: "track", link }).catch(() => {
       console.error("Add the coordinator with its desktop session id.");
     });
   }
-  console.log(await show(origin, origin + "#/today?panel=" + key, tree));
+  console.log(await show(origin, key, tree));
   console.log("If the panel shows a sign-in code, the owner runs this in this app’s terminal and types the code: "
     + 'node "$(careerbrew where)/web/src/desktop/work.ts" approve');
 }
@@ -159,17 +213,17 @@ async function approve() {
   const code = await ask.question("Code shown in your own work panel (Enter to cancel): ");
   ask.close();
   if (!code.trim()) return;
-  await control({ op: "approve", code: code.trim() });
-  console.log("Approved. That panel signs in now.");
+  const { port } = await control(current(), { op: "approve", code: code.trim() });
+  console.log("Approved. That browser is now signed in to careerbrew at http://127.0.0.1:" + port + "/.");
 }
 
 async function main([op, ...args]: string[]) {
   if (op === "edit") return edit(args[0]);
   process.umask(0o077);
-  mkdirSync(dir, { mode: 0o700, recursive: true });
-  const stat = lstatSync(dir);
-  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077)) throw new Error();
-  if (op === "serve") return serve(socketPath);
+  if (op === "serve") {
+    const to = current();
+    return serve(to.path, to.id);
+  }
   if (op === "exercise" || (op === "practice" && args.length === 1)) {
     return launch("practice", async () => {
       const window = caller().host === "orca"
@@ -179,10 +233,10 @@ async function main([op, ...args]: string[]) {
   }
   if (op === "start") return launch("panel", start);
   if (op === "approve" && !args.length) return approve();
-  if (op === "end") await control({ op, id: args[0] });
+  if (op === "end") await control(current(), { op, id: args[0] });
   else if (op === "track") {
     const [id, host, target, label, attention = "working", parent] = args;
-    await control({ op, link: { id, host, target, label, attention, parent } });
+    await control(current(), { op, link: { id, host, target, label, attention, parent } });
   } else throw new Error();
 }
 

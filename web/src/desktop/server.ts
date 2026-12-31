@@ -1,6 +1,7 @@
 // The shared desktop daemon. It listens only on a Unix socket inside an
 // owner-only folder: there is no network port here. The web server relays a
 // fixed set of operations to it. One JSON line in, one JSON line out.
+// Each data root has its own daemon, and each request must name that root.
 import { randomBytes } from "node:crypto";
 import { createServer, type Socket } from "node:net";
 import { command, locations, navigate } from "./host.ts";
@@ -12,23 +13,24 @@ const key32 = /^[a-f0-9]{32}$/;
 
 // First sign-in of a desktop tab. The tab holds a long secret and shows a
 // short code. Only a person typing that code in a terminal approves it, and
-// one approval signs in one tab once.
+// one approval signs in one tab once, through the server that asked.
 export function pairing(now: () => number = Date.now) {
-  const tabs = new Map<string, { code: string; approved: boolean; at: number }>();
+  const tabs = new Map<string, { code: string; approved: boolean; at: number; port: number }>();
   function expire() {
     for (const [k, t] of tabs) if (now() - t.at > 120000) tabs.delete(k);
   }
-  function redeem(tab: string): { code: string } | { approved: true } {
+  function redeem(tab: string, port = 0): { code: string } | { approved: true } {
     if (!/^[a-f0-9]{64}$/.test(tab)) throw new Error("Invalid tab.");
     expire();
     let t = tabs.get(tab);
+    if (t && t.port !== port) throw new Error("Another server.");
     if (t?.approved) {
       tabs.delete(tab);
       return { approved: true };
     }
     if (!t) {
       if (tabs.size >= 16) throw new Error("Too many tabs.");
-      t = { code: random().slice(0, 10), approved: false, at: now() };
+      t = { code: random().slice(0, 10), approved: false, at: now(), port };
       tabs.set(tab, t);
     }
     return { code: t.code };
@@ -39,11 +41,19 @@ export function pairing(now: () => number = Date.now) {
     if (match.length !== 1) throw new Error("Pairing expired.");
     match[0].approved = true;
     match[0].at = now();
+    return match[0].port;
   }
   return { redeem, approve };
 }
 
-export function panel(open: typeof exercise = exercise) {
+const source = {
+  projects: async () =>
+    (await command("careerbrew", ["work", "session", "list", "--json", "--all"])).sessions,
+  places: locations,
+};
+
+// `identity` names the data root this daemon serves.
+export function panel(open: typeof exercise = exercise, identity = "", reads = source) {
   const access = pairing();
   const links = new Map<string, Link>();
   const handles = new Map<string, string>();
@@ -55,24 +65,33 @@ export function panel(open: typeof exercise = exercise) {
   function snapshot(fresh = false) {
     if (!cache || fresh || Date.now() - readAt > 4500) {
       readAt = Date.now();
+      // Ask Orca only when an Orca window or worker registered. A panel for
+      // another desktop must not poll it, or wake it.
+      const orca = [...links.values(), ...windows.values()].some(item => item.host === "orca");
       cache = Promise.all([
-        command("careerbrew", ["work", "session", "list", "--json", "--all"]),
-        locations().catch(() => []),
-      ]).then(([data, places]) => rows(data.sessions, links, places));
+        reads.projects(),
+        orca ? reads.places().catch(() => []) : [],
+      ]).then(([projects, places]) => rows(projects, links, places));
     }
     return cache;
   }
   // A caller can ask to focus a visible row. It can never supply a command,
   // destination, project name or session id.
   return async function handle(input: Record<string, unknown>): Promise<object> {
+    if ((input.root ?? "") !== identity) throw new Error("Another data root.");
     if (input.op === "ping") return {};
-    if (input.op === "pair") return access.redeem(String(input.tab));
-    if (input.op === "approve") access.approve(String(input.code));
-    else if (input.op === "window") {
+    if (input.op === "pair") {
+      const port = Number(input.port ?? 0);
+      if (!Number.isInteger(port) || port < (identity ? 1 : 0) || port > 65535) throw new Error("Invalid server.");
+      return access.redeem(String(input.tab), port);
+    }
+    if (input.op === "approve") return { port: access.approve(String(input.code)) };
+    if (input.op === "window") {
       const { key, host, tree } = input;
       if (!key32.test(String(key)) || !["claude", "codex", "orca"].includes(String(host))
           || (tree !== undefined && !/^id:[^\n]{1,512}$/.test(String(tree)))) throw new Error("Invalid window.");
       windows.set(String(key), { host, tree } as Window);
+      cache = undefined;
     } else if (input.op === "track") {
       track(links, input.link as Link);
       cache = undefined;
@@ -135,7 +154,7 @@ export function listen(path: string, handle: ReturnType<typeof panel>) {
   return server;
 }
 
-export function serve(path: string) {
+export function serve(path: string, identity: string) {
   // Concurrent starts race only to bind the socket. The loser exits.
-  listen(path, panel()).on("error", () => process.exit(1));
+  listen(path, panel(exercise, identity)).on("error", () => process.exit(1));
 }

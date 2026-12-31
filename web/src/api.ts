@@ -262,7 +262,7 @@ export function captureToken(hash: string = window.location.hash): string | null
   const m = hash.match(/token=([A-Za-z0-9_-]+)/);
   if (m) {
     const rest = hash.replace(/[#&]?token=[A-Za-z0-9_-]+/, "");
-    window.history.replaceState(null, "", window.location.pathname + (rest.startsWith("#") ? rest : rest ? `#${rest}` : "#/dashboard"));
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + (rest.startsWith("#") ? rest : rest ? `#${rest}` : "#/today"));
     sessionStorage.setItem(TOKEN_KEY, m[1]);
   }
   return sessionStorage.getItem(TOKEN_KEY);

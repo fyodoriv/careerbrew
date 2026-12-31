@@ -6,7 +6,7 @@ describe("token handling", () => {
   it("moves the token from the fragment to sessionStorage and strips it from the URL", () => {
     window.history.replaceState(null, "", "/#token=abc_123");
     expect(captureToken()).toBe("abc_123");
-    expect(window.location.hash).not.toContain("abc_123");
+    expect(window.location.hash).toBe("#/today");
     expect(sessionStorage.getItem("careerbrew-token")).toBe("abc_123");
   });
   it("sends the token header and raises ApiError with the server message", async () => {

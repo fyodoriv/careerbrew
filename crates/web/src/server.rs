@@ -1307,8 +1307,10 @@ impl State {
         if !crate::desktop::tab_secret(tab) {
             return refuse(400, "bad tab");
         }
-        let ask = serde_json::json!({"op": "pair", "tab": tab});
-        let Some(reply) = home().and_then(|home| crate::desktop::ask(&home, &ask)) else {
+        // The port binds the code to this server.
+        let ask = serde_json::json!({"op": "pair", "tab": tab, "port": self.port});
+        let daemon = |home: PathBuf| crate::desktop::ask(&home, self.root(), &ask);
+        let Some(reply) = home().and_then(daemon) else {
             return refuse(404, "no desktop panel");
         };
         if let Some(code) = reply["code"].as_str() {
@@ -1343,7 +1345,8 @@ impl State {
         let Some(request) = crate::desktop::request(path, body, corporate) else {
             return refuse(400, "bad desktop request");
         };
-        match home().and_then(|home| crate::desktop::ask(&home, &request)) {
+        let daemon = |home: PathBuf| crate::desktop::ask(&home, self.root(), &request);
+        match home().and_then(daemon) {
             Some(reply) if reply["ok"] == true => {
                 send(200, reply.to_string().into_bytes(), "application/json", &[])
             }
@@ -2484,6 +2487,100 @@ mod tests {
             .args(["--exact", "server::tests::review_guard_child", "--ignored"])
             .env("HOME", tmp.path())
             .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// The child of the test below: two data roots under one `HOME`.
+    #[test]
+    #[ignore = "runs in the child process of the next test"]
+    fn desktop_roots_child() {
+        use sha2::{Digest, Sha256};
+        use std::io::BufRead;
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::net::UnixListener;
+
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+        let dir = home.join(".local/state/careerbrew/desktop");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        for (name, role, corporate) in [("work", "corporate", true), ("own", "personal", false)] {
+            let root = home.join(name);
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::write(root.join("machine.yaml"), format!("role: {role}\n")).unwrap();
+            let real = std::fs::canonicalize(&root).unwrap();
+            let mut id = format!("{:x}", Sha256::digest(real.as_os_str().as_bytes()));
+            id.truncate(32);
+            let listener = UnixListener::bind(dir.join(format!("p3-{}.sock", &id[..16]))).unwrap();
+            let daemon = std::thread::spawn(move || {
+                let mut seen = Vec::new();
+                for reply in ["{\"ok\":true}\n", "{\"ok\":true,\"code\":\"abc\"}\n"] {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut line = String::new();
+                    std::io::BufReader::new(&stream)
+                        .read_line(&mut line)
+                        .unwrap();
+                    stream.write_all(reply.as_bytes()).unwrap();
+                    seen.push(serde_json::from_str::<serde_json::Value>(&line).unwrap());
+                }
+                seen
+            });
+            std::env::set_var("CAREERBREW_HOME", &root);
+            let ctx = Context::from_env().unwrap();
+            let state = State::new(
+                ctx,
+                8765,
+                Some("synthetic".into()),
+                PathBuf::from("web/dist"),
+            );
+            let send = |path: &str, header: (&str, &str)| {
+                let headers = [
+                    ("Host", "127.0.0.1:8765"),
+                    ("Sec-Fetch-Site", "same-origin"),
+                    ("Content-Type", "application/json"),
+                    header,
+                ];
+                let request = Request {
+                    method: "POST".into(),
+                    target: path.into(),
+                    headers: headers
+                        .iter()
+                        .map(|(name, value)| (name.to_string(), value.to_string()))
+                        .collect(),
+                    http09: false,
+                };
+                let Outcome::Answer(response) = state.handle(&request, b"{}") else {
+                    panic!("desktop route forwarded: {path}");
+                };
+                assert_eq!(response.status, 200, "{path}");
+            };
+            send("/api/desktop/vim", ("X-Careerbrew-Token", "synthetic"));
+            send("/api/desktop/pair", ("X-Careerbrew-Tab", &"a".repeat(64)));
+            let seen = daemon.join().unwrap();
+            assert_eq!(seen[0]["root"], id.as_str(), "{name}");
+            assert_eq!(seen[0]["general"], corporate, "{name}");
+            assert_eq!(seen[1]["root"], id.as_str(), "{name}");
+            assert_eq!(seen[1]["port"], 8765, "{name}");
+        }
+    }
+
+    #[test]
+    fn each_desktop_request_reaches_the_daemon_of_its_own_data_root() {
+        // Short, so the sockets stay under this home.
+        let tmp = tempfile::tempdir_in("/tmp").unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "server::tests::desktop_roots_child", "--ignored"])
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", tmp.path().join("work"))
             .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .output()
