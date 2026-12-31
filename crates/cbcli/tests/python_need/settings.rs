@@ -159,7 +159,7 @@ pub(super) fn check(mut commands: Cases) {
         cases.len(),
         failures.values().sum::<usize>()
     );
-    assert_eq!(skipped.len(), 34, "skipped forms {skipped:?}");
+    assert_eq!(skipped.len(), 32, "skipped forms {skipped:?}");
     for name in [
         "serve",
         "open",

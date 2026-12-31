@@ -622,7 +622,7 @@ With `work_daily_budget` above zero, `work brief` warns at 80% of the daily list
 
 The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the daily terminal, public change lessons, self-graded AI engineering skills, repeat scores and who can answer.
 
-- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `board.add`, `board.next`, `work.tokens`, `work.measure`, `work.brief`, `work.start`, `work.chat`, `work.rank`, `work.label`, `work.teacher`
+- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`, `work.start`, `work.chat`, `board.add`, `board.next`, `work.rank`, `work.label`, `work.teacher`
 - **Stories** — `US-107`, `US-137`, `US-3159`, `US-3160`, `US-3163`, `US-3161`
 
 <a name="exercises"></a>

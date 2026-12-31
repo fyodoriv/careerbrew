@@ -20,7 +20,7 @@ impl Kind {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Process {
     pub pid: i32,
@@ -132,15 +132,19 @@ impl Board {
 
     /// Replay validates the history without trying to reconstruct prior process liveness.
     pub fn push(&mut self, r: Record) -> Result<(), String> {
+        let refresh = self
+            .holder(&r.task)
+            .filter(|h| r.kind == Kind::Claim && h.chat == r.chat);
         if r.id != self.next_id()
-            || r.number != self.number(&r.task) + u64::from(r.kind == Kind::Claim)
+            || r.number
+                != self.number(&r.task) + u64::from(r.kind == Kind::Claim && refresh.is_none())
             || r.kind.message() && (r.text.trim().is_empty() || r.text.chars().count() > 2000)
             || !r.kind.message() && (!r.text.is_empty() || r.answers.is_some())
         {
             return Err("Invalid board record.".into());
         }
         if r.kind == Kind::Claim {
-            if self.holder(&r.task).is_some_and(|h| h.chat == r.chat) {
+            if refresh.is_some_and(|h| h.process == r.process) {
                 return Err("Repeated claim.".into());
             }
             self.held.insert(r.task.clone(), self.rows.len());
@@ -218,6 +222,26 @@ mod tests {
             },
             answers: None,
         }
+    }
+
+    #[test]
+    fn only_a_changed_process_can_refresh_an_open_claim() {
+        let mut b = Board::default();
+        let refresh = |id, chat, number| Record {
+            process: Some(Process {
+                pid: 7,
+                started_at: "now".into(),
+            }),
+            ..row(id, Kind::Claim, number, chat)
+        };
+        b.push(row(1, Kind::Claim, 1, "a")).unwrap();
+        assert!(b.push(row(2, Kind::Claim, 1, "a")).is_err());
+        assert!(b.push(refresh(2, "b", 1)).is_err());
+        assert!(b.push(refresh(2, "a", 2)).is_err());
+        b.push(refresh(2, "a", 1)).unwrap();
+        assert!(b.push(refresh(3, "a", 1)).is_err());
+        b.push(row(3, Kind::Finished, 1, "a")).unwrap();
+        assert!(b.push(refresh(4, "a", 1)).is_err());
     }
     #[test]
     fn takeover_fences_every_old_write() {

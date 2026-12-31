@@ -129,32 +129,62 @@ fn records(h: &Home) -> String {
     )
     .unwrap()
 }
+fn start_holder(h: &Home) -> std::process::Child {
+    let mut c = Command::new(h.home.join("claude"));
+    common::base(&mut c, h);
+    let mut child = c
+        .current_dir(&h.home)
+        .env("CLAUDE_CODE_SESSION_ID", "a")
+        .env("TZ", "UTC")
+        .env("LC_ALL", "C")
+        .args(["-c", r#""$@" && read -r done"#, "worker"])
+        .arg(native_command(h, TAKE).get_program())
+        .args(TAKE)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    use std::io::BufRead;
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert!(line.contains(FIRST));
+
+    child
+}
+
+#[test]
+fn restarted_holder_keeps_number_and_refreshes_process() {
+    let h = home();
+    std::os::unix::fs::symlink("/bin/bash", h.home.join("claude")).unwrap();
+    let mut first = start_holder(&h);
+    first.kill().unwrap();
+    first.wait().unwrap();
+    let mut second = start_holder(&h);
+    let saved = records(&h);
+    let rows: Vec<Value> = saved
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1]["number"], 1);
+    assert_eq!(rows[1]["process"]["pid"], second.id());
+    let busy = output(&mut cmd(&h, "b", TAKE), 1);
+    assert!(busy.contains("held by") && busy.contains("(process alive)"));
+    second.kill().unwrap();
+    second.wait().unwrap();
+    assert!(output(&mut cmd(&h, "b", TAKE), 0).contains("@2"));
+    assert!(output(&mut cmd(&h, "a", RELEASE), 2).contains("no longer current"));
+}
+
 #[test]
 fn death_and_pid_reuse_but_never_age_allow_takeover() {
     for reuse in [false, true] {
         let h = home();
         let shell = h.home.join("claude");
         std::os::unix::fs::symlink("/bin/bash", &shell).unwrap();
-        let mut c = Command::new(shell);
-        common::base(&mut c, &h);
-        let mut child = c
-            .current_dir(&h.home)
-            .env("CLAUDE_CODE_SESSION_ID", "a")
-            .env("TZ", "UTC")
-            .env("LC_ALL", "C")
-            .args(["-c", r#""$@" && read -r done"#, "worker"])
-            .arg(native_command(&h, TAKE).get_program())
-            .args(TAKE)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        use std::io::BufRead;
-        let mut line = String::new();
-        std::io::BufReader::new(child.stdout.take().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        assert!(line.contains(FIRST));
+        let mut child = start_holder(&h);
         let mut row: Value = serde_json::from_str(&records(&h)).unwrap();
         assert_eq!(row["process"]["pid"], child.id());
         assert!(output(
@@ -391,4 +421,23 @@ fn terminal_lists_claims_without_a_chat_and_refuses_damage() {
     fs::write(h.data.join(FILE), b"broken").unwrap();
     assert!(output(&mut list(), 2).contains("damaged"));
     assert!(output(list().arg("--json"), 2).contains("damaged"));
+}
+
+#[test]
+fn next_skips_newly_private_tasks_in_both_formats() {
+    let h = home();
+    output(
+        &mut add(&h, "beta", "question", "issue:canaryword/one#1"),
+        0,
+    );
+    output(&mut add(&h, "beta", "question", TASK), 0);
+    fs::write(h.data.join("sensitive-terms.txt"), "canaryword\n").unwrap();
+    let text = output(&mut cmd(&h, "alpha", NEXT), 0);
+    assert!(text.contains("Skipped") && text.contains(TASK) && !text.contains("canaryword"));
+    let json = output(cmd(&h, "alpha", NEXT).arg("--json"), 0);
+    assert!(!json.contains("canaryword"));
+    let v: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["id"], "b2");
+    assert_eq!(v["waiting"], 0);
+    assert!(v["notice"].as_str().unwrap().contains("Skipped"));
 }
