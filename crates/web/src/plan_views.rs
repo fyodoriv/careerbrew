@@ -599,22 +599,25 @@ pub(crate) type TaskContext = BTreeMap<String, (Vec<Value>, String)>;
 pub(crate) fn read_task_context(root: &Path) -> Option<TaskContext> {
     let mut context = BTreeMap::new();
     let ctx = careerbrew_projects::context().ok()?;
-    for task in planner::display_rows(&planner::saved_tasks(root, &ctx.store())?) {
-        let plain = match task.get("links") {
-            None | Some(Value::Null) => true,
-            Some(Value::Array(links)) => links.iter().all(|link| {
-                link.is_string()
-                    || link.is_object()
-                        && LINK_MAX.iter().all(|(key, max)| {
-                            link.get(*key).is_none_or(|text| {
-                                text.as_str().is_some_and(|t| t.chars().count() <= *max)
-                            })
-                        })
-            }),
-            Some(_) => false,
-        };
-        if !plain {
-            return None;
+    for mut task in planner::display_rows(&planner::saved_tasks(root, &ctx.store())?) {
+        // Match priorities.links on the display copy, counting characters, not bytes.
+        if let Some(links) = task.get_mut("links").filter(|v| !v.is_null()) {
+            for link in links.as_array_mut()? {
+                if link.is_string() {
+                    continue;
+                }
+                let fields = link.as_object_mut()?;
+                for (key, max) in LINK_MAX {
+                    if let Some(value) = fields.get_mut(key) {
+                        let Value::String(text) = value else {
+                            return None;
+                        };
+                        if let Some((end, _)) = text.char_indices().nth(max) {
+                            text.truncate(end);
+                        }
+                    }
+                }
+            }
         }
         let id = task.get("id")?.as_str()?.to_owned();
         let why = task.get("why").and_then(Value::as_str).unwrap_or_default();

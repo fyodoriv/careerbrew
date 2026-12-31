@@ -9595,7 +9595,7 @@ It keeps the income amounts in local storage.
 **Indie bets with missing checkouts (#1831):** The owner's Indie web view
 reads saved bets, measurements, income, and session hours when every live
 checkout is missing. It flags the missing folders and keeps the saved records
-intact. A live checkout still uses the existing handover for repository facts.
+intact. The native view also reads repository facts from live checkouts.
 
 **Standup view (#1280):** the native web front answers `GET /api/standup`
 (`crates/web/src/standup_view.rs`). The settings, window and stored inputs
@@ -9604,9 +9604,8 @@ moved from the CLI binary to `crates/day/src/standup.rs`, so
 returns the rows and groups the page reads. `GET /api/feed/health` is native
 with saved rows too: it computes the row review itself, so saved rows no
 longer send that route to Python. Like Python, the standup answer shows your
-own titles without `privacy.redact`, and it keeps Python's key order. A shape
-Rust does not serve stays with Python, such as a clock change on the start
-day: the route only reads.
+own titles without `privacy.redact`, and it keeps Python's key order. The
+read also handles a clock change on the start day.
 
 **Teach view (#1280):** the native web front answers `GET /api/teach`
 (`crates/web/src/teach_view.rs`) from the teacher component.
@@ -9616,8 +9615,8 @@ and the study focus share it. A home or a knowledge file Rust does not read
 goes to Python: the route only reads. Cases: `teach-*` in
 `tests/fixtures/web/rust25-cases.json`.
 The answer keeps Python's bytes: a stored record keeps the key order of its
-file, and a float keeps Python's text. A goal company that is blank or not
-text goes to Python.
+file, and a float keeps Python's text. An empty company string works. A
+whitespace-only company or a number triggers the handover.
 
 **Teach complete (#1280):** the front also answers `POST /api/teach/complete`.
 It checks the files and the values a step needs before the first write, and
@@ -9656,19 +9655,17 @@ ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`,
 `library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
 `test_tutor_views_answer_like_python_with_no_python_at_all`, with their
-`web.view` and `web.act` rows. `forward-goals` now holds an interview goal
-with a company, so it still reaches the Python handler.
+`web.view` and `web.act` rows. The interview goal in `forward-goals` once
+reached Python. The native handler now saves a goal with a company.
 
 **Goal saves (#1280):** the native front answers `POST /api/goals`
 (`crates/web/src/goals_act.rs`) for a body that holds one of `long_term`,
 `upcoming` or `queue`. It computes the new goals and the day plan before the
 first write, then writes `goals.yaml` with PyYAML's emitter and the day plan
 only when its work changes. The plan uses the Rust planner and study blocks
-(open tasks, metrics, yesterday's plan and work hours). These forward to the
-Python handler and write nothing: a change Python refuses, an interview goal
-that names a company, and a home with a plugin, projects, a calendar, an
-Outlook source or a planner setting the port does not read. A plugin does not
-change `long_term`, so that body is served there too. Cases:
+(open tasks, metrics, yesterday's plan and work hours). The native handler
+also supports plugins, projects and calendars. Invalid goal shapes and
+unsupported knowledge settings can still trigger a handover before any write. Cases:
 `crates/cbcli/tests/step_web_goals.rs` (recorded Python answers, files and
 events). `GET /api/ping` reports the warm state of the Rust warmer (#1470).
 `GET /api/jobs/search` stayed in Python at that step (native for some homes
@@ -12676,7 +12673,7 @@ and refuses plain HTTP outside this machine.
 
 `POST /api/watch/pause`, `resume`, `off` and `reload` are native, and so is `on` while the watcher runs.
 They change `day/watch.json` under `day/watch.state.lock` and signal the watcher, as `day/watch.py` does.
-`on` with no running watcher goes to Python, which owns the process that it starts.
+`on` can now start an idle watcher natively.
 A state file that Rust cannot read as Python does goes to Python before any write or signal.
 The test `test_a_watch_control_answers_writes_and_signals_as_python_does` runs both servers against a stand-in watcher that names each signal.
 
@@ -12688,8 +12685,7 @@ It reads the role, the plugins, the policy and each connector's state through th
 The body is Python's, byte for byte. Python does not redact this view, so the native view does not either.
 `step_web_setup` compares it with the recorded Python bytes on an empty, an `init`, a filled and a sealed home.
 
-A damaged settings file, machine policy or plugin lock, a locked key, and a plugin entry with no version go to Python, which gives its own status and body.
-A forwarded request writes no `secret.missing` row here, so Python's rows are not doubled.
+The native view tolerates malformed settings YAML. Invalid machine policy YAML and a damaged plugin lock produce native errors.
 The Keychain user falls back to the password database, as Python's `getpass.getuser()` does.
 
 ### Setup decisions and plugin detection (#303)
@@ -12732,9 +12728,8 @@ refusal and cover every recorded reason for ending a sign-in.
 
 `POST /api/jobs/choose` and `POST /api/jobs/unchoose` answer in the native
 web server. The CLI and the server share `crates/career/src/strategy.rs`.
-The server builds the new strategy before the first write. It forwards to
-Python when it cannot build that strategy as Python would, for example a
-non-ASCII company name, a staff target level or a damaged picks file.
+The server builds the new strategy before the first write. It handles
+non-ASCII company names and staff targets and reports damaged picks itself.
 One choose or unchoose request runs at a time: the next one waits until the
 plan is saved, so two requests sent at once both stay.
 When `out/strategy.md` cannot be written after the picks are saved, the answer
@@ -12846,8 +12841,7 @@ report headings, the career-ops tracker rows, the practice pass rate and
 `score_separation`, which runs `node calibrate.mjs --json` for at most 30
 seconds, as Python does. `crates/reports/src/run.rs` holds the run that the
 route and `careerbrew metrics weekly` share. Every read comes before the
-`review.jsonl` row: an input Rust cannot read as Python does forwards the
-request with nothing written. A failed write answers 500. The command still
+`review.jsonl` row. Damaged goals and failed writes return 500. The command still
 hands a data folder with career-ops to Python.
 
 ### Indie confirmation reference check (#303, #355)
@@ -12974,7 +12968,7 @@ Any other value of those keys stays with Python.
 The native web server now answers `GET /api/focus/quarter`, `year`, `company` and `stale` (`crates/web/src/focus_views.rs`).
 The bytes are Python's. The ladder maths is `careerbrew_career::promo`.
 
-These still hand over to Python:
+At this step the following inputs still went to Python. See the [current web inventory](plans/2026-12-31-handover-sentences-web.md).
 
 - `GET /api/focus` and the blocks `now`, `today`, `week`, `month` and `tomorrow`: they need the day planner with its `why` texts;
 - a saved `selected_team`, or a plugin with `team_settings`;
@@ -12984,7 +12978,7 @@ These still hand over to Python:
 - a pinned time that a clock change skips.
 
 The census moves `GET /api/focus/*` to native in the three homes (3 rows).
-The row is for the route prefix: five of its nine blocks still forward.
+At that point five of the nine blocks under the route prefix still forwarded.
 
 - **Hypothesis**: the four blocks can be answered without the planner, with Python's bytes and writes.
 - **Measurement**: `heavy-run scripts/step-oracle.sh record step_web_focus`, then the suite on hosted Linux.
@@ -13021,7 +13015,7 @@ The native web server now answers `GET /api/week` (`crates/web/src/plan_views.rs
 The plan is `Planner::plan_week` in `crates/day`, so the focus blocks can use it next.
 The planner loader now takes the number of days, 1 to 14.
 
-These still hand over to Python:
+At this step the following inputs still went to Python. See the [current web inventory](plans/2026-12-31-handover-sentences-web.md).
 
 - a calendar that gives an error note, a remote calendar, or an Outlook source (the home's or a plugin's);
 - a clock change inside the working hours of a day the week covers;
@@ -13049,7 +13043,7 @@ The native web server now answers `GET /api/focus/today`, `week`, `month` and `t
 `careerbrew_day::focus` picks the items and writes each why text, and `plan_views.rs` adds the task labels.
 The four blocks share one build per minute and data version, as Python's do: it starts when the first block asks, and it logs one `day.plan` row.
 A POST that clears the caches also drops that build.
-They forward on the same inputs as `GET /api/week`, except a skipped or doubled schedule time: the blocks print no offset.
+At this step they forwarded on the same inputs as `GET /api/week`, except a skipped or doubled schedule time. The blocks print no offset.
 The blocks load 7 days, as Python's week plan does; `tomorrow` loads 8, because the next workday can be a week away.
 `GET /api/focus` has its own section below.
 No census row changes.
@@ -13065,14 +13059,14 @@ No census row changes.
 The native web server now answers `GET /api/today` (`crates/web/src/today_view.rs`) with Python's bytes.
 It saves today's plan and logs `day.plan` as Python does, and it shares the planner code of the week plan.
 
-These still hand over to Python, besides the inputs of `GET /api/week`:
+At this step Today also handed these inputs to Python in addition to the week inputs.
 
 - a skipped or doubled time in today's schedule;
 - a next step that names a task outside today's plan, because Python words its reason without the promotion gaps;
 - a free slot with nothing planned while the feed holds an open ask;
 - the inputs that `GET /api/feed/health` hands over.
 
-The Python server still prepares Today on its own, so the native answer builds it again and adds one `day.plan` row.
+At that step the Python server also prepared Today, so the native answer built it again and added one `day.plan` row.
 The census moves `GET /api/today` to native in the three homes (3 rows).
 
 - **Hypothesis**: today can be answered without Python, with Python's bytes, plan file and `day.plan` rows.
@@ -13101,7 +13095,7 @@ Terminal output is served since #1634 (below).
 The native web server now answers `GET /api/focus/now` with Python's bytes.
 `careerbrew_day::focus::now_step` is Python's `next_step`, and it keeps today's plan when there is none.
 It logs `day.plan` only when it builds that plan.
-It also forwards:
+At this step it also forwarded the following inputs.
 
 - a clock change inside today's working hours;
 - a saved plan that is not a map of blocks with a `task` each;
@@ -13297,10 +13291,8 @@ changed file is a miss. One web route fewer needs Python in each census home.
 
 An empty `project_priority` ranks no project, as in Python.
 
-The request still goes to Python for a stored shape the view does not read
-the same way. Examples are a damaged file, a task with the old `link` key, a
-time without an offset, team settings in a plugin, or a ladder file that does
-not validate. A forwarded request writes no file and no event.
+The native view reads the old `link` key and plugin team settings. A damaged
+file can still trigger a handover before any file or event is written.
 
 ### Six more commands after `init` (#1278)
 
@@ -13792,9 +13784,9 @@ It also holds the refusal cases for a team's settings (#1483) and for plugin fil
 
 `GET /api/jobs/profession` answers in the native web server.
 `POST /api/jobs/profession` answers the `label` action and an unknown action there too.
-With a configured Python interpreter, Rust handles `check` and starts one source reader for job boards, O*NET and exchange rates (#1357).
+The native `check` reads job boards, O*NET and exchange rates (#1357).
 `crates/career/src/profession.rs` reads the saved report and computes every number.
-A damaged report, or a value Python would read another way, goes to Python.
+The native read reports a damaged report itself. Unsupported timestamps can still trigger a handover.
 The server builds the answer once before it writes the marks, so every hand-over comes first.
 After the write it reads the files again, and answers from what it held when it cannot read them.
 
@@ -13805,7 +13797,7 @@ The census counts both rows as native, because it sends no `check`.
 
 **Measurement.** `the hosted oracle-drivers recording`, then `crates/web/tests/profession.rs` on hosted Linux.
 It compares 10 made-up homes: new, inputs only, filled, two reports, assumed rates, encrypted, plugin, far time zone, team plugin and damaged.
-The test also damages one home 21 ways and checks that each mark goes to Python with the files and the log unchanged.
+At that step the test also damaged one home 21 ways and checked that each mark reached Python with the files and the log unchanged.
 
 **Success.** Zero differences in the body, status, cache header, saved report and event rows.
 
@@ -13818,14 +13810,10 @@ The test also damages one home 21 ways and checks that each mark goes to Python 
 The web front answers `POST /api/inbox/*` and `/api/inbox-group/*` itself.
 It runs `careerbrew-native __web-inbox`, as `GET /api/daylog` does, because the answer holds the rebuilt day log.
 The request body goes to it on stdin, so `ps` never shows the owner's text.
-Reopening a suggestion stays Python's, and so does an accept of a task whose title or fields the day log may not read.
-
-A request goes to Python, before any write, when:
-
-- the native day log cannot serve the home (for example an open `new-task` proposal);
-- it accepts a proposal other than an `agent-task`, or accepts anything in a home with `work/projects.yaml`;
-- it answers a question other than `impact`;
-- it names another action, or `text` is not a string.
+The native handler reopens expired suggestions, accepts tasks with unusual titles,
+and rebuilds the log with open proposals and ranked projects. It also handles
+competency answers. Non-string answer text or damaged proposals can still
+trigger a handover before any write.
 
 After the write nothing forwards.
 If the day log cannot be read then, the answer is 500 and says the decision is saved.
@@ -14699,7 +14687,7 @@ Bulk encryption skips symlinks. Damaged installed files can still go through the
 
 **Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. The same cache also holds GitHub facts from `gh`, including CI status, language share, and open task issues. The board reads saved metric samples from a fresh cache. A cold command runs in the checkout without a shell wrapper and stores the last decimal it prints together with its cache entry. The Stripe reader adds active subscription items using monthly prices through the shared host policy. The red pull request picker checks ownership, repository, and the latest check state through the configured GitHub source. Both readers send their request through an HTTP proxy, and stop with a clear message when the proxy settings cannot be used (#1838). The red pull request read looks only at the proxy for api.github.com over https: NO_PROXY applies, and ALL_PROXY alone is read directly, as urllib does. The populated feed and active checkout with a saved income goal have separate Python comparisons. The ledger records the special proxy state for the live Stripe and GitHub readers.
 
-**Indie saved inputs (#1894).** The board adds MRR, users, revenue and hours with the same compensated sum as Python, so a half cent rounds the same way. It reads every deadline form of `date.fromisoformat`, ISO weeks included. It keeps a saved checkout under a relative `indie_roots` folder, resolved against the working folder as in Python. A bet with an empty path still goes to Python. `web_indie_saved_inputs.json` holds Python's answer for each of the three cases.
+**Indie saved inputs (#1894).** The board adds MRR, users, revenue and hours with the same compensated sum as Python, so a half cent rounds the same way. It reads every deadline form of `date.fromisoformat`, ISO weeks included. It keeps a saved checkout under a relative `indie_roots` folder, resolved against the working folder as in Python. An empty bet path names the working folder. `web_indie_saved_inputs.json` holds Python's answer for each of the three cases.
 
 **Job selection with saved staff or team settings (#1831).** The native strategy reads the effective target level and the saved tutor gap items before rebuilding a selection. Accented company names use the same company key as interview history. The native CLI and web server lock the selection directory before they read and update it, so two native decisions can preserve each other’s selections.
 
@@ -15157,7 +15145,7 @@ They are, next to a direct cycle: saved cycle rows, other time forms and a relat
 `GET /api/jobs/search` answers more job-switch and target files itself.
 It reads every date form of `date.fromisoformat` in Python 3.12 and a surrogate pair.
 It names these on the page and does not read them: a job-switch file past its limits or with the text `$serde_json`, a second byte-order mark, a week setting with digits outside ASCII and a week or hours integer past 64 bits.
-These still hand over: a `target.yaml` that is not valid YAML or has duplicate or non-text keys, a study week that starts after 1 December 9999 and a job-switch file that cannot be read.
+The native read accepts duplicate target keys. Invalid YAML, non-text keys, a study week that starts after 1 December 9999 and an unreadable job-switch file can still trigger a handover.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 step_web_config_inputs"`.
