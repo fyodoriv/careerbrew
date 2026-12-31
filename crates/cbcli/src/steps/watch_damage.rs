@@ -238,7 +238,13 @@ pub(in crate::steps) fn still_damaged(store: &Store, root: &Path, file: &str) ->
         "settings.yaml" => return crate::steps::rust14::watch_backend(root).is_none(),
         "work/feed-rules.yaml" => return careerbrew_web::watch_input::invalid_rules(store, root),
         careerbrew_web::watch_input::LIVE_SOURCES => {
-            return careerbrew_web::watch_input::live_sources_problem(store, root).is_some()
+            // Keep the warning until a feed succeeds. Quiet turns must not open the file.
+            let cursors = Record::read(store, root, "day/cursors.json").and_then(|r| r.json());
+            return cursors
+                .as_ref()
+                .and_then(|v| get(v, "feed"))
+                .and_then(|v| get(v, "ok"))
+                != Some(&Canon::Bool(true));
         }
         "mail.yaml" => "mail",
         "day/calendars.yaml" => "calendar",

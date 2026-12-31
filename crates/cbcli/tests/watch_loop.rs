@@ -1669,14 +1669,47 @@ fn loop_ignores_damaged_live_sources_until_feed_is_due() {
 }
 
 #[test]
-fn manual_turn_names_damaged_live_sources() {
+fn manual_turn_skips_only_the_due_feed_for_damaged_live_sources() {
     let home = Home::new();
     home.write(LIVE.0, "sources: [\n");
     let out = home.run(&["day", "watch", "once"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
     let error = String::from_utf8(out.stderr).unwrap();
     assert!(error.contains(LIVE.0) && error.contains("fix:"), "{error}");
-    assert_eq!(home.cycles(), 0);
+    assert_eq!(home.cycles(), 1);
+    let cursors: Value =
+        serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["feed"]["ok"], false);
+    assert_eq!(cursors["calendar"]["ok"], true);
+}
+
+#[test]
+fn a_missing_key_for_live_sources_fails_only_the_due_feed() {
+    let home = Home::new();
+    let data = home.data();
+    let key = home.dir.path().join("other.key");
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
+    let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+    fs::remove_file(data.join(".plaintext")).unwrap();
+    store.write_text(&data.join(LIVE.0), LIVE.1).unwrap();
+    home.write(".plaintext", "");
+    fs::rename(&key, home.dir.path().join("backup")).unwrap();
+    assert!(careerbrew_web::watch_input::live_sources_problem(&store, &data).is_some());
+    let out = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("CAREERBREW_KEY_FILE", &key)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success() && home.python_starts().is_empty(),
+        "{out:?}"
+    );
+    assert_eq!(home.cycles(), 1);
+    assert!(String::from_utf8(out.stdout).unwrap().contains(LIVE.0));
+    let cursors: Value =
+        serde_json::from_slice(&fs::read(data.join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["feed"]["ok"], false);
+    assert_eq!(cursors["calendar"]["ok"], true);
 }
 
 #[test]

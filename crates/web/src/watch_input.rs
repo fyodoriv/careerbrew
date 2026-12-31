@@ -399,7 +399,6 @@ pub fn background_turn(ctx: &Context, today: &str) -> Option<String> {
         "day/calendars.yaml",
         "mail.yaml",
         "work/feed-rules.yaml",
-        LIVE_SOURCES,
         "work/sources.yaml",
         "work/connectors.yaml",
     ] {
@@ -478,9 +477,6 @@ fn check_turn(ctx: &Context, today: &str, background: bool) -> Option<String> {
         }
     }
     if !background {
-        if let Some(problem) = live_sources_problem(store, root) {
-            return Some(problem);
-        }
         if let Some((_, problem)) = source_problem(store, root, false) {
             return Some(problem);
         }
