@@ -4,6 +4,12 @@ source "$(dirname "$0")/lib.sh"
 native_build || fail "careerbrew-native did not build"
 export CAREERBREW_NATIVE_BIN="$ROOT/target/release/careerbrew-native"
 cb init >/dev/null
+# Setup and ranking both use --started. Only work rank owns launch reservations.
+jq -e '
+  ([.rows[] | select(any(.args[]; .flag == "--reserve")) | .name] == ["work.rank"]) and
+  ([.rows[] | select(.name == "telemetry.record-install") | .args[].name] == ["started","ok"]) and
+  any(.rows[]; .name == "actions")
+' "$ROOT/crates/cbcli/registry/registry.json" >/dev/null
 mkdir -p "$CAREERBREW_HOME/work"
 printf 'project_priority: [sample]\n' > "$CAREERBREW_HOME/settings.yaml"
 printf 'projects:\n  sample: {kind: goal, goal: example}\n' > "$CAREERBREW_HOME/work/ranking.yaml"

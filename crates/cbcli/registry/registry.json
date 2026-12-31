@@ -390,53 +390,47 @@
    "help": "used by setup: save how long setup took and whether it passed, locally; it leaves only after a yes",
    "args": [
     {
-     "name": "reserve",
-     "flag": "--reserve",
-     "kind": "text",
-     "choices": null,
-     "required": false,
-     "many": false,
-     "help": "reserve a place for PROJECT#N before launch",
-     "default": null
-    },
-    {
      "name": "started",
      "flag": "--started",
-     "kind": "text",
+     "kind": "int",
      "choices": null,
-     "required": false,
+     "required": true,
      "many": false,
-     "help": "confirm a working launch of PROJECT#N",
+     "help": "setup start, epoch milliseconds",
      "default": null
     },
     {
-     "name": "release",
-     "flag": "--release",
-     "kind": "text",
-     "choices": null,
-     "required": false,
+     "name": "ok",
+     "flag": "--ok",
+     "kind": "choice",
+     "choices": [
+      "true",
+      "false"
+     ],
+     "required": true,
      "many": false,
-     "help": "release a failed launch of PROJECT#N",
+     "help": "true when setup finished and the doctor passed",
      "default": null
-    },
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "actions",
+   "command": "careerbrew actions",
+   "help": "every action, for agents and people: CLI command, arguments, and how the web app runs it",
+   "args": [
     {
-     "name": "finished",
-     "flag": "--finished",
+     "name": "name",
+     "flag": null,
      "kind": "text",
      "choices": null,
      "required": false,
      "many": false,
-     "help": "record a finished task PROJECT#N",
-     "default": null
-    },
-    {
-     "name": "handle",
-     "flag": "--handle",
-     "kind": "text",
-     "choices": null,
-     "required": false,
-     "many": false,
-     "help": "the attempt handle from --reserve",
+     "help": "one action or group, e.g. day or day.send",
      "default": null
     },
     {
@@ -6025,13 +6019,33 @@
      "default": null
     },
     {
+     "name": "reserve",
+     "flag": "--reserve",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "reserve a place for PROJECT#N before launch",
+     "default": null
+    },
+    {
      "name": "started",
      "flag": "--started",
      "kind": "text",
      "choices": null,
      "required": false,
      "many": false,
-     "help": "record a confirmed start of PROJECT#N",
+     "help": "confirm a working launch of PROJECT#N",
+     "default": null
+    },
+    {
+     "name": "release",
+     "flag": "--release",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "release a failed launch of PROJECT#N",
      "default": null
     },
     {
@@ -6042,6 +6056,16 @@
      "required": false,
      "many": false,
      "help": "record a finished task PROJECT#N",
+     "default": null
+    },
+    {
+     "name": "handle",
+     "flag": "--handle",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the attempt handle from --reserve",
      "default": null
     },
     {
