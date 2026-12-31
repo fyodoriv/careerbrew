@@ -115,34 +115,51 @@ pub(in crate::steps) fn web(store: &Store, root: &Path) -> Option<String> {
     None
 }
 
-/// The records and lists one watch turn reads. Only a turn that would refuse
-/// looks here, to name the damaged file.
-const TURN_FILES: &[&str] = &[
-    "settings.yaml",
-    "profile.yaml",
-    "sensitive-terms.txt",
-    "machine.yaml",
-    "work/team.yaml",
-    "work/checks.yaml",
-    "metrics.jsonl",
-    "day/watch.json",
-    "day/cursors.json",
-    "day/inbox.json",
-    "day/signal-resets.json",
-    "day/pm-edits.jsonl",
-    "day/pm-resets.json",
-    "day/work-today.json",
+/// After a manual turn refuses, look here only if the failed read did
+/// not name a record. A successful turn may skip these files entirely.
+/// The flag is true when the reader treats false values as an empty mapping.
+const TURN_FILES: &[(&str, bool)] = &[
+    ("settings.yaml", false),
+    ("profile.yaml", true),
+    ("sensitive-terms.txt", false),
+    ("machine.yaml", true),
+    ("work/team.yaml", true),
+    ("metrics.jsonl", false),
+    ("day/watch.json", true),
+    ("day/cursors.json", true),
+    ("day/inbox.json", true),
+    ("day/signal-resets.json", true),
 ];
 
-pub(in crate::steps) fn refused(store: &Store, root: &Path) -> Option<String> {
+pub(in crate::steps) fn manual_files(store: &Store, root: &Path) -> Option<String> {
+    // These paths must be files even when the turn only lists them.
+    for file in [
+        "work/checks.yaml",
+        "day/work-today.json",
+        careerbrew_day::pm_learn::HISTORY,
+        careerbrew_day::pm_learn::RESETS,
+    ] {
+        if root.join(file).is_dir() {
+            return Some(message(
+                file,
+                "item 1, key record",
+                "cannot read the file",
+                RESTORE,
+            ));
+        }
+    }
     TURN_FILES
         .iter()
-        .find_map(|file| unreadable(store, root, file))
+        .find_map(|&(file, empty_ok)| file_problem(store, root, file, empty_ok))
 }
 
 /// The stop for a file that is not what its name says. A missing file and an
 /// empty document are not damage.
 pub(in crate::steps) fn unreadable(store: &Store, root: &Path, file: &str) -> Option<String> {
+    file_problem(store, root, file, false)
+}
+
+fn file_problem(store: &Store, root: &Path, file: &str, empty_ok: bool) -> Option<String> {
     let path = root.join(file);
     let kind = std::fs::metadata(&path).ok()?;
     // A read of a pipe would not end.
@@ -150,28 +167,29 @@ pub(in crate::steps) fn unreadable(store: &Store, root: &Path, file: &str) -> Op
         "cannot read the file"
     } else {
         match store.read_text(&path, None, false) {
-            Ok(text) => wrong_form(file, &text?)?,
+            Ok(text) => wrong_form(file, &text?, empty_ok)?,
             Err(_) => "cannot read the file",
         }
     };
     Some(message(file, "item 1, key record", wrong, RESTORE))
 }
 
-fn wrong_form(file: &str, text: &str) -> Option<&'static str> {
-    fn map<E>(value: Result<Canon, E>) -> Option<&'static str> {
+fn wrong_form(file: &str, text: &str, empty_ok: bool) -> Option<&'static str> {
+    fn map<E>(value: Result<Canon, E>, empty_ok: bool) -> Option<&'static str> {
         match value {
             Ok(Canon::Null | Canon::Map(_)) => None,
+            Ok(value) if empty_ok && !careerbrew_day::inbox::truthy(&value) => None,
             Ok(_) => Some("expected a mapping"),
             Err(_) => Some("cannot parse the file"),
         }
     }
     match file.rsplit('.').next()? {
-        "json" => map(json_yaml::json_read(text)),
-        "yaml" => map(json_yaml::yaml_read(text)),
+        "json" => map(json_yaml::json_read(text), empty_ok),
+        "yaml" => map(json_yaml::yaml_read(text), empty_ok),
         "jsonl" => text
             .lines()
             .filter(|line| !line.trim().is_empty())
-            .find_map(|line| map(json_yaml::json_read(line))),
+            .find_map(|line| map(json_yaml::json_read(line), false)),
         _ => None,
     }
 }
@@ -272,6 +290,16 @@ pub(in crate::steps) fn background(
         .date_naive()
         .to_string();
     careerbrew_web::watch_input::background_turn(vault, &today)
+}
+
+pub(in crate::steps) fn manual_turn(
+    ctx: &super::Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<String> {
+    let today = crate::steps::rust16::keeping_clock(|| crate::steps::rust18::py_now(ctx))?
+        .date_naive()
+        .to_string();
+    careerbrew_web::watch_input::manual_turn(vault, &today)
 }
 
 pub(in crate::steps) fn turn(
