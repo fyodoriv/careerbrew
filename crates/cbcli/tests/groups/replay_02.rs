@@ -20,8 +20,6 @@ mod step_daily_inputs;
 mod step_day_end_damaged;
 #[path = "../step_day_input_2113.rs"]
 mod step_day_input_2113;
-#[path = "../step_day_inputs.rs"]
-mod step_day_inputs;
 #[path = "../step_day_no_data.rs"]
 mod step_day_no_data;
 #[path = "../step_day_plan_tasks.rs"]

@@ -1602,41 +1602,51 @@ pub(super) enum DayReader {
     Next,
     Focus,
     Log,
+    Grade,
     Send,
     End,
     Workday,
+    Render,
     Run,
 }
 
 impl DayReader {
     pub(super) fn reads(self, rel: &str) -> bool {
         use DayReader::*;
-        let workday = matches!(self, Workday | Run);
-        let report = matches!(self, Log | Send | End);
+        let workday = matches!(self, Workday | Render | Run);
+        let pm = matches!(self, Grade | Send | End);
+        let report = pm || self == Log;
         match rel {
             "work/live-sources.yaml"
             | "work/standup.json"
             | "work/feed/direct-cycle.json"
-            | "work/feed/feed-cycle.json"
-            | "work/feed/originals.jsonl"
-            | "day/signal-resets.json"
-            | "day/suggestions.jsonl" => false,
-            "work/sessions.json" | "day/pm-edits.jsonl" | "day/pm-resets.json" => report,
-            "day/loops.json" => self == End,
-            "day/work-history.json" => workday || self == End,
-            "work/update-success.json" => workday,
-            "growth/days.jsonl" => self == Run,
-            "work/feed/events.jsonl" => report || workday,
+            | "work/feed/feed-cycle.json" => false,
+            // A turn regenerates the inbox. A standalone log only ranks saved questions.
+            "day/suggestions.jsonl" => self == Log && crate::handover::checking_watch_inputs(),
+            "day/signal-resets.json" | "work/feed/originals.jsonl" | "work/feed/events.jsonl" => {
+                report
+            }
+            "day/inbox.json" => report || self == Run,
+            "work/sessions.json" | "work/agents/events.jsonl" => pm || workday,
+            "day/pm-edits.jsonl" | "day/pm-resets.json" => pm,
+            "day/loops.json" | "day/work-history.json" => workday || self == End,
+            "work/update-success.json" => self == Render,
+            "growth/days.jsonl" => matches!(self, Run | End),
+            "work/team.yaml" => self == Run,
+            "goals.yaml" | "work/projects.yaml" => true,
             "jobs/search.json" => !unread_search(rel),
-            _ if BOARD_FILES.contains(&rel) || rel.starts_with("work/live/") => false,
-            _ if rel.starts_with("work/agents/") => {
-                self == End && rel == "work/agents/events.jsonl"
+            _ if BOARD_FILES.contains(&rel)
+                || rel.starts_with("work/live/")
+                || rel.starts_with("work/agents/") =>
+            {
+                false
             }
             _ if rel.starts_with("ladders/") => !workday && rel.ends_with(".yaml"),
             _ if rel.starts_with("out/reports/job-switch-") => !workday,
             _ if rel.starts_with("day/pm-sending-") => self == Send,
-            _ if pm_plan_file(rel) || dated_day_file(rel, "work-", ".json") => report || workday,
-            _ if rel.starts_with("day/pm-") || rel.starts_with("day/log-") => report,
+            _ if pm_plan_file(rel) || dated_day_file(rel, "work-", ".json") => pm || workday,
+            _ if rel.starts_with("day/pm-") => pm,
+            _ if rel.starts_with("day/log-") => report,
             _ if rel.starts_with("day/handoff-") => self == End,
             _ if dated_day_file(rel, "", ".jsonl") => self != Plan && !workday,
             _ if matches!(
@@ -1655,13 +1665,7 @@ impl DayReader {
                     || self == Run
                         && matches!(
                             rel,
-                            "goals.yaml"
-                                | "metrics.jsonl"
-                                | "work/projects.yaml"
-                                | "work/evidence.jsonl"
-                                | "work/team.yaml"
-                                | "work/tasks.yaml"
-                                | "day/inbox.json"
+                            "metrics.jsonl" | "work/evidence.jsonl" | "work/tasks.yaml"
                         )
             }
         }
@@ -1674,7 +1678,14 @@ impl DayReader {
             || dated_day_file(rel, "pm-", ".md")
             || dated_day_file(rel, "pm-shown-", ".json")
             || (self == Self::Send && dated_day_file(rel, "pm-sending-", ".json"))
-            || matches!(rel, "day/pm-edits.jsonl" | "day/pm-resets.json")
+            || matches!(
+                rel,
+                "day/pm-edits.jsonl"
+                    | "day/pm-resets.json"
+                    | "day/signal-resets.json"
+                    | "work/feed/originals.jsonl"
+                    | "work/agents/events.jsonl"
+            )
             || matches!(
                 rel,
                 "jobs/target.yaml"
@@ -2564,7 +2575,8 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         }
     }
     let installed = plan_plugins(ctx).at(Stage::PLUGINS)?;
-    if opts.used && !opts.started && reader != Some(DayReader::Workday) {
+    if opts.used && !opts.started && !matches!(reader, Some(DayReader::Workday | DayReader::Render))
+    {
         super::rust28b::day::projects_ok(root).at(Stage::PROJECTS)?;
     }
     let mut settings = pin_clock(root).at(Stage::CLOCK)?;
@@ -4471,7 +4483,7 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
             stamped: true,
             used: true,
             records: true,
-            reader: Some(DayReader::Workday),
+            reader: Some(DayReader::Render),
             pages_off: !pages,
             extra_rows: true,
             team: true,

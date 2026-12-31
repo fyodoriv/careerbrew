@@ -1,2 +1,1 @@
 crates/cbcli/tests/day_inputs.rs,keep-native,rust-00,Check day readers against individual records and two days of real writes (#3494)
-crates/cbcli/tests/step_day_inputs.rs,keep-native,rust-00,Compare newly supported day inputs with the pinned reference (#3494)

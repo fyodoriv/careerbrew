@@ -391,7 +391,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else if sender {
             DayReader::Send
         } else {
-            DayReader::Log
+            DayReader::Grade
         }),
         &|rel| {
             (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
@@ -1703,11 +1703,6 @@ fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    if command == DayCommand::Next {
-        if let Some(problem) = inputs::check_damage(&store, &ctx.root, day) {
-            return Some(Some(damaged_stop(problem)));
-        }
-    }
     if matches!(command, DayCommand::Plan | DayCommand::End) {
         if let Some(problem) = inputs::check_damage(&store, &ctx.root, day).or_else(|| {
             inputs::saved_block_damage(&store, &ctx.root, day, command == DayCommand::Plan)
@@ -1766,7 +1761,12 @@ pub(super) fn damaged_day(
             return Some(damaged_stop(problem));
         }
     }
-    damaged_loop(store, root)
+    damaged_loop(store, root).or_else(|| {
+        if command == DayCommand::End && day.is_some_and(|d| inputs::day_ended(store, root, d)) {
+            return None;
+        }
+        inputs::signal_damage(store, root).map(damaged_stop)
+    })
 }
 
 pub(super) use inputs::{promo_time_error, watch_promo_fails};

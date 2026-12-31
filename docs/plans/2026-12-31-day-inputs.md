@@ -9,7 +9,7 @@ A lock or output written without reading its contents does not count.
 | Record | plan | next | focus | log | grade | send | end | run | check | history | render | feed | learn |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `.plaintext` | R | R | R | R | R | R | R | R | R | R | R | R | R |
-| `goals.yaml` | R | R | R | R | R | R | R | R | – | – | – | – | – |
+| `goals.yaml` | R | R | R | R | R | R | R | R | R | R | R | – | – |
 | `machine.yaml` | R | R | R | R | R | R | R | R | R | R | R | R | R |
 | `metrics.jsonl` | R | R | R | R | R | R | R | R | – | – | – | – | – |
 | `plugins.lock.json` | R | R | R | R | R | R | R | R | R | R | R | R | R |
@@ -21,26 +21,26 @@ A lock or output written without reading its contents does not count.
 | `work/evidence.jsonl` | R | R | R | R | R | R | R | R | – | – | – | – | – |
 | `work/live-sources.yaml` | – | – | – | – | – | – | – | – | – | – | – | R | – |
 | `work/outlook-auth.json` | R | R | R | R | R | R | R | – | – | – | – | R | – |
-| `work/projects.yaml` | R | R | R | R | R | R | R | R | – | – | – | – | – |
-| `work/sessions.json` | – | – | – | R | R | R | R | – | – | – | – | – | – |
+| `work/projects.yaml` | R | R | R | R | R | R | R | R | R | R | R | – | – |
+| `work/sessions.json` | – | – | – | – | R | R | R | R | R | R | R | – | – |
 | `work/sources.yaml` | R | R | R | R | R | R | R | – | – | – | – | R | – |
 | `work/standup.json` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/tasks.yaml` | R | R | R | R | R | R | R | R | – | – | – | – | – |
-| `work/team.yaml` | R | R | R | R | R | R | R | R | – | – | – | – | – |
-| `work/update-success.json` | – | – | – | – | – | – | – | R | R | R | R | – | – |
+| `work/team.yaml` | – | – | – | – | – | – | – | R | – | – | – | – | – |
+| `work/update-success.json` | – | – | – | – | – | – | – | – | – | – | R | – | – |
 | `work/board.jsonl` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/.board.jsonl.lock` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/feed/direct-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
-| `work/feed/events.jsonl` | – | – | – | R | R | R | R | R | R | R | R | R | R |
+| `work/feed/events.jsonl` | – | – | – | R | R | R | R | – | – | – | – | R | R |
 | `work/feed/feed-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
-| `work/feed/originals.jsonl` | – | – | – | – | – | – | – | – | – | – | – | R | – |
+| `work/feed/originals.jsonl` | – | – | – | R | R | R | R | – | – | – | – | R | – |
 | `day/calendars.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
-| `day/inbox.json` | R | R | R | R | R | R | R | R | – | – | – | – | – |
-| `day/loops.json` | – | – | – | – | – | – | R | – | – | – | – | – | – |
-| `day/signal-resets.json` | – | – | – | – | – | – | – | – | – | – | – | – | – |
+| `day/inbox.json` | – | – | – | R | R | R | R | R | – | – | – | – | – |
+| `day/loops.json` | – | – | – | – | – | – | R | R | R | R | R | – | – |
+| `day/signal-resets.json` | – | – | – | R | R | R | R | – | – | – | – | – | – |
 | `day/suggestions.jsonl` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `day/work-history.json` | – | – | – | – | – | – | R | R | R | R | R | – | – |
-| `growth/days.jsonl` | – | – | – | – | – | – | – | R | – | – | – | – | – |
+| `growth/days.jsonl` | – | – | – | – | – | – | R | R | – | – | – | – | – |
 | `jobs/search.json` | R | R | R | R | R | R | R | R | R | R | R | – | – |
 | `jobs/search-plan.json` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 | `jobs/target.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
@@ -48,22 +48,30 @@ A lock or output written without reading its contents does not count.
 | `tutor/synced-solved.json` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 | `plugins/*` | R | R | R | R | R | R | R | R | R | R | R | R | R |
 | `ladders/*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
-| `work/agents/*.{json,jsonl}` | – | – | – | – | – | – | R | – | – | – | – | – | – |
+| `work/agents/events.jsonl` | – | – | – | – | R | R | R | R | R | R | R | – | – |
+| `work/agents/*.{json,jsonl}` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/live/*.{json,jsonl}` | – | – | – | – | – | – | – | – | – | – | – | R | – |
 | `day/handoff-D.json` | – | – | – | – | – | – | R | – | – | – | – | – | – |
 | `day/log-D.md` | – | – | – | R | R | R | R | – | – | – | – | – | – |
 | `day/plan-D.json` | R | R | R | R | R | R | R | – | – | – | – | – | – |
-| `day/pm-D.md` | – | – | – | R | R | R | R | – | – | – | – | – | – |
-| `day/pm-sent-D.md` | – | – | – | R | R | R | R | R | R | R | R | – | R |
-| `day/pm-sent-outcome-D.json` | – | – | – | R | R | R | R | R | R | R | R | – | R |
-| `day/pm-sent-receipt-D.json` | – | – | – | R | R | R | R | R | R | R | R | – | R |
+| `day/pm-D.md` | – | – | – | – | R | R | R | – | – | – | – | – | – |
+| `day/pm-sent-D.md` | – | – | – | – | R | R | R | R | R | R | R | – | R |
+| `day/pm-sent-outcome-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
+| `day/pm-sent-receipt-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
 | `day/pm-sending-D.json` | – | – | – | – | – | R | – | – | – | – | – | – | – |
-| `day/pm-shown-D.json` | – | – | – | R | R | R | R | – | – | – | – | – | R |
-| `day/pm-edits.jsonl` | – | – | – | R | R | R | R | – | – | – | – | – | R |
-| `day/pm-resets.json` | – | – | – | R | R | R | R | – | – | – | – | – | – |
-| `day/work-D.json` | – | – | – | R | R | R | R | R | R | R | R | – | – |
+| `day/pm-shown-D.json` | – | – | – | – | R | R | R | – | – | – | – | – | R |
+| `day/pm-edits.jsonl` | – | – | – | – | R | R | R | – | – | – | – | – | R |
+| `day/pm-resets.json` | – | – | – | – | R | R | R | – | – | – | – | – | – |
+| `day/work-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | – |
 | `day/D.jsonl` | – | R | R | R | R | R | R | – | – | – | – | – | – |
 | `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+
+The agent wildcard excludes the events file listed above it.
+A watcher turn also rebuilds the inbox from suggestions and signal resets.
+Log and end rank saved questions with signal resets. They do not regenerate suggestions.
+History reads the saved history after building its plan.
+Only render checks the previous update stamp for stale output.
+Personal job search inputs do not apply on a corporate machine.
 
 ## Reader keys under src/careerbrew
 
@@ -71,7 +79,9 @@ A lock or output written without reading its contents does not count.
 - Log, grade and send use day/log.py build:53, render:249, PM edits:290 and send marks:740. See cli.py:2083,2931,2993.
 - End uses workday/end.py finish:217. The watcher calls the planner at day/watch.py:432,441 and learns sent updates at 281–289.
 - Run, check, history and render call workday/plan.py build:76 from cli.py:3624,3727,4138,4204. This includes day/pm_promises.py view:461 for the previous workday and workday/timing.py history:49.
-- The planner asks work/growth.py due_checks:159 for the native check list at day/planner.py:202. Use `1w` for a week. `weekly` fails the interval parser.
+- The planner asks work/growth.py due_checks:159 for the native check list at day/planner.py:202. Use `every: 1w` for a week. The damaged case is `every: weekly`.
+  Next can use a saved plan. Focus treats a failed due check as an empty list.
+  Neither command should reject a damaged interval. Plan, log and end name the bad field.
 - day/watch.py run_cycle:332 controls intake. day/pm_learn.py:125,143,223,274 separate send attempts from sent records and learned edits.
 - Sync copies and other unmatched siblings of dated files have no reader.
 
