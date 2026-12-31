@@ -50,6 +50,7 @@ In these examples `panel` means `node "$(careerbrew where)/web/src/desktop/work.
 
 Use this for **every coding exercise** in /work, including drills. Keep the problem in the chat and let the owner write the answer. Never open an outside terminal.
 
+- The Practice button opens the current coding exercise on a personal machine. If the current step is something else, it opens a reusable scratch file called `practice.py`. An unavailable teacher still reports an error.
 - For a current `teach next --json` exercise run `panel exercise`. It uses only the exercise id and starter or saved draft. It never opens a reference solution. The button on Teach me also sends the exercise on screen. If the lesson moved on, nothing opens: press **Load the current step**.
 - For another coding drill, run `panel practice SHORT-NAME` with a safe, stable lowercase name such as `practice-log`. Use only general exercises on a work Mac. Respect the job-search gate.
 - Use the native split or terminal tab. Orca requests it automatically. If a command comes back, run it with an in-app terminal action when supported. Otherwise show that one command to run in the app's integrated terminal. Never open Vim in a hidden agent shell. Reuse the active exercise tab.

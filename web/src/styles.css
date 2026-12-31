@@ -608,7 +608,9 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .decision > summary { display: flex; align-items: center; min-height: 44px; color: var(--muted); cursor: pointer; }
 .decision:not([data-empty], [data-preview]) > summary { display: none; }
 /* desktop panel: a waiting block is a card with its count and first items, one line each */
-.decision[data-preview] > summary { flex-direction: column; align-items: stretch; justify-content: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); }
+/* Keep long, unbroken titles from widening the grid track. */
+.decision[data-preview] { min-width: 0; }
+.decision[data-preview] > summary { min-width: 0; flex-direction: column; align-items: stretch; justify-content: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); }
 .decision[data-preview][open] > summary { margin-bottom: var(--space-2); }
 .decision-title { font-weight: 600; color: var(--ink); }
 .decision-title::before { content: "▸"; margin-right: var(--space-2); }

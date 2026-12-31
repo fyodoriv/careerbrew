@@ -311,6 +311,7 @@ async function lessons(names: string[], run: (at: {
     symlinkSync(checkout, join(home, "current"));
     writeFileSync(join(home, ".vimrc-interview"), "set number");
     writeFileSync(join(bin, "careerbrew"), '#!/bin/sh\nif [ "$1" = where ]; then echo "$HOME/current"; exit; fi\n'
+      + 'if [ "$(basename "$CAREERBREW_HOME")" = fresh ]; then echo \'{"kind":"goal"}\'; exit; fi\n'
       + 'printf \'{"kind":"exercise","id":"exercise:bee","exercise":{"id":"bee","starter":"%s"}}\' '
       + '"$(basename "$CAREERBREW_HOME")"\n', { mode:0o755 });
     writeFileSync(join(bin, "orca"), '#!/bin/sh\necho "$*" >>"$HOME/orca.log"\n'
@@ -386,3 +387,13 @@ it("treats a link to the checkout's own data folder as the default", () => {
     expect(() => exerciseFile(base, "bee", "", "../x")).toThrow();
   } finally { rmSync(base, { recursive:true, force:true }); }
 });
+
+it("offers a scratch file when Practice has no exercise and refuses a stale lesson", async () => {
+  await lessons(["fresh"], async ({ home, log, open }) => {
+    expect((await open("fresh", { expected:"bee" })).message).toContain("Load the current step");
+    expect(log()).toBe("");
+    expect((await open("fresh", {})).message).toBe("Requested Interview Vim in Orca.");
+    const scope = target(join(home, "fresh"), home).id.slice(0, 16);
+    expect(readFileSync(join(home, "interview-practice", scope, "practice.py"), "utf8")).toBe("");
+  });
+}, 30000);

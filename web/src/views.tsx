@@ -647,13 +647,14 @@ export function TodayView() {
   const day = useDayLog();
   // The desktop panel (US-124) folds the decisions to previews, so the workers show on its first screen.
   const panel = !!capturePanel();
+  const sourceStatus = <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />;
   return (
     <div className="stack">
-      <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
+      {!panel && sourceStatus}
       <OpenAsks compact={panel} />
       <InboxBlock type="question" items={day.items} onDone={day.onDone} compact={panel} />
       <InboxBlock type="proposal" items={day.items} onDone={day.onDone} compact={panel} />
-      {panel && <WorkSessions />}
+      {panel && <><WorkSessions />{sourceStatus}</>}
       <Section title="Next step" className="hero" block="next-step">
         <State q={q} label="the next step">
           {(d) => (

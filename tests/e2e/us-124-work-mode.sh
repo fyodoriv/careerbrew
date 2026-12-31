@@ -56,8 +56,10 @@ startup_problems() {  # $1 = a checkout
 }
 [ -z "$(startup_problems "$ROOT")" ] || fail "startup text opens more than the panel: $(startup_problems "$ROOT")"
 copy="$SCRATCH/startup-copy"
-mkdir -p "$copy"
-cp -R "$ROOT/commands" "$ROOT/skills" "$copy/"
+mkdir -p "$copy/commands" "$copy/skills/careerbrew-work-day" "$copy/skills/careerbrew-indie"
+cp "$ROOT/commands/careerbrew.md" "$copy/commands/"
+cp "$ROOT/skills/careerbrew-work-day/tracks.md" "$copy/skills/careerbrew-work-day/"
+cp "$ROOT/skills/careerbrew-indie/SKILL.md" "$copy/skills/careerbrew-indie/"
 printf '%s\n' 'node "$(careerbrew where)/web/src/desktop/work.ts" start' >>"$copy/commands/careerbrew.md"
 expect "$(startup_problems "$copy")" "panel launch instructions: 2" "a second launch instruction is found"
 printf '%s\n' 'Otherwise open it locally (`open -a "Google Chrome" <page>`).' >>"$copy/skills/careerbrew-indie/SKILL.md"

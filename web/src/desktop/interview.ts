@@ -68,17 +68,22 @@ export function edit(id: string, scope = "") {
 
 async function current() {
   const step = await command("careerbrew", ["teach", "next", "--json"]);
+  if (["approve", "card", "done", "drill", "goal", "lesson", "mistake", "resume", "validate"].includes(step.kind)) {
+    return null;
+  }
   const id = step.exercise?.id;
   if (step.kind !== "exercise" || step.id !== "exercise:" + id) throw new Error("No current exercise.");
   return { id, starter: step.exercise.starter };
 }
 
 // `expected` is the lesson exercise a page shows. It never picks what to open.
-export async function exercise(practice: string | undefined, window: Window, expected?: string) {
-  const { id, starter } = practice === undefined ? await current() : { id: practice, starter: "" };
-  if (practice === undefined && expected !== undefined && expected !== id) {
+export async function exercise(practice: string | undefined, window: Window, expected?: string, allowScratch = false) {
+  const lesson = practice === undefined ? await current() : { id: practice, starter: "" };
+  if (practice === undefined && expected !== undefined && expected !== lesson?.id) {
     return { message: "This exercise is no longer current. Press Load the current step, then try again." };
   }
+  if (!lesson && !allowScratch) throw new Error("No current exercise.");
+  const { id, starter } = lesson ?? { id: "practice", starter: "" };
   if (!interviewProfile(homedir())) throw new Error("Install the dotfiles Interview Vim profile first.");
   const scope = draftScope(process.env, checkout);
   exerciseFile(homedir(), id, starter, scope);

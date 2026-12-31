@@ -119,7 +119,7 @@ export function panel(open: typeof exercise = exercise, identity = "", reads = s
       if (expected !== undefined && !validExercise(expected)) throw new Error("Invalid exercise.");
       // Two clicks must not both see no practice terminal.
       const next = opening.catch(() => undefined)
-        .then(() => open(input.general ? "practice" : undefined, windows.get(String(input.window)) ?? {}, expected));
+        .then(() => open(input.general ? "practice" : undefined, windows.get(String(input.window)) ?? {}, expected, true));
       opening = next;
       return await next;
     } else throw new Error("Unknown operation.");

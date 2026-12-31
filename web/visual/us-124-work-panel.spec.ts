@@ -11,5 +11,6 @@ test("US-124: first desktop visit with a nested worker waiting", async ({ page }
   const sessions = region(page, "Work sessions");
   await expect(sessions.getByRole("button", { name: "Review notes" })).toBeVisible();
   await expect(page.locator('details[data-section="plan"]')).toHaveJSProperty("open", false);
+  await shot(page, "work-panel");
   await shot(sessions, "work-sessions");
 });
