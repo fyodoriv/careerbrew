@@ -103,7 +103,7 @@ case "$*" in
       stale|current) file=crates/cbcli/registry/registry.json ;;
     esac
     printf '{"body":"%s","files":[{"path":"%s"}],"changedFiles":1,"headRefOid":"%s"}\n' "$body" "$file" "$SHA" ;;
-  "pr view 2869 "*|"pr view 2873 "*)
+  "pr view 2869 "*|"pr view 3474 "*)
     draft=true
     if [[ $CASE == "hold-$3" ]]; then draft=false; fi
     printf '{"state":"OPEN","isDraft":%s}\n' "$draft" ;;
@@ -121,7 +121,7 @@ esac
 GH
   chmod +x "$SCRATCH/merge-bin/"*
   export CASE
-  for CASE in coordinator unreadable empty-config unknown wrong-repo no-repo no-session missing duplicate other empty short failed changed-head wrong-head red quick hold-2869 hold-2873 stale registry-error; do
+  for CASE in coordinator unreadable empty-config unknown wrong-repo no-repo no-session missing duplicate other empty short failed changed-head wrong-head red quick hold-2869 hold-3474 stale registry-error; do
     if "$ROOT/scripts/worker-merge.sh" 1 2>"$SCRATCH/reason"; then fail "$CASE allowed"; fi
     [[ ! -e $CALLS && -s $SCRATCH/reason ]] || fail "$CASE must explain and stop before merge"
   done
