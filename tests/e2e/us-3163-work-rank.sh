@@ -16,4 +16,8 @@ printf 'project_priority: []\n' > "$CAREERBREW_HOME/settings.yaml"
 cb work rank --json < "$SCRATCH/tasks" | jq -e '.tasks == [] and .notice == "project_priority is empty: every project is excluded" and .warnings == []' >/dev/null
 printf 'project_priority: [sample]\n' > "$CAREERBREW_HOME/settings.yaml"
 printf '[{"project":"sample","tasks":[]}]\n' | cb work rank --json | jq -e '.tasks == [] and (.notice | contains("empty"))' >/dev/null
+printf '%s\n' '[{"project":"sample","tasks":[{"number":6,"goal_link":"example"}]}]' > "$SCRATCH/next"
+cb work rank --tasks "$SCRATCH/next" --started 'sample#6' --json | jq -e '.recorded and .kind == "goal"' >/dev/null
+cb work rank --tasks "$SCRATCH/next" --started 'sample#6' --json | jq -e '.recorded == false' >/dev/null
+cb work rank --finished 'sample#6' --json | jq -e '.recorded and .finished != null' >/dev/null
 echo "PASS us-3163"

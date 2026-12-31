@@ -6,7 +6,7 @@ unset CAREERBREW_WORK_ARGS CAREERBREW_WORK_LEGACY CAREERBREW_WORK_PLAN
 cb init >/dev/null
 cat > "$SCRATCH/bin/gh" <<'GH'
 #!/bin/sh
-echo '[{"number":42}]'
+echo '[{"number":42,"labels":[],"assignees":[]}]'
 GH
 chmod +x "$SCRATCH/bin/gh"
 expect "$(cb work brief)" "CAREERBREW_WORK_PLAN=" "plans require configuration"

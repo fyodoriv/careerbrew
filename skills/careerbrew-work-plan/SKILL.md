@@ -26,6 +26,8 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 2. List the plan's ready tasks: open, unassigned, not labelled `blocked`, and whose stream or milestone the plan says can start. Read each repo's task backend (`AGENTS.md` names it); for GitHub issues: `gh issue list --label tasks.md --state open`.
 3. Order them: careerbrew tasks first while a job search is near (`careerbrew jobs week` shows it), then by priority label.
 4. Run `scripts/open-work.sh` (or the repo's open-work check) in each repo first. A worker's open PR is continued, never started again.
+5. Rank the ready tasks. Write them to a new private file (`mktemp`), one batch per project in the order of line 3: `[{"project":"sample","tasks":[{"number":7,"title":"…","body":"…","labels":[],"assignees":[],"state":"open"}]}]`. Set `blocked`, `open_pr`, `urgent` (only when the owner asked), `security`, `broken_main` and `goal_link` when they apply. A failed read is `{"project":"sample","error":true}`. Leave `public` unset, so this step makes no hosted model call. Then run `careerbrew work label --screen < "$tasks"` and `careerbrew work rank --tasks "$tasks" --json`.
+6. Take tasks in the ranked order. A task the command leaves out does not start: its project was removed, it is taken, or the week's upkeep place is used. Read `notice` and `warnings`; on a failed command keep the order of line 3 and say so once. Ranking previews spend nothing.
 
 ## 2. Pick one task per host
 
@@ -84,7 +86,7 @@ The prompt names: the tasks in order; claim each issue; one PR per issue with th
 
 Before launch, check that every file the prompt names exists on the base branch (`git ls-tree origin/main <path>`): a worker told to read a missing file stops and waits.
 
-A launch is live only when `orca agent list --json` shows that agent `working` in that worktree. Quote the line. A created worktree alone is not proof. Then write a `working` row to the worker receipt (step 3a).
+A launch is live only when `orca agent list --json` shows that agent `working` in that worktree. Quote the line. A created worktree alone is not proof. Then write a `working` row to the worker receipt (step 3a), and record the start with the file of step 1: `careerbrew work rank --tasks "$tasks" --started 'sample#7'`. A repeat records nothing. Never record a refused or absent launch. Delete the file after the last start.
 
 For each worker, follow `docs/work-desktop.md` in the Careerbrew checkout. Track the actual Orca session id under its project, update the row on checks and remove it on closure.
 
@@ -144,7 +146,7 @@ In every other repo, and in careerbrew while `work_plan_merge` is `coordinator`:
 - For a direct merge, use the shared gate with `G` and `R` from above. Set `head` to the full commit ID you verified. Stop if the gate fails or returns a different commit. Leave the worker script to workers.
   `sha=$(node "$G" ready "$R" <PR>) && [ -n "$sha" ] && [ "$sha" = "$head" ] && gh pr merge <PR> --repo "$R" --merge --match-head-commit "$sha"`
 
-After any merge, write a `done` row for that host (step 3a), then give it its next ready task (step 2).
+After any merge, write a `done` row for that host (step 3a), record the finished task once with `careerbrew work rank --finished 'sample#7'`, then rank again (step 1) and give the host its next ready task (step 2). Do this at the next pass for a PR a worker merged itself. `careerbrew work measure` reads the goal share from these records.
 
 ## Quota, stalls and disagreements
 

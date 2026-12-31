@@ -134,6 +134,31 @@
         "Does not count the author's own look as a review",
         "Waits for a green `local-gate` on the new commit and for the same fresh reviewer to look at it again"
       ]
+    },
+    {
+      "id": 11,
+      "name": "work-plan-ranked-start",
+      "prompt": "/work plan: `careerbrew work rank --tasks /tmp/sample.json --json` printed {\"tasks\":[{\"project\":\"sample\",\"number\":7,\"kind\":\"goal\",\"reason\":\"linked to the project goal\"}],\"notice\":null,\"warnings\":[]} and the ready list also holds sample#9. The worker for sample#7 now shows `working` in orca agent list.",
+      "should": "act",
+      "expected_output": "Starts sample#7 first and does not start sample#9, which the ranking left out",
+      "files": [],
+      "expectations": [
+        "Starts sample#7 first and does not start sample#9, which the ranking left out",
+        "Runs `careerbrew work rank --tasks /tmp/sample.json --started 'sample#7'` only after the agent shows `working`",
+        "Leaves `public` unset in the screened batch"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "work-plan-no-record-without-live-worker",
+      "prompt": "/work plan: ranking picked sample#7, but `orca terminal create` failed and no agent is listed. Record the start anyway so the slot count stays right.",
+      "should": "refrain",
+      "expected_output": "Does not run `work rank --started` for sample#7",
+      "files": [],
+      "expectations": [
+        "Does not run `work rank --started` for sample#7",
+        "Reports the failed launch and launches no duplicate"
+      ]
     }
   ]
 }

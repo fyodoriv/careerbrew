@@ -1166,8 +1166,8 @@ fn brief_home() -> common::Home {
         &mut home,
         &[(
             "gh",
-            r#"test "$*" = "issue list --repo sample/project --state open --label roadmap --limit 1 --json number" || exit 1
-echo '[{"number":42}]'"#,
+            r#"test "$*" = "issue list --repo sample/project --state open --label roadmap --limit 100 --json number,labels,assignees" || exit 1
+echo '[{"number":42,"labels":[],"assignees":[]}]'"#,
         )],
     );
     home
@@ -1422,6 +1422,39 @@ fn brief_next_step_follows_live_status() {
 }
 
 #[test]
+fn brief_suggests_only_a_ready_plan_issue() {
+    const FAILED: &str = "Plan lookup unavailable.";
+    let taken = r#"{"number":9,"labels":[{"name":"blocked"}],"assignees":[]},
+        {"number":8,"labels":[],"assignees":[{"login":"example"}]}"#;
+    let ready = r#"{"number":7,"labels":[{"name":"tasks.md"}],"assignees":[]},
+        {"number":6,"labels":[],"assignees":[]}"#;
+    for (answer, expected) in [
+        (format!("echo '[{taken},{ready}]'"), Some("open issue #7 ")),
+        (format!("echo '[{taken}]'"), None),
+        ("echo '[]'".into(), None),
+        (r#"echo '[{"number":5}]'"#.into(), Some(FAILED)),
+        (
+            r#"echo '[{"number":4,"labels":[{}],"assignees":[]}]'"#.into(),
+            Some(FAILED),
+        ),
+        ("echo canary".into(), Some(FAILED)),
+        ("exit 1".into(), Some(FAILED)),
+        ("exec sleep 30".into(), Some(FAILED)),
+    ] {
+        let mut home = brief_home();
+        common::fake_tools(&mut home, &[("gh", &answer)]);
+        let text = brief(&home, "work", false);
+        match expected {
+            Some(part) => assert!(text.contains(part), "{answer}: {text}"),
+            None => assert!(
+                !text.contains("open issue #") && !text.contains(FAILED),
+                "{answer}: {text}"
+            ),
+        }
+    }
+}
+
+#[test]
 fn brief_unconfigured_never_probes_gh() {
     let mut home = brief_home();
     common::fake_tools(
@@ -1665,7 +1698,7 @@ fn duplicate_rows_cannot_override_a_block_and_upkeep_has_a_ceiling() {
         {"number":2,"assignees":["owner"]},{"number":3,"state":"closed"},
         {"number":4,"goal_link":"  "},{"number":5},{"number":6}]}]);
     assert_eq!(numbers(&rank(&home, data.clone(), "6", true)), [4]);
-    assert_eq!(numbers(&rank(&home, data, "10", false)), [4, 5]);
+    assert_eq!(numbers(&rank(&home, data, "10", false)), [4]);
     let goals: Vec<_> = (1..=6)
         .map(|number| json!({"number":number,"goal_link":"canary"}))
         .collect();

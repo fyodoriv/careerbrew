@@ -2,6 +2,7 @@
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
 use careerbrew_projects::project_priority;
+use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,6 +20,9 @@ struct Candidate<'a> {
     goal: bool,
     worker: Option<&'a str>,
     emergency: Option<&'static str>,
+    rebuild: bool,
+    /// A confirmed start already used this task's weekly slot.
+    started: bool,
 }
 
 impl Candidate<'_> {
@@ -68,10 +72,26 @@ fn eligible(task: &Value) -> Result<bool, &'static str> {
     Ok(free)
 }
 
+/// Ordinary starts this ISO week. Previews never add to it.
+#[derive(Clone, Copy)]
+struct Week {
+    goal: usize,
+    upkeep: usize,
+}
+
+impl Week {
+    /// At most one upkeep start in each five ordinary starts, a part batch too.
+    fn upkeep_allowed(self) -> bool {
+        self.upkeep < (self.goal + self.upkeep + 1).div_ceil(5)
+    }
+}
+
+/// `week` is `None` when the record cannot be read: no ordinary upkeep then.
 fn select(
     mut queue: Vec<Candidate<'_>>,
     limit: usize,
     ranked: bool,
+    mut week: Option<Week>,
 ) -> (Vec<Value>, Option<&'static str>) {
     if !ranked {
         return (
@@ -91,32 +111,32 @@ fn select(
         .take(limit)
         .map(|t| t.decision(true))
         .collect();
-    let ordinary = &queue[first..];
+    // A started task keeps the slot it already used.
+    let (started, ordinary): (Vec<_>, Vec<_>) = queue[first..].iter().partition(|t| t.started);
+    let room = limit - picked.len();
+    picked.extend(started.iter().take(room).map(|t| t.decision(true)));
     let mut goals = ordinary.iter().filter(|t| t.goal).peekable();
-    let remaining = limit - picked.len();
-    let mut upkeep = ordinary
-        .iter()
-        .filter(|t| !t.goal)
-        .take((remaining / 5).max(1));
-    let notice = (goals.peek().is_none() && picked.len() < limit)
-        .then_some("Goal queue empty. Unused goal slots stay open.");
-    // A short batch still allows one upkeep task. Goal work can fill unused upkeep slots.
+    let mut upkeep = ordinary.iter().filter(|t| !t.goal).peekable();
+    let notice =
+        (goals.peek().is_none() && !started.iter().any(|t| t.goal) && picked.len() < limit)
+            .then_some("Goal queue empty. Unused goal slots stay open.");
     while picked.len() < limit {
-        let before = picked.len();
-        picked.extend(
-            goals
-                .by_ref()
-                .take(4.min(limit - before))
-                .map(|t| t.decision(true)),
-        );
-        if picked.len() < limit {
-            if let Some(task) = upkeep.next() {
-                picked.push(task.decision(true));
+        let allowed = week.is_some_and(Week::upkeep_allowed) && upkeep.peek().is_some();
+        let turn = week.is_some_and(|w| w.goal >= 4 * (w.upkeep + 1));
+        let task = if allowed && (turn || goals.peek().is_none()) {
+            upkeep.next()
+        } else {
+            goals.next()
+        };
+        let Some(task) = task else { break };
+        if let Some(week) = week.as_mut() {
+            if task.goal {
+                week.goal += 1;
+            } else {
+                week.upkeep += 1;
             }
         }
-        if picked.len() == before {
-            break;
-        }
+        picked.push(task.decision(true));
     }
     (picked, notice)
 }
@@ -186,6 +206,167 @@ pub(super) fn ranking(ctx: &Ctx) -> Result<Value, &'static str> {
     Ok(config)
 }
 
+/// One encrypted row per confirmed start, keyed `project#number`.
+const STARTS: &str = "work/allowance.yaml";
+const BAD_STARTS: &str =
+    "Check work/allowance.yaml with careerbrew data show work/allowance.yaml --keys before retrying.";
+/// The plan's own issues in careerbrew. Their work is the rebuild (#3158).
+const REBUILD_ISSUES: std::ops::RangeInclusive<u64> = 3158..=3171;
+
+fn date(value: &Value) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(value.as_str()?, "%Y-%m-%d").ok()
+}
+
+/// A damaged row fails the whole read: a lost start would free a slot twice.
+fn starts(ctx: &Ctx) -> Result<serde_json::Map<String, Value>, &'static str> {
+    let saved = read_config(ctx, STARTS).ok_or(BAD_STARTS)?;
+    if saved.is_null() && !ctx.root.join(STARTS).exists() {
+        return Ok(Default::default());
+    }
+    let rows = saved.as_object().ok_or(BAD_STARTS)?;
+    rows.values()
+        .all(|row| {
+            matches!(row["kind"].as_str(), Some("goal" | "upkeep"))
+                && date(&row["started"]).is_some()
+                && row["emergency"].is_boolean()
+                && row["rebuild"].is_boolean()
+                && row.get("finished").is_none_or(|day| date(day).is_some())
+        })
+        .then(|| rows.clone())
+        .ok_or(BAD_STARTS)
+}
+
+fn week(rows: &serde_json::Map<String, Value>, today: NaiveDate) -> Week {
+    let mut week = Week { goal: 0, upkeep: 0 };
+    for row in rows.values() {
+        if row["emergency"] == true
+            || date(&row["started"]).is_none_or(|day| day.iso_week() != today.iso_week())
+        {
+            continue;
+        }
+        if row["kind"] == "goal" {
+            week.goal += 1;
+        } else {
+            week.upkeep += 1;
+        }
+    }
+    week
+}
+
+/// Goal share of the tasks finished in the window, with and without the rebuild.
+/// `None` when nothing was ever recorded, so an unused feature stays quiet.
+pub(super) fn goal_share(
+    ctx: &Ctx,
+    since: NaiveDate,
+    today: NaiveDate,
+) -> Option<Result<(f64, f64), &'static str>> {
+    if !ctx.root.join(STARTS).exists() {
+        return None;
+    }
+    let share = || -> Result<(f64, f64), &'static str> {
+        let mut all = (0_u32, 0_u32);
+        let mut other = (0_u32, 0_u32);
+        for row in starts(ctx)?.values() {
+            if date(&row["finished"]).is_none_or(|day| !(since..=today).contains(&day)) {
+                continue;
+            }
+            let goal = u32::from(row["kind"] == "goal");
+            all = (all.0 + goal, all.1 + 1);
+            if row["rebuild"] == false {
+                other = (other.0 + goal, other.1 + 1);
+            }
+        }
+        if other.1 < 10 {
+            return Err("fewer than 10 finished tasks outside the rebuild in this window");
+        }
+        let percent = |(goal, all): (u32, u32)| f64::from(goal) * 100.0 / f64::from(all);
+        Ok((percent(all), percent(other)))
+    };
+    Some(share())
+}
+
+/// `project#number` as given to `--started` and `--finished`.
+fn task_key(value: &str) -> Result<(&str, u64), String> {
+    value
+        .rsplit_once('#')
+        .and_then(|(name, number)| Some((name, number.parse().ok().filter(|n| *n > 0)?)))
+        .filter(|(name, _)| !name.trim().is_empty())
+        .ok_or_else(|| "name the task as PROJECT#NUMBER".into())
+}
+
+fn change_starts(
+    ctx: &Ctx,
+    change: impl FnOnce(&mut serde_json::Map<String, Value>) -> Result<Value, String>,
+) -> Result<Value, String> {
+    let path = ctx.root.join(STARTS);
+    let bad = || BAD_STARTS.to_owned();
+    std::fs::create_dir_all(ctx.root.join("work")).map_err(|_| bad())?;
+    careerbrew_vault::lock::with_lock(&path, || -> Result<Value, String> {
+        let mut rows = starts(ctx)?;
+        let before = rows.clone();
+        let report = change(&mut rows)?;
+        if rows != before {
+            let vault = careerbrew_vault::transfer::Context::from_env().map_err(|_| bad())?;
+            vault
+                .store()
+                .write_yaml(
+                    &path,
+                    &careerbrew_setup::value::to_canon(&Value::Object(rows)),
+                )
+                .map_err(|_| bad())?;
+        }
+        Ok(report)
+    })
+    .map_err(|_| bad())?
+}
+
+fn receipt(key: &str, row: &Value, recorded: bool) -> Value {
+    json!({"task":key,"kind":row["kind"],"started":row["started"],
+        "finished":row["finished"],"recorded":recorded})
+}
+
+fn finish(ctx: &Ctx, task: &str) -> Result<Value, String> {
+    let (name, number) = task_key(task)?;
+    let key = format!("{name}#{number}");
+    let today = careerbrew_teacher::today(&ctx.root);
+    // An owner correction made after the start decides the kind.
+    let labels = super::work_label::for_rank(ctx, &mut Vec::new());
+    let label = &labels[name][number.to_string()];
+    let owner = match ranking(ctx) {
+        Ok(config) if label["owner"] == true => Some(
+            if super::work_label::linked(label, &config["projects"][name]) {
+                "goal"
+            } else {
+                "upkeep"
+            },
+        ),
+        _ => None,
+    };
+    change_starts(ctx, |rows| {
+        let row = rows
+            .get_mut(&key)
+            .ok_or("this task has no confirmed start. Nothing recorded.")?;
+        let new = row.get("finished").is_none();
+        if new {
+            row["finished"] = json!(today.to_string());
+            if let Some(kind) = owner {
+                row["kind"] = json!(kind);
+            }
+        }
+        Ok(receipt(&key, row, new))
+    })
+}
+
+fn rebuild(project: &str, number: u64, task: &Value) -> bool {
+    task["rebuild"] == true
+        || (project == "careerbrew" && REBUILD_ISSUES.contains(&number))
+        || task["labels"].as_array().is_some_and(|labels| {
+            labels
+                .iter()
+                .any(|label| label == "work-revamp" || label["name"] == "work-revamp")
+        })
+}
+
 fn check_names(config: &Value, projects: Option<&[Value]>, warnings: &mut Vec<String>) {
     if let Some(fields) = config.as_object() {
         for key in fields.keys() {
@@ -246,6 +427,18 @@ fn flag(task: &Value, key: &str, location: &str, warnings: &mut Vec<String>) -> 
 }
 
 fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
+    let confirmed = match (args.text("started"), args.text("finished")) {
+        (Some(_), Some(_)) => return Err("use --started or --finished, not both".into()),
+        (_, Some(task)) => return finish(ctx, task),
+        (task, _) => task.map(task_key).transpose()?,
+    };
+    // A retry spends nothing and needs no task snapshot.
+    if let Some((name, number)) = confirmed {
+        let key = format!("{name}#{number}");
+        if let Some(row) = starts(ctx)?.get(&key) {
+            return Ok(receipt(&key, row, false));
+        }
+    }
     let limit = usize::try_from(args.int("limit").unwrap_or(5))
         .ok()
         .filter(|n| *n > 0)
@@ -255,7 +448,13 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     let projects = membership(ctx)
         .map_err(|message| warnings.push(message.to_owned()))
         .ok();
+    if confirmed.is_some() && projects.is_none() {
+        return Err("project_priority could not be read. No start recorded.".into());
+    }
     if projects.as_ref().is_some_and(Vec::is_empty) {
+        if confirmed.is_some() {
+            return Err("project_priority is empty. No start recorded.".into());
+        }
         return Ok(json!({
             "tasks": [], "warnings": [], "failed_projects": [],
             "notice": "project_priority is empty: every project is excluded"
@@ -271,6 +470,10 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     } else {
         Value::Null
     };
+    let record = starts(ctx);
+    if let Err(message) = &record {
+        warnings.push(format!("No ordinary upkeep until repaired. {message}"));
+    }
     let config = settings.unwrap_or_default();
     check_names(&config, projects.as_deref(), &mut warnings);
     let ranked = repair.is_none() && config["enabled"] != false;
@@ -352,10 +555,15 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     goal: false,
                     worker: label["worker"].as_str(),
                     emergency: None,
+                    rebuild: false,
+                    started: record
+                        .as_ref()
+                        .is_ok_and(|rows| rows.contains_key(&format!("{name}#{number}"))),
                 });
                 queue.len() - 1
             });
             let candidate = &mut queue[position];
+            candidate.rebuild |= rebuild(name, number, task);
             candidate.goal |= goal
                 && if label.is_null() {
                     nonempty(&task["goal_link"])
@@ -375,7 +583,25 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     }
     // A second copy must never undo a block or a failed project read.
     queue.retain(|t| !failed.contains(&t.project) && !unavailable.contains(&(t.project, t.number)));
-    let (tasks, empty) = select(queue, limit, ranked);
+    let today = careerbrew_teacher::today(&ctx.root);
+    if let Some((name, number)) = confirmed {
+        let task = queue
+            .iter()
+            .find(|t| t.project == name && t.number == number)
+            .ok_or("this task is not available in the snapshot. No start recorded.")?;
+        let key = format!("{name}#{number}");
+        return change_starts(ctx, |rows| {
+            let new = !rows.contains_key(&key);
+            let row = rows.entry(key.clone()).or_insert_with(|| {
+                json!({"kind":if task.goal {"goal"} else {"upkeep"},
+                    "emergency":task.emergency.is_some(),"rebuild":task.rebuild,
+                    "started":today.to_string()})
+            });
+            Ok(receipt(&key, row, new))
+        });
+    }
+    let week = record.ok().map(|rows| week(&rows, today));
+    let (tasks, empty) = select(queue, limit, ranked, week);
     let notice = match (repair, empty) {
         (Some(message), _) => Some(message),
         (_, Some(_)) if incomplete.is_some() => incomplete,

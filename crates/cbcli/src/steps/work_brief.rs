@@ -21,6 +21,8 @@ fn rule(id: &str) -> Option<&'static str> {
 const SETUP: &str =
     "To resume a plan set CAREERBREW_WORK_PLAN=owner/repo:label in the host environment.";
 
+/// The newest open plan issue that nobody holds and nothing blocks.
+/// `None` is a failed or unreadable lookup, `Some(None)` no ready issue.
 fn open_plan(setting: &str) -> Option<Option<u64>> {
     let (repo, label) = setting.split_once(':')?;
     let (owner, project) = repo.split_once('/')?;
@@ -40,8 +42,18 @@ fn open_plan(setting: &str) -> Option<Option<u64>> {
         .env_remove("GH_HOST")
         .env("GH_PROMPT_DISABLED", "1")
         .args([
-            "issue", "list", "--repo", repo, "--state", "open", "--label", label, "--limit", "1",
-            "--json", "number",
+            "issue",
+            "list",
+            "--repo",
+            repo,
+            "--state",
+            "open",
+            "--label",
+            label,
+            "--limit",
+            "100",
+            "--json",
+            "number,labels,assignees",
         ]);
     let (status, text) =
         careerbrew_sources::transport::quiet_tool(gh, std::time::Duration::from_secs(5))?;
@@ -49,11 +61,19 @@ fn open_plan(setting: &str) -> Option<Option<u64>> {
         return None;
     }
     let rows: Vec<Value> = serde_json::from_str(&text).ok()?;
-    match rows.as_slice() {
-        [] => Some(None),
-        [row] => Some(Some(row["number"].as_u64()?)),
-        _ => None,
+    // gh lists newest first. One bad row makes the whole answer unreadable.
+    let mut ready = None;
+    for row in &rows {
+        let number = row["number"].as_u64()?;
+        let blocked = row["labels"]
+            .as_array()?
+            .iter()
+            .any(|label| label["name"] == "blocked");
+        if row["assignees"].as_array()?.is_empty() && !blocked {
+            ready = ready.or(Some(number));
+        }
     }
+    Some(ready)
 }
 
 fn plan_line() -> Option<String> {

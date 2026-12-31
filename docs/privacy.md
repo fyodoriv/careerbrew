@@ -583,6 +583,9 @@ Removing a project from the ranked list excludes it even if metadata remains.
 
 Keep the input and output local. Prefer stdin. Delete any caller-owned snapshot after use.
 The rank command saves no task labels and sends nothing to GitHub or a model.
+A preview writes nothing. `--started` and `--finished` write `work/allowance.yaml` in the encrypted data folder.
+It holds the project, issue number, goal or upkeep, the urgent and rebuild flags, and the start and finish days. It stores no issue text.
+Delete the file to forget these records and the week's count.
 Only the local JSON result names projects and gives decisions. Keep it out of logs.
 
 `work/labels.yaml` in the encrypted data folder holds the project, issue number, goal link, worker tier and either an owner correction or a digest of the screening inputs and fallback status.
