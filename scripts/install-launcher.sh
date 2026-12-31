@@ -44,9 +44,8 @@ if [ -n "$asked" ] || { [ -e "$launcher" ] && grep -qx 'chosen=yes' "$launcher";
 fi
 mode="$default"
 # Older updaters still run this repair after a failed download or build.
-if { [ -e "$launcher" ] || [ "$asked" = native ]; } &&
-  ! "$root/target/release/careerbrew-native" --version </dev/null >/dev/null 2>&1; then
-  echo "not installed: the native program did not start. Run scripts/native-program.sh first. The launcher is unchanged." >&2
+if ! "$root/target/release/careerbrew-native" --version </dev/null >/dev/null 2>&1; then
+  echo "not installed: the native program is missing or did not start. Run scripts/native-program.sh first. The launcher is unchanged." >&2
   exit 1
 fi
 

@@ -880,6 +880,43 @@ fn rollback_keeps_quotes_in_checkout_and_records_paths() {
 }
 
 #[test]
+fn scheduled_job_check_only_shows_launch_fields_for_matching_jobs() {
+    let fixture = Rollback::new("client");
+    let scan = include_str!("../../../INSTALL.md")
+        .split_once("## Check scheduled jobs before updating")
+        .unwrap()
+        .1
+        .split("```bash")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    let jobs = fixture.repo.parent().unwrap().join("Library/LaunchAgents");
+    std::fs::create_dir_all(&jobs).unwrap();
+    for job in ["one.plist", "two.plist"] {
+        std::fs::write(jobs.join(job), "").unwrap();
+    }
+    script(
+        &fixture.bin.join("plutil"),
+        r#"case "$2:$6" in
+Label:*/one.plist) echo first ;;
+Program:*/one.plist) echo /bin/python3 ;;
+ProgramArguments:*/one.plist) echo '["task"]' ;;
+Label:*) echo unrelated ;;
+Program:*) echo /bin/other ;;
+ProgramArguments:*) exit 1 ;;
+*) echo hidden ;;
+esac"#,
+    );
+    let out = ok(fixture.command("bash").args(["-c", scan]));
+    assert_eq!(
+        out.trim(),
+        "Label first\nProgram /bin/python3\nProgramArguments [\"task\"]"
+    );
+}
+
+#[test]
 fn scheduled_job_uses_the_loaded_label_even_when_the_file_name_differs() {
     let fixture = Rollback::new("client");
     let reload = include_str!("../../../INSTALL.md")
@@ -901,8 +938,12 @@ fn scheduled_job_uses_the_loaded_label_even_when_the_file_name_differs() {
 echo example.loaded"#,
     );
     script(&fixture.bin.join("id"), "echo 501");
-    script(&fixture.bin.join("launchctl"), r#"echo "$*""#);
-    let out = ok(fixture.command("bash").args(["-c", reload]));
+    script(
+        &fixture.bin.join("launchctl"),
+        r#"echo "$*" >>"$HOME/calls""#,
+    );
+    ok(fixture.command("bash").args(["-c", reload]));
+    let out = std::fs::read_to_string(fixture.repo.parent().unwrap().join("calls")).unwrap();
     assert_eq!(
         out.lines().collect::<Vec<_>>(),
         [

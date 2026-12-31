@@ -524,6 +524,12 @@ fn a_checkout_path_with_an_apostrophe_gives_a_working_launcher() {
     let home = temp.path().canonicalize().unwrap();
     let checkout = home.join("it's a $HOME checkout");
     std::fs::create_dir(&checkout).unwrap();
+    std::fs::create_dir_all(checkout.join("target/release")).unwrap();
+    std::os::unix::fs::symlink(
+        "/bin/echo",
+        checkout.join("target/release/careerbrew-native"),
+    )
+    .unwrap();
     let run = |program: &Path, args: &[&std::ffi::OsStr]| {
         let out = Command::new(program)
             .args(args)

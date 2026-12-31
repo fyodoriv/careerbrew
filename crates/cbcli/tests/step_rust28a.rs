@@ -660,6 +660,35 @@ fn says(h: &Home, args: &[&str], want: &str) {
 }
 
 #[test]
+fn start_and_checkup_only_validate_report_names() {
+    let mut h = prepare_setup(&Setup {
+        id: "rust28a-handoff",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    oracle::checkup_fixture(&mut h);
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    for args in [
+        &["start", "--no-watch", "--no-web", "--no-refresh"][..],
+        &["checkup", "--offline"][..],
+    ] {
+        for (name, refused) in [("résumé.json", false), ("start-20261130-090000.json", true)] {
+            restore(&h);
+            let dir = h.data.join("out/reports");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(name), r#"{"seq":"bad"}"#).unwrap();
+            let out = observe_current(&h, args, &Side::Native);
+            assert_eq!(
+                out.code == Some(64),
+                refused,
+                "{args:?} {name} {:?}",
+                out.code
+            );
+        }
+    }
+}
+
+#[test]
 fn start_and_checkup_match_the_recording_without_a_child() {
     let mut h = prepare_setup(&Setup {
         id: "rust28a-handoff",

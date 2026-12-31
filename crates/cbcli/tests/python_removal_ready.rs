@@ -35,18 +35,27 @@ fn a_launcher_on_a_checkout_without_python_runs_the_program_or_names_one_step() 
                 .env("CAREERBREW_EVENTS", "off");
             command
         };
-        let installed = command(Path::new("/bin/bash"))
-            .arg(repo().join("scripts/install-launcher.sh"))
-            .args(mode)
-            .arg(&checkout)
-            .output()
-            .unwrap();
+        let install = || {
+            command(Path::new("/bin/bash"))
+                .arg(repo().join("scripts/install-launcher.sh"))
+                .args(mode)
+                .arg(&checkout)
+                .output()
+                .unwrap()
+        };
+        let installed = install();
         if mode.is_some() {
             assert_eq!(installed.status.code(), Some(64));
             assert!(!bin.join("careerbrew").exists());
             continue;
         }
-        assert!(installed.status.success(), "{installed:?}");
+        assert_eq!(installed.status.code(), Some(1), "{installed:?}");
+        assert!(!bin.join("careerbrew").exists());
+        assert!(String::from_utf8_lossy(&installed.stderr).contains("scripts/native-program.sh"));
+        let program = checkout.join("target/release/careerbrew-native");
+        std::os::unix::fs::symlink("/bin/echo", &program).unwrap();
+        assert!(install().status.success());
+        std::fs::remove_file(&program).unwrap();
         let run = || {
             command(Path::new("/bin/sh"))
                 .arg(bin.join("careerbrew"))

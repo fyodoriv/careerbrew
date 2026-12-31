@@ -81,7 +81,12 @@ if [ -f lefthook.yml ] && command -v lefthook >/dev/null 2>&1; then
 fi
 
 step "Install the careerbrew command"
-scripts/install-launcher.sh
+if [ -f Cargo.toml ] && [ ! -x target/release/careerbrew-native ] &&
+  { [ "${SETUP_SKIP_RELEASE:-0}" = 1 ] || [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; }; then
+  echo "skipped: setup skipped the native build. Run scripts/native-program.sh before installing the launcher."
+else
+  scripts/install-launcher.sh
+fi
 
 step "Health check"
 scripts/doctor.sh --contributor

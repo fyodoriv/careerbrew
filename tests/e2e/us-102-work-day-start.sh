@@ -89,6 +89,9 @@ printf '[project]\nname = "fixture"\nversion = "0.0.1"\n' >"$SCRATCH/app/pyproje
 g "$SCRATCH/app" add scripts commands skills Agentfile.yaml pyproject.toml
 g "$SCRATCH/app" commit -m update-fixture
 g "$SCRATCH/app" push origin main
+mkdir -p "$SCRATCH/app/target/release"
+ln -s "$NATIVE" "$SCRATCH/app/target/release/careerbrew-native"
+printf '/target/\n' >>"$SCRATCH/app/.git/info/exclude"
 cat >"$SCRATCH/update-bin/uv" <<'SH'
 #!/bin/sh
 echo uv >>"$UPDATE_LOG"

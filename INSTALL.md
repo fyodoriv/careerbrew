@@ -24,14 +24,19 @@ The December program lacks this check. On that version or if the inventory is in
 ```bash
 for job in "$HOME"/Library/LaunchAgents/*.plist; do
   [ -f "$job" ] || continue
-  printf '%s\n' "$job"
-  plutil -p "$job"
+  label=$(plutil -extract Label raw -o - "$job" 2>/dev/null) || label=
+  program=$(plutil -extract Program raw -o - "$job" 2>/dev/null) || program=
+  args=$(plutil -extract ProgramArguments json -o - "$job" 2>/dev/null) || args=
+  if printf '%s\n' "$label" "$program" "$args" | grep -Eiq 'python|careerbrew|(^|[^[:alnum:]_])uv([^[:alnum:]_]|$)'; then
+    printf 'Label %s\nProgram %s\nProgramArguments %s\n' "$label" "$program" "$args"
+  fi
 done
 ```
 
 For each affected careerbrew job, replace the old program and its Python arguments in `ProgramArguments` with the absolute launcher path from `command -v careerbrew`. Keep the careerbrew arguments.
+If the job also has a `Program` key pointing to Python or uv, change it to the same launcher path.
 Replace `FILE` with that job's filename stem. The loaded job uses the plist's `Label`, which can differ from the filename.
-Compare the loaded arguments before and after the reload, then repeat the check.
+Reload the job, then repeat the check above.
 
 ```bash
 (
@@ -39,11 +44,11 @@ Compare the loaded arguments before and after the reload, then repeat the check.
   job="$HOME/Library/LaunchAgents/FILE.plist"
   label=$(plutil -extract Label raw -o - "$job")
   domain="gui/$(id -u)"
-  if launchctl print "$domain/$label"; then
+  if launchctl print "$domain/$label" >/dev/null; then
     launchctl bootout "$domain/$label"
   fi
   launchctl bootstrap "$domain" "$job"
-  launchctl print "$domain/$label"
+  launchctl print "$domain/$label" >/dev/null
 )
 ```
 
@@ -327,7 +332,7 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.
 `~/.local/bin/careerbrew` starts the built native program, so a start needs no Python.
-Update an older launcher with `scripts/install-launcher.sh`.
+Run `scripts/install-launcher.sh` after installing the program. A first install exits with code 1 and writes no launcher if the program cannot start.
 If the binary is missing or cannot run, the launcher exits with code 1. Run `scripts/native-program.sh` in the checkout and retry.
 Unsupported inputs return exit 64 and print a repair message. The launcher never retries a command through uv.
 The watcher retries unsupported turns at the configured interval. Quiet, successful turns increase the wait. Web requests receive the refusal as JSON.
@@ -339,6 +344,9 @@ If a helper copy fails, free disk space and retry `scripts/build-native.sh`. The
 The [rollback pin](config/rollback-commit.txt) selects the revision that checks saved command approvals and accepts older proof IDs.
 Without Rust, that exact commit needs a release tag and a program for your platform. If either is missing, install the pinned Rust tools to build locally.
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
+Before switching, record the value and source shown by `careerbrew config | awk '$1 == "day_branch_return" {print $2, $3}'`.
+If enabled, run `careerbrew config set day_branch_return false` so the updater cannot switch to main before reading the pin.
+If the program cannot start, disable this setting with the rollback launcher before running any day update.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
 On a work machine, get approval **before starting the block** for all downloads, including uv, Cargo, npm and the native program. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
@@ -463,10 +471,12 @@ Keep both local branches and the worktree. The old updater fetches from the loca
 Restart agents with that same launcher on PATH. For a scheduled job, service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it. Unset `CAREERBREW_WEB_BIN` and `CAREERBREW_NATIVE_BIN` there too. The rollback launcher clears both overrides. LinkedIn uses the native program installed in the rollback checkout.
 Check that the web app shows your existing records before writing anything.
 To switch back, stop those processes, run `scripts/install-launcher.sh --native` in the original checkout and restart them.
+Restore the previous `day_branch_return` setting after switching back, or if you cancel the rollback.
+If you disabled it, run `careerbrew config set day_branch_return true` for an explicit value or `careerbrew config unset day_branch_return` for an inherited value.
 A failed start check during a local build restores the previous executable.
 
 For LinkedIn, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.
-The default launcher checks package metadata before starting the server. An explicit `CAREERBREW_LINKEDIN_UPSTREAM` selects a custom command.
+The default launcher checks package metadata before starting the server.
 
 Let each machine take one daily update before the Python files leave. Older launchers can still try to run the removed package.
 An old `.venv` is then only a note in `scripts/doctor.sh`: you can delete the folder.

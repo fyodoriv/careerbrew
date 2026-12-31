@@ -687,12 +687,10 @@ fn passed(done: &Output) {
 #[test]
 fn the_launcher_prints_its_checkout_and_runs_careerbrew_there() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = root();
-    passed(&install(
-        tmp.path(),
-        &root,
-        &[("CAREERBREW_LAUNCHER_FORCE", "1")],
-    ));
+    let root = tmp.path().canonicalize().unwrap().join("checkout");
+    fs::create_dir_all(root.join("target/release")).unwrap();
+    std::os::unix::fs::symlink("/bin/echo", root.join("target/release/careerbrew-native")).unwrap();
+    passed(&install(tmp.path(), &root, &[]));
     let launcher = tmp.path().join("bin/careerbrew");
     let mode = fs::metadata(&launcher).unwrap().permissions().mode();
     assert_ne!(mode & 0o111, 0, "the launcher can run");

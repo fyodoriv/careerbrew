@@ -85,13 +85,15 @@ impl Parsed {
 // Native-only options must not change the legacy ambiguity diagnostics.
 // Both parsers check exact spellings before they look for abbreviations.
 fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
+    if (command, option, prefix) == ("work.project.set", "--goal", "--g") {
+        return false;
+    }
     !matches!(
         (command, option),
         ("cards.next", "--answer")
             | ("exercises.list", "--number")
             | ("day.start", "--gate")
             | ("teach.next", "--daily")
-            | ("work.project.set", "--goal")
             | (
                 "work.proofs.list",
                 "--check" | "--one-to-one" | "--week-page" | "--prep"
@@ -805,6 +807,17 @@ mod tests {
         let both = parse(&r, name, &words("billing --g team --goal delivery")).unwrap();
         assert_eq!(both.text("group"), Some("team"));
         assert_eq!(both.text("goal"), Some("delivery"));
+        for flag in ["--go", "--goa"] {
+            assert_eq!(
+                parse(
+                    &r,
+                    name,
+                    &words(&format!("billing --g team {flag} delivery"))
+                )
+                .unwrap(),
+                both
+            );
+        }
     }
 
     #[test]

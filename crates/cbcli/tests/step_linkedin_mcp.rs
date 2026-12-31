@@ -1341,6 +1341,22 @@ fn the_installed_server_starts_directly() {
 }
 
 #[test]
+fn missing_installed_server_names_the_pinned_install() {
+    let home = Home::new();
+    let env = [
+        ("CAREERBREW_LINKEDIN_UPSTREAM", ""),
+        ("PATH", "/nonexistent"),
+    ];
+    let out = home.command("status", &env).output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("pipx install --force mcp-server-linkedin==4.31.0"),
+        "{out:?}"
+    );
+}
+
+#[test]
 fn a_missing_launcher_is_named() {
     let home = Home::new();
     let env = [("CAREERBREW_LINKEDIN_UPSTREAM", "/nowhere/uvx")];

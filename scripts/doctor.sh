@@ -98,7 +98,10 @@ if [ -f .env.example ]; then
   done
 fi
 # Commands and skills call `careerbrew` and read `$(careerbrew where)` (issue #304). A note in a linked worktree.
-if command -v careerbrew >/dev/null 2>&1 && root="$(careerbrew where 2>/dev/null)" && [ -d "$root/skills" ]; then
+if [ "${1:-}" = --contributor ] && [ -f Cargo.toml ] && [ ! -x "$native" ] &&
+  { [ "${SETUP_SKIP_RELEASE:-0}" = 1 ] || [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; }; then
+  echo "note  setup skipped the native build and launcher installation"
+elif command -v careerbrew >/dev/null 2>&1 && root="$(careerbrew where 2>/dev/null)" && [ -d "$root/skills" ]; then
   # The launcher answers "where" itself. Only --version starts the program.
   if [ ! -x "$native" ] && { [ "${SETUP_SKIP_RELEASE:-0}" = 1 ] || [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; }; then
     echo "note  careerbrew command on PATH ($root); setup skipped the build"
