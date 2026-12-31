@@ -413,7 +413,7 @@ pub(in crate::steps) enum Caller {
     Watch,
 }
 
-pub(in crate::steps) fn refresh_log(
+pub(in crate::steps) fn save_for_watch(
     caller: Caller,
     ctx: &Ctx,
     wall: i64,

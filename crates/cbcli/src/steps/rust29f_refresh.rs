@@ -19,7 +19,7 @@
 //!
 //! `plan_work` is the watcher's turn in a home with planned tasks, goals or
 //! results (#1665): the same sources, and a rebuild from
-//! `rust13::watch` and `daylog::refresh_log`.
+//! `rust13::watch` and `daylog::save_for_watch`.
 //!
 //! `plan` checks everything before the start's first write and returns None
 //! for any home this port could read another way: a task list, a stored
@@ -660,7 +660,7 @@ fn plan_turn(
             return watch_blame("Cannot confirm the local date");
         }
         if calendar_ok
-            && daylog::refresh_log(caller, ctx, wall, also, false, &mut "", None) != Some(true)
+            && daylog::save_for_watch(caller, ctx, wall, also, false, &mut "", None) != Some(true)
         {
             return watch_blame("Cannot build today's log");
         }
@@ -1922,7 +1922,7 @@ impl Refresh {
                 step_failed(root, "log", "TypeError");
             } else {
                 let mut why = "OSError";
-                let saved = daylog::refresh_log(
+                let saved = daylog::save_for_watch(
                     self.caller,
                     ctx,
                     wall,
