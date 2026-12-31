@@ -458,31 +458,76 @@ async function upgrade(run: (at: {
   }
 }
 
+// The released bridge, run from its own revision, with stand-in host programs.
+async function releasedBridge(home: string, root: string, children: ChildProcess[]) {
+  // This revision still serves panel.html on a side origin and uses HTTP on panel.sock.
+  const release = "c06f1163c2de81d132a2cbc6f8518c74ce749aef";
+  const old = join(home, "old");
+  const bin = join(home, "bin");
+  mkdirSync(old);
+  writeFileSync(join(old, "package.json"), '{"type":"module"}');
+  for (const name of ["work.ts", "host.ts", "interview.ts", "server.ts", "sessions.ts", "panel.html"]) {
+    writeFileSync(join(old, name), execFileSync("git", ["show", release + ":web/src/desktop/" + name]));
+  }
+  writeFileSync(join(bin, "careerbrew"), '#!/bin/sh\n'
+    + 'if [ "$1" = open ]; then echo http://127.0.0.1:21987/; else echo \'{"sessions":[]}\'; fi\n', { mode:0o755 });
+  writeFileSync(join(bin, "orca"), '#!/bin/sh\necho "$*" >>"$HOME/orca.log"\n'
+    + 'case "$1 $2 $3" in\n'
+    + '  "agent show "*) result=\'{"places":[{"worktreeId":"tree"}]}\';;\n'
+    + '  "browser tab list") result=$(cat "$HOME/tabs.json");;\n'
+    + '  *) result=\'{"agents":[]}\';;\n'
+    + 'esac\nprintf \'{"ok":true,"result":%s}\\n\' "$result"\n', { mode:0o755 });
+  const env = { HOME:home, CAREERBREW_HOME:root, PATH:bin + ":/usr/bin:/bin" };
+  const node = (dir: string, args: string[], extra = {}) =>
+    promisify(execFile)(process.execPath, [join(dir, "work.ts"), ...args], { env:{ ...env, ...extra } });
+  // A stand-in for the owner's terminal.
+  const owner = (args: string[], answer: string) => new Promise<string>((resolve, reject) => {
+    const tty = "data:text/javascript,process.stdin.isTTY=true;process.stdout.isTTY=true";
+    execFile(process.execPath, ["--import", tty, join(__dirname, "work.ts"), ...args], { env },
+      (error, out) => error ? reject(error) : resolve(out)).stdin!.end(answer);
+  });
+  children.push(spawn(process.execPath, [join(old, "work.ts"), "serve"], { env, stdio:"ignore" }));
+  await expect.poll(() => existsSync(join(home, ".local/state/careerbrew/desktop/panel.sock"))).toBe(true);
+  return { old, node, owner };
+}
+
+it("reuses and ends the released coordinator under the id its own start stored", async () => {
+  await upgrade(async ({ home, to, children }) => {
+    const { old, node, owner } = await releasedBridge(home, to.root, children);
+    const stored = "orca_session_id:" + a;
+    const chat = { ORCA_AGENT_SESSION_ID:stored };
+    const url = (await node(old, ["start"], chat)).stdout.trim().split(" ").at(-1)!;
+    const browser = { method:"POST", headers:{ Origin:new URL(url).origin, "X-Work-Browser":"a".repeat(32) } };
+    const list = () => fetch(url + "list", browser);
+    await node(old, ["pair", (await (await list()).json()).code]);
+    await node(old, ["track", b, "claude", "local_" + b, "Worker", "working", stored]);
+    // Each label with the label of its parent row.
+    const tree = async () => {
+      const { rows: found } = await (await list()).json() as { rows: { key:string; parent?:string; label:string }[] };
+      return found.map(row => [row.label, found.find(other => other.key === row.parent)?.label ?? ""]);
+    };
+    const both = [["Work coordinator", ""], ["Worker", "Work coordinator"]];
+    expect(await tree()).toEqual(both);
+    await owner(["released"], "yes\n");
+    await node(__dirname, ["start"], chat);
+    expect(await tree()).toEqual(both);
+    await node(__dirname, ["end", stored]);
+    expect(await tree()).toEqual([["Worker", ""]]);
+    // A registration under the bare id is the same chat. Either form ends it.
+    for (const ended of [stored, a]) {
+      await node(__dirname, ["start"], chat);
+      expect(await tree()).toEqual(both);
+      await node(__dirname, ["track", a, "orca", a, "Coordinator", "working"]);
+      expect(await tree()).toHaveLength(2);
+      await node(__dirname, ["end", ended]);
+      expect(await tree()).toEqual([["Worker", ""]]);
+    }
+  });
+}, 30000);
+
 it("keeps one released panel and all its worker links on two upgrade starts", async () => {
   await upgrade(async ({ home, to, children }) => {
-    // This revision still serves panel.html on a side origin and uses HTTP on panel.sock.
-    const release = "c06f1163c2de81d132a2cbc6f8518c74ce749aef";
-    const old = join(home, "old");
-    const bin = join(home, "bin");
-    mkdirSync(old);
-    writeFileSync(join(old, "package.json"), '{"type":"module"}');
-    for (const name of ["work.ts", "host.ts", "interview.ts", "server.ts", "sessions.ts", "panel.html"]) {
-      writeFileSync(join(old, name), execFileSync("git", ["show", release + ":web/src/desktop/" + name]));
-    }
-    writeFileSync(join(bin, "careerbrew"), '#!/bin/sh\n'
-      + 'if [ "$1" = open ]; then echo http://127.0.0.1:21987/; else echo \'{"sessions":[]}\'; fi\n', { mode:0o755 });
-    writeFileSync(join(bin, "orca"), '#!/bin/sh\necho "$*" >>"$HOME/orca.log"\n'
-      + 'case "$1 $2 $3" in\n'
-      + '  "agent show "*) result=\'{"places":[{"worktreeId":"tree"}]}\';;\n'
-      + '  "browser tab list") result=$(cat "$HOME/tabs.json");;\n'
-      + '  *) result=\'{"agents":[]}\';;\n'
-      + 'esac\nprintf \'{"ok":true,"result":%s}\\n\' "$result"\n', { mode:0o755 });
-    const env = { HOME:home, CAREERBREW_HOME:to.root, PATH:bin + ":/usr/bin:/bin" };
-    const node = (dir: string, args: string[], extra = {}) =>
-      promisify(execFile)(process.execPath, [join(dir, "work.ts"), ...args], { env:{ ...env, ...extra } });
-    const legacySocket = join(home, ".local/state/careerbrew/desktop/panel.sock");
-    children.push(spawn(process.execPath, [join(old, "work.ts"), "serve"], { env, stdio:"ignore" }));
-    await expect.poll(() => existsSync(legacySocket)).toBe(true);
+    const { old, node, owner } = await releasedBridge(home, to.root, children);
     const { stdout } = await node(old, ["start"]);
     const url = stdout.trim().split(" ").at(-1)!;
     const browser = { method:"POST", headers:{ Origin:new URL(url).origin, "X-Work-Browser":"a".repeat(32) } };
@@ -518,12 +563,6 @@ it("keeps one released panel and all its worker links on two upgrade starts", as
       const add = ["track", late, "codex", late, "Late worker", "working", b];
       await expect(node(__dirname, add)).rejects.toMatchObject({ stderr:expect.stringContaining("released panel") });
       expect((await (await list()).json()).rows).toEqual(roster);
-      // A stand-in for the owner's terminal.
-      const owner = (args: string[], answer: string) => new Promise<string>((resolve, reject) => {
-        const tty = "data:text/javascript,process.stdin.isTTY=true;process.stdout.isTTY=true";
-        execFile(process.execPath, ["--import", tty, join(__dirname, "work.ts"), ...args], { env },
-          (error, out) => error ? reject(error) : resolve(out)).stdin!.end(answer);
-      });
       await owner(["released"], "yes\n");
       await node(__dirname, add);
       await node(__dirname, ["end", c]);
@@ -542,7 +581,7 @@ it("keeps one released panel and all its worker links on two upgrade starts", as
       writeFileSync(join(home, "tabs.json"), JSON.stringify({ tabs:[] }));
       const again = await node(__dirname, ["start"], { ORCA_AGENT_SESSION_ID:"orca_session_id:" + a });
       expect(again.stdout).toContain(url);
-      expect(await labels()).toEqual(["Work coordinator", "Worker", "Late worker"]);
+      expect(await labels()).toEqual(["Coordinator", "Worker", "Late worker"]);
       const fresh = () => fetch(url + "list", { ...browser, headers:{ ...browser.headers, "X-Work-Browser":"b".repeat(32) } });
       const pending = await (await fresh()).json();
       await owner(["approve"], pending.code + "\n");
