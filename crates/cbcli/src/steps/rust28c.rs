@@ -2263,7 +2263,8 @@ fn home(
     }
     let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let questions = if inbox {
-        real::questions(&ctx.store(), root, wide)
+        // A watcher rebuild ranks questions after dismissals and signal resets.
+        real::questions(&ctx.store(), root, wide || reader == Some(DayReader::Log))
     } else {
         Some(Vec::new())
     };

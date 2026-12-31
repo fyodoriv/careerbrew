@@ -229,7 +229,12 @@ fn weekly_check_uses_a_numeric_interval() {
     for args in COMMANDS.iter().copied().chain([start]) {
         let h = home();
         put(&h, "work/checks.yaml", &checks);
-        write(&h, args);
+        if args == ["day", "send"] {
+            // Build a mail link. The default transport requires confirmation.
+            write(&h, &["day", "send", "--via", "email"]);
+        } else {
+            write(&h, args);
+        }
     }
 }
 

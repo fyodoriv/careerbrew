@@ -68,6 +68,7 @@ A lock or output written without reading its contents does not count.
 
 The agent wildcard excludes the events file listed above it.
 A watcher turn also rebuilds the inbox from suggestions and signal resets.
+It ranks open questions after dismissals and checks the PM edit and reset paths even before a sent update exists.
 Log and end rank saved questions with signal resets. They do not regenerate suggestions.
 History reads the saved history after building its plan.
 Only render checks the previous update stamp for stale output.
@@ -82,6 +83,7 @@ Personal job search inputs do not apply on a corporate machine.
 - The planner asks work/growth.py due_checks:159 for the native check list at day/planner.py:202. Use `every: 1w` for a week. The damaged case is `every: weekly`.
   Next can use a saved plan. Focus treats a failed due check as an empty list.
   Neither command should reject a damaged interval. Plan, log and end name the bad field.
+  The valid interval test uses `day send --via email` to build a mail link. The default transport exits 2 without confirmation.
 - day/watch.py run_cycle:332 controls intake. day/pm_learn.py:125,143,223,274 separate send attempts from sent records and learned edits.
 - Sync copies and other unmatched siblings of dated files have no reader.
 

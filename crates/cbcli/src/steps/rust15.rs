@@ -1616,19 +1616,21 @@ impl DayReader {
         let workday = matches!(self, Workday | Render | Run);
         let pm = matches!(self, Grade | Send | End);
         let report = pm || self == Log;
+        let watch = self == Log && crate::handover::checking_watch_inputs();
         match rel {
             "work/live-sources.yaml"
             | "work/standup.json"
             | "work/feed/direct-cycle.json"
             | "work/feed/feed-cycle.json" => false,
             // A turn regenerates the inbox. A standalone log only ranks saved questions.
-            "day/suggestions.jsonl" => self == Log && crate::handover::checking_watch_inputs(),
+            "day/suggestions.jsonl" => watch,
             "day/signal-resets.json" | "work/feed/originals.jsonl" | "work/feed/events.jsonl" => {
                 report
             }
             "day/inbox.json" => report || self == Run,
             "work/sessions.json" | "work/agents/events.jsonl" => pm || workday,
-            "day/pm-edits.jsonl" | "day/pm-resets.json" => pm,
+            // Manual turns check both paths before learning from sent updates.
+            "day/pm-edits.jsonl" | "day/pm-resets.json" => pm || watch,
             "day/loops.json" | "day/work-history.json" => workday || self == End,
             "work/update-success.json" => self == Render,
             "growth/days.jsonl" => matches!(self, Run | End),
