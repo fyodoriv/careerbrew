@@ -165,14 +165,14 @@ day.watch,"Manual turn stopped. Cannot list evidence sources. Run careerbrew day
 day.watch,"Manual turn stopped. Cannot match the program to this checkout. Rebuild it in this checkout.",crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,refuse,
 day.watch,"Manual turn stopped. Cannot use the clock override. Set CAREERBREW_NOW to a full date and time with seconds.",crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,refuse,
 day.watch,"Manual turn stopped. Cannot use the watcher settings. Check the values in settings.yaml.",crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,refuse,
-day.watch,"Manual turn stopped. Cannot check whether the daily scan is due. Check jobs/daily-scan.json.",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,refuse,
+day.watch,"Manual turn stopped. Cannot check whether the daily scan is due. Check jobs/daily-scan.json and the role in machine.yaml.",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,refuse,
 day.watch,"Manual turn stopped. The cpu_history field in day/watch.json must be a list. Restore the list from a backup.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_as,state,refuse,
 day.watch,"Manual turn stopped. Cannot use the source cursors in day/cursors.json. Check each source and its time.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_as,state,refuse,
 day.watch,"Manual turn stopped. Cannot build today's log from the saved data. Run careerbrew day check.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,state,refuse,
 day.watch,"Manual turn stopped. Cannot use the metrics folder. Set CAREERBREW_METRICS_DIR to a full path.",crates/cbcli/src/steps/rust28e3.rs::owed,state,refuse,
 day.watch,"Manual turn stopped. Cannot build today's inbox from the saved data. Run careerbrew day check.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,state,refuse,
 day.watch,"Manual turn stopped. Extra knowledge is enabled. Unset CAREERBREW_EXTRA_KNOWLEDGE.",crates/cbcli/src/steps/rust28c.rs::prepare_save,state,refuse,
-day.watch,"Manual turn stopped. A data file is a link or a folder. Put the real file back.",crates/cbcli/src/steps/rust28c.rs::walk,state,refuse,
+day.watch,"Manual turn stopped. A data file or folder is a link, or a folder is in the place of a file. Put the real one back.",crates/cbcli/src/steps/rust28c.rs::walk,state,refuse,
 day.watch,"Check day/watch.json for an invalid version or one outside the native numeric range. A version written as text must use ASCII digits and fit a signed 64-bit integer.",crates/day/src/watch.rs::state;crates/cbcli/src/steps/rust23.rs::day_watch,rare,refuse,
 day.watch;POST /api/watch/on,Watcher startup preflight or a turn outside native dispatch,crates/cbcli/src/steps/rust23.rs::run;crates/cbcli/src/steps/watch_loop.rs::start;crates/cbcli/src/steps/watch_loop.rs::run_watcher;crates/web/src/watch_acts.rs::post,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a machine whose company plugin sets team settings,crates/cbcli/src/steps/watch_loop.rs::settings,normal,done,#1835

@@ -3134,7 +3134,7 @@ fn once_names_a_link_in_place_of_a_file() {
     std::os::unix::fs::symlink(".plaintext", &path).unwrap();
     one_cause(
         home.run(ONCE),
-        "Manual turn stopped. A data file is a link or a folder. Put the real file back.",
+        "Manual turn stopped. A data file or folder is a link, or a folder is in the place of a file. Put the real one back.",
     );
     fs::remove_file(path).unwrap();
     home.write("metrics.jsonl", "");
@@ -3148,11 +3148,39 @@ fn once_names_a_folder_in_place_of_a_file() {
     fs::create_dir(&path).unwrap();
     one_cause(
         home.run(ONCE),
-        "Manual turn stopped. A data file is a link or a folder. Put the real file back.",
+        "Manual turn stopped. A data file or folder is a link, or a folder is in the place of a file. Put the real one back.",
     );
     fs::remove_dir(path).unwrap();
     home.write("work/board.jsonl", "");
     repaired(&home);
+}
+
+#[test]
+fn once_names_a_link_to_an_empty_growth_folder() {
+    let home = Home::new();
+    let empty = home.dir.path().join("empty");
+    fs::create_dir(&empty).unwrap();
+    std::os::unix::fs::symlink(empty, home.data().join("growth")).unwrap();
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. A data file or folder is a link, or a folder is in the place of a file. Put the real one back.",
+    );
+}
+
+#[test]
+fn once_cannot_use_a_plugin_suggestion_with_a_large_integer() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write(
+        "day/suggestions.jsonl",
+        r#"{"origin":"plugin:demo","plugin":"demo","ref":"one","what":"Review","why":"Due today","extra":9223372036854775808}"#,
+    );
+    let out = home.run(ONCE);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        "error: day/suggestions.jsonl: cannot use the suggestions (fix: check its last change, or restore a backup). Nothing was changed.\n"
+    );
 }
 
 #[test]
@@ -3164,7 +3192,7 @@ fn once_names_broken_suggestions() {
     assert_eq!(out.status.code(), Some(64), "{out:?}");
     assert_eq!(
         String::from_utf8(out.stderr).unwrap(),
-        "error: day/suggestions.jsonl: cannot read the suggestions (fix: restore it from a backup). Nothing was changed.\n"
+        "error: day/suggestions.jsonl: cannot use the suggestions (fix: check its last change, or restore a backup). Nothing was changed.\n"
     );
     home.write("day/suggestions.jsonl", "");
     repaired(&home);
@@ -3178,7 +3206,7 @@ fn once_names_an_empty_task_file() {
     assert_eq!(out.status.code(), Some(64), "{out:?}");
     assert_eq!(
         String::from_utf8(out.stderr).unwrap(),
-        "error: work/tasks.yaml: cannot read the task list (fix: restore it from a backup). Nothing was changed.\n"
+        "error: work/tasks.yaml: cannot use the task list (fix: check its last change, or restore a backup). Nothing was changed.\n"
     );
     home.write("work/tasks.yaml", ONE_TASK);
     repaired(&home);
@@ -3325,13 +3353,24 @@ fn once_names_a_setting_with_the_wrong_type() {
 }
 
 #[test]
+fn once_names_the_daily_scan_check_for_a_numeric_role() {
+    let home = Home::new();
+    home.write("machine.yaml", "role: 1\n");
+    home.write("settings.yaml", "jobs_scan_daily: true\n");
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. Cannot check whether the daily scan is due. Check jobs/daily-scan.json and the role in machine.yaml.",
+    );
+}
+
+#[test]
 fn once_names_the_enabled_daily_scan() {
     let home = Home::new();
     home.write("settings.yaml", "jobs_scan_daily: true\n");
     home.write("jobs/daily-scan.json", r#"{"runs":3}"#);
     one_cause(
         home.run(ONCE),
-        "Manual turn stopped. Cannot check whether the daily scan is due. Check jobs/daily-scan.json.",
+        "Manual turn stopped. Cannot check whether the daily scan is due. Check jobs/daily-scan.json and the role in machine.yaml.",
     );
     home.write("jobs/daily-scan.json", r#"{"runs":[]}"#);
     repaired(&home);

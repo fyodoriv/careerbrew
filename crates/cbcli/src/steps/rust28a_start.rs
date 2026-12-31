@@ -352,7 +352,7 @@ fn unedited(
         }
         let held = store.read_text(&path, None, false).ok().or_else(|| {
             if meta.is_symlink() || meta.is_dir() {
-                return crate::handover::watch_blame("data file is a link or a folder");
+                return crate::handover::watch_blame("data file or folder is a link");
             }
             None
         })?;

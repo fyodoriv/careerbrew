@@ -70,15 +70,15 @@ pub(crate) const WATCH_TASKS: &str = "work/tasks.yaml";
 pub(crate) fn watch_record_error() -> Option<String> {
     let file = ROW.get()?;
     let problem = match file {
-        WATCH_SUGGESTIONS => "cannot read the suggestions",
-        WATCH_TASKS => "cannot read the task list",
+        WATCH_SUGGESTIONS => "cannot use the suggestions",
+        WATCH_TASKS => "cannot use the task list",
         _ => return None,
     };
     clear_blame();
     Some(careerbrew_vault::damaged::file_message(
         file,
         problem,
-        "restore it from a backup",
+        "check its last change, or restore a backup",
     ))
 }
 
