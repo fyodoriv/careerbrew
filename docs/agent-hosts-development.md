@@ -392,6 +392,14 @@ Prediction recorded against 97555bc51, before the change.
 - **Pivot** — Any unapproved access, second window, skipped validation or overwritten answer stops rollout. Keep the original chat usable.
 - **Anchor** — US-124 requires one app. US-115 keeps sessions with their tasks.
 
+### Keep the desktop bridge current during updates (#3460)
+
+- **Hypothesis** — A live panel keeps the daemon running past the idle limit. Checking its build on the next start will load new behavior without losing active worker links or moving the user's draft.
+- **Measurement** — Run the hosted desktop tests with two builds under the same data root. Start the panel twice before and after an update. Inspect the number of tabs, linked workers and draft contents.
+- **Success** — One panel, one current bridge and every active worker after the update. No approved code transfers to a new daemon. Zero outside terminals and zero lost drafts.
+- **Pivot** — A missing link or stale build blocks rollout. Never stop an unrelated process. Give a recovery action in the current app.
+- **Anchor** — US-30 requires background updates and US-124 keeps the session in the calling app.
+
 ## Desktop session panel and interview practice (US-115, US-124)
 
 - **Hypothesis**. A single live view of the existing project records plus host worker locations will let an owner find work across three desktop apps without starting a second session. Routing exercises through the host terminal will preserve answers across repeated starts.
