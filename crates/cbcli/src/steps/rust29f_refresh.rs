@@ -1042,8 +1042,11 @@ fn meeting_rows(
     let (terms, _) = ctx.scan_terms()?;
     // A team roster adds its own matches to the feed rules.
     let roster = careerbrew_feed::feed::roster(root).ok()?;
-    // Never publish an unclassified meeting as work.
-    let rules = careerbrew_web::watch_input::watch_rules(store, root);
+    // A personal mark alone cannot replace a saved result. Wait for rules
+    // before inserting the meeting. Each pull rereads today's ended events.
+    let Some(rules) = careerbrew_web::watch_input::watch_rules(store, root) else {
+        return Some((Vec::new(), notes));
+    };
     // The owner's marks on feed events, by event id.
     let marks: Vec<serde_json::Value> = store
         .read_jsonl(&root.join("work/feed/events.jsonl"), false)
@@ -1080,12 +1083,7 @@ fn meeting_rows(
             None => None,
         };
         let probe = careerbrew_feed::feed::clean_with_terms(&probe, "event", &terms).ok()?;
-        let personal = match &rules {
-            Some(rules) => careerbrew_feed::feed::analyze(&probe, rules, "user", mark, &roster)
-                ["personal"]
-                .as_bool()?,
-            None => true,
-        };
+        let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &roster);
         let mut row = serde_json::json!({
             "id": id, "at": end, "kind": "meeting",
             "title": event.title, "source": "calendar", "origin": "user",
@@ -1093,7 +1091,7 @@ fn meeting_rows(
         if !event.uid.is_empty() {
             row["ref"] = event.uid.clone().into();
         }
-        if event.personal || personal {
+        if event.personal || read["personal"].as_bool()? {
             row["personal"] = true.into();
         }
         if event.led {

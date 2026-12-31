@@ -3676,7 +3676,9 @@ fn isolated_source(source: &str, file: &str, bad: &str, kept: &str, previous: &s
             .unwrap()
             .contains("Fresh change"));
     }
-    if source != "calendar" {
+    if source == "feed" {
+        assert!(saved_meetings(&home).is_empty());
+    } else if source != "calendar" {
         let results = fs::read_to_string(home.data().join("day/2026-12-03.jsonl")).unwrap();
         assert!(
             results.lines().any(|line| {
@@ -3727,6 +3729,62 @@ fn isolate_unreadable_mail() {
 #[test]
 fn isolate_unreadable_repositories() {
     isolated_source("evidence","work/sources.yaml","sources: 3\n","work/evidence.jsonl","{\"id\":\"previous\",\"at\":\"2026-12-02T09:00:00\",\"title\":\"Previous change\",\"kind\":\"commit\"}\n");
+}
+
+fn saved_meetings(home: &Home) -> Vec<Value> {
+    let path = home.data().join("day/2026-12-03.jsonl");
+    if !path.exists() {
+        return Vec::new();
+    }
+    fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["kind"] == "meeting")
+        .collect()
+}
+
+#[test]
+fn repaired_rules_classify_the_deferred_meeting() {
+    let home = Home::new();
+    home.write("settings.yaml", "timezone: Etc/UTC\n");
+    home.write("work/tasks.yaml", ONE_TASK);
+    let path = working_calendar_and_git(&home);
+    let ics = home.dir.path().join("working.ics");
+    fs::write(
+        &ics,
+        fs::read_to_string(&ics)
+            .unwrap()
+            .replace("Dentist", "Planning"),
+    )
+    .unwrap();
+    let pull = || {
+        let out = watcher_replies(&home).env("PATH", &path).output().unwrap();
+        assert!(
+            out.status.success() && home.python_starts().is_empty(),
+            "{out:?}"
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    home.write("work/feed-rules.yaml", "rules: [\n");
+    let log = pull();
+    assert!(log.contains("work/feed-rules.yaml"), "{log}");
+    assert!(saved_meetings(&home).is_empty());
+
+    home.write(
+        "work/feed-rules.yaml",
+        "rules:\n- {name: personal, when: {text: [dentist]}, personal: true}\n",
+    );
+    // Make the next calendar pull due without changing any saved results.
+    let mut cursors: Value =
+        serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
+    cursors.as_object_mut().unwrap().remove("calendar");
+    home.write("day/cursors.json", &cursors.to_string());
+    let log = pull();
+    let meetings = saved_meetings(&home);
+    assert_eq!(meetings.len(), 1, "{log}");
+    assert_eq!(meetings[0]["title"], "Planning");
+    assert!(meetings[0].get("personal").is_none(), "{meetings:?}");
 }
 
 #[test]
