@@ -1,1 +1,2 @@
 crates/cbcli/tests/step_day_seeded.rs,keep-native,rust-00,Parity of the day commands in a seeded-style home
+crates/cbcli/tests/handover_sentences.rs,keep-native,rust-00,Native command proofs for the handover audit (#3490)

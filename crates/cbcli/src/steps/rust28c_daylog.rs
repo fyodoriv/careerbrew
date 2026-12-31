@@ -564,13 +564,13 @@ fn save<T>(
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
         View::Watch(_) | View::CheckWatch | View::Start(_) | View::Log(_) | View::Sending(_) => {
-            !crate::steps::unowned::knowledge_changed()
+            !super::unsupported_knowledge_setting()
         }
         // The web app is the owner's own screen. Python builds its day log with
         // no look at `agent_may_read_business`.
         View::Web(_) => !crate::steps::unowned::knowledge_changed(),
-        View::Grading(_) => !crate::steps::unowned::knowledge_changed(),
-        View::End { .. } if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
+        View::Grading(_) => !super::unsupported_knowledge_setting(),
+        View::End { .. } if ctx.terminal() => !super::unsupported_knowledge_setting(),
         View::End { cfg: Some(_), .. } => super::planner_hidden(ctx)?,
         View::End { cfg: None, .. } => hidden_view(ctx)?,
     };

@@ -1,0 +1,188 @@
+//! Commands whose documented handovers escaped the ledger (#3490).
+mod common;
+
+use common::{native_checkout, native_command, prepare_setup, strict, Setup};
+
+#[test]
+fn backup_rejects_a_named_user_and_day_start_accepts_the_port() {
+    strict("2026-11-30T09:00:00");
+    for (args, settings, code, words) in [
+        (
+            &["backup", "create"][..],
+            "backup_targets: ['~nonexistent3490/test']\n",
+            2,
+            "paths starting with ~name/ are unsupported",
+        ),
+        (
+            &["day", "start", "--update-only"][..],
+            "serve_port: 8123\n",
+            1,
+            "updated: no",
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "command-settings",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        });
+        std::fs::write(home.data.join("settings.yaml"), settings).unwrap();
+        // No Git executable or network access for the update check.
+        let out = native_command(&home, args)
+            .env("PATH", &home.home)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(words),
+            "{out:?}"
+        );
+    }
+}
+
+#[test]
+fn standalone_planners_redact_across_legacy_line_breaks() {
+    strict("2026-11-30T09:00:00");
+    for (verb, words) in [
+        ("plan", "09:00-10:00  [REDACTED]"),
+        ("next", "next: Work on [REDACTED] now"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "legacy-lines",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: UTC\nrun_pages: false\n"),
+                (
+                    "work/tasks.yaml",
+                    "tasks: [{id: \"two\\nlines\", title: Test}]\n",
+                ),
+                ("sensitive-terms.txt", "twolines\n"),
+            ],
+        });
+        let out = native_command(&home, &["day", verb]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            text.contains(words) && !text.contains("two\nlines"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn next_redacts_a_saved_multiline_reason() {
+    strict("2026-11-30T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "saved-reason",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: UTC\nrun_pages: false\n"),
+            ("work/tasks.yaml", "tasks: [{id: t001, title: Test}]\n"),
+            ("sensitive-terms.txt", "twolines\n"),
+            (
+                "day/plan-2026-11-30.json",
+                r#"{"schedule":[{"task":"t001","reason":"two\nlines","start":"2026-11-30T09:00:00","end":"2026-11-30T10:00:00"}]}"#,
+            ),
+        ],
+    });
+    let out = native_command(&home, &["day", "next"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("why: [REDACTED]"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn start_accepts_dated_pm_records() {
+    strict("2026-11-30T09:00:00");
+    for (path, content) in [
+        ("day/pm-2026-11-30.md", "Draft\n"),
+        ("day/pm-sent-2026-11-30.md", "Draft\n"),
+        ("day/pm-sending-2026-11-30.json", "{}"),
+    ] {
+        let mut home = prepare_setup(&Setup {
+            id: "dated-update",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: UTC\nrun_pages: false\n"),
+            ],
+        });
+        native_checkout(&mut home);
+        std::fs::create_dir_all(home.data.join("day")).unwrap();
+        let file = home.data.join(path);
+        std::fs::write(&file, content).unwrap();
+        let out = native_command(&home, &["start", "--no-refresh", "--no-web", "--no-watch"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{path}: {out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("data root:"));
+        assert_eq!(std::fs::read_to_string(file).unwrap(), content);
+    }
+}
+
+#[test]
+fn empty_week_stops_focus_but_measure_can_report_no_data() {
+    strict("2026-11-30T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "empty-week",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: UTC\nwork_days: []\n"),
+        ],
+    });
+    for (verb, code, words) in [
+        (
+            "focus",
+            1,
+            "No workdays are set. Add at least one day to work_days",
+        ),
+        ("measure", 0, "bad_merge_percent no data"),
+    ] {
+        let out = native_command(&home, &["work", verb]).output().unwrap();
+        assert_eq!(out.status.code(), Some(code), "{verb}: {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(words),
+            "{verb}: {out:?}"
+        );
+    }
+}
+
+#[test]
+fn explicit_default_knowledge_keeps_the_day_native() {
+    strict("2026-11-30T09:00:00");
+    for (command, code, words) in [
+        ("day log", 0, "log for "),
+        ("day send", 2, "not sent: add --yes"),
+        ("day pm-grade", 0, "ladder generic-swe"),
+        ("day plan", 0, "plan for "),
+        ("day next", 0, "next:"),
+        ("day end", 0, "PM draft"),
+        ("work focus", 0, "Right now:"),
+        ("start --no-refresh --no-web --no-watch", 0, "data root:"),
+    ] {
+        let mut home = prepare_setup(&Setup {
+            id: "explicit-knowledge",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: UTC\nrun_pages: false\n"),
+                ("work/tasks.yaml", "tasks: [{id: t001, title: Check}]\n"),
+            ],
+        });
+        native_checkout(&mut home);
+        let args = command.split_whitespace().collect::<Vec<_>>();
+        let out = native_command(&home, &args)
+            .env("CAREERBREW_EXTRA_KNOWLEDGE", "1")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{command}: {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(words),
+            "{command}: {out:?}"
+        );
+    }
+}

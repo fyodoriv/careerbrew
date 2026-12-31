@@ -208,6 +208,8 @@ day.watch;POST /api/watch/on,A watcher turn whose work evidence holds an empty t
 day.watch;POST /api/watch/on,A watcher turn whose work evidence holds a time with no zone,crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1835
 day.watch,"day/watch.json cannot be read, so delete day/watch.json and try again.",crates/cbcli/src/steps/watch_loop.rs::watch_on,state,refuse,
+day.watch,"A secret calendar subscription cannot use a proxy, so retry on a direct connection.",crates/day/src/meetings.rs::located,rare,refuse,
+start;day.plan,"A Graph calendar address is ambiguous, so set an ASCII API address without a query or use the default.",crates/day/src/meetings.rs::graph_api,rare,refuse,
 day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with a proposed task an agent added,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
 day.watch;POST /api/watch/on,A watcher turn with a task that holds a recorded impact,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
@@ -342,6 +344,7 @@ plugin.new;machine.new-user;machine.ready,"The plugin files are missing, so chec
 plugin.refresh,Plugin refresh from configured sources outside the native subset,crates/cbcli/src/steps/rust07.rs::plugin_refresh;crates/cbcli/src/steps/rust07.rs::refresh_installed,normal,done,#1903
 plugin.refresh,Retry Agentbrew command sync after removal leaves an empty installed-plugin list and a private command fragment.,crates/cbcli/src/steps/plugin_install.rs::serve_refresh_multiple,state,done,#2088
 plugin.refresh,"A signed release no longer resolves to its recorded tag, so use plugin update with a new trusted tag.",crates/cbcli/src/steps/rust07.rs::plugin_refresh;crates/cbcli/src/steps/rust07.rs::refresh_installed,state,refuse,
+plugin.refresh,"The verifier search path is relative or Git overrides its tool directory, so use absolute search paths and unset GIT_EXEC_PATH.",crates/cbcli/src/steps/rust07.rs::refresh_installed,rare,refuse,
 plugin.remove;machine.split-plugin-evidence,Existing plugin or evidence state needs recovery before deactivation or moving work records,crates/cbcli/src/steps/rust07.rs::plugin_remove;crates/cbcli/src/steps/rust07.rs::split_plugin_evidence,state,done,#1903
 plugin.remove;machine.split-plugin-evidence,"The plugin lock or evidence store cannot be read, so restore the saved files and their key before changing the installation.",crates/cbcli/src/steps/rust07.rs::plugin_remove;crates/cbcli/src/steps/rust07.rs::split_plugin_evidence,state,refuse,
 plugin.update,Plugin release lookup,crates/cbcli/src/steps/rust07.rs::check_release,normal,done,#1903
@@ -433,6 +436,7 @@ work.impact,Supported impact inputs and existing evidence outside the native imp
 work.linkedin,LinkedIn block that needs the configured model or evidence shape,crates/cbcli/src/steps/rust28ework.rs::run;crates/cbcli/src/steps/rust28absorb.rs::linkedin;crates/cbcli/src/steps/rust28m_linkedin.rs::usual,normal,done,#1930
 work.linkedin,"A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route.",crates/cbcli/src/steps/rust28ework.rs::run;crates/cbcli/src/steps/rust28absorb.rs::linkedin;crates/cbcli/src/steps/rust28m_linkedin.rs::usual,state,refuse,
 work.live.start;work.live.cycle,Configured live acquisition or feed setup outside native support,crates/cbcli/src/steps/rust14.rs::live_start;crates/cbcli/src/steps/rust14.rs::live_cycle,normal,done,#1901
+work.live.cycle,"Opening public links cannot use a proxy, so disable live_open_links or retry on a direct connection.",crates/cbcli/src/steps/rust14.rs::live_ready,rare,refuse,
 work.linkedin,"The maximum result count is negative, so pass zero or a positive count.",crates/cbcli/src/steps/rust28ework.rs::run;crates/cbcli/src/steps/rust28absorb.rs::linkedin;crates/cbcli/src/steps/rust28m_linkedin.rs::usual,rare,refuse,
 work.live.start;work.live.cycle;work.feed.cycle,"Show live acquisition hints on a terminal, run configured acquisition not available to the live runner, or preserve an existing standup when republishing a cycle",crates/cbcli/src/steps/rust14.rs::live_start;crates/cbcli/src/steps/rust14.rs::live_cycle;crates/cbcli/src/steps/rust13.rs::cycle::run,normal,done,#1925
 work.live.stop;work.live.status,"The live worker record cannot be read, so check the existing worker before trying again.",crates/cbcli/src/steps/rust14.rs::live_stop;crates/cbcli/src/steps/rust14.rs::live_status,state,refuse,
@@ -964,6 +968,7 @@ start;day.watch,"A start or a watcher turn in a home with an active job search (
 work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note, or PM edit file holds a value Python stops on or is a folder, so fix the named file with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust28c_inputs.rs::stops_on,state,refuse,
 work.focus,"Show the focus page for a ladder or target level that cannot be used.",crates/cbcli/src/steps/rust28c_shown.rs::horizons,state,done,#2073
 day.next;day.plan;day.log;day.end,"A saved evidence, task, goal, project, inbox, handoff, session or plan file holds a value Python stops on, so fix the named file with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust28c.rs::day_input_stop,rare,refuse,
+day.log;day.send;day.next;day.plan;day.end;day.pm-grade;work.focus;start,"The extra knowledge flag is invalid, so unset CAREERBREW_EXTRA_KNOWLEDGE or set it to 0 or 1.",crates/cbcli/src/steps/rust28c.rs::unsupported_knowledge_setting,rare,refuse,
 day.plan;day.next,The data folder does not exist yet.,crates/setup/src/entry.rs::data_root,state,done,#2512
 day.start;day.run,"goals.yaml holds a queue that is not a list of goals, so fix it with careerbrew data edit goals.yaml or restore it from a good backup.",crates/cbcli/src/steps/rust29o_day_run.rs::goals_stop,rare,refuse,
 day.inbox,"List the inbox with inbox_expire_done set in settings.yaml.",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2208

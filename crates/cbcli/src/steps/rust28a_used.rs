@@ -123,6 +123,10 @@ pub(super) fn start(
             || rel == "work/feed/originals.jsonl"
             || crate::steps::rust28c::output_terms_file(rel)
             || served_extra(root, examples, rel)
+            // Startup rebuilds the log beside dated drafts and sent updates.
+            || (rel.starts_with("day/pm-") && (crate::steps::rust15::used_day_file(rel)
+                || crate::steps::rust15::pm_plan_file(rel)
+                || crate::steps::rust28c::send_marks_file(rel)))
             || results_file(rel)
             || daily_record(root, rel)
     };

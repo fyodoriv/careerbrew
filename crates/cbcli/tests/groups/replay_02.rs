@@ -32,3 +32,6 @@ mod step_day_run_tty;
 mod step_day_seeded;
 #[path = "../step_daylog_slack.rs"]
 mod step_daylog_slack;
+
+#[path = "../handover_sentences.rs"]
+mod handover_sentences;

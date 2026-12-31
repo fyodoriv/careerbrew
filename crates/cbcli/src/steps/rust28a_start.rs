@@ -494,7 +494,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => false,
     };
     if no_workdays {
-        return None;
+        args.accept(&["no_refresh", "no_watch", "no_web"]);
+        return Some(crate::steps::rust23::watch_damage::stop(
+            "No workdays are set. Add at least one day to work_days in Settings, then run careerbrew start again.".into(),
+        ));
     }
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
