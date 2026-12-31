@@ -155,6 +155,27 @@ fn start_holder(h: &Home) -> std::process::Child {
 }
 
 #[test]
+fn unknown_process_does_not_replace_a_known_holder() {
+    let h = home();
+    std::os::unix::fs::symlink("/bin/bash", h.home.join("claude")).unwrap();
+    let mut holder = start_holder(&h);
+    let before: Value = serde_json::from_str(&records(&h)).unwrap();
+    assert_eq!(before["process"]["pid"], holder.id());
+
+    // A direct invocation has the same chat ID but no worker parent.
+    let reply = output(&mut cmd(&h, "a", TAKE), 0);
+    let saved = records(&h);
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+
+    assert_eq!(reply.lines().next(), Some(FIRST));
+    assert_eq!(saved.lines().count(), 1);
+    let after: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(after["process"], before["process"]);
+    assert!(output(&mut cmd(&h, "b", TAKE), 0).contains("@2"));
+}
+
+#[test]
 fn restarted_holder_keeps_number_and_refreshes_process() {
     let h = home();
     std::os::unix::fs::symlink("/bin/bash", h.home.join("claude")).unwrap();
