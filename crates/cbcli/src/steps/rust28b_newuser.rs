@@ -633,38 +633,43 @@ fn run_checked(
         todo.push(format!("careerbrew secret set {prefix}.{tool}"));
     }
     let conn_path = ctx.root.join("work").join("connectors.yaml");
-    let mut conn_data = match store
-        .read_yaml(&conn_path, Canon::Map(Vec::new()), false)
-        .ok()?
-    {
-        Canon::Map(pairs) if !pairs.is_empty() => pairs,
-        Canon::Map(_) | Canon::Null => vec![(s("connectors"), Canon::List(Vec::new()))],
-        _ => return None,
-    };
-    let old: Vec<Canon> = match get(&conn_data, "connectors") {
-        None => Vec::new(),
-        Some(Canon::List(items)) => items.clone(),
-        Some(_) => return None,
-    };
-    let mut kept_conns = Vec::new();
-    for c in old {
-        let Canon::Map(pairs) = &c else {
-            return None;
+    // The saved connectors plus the new ones, from the file as it is now.
+    let merged_connectors = || -> Option<String> {
+        let mut conn_data = match store
+            .read_yaml(&conn_path, Canon::Map(Vec::new()), false)
+            .ok()?
+        {
+            Canon::Map(pairs) if !pairs.is_empty() => pairs,
+            Canon::Map(_) | Canon::Null => vec![(s("connectors"), Canon::List(Vec::new()))],
+            _ => return None,
         };
-        match get(pairs, "kind") {
-            None | Some(Canon::Null) => kept_conns.push(c.clone()),
-            Some(Canon::Str(kind)) => {
-                if !tools.iter().any(|t| t == kind) {
-                    kept_conns.push(c.clone());
+        let old: Vec<Canon> = match get(&conn_data, "connectors") {
+            None => Vec::new(),
+            Some(Canon::List(items)) => items.clone(),
+            Some(_) => return None,
+        };
+        let mut kept_conns = Vec::new();
+        for c in old {
+            let Canon::Map(pairs) = &c else {
+                return None;
+            };
+            match get(pairs, "kind") {
+                None | Some(Canon::Null) => kept_conns.push(c.clone()),
+                Some(Canon::Str(kind)) => {
+                    if !tools.iter().any(|t| t == kind) {
+                        kept_conns.push(c.clone());
+                    }
                 }
+                Some(Canon::List(_) | Canon::Map(_)) => return None,
+                Some(_) => kept_conns.push(c.clone()),
             }
-            Some(Canon::List(_) | Canon::Map(_)) => return None,
-            Some(_) => kept_conns.push(c.clone()),
         }
-    }
-    kept_conns.extend(conns);
-    put(&mut conn_data, "connectors", Canon::List(kept_conns));
-    let conn_text = crate::pyyaml::safe_dump(&Canon::Map(conn_data))?;
+        kept_conns.extend(conns.iter().cloned());
+        put(&mut conn_data, "connectors", Canon::List(kept_conns));
+        crate::pyyaml::safe_dump(&Canon::Map(conn_data))
+    };
+    // An unreadable file stops before the first write.
+    merged_connectors()?;
     let sources = Canon::Map(vec![(
         s("sources"),
         Canon::List(
@@ -695,7 +700,8 @@ fn run_checked(
         Canon::Null => Some(Vec::new()),
         _ => None,
     };
-    let mut prof = read_profile()?;
+    // An unreadable profile stops before the first write.
+    read_profile()?;
 
     // Once writes start, a failure must not replay setup in Python.
     *must_finish = true;
@@ -715,8 +721,11 @@ fn run_checked(
         store
             .write_text(&ctx.root.join("machine.yaml"), &text)
             .ok()?;
-        prof = read_profile()?;
     }
+    // `data set profile.yaml` saves under this lock: read again inside it, so a
+    // correction made while setup ran is kept (#3298).
+    let lock = careerbrew_vault::lock::hold_exact(&ctx.root.join(".profile-set.lock")).ok()?;
+    let mut prof = read_profile()?;
     let placeholder = |v: Option<&Canon>, word: &str| match v {
         None | Some(Canon::Null) => true,
         Some(Canon::Str(t)) => t.is_empty() || t == word,
@@ -730,11 +739,16 @@ fn run_checked(
     }
     let prof_text = crate::pyyaml::safe_dump(&Canon::Map(prof))?;
     store.write_text(&prof_path, &prof_text).ok()?;
+    drop(lock);
     std::fs::create_dir_all(ctx.root.join("work")).ok()?;
     store
         .write_text(&ctx.root.join("work").join("sources.yaml"), &sources_text)
         .ok()?;
-    store.write_text(&conn_path, &conn_text).ok()?;
+    // The lock of every connector writer. Read again inside it, so a connector
+    // saved while setup ran is kept (#3309).
+    let connector_lock = careerbrew_vault::lock::acquire_parent(&conn_path).ok()?;
+    store.write_text(&conn_path, &merged_connectors()?).ok()?;
+    drop(connector_lock);
 
     // `machine.readiness()` and the redaction terms, read after the writes.
     let facts = machine_facts::readiness(ctx)?;

@@ -476,9 +476,34 @@ pub(crate) fn pin_local_clock(root: &Path) -> Option<()> {
         Err(_) => return None,
     }
     let (now, _, _) = local_now(root)?;
-    std::env::set_var("CAREERBREW_NOW", now);
+    export_now(now);
     std::env::set_var("CAREERBREW_VERSION", crate::events::version());
     Some(())
+}
+
+/// The `CAREERBREW_NOW` that this process exported while the caller had given
+/// no time. Scope: one process. A command exports its own start time for the
+/// components, and a later step must not take that for the caller's time.
+static OWN_CLOCK: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+fn own_clock() -> std::sync::MutexGuard<'static, Option<String>> {
+    OWN_CLOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Exports the command's clock, and records whether the time is ours.
+pub(super) fn export_now(now: String) {
+    let caller = caller_gave_clock();
+    *own_clock() = (!caller).then(|| now.clone());
+    std::env::set_var("CAREERBREW_NOW", now);
+}
+
+/// True when `CAREERBREW_NOW` holds a time that the caller gave.
+pub(crate) fn caller_gave_clock() -> bool {
+    careerbrew_vault::clock::text().is_some()
+        && own_clock().as_deref().map(std::ffi::OsStr::new)
+            != careerbrew_vault::clock::raw().as_deref()
 }
 
 fn restore_now(pinned: Option<&str>) {
@@ -516,7 +541,7 @@ pub(crate) fn pin_clock(root: &Path) -> Option<Value> {
         stamp_form(&pin)?;
     }
     let (now, _, _) = local_now(root)?;
-    std::env::set_var("CAREERBREW_NOW", now);
+    export_now(now);
     std::env::set_var("CAREERBREW_VERSION", crate::events::version());
     Some(settings)
 }
@@ -842,7 +867,7 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let count = if include_closed { "total" } else { "open" };
     stdout.push_str(&format!("questions: {} {count}", rows.len()));
     if !include_closed && !rows.is_empty() {
-        stdout.push_str("; before the batched ask: careerbrew day question recheck");
+        stdout.push_str("; asked at 09:00 and 16:00: careerbrew day question due");
     }
     stdout.push('\n');
     Some(out(stdout, 0))
@@ -4224,7 +4249,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
         stdout.push_str(&format!("earlier handoffs cannot be found: {note}\n"));
     }
     if open_q > 0 {
-        stdout.push_str(&format!("questions: {open_q} open from the work day; recheck them before you ask: careerbrew day question recheck\n"));
+        stdout.push_str(&format!("questions: {open_q} open from the work day; asked at 09:00 and 16:00: careerbrew day question due\n"));
     }
     if items.is_empty() && unlisted.is_none() {
         stdout.push_str(if to_day {

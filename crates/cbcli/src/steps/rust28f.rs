@@ -30,8 +30,8 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::search::{
     civil, compute, dumps, float_repr, fmt_g, funnel, funnel_counts, funnel_json, inputs, log_rows,
-    pct, py_day, settings, started, sum_round, switch_weeks, today, tracked_applications, Io,
-    Parsed2, Settings, SwitchWeek, CAP_HOURS_WEEK, J,
+    observed_value, pct, py_day, settings, started, sum_round, switch_weeks, today,
+    tracked_applications, Io, Parsed2, Settings, SwitchWeek, CAP_HOURS_WEEK, J,
 };
 pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
@@ -643,8 +643,41 @@ fn lowest_stage(counts: [i64; 4]) -> Option<usize> {
     lowest.map(|(stage, _)| stage)
 }
 
+/// Both commands prefer the saved search. A malformed older setting
+/// must not prevent use of a valid search baseline.
+struct Baseline {
+    counts: Option<[i64; 4]>,
+    invalid_legacy: bool,
+}
+
+impl Baseline {
+    fn read(search: &Settings, preferences: &Preferences) -> Result<Self, Outcome> {
+        let legacy = last_funnel(preferences);
+        if let Some(counts) = search.baseline_funnel {
+            return Ok(Self {
+                counts: Some(counts),
+                invalid_legacy: legacy.is_err(),
+            });
+        }
+        Ok(Self {
+            counts: legacy?,
+            invalid_legacy: false,
+        })
+    }
+
+    fn finish(&self, mut output: Outcome, terms: &[String]) -> Option<Outcome> {
+        if self.invalid_legacy {
+            output.stderr.push_str(&super::say_text(
+                "Warning: jobs_last_funnel is invalid. Using the search-start baseline.",
+                terms,
+            ));
+        }
+        Some(output)
+    }
+}
+
 /// `_practice_blocks`.
-fn practice_blocks(preferences: &Preferences) -> Result<Vec<Block>, Outcome> {
+fn practice_blocks(preferences: &Preferences, baseline: [i64; 4]) -> Result<Vec<Block>, Outcome> {
     let mut blocks = Vec::new();
     if let Some(value) = preferences.get("jobs_weakest_first") {
         let stop = || setting_stop("jobs_weakest_first", "needs distinct drill areas");
@@ -663,7 +696,7 @@ fn practice_blocks(preferences: &Preferences) -> Result<Vec<Block>, Outcome> {
             blocks.push((0.75, area.1, area.2));
         }
     }
-    if let Some(stage) = last_funnel(preferences)?.and_then(lowest_stage) {
+    if let Some(stage) = lowest_stage(baseline) {
         blocks.push((
             0.25,
             STAGE_PAIRS[stage].1,
@@ -689,14 +722,17 @@ fn cards_step(practice: &[Block]) -> Block {
 /// `jobs metric funnel`: the pass rates of the last search and this one.
 fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     let preferences = read_map_yaml(&std::path::Path::join(&io.root, "settings.yaml"))?;
-    let saved = match last_funnel(&preferences) {
-        Ok(saved) => saved,
+    let search = settings(io)?;
+    let source = match Baseline::read(&search, &preferences) {
+        Ok(source) => source,
         Err(stop) => return Some(stop),
     };
     let today = today(&io.root)?;
-    let since = started(&settings(io)?, &log_rows(io)?, today);
+    let since = started(&search, &log_rows(io)?, today);
     let apps = tracked_applications(io)?;
-    let baseline = saved.unwrap_or_else(|| funnel(&apps, None, Some(since)));
+    let baseline = source
+        .counts
+        .unwrap_or_else(|| funnel(&apps, None, Some(since)));
     let current = funnel(&apps, Some(since), None);
     let stage = lowest_stage(baseline);
     if args.flag("json") {
@@ -716,7 +752,7 @@ fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
                 ("screen", J::Int(c[1])),
             ])
         };
-        let out = J::map(vec![
+        let mut fields = vec![
             ("baseline", counts(baseline)),
             ("baseline_rates", rates(baseline)),
             ("current", counts(current)),
@@ -725,19 +761,27 @@ fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
                 "focus_stage",
                 stage.map_or(J::Null, |s| J::str(STAGE_PAIRS[s].0)),
             ),
-        ]);
-        return ok(dumps(&out, None)? + "\n", 0);
+        ];
+        if search.baseline_funnel.is_some() {
+            fields.push(("baseline_source", J::str("search-start")));
+        }
+        return source.finish(ok(dumps(&J::map(fields), None)? + "\n", 0)?, terms);
     }
+    let prefix = if search.baseline_funnel.is_some() {
+        "Baseline from search-start. "
+    } else {
+        ""
+    };
     let measured = stage.and_then(|s| Some((s, stage_rates(current)[s]?)));
     let Some((stage, rate)) = measured else {
-        let text = "no measured pass rate for the previous funnel's weakest stage";
-        return ok(super::say_text(text, terms), 1);
+        let text = format!("{prefix}no measured pass rate for the previous funnel's weakest stage");
+        return source.finish(ok(super::say_text(&text, terms), 1)?, terms);
     };
     let label = super::say_text(
-        &format!("{}: current pass rate", STAGE_PAIRS[stage].0),
+        &format!("{prefix}{}: current pass rate", STAGE_PAIRS[stage].0),
         terms,
     );
-    ok(format!("{label}\n{}\n", fmt_g(rate)?), 0)
+    source.finish(ok(format!("{label}\n{}\n", fmt_g(rate)?), 0)?, terms)
 }
 
 /// `jobs metric income-per-hour`: yearly pay over yearly hours worked.
@@ -880,9 +924,7 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     let &(_, unit, what) = METRICS.iter().find(|m| m.0 == name)?;
     let data = compute(io, &public_dir()?)?;
     let comparison = data.get("comparisons")?.get(name)?;
-    let missing = matches!(name, "drill-score" | "card-retention")
-        && matches!(comparison.get("samples"), Some(J::Int(0)));
-    let value = data.get("values")?.get(name)?.num();
+    let value = observed_value(&data, name).map(J::num);
     let change = data
         .get("change_pct")?
         .get(name)
@@ -891,7 +933,7 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     if args.flag("json") {
         let out = J::map(vec![
             ("metric", J::str(name)),
-            ("value", if missing { J::Null } else { J::Float(value) }),
+            ("value", value.map_or(J::Null, J::Float)),
             (
                 "unit",
                 comparison
@@ -911,10 +953,9 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
         _ => String::new(),
     };
     let label = super::say_text(&format!("{name}: {what}{suffix}"), terms);
-    let shown = if missing {
-        "no data yet".to_owned()
-    } else {
-        fmt_g(value)?
+    let shown = match value {
+        None => "no data yet".to_owned(),
+        Some(number) => fmt_g(number)?,
     };
     ok(format!("{label}{shown}\n"), 0)
 }
@@ -982,10 +1023,9 @@ fn comparison_text(name: &str, data: &J) -> Option<String> {
         J::Null => "unknown".to_owned(),
         value => fmt_g(value.num())?,
     };
-    let mut value = if matches!(row.get("samples"), Some(J::Int(0))) {
-        "no observations".to_owned()
-    } else {
-        fmt_g(at(data, &["values", name])?.num())?
+    let mut value = match observed_value(data, name) {
+        Some(value) => fmt_g(value.num())?,
+        None => "no observations".to_owned(),
     };
     if name == "hours-week" && matches!(at(data, &["change_pct", name])?, J::Null) {
         value.push_str(" so far (weekly comparison starts on day seven)");
@@ -1001,13 +1041,10 @@ fn comparison_text(name: &str, data: &J) -> Option<String> {
 fn week_page(data: &J) -> Option<run_page::Run> {
     let value = |name: &str| at(data, &["values", name]);
     let shown = |name: &str| py_str(value(name)?);
-    let percent = |name: &str| {
-        if matches!(name, "drill-score" | "card-retention")
-            && matches!(at(data, &["comparisons", name, "samples"])?, J::Int(0))
-        {
-            return Some("no data yet".to_owned());
-        }
-        Some(format!("{:.0}%", value(name)?.num() * 100.0))
+    let percent = |name: &str| match observed_value(data, name) {
+        Some(rate) => format!("{:.0}%", rate.num() * 100.0),
+        None if matches!(name, "drill-score" | "card-retention") => "no data yet".to_owned(),
+        None => "–".to_owned(),
     };
     let base = |name: &str| fmt_g(at(data, &["baseline", name])?.num());
     let change = |name: &str| match at(data, &["change_pct", name])? {
@@ -1105,16 +1142,16 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         "funnel",
         format!(
             "applied to screen {}, screen to onsite {}, onsite to offer {}",
-            percent("applied-to-screen")?,
-            percent("screen-to-onsite")?,
-            percent("onsite-to-offer")?
+            percent("applied-to-screen"),
+            percent("screen-to-onsite"),
+            percent("onsite-to-offer")
         ),
     ));
     done.push(run_page::Item {
         label: format!(
             "Practice: drill score {} (14 days), card retention {} (30 days)",
-            percent("drill-score")?,
-            percent("card-retention")?
+            percent("drill-score"),
+            percent("card-retention")
         ),
         id: "practice".into(),
         command: "careerbrew drill progress".into(),
@@ -1500,11 +1537,11 @@ fn plan_page(
 
 fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     let preferences = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    let practice = match practice_blocks(&preferences) {
-        Ok(practice) => practice,
+    let cur = settings(io)?;
+    let source = match Baseline::read(&cur, &preferences) {
+        Ok(source) => source,
         Err(stop) => return Some(stop),
     };
-    let cur = settings(io)?;
     let today = today(&ctx.root)?;
     let given = args.text("start");
     let (planned, since, saved) = match switch_weeks(io)? {
@@ -1539,6 +1576,21 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
                 },
                 (_, Some(day)) => day,
                 (_, None) => today,
+            };
+            let counts = match source.counts {
+                Some(counts) => counts,
+                None => {
+                    let cutoff = if given.is_some() || cur.started.is_some() {
+                        since
+                    } else {
+                        started(&cur, &log_rows(io)?, today)
+                    };
+                    funnel(&tracked_applications(io)?, None, Some(cutoff))
+                }
+            };
+            let practice = match practice_blocks(&preferences, counts) {
+                Ok(practice) => practice,
+                Err(stop) => return Some(stop),
             };
             (starter_weeks(since, &practice), since, false)
         }
@@ -1668,9 +1720,12 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
         };
         (head, Some((run_page::open(ctx)?, run, steps)))
     };
-    let end = |text: String| match page {
-        Some((pages, run, steps)) => finish_page(ctx, pages, &run, text, &steps, terms),
-        None => ok(text, 0),
+    let end = |text: String| {
+        let output = match page {
+            Some((pages, run, steps)) => finish_page(ctx, pages, &run, text, &steps, terms),
+            None => ok(text, 0),
+        }?;
+        source.finish(output, terms)
     };
     if preview {
         return end(text);

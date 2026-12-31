@@ -20,6 +20,7 @@
 //!   A shape a view does not serve keeps the Python view.
 use crate::json::J;
 use crate::setting_values::Checked;
+use careerbrew_feed::unread::Unread;
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -781,10 +782,80 @@ fn configured_health(ctx: &Context) -> Option<J> {
     Some(J::Obj(out))
 }
 
-/// `GET /api/feed/health` (rust-14, `health.snapshot`) with no live source
+/// The connector sources that the last pull could not read in full.
+pub(crate) fn unread_sources(ctx: &Context) -> Vec<Unread> {
+    let path = ctx.root.join(careerbrew_feed::unread::FILE);
+    // A missing file is an empty list; a saved `null` is a damaged one.
+    let none = careerbrew_setup::value::to_canon(&serde_json::json!({}));
+    let saved = ctx.store().read_json(&path, none, false).ok();
+    let saved = saved.map(|saved| careerbrew_setup::value::from_canon(&saved));
+    careerbrew_feed::unread::entries(saved.as_ref())
+}
+
+/// Puts each unread connector source into the health list (#3332). With none,
+/// the answer is the same as without this step.
+fn name_unread(health: J, unread: &[Unread]) -> Option<J> {
+    if unread.is_empty() {
+        return Some(health);
+    }
+    let J::Obj(mut fields) = health else {
+        return None;
+    };
+    let text = |fields: &[(String, J)], name: &str| {
+        fields.iter().find_map(|(key, value)| match value {
+            J::Str(text) if key == name => Some(text.clone()),
+            _ => None,
+        })
+    };
+    let set = |fields: &mut Vec<(String, J)>, name: &str, value: J| match fields
+        .iter_mut()
+        .find(|(key, _)| key == name)
+    {
+        Some(field) => field.1 = value,
+        None => fields.push((name.to_owned(), value)),
+    };
+    let unused = text(&fields, "reason").as_deref() == Some("no-sources");
+    if unused || text(&fields, "status").as_deref() == Some("healthy") {
+        set(&mut fields, "status", J::Str("error".into()));
+        set(&mut fields, "reason", J::Str("connector-gap".into()));
+        let mut repairs: Vec<&str> = unread.iter().filter_map(Unread::repair).collect();
+        if repairs.is_empty() {
+            repairs.push("careerbrew work feed pull");
+        }
+        repairs.dedup();
+        let repairs = repairs.into_iter().map(|fix| J::Str(fix.to_owned()));
+        set(&mut fields, "commands", J::List(repairs.collect()));
+    }
+    let J::List(rows) = &mut fields.iter_mut().find(|(key, _)| key == "sources")?.1 else {
+        return None;
+    };
+    // The page shows the first rows, so these go first. No other row changes.
+    let added = unread.iter().map(|source| {
+        J::Obj(vec![
+            ("name".into(), J::Str(source.name())),
+            ("required".into(), J::Bool(false)),
+            ("health".into(), J::Str("error".into())),
+            ("acquired_at".into(), J::Null),
+            ("checked_at".into(), J::Null),
+            ("age_seconds".into(), J::Null),
+            ("max_age_minutes".into(), J::Int(0)),
+            ("note".into(), J::Str(source.health_note())),
+        ])
+    });
+    rows.splice(0..0, added);
+    Some(J::Obj(fields))
+}
+
+/// `GET /api/feed/health`: the work sources, and each connector source that
+/// the last pull could not read.
+pub fn feed_health_get(ctx: &Context) -> Option<J> {
+    name_unread(source_health(ctx)?, &unread_sources(ctx))
+}
+
+/// rust-14, `health.snapshot` with no live source
 /// file, plugin, live state or standup record: the feed tool sources from
 /// the settings and the direct receipt in `work/feed/direct-cycle.json`.
-pub fn feed_health_get(ctx: &Context) -> Option<J> {
+fn source_health(ctx: &Context) -> Option<J> {
     for rel in [
         "plugins.lock.json",
         "work/live-sources.yaml",
@@ -1178,6 +1249,7 @@ fn note_row(
         careerbrew_day::inbox::py_str(value, "").ok()
     };
     let suggestion = kind == "suggestion";
+    let mut resolved_page = false;
     let (live, title, url, link, accept) = if suggestion {
         let item = targets.inbox.get(string_field("item")?);
         let is_open = item.and_then(|item| cstr(item, "status")) == Some("open");
@@ -1219,6 +1291,10 @@ fn note_row(
             return None;
         };
         let event = targets.feed.get(last.as_str());
+        resolved_page = kind == "page"
+            && event.is_some_and(|e| {
+                cstr(e, "source") == Some("pagerduty") && cstr(e, "status") == Some("resolved")
+            });
         if event
             .and_then(|event| get(event, "personal"))
             .is_some_and(truthy)
@@ -1271,7 +1347,14 @@ fn note_row(
         "count",
         "at",
     ] {
-        fields.push((name.to_owned(), canon_to_j(mget(r, name)?)?));
+        let replacement = careerbrew_live::notify::RESOLVED_PAGE
+            .iter()
+            .find(|(key, _)| resolved_page && status == "done" && name == *key);
+        let value = match replacement {
+            Some((_, value)) => crate::json::s(*value),
+            None => canon_to_j(mget(r, name)?)?,
+        };
+        fields.push((name.to_owned(), value));
     }
     fields.push(("status".into(), J::Str(status.clone())));
     fields.push(("snooze_until".into(), canon_to_j(mget(r, "snooze_until")?)?));
@@ -1318,6 +1401,8 @@ pub(crate) fn notifications_in(
         }
     }
     let mut rows: Vec<NoteRow> = Vec::new();
+    let mut open_count = 0;
+    let mut unread = 0;
     if !items.is_empty() {
         let saved_feed;
         let feed = if let Some(feed) = changed_feed {
@@ -1360,6 +1445,20 @@ pub(crate) fn notifications_in(
             inbox: index(inbox)?,
             live,
         };
+        let notices = items.iter().filter_map(|r| {
+            let Canon::Str(status) = mget(r, "status")? else {
+                return None;
+            };
+            let last = match mget(r, "refs") {
+                Some(Canon::List(refs)) => match refs.last() {
+                    Some(Canon::Str(id)) => Some(id.as_str()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            Some((status.as_str(), last))
+        });
+        (open_count, unread) = careerbrew_live::notify::notice_counts(notices, &feed_values);
         for r in &items {
             if let Some(row) = note_row(ctx, r, &unconfirmed, &targets)? {
                 rows.push(row);
@@ -1369,17 +1468,6 @@ pub(crate) fn notifications_in(
     // Newest first, then open before closed, unread first, by priority (both stable).
     rows.sort_by_key(|a| std::cmp::Reverse(a.0));
     rows.sort_by_key(|r| (!OPEN.contains(&r.1.as_str()), r.1 != "new", -r.2));
-    let stored_status = |r: &[(Canon, Canon)]| match mget(r, "status") {
-        Some(Canon::Str(s)) => Some(s.clone()),
-        _ => None,
-    };
-    let mut open_count = 0;
-    let mut unread = 0;
-    for r in &items {
-        let s = stored_status(r)?;
-        open_count += i64::from(OPEN.contains(&s.as_str()));
-        unread += i64::from(s == "new");
-    }
     let today = crate::token::local_now(ctx).date_naive();
     let mut sent_today = 0;
     for p in &popups {
@@ -1439,7 +1527,7 @@ pub(crate) fn notifications_in(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::json::dumps;
 
@@ -1462,7 +1550,7 @@ mod tests {
 
     /// A context on `root`. `from_env` reads `CAREERBREW_HOME`, so this sets
     /// it for that one call and puts the old value back.
-    fn context_at(root: &std::path::Path) -> Context {
+    pub(crate) fn context_at(root: &std::path::Path) -> Context {
         static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _held = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let old = std::env::var_os("CAREERBREW_HOME");

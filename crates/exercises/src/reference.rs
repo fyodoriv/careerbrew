@@ -126,13 +126,7 @@ pub fn all() -> Vec<Reference> {
                 let (nums, k) = (ints(arg(args, 0)?)?, int(arg(args, 1)?)?);
                 Ok(json!(top_k_frequent((nums, k))))
             },
-            time: Some(|n, k| {
-                timed(
-                    k,
-                    || ((0..n).map(|i| i % (n / 10)).collect(), 5),
-                    top_k_frequent,
-                )
-            }),
+            time: Some(|n, k| timed(k, || frequency_input(n), top_k_frequent)),
             wrong_class: None,
         },
         Reference {
@@ -464,6 +458,11 @@ fn group_anagrams(strs: Vec<String>) -> Vec<Vec<String>> {
         groups[slot].push(word);
     }
     groups
+}
+
+fn frequency_input(n: i64) -> (Vec<i64>, i64) {
+    let background = (0..n - 10).map(|i| i % (n / 10));
+    (background.chain(0..5).chain(0..5).collect(), 5)
 }
 
 fn top_k_frequent((nums, k): (Vec<i64>, i64)) -> Vec<i64> {

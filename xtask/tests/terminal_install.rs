@@ -182,19 +182,26 @@ fn terminal_sets_or_preserves_the_role_and_refuses_unknown_answers() {
     }
 }
 
+/// A socket pair whose second end stops a read after 60 seconds.
+/// Set the limit now: macOS refuses it after the other end closes.
+fn timed_pair() -> (UnixStream, UnixStream) {
+    let (owned, peer) = UnixStream::pair().unwrap();
+    peer.set_read_timeout(Some(Duration::from_secs(60)))
+        .unwrap();
+    (owned, peer)
+}
+
 /// Only a close of every copy of the other end gives end of stream.
 /// A test on another thread that starts a program holds such a copy between
 /// fork and exec, so wait for the end of the stream; do not look once.
 /// The time limit only stops a test whose descriptor stays open.
 fn assert_end_of_stream(peer: &mut UnixStream) {
-    peer.set_read_timeout(Some(Duration::from_secs(60)))
-        .unwrap();
     assert_eq!(peer.read(&mut [0]).unwrap(), 0);
 }
 
 #[test]
 fn a_copy_of_the_terminal_that_closes_late_still_gives_end_of_stream() {
-    let (owned, mut peer) = UnixStream::pair().unwrap();
+    let (owned, mut peer) = timed_pair();
     let copy = owned.try_clone().unwrap();
     drop(owned);
     // One look while the copy is open, as the old check did: no end yet.
@@ -212,7 +219,7 @@ fn a_copy_of_the_terminal_that_closes_late_still_gives_end_of_stream() {
 #[test]
 fn eof_and_eio_close_only_the_owned_terminal_before_wait() {
     for status in [0, 17] {
-        let (owned, mut peer) = UnixStream::pair().unwrap();
+        let (owned, mut peer) = timed_pair();
         let (mut reader, mut writer) = UnixStream::pair().unwrap();
         peer.write_all(b"synthetic terminal output\n").unwrap();
         peer.shutdown(std::net::Shutdown::Write).unwrap();

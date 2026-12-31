@@ -14,6 +14,7 @@ use careerbrew_sources::connectors;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub fn setup(ctx: &Context) -> Option<Answer> {
@@ -152,10 +153,36 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         allowed,
         missing: &missing,
     };
+    let unread = crate::views::unread_sources(ctx);
+    let configured = sources(ctx, &repo)?;
+    let slot = |source: &Value| format!("{}/{}", source["origin"], source["kind"]);
+    let mut counts = BTreeMap::<String, usize>::new();
+    for source in &configured {
+        *counts.entry(slot(source)).or_default() += 1;
+    }
+    let mut places = BTreeMap::<String, usize>::new();
     let mut states = Vec::new();
-    for source in sources(ctx, &repo)? {
+    for source in configured {
         if source["kind"].as_str().is_some_and(connectors::is_kind) {
-            let state = connectors::status_with(&source, &secrets, reconnect).ok()?;
+            let mut state = connectors::status_with(&source, &secrets, reconnect).ok()?;
+            // The last pull could not read it, or not all of it (#3332).
+            // After a change of the set, a place can name another one.
+            let place = places.entry(slot(&source)).or_default();
+            *place += 1;
+            let of = counts.get(&slot(&source)).copied();
+            let row = unread.iter().find(|row| {
+                source["kind"] == row.kind
+                    && source["origin"] == row.origin
+                    && row.place == *place
+                    && Some(row.of) == of
+            });
+            if let Some((row, step)) = row.and_then(|row| Some((row, row.setup_step()?))) {
+                // A part that is missing is no setup fault.
+                if row.repair().is_some() {
+                    state["ready"] = json!(false);
+                }
+                state["steps"].as_array_mut()?.push(json!(step));
+            }
             states.push(json::keys_first(to_j(&state)?, STATUS_KEYS));
         }
     }

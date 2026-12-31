@@ -5,7 +5,7 @@ A private, local-first career assistant for programmers. It finds you the best n
 **Start with Claude (one step):** open Claude Code, ChatGPT.app in Work/Codex mode, or the Codex CLI on a new or existing machine and say:
 
 ```text
-Install or update careerbrew on this machine by following https://github.com/fyodoriv/careerbrew/blob/HEAD/INSTALL.md (it updates an existing clone). Ask whether I only use careerbrew or also contribute to it. Then run `scripts/doctor.sh` and fix every failing line with me. Audit the career skills and commands already on this machine against careerbrew's and propose adopt or merge for each one. From now on, extend careerbrew instead of building local copies. Follow docs/agent-hosts.md; if configured shared memory fails, pause context-dependent work until recall succeeds. Then start careerbrew for the first time (`/careerbrew`) in Claude Code. In ChatGPT.app Work/Codex, use `agentbrew commands list --json` to find the deployed native careerbrew command skill; if the host does not expose it, use the careerbrew CLI. Walk me through what it needs from me. At the end, list anything that could work better and offer an issue or PR for each.
+Install or update careerbrew on this machine by following https://github.com/fyodoriv/careerbrew/blob/HEAD/INSTALL.md (it updates an existing clone). Ask whether I only use careerbrew or also contribute to it. Then run `scripts/doctor.sh` and fix every failing line with me. Audit the career skills and commands already on this machine against careerbrew's and propose adopt or merge for each one. From now on, extend careerbrew instead of building local copies. Follow docs/agent-hosts.md; if configured shared memory fails, pause context-dependent work until recall succeeds. Then start careerbrew for the first time (`/work app`) in Claude Code. In ChatGPT.app Work/Codex, use `agentbrew commands list --json` to find the deployed native work command skill; if the host does not expose it, use the careerbrew CLI. Walk me through what it needs from me. At the end, list anything that could work better and offer an issue or PR for each.
 ```
 
 The agent explains the plan, asks one round of questions (use or contribute, the machine's role, plugins), installs, fixes what the doctor finds, and starts careerbrew with you. Without an agent, set it up in one line (safe to run again; it ends with the doctor):
@@ -34,7 +34,7 @@ If careerbrew saves you time, you can [sponsor its author on GitHub](https://git
 
 See the [ranked feature guide](docs/features.md) for what to use first, what each workflow gives you, and how much attention it takes. The [feature inventory](docs/feature-inventory.md) maps workflows to CLI actions, web views and agent skills.
 
-- **One main command (`/work`):** `careerbrew day run --json` prints `mode`, the tracks `/work` runs on this machine, in order, each with why, its skills and its done line. `corporate-setup` runs while a corporate machine has no working company plugin; `work-day` runs the plugin's steps, and opens one AI lesson session beside them when you have a goal to grow into AI engineering ([start guide](docs/ai-growth-at-work.md)); `job-switch` teaches one study block while a job-search or interview goal is ahead (or after `careerbrew jobs search-start`); `indie` runs your own repos as income bets; `learn` runs when you ask; `plan` (`/work plan <plan>`, personal machines) starts one Orca worker per agent host on a plan's ready tasks and merges only their green PRs (US-127). Skipped tracks say why. Native `day run` accepts Unicode topics and multiline plans. `/work indie`, `/work setup`, `/work learn <topic>` or `/work job` runs one track alone. It replaced `/indie`, `/careerbrew-corporate` and `/careerbrew-learn` (US-124).
+- **One main command (`/work`):** `careerbrew day run --json` prints `mode`, the tracks `/work` runs on this machine, in order, each with why, its skills and its done line. `corporate-setup` runs while a corporate machine has no working company plugin; `work-day` runs the plugin's steps, and opens one AI lesson session beside them when you have a goal to grow into AI engineering ([start guide](docs/ai-growth-at-work.md)); `job-switch` teaches one study block while a job-search or interview goal is ahead (or after `careerbrew jobs search-start`); `indie` runs your own repos as income bets; `learn` runs when you ask; `plan` (`/work plan <plan>`, personal machines) starts one Orca worker per agent host on a plan's ready tasks and merges only their green PRs (US-127). Skipped tracks say why. Native `day run` accepts Unicode topics and multiline plans. `/work indie`, `/work learn <topic>` or `/work job` runs one track alone. It replaced `/indie`, `/careerbrew-corporate` and `/careerbrew-learn` (US-124).
 - **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
 - **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, and recommends one strategy with a dated plan. The shortlist includes short quotes for pay and remote claims, plus a source log for each company. The strategy page groups every ranked company by stage. Each study week pairs two interview round types within your hours. The study plan shows when each resource was checked (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
 - **LinkedIn, read only:** On a corporate machine the server connects with zero tools. On your personal machine, ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `"$(careerbrew where)/target/release/careerbrew-native" linkedin-mcp login` (with no built program, build it first, which needs Rust ([INSTALL.md](INSTALL.md) step 4): `"$(careerbrew where)/scripts/build-native.sh"`). It can search for jobs, companies and people. It can also read saved jobs and your own profile. It cannot read your LinkedIn inbox or conversations. Opening a message can mark it as read and send a read receipt. For a reply draft, paste the message into chat and send the reply yourself on LinkedIn. The server cannot send messages, connect, apply or save jobs. It never copies cookies from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
@@ -134,7 +134,7 @@ Docs map: [docs/README.md](docs/README.md) · user stories: [docs/user-stories.m
 
 ## Web app
 
-**Start:** run `careerbrew` (or `/careerbrew` in your agent). One command starts everything with sane defaults: the day watcher, the local web app, and a refresh. It then shows today's log, proposals, and questions.
+**Start:** run `careerbrew` (or `/work app` in your agent). One command starts everything with sane defaults: the day watcher, the local web app, and a refresh. It then shows today's log, proposals, and questions.
 
 - **Daily log:** the watcher keeps one for every day (done today, plan for tomorrow) and rebuilds it on every new change.
 - **PM update:** the Today view holds a draft with Copy and Send. It has one line per project, ranked by `careerbrew work priority set <project> --rank <n> --match <glob>`, and each line names its results. Beside it, a "why it matters" note per line (who benefits, what it should change, a checked result) is for you only: it is never copied or sent. [Sent-message edits and DMs](docs/feedback-signals.md#edits-to-sent-pm-messages) teach later drafts when their source can be identified.
@@ -184,7 +184,7 @@ Every action runs three ways: the CLI, agents (`careerbrew actions --json`), and
 
 **Run pages:** every long run ends with one HTML page instead of a wall of text. The long runs: `scripts/checkup.sh`, `careerbrew`, `review`, `indie run`, `indie review`, `day sessions-page`, `work linkedin --pack`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`, `plugin new`. The page has Done (with evidence: counts, ids, PRs, commands run), Blockers (why, and the fix), and Next (each action with its exact command). The run prints only the page path and one summary line, its key counts first (for example `machine-ready: blocked: corporate readiness: 7/9; ...`); in your own terminal, `careerbrew` also prints the web app link with its token. `careerbrew report latest` prints the page's items as text. Open the newest with `careerbrew open --report latest` (the web app's Reports view); agents read `careerbrew report latest --json` (counts, ids, statuses, and commands only, never your text) and ask you which next action to take. Pages live in `private/out/reports/`; `careerbrew config set run_pages false` turns them off.
 
-**Repo health Dashboard:** `careerbrew report public` prints how the repo itself is doing, from repo facts only: gate step failure rates and times, e2e stories passing, and the last repo checkup. `--json` is for agents, and `--out <dir>` writes the row files of a claude.ai Dashboard. `/careerbrew-checkup` keeps one such Dashboard per machine at one stable link (`careerbrew config set checkup_artifact_url <link>`; the first checkup creates it from `config/repo-health-dashboard/`, so every machine gets the same page). It is the only careerbrew data an agent may publish, and the export refuses itself if it holds any of your sensitive terms.
+**Repo health Dashboard:** `careerbrew report public` prints how the repo itself is doing, from repo facts only: gate step failure rates and times, e2e stories passing, and the last repo checkup. `--json` is for agents, and `--out <dir>` writes the row files of a claude.ai Dashboard. `/work checkup` keeps one such Dashboard per machine at one stable link (`careerbrew config set checkup_artifact_url <link>`; the first checkup creates it from `config/repo-health-dashboard/`, so every machine gets the same page). It is the only careerbrew data an agent may publish, and the export refuses itself if it holds any of your sensitive terms.
 
 `careerbrew open` opens your browser (or run `careerbrew serve`, then open the printed URL).
 
@@ -215,6 +215,7 @@ careerbrew ops install         # career-ops, npm packages and Chromium download 
 # Ask your agent to follow each printed prompt. For profile intake, see docs/career-ops.md.
 careerbrew ops mode onboarding  # complete the prompt to create the job-board list (portals.yml)
 careerbrew ops run doctor -- --json  # stop here until onboardingNeeded is false
+# Set your search target in career-ops config/profile.yml (see docs/career-ops.md, step 6).
 careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts
 careerbrew ops mode pipeline   # have your agent score the inbox to write the reports for jobs strategy
 careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
@@ -224,6 +225,7 @@ careerbrew jobs search-start    # start tracking today, or use --date YYYY-MM-DD
 # Optional, starter plan only: move 45 min of weekly card time to the first skill and 15 min to the lowest-converting stage.
 careerbrew config set jobs_weakest_first coding,system-design,behavioral
 careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
+# Both the starter plan and the metric prefer jobs search-start --baseline-funnel over jobs_last_funnel.
 careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
 # A saved switch strategy sets the dates and hours. Open Command center for weekly tasks.
 # With no strategy and no jobs/preferences-2027.yaml, you get a 13-week starter plan
@@ -234,10 +236,11 @@ careerbrew jobs plan
 careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
 careerbrew jobs week            # compare nine metrics with their baselines, targets and pivot lines
 # With a saved switch plan, the target is the plan's weeks and hours, and the pivot is at least that target.
+# Breaks delay both weekly warnings. The target warning starts after the last dated week ends.
 careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
 careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
-careerbrew career gain judge    # 3 blind judges: would it have happened in the same time without the tool?
+careerbrew career gain judge    # check storage, then ask 3 blind judges about each pending gain with a unique ID
 careerbrew career gains --tool careerbrew --confirmed   # confirmed gains; the last line is the count (the enabler bets' measure)
 careerbrew jobs metric income-per-hour   # yearly pay / (hours a week x 48 weeks), from private/jobs/preferences-2027.yaml; prints two decimal places; higher is better
 careerbrew jobs metric income-per-hour --json   # current ratio, activation baseline, target and pivot for the configured careerbrew income bet
@@ -317,6 +320,8 @@ careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --da
 careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai engineering" --minutes 30   # grow into a skill at your current job (works on a corporate machine)
 careerbrew work growth          # your AI share of finished work, the target, top AI tasks and next moves
 careerbrew work tokens          # tokens each /work day used, from local agent chats: numbers and step names only
+careerbrew work teacher       # today’s growth lesson in a terminal
+careerbrew work measure --json  # the /work plan measures and guards from local evidence
 careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
 careerbrew exercises list       # 150 roadmap exercises, handbook practice and the AI engineering track, with your progress
 careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
@@ -364,7 +369,7 @@ Set up a work laptop and build its company plugin with the runbook [docs/corpora
 
 1. Get the code (clone or git bundle), then block pushes.
 2. `scripts/install.sh --role corporate --label work-laptop && scripts/install-launcher.sh` It also builds the web app when Node is installed, and installs the `careerbrew` command in `~/.local/bin` (add it to your PATH).
-3. In an agent, run `/work` (Claude Code; `/work setup` runs only the setup track) or say "build our company plugin". The `careerbrew-corporate-setup` skill handles the role, tokens, and pairing. The `careerbrew-corporate-plugin` skill builds and fills the plugin.
+3. In an agent, run `/work` or say "build our company plugin". The `careerbrew-corporate-setup` skill handles the role, tokens, and pairing. The `careerbrew-corporate-plugin` skill builds and fills the plugin.
 4. Prove it: `careerbrew machine ready` says `corporate readiness: N/N` in its summary line. Each blocker on its run page (`careerbrew report latest`) names its fix.
 
 You type every token yourself in a hidden prompt. The test `tests/e2e/us-40-corporate-rehearsal.sh` rehearses the whole runbook on synthetic data.
@@ -397,13 +402,13 @@ The docs map is [docs/README.md](docs/README.md). Agents start at [AGENTS.md](AG
 
 Tests run on hosted CI only ([docs/ci.md](docs/ci.md)). CI is Linux only; macOS coverage is the local gate and the nightly job.
 
-To let an agent work on careerbrew itself, run `/careerbrew-grind` in Claude Code. It runs the checkup, finishes open PRs and branches, and ships every open issue you filed and every unblocked task, one PR each. Issues by other people wait until you say yes.
+To let an agent work on careerbrew itself, run `/work grind` in Claude Code. It runs the checkup, finishes open PRs and branches, and ships every open issue you filed and every unblocked task, one PR each. Issues by other people wait until you say yes.
 
 It ends each batch with an HTML report and asks you what to do next. Then it watches for new issues and tasks every 5 minutes and ships each one at once.
 
 Agent workflows support Claude Code and ChatGPT Work/Codex through the same action catalogue. See [Agent hosts](docs/agent-hosts.md) for native controls, shared-memory boundaries, and [Agent host development](docs/agent-hosts-development.md) for source-managed plugin deployment.
 
-In Codex, explicitly invoke `$agentbrew-command-careerbrew`; Claude Code uses `/careerbrew`. Both resolve this repo’s source command through agentbrew.
+In Codex, explicitly invoke `$agentbrew-command-work app`; Claude Code uses `/work app`. Both resolve this repo’s source command through agentbrew.
 
 ## Licence
 

@@ -186,23 +186,36 @@ fn a_review_says_keep_watch_or_pivot_and_no_data() {
     ok(temp.path(), &["work", "done", "t001", "6"]);
     let row = |said: &str, metric: &str| -> Vec<String> {
         said.lines()
-            .find(|line| line.split_whitespace().nth(1) == Some(metric))
+            .find(|line| line.get(9..).is_some_and(|name| name.starts_with(metric)))
             .unwrap_or_else(|| panic!("no {metric}: {said}"))
             .split_whitespace()
             .map(str::to_owned)
             .collect()
     };
     let said = ok(temp.path(), &["review"]);
-    let ratio = row(&said, "estimate_ratio");
+    let saved: Value = serde_json::from_str(&read(temp.path(), "review.jsonl")).unwrap();
+    let ids = saved["status"].as_object().unwrap();
+    assert!(ids.contains_key("estimate_ratio"));
+    let leaks = ids
+        .keys()
+        .filter(|id| {
+            !said.contains(&format!("{} [{id}]", careerbrew_web::label(id)))
+                || said
+                    .lines()
+                    .any(|line| line.split_whitespace().nth(1) == Some(id.as_str()))
+        })
+        .count();
+    assert_eq!(leaks, 0, "{said}");
+    let ratio = row(&said, "Estimate ratio [estimate_ratio]");
     assert_eq!(ratio[0], "PIVOT", "{said}");
-    assert!(ratio.len() > 3, "a pivot names its action: {said}");
-    assert_eq!(row(&said, "score_separation")[0], "no-data", "{said}");
+    assert!(ratio.len() > 5, "a pivot names its action: {said}");
+    assert_eq!(row(&said, "Score separation")[0], "no-data", "{said}");
     // The same ratio of 3 against the owner's own lines.
     for (success, pivot, status) in [(4, 5, "KEEP"), (1, 4, "WATCH")] {
         let goals = format!("metrics:\n  estimate_ratio: {{success: {success}, pivot: {pivot}}}\n");
         put(temp.path(), "goals.yaml", &goals);
         let said = ok(temp.path(), &["review"]);
-        assert_eq!(row(&said, "estimate_ratio")[0], status, "{said}");
+        assert_eq!(row(&said, "Estimate ratio")[0], status, "{said}");
     }
     // The dashboard words the lines of a lower-is-better metric that way.
     let goals = "metrics:\n  estimate_ratio: {success: 1.3, pivot: 2.0}\n";

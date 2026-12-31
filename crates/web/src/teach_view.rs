@@ -382,6 +382,12 @@ pub fn practice_runner(repo: &Path) -> Option<PythonPractice> {
     PythonPractice::find(repo)
 }
 
+/// Only a submitted solution needs an interpreter. The command also checks
+/// this before reading the solution from a file or standard input.
+pub fn needs_practice(step: &Value, result: &Value) -> bool {
+    step["kind"] == "exercise" && result["skip"] != true && result["code"].is_string()
+}
+
 /// A server-instance hook for a fixture runner. The route owns each runner
 /// for just one request.
 pub type PracticeRunnerFactory = fn() -> Box<dyn Runner>;
@@ -454,10 +460,15 @@ pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Curren
     Some(Current { step, id, json })
 }
 
+/// Daily lessons never execute submitted code.
+pub fn daily_context(vault: &Context, repo: PathBuf, public: PathBuf) -> careerbrew_teacher::Ctx {
+    teacher_ctx(vault, repo, public, Box::new(ReadOnly))
+}
+
 /// Today's lesson for the CLI, the watcher and the Today page (#279). None
 /// inside when the setting is off or nothing is due.
 pub fn daily_lesson(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Option<Value>> {
-    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    let ctx = daily_context(vault, repo, public);
     careerbrew_teacher::daily::lesson(&ctx, &|text| {
         !careerbrew_reports::plan_checks::work_words(text).is_empty()
     })
@@ -648,7 +659,7 @@ pub fn complete(
 
 enum Input<'a> {
     Command(&'a teacher::Given, bool),
-    Web(&'a Value, &'a Value),
+    Web(&'a Value, &'a Value, bool),
 }
 
 const STALE: &str = "This is no longer the current step. Refresh Teach me and try again.";
@@ -659,6 +670,7 @@ pub(crate) fn complete_with_practice(
     public: PathBuf,
     body: &Value,
     practice: Option<PracticeRunnerFactory>,
+    owner_grade: bool,
 ) -> Option<Answer> {
     let (step, result) = (&body["step"], &body["result"]);
     if !step.is_object() || !result.is_object() {
@@ -677,7 +689,7 @@ pub(crate) fn complete_with_practice(
         public,
         sid,
         seconds,
-        Input::Web(step, result),
+        Input::Web(step, result, owner_grade),
         practice,
     )
 }
@@ -699,7 +711,7 @@ fn checked(
         let rows = teacher::log(&ctx).ok()?;
         let opened = match input {
             Input::Command(..) => true,
-            Input::Web(sent, _) => sent["started"].is_string() || sent["id"].is_string(),
+            Input::Web(sent, ..) => sent["started"].is_string() || sent["id"].is_string(),
         };
         let (began, paid) = careerbrew_teacher::study::started(&ctx, &rows, seconds);
         let step = match named_step(&ctx, sid, &rows, opened.then_some(began))? {
@@ -719,32 +731,38 @@ fn checked(
                 Ok(result) => result,
                 Err(error) => return Some(Err((400, error.message))),
             },
-            Input::Web(sent, result) => {
+            Input::Web(sent, result, _) => {
                 if teacher::first_id(sent) != teacher::first_id(&step) {
                     return Some(Err((400, STALE.into())));
+                }
+                if step["kind"] == "exercise"
+                    && result["skip"] == true
+                    && result.get("code").is_some()
+                {
+                    return Some(Err((
+                        400,
+                        "Skip the exercise or submit code, not both.".into(),
+                    )));
                 }
                 result.clone()
             }
         };
         let runner: Box<dyn Runner> = match practice {
+            _ if !needs_practice(&step, &result) => Box::new(ReadOnly),
             Some(make_runner) => make_runner(),
             None => match practice_runner(&repo) {
                 Some(runner) => Box::new(runner),
-                None if step["kind"] == "exercise" => {
-                    return Some(Err((400, format!("bad request: {NO_PRACTICE_PYTHON}"))));
+                None => {
+                    let message = match input {
+                        Input::Command(..) => NO_PRACTICE_PYTHON.to_owned(),
+                        Input::Web(..) => format!("bad request: {NO_PRACTICE_PYTHON}"),
+                    };
+                    return Some(Err((400, message)));
                 }
-                None => Box::new(ReadOnly),
             },
         };
         let writable = teacher_ctx(vault, repo.clone(), public.clone(), runner);
-        save(
-            vault,
-            &writable,
-            &step,
-            &result,
-            paid,
-            matches!(input, Input::Command(..)),
-        )
+        save(vault, &writable, &step, &result, paid, &input)
     })
 }
 
@@ -781,13 +799,20 @@ fn save(
     step: &Value,
     result: &Value,
     paid: i64,
-    command: bool,
+    input: &Input<'_>,
 ) -> Option<Answer> {
+    let command = matches!(input, Input::Command(..));
     let since = Instant::now();
     if !ready(ctx, step, result)? {
         return None;
     }
-    let mut done = match teacher::complete_with_credit(ctx, step, result, Some(paid)) {
+    let mut done = match teacher::complete_with_credit(
+        ctx,
+        step,
+        result,
+        Some(paid),
+        matches!(input, Input::Web(_, _, true)),
+    ) {
         Ok(done) => done,
         // The runner fails before the first write.
         Err(error) if error.class == "RuntimeError" => return None,

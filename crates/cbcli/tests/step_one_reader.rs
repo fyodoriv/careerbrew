@@ -433,9 +433,24 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "refuses a home with plugins",
     ),
     (
+        "crates/cbcli/src/steps/data_edit.rs",
+        [0, 0, 0, 0, 1],
+        "takes the profile's write lock when that file is edited; reads no term",
+    ),
+    (
+        "crates/cbcli/src/steps/watch_damage.rs",
+        [1, 0, 0, 0, 1],
+        "lists the files a refused watch turn checks for damage",
+    ),
+    (
         "crates/cbcli/src/steps/watch_loop.rs",
         [1, 0, 0, 0, 1],
         "its unit test writes made-up term files and reads them with say_terms",
+    ),
+    (
+        "crates/cbcli/src/steps/work_brief.rs",
+        [0, 0, 0, 1, 1],
+        "names the damaged file after a failed day plan",
     ),
     (
         "crates/web/src/profession/cli.rs",

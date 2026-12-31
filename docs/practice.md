@@ -11,11 +11,16 @@ Both use spaced repetition. Cards come from your own decks (`careerbrew cards ad
 
 ## Revisit a coding exercise
 
+On desktop, [open the exercise in Interview Vim](work-desktop.md#interview-vim) in the app running /work.
+
 Run `careerbrew exercises list --number 016`, or open `/exercises` on your signed-in local web server and enter 016.
 Both show the prompt and starter without a saved answer or solution.
 Use the exercise ID with `careerbrew exercises submit` to check your attempt.
 
 Teach me brings a solved exercise back after four weeks.
+After three failed attempts, solve it in Teach me or submit a passing solution with `exercises submit`.
+The wait starts when your solution passes.
+A later failed attempt on a pending retry starts the three-day retry wait again.
 Each local day, it offers at most one solved exercise, the hardest one due on your goal's track.
 If a try fails, you can keep working on the same exercise with a new hint.
 When the editor reloads, Teach me restores unfinished work and hides drafts that match a previous passing answer.
@@ -68,6 +73,15 @@ For an unknown interview loop, ask the agent to run
 `careerbrew-company-research`. For local voice practice with `stt_model`,
 check that the model file exists and `whisper-cli` is on PATH. A custom
 `stt_command` takes precedence.
+If the speech tool needs WAV, install ffmpeg to convert browser recordings (`brew install ffmpeg` on macOS).
+Tools that read the original recording work without ffmpeg.
+
+### Daily study time
+
+Each activity needs at least ten minutes.
+If your daily budget cannot fit all activities, they take turns by date.
+For example, a 30-minute interview plan fits three ten-minute blocks.
+Opening the plan again on the same date keeps the same selection.
 
 ### Explaining a lesson back in Teach me
 
@@ -75,7 +89,8 @@ A lesson asks you to explain the pattern in your own words before **I understand
 
 ### One short lesson a day
 
-`careerbrew config set daily_lesson true` turns it on. It is off by default.
+`careerbrew config set daily_lesson true` turns on Today, the daily command and the reminder. They are off by default.
+An open growth lane in `/work` offers the same lesson by default. Run `careerbrew config set daily_lesson false` to stop it.
 `careerbrew teach next --daily` shows the lesson of your local day, and Today shows the same one.
 It takes the first of: a mistake of the last week, a due review card, the next lesson for your goal, a new card.
 The pick stays for the whole day. A missed day is not kept, so lessons never pile up.
@@ -178,6 +193,15 @@ One week covers all three parts of the staff+ loop. Mix them across the week; do
 Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `careerbrew jobs plan` (US-116) schedules these drills, timed mocks, and the weekly calibration over the 13-week search.
 
 ## The public study deck
+
+Your private explanation takes priority even when a public card repeats your question exactly.
+If an old skip covers both “B tree” and “B+ tree”, both stay private and show no answer hint.
+Explaining one leaves the other in your private queue.
+Private notes stay with the original question even if you reword it and add the other spelling later.
+If an older link could mean either question, you see the notes on both. Both stay in the queue until you explain them separately.
+Each new explanation gets its own ID. The older note stays in your library, and editing it does not assign it to either question.
+A public card with the other spelling does not reopen a completed private question.
+If a deck cannot be read during publication, the error names the file and hides private terms.
 
 Every card can have a full explanation: the idea in plain words, how it works, an example, common mistakes, and what to say in the interview. Explanations live in `knowledge/cards/`, are public, and are shared by everyone who uses careerbrew; your own cards stay private and simply show the matching explanation. The link between your card and the public one is saved only in `private/`; the public files hold nothing from your cards. An older checkout held that link in the card files; careerbrew reads it once from the git history, so a card you learned does not return as new. A shallow clone has no such history, so there a linked public card can show as new. Questions that are personal (they name an employer or your own work) get an explanation too, but it is saved only in `private/` (encrypted) and never published. In the web app, open **Explanation** after you reveal the answer, or read a whole topic in **Library → Interview knowledge**.
 

@@ -1,3 +1,5 @@
+#[path = "../../../crates/cbcli/tests/common/interview_text.rs"]
+mod interview_text;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -38,6 +40,18 @@ const NAIVE_CASES: &[&str] = &[
 
 type Rows = BTreeMap<String, String>;
 
+// #3160 changed the settings hint. Compare every other byte, including
+// the length the server would have sent with the recorded command name.
+fn recorded_checkup(line: &str, row: &Value) -> String {
+    let hint = "repo health Dashboard on claude.ai: /work checkup refreshes it from";
+    let old = hint.replace("/work checkup", "/careerbrew-checkup");
+    let count = row["body"].to_string().matches(hint).count();
+    assert!(count > 0, "missing checkup hint in {}", row["case"]);
+    assert_eq!(line.matches(hint).count(), count);
+    let extra = count * (old.len() - hint.len());
+    adjust_length(row, line.replace(hint, &old), |length| length + extra)
+}
+
 // An answer can hold the scratch path, and the length of that path differs
 // per host. Count the body as if the path were the text "<root>".
 fn portable_length(line: &str, portable: String, roots: [&str; 2]) -> String {
@@ -50,6 +64,10 @@ fn portable_length(line: &str, portable: String, roots: [&str; 2]) -> String {
     if extra == 0 {
         return portable;
     }
+    adjust_length(&row, portable, |length| length - extra)
+}
+
+fn adjust_length(row: &Value, portable: String, adjust: impl FnOnce(usize) -> usize) -> String {
     let headers = row["headers"].as_array().unwrap();
     let length = headers
         .iter()
@@ -59,7 +77,7 @@ fn portable_length(line: &str, portable: String, roots: [&str; 2]) -> String {
         .unwrap();
     let field = |value: &str| format!(r#"["content-length","{value}"]"#);
     assert_eq!(portable.matches(&field(length)).count(), 1);
-    let fixed = length.parse::<usize>().unwrap() - extra;
+    let fixed = adjust(length.parse().unwrap());
     portable.replace(&field(length), &field(&fixed.to_string()))
 }
 
@@ -97,87 +115,70 @@ fn recorded_catalog(line: &str) -> String {
     row.to_string()
 }
 
-/// Intentional difference (#784): the default loop holds only the steps of
-/// more than half of the sourced companies, so team matching (2 of 5) left.
-/// Put it back, so the record still proves every other byte.
+/// Intentional difference (#784). Restore the two omitted rounds from
+/// the frozen example. The digest still checks all other fields and headers.
 fn recorded_loop(id: &str, line: &str) -> String {
     let mut row: Value = serde_json::from_str(line).unwrap();
-    // The content length of the native answer and of the recorded one.
-    let (native, recorded) = if id == "interviews-list" {
-        ("2978", "2992")
-    } else {
-        ("33504", "35961")
-    };
     let body = &mut row["body"];
-    if id == "interviews-list" {
-        let typical = body["patterns"]["typical_order"].as_array_mut().unwrap();
-        assert!(!typical.contains(&json!("team-match")));
-        typical.push("team-match".into());
-    } else {
-        let sources = [
-            "interviewing-interviewing-io-google-inte",
-            "techinterviewhandbook-tech-interview-han-2",
-        ];
-        let sourced = |texts: &[&str]| -> Vec<Value> {
-            texts
-                .iter()
-                .map(|text| json!({"sources": sources, "text": text}))
-                .collect()
-        };
-        let steps = body["loop"].as_array_mut().unwrap();
-        assert!(steps.iter().all(|step| step["id"] != "team-match"));
-        let offer = steps
-            .iter()
-            .position(|step| step["id"] == "offer-negotiation")
+    let old = interview_text::recorded(&body.to_string());
+    let delta = old.len() as isize - body.to_string().len() as isize;
+    *body = serde_json::from_str(&old).unwrap();
+    let extra = match id {
+        "interviews-list" => {
+            let typical = body["patterns"]["typical_order"].as_array_mut().unwrap();
+            assert!(!typical.contains(&json!("team-match")));
+            typical.push("team-match".into());
+            14
+        }
+        "interview-unknown" => {
+            let cases: Value = serde_json::from_str(include_str!(
+                "../../../crates/cbcli/tests/common/oracle/rows_2088_component_answers.json"
+            ))
             .unwrap();
-        steps.insert(offer, json!({
-            "company_notes": "",
-            "company_sources": [],
-            "description": "After you pass the loop, you talk with managers of teams that have openings. Both sides must opt in. At Google this step can decide whether and when you get an offer.",
-            "evaluated": [
-                "Mutual fit between your skills and the team's needs.",
-                "Your interest in the team's problems.",
-                "Fit with the manager's working style.",
-            ],
-            "id": "team-match",
-            "name": "Team matching",
-            "prep": [
-                "You practiced this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.",
-                "You practiced this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.",
-            ],
-            "sources": sources,
-            "tips": sourced(&[
-                "Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.",
-                "Prepare questions about team structure, day-to-day work, and the most important problem you would solve.",
-                "Talk to several teams if you can, then choose deliberately.",
-                "Expect this to take days to weeks and plan other offers around it.",
-            ]),
-            "traps": sourced(&[
-                "Assuming a passed onsite means a guaranteed offer. The offer can depend on a successful match.",
-                "Going in with no questions for the manager.",
-                "Being surprised by a short decision window. Ask the recruiter how long you have to decide.",
-            ]),
-            "typical_minutes": "varies (several conversations over days or weeks)",
-        }));
-        body["source_list"][sources[1]] = json!({
-            "checked": "2026-10-18",
-            "kind": "guide",
-            "title": "Tech Interview Handbook: Final questions to ask",
-            "url": "https://www.techinterviewhandbook.org/final-questions/",
-        });
-    }
+            let example =
+                &cases["cases"]["team/views"]["answer"]["/api/interviews/example"]["body"];
+            for (at, name) in [(3, "take-home"), (7, "team-match")] {
+                let step = &example["loop"][at];
+                assert_eq!(step["id"], name);
+                for key in step["sources"].as_array().unwrap() {
+                    let key = key.as_str().unwrap();
+                    if key != "interviewing-interviewing-io-google-inte" {
+                        assert!(body["source_list"].get(key).is_none());
+                        body["source_list"][key] = example["source_list"][key].clone();
+                    }
+                }
+                body["loop"]
+                    .as_array_mut()
+                    .unwrap()
+                    .insert(at, step.clone());
+            }
+            // Wire lengths of the removed rounds and their exclusive sources.
+            3888 + 2457
+        }
+        _ => 0,
+    };
     let headers = row["headers"].as_array_mut().unwrap();
     let length = headers
         .iter_mut()
         .find(|header| header[0] == "content-length")
         .unwrap();
-    assert_eq!(length[1], native);
-    length[1] = recorded.into();
+    let now = length[1].as_str().unwrap().parse::<isize>().unwrap();
+    length[1] = (now + delta + extra).to_string().into();
     row.to_string()
 }
 
-// The change token hashes inodes and mtimes. During recording compare
-// it byte for byte on a shared seed. A fresh replay has a new token.
+fn change_token(line: &str) -> String {
+    let row: Value = serde_json::from_str(line).unwrap();
+    let version = row["body"]["version"].as_str().unwrap();
+    assert_eq!(version.len(), 16);
+    assert!(version
+        .bytes()
+        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+    assert_eq!(line.matches(version).count(), 1);
+    version.to_owned()
+}
+
+// The change token hashes inodes and mtimes. A fresh replay has a new token.
 fn capture(rows: &Rows, scratch: &Path) -> Rows {
     let base = scratch.to_str().unwrap();
     let real = scratch.canonicalize().unwrap();
@@ -191,22 +192,19 @@ fn capture(rows: &Rows, scratch: &Path) -> Rows {
         if id == "actions-catalog" {
             portable = recorded_catalog(&portable);
         }
-        if matches!(id.as_str(), "interviews-list" | "interview-unknown") {
+        if matches!(
+            id.as_str(),
+            "interviews-list" | "interview-unknown" | "interview-known" | "interview-by-name"
+        ) {
             portable = recorded_loop(id, &portable);
         }
         if matches!(
             id.as_str(),
             "changes-ok" | "changes-localhost-host" | "changes-bad-days-setting"
         ) {
-            let row: Value = serde_json::from_str(line).unwrap();
-            let version = row["body"]["version"].as_str().unwrap();
-            assert_eq!(version.len(), 16);
-            assert!(version
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
-            assert_eq!(portable.matches(version).count(), 1);
-            versions.insert(version.to_owned());
-            portable = portable.replace(version, "<version>");
+            let version = change_token(line);
+            portable = portable.replace(&version, "<version>");
+            versions.insert(version);
         }
         answers.insert(id.clone(), digest(&portable));
     }
@@ -307,7 +305,18 @@ fn action_rows(
         if mode == "naive" && !NAIVE_CASES.contains(&id) {
             continue;
         }
-        let line = if reference.is_none() && id.starts_with("goals-") {
+        let line = if reference.is_none()
+            && matches!(
+                id,
+                "actions-run-config-show"
+                    | "actions-run-values-falsy"
+                    | "config-get"
+                    | "config-get-stored"
+                    | "config-post-bool"
+                    | "config-post-ok"
+            ) {
+            recorded_checkup(line, &row)
+        } else if reference.is_none() && id.starts_with("goals-") {
             // Intentional difference #3203: check the local day, then compare
             // every other field and the original wire length with Python.
             let mut answer = row.clone();
@@ -328,6 +337,17 @@ fn action_rows(
             line.to_owned()
         };
         assert!(rows.insert(id.to_owned(), line).is_none(), "duplicate {id}");
+    }
+    if reference.is_none() && mode != "naive" {
+        // Intentional difference from Python (#3376). Only the third successful
+        // poll writes settings in its setup. Check that change before comparing
+        // every other byte against the recording, which used one token for all three.
+        let before = change_token(&rows["changes-ok"]);
+        let repeated = change_token(&rows["changes-localhost-host"]);
+        let answer = rows.get_mut("changes-bad-days-setting").unwrap();
+        let written = change_token(answer);
+        check_versions(&before, &repeated, &written);
+        *answer = answer.replace(&written, &before);
     }
     rows
 }

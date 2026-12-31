@@ -318,6 +318,25 @@ const PRETESTS: &[Answer] = &[
     ("deploy", "dontknow", "low", "understand", "pretest"),
 ];
 
+// Intentional differences (#3349): studied and unsorted ask the analyze
+// question about deploys. Review asks the worker's apply question.
+fn compare_next(home: &Home, args: &[&str], label: &str) {
+    let level = match label {
+        "learn.next studied" | "learn.next unsorted" | "learn json unsorted" => "analyze",
+        "learn.next review" => "apply",
+        _ => "understand",
+    };
+    if level == "understand" || oracle::recording() || args[1] != "next" {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let mut case = oracle::replay_case(home, args, label);
+    let stdout = case["python"]["stdout"].as_str().unwrap();
+    assert_eq!(stdout.matches("understand").count(), 1);
+    case["python"]["stdout"] = stdout.replace("understand", level).into();
+    oracle::compare(&case, &observe(home, args, &Side::Native), true, label);
+}
+
 #[test]
 fn learn_status_and_next_match_python() {
     strict(NOW);
@@ -363,10 +382,9 @@ fn learn_status_and_next_match_python() {
             true,
             &format!("learn.status {label}"),
         );
-        assert_same(
+        compare_next(
             home,
             &["learn", "next", "alpha"],
-            true,
             &format!("learn.next {label}"),
         );
     }
@@ -412,12 +430,11 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
             &["learn", "status", "alpha", "--json"],
             &["learn", "next", "alpha", "--json"],
         ] {
-            assert_same(home, args, true, &format!("learn json {label}"));
+            compare_next(home, args, &format!("learn json {label}"));
         }
-        assert_same(
+        compare_next(
             home,
             &["learn", "next", "alpha"],
-            true,
             &format!("learn.next {label}"),
         );
     }
@@ -1557,5 +1574,533 @@ fn learn_missing_file_names_print_as_python_prints_them() {
         ("learn.concepts no-break space", "no\u{a0}such.yaml"),
     ] {
         assert_same(&home, &["learn", "concepts", "alpha", file], true, label);
+    }
+}
+
+// Native-only differences from the recorded answers (#3411).
+fn recovery_home() -> Home {
+    prepare_step(
+        &Setup {
+            id: "learn-recovery",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    )
+}
+
+fn replay_fixture(body: &str) -> (Home, std::process::Command) {
+    let mut home = recovery_home();
+    let repo = home.home.join("sample");
+    std::fs::create_dir_all(repo.join("tests")).unwrap();
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("git")
+            .current_dir(&repo)
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success())
+    };
+    git(&["init", "-q"]);
+    for (file, subject) in [("README.md", "initial"), ("answer.txt", "exercise (#7)")] {
+        std::fs::write(repo.join(file), "sample").unwrap();
+        if file == "answer.txt" {
+            std::fs::write(repo.join("tests/test_sample.py"), "").unwrap();
+        }
+        git(&["add", "."]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            subject,
+        ]);
+    }
+    fake_tools(&mut home, &[("runner", body)]);
+    let runner = home._dir.path().join("fake-bin/runner");
+    let command = native_command(
+        &home,
+        &[
+            "learn",
+            "replay",
+            "start",
+            "alpha",
+            "7",
+            "--repo",
+            repo.to_str().unwrap(),
+            "--python",
+            runner.to_str().unwrap(),
+        ],
+    );
+    (home, command)
+}
+
+#[test]
+fn replay_reports_each_stage_before_the_slow_runner_starts() {
+    let (home, mut start) = replay_fixture(
+        r#"
+stage=before
+if [ -f answer.txt ]; then stage=with; fi
+/usr/bin/grep -Fx "Running tests $stage the change." "$HOME/progress" || exit 1
+/bin/sleep 0.1
+if [ "$stage" = before ]; then
+    echo 'ERROR collecting tests/test_sample.py'
+    : > "$HOME/collected"
+    exit 2
+fi
+echo 'PASSED tests/test_sample.py::test_sample'
+"#,
+    );
+    let progress = home.home.join("progress");
+    let out = start
+        .stderr(std::fs::File::create(&progress).unwrap())
+        .output()
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(progress).unwrap(),
+        "Running tests before the change.\nRunning tests with the change.\n"
+    );
+    assert!(home.home.join("collected").exists());
+    assert!(out.status.success(), "{out:?}");
+    assert!(!String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("Running tests"));
+}
+
+#[test]
+fn missing_pytest_is_not_a_broken_pr_and_creates_no_task() {
+    for (runner, expected) in [
+        (
+            "echo \"$0: No module named pytest\" >&2; exit 1",
+            "pytest is missing",
+        ),
+        (
+            "echo 'ERROR collecting tests/test_sample.py'; exit 2",
+            "tests fail on the PR itself",
+        ),
+    ] {
+        let (home, mut start) = replay_fixture(runner);
+        let out = start.output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let message = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+        assert!(message.contains(expected), "{message}");
+        if expected == "pytest is missing" {
+            assert!(
+                message.contains("--python") && !message.contains("fail on the PR"),
+                "{message}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_dir(home.data.join("learn/alpha/replay"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+}
+
+#[test]
+fn damaged_deck_is_saved_before_cli_and_web_imports() {
+    strict(NOW);
+    for via in ["cli", "ui"] {
+        let home = staged_recovery_home();
+        let folder = home.data.join("learn/alpha");
+        let deck = folder.join("concepts.yaml");
+        let backup = "concepts-2026-11-20-090000.yaml";
+        let saved = folder.join(backup);
+        let log = folder.join("log.jsonl");
+        let answers="{\"concept\":\"queue\",\"result\":\"correct\"}\n{\"concept\":\"worker\",\"result\":\"wrong\"}\n";
+        let broken = "concepts: [unfinished\n";
+        std::fs::write(&deck, broken).unwrap();
+        std::fs::write(&log, answers).unwrap();
+        let input = home.home.join("new.yaml");
+        std::fs::write(&input, CONCEPTS).unwrap();
+        let mut cmd = native_command(
+            &home,
+            &[
+                "learn",
+                "concepts",
+                "alpha",
+                input.to_str().unwrap(),
+                "--consume",
+            ],
+        );
+        if via == "ui" {
+            cmd.env("CAREERBREW_NATIVE_VIA", "ui");
+        } else {
+            cmd.arg("--json");
+        }
+        std::fs::write(&saved, "earlier backup").unwrap();
+        let refused = cmd.output().unwrap();
+        assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+        assert!(String::from_utf8(refused.stderr).unwrap().contains(backup));
+        for (path, content) in [
+            (&deck, broken),
+            (&log, answers),
+            (&input, CONCEPTS),
+            (&saved, "earlier backup"),
+        ] {
+            assert_eq!(std::fs::read_to_string(path).unwrap(), content);
+        }
+        assert!(!folder.join("srs/decks/concepts.yaml").exists());
+        std::fs::remove_file(&saved).unwrap();
+        let imported = cmd.output().unwrap();
+        assert!(imported.status.success(), "{imported:?}");
+        let text = String::from_utf8(imported.stdout).unwrap();
+        if via == "ui" {
+            assert!(text.contains(backup), "{text}");
+        } else {
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&text).unwrap()["backup"],
+                backup
+            );
+        }
+        assert_eq!(std::fs::read_to_string(saved).unwrap(), broken);
+        assert_eq!(std::fs::read_to_string(log).unwrap(), answers);
+        assert!(std::fs::read_to_string(deck).unwrap().contains("The queue"));
+        assert!(!input.exists());
+    }
+}
+
+fn staged_recovery_home() -> Home {
+    let home = recovery_home();
+    let source = home.home.join("readme.md");
+    std::fs::write(&source, "# Sample").unwrap();
+    let start = native_command(
+        &home,
+        &[
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            &format!("readme:{}", source.display()),
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(start.status.success(), "{start:?}");
+    home
+}
+
+#[test]
+fn invalid_utf8_is_preserved_even_when_a_later_deck_write_fails() {
+    strict(NOW);
+    for fail_late in [false, true] {
+        let home = staged_recovery_home();
+        let folder = home.data.join("learn/alpha");
+        let broken = b"concepts: [\xff]\n";
+        let backup = "concepts-2026-11-20-090000.yaml";
+        std::fs::write(folder.join("concepts.yaml"), broken).unwrap();
+        let input = home.home.join("new.yaml");
+        std::fs::write(&input, CONCEPTS).unwrap();
+        if fail_late {
+            std::fs::write(folder.join("srs"), "blocks the card deck").unwrap();
+        }
+        let out = native_command(
+            &home,
+            &[
+                "learn",
+                "concepts",
+                "alpha",
+                input.to_str().unwrap(),
+                "--consume",
+            ],
+        )
+        .output()
+        .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(if fail_late { 2 } else { 0 }),
+            "{out:?}"
+        );
+        let message = if fail_late { out.stderr } else { out.stdout };
+        assert!(String::from_utf8(message).unwrap().contains(backup));
+        assert_eq!(std::fs::read(folder.join(backup)).unwrap(), broken);
+        assert_eq!(input.exists(), fail_late);
+        if !fail_late {
+            assert!(std::fs::read_to_string(folder.join("concepts.yaml"))
+                .unwrap()
+                .contains("The queue"));
+        }
+    }
+}
+
+fn toy_git(home: &Home, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .current_dir(home.home.join("toyrepo"))
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+        ])
+        .args(args)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn toy_cli(home: &Home, args: &[&str]) -> String {
+    let out = native_command(home, args)
+        .current_dir(&home.home)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+const START_TOY: &[&str] = &["learn", "start", "toy", "--repo", "./toyrepo"];
+
+fn retry_lesson() -> Home {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "retry-lesson",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let repo = home.home.join("toyrepo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("src/retry.py"), "RETRIES = 3\n").unwrap();
+    std::fs::write(repo.join("README.md"), "Toy\n").unwrap();
+    toy_git(&home, &["init", "-q"]);
+    toy_git(&home, &["add", "."]);
+    toy_git(&home, &["commit", "-qm", "Three retries"]);
+    toy_cli(&home, START_TOY);
+    std::fs::write(home.home.join("lesson.yaml"), "concepts:\n  - {id: retry, section: core, title: Retries, cites: [repo:toyrepo/src/retry.py], questions: [{bloom: apply, prompt: 'How many retries?', answer: Three}]}\n").unwrap();
+    toy_cli(&home, &["learn", "concepts", "toy", "lesson.yaml"]);
+    for _ in 0..2 {
+        toy_cli(
+            &home,
+            &[
+                "learn",
+                "answer",
+                "toy",
+                "retry",
+                "--result",
+                "correct",
+                "--confidence",
+                "high",
+                "--level",
+                "apply",
+                "--mode",
+                "quiz",
+            ],
+        );
+    }
+    home
+}
+
+fn study_records(home: &Home) -> Vec<Vec<u8>> {
+    [
+        "log.jsonl",
+        "model.json",
+        "srs/card-state.json",
+        "srs/card-reviews.jsonl",
+    ]
+    .iter()
+    .map(|file| std::fs::read(home.data.join("learn/toy").join(file)).unwrap())
+    .collect()
+}
+
+// Intentional difference from Python: code citations take precedence over docs.
+#[test]
+fn committed_retry_change_marks_only_the_cited_source() {
+    let home = retry_lesson();
+    let before = study_records(&home);
+    let repo = home.home.join("toyrepo");
+    std::fs::write(repo.join("src/retry.py"), "RETRIES = 5\n").unwrap();
+    toy_git(&home, &["commit", "-qam", "Five retries"]);
+    let result = toy_cli(&home, START_TOY);
+    assert!(
+        result.contains("changed: repo:toyrepo; unchanged: 0"),
+        "{result}"
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("learn/toy/manifest.json")).unwrap())
+            .unwrap();
+    assert_eq!(manifest["stale"], serde_json::json!(["repo:toyrepo"]));
+    assert_eq!(study_records(&home), before);
+}
+
+// Intentional difference from Python: Git diff alone misses untracked steps.
+#[test]
+fn edited_untracked_tour_step_is_stale_on_export() {
+    check_untracked_export(true);
+}
+
+#[test]
+fn just_approved_untracked_step_does_not_claim_an_edit() {
+    check_untracked_export(false);
+}
+
+fn check_untracked_export(edit: bool) {
+    let home = retry_lesson();
+    let before = study_records(&home);
+    let demo = home.home.join("toyrepo/demo.py");
+    std::fs::write(&demo, "print(3)\n").unwrap();
+    std::fs::write(home.home.join("demo.json"),r#"{"repo":"toyrepo","title":"Demo","steps":[{"file":"demo.py","line":1,"description":"Show the count."}]}"#).unwrap();
+    toy_cli(&home, &["learn", "tour", "add", "toy", "demo", "demo.json"]);
+    toy_cli(
+        &home,
+        &[
+            "learn", "tour", "approve", "toy", "demo", "--by", "Reviewer",
+        ],
+    );
+    if edit {
+        std::fs::write(&demo, "print(5)\n").unwrap();
+    }
+    let out = toy_cli(&home, &["learn", "tour", "export", "toy", "demo"]);
+    assert!(out.contains("stale, 0/1"), "{out}");
+    let exported: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("out/tours/toy-demo.tour")).unwrap())
+            .unwrap();
+    let note = exported["steps"][0]["description"].as_str().unwrap();
+    assert!(
+        note.contains("Git does not track demo.py, so changes cannot be checked."),
+        "{note}"
+    );
+    assert!(!note.contains("Changed since"), "{note}");
+    assert_eq!(study_records(&home), before);
+}
+
+#[test]
+fn folder_whole_repo_and_note_citations_keep_their_scope() {
+    let home = retry_lesson();
+    let lesson = home.home.join("lesson.yaml");
+    let original = std::fs::read_to_string(&lesson).unwrap();
+    let import = |cite: &str| {
+        std::fs::write(&lesson, original.replace("repo:toyrepo/src/retry.py", cite)).unwrap();
+        toy_cli(&home, &["learn", "concepts", "toy", "lesson.yaml"]);
+        let out = toy_cli(&home, START_TOY);
+        assert!(out.contains("changed: none"), "{cite}: {out}");
+    };
+    let repo = home.home.join("toyrepo");
+    import("repo:toyrepo/src");
+    std::fs::write(repo.join("src/local.rs"), "local").unwrap();
+    std::fs::write(repo.join("README.md"), "outside").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: none"));
+    std::fs::write(repo.join("src/retry.py"), "RETRIES = 5\n").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    import("repo:toyrepo");
+    std::fs::write(repo.join("README.md"), "whole").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    toy_cli(
+        &home,
+        &["learn", "note", "toy", "retry.md", "--set", "lesson.yaml"],
+    );
+    import("note:retry.md");
+    std::fs::write(repo.join("README.md"), "note").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    let second = home.home.join("second");
+    std::fs::create_dir(&second).unwrap();
+    std::fs::write(second.join("README.md"), "second").unwrap();
+    toy_cli(&home, &["learn", "start", "toy", "--repo", "./second"]);
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("learn/toy/manifest.json")).unwrap())
+            .unwrap();
+    assert_eq!(manifest["sources"][0]["key"], "repo:second");
+    assert_eq!(manifest["sources"][0]["docs"], 1);
+}
+
+#[test]
+fn unreadable_concepts_keep_the_cited_baseline_until_repair() {
+    let home = retry_lesson();
+    let before = study_records(&home);
+    let file = home.data.join("learn/toy/concepts.yaml");
+    let saved = std::fs::read(&file).unwrap();
+    let source = || {
+        let manifest: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(home.data.join("learn/toy/manifest.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(manifest["stale"], serde_json::json!([]));
+        manifest["sources"][0].clone()
+    };
+    let original = source();
+    assert!(original["hash"].as_str().unwrap().starts_with("cited:"));
+    std::fs::write(&file, "concepts: [").unwrap();
+    let out = toy_cli(&home, START_TOY);
+    assert_eq!(
+        out.matches("learn/toy/concepts.yaml cannot be read")
+            .count(),
+        1,
+        "{out}"
+    );
+    assert!(out.contains("changes were not checked"), "{out}");
+    assert!(out.contains("import the deck again"), "{out}");
+    assert!(out.contains("changed: none"), "{out}");
+    assert_eq!(source(), original);
+    std::fs::write(&file, saved).unwrap();
+    let out = toy_cli(&home, START_TOY);
+    assert!(out.contains("changed: none"), "{out}");
+    assert!(!out.contains("no baseline yet"), "{out}");
+    assert_eq!(source()["hash"], original["hash"]);
+    std::fs::write(home.home.join("toyrepo/src/retry.py"), "RETRIES = 5\n").unwrap();
+    assert!(toy_cli(&home, START_TOY).contains("changed: repo:toyrepo"));
+    assert_eq!(study_records(&home), before);
+}
+
+#[test]
+fn legacy_lesson_explains_missing_baseline_once() {
+    let home = retry_lesson();
+    let path = home.data.join("learn/toy/manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    manifest["sources"][0]["hash"] = serde_json::json!("legacy-document-digest");
+    std::fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    let out = toy_cli(&home, START_TOY);
+    assert!(out.contains("no baseline yet"), "{out}");
+    assert!(!toy_cli(&home, START_TOY).contains("no baseline yet"));
+}
+
+#[test]
+fn folder_cites_without_a_git_file_list_check_repository_documents() {
+    for (name, suffix, use_git) in [
+        ("slash", "/", true),
+        ("plain", "/src", false),
+        ("untracked", "/src", true),
+    ] {
+        let home = retry_lesson();
+        let repo = home.home.join(name);
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("src/local.rs"), "local").unwrap();
+        let readme = repo.join("README.md");
+        std::fs::write(&readme, "before").unwrap();
+        if use_git {
+            assert!(std::process::Command::new("git")
+                .args(["init", "-q"])
+                .arg(&repo)
+                .status()
+                .unwrap()
+                .success());
+        }
+        let start = ["learn", "start", "toy", "--repo", name];
+        toy_cli(&home, &start);
+        let lesson = home.home.join("lesson.yaml");
+        let original = std::fs::read_to_string(&lesson).unwrap();
+        std::fs::write(
+            &lesson,
+            original.replace("repo:toyrepo/src/retry.py", &format!("repo:{name}{suffix}")),
+        )
+        .unwrap();
+        toy_cli(&home, &["learn", "concepts", "toy", "lesson.yaml"]);
+        let before = study_records(&home);
+        let out = toy_cli(&home, &start);
+        assert!(out.contains("changed: none"), "{name}: {out}");
+        std::fs::write(&readme, "after").unwrap();
+        let out = toy_cli(&home, &start);
+        assert!(
+            out.contains(&format!("changed: repo:{name}")),
+            "{name}: {out}"
+        );
+        assert_eq!(study_records(&home), before);
     }
 }

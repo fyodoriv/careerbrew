@@ -1,0 +1,1 @@
+crates/cbcli/tests/owner_records_kept.rs,keep-native,rust-00,synthetic owner records that six commands must keep (issue 3296)

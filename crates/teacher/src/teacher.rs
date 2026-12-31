@@ -476,7 +476,9 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let only_ai = study::corporate(ctx)? && study::teaches_ai(&goal);
     let allowed =
         |ex: &Value| !only_ai || seams::AI_PATTERNS.contains(&text(field(ex, "pattern")).as_str());
-    if let Some(back) = retry_due(ctx, allowed)? {
+    let history = seams::attempts(ctx, None)?;
+    let mut retry_later = pending_retries(&s, &history);
+    if let Some(back) = retry_due(ctx, &retry_later, &history, allowed)? {
         return Ok(back);
     }
     let review_first = due
@@ -510,7 +512,6 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         })
         .map(|row| text(field(row, "ref")))
         .collect::<BTreeSet<_>>();
-    let mut retry_later = list_of(&s, "retry_later");
     retry_later.extend(
         seams::load(ctx)?
             .iter()
@@ -519,8 +520,8 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     );
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
         let patterns = list_of(&focus, "patterns");
-        if let Some(back) = seams::review_due(ctx, &patterns, &retry_later, allowed)? {
-            let (tries, hints) = unlocked_hints(ctx, &back)?;
+        if let Some(back) = seams::review_due(ctx, &history, &patterns, &retry_later, allowed)? {
+            let (tries, hints, review) = exercise_progress(&history, &back);
             let mut public = public_exercise(ctx, &back)?;
             // Unfinished work of this review survives a reload.
             if tries == 0 && !draft_since_pass(ctx, &text(field(&back, "id")))? {
@@ -536,7 +537,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
                 "exercise",
                 text(field(&back, "title")),
                 "You solved this before. Try it again from memory.",
-                json!({"exercise":public, "attempts":tries, "retry":true}),
+                json!({"exercise":public, "attempts":tries, "retry":review}),
             ));
         }
         seams::next_exercise(ctx, &patterns, &retry_later)?
@@ -593,7 +594,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
                 data,
             ));
         }
-        let (tries, hints) = unlocked_hints(ctx, ex)?;
+        let (tries, hints, _) = exercise_progress(&history, ex);
         let mut public = public_exercise(ctx, ex)?;
         public["hints"] = json!(hints);
         if tries >= 2 {
@@ -704,33 +705,54 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     ))
 }
 
-fn unlocked_hints(ctx: &Ctx, ex: &Value) -> Result<(usize, Vec<Value>)> {
+/// A pass starts a review with fresh hints, even if a terminal submission
+/// left the old retry in the saved list. Both views consume it on completion.
+fn exercise_progress(history: &[Value], ex: &Value) -> (usize, Vec<Value>, bool) {
     let id = text(field(ex, "id"));
-    let tries = seams::attempts(ctx, Some(&id))?
-        .iter()
-        .rev()
-        .take_while(|a| !truthy(field(a, "correct")))
-        .count();
+    let mut tries = 0;
+    let mut review = false;
+    for row in history.iter().rev().filter(|row| row["exercise"] == id) {
+        if truthy(field(row, "correct")) {
+            review = true;
+            break;
+        }
+        tries += 1;
+    }
     let mut hints = ex["hints"].as_array().cloned().unwrap_or_default();
     hints.truncate(tries);
-    Ok((tries, hints))
+    (tries, hints, review)
 }
 
-fn retry_ready(ctx: &Ctx, id: &str) -> Result<bool> {
-    let tries = seams::attempts(ctx, Some(id))?;
+fn last_try<'a>(history: &'a [Value], id: &str) -> Option<&'a Value> {
+    history.iter().rev().find(|row| row["exercise"] == id)
+}
+
+/// A passing terminal submission leaves the saved retry list unchanged.
+/// Only a later failed attempt puts that exercise back on the retry clock.
+fn pending_retries(saved: &Value, history: &[Value]) -> Vec<String> {
+    let mut pending = list_of(saved, "retry_later");
+    pending.retain(|id| last_try(history, id).is_none_or(|last| !truthy(field(last, "correct"))));
+    pending
+}
+
+fn retry_ready(ctx: &Ctx, history: &[Value], id: &str) -> bool {
     let cut = careerbrew_tutor::stamp_state(now_utc(&ctx.root) - Duration::days(RETRY_DAYS));
-    Ok(tries.last().is_some_and(|last| {
+    last_try(history, id).is_some_and(|last| {
         !truthy(field(last, "correct"))
             && crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut
-    }))
+    })
 }
 
 /// `_retry_due`: the first retry exercise whose last try is RETRY_DAYS old.
-fn retry_due(ctx: &Ctx, allowed: impl Fn(&Value) -> bool) -> Result<Option<Value>> {
-    let keep = list_of(&state(ctx)?, "retry_later");
+fn retry_due(
+    ctx: &Ctx,
+    keep: &[String],
+    history: &[Value],
+    allowed: impl Fn(&Value) -> bool,
+) -> Result<Option<Value>> {
     for id in keep {
-        if retry_ready(ctx, &id)? {
-            let ex = seams::get(ctx, &id)?;
+        if retry_ready(ctx, history, id) {
+            let ex = seams::get(ctx, id)?;
             if !allowed(&ex) {
                 continue;
             }
@@ -824,7 +846,7 @@ fn set_union(value: &mut Value, key: &str, item: String) {
 
 /// `complete`: record a finished step and return the message and the next step.
 pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
-    complete_with_credit(ctx, step, result, None)
+    complete_with_credit(ctx, step, result, None, false)
 }
 
 /// Python's optional seconds argument carries the CLI credit. The web timer
@@ -834,6 +856,7 @@ pub fn complete_with_credit(
     step: &Value,
     result: &Value,
     credit: Option<i64>,
+    owner_grade: bool,
 ) -> Result<Value> {
     let kind = text(field(step, "kind"));
     // A skipped step earns no time.
@@ -872,7 +895,7 @@ pub fn complete_with_credit(
             outcome = "skipped".into();
         }
         "drill" => {
-            (message, outcome) = study::record_drill(ctx, step, result, seconds)?;
+            (message, outcome) = study::record_drill(ctx, step, result, seconds, owner_grade)?;
         }
         "approve" => {
             let id = text(field(&step["approval"], "id"));
@@ -996,6 +1019,10 @@ pub fn complete_with_credit(
     save_state(ctx, &s)?;
     let seconds = if outcome == "skipped" { 0 } else { seconds };
     record(ctx, &kind, &outcome, seconds, step)?;
+    // The daily chat stops after one question. Do not plan another step.
+    if step["daily_session"].is_string() {
+        return Ok(json!({"message": message}));
+    }
     study::for_machine(ctx, json!({"message": message, "next": next_step(ctx)?}))
 }
 
@@ -1029,13 +1056,8 @@ fn complete_exercise(
     let exercise = &step["exercise"];
     let id = text(field(exercise, "id"));
     let retry_later = list_of(&s, "retry_later");
-    if truthy(field(step, "retry")) && retry_later.contains(&id) {
-        if !s.get("retry_since").is_some_and(Value::is_object) {
-            s["retry_since"] = json!({});
-        }
-        s["retry_since"][&id] = json!(stamp(&ctx.root));
-        s["retry_later"] = json!(retry_later.iter().filter(|i| **i != id).collect::<Vec<_>>());
-    }
+    let reset =
+        (truthy(field(step, "retry")) && retry_later.contains(&id)).then(|| stamp(&ctx.root));
     let hints = field(exercise, "hints")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
@@ -1044,18 +1066,36 @@ fn complete_exercise(
     let g = r["grade"].clone();
     let correct = truthy(field(&g, "correct"));
     let outcome = if correct { "pass" } else { "fail" };
-    // Python reads the saved state here, before this step's changes are saved.
-    let saved = state(ctx)?;
-    let since = match saved.get("retry_since").and_then(|v| v.get(&id)) {
+    let attempts = seams::attempts(ctx, Some(&id))?;
+    // Only the attempt immediately after a pass begins a new review.
+    let starts_review = attempts
+        .iter()
+        .rev()
+        .nth(1)
+        .is_some_and(|a| truthy(field(a, "correct")));
+    let mut since = match s.get("retry_since").and_then(|v| v.get(&id)) {
         None => String::new(),
         other => crate::py_str(other),
     };
-    let fails = seams::attempts(ctx, Some(&id))?
+    if let Some(reset) = reset {
+        if starts_review {
+            // The pass bounds later counts. Saving this second as an exclusive
+            // cutoff would drop the first review failure on the next try.
+            since = reset;
+        } else {
+            if !s.get("retry_since").is_some_and(Value::is_object) {
+                s["retry_since"] = json!({});
+            }
+            s["retry_since"][&id] = json!(reset);
+        }
+        s["retry_later"] = json!(retry_later.iter().filter(|i| **i != id).collect::<Vec<_>>());
+    }
+    let fails = attempts
         .iter()
         .rev()
         .take_while(|a| {
-            !truthy(field(a, "correct"))
-                && crate::py_str(field(a, "at").or(Some(&json!("")))) > since
+            let at = crate::py_str(field(a, "at").or(Some(&json!(""))));
+            !truthy(field(a, "correct")) && (at > since || (starts_review && at == since))
         })
         .count();
     let message = if correct {
@@ -1206,14 +1246,15 @@ pub fn opened_item(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>
         }
         if kind == "exercise" {
             let id = text(field(&ex, "id"));
-            let retry = list_of(&state(ctx)?, "retry_later").contains(&id);
-            let hints = if retry {
-                if !retry_ready(ctx, &id)? {
+            let history = seams::attempts(ctx, None)?;
+            let pending = pending_retries(&state(ctx)?, &history).contains(&id);
+            let (_, hints, retry) = if pending {
+                if !retry_ready(ctx, &history, &id) {
                     return Ok(None);
                 }
-                vec![]
+                (0, vec![], true)
             } else {
-                unlocked_hints(ctx, &ex)?.1
+                exercise_progress(&history, &ex)
             };
             step["exercise"]["hints"] = json!(hints);
             step["retry"] = json!(retry);
@@ -1357,9 +1398,18 @@ pub fn result_for(step: &Value, given: &Given, skip: bool) -> Result<Value> {
     })
 }
 
-fn record(ctx: &Ctx, kind: &str, outcome: &str, seconds: i64, step: &Value) -> Result<()> {
+pub(crate) fn record(
+    ctx: &Ctx,
+    kind: &str,
+    outcome: &str,
+    seconds: i64,
+    step: &Value,
+) -> Result<()> {
     let reference = step_ref(step);
     let mut row = json!({"at": stamp(&ctx.root), "kind": kind, "outcome": outcome, "seconds": seconds, "ref": reference, "rules": rules_version(ctx)?});
+    if let Some(id) = step["daily_session"].as_str() {
+        row["daily_session"] = json!(id);
+    }
     if step["card"]["mode"] == "new" {
         row["new"] = json!(true);
     }

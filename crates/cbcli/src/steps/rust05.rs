@@ -72,8 +72,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let (out, how) = match name {
         // Redacted inside, before its event row.
         "config.show" => return config_show(ctx, &store, &terms),
-        "config.set" => (config_set(args, ctx, &store)?, Said::One),
-        "config.unset" => (config_unset(args, ctx, &store)?, Said::One),
+        "config.set" => (config_set(args, ctx, &store, &terms)?, Said::One),
+        "config.unset" => (config_unset(args, ctx, &store, &terms)?, Said::One),
         "telemetry.off" => (telemetry_off(ctx, &store)?, Said::One),
         "approvals.list" => (approvals_list(ctx, &store)?, Said::Unknown),
         "approvals.guidance" => (approvals_guidance(ctx, &store)?, Said::Unknown),
@@ -309,7 +309,7 @@ pub(super) fn settings_refusal(message: String) -> Outcome {
     }
 }
 
-fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
+fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
     if let Err(message) = rewrite_preflight(&ctx.root, store)? {
@@ -328,7 +328,9 @@ fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);
     Some(Outcome {
-        stdout: format!("{key} back to its default\n"),
+        stdout: choice_line(key, "", "", terms, |name, _, _| {
+            format!("{name} back to its default\n")
+        }),
         stderr: String::new(),
         code: 0,
         emit_event: false,
@@ -495,7 +497,7 @@ pub(super) fn broken_plugin(
     if let Some(problem) = careerbrew_setup::plugins::team_file_problem(vault, None) {
         super::rust04::error_row(ctx, command, "pluginerror");
         let message = super::machine_facts::terms_for(ctx, &installed)
-            .map(|terms| careerbrew_policy::outputs::redact_union(&problem, &terms))
+            .map(|terms| careerbrew_policy::outputs::redact(&problem, &terms))
             .unwrap_or_else(|| "error: cannot check private terms (fix: restore the plugin and its team settings file from a backup). Nothing was changed.".into());
         return Some(Outcome {
             stdout: String::new(),
@@ -524,6 +526,42 @@ pub(super) fn broken_plugin(
     })
 }
 
+// These settings have multiword choices. Keep the spellings a person
+// types in `config set` in the help, separate from the current value.
+fn choice_line(
+    key: &str,
+    value: &str,
+    help: &str,
+    terms: &[String],
+    line: impl Fn(&str, &str, &str) -> String,
+) -> String {
+    use careerbrew_web::label;
+    let choices = careerbrew_purevec::fixed_choices(key);
+    let multiword = |id: &&str| id.contains(['-', '_', '.']);
+    if !choices.iter().any(multiword) {
+        return line(key, value, help);
+    }
+    // A private term can span the key and value. Preserve that match
+    // for the caller's whole-line redaction before changing any spelling.
+    if !terms.is_empty() {
+        let original = line(key, value, help);
+        if careerbrew_policy::outputs::redact(&original, terms) != original {
+            return original;
+        }
+    }
+    let typed = |id: &str| format!("{} [{id}]", label(id));
+    let shown = if choices.contains(&value) && multiword(&value) {
+        label(value)
+    } else {
+        value.to_owned()
+    };
+    let mut help = help.to_owned();
+    for id in choices.iter().copied().filter(multiword) {
+        help = help.replace(id, &typed(id));
+    }
+    line(&typed(key), &shown, &help)
+}
+
 fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let settings = stored_settings(store)?;
@@ -535,13 +573,21 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
         return None;
     }
     let rows = careerbrew_setup::team_settings::effective_rows(&vault, &settings, rows)?;
+    let width = rows
+        .iter()
+        .filter_map(|row| map_text(row, "key"))
+        .map(|key| choice_line(key, "", "", &[], |name, _, _| name.to_owned()).len())
+        .max()
+        .unwrap_or(0);
     let mut out = String::new();
     for row in &rows {
         let key = map_text(row, "key")?;
         let value = py_str(map_get(row, "value")?)?;
         let source = map_text(row, "source")?;
         let help = map_text(row, "help")?;
-        let line = format!("{key:<18} {value:<24} {source:<14} {help}");
+        let line = choice_line(key, &value, help, terms, |key, value, help| {
+            format!("{key:<width$} {value:<24} {source:<14} {help}")
+        });
         if !line.is_ascii() && !super::unowned::utf8_stdout() {
             return None;
         }
@@ -624,7 +670,7 @@ pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
     Some(SetPlan::Write(value))
 }
 
-fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
+fn config_set(args: &Parsed, ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
     let raw = args.text("value")?;
@@ -639,7 +685,9 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
         SetPlan::Write(value) => value,
     };
     let shown = py_str(&value)?;
-    let line = format!("{key} = {shown} (saved to settings.yaml)\n");
+    let line = choice_line(key, &shown, "", terms, |name, display, _| {
+        format!("{name} = {display} (saved to settings.yaml)\n")
+    });
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }

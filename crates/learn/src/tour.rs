@@ -164,13 +164,41 @@ pub fn approve(root: &Path, project_name: &str, name: &str, by: &str) -> Result<
     Ok(tour)
 }
 
-pub fn review_state(
-    root: &Path,
-    project_name: &str,
-    tour: &Value,
-) -> Result<(String, Vec<String>)> {
+pub struct Review {
+    pub state: &'static str,
+    changed: Vec<String>,
+    untracked: Vec<String>,
+}
+
+impl Review {
+    pub fn warning(&self) -> Option<String> {
+        if self.state == "unreviewed" {
+            return Some("No maintainer has approved this tour yet.".into());
+        }
+        let mut notes = Vec::new();
+        if !self.changed.is_empty() {
+            notes.push(format!(
+                "Changed since a maintainer approved it: {}. Read with care.",
+                self.changed.join(", ")
+            ));
+        }
+        if !self.untracked.is_empty() {
+            notes.push(format!(
+                "Git does not track {}, so changes cannot be checked.",
+                self.untracked.join(", ")
+            ));
+        }
+        (!notes.is_empty()).then(|| notes.join(" "))
+    }
+}
+
+pub fn review_state(root: &Path, project_name: &str, tour: &Value) -> Result<Review> {
     if field(tour, "approved").is_none_or(Value::is_null) {
-        return Ok(("unreviewed".into(), Vec::new()));
+        return Ok(Review {
+            state: "unreviewed",
+            changed: Vec::new(),
+            untracked: Vec::new(),
+        });
     }
     let repos = repos(root, project_name)?;
     let repo = &repos[&text(field(tour, "repo"))];
@@ -184,32 +212,49 @@ pub fn review_state(
         .collect::<Vec<_>>();
     let sha = text(field(&tour["approved"], "sha"));
     let out = changed_files(repo, &sha, &files)?;
-    let changed = if out.status.success() {
+    // Diff cannot compare an untracked step against the approval commit.
+    // Include ignored files too. Older approvals need the same warning.
+    let untracked = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .arg("-C")
+        .arg(repo)
+        .args(["--literal-pathspecs", "ls-files", "--others", "-z", "--"])
+        .args(&files)
+        .output()?;
+    let names = String::from_utf8_lossy(&untracked.stdout);
+    let others = names.split_terminator('\0').collect::<BTreeSet<_>>();
+    let changed: Vec<String> = if out.status.success() && untracked.status.success() {
         String::from_utf8_lossy(&out.stdout)
-            .split_whitespace()
+            .lines()
+            .filter(|file| !others.contains(file))
             .map(str::to_owned)
             .collect()
     } else {
         files
+            .into_iter()
+            .filter(|file| !others.contains(file.as_str()))
+            .collect()
     };
-    Ok((
-        if changed.is_empty() {
-            "approved".into()
+    Ok(Review {
+        state: if changed.is_empty() && others.is_empty() {
+            "approved"
         } else {
-            "stale".into()
+            "stale"
         },
         changed,
-    ))
+        untracked: others.into_iter().map(str::to_owned).collect(),
+    })
 }
 
 pub fn export(root: &Path, project_name: &str, name: &str) -> Result<(PathBuf, Value)> {
     let tour = load(root, project_name, name)?;
-    let log = project::by_concept(&project::log(root, project_name)?);
-    let titles = project::concepts(root, project_name)?
+    let concepts = project::concepts(root, project_name)?;
+    let log = project::current_rows(&concepts, &project::log(root, project_name)?);
+    let titles = concepts
         .iter()
         .map(|concept| (text(field(concept, "id")), text(field(concept, "title"))))
         .collect::<BTreeMap<_, _>>();
-    let (state, changed) = review_state(root, project_name, &tour)?;
+    let review = review_state(root, project_name, &tour)?;
     let mut steps = Vec::new();
     let mut faded = 0_u64;
     for step in field(&tour, "steps")
@@ -228,15 +273,7 @@ pub fn export(root: &Path, project_name: &str, name: &str) -> Result<(PathBuf, V
         };
         steps.push(json!({"file": text(field(step, "file")), "line": field(step, "line").cloned().unwrap_or(Value::Null), "description": description}));
     }
-    if state != "approved" {
-        let note = if state == "unreviewed" {
-            "No maintainer has approved this tour yet.".into()
-        } else {
-            format!(
-                "Changed since a maintainer approved it: {}. Read with care.",
-                changed.join(", ")
-            )
-        };
+    if let Some(note) = review.warning() {
         steps[0]["description"] = json!(format!(
             "**{note}**\n\n{}",
             text(field(&steps[0], "description"))
@@ -259,7 +296,7 @@ pub fn export(root: &Path, project_name: &str, name: &str) -> Result<(PathBuf, V
     std::fs::write(&out, serde_json::to_string_pretty(&Value::Object(object))?)?;
     Ok((
         out,
-        json!({"state": state, "faded": faded, "steps": tour["steps"].as_array().map_or(0, Vec::len), "changed": changed}),
+        json!({"state": review.state, "faded": faded, "steps": tour["steps"].as_array().map_or(0, Vec::len), "changed": review.changed}),
     ))
 }
 

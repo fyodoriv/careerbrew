@@ -210,7 +210,10 @@ fn populated_views_answer_as_python() {
         if path == "/api/review" {
             no_repeated_question(&mut expected);
         }
-        let got = native(&new, path);
+        let mut got = native(&new, path);
+        if path == "/api/config" {
+            got = serde_json::from_str(&common::recorded_config_help(&got.to_string())).unwrap();
+        }
         assert_eq!(got, expected, "{path}");
     }
 

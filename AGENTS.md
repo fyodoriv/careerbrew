@@ -29,7 +29,7 @@ The hosted `python-growth` step allows net new lines in `*.py` outside `tests/` 
 ## Commands
 
 Run commands from the repo root. Use `careerbrew` for the installed checkout and `scripts/native.sh` in a linked worktree.
-Install with `scripts/setup.sh`; work the issue queue with `/careerbrew-grind`.
+Install with `scripts/setup.sh`; work the issue queue with `/work grind`.
 Tests and the full gate run on hosted CI; the [command reference](docs/agent-commands.md) lists every test, lint, type check, release and web command.
 
 ## Privacy (read before touching data)
@@ -51,7 +51,7 @@ Tests and the full gate run on hosted CI; the [command reference](docs/agent-com
 
 ## Corporate machine
 
-- Entry point: `/work` or `/work setup` ([what each runs](docs/corporate-machine.md)); skills `careerbrew-corporate-setup` (role, tokens, pairing) and `careerbrew-corporate-plugin` (build, fill, refresh the plugin).
+- Entry point: `/work` ([what it runs](docs/corporate-machine.md)); skills `careerbrew-corporate-setup` (role, tokens, pairing) and `careerbrew-corporate-plugin` (build, fill, refresh the plugin).
 - Done means `scripts/native.sh machine ready` says `corporate readiness: N/N` in its summary line. Report the before and after counts; the failed checks and their fixes are in `scripts/native.sh report latest`.
 - The user types every token. Give them the `careerbrew secret set` lines; never ask for a token in chat.
 - Never push from the corporate machine. Company content lives only in `careerbrew-<org>`, never here.
@@ -73,7 +73,7 @@ Tests and the full gate run on hosted CI; the [command reference](docs/agent-com
 12. Models are named only in `config/models.yaml`. Use the local route first.
 13. Each feature is a skill in `skills/<feature>/SKILL.md` with at least one case in `evals/cases/`.
 14. A prompt, skill, or model change runs the regression evals (`evals/run.sh`; no local full gate is needed).
-15. Ship features in the web app and the `/careerbrew` agent command. Add CLI actions when useful. Follow the [action registry rules](docs/agent-change-map.md#story-and-action-requirements).
+15. Ship features in the web app and the `/work app` agent command. Add CLI actions when useful. Follow the [action registry rules](docs/agent-change-map.md#story-and-action-requirements).
 
 ## Gotchas
 

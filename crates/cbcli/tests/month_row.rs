@@ -586,6 +586,23 @@ fn closed_tickets_are_not_fetched_until_the_setting_is_on() {
 }
 
 #[test]
+fn a_cut_ticket_list_does_not_complete_the_month() {
+    let (base, asked, _) = jira(r#"{"isLast":false,"issues":[]}"#);
+    let temp = with_jira(true, &base, "");
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("warning:")
+            && said.contains("cut")
+            && said.contains("careerbrew connect jira"),
+        "{said}"
+    );
+    let reads = asked.lock().unwrap().len();
+    fill(temp.path(), true, "2026-11");
+    assert!(asked.lock().unwrap().len() > reads);
+}
+
+#[test]
 fn the_closed_tickets_of_the_month_are_fetched_once_a_day_and_kept() {
     let (base, asked, state) = jira(TICKETS);
     let temp = with_jira(true, &base, "");

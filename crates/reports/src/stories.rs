@@ -6,6 +6,7 @@ use crate::review::{
     get, need_number, or_empty_map, plain_map, py_sum, round, small_int, story_iso, str_of, Clock,
     Metrics, Num, Pairs, Reader,
 };
+use careerbrew_career::{career_ops::company_key, ranking::own_prep};
 use careerbrew_teacher::interview::{companies, find_company};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -135,6 +136,34 @@ fn setup_minutes(plugins: &[serde_json::Value], evidence: &[Pairs]) -> Option<Op
     Some(best.map(|minutes| Num::Float(round(minutes, 1))))
 }
 
+fn compact_name(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// Extract a candidate name from the domain saved by mail scan.
+fn sender_hint(domain: &str) -> Option<String> {
+    let domain = domain.trim().trim_end_matches('.').to_lowercase();
+    let mut labels = domain.rsplit('.');
+    let suffix = labels.next()?;
+    let mut name = labels.next()?;
+    // Common two-part endings such as co.uk and com.au.
+    if suffix.len() == 2 && matches!(name, "co" | "com" | "org" | "net" | "ac" | "gov") {
+        name = labels.next()?;
+    }
+    let name = compact_name(name);
+    (!name.is_empty()).then_some(name)
+}
+
+fn domain_matches(hint: &str, company: &str) -> bool {
+    let (short, long) = if hint.len() <= company.len() {
+        (hint, company)
+    } else {
+        (company, hint)
+    };
+    short == long
+        || (short.chars().filter(|c| c.is_alphabetic()).nth(2).is_some() && long.contains(short))
+}
+
 /// `review.story_metrics(at)`. `vault` is the data root of `r`; `repo` is
 /// the checkout Python reads.
 pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Metrics> {
@@ -189,32 +218,53 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
         Some(id) if !id.is_empty() => seen.insert(id.to_owned()),
         _ => true,
     });
+    let company = |row: &Pairs| company_key(str_of(row, "company").unwrap_or_default());
     let mut apps = Vec::new();
     for row in r.rows(&r.path("jobs/applications.jsonl"))? {
-        if let Some(d) = story_iso(str_of(&row, "at")?).ok()? {
-            apps.push(d);
-        }
+        let name = company(&row);
+        let step = story_iso(str_of(&row, "at")?).ok()?;
+        apps.push((step, compact_name(&name), name));
+    }
+    let mut followed = 0_i64;
+    let mut eligible = 0_i64;
+    for message in &inbox {
+        let received = match get(message, "received") {
+            None => continue,
+            Some(Canon::Str(text)) => text,
+            Some(_) => return None,
+        };
+        let Some(start) = story_iso(received).ok()? else {
+            continue;
+        };
+        let deadline = start.checked_add_signed(Duration::days(2))?;
+        let sender = company(message);
+        // Any application can identify a sender. Only a timely step can answer it.
+        let hint = str_of(message, "sender_domain")
+            .and_then(sender_hint)
+            .filter(|domain| {
+                apps.iter()
+                    .any(|(_, compact, _)| domain_matches(domain, compact))
+            });
+        let answered = apps.iter().any(|(step, compact, name)| {
+            let Some(step) = step else { return false };
+            if *step < start || *step > deadline || *step > at {
+                return false;
+            }
+            if name.is_empty() {
+                return true;
+            }
+            if !sender.is_empty() {
+                return sender == *name;
+            }
+            hint.as_deref()
+                .is_none_or(|domain| domain_matches(domain, compact))
+        });
+        followed += i64::from(answered);
+        eligible += i64::from(answered || deadline <= at);
     }
     out.push((
         "interview_followup",
-        if inbox.is_empty() {
-            None
-        } else {
-            let mut followed = 0_i64;
-            for message in &inbox {
-                let received = match get(message, "received") {
-                    None => "",
-                    Some(Canon::Str(text)) => text.as_str(),
-                    Some(_) => return None,
-                };
-                if let Some(d) = story_iso(received).ok()? {
-                    if apps.iter().any(|a| d <= *a && *a <= d + Duration::days(2)) {
-                        followed += 1;
-                    }
-                }
-            }
-            Some(Num::Float(round(followed as f64 / inbox.len() as f64, 3)))
-        },
+        (eligible > 0).then(|| Num::Float(round(followed as f64 / eligible as f64, 3))),
     ));
     let plugins: Vec<_> = careerbrew_setup::plugins::installed_in(vault, true)
         .ok()?
@@ -260,10 +310,12 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
         },
     ));
 
+    // Match the planner's previous_workdays horizon, including weekends.
+    let oldest = (clock.date() - Duration::days(7)).to_string();
     let today = clock.date().to_string();
     let past: Vec<_> = plan_files(r)?
         .into_iter()
-        .filter(|(stem, _)| *stem < today)
+        .filter(|(stem, _)| oldest <= *stem && *stem < today)
         .collect();
     out.push((
         "plan_done_rate",
@@ -277,14 +329,18 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
                     Some(_) => return None,
                 };
                 let mut hits = 0_i64;
+                let mut planned = 0_i64;
                 for item in &schedule {
                     let task = str_of(plain_map(item)?, "task")?;
+                    if own_prep(task) {
+                        continue;
+                    }
+                    planned += 1;
                     if done.iter().any(|(id, _)| id == task) {
                         hits += 1;
                     }
                 }
-                (!schedule.is_empty())
-                    .then(|| Num::Float(round(hits as f64 / schedule.len() as f64, 3)))
+                (planned > 0).then(|| Num::Float(round(hits as f64 / planned as f64, 3)))
             }
         },
     ));

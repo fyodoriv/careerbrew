@@ -672,6 +672,8 @@ fn bare_commands_report_every_required_argument_like_argparse() {
                     .any(|arg| arg.get("required") == Some(&Json::Bool(true)))
         })
         .map(|row| row.get("name").unwrap().as_str().unwrap())
+        // Intentional difference #3160: Python never parsed native-only commands.
+        .filter(|name| !common::NEWER_PAGES.contains(&name.replace('.', " ").as_str()))
         .collect();
     assert!(names.len() >= 141);
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

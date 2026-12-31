@@ -41,15 +41,16 @@ expect "$page" "against the baseline" "the run page shows the change against the
 summary="$(cb report latest --json)"
 jq -e '[.done[].id | select(startswith("week-"))] | length == 0' <<<"$summary" >/dev/null || fail "an unlogged plan week appears in Done"
 
-# Both owner settings reach the saved plan and the run page.
+# The saved search takes priority over a conflicting legacy funnel.
 cb config set jobs_weakest_first coding,behavioral,system-design >/dev/null
 cb config set jobs_last_funnel 40,20,2,1 >/dev/null
 plan="$(cb jobs plan --json)"
 jq -e 'all(.weeks[]; .steps[0].do | startswith("coding drill"))' <<<"$plan" >/dev/null || fail "coding must get the first drill every week"
-expect "$plan" "rehearse a recruiter call" "screen-to-onsite has the lowest pass rate"
+expect "$plan" "rehearse a targeted application pitch" "the first lowest rate is applied-to-screen"
 cb jobs plan >/dev/null
 expect "$(cb report latest)" "coding drill" "the run page shows the first drill"
-expect "$(cb jobs metric funnel --json)" '"screen-to-onsite": 0.1' "compare stage rates with the saved last search"
+jq -e '.baseline_source == "search-start" and .baseline_rates["screen-to-onsite"] == 0.4
+  and .focus_stage == "applied-to-screen"' <<<"$(cb jobs metric funnel --json)" >/dev/null || fail "the metric and starter plan must use the search-start funnel"
 
 # 3. Hours: the owner's log plus careerbrew's own clocks (a timed drill attempt).
 cb jobs hours 2 --kind apply --date 2026-11-30 >/dev/null
@@ -111,9 +112,9 @@ expect "$message" "careerbrew-switch-strategy" "explain how to create a strategy
 [[ "$(data_cat jobs/search-plan.json)" == "$before" ]] || fail "a refused plan must keep the previous plan"
 
 # 7c. A saved job-switch plan sets the target (issue 534): 24 weeks at 5 h is 120 h over 24 weeks, as on its plan page.
-rows=""
-for n in $(seq 1 24); do rows+="${rows:+, }{\"week\": $n, \"date\": \"2026-11-30\", \"hours\": 5}"; done  # only week numbers and hours set the target
-printf '{"version": 1, "companies": [], "weeks": [%s]}' "$rows" | data_write out/reports/job-switch-2026-11-30.json
+rows="$(jq -cn '("2026-11-30T00:00:00Z" | fromdate) as $start | [range(24) |
+  {week: (. + 1), date: ($start + . * 604800 | strftime("%Y-%m-%d")), hours: 5}]')"
+printf '{"version": 1, "companies": [], "weeks": %s}' "$rows" | data_write out/reports/job-switch-2026-11-30.json
 json="$(cb jobs metric hours-per-offer --json)"
 expect "$json" '"target_hours": 120.0' "the hours target is the plan's sum of week hours"
 expect "$json" '"target_weeks": 24.0' "the weeks target is the plan's week count"
@@ -127,7 +128,7 @@ mkdir -p "$plan_home"
 : > "$SCRATCH/.plan-pivot.careerbrew-test-owner"  # #1577: test-only switches need the mark
 CAREERBREW_HOME="$plan_home" cb init >/dev/null
 CAREERBREW_HOME="$plan_home" cb jobs search-start --date 2026-11-30 >/dev/null
-printf '{"version": 1, "companies": [], "weeks": [%s]}' "$rows" | CAREERBREW_HOME="$plan_home" data_write out/reports/job-switch-2026-11-30.json
+printf '{"version": 1, "companies": [], "weeks": %s}' "$rows" | CAREERBREW_HOME="$plan_home" data_write out/reports/job-switch-2026-11-30.json
 CAREERBREW_HOME="$plan_home" CAREERBREW_NOW="2027-04-26T10:00+00:00" cb jobs week --json >"$SCRATCH/week22.json"
 jq -e '.baseline.target_weeks == 24 and .baseline.pivot_weeks == 24
   and (.lines[] | select(.id == "past-pivot") | .tripped == false) and (.status | strings) != "pivot"' "$SCRATCH/week22.json" >/dev/null || fail "week 22 of a 24-week plan must not report pivot"

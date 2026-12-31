@@ -45,6 +45,7 @@ const STANDUP: &str = r#"{"groups":[],"rows":[{"aliases":[],"keys":[],"mine":fal
 #[test]
 fn a_queue_with_utc_stamps_matches_python() {
     strict(NOW);
+    tools_without_popups();
     for (id, queue) in [
         ("queue-z", QUEUE),
         (

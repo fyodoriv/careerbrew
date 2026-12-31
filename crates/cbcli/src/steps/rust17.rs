@@ -1975,6 +1975,8 @@ mod learnw {
             );
         };
         let section = str_of(row, "section")?.to_owned();
+        let subject =
+            lp::subject(&serde_json::json!({"title":str_of(row, "title").unwrap_or_default()}));
         let model_path = folder.join("model.json");
         let mut model = read_map(&model_path)?;
         match get(&model, "retests") {
@@ -2003,7 +2005,9 @@ mod learnw {
             if !tidy(value) {
                 return None;
             }
-            if matches!(this, Canon::Str(c) if c == concept) {
+            if matches!(this, Canon::Str(c) if c == concept)
+                && str_of(p, "subject").is_none_or(|key| key == subject)
+            {
                 rows.push([
                     str_of(p, "mode")?,
                     str_of(p, "result")?,
@@ -2053,6 +2057,7 @@ mod learnw {
         let new_row = Canon::Map(vec![
             (s("concept"), s(concept)),
             (s("section"), Canon::Str(section)),
+            (s("subject"), Canon::Str(subject)),
             (s("result"), s(result)),
             (s("confidence"), s(confidence)),
             (s("level"), s(level)),
@@ -2691,9 +2696,9 @@ mod learnw {
             }
             _ => return None,
         }
-        let text = String::from_utf8(std::fs::read(&file).ok()?).ok()?;
+        let input = std::fs::read_to_string(&file).ok()?;
         // `read_text` reads universal newlines.
-        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let text = input.replace("\r\n", "\n").replace('\r', "\n");
         if text.starts_with('\u{feff}') {
             return ctx.python_error(
                 "learn.tour",
@@ -2761,6 +2766,12 @@ mod learnw {
         store.read_bytes(&path, false).ok()?;
         store.prepare_write_key().ok()?;
         touch_dirs(root, std::slice::from_ref(&folder))?;
+        // By file, not by name: a link or a case-blind disk gives the saved
+        // tour another name. Asked before the write replaces it (#3296).
+        let saved_input = matches!(
+            (std::fs::metadata(&file), std::fs::metadata(&path)),
+            (Ok(a), Ok(b)) if (a.dev(), a.ino()) == (b.dev(), b.ino())
+        );
         if store.write_json(&path, &Canon::Map(record)).is_err() {
             return fail(ctx, "learn.tour", "oserror", "could not save the tour");
         }
@@ -2769,11 +2780,23 @@ mod learnw {
             "learn.tour",
             &[("action", F::S("add")), ("steps", F::I(steps as i64))],
         );
-        if consume && std::fs::remove_file(&file).is_err() {
-            return fail(ctx, "learn.tour", "oserror", "could not remove the source");
+        if consume && !saved_input {
+            use super::super::rust12::{consume_error, consume_input, CHANGED_INPUT};
+            if let Err(error) = consume_input(&file, &input, &[&path]) {
+                let message = match error {
+                    CHANGED_INPUT => "The input changed during the import. Kept the source. The earlier version is saved. Check it and retry the import.",
+                    other => other,
+                };
+                return Some(consume_error(ctx, "learn.tour", message));
+            }
         }
+        let kept = if consume && saved_input {
+            "The input is the saved tour. Kept it.\n"
+        } else {
+            ""
+        };
         done(format!(
-            "tour {name}: {steps} step(s), not yet approved; a maintainer runs: careerbrew learn tour approve {project} {name} --by NAME\n"
+            "tour {name}: {steps} step(s), not yet approved; a maintainer runs: careerbrew learn tour approve {project} {name} --by NAME\n{kept}"
         ))
     }
 
@@ -2898,9 +2921,9 @@ mod learnw {
         context()?.store().prepare_write_key().ok()?;
         let consume = args.flag("consume");
         let manifest = pinned(root, || {
-            careerbrew_learn::project::start(root, project, &specs, consume)
+            lp::start_with_notes(root, project, &specs, consume)
         })?;
-        let manifest = match manifest {
+        let (manifest, notes) = match manifest {
             Ok(manifest) => manifest,
             Err(error) => return learn_fail(ctx, "learn.start", error),
         };
@@ -2926,7 +2949,11 @@ mod learnw {
             unchanged.len()
         );
         let next = format!("next: write notes (careerbrew learn note {project} <section>/<note>.md --set FILE), then careerbrew learn concepts {project} FILE");
-        done(say_text(&staged, terms) + &say_text(&next, terms))
+        let mut output = say_text(&staged, terms);
+        for note in notes {
+            output.push_str(&say_text(&note, terms));
+        }
+        done(output + &say_text(&next, terms))
     }
 
     /// `json.dumps(rows, indent=2)` of the replay candidates, in their key
@@ -3055,7 +3082,13 @@ mod learnw {
             );
             let tests = careerbrew_learn::strings(task.get("tests")).join(", ");
             if task["resumed"] == true {
-                return ran(say(vec![format!("Kept your work in {}. To restart, move that folder aside and run start again.", task["dir"].as_str()?)]), 0);
+                return ran(
+                    say(vec![format!(
+                        "Kept your work. {}",
+                        replay::restart(root, project, pr)
+                    )]),
+                    0,
+                );
             }
             return ran(
                 say(vec![

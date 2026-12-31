@@ -5,13 +5,18 @@ use careerbrew_web::server::{Outcome, State};
 use std::{path::Path, process::Command};
 
 fn git(repo: &Path, home: &Path, args: &[&str]) {
+    let date = if args.last() == Some(&"feat: export") {
+        "2026-11-19T14:00:00+02:00"
+    } else {
+        "2026-11-18T14:00:00+02:00"
+    };
     let output = Command::new("git")
         .current_dir(repo)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
         .env("HOME", home)
-        .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
-        .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
+        .env("GIT_AUTHOR_DATE", date)
+        .env("GIT_COMMITTER_DATE", date)
         .args([
             "-c",
             "user.name=Synthetic",
@@ -134,8 +139,31 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
         git(
             &path,
             temp.path(),
-            &["commit", "--allow-empty", "-m", "feat: sample"],
+            &[
+                "commit",
+                "--allow-empty",
+                "-m",
+                if name == "beta" {
+                    "chore: base"
+                } else {
+                    "feat: sample"
+                },
+            ],
         );
+        // Intentional difference from Python (#3369). Only origin/main shipped.
+        if name == "beta" {
+            git(
+                &path,
+                temp.path(),
+                &["update-ref", "refs/remotes/origin/main", "HEAD"],
+            );
+            git(&path, temp.path(), &["checkout", "-b", "feature"]);
+            git(
+                &path,
+                temp.path(),
+                &["commit", "--allow-empty", "-m", "feat: export"],
+            );
+        }
         bets["bets"][name] =
             json!({"path":path,"origin":format!("https://github.com/synthetic-owner/{name}.git")});
     }
@@ -191,6 +219,52 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
         .iter()
         .all(|row| row["cached"] == true));
     assert_eq!(calls(), "call\n".repeat(3));
+    // Intentional difference from Python (#3369). A warm provider cache must
+    // never restore an old hold after readings or decisions change.
+    assert_eq!(project(&first, "alpha")["bet"]["held"], false);
+    for name in ["alpha", "beta"] {
+        bets["bets"][name]["state"] = json!("active");
+        bets["bets"][name]["success"] = json!(10);
+        bets["bets"][name]["pivot"] = json!(5);
+    }
+    bets["bets"]["beta"]["first_reading"] = json!("2026-11-18");
+    fs::write(root.join("indie/bets.yaml"), bets.to_string()).unwrap();
+    fs::write(
+        root.join("indie/measures.jsonl"),
+        r#"{"bet":"alpha","value":1,"status":"PIVOT","at":"2026-11-16T12:00:00+00:00"}
+{"bet":"beta","value":1,"status":"PIVOT","at":"2026-11-16T12:00:00+00:00","baseline":true}
+{"bet":"alpha","value":2,"status":"PIVOT","at":"2026-11-17T12:00:00+00:00"}
+{"bet":"beta","value":2,"status":"PIVOT","at":"2026-11-17T12:00:00+00:00"}
+{"bet":"alpha","value":12,"status":"KEEP","at":"2026-11-18T12:00:00+00:00"}
+{"bet":"beta","value":3,"status":"PIVOT","at":"2026-11-18T12:00:00+00:00"}
+"#,
+    )
+    .unwrap();
+    let updated = board(false);
+    let reason = json!("its metric was under the pivot line twice: decide");
+    for (name, held) in [("alpha", true), ("beta", false)] {
+        let row = project(&updated, name);
+        assert_eq!(row["cached"], true);
+        assert_eq!(row["bet"]["held"], held, "{name}");
+        assert_eq!(
+            row["attention"]["reasons"]
+                .as_array()
+                .unwrap()
+                .contains(&reason),
+            held,
+            "{name}"
+        );
+    }
+    bets["bets"]["alpha"]["decided_readings"] = json!(3);
+    fs::write(root.join("indie/bets.yaml"), bets.to_string()).unwrap();
+    let decided = project(&board(false), "alpha");
+    assert_eq!(decided["cached"], true);
+    assert_eq!(decided["bet"]["held"], false);
+    assert!(!decided["attention"]["reasons"]
+        .as_array()
+        .unwrap()
+        .contains(&reason));
+    assert_eq!(calls(), "call\n".repeat(3));
     board(true);
     assert_eq!(calls(), "call\n".repeat(6));
     for row in first["projects"].as_array().unwrap() {
@@ -218,6 +292,7 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
             Some("now" | "soon" | "ok")
         ));
     }
+    assert_eq!(project(&first, "beta")["outcomes"]["value"], 0);
     let alpha = project(&first, "alpha");
     for (field, expected) in [
         ("open_source", json!(true)),

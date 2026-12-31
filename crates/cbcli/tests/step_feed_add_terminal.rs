@@ -70,14 +70,30 @@ fn import(h: &Home, terminal: bool) -> std::process::Output {
         return cmd.output().unwrap();
     }
     let (mut reader, tty) = common::terminal_pair();
-    let mut result = cmd
+    let child = cmd
         .stdin(tty.try_clone().unwrap())
-        .stdout(tty)
-        .output()
+        .stdout(tty.try_clone().unwrap())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .unwrap();
     drop(cmd);
-    common::read_terminal_into(&mut reader, &mut result.stdout);
-    result
+    let mut child = common::Reaped(child);
+    // Read while the child runs: a full pipe would stop it.
+    let mut pipe = child.0.stderr.take().unwrap();
+    let errors = std::thread::spawn(move || {
+        let mut errors = Vec::new();
+        std::io::Read::read_to_end(&mut pipe, &mut errors).unwrap();
+        errors
+    });
+    let mut stdout = Vec::new();
+    let deadline = std::time::Instant::now() + common::TERMINAL_READ_TIMEOUT;
+    let status = common::read_terminal_until_end(&mut reader, &mut child, &mut stdout, deadline);
+    drop(tty);
+    std::process::Output {
+        status,
+        stdout,
+        stderr: errors.join().unwrap(),
+    }
 }
 
 /// An unreadable sealed project file matters only when publishing project memory.

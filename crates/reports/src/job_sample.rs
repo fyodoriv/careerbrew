@@ -220,26 +220,45 @@ fn amount(text: &str) -> Option<i64> {
 fn pay_in_text(text: &str) -> Vec<Pay> {
     let number = r"(\d{2,3}(?:,\d{3})+(?:\.\d+)?|\d{2,3}(?:\.\d+)?\s?[Kk]\b)";
     let range = Regex::new(&format!(
-        r"(?:(CA|C|US)?(\$)\s?)?{number}\s*(CAD|USD)?\s*(?:-|–|—|\bto\b|\band\b)\s*(?:(?:CA|C|US)?\$\s?)?{number}(?:\s*(CAD|USD)\b)?"
+        r"(?:(?:\b(CAD|USD)\s*|(CA|C|US)?)(\$)\s?)?{number}\s*(CAD|USD)?\s*(?:-|–|—|\bto\b|\band\b)\s*(?:(?:\b(CAD|USD)\s*|(?:CA|C|US)?)\$\s?)?{number}(?:\s*(CAD|USD)\b)?"
     ))
     .expect("a fixed pattern");
     let mut found = Vec::new();
     let mut end = 0;
-    for row in range.captures_iter(text) {
+    while let Some(row) = range.captures_at(text, end) {
         let whole = row.get(0).expect("group 0 is the match");
         let group = |index| row.get(index).map(|m: regex::Match| m.as_str());
         let before = &text[end..whole.start()];
-        end = whole.end();
-        let currency = group(6).or(group(4)).map(str::to_owned).or(match group(1) {
-            Some("CA" | "C") => Some("CAD".to_owned()),
-            Some("US") => Some("USD".to_owned()),
-            _ => None,
+        // A code after this range opens the next one only when this range has
+        // another code, and a range starts at it with no code after its own
+        // numbers. A match that starts at a code has only that code in front
+        // of its dollar sign. With no other code ("$1-$2 CAD $3-$4") either
+        // range could own it, so it stays here, as before.
+        let other = [1, 2, 5, 6].into_iter().any(|index| group(index).is_some());
+        let next = row.get(8).filter(|code| {
+            other
+                && range.captures_at(text, code.start()).is_some_and(|found| {
+                    found.get(0).map(|m| m.start()) == Some(code.start()) && found.get(8).is_none()
+                })
         });
+        end = next.map_or(whole.end(), |code| code.start());
+        let after = group(8).filter(|_| next.is_none());
+        // A code after a number wins over one before the dollar sign.
+        let currency = after
+            .or(group(5))
+            .or(group(1))
+            .or(group(6))
+            .map(str::to_owned)
+            .or(match group(2) {
+                Some("CA" | "C") => Some("CAD".to_owned()),
+                Some("US") => Some("USD".to_owned()),
+                _ => None,
+            });
         // Without a dollar sign or a currency code, the numbers are not pay.
-        if group(2).is_none() && currency.is_none() {
+        if group(3).is_none() && currency.is_none() {
             continue;
         }
-        let (Some(low), Some(high)) = (group(3).and_then(amount), group(5).and_then(amount)) else {
+        let (Some(low), Some(high)) = (group(4).and_then(amount), group(7).and_then(amount)) else {
             continue;
         };
         if low < LEAST_SALARY || high < low {
@@ -815,6 +834,84 @@ mod tests {
         assert_eq!(low(toronto, both), Some(150_000));
         let ours = "Join us in Toronto. Pay: $150,000 - $170,000";
         assert_eq!(low(toronto, ours), Some(150_000));
+    }
+
+    #[test]
+    fn a_currency_code_before_the_dollar_sign_is_read() {
+        let read = |text: &str| -> Vec<(i64, i64, Option<String>)> {
+            pay_in_text(text)
+                .into_iter()
+                .map(|pay| (pay.low, pay.high, pay.currency))
+                .collect()
+        };
+        let cad = || Some("CAD".to_owned());
+        let usd = || Some("USD".to_owned());
+        let both = [(200_000, 240_000, usd()), (140_000, 160_000, cad())];
+        for text in [
+            "USD $200,000–$240,000. CAD $140,000–$160,000",
+            "USD $200,000–$240,000 CAD $140,000–$160,000",
+            "USD$200,000 to USD $240,000, CAD$140,000–CAD$160,000",
+        ] {
+            assert_eq!(read(text), both, "{text}");
+        }
+        let after = [(140_000, 160_000, cad())];
+        for text in [
+            "$140,000–$160,000 CAD",
+            "$140,000–$160,000 CAD $5,000 signing bonus",
+        ] {
+            assert_eq!(read(text), after, "{text}");
+        }
+        let rules = parse_rules(RULES).expect("the written rules parse");
+        let pay = pay_in_text("USD $200,000–$240,000. CAD $140,000–$160,000");
+        let toronto = pay_for(&rules, &rules.cities[0], &pay, true).expect("Toronto pay");
+        assert_eq!((toronto.low, toronto.high), (140_000, 160_000));
+    }
+
+    #[test]
+    fn a_code_between_two_ranges_stays_unless_it_can_only_open_the_next_one() {
+        let read = |text: &str| -> Vec<(i64, i64, String)> {
+            pay_in_text(text)
+                .into_iter()
+                .map(|pay| {
+                    let currency = pay.currency.unwrap_or_default();
+                    (pay.low / 1000, pay.high / 1000, currency)
+                })
+                .collect()
+        };
+        let row = |low, high, currency: &str| (low, high, currency.to_owned());
+        for (text, want) in [
+            (
+                "140k-160k CAD $200,000-$240,000 USD",
+                vec![row(140, 160, "CAD"), row(200, 240, "USD")],
+            ),
+            (
+                "$120,000 - $140,000 CAD $150,000 - $170,000 CAD",
+                vec![row(120, 140, "CAD"), row(150, 170, "CAD")],
+            ),
+            (
+                "$200,000 - $240,000 USD $140,000 - $160,000 CAD",
+                vec![row(200, 240, "USD"), row(140, 160, "CAD")],
+            ),
+            (
+                "USD $200,000 - $240,000 CAD $140,000 - $160,000",
+                vec![row(200, 240, "USD"), row(140, 160, "CAD")],
+            ),
+            (
+                "$200,000-$240,000 USD $140,000-$160,000 CAD $150,000-$170,000 USD",
+                vec![
+                    row(200, 240, "USD"),
+                    row(140, 160, "CAD"),
+                    row(150, 170, "USD"),
+                ],
+            ),
+            // No other code says which range this one is for.
+            (
+                "$140,000-$160,000 CAD $150,000-$170,000",
+                vec![row(140, 160, "CAD"), row(150, 170, "")],
+            ),
+        ] {
+            assert_eq!(read(text), want, "{text}");
+        }
     }
 
     #[test]

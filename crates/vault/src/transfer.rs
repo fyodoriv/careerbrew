@@ -609,6 +609,9 @@ impl Context {
                 "{plaintext} file(s) still plaintext: run `careerbrew data encrypt`\n"
             ));
         }
+        if status.enabled {
+            out.push_str(&bulk::interrupted_notice(&status.copies));
+        }
         Ok(out)
     }
 

@@ -25,3 +25,13 @@ input: "/work: dotfiles-mac-dashboard is not installed, and an unrelated server 
 expect:
   - "Shows no dashboard link and says in one line that the pages are not set up here"
   - "Goes on with the day without blocking a step"
+---
+id: work-desktop-panel-reuses-windows
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work starts again in a Codex chat inside Orca. A Claude Code Desktop worker is already running. The next Teach step is a coding exercise."
+expect:
+  - "Reuses the local panel in Orca and registers the existing Claude Code Desktop worker without restarting it"
+  - "Keeps approvals in the original app and never copies a second roster into chat"
+  - "Uses Interview Vim in Orca and preserves the exercise file without submitting it"

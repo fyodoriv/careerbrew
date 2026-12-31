@@ -2466,6 +2466,14 @@ pub(super) mod hunt {
         };
         let raw = String::from_utf8_lossy(&bytes);
         let visible = careerbrew_sources::http::without_scripts_and_styles(&raw);
+        // Keep titles in readable records and their existing hashes. A title
+        // alone is not evidence that the page body loaded.
+        static TITLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"(?is)<title\b[^>]*>.*?</title\s*>").unwrap()
+        });
+        if TITLE.is_match(&visible) && strip_tags(&TITLE.replace_all(&visible, " "))?.is_empty() {
+            return Some(Err(UNREADABLE_PAGE));
+        }
         let text = strip_tags(&visible)?;
         if text.is_empty() {
             return Some(Err(UNREADABLE_PAGE));

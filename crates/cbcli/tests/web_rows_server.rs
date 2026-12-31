@@ -46,7 +46,8 @@ fn a_view_needs_the_token_and_this_machines_host() {
 
 #[test]
 fn the_week_view_plans_ahead_without_writing_a_plan() {
-    let (home, server) = started("");
+    // The warmer of a server builds today's plan by itself, so it is off here.
+    let (home, server) = started("web_cache_seconds: 0\n");
     let reply = get(&server, "/api/week?days=5");
     assert_eq!(reply.status, 200, "{}", reply.body);
     assert_eq!(reply.json()["days"].as_array().unwrap().len(), 5);

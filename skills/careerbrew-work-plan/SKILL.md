@@ -18,11 +18,11 @@ One setting gives merging back to the coordinator in careerbrew too: `careerbrew
 
 ## 0. Check the machine
 
-Run `careerbrew day run --json` first. When `mode.refused` is set (a corporate machine refuses `plan`), say that line, launch no worker, and run the tracks in `mode.tracks` instead.
+Use the current `careerbrew work brief` or day plan. Without either, run `CAREERBREW_WORK_ARGS=plan careerbrew day run --json` first. When `mode.refused` is set (a corporate machine refuses `plan`), say that line, launch no worker, and run the tracks in `mode.tracks` instead.
 
 ## 1. Read the plan
 
-1. Take the plan from `$ARGUMENTS`: a plan page, a plan file, or a repo with a task backend. With none, ask the owner once which plan to run.
+1. Take the plan from the words after `plan` in `$ARGUMENTS`. When plain `/work` found open plan work, split `CAREERBREW_WORK_PLAN` at the first colon into repository and label. Run `gh issue list --repo "$repo" --state open --label "$label"`. Keep that repository and label throughout step 2. Check readiness before choosing any issue. With neither source, ask the owner once which plan to run.
 2. List the plan's ready tasks: open, unassigned, not labelled `blocked`, and whose stream or milestone the plan says can start. Read each repo's task backend (`AGENTS.md` names it); for GitHub issues: `gh issue list --label tasks.md --state open`.
 3. Order them: careerbrew tasks first while a job search is near (`careerbrew jobs week` shows it), then by priority label.
 4. Run `scripts/open-work.sh` (or the repo's open-work check) in each repo first. A worker's open PR is continued, never started again.
@@ -36,8 +36,46 @@ Run `careerbrew day run --json` first. When `mode.refused` is set (a corporate m
 
 ## 3. Launch and check each worker
 
+Run each Bash block in its own call (US-3160).
+Replace the examples with the assigned values. Set unset choices to an empty string.
+
+```bash
+host=claude issue=42 model=sample-1 effort=low
+careerbrew work start --host "$host" --issue "$issue" \
+  ${model:+--model="$model"} ${effort:+--effort="$effort"} || exit "$?"
 ```
-orca worktree create --name <host>-<issue> --repo path:<repo> --agent <host> \
+
+Check line 2 against step 4. Check the guide under `careerbrew where` and the target merge script when worker merging applies.
+On exit 2, stop and relay stderr unchanged. On any other nonzero exit, stop and report it.
+On success with unknown approval status, relay the warning and continue with line 1.
+Keep all flags. Create one checkout without an agent.
+
+```bash
+host=claude issue=42 repo='/path/to/repo'
+orca worktree create --no-parent --name "$host-$issue" --repo "path:$repo" --issue "$issue" --base-branch origin/main --json
+```
+
+Use the returned path for `folder` and the same choices as above. Line 1 includes the message.
+Match the host and checkout. An agent may be missing from the list until its first report.
+If the agent is missing or `orca agent list` returns no readable result, list again within the same minute.
+If the second list is still unreadable, report that. If the agent is still missing, report it absent.
+Report `done` as such. Never launch a duplicate.
+
+```bash
+host=claude issue=42 model=sample-1 effort=low folder='/path/to/checkout'
+recipe=$(cd "$folder" && careerbrew work start --host "$host" --issue "$issue" \
+  ${model:+--model="$model"} ${effort:+--effort="$effort"}) || exit "$?"
+line="${recipe%%$'\n'*}"
+[[ -n "$line" ]] || { echo "work start printed no launch line" >&2; exit 1; }
+orca terminal create --worktree "path:$folder" --command "$line" --json || exit 1
+orca agent list --worktree "path:$folder" --json
+```
+
+With `CAREERBREW_WORK_LEGACY=1`, use the original launch below instead.
+Kimi always uses this original launch.
+
+```
+orca worktree create --no-parent --name <host>-<issue> --repo path:<repo> --agent <host> \
   [--model <id> --effort <level>] --issue <N> --base-branch origin/main --prompt "<prompt>" --json
 ```
 
@@ -49,6 +87,8 @@ The prompt names: the tasks in order; claim each issue; one PR per issue with th
 Before launch, check that every file the prompt names exists on the base branch (`git ls-tree origin/main <path>`): a worker told to read a missing file stops and waits.
 
 A launch is live only when `orca agent list --json` shows that agent `working` in that worktree. Quote the line. A created worktree alone is not proof. Then write a `working` row to the worker receipt (step 3a).
+
+For each worker, follow `docs/work-desktop.md` in the Careerbrew checkout. Track the actual Orca session id under its project, update the row on checks and remove it on closure.
 
 ## 3a. Write the worker receipt
 
@@ -80,30 +120,31 @@ Use a separate single-part run for all CLI suites. A batch never replaces the re
 
 Use this only in the careerbrew repository, and only while `work_plan_merge` is `worker`. In any other case stop at a green PR and comment `ready for coordinator`.
 
-`G` is the shared review gate, `$HOME/apps/tooling/agentbrew/revamp/pr-review.mjs`. Build no second one. `R` is the repository: `R=$(gh repo view --json nameWithOwner --jq .nameWithOwner)` in your careerbrew checkout. When it is empty or names another repository, do not merge: comment `ready for coordinator`. Set `G` and `R` in the same shell as the commands below. The gate checks the review; it does not prove a full test run, so line 2 is yours to check.
+`G` is the shared review gate, `$HOME/apps/tooling/agentbrew/revamp/pr-review.mjs`. Build no second one. `R` is the repository: `R=$(gh repo view --json nameWithOwner --jq .nameWithOwner)` in your careerbrew checkout. When it is empty or names another repository, do not merge: comment `ready for coordinator`. Set `G` and `R` in the same shell as the commands below. The branch rule on main must keep `local-gate` as a required check.
 
 1. **Name yourself.** Put `Author session: <id>` on its own line in the PR body. `node "$G" session` prints the id. Without this line the gate cannot see that you reviewed your own work. When `session` prints no id (Kimi has none, and an old agentbrew checkout has no such command), do not merge: comment `ready for coordinator`.
-2. **Run the full gate.** Mark the PR ready. `local-gate` must be green on the exact head commit. A draft check, a list of suites, or a `native-cli` run started by hand without `suites=all` is a quick run and does not count. GitHub also refuses a merge to `main` without `local-gate`.
+2. **Run the full gate.** Mark a draft PR ready with this line, never with a bare `gh pr ready`. A draft run that starts late cancels the full gate ([why](../../docs/ci.md#mark-a-pull-request-ready)). The line waits up to 10 minutes for the draft job of your pushed head. When it fails, the PR stays a draft: find out why the head has no draft run. A PR that is already ready needs no line: its push starts the gate.
+   `sha=$(git rev-parse HEAD); ok=; for i in $(seq 40); do gh api "repos/$R/commits/$sha/check-runs?per_page=100" | jq -e 'any(.check_runs[]; (.name | startswith("draft quick")) and .conclusion != "skipped")' >/dev/null && { ok=1; break; }; sleep 15; done; [ -n "$ok" ] && gh pr ready <PR> --repo "$R"`
+   `local-gate` must be green on the exact head commit. A draft check, a list of suites, or a `native-cli` run started by hand without `suites=all` is a quick run and does not count. GitHub also refuses a merge to `main` without `local-gate`.
 3. **Get a fresh review.** Start a new agent on a cheap model, in its own session, never a helper inside your own chat. For example: `claude -p --model <cheap model id> "<review prompt>"`. It reads the issue and the diff of that exact commit, writes its findings to a file, and saves its own verdict:
    `node "$G" record "$R" <PR> --head <sha> --verdict approve|changes --reviewer <model id> --findings <file> --review-id <id>`
    Never run `record` for a reviewer. In an agent sandbox `gh` and `record` can fail on a certificate error: tell the reviewer to run those two outside the sandbox. A risky path needs two reviewers, each in its own session with its own review id. The gate counts only the ids, so starting two sessions is your part.
 4. **Answer a "no".** `changes` is a question, not a stop. Answer each finding with a fix or with evidence. The same reviewer looks again under the same review id. A fix is a new commit, so go back to line 2.
-5. **Check that nobody holds the merge.** Do not merge while one of these is true:
-   - `careerbrew config show` shows `work_plan_merge` as `coordinator`. The owner can set it while you work: stop and comment `ready for coordinator`.
-   - The change is in an open joint branch (`train/`), or the owner of an open one asks for it. It joins that branch; do not merge it alone.
-   - #2869 or #2873 is open and out of draft. The message board shows the start and the end.
-   - The change adds a command, an option or a web route, and main moved since your last full gate. Bring in main, then go back to line 2. Look at main again right before line 6: these merge one at a time.
-6. **Merge the reviewed commit.** `ready` prints its SHA, or the missing part. When it prints no SHA, do not merge. The line first checks that `R` is careerbrew. Then it checks your own `Author session:` line, because `ready` alone counts your own review when that line is missing. When it stops there, comment `ready for coordinator`.
-   `[ "${R##*/}" = careerbrew ] && me=$(node "$G" session) && gh pr view <PR> --repo "$R" --json body --jq .body | tr -d '\r' | grep -qx "Author session: $me" && sha=$(node "$G" ready "$R" <PR>) && gh pr merge <PR> --repo "$R" --merge --match-head-commit "$sha"`
-7. **Check the start.** After the merge, update the installed checkout (`careerbrew day start --update-only --force --json`). Then `careerbrew day run`, `day check`, `day history` and `day render` must each exit 0, and a new chat must start on the new version: `claude -p "Run careerbrew day run --json and print its exit code"` prints 0. A sandbox that cannot write to the data folder makes them fail on a good merge too: exit 64 or 2 (`LESSONS.md`, 2026-12-28). After such a failure, run that one call again outside the sandbox, with the approval your host asks for. When you cannot leave the sandbox, do not revert: post the PR number on the message board and in a PR comment. The coordinator then runs the checks, and no worker merges before that. If one fails outside the sandbox, open the revert PR at once and say so on the message board. The revert goes through lines 1 to 6 like any change, and no worker merges anything else before it.
-8. **Say so.** Comment the merge commit on the issue. The coordinator writes the `done` row (step 3a) at its next pass.
+5. **Check open joint branches.** If an open joint branch (`train/`) includes this change or its owner requests it, join that branch and stop here.
+6. **Merge the reviewed commit.** For a new web route, bring in main, go back to line 2 and check main again right before merging because the script cannot see routes outside the CLI registry.
+   Run `scripts/worker-merge.sh <PR>`. It reads the setting again and checks the author, review, full gate, #2869, #2873 and registry changes. If it refuses, fix the cause or comment `ready for coordinator`.
+   Two workers can see the same main. For changes without a new command, option or web route, we accept this because the full run on main after each merge catches conflicts. For registry changes the script checks the latest main just before merging. We accept the remaining gap of a few seconds.
+7. **Check the start.** After the merge, update the installed checkout (`careerbrew day start --update-only --force --json`). Then `careerbrew day run`, `day check`, `day history` and `day render` must each exit 0, and a new chat must start on the new version: `echo 'Run exactly: careerbrew day run --json >/dev/null; echo "exit $?"  Reply with only the line it prints.' | claude -p` prints `exit 0`. A sandbox that cannot write to the data folder makes them fail on a good merge too: exit 64 or 2 (`LESSONS.md`, 2026-12-28). After such a failure, run that one call again outside the sandbox, with the approval your host asks for. When you cannot leave the sandbox, do not revert: post the PR number on the message board and in a PR comment. The coordinator then runs the checks, and no worker merges before that. If one fails outside the sandbox, open the revert PR at once and say so on the message board. The revert goes through lines 1 to 6 like any change, and no worker merges anything else before it.
+8. **Say so.** After deploying a merged plan step, run `careerbrew work measure --record-merge N` with its step number. Comment the merge commit on the issue. The coordinator writes the `done` row (step 3a) at its next pass.
 
 ### The coordinator merges
 
 In every other repo, and in careerbrew while `work_plan_merge` is `coordinator`:
 
-- Get the fresh review of line 3, and check lines 2, 5 and 6. Merge when they hold; otherwise comment what to change.
-- In a repo with a merge train, the PR joins the train.
+- Get the fresh review of line 3. Check joint branches as in line 5. In a repo with a merge train, the PR joins the train.
+- In careerbrew, verify that `local-gate` is green on the exact head and that #2869 and #2873 are each closed or still a draft. For a new command, option or web route, check main again just before merging as in line 6. If main moved, bring it in and go back to line 2.
+- For a direct merge, use the shared gate with `G` and `R` from above. Set `head` to the full commit ID you verified. Stop if the gate fails or returns a different commit. Leave the worker script to workers.
+  `sha=$(node "$G" ready "$R" <PR>) && [ -n "$sha" ] && [ "$sha" = "$head" ] && gh pr merge <PR> --repo "$R" --merge --match-head-commit "$sha"`
 
 After any merge, write a `done` row for that host (step 3a), then give it its next ready task (step 2).
 
@@ -123,14 +164,16 @@ After any merge, write a `done` row for that host (step 3a), then give it its ne
 - Resume at the reset time the host reported. Check the quota again at the next pass first.
 - Write each paused host and its reset time in the report.
 
-**Re-check cadence.** Check every worker and each host's quota at every pass, and write one receipt row per host (step 3a). Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
+**Re-check cadence.** Check every worker and each host's quota at every pass, and write one receipt row per host (step 3a). At each pass also run `careerbrew work brief | grep '^Daily AI budget'` and, if it prints a line, tell the owner once that day. Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
 
 **Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker, write a `stopped` row (step 3a), and put its task back as ready.
+
+A worker whose last line is `HANDOVER #N` has unfinished work. Start the next chat in the same checkout with `careerbrew work start` for that host and issue.
 
 **Review round cap.** A PR gets at most two failed judge or review rounds. A worker's answer to a finding, checked again by the same reviewer, is part of the same round. After the second failure, do one of these:
 
 - give the task to another host, or
-- add one ask to the owner's batched list in the next report.
+- save the question with `careerbrew day question add plan "<ask>" --pick "<answer>" --recheck "<check>"`.
 
 The same worker never gets a third round on that PR.
 
@@ -142,7 +185,7 @@ The same worker never gets a third round on that PR.
 
 ## 5. Report
 
-Report at the owner's report times (default 9 am and 6 pm). One table: host, task, PR, state (working, green, merged, blocked), and what the owner must do, if anything. Keep the owner's time small (about 30 minutes a day): batch every ask into one list.
+Report at 9 am and 6 pm by default in one table of host, task, PR and state. Save questions as above. Put every ask on one list so the owner spends about 30 minutes a day on questions and reports. Use `--urgent leak` for leaks or `--urgent main-broken` when main fails. Run `careerbrew day question due --json` each pass (09:00 and 16:00, leaks now, main after an hour unless repaired). Write a suggested answer for each `needs_pick`, then show all its asks.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract

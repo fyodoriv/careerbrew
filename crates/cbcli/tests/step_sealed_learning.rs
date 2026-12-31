@@ -128,7 +128,12 @@ fn decisions_and_learning_match_python() {
             let h = home(case, sealed, terms);
             let guide = h.home.join("guide.json");
             let args = args(case, guide.to_str().unwrap());
-            oracle::assert_same(&h, &args, true, case.records[0]);
+            if args[1] == "answer" {
+                // #3349: this legacy deck has no title. Only its subject digest is new.
+                oracle::compare_answer(&h, &args, case.records[0], "");
+            } else {
+                oracle::assert_same(&h, &args, true, case.records[0]);
+            }
             let written: Vec<_> = case
                 .records
                 .iter()

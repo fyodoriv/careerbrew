@@ -259,6 +259,50 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
 }
 
 #[test]
+fn a_private_import_module_alias_still_loads_the_package() {
+    assert!(careerbrew_setup::plugins::uses_python_program(
+        "from importlib import import_module as _import_module\n_import_module(\"careerbrew\")"
+    ));
+}
+
+#[test]
+fn only_declared_loader_aliases_count_as_imports() {
+    use careerbrew_setup::plugins::uses_python_program;
+    for code in [
+        "from runpy import run_module as _run_module\n_run_module(\"careerbrew\")",
+        "from importlib import import_module as load_it\nload_it('careerbrew.work')",
+        "from builtins import __import__ as fetch\nprint(fetch('careerbrew'))",
+        "from runpy import (run_path, run_module as launch)\nlaunch('careerbrew')",
+        "from importlib import import_module as import_profile; import_profile('careerbrew')",
+    ] {
+        assert!(uses_python_program(code), "{code}");
+    }
+    for code in [
+        "from runpy import run_module as launch\nimport_profile('careerbrew')",
+        "from runpy import run_module as launch; import_profile('careerbrew')",
+        "from profiles import load as import_profile\nimport_profile('careerbrew')",
+        "from runpy import run_module as launch\nlaunch('careerbrewing')",
+        "launch('careerbrew')",
+    ] {
+        assert!(!uses_python_program(code), "{code}");
+    }
+}
+
+#[test]
+fn activated_exec_and_unrelated_import_helpers() {
+    use careerbrew_setup::plugins::uses_python_program;
+    assert_eq!(
+        [
+            "source .venv/bin/activate\nexec careerbrew day",
+            "source .venv/bin/activate && exec careerbrew day",
+            r#"import_profile("careerbrew")"#,
+        ]
+        .map(uses_python_program),
+        [true, true, false]
+    );
+}
+
+#[test]
 fn python_program_mentions_in_plugin_text() {
     let home = inventory_home();
     let cases = [

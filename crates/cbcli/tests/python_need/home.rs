@@ -19,11 +19,25 @@ printf 'blocked Python\n' > "${0%/*}/attempt"
 exit 97
 "#;
 
+/// A new folder whose real path is as long as Linux's `/tmp/.tmpXXXXXX`: recorded file
+/// sizes and signed inputs hold the path. A Mac reaches `/tmp` through a link, and its own
+/// temp folder has a much longer path.
+fn short_temp() -> tempfile::TempDir {
+    let root = fs::canonicalize("/tmp").unwrap();
+    let name = "/tmp/.tmpXXXXXX".len() - root.as_os_str().len() - 1;
+    let prefix = if name > 6 { ".tmp" } else { "" };
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .rand_bytes(name - prefix.len())
+        .tempdir_in(root)
+        .unwrap()
+}
+
 pub fn snapshot(plugin: bool) -> Home {
-    let dir = tempfile::tempdir().unwrap();
-    // A Mac's temp folder is behind the `/var` link. A plugin home behind a
-    // link goes to Python by design, and that is not the home this measures.
-    let base = dir.path().canonicalize().unwrap();
+    let dir = short_temp();
+    // A plugin home behind a link goes to Python by design, and that is not the home this
+    // measures. `short_temp` gives a real path.
+    let base = dir.path().to_owned();
     let live = base.join("live");
     let bin = base.join("bin");
     fs::create_dir(&bin).unwrap();
@@ -383,6 +397,14 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     let bin = Path::new(&h.path);
     let marker = bin.join("attempt");
     common::base(cmd, h);
+    // Even an empty batch sorts and rewrites the existing public deck (#3428).
+    if name == "cards.publish" {
+        let deck = h.home.join("public-cards");
+        common::copy_tree(&common::repo().join("knowledge/cards"), &deck);
+        // Publish removes topic files with no cards. This proves which deck it wrote.
+        fs::write(deck.join("census-empty.yaml"), "cards: []\n").unwrap();
+        cmd.env("CAREERBREW_PUBLIC_CARDS", deck);
+    }
     // The browser server pins its clock to the minute (#2144).
     let now = if kind == "seeded" {
         "2026-10-19T09:00"
@@ -406,6 +428,19 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     // also mistake our executable python3 trap for a practice runtime.
     // Measure the real command on a machine with neither interpreter.
     let catalog = name == "exercises.check" && cmd.get_program() == common::BIN;
+    // Replay start now runs the project's tests. Exercise the native refusal
+    // without borrowing the build checkout's pytest or probing a trap.
+    let replay = kind == "used" && name == "learn.replay.start" && cmd.get_program() == common::BIN;
+    if replay {
+        let git_only = bin.join("git-only");
+        fs::create_dir_all(&git_only).unwrap();
+        if !git_only.join("git").exists() {
+            std::os::unix::fs::symlink("/usr/bin/git", git_only.join("git")).unwrap();
+        }
+        cmd.env("CAREERBREW_NATIVE_REPO", &h.home)
+            .env("PATH", git_only)
+            .stdout(Stdio::piped());
+    }
     if catalog {
         cmd.env("CAREERBREW_NATIVE_REPO", &h.home)
             .env(
@@ -497,6 +532,10 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     if marker.exists() {
         fs::remove_file(marker).unwrap();
         return "python-exec";
+    }
+    if replay {
+        assert_eq!(status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&output).contains("no Python to run the tests with"));
     }
     if catalog {
         assert_eq!(

@@ -882,3 +882,143 @@ fn apply_keeps_boolean_decisions_and_saves_python_text_in_the_deck() {
         assert_eq!(c.records(MINE)["cards"][0]["answer"], answer);
     }
 }
+
+#[test]
+fn refresh_adds_a_distinct_tree_beside_a_saved_plus_tree() {
+    let c = Case::new();
+    let plus = card("What is a B+ tree?");
+    c.seed(std::slice::from_ref(&plus));
+    c.apply(
+        json!([{"deck":"public","action":"add","question":"What is a B tree?",
+        "answer":"A balanced search tree with multiple children.","topic":"computer science",
+        "explanation":explanation()}]),
+    );
+    let deck = c.deck("computer-science");
+    let rows = deck.as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0]["id"], rows[1]["id"]);
+    assert!(rows
+        .iter()
+        .any(|row| row["question"] == plus["question"] && row["id"] == plus["id"]));
+}
+
+#[test]
+fn refresh_names_the_question_holding_an_unrelated_id_and_the_next_step() {
+    let c = Case::new();
+    let mut old = card("What is a B+ tree?");
+    let q = "How do heaps work?";
+    old["id"] = json!(format!("kb-{}", public::qhash(q)));
+    c.seed(&[old]);
+    let error = c.plan(
+        json!([{"deck":"public","action":"add","question":q}]),
+        false,
+        1,
+    );
+    assert!(
+        error.contains("What is a B+ tree?") && error.contains("rewrite"),
+        "{error}"
+    );
+}
+
+// Intentional difference from the recorded behavior (#3380).
+#[test]
+fn keeping_an_approved_rewrite_retains_its_restore_decision() {
+    let c = Case::new();
+    let rows = json!([{"id":"notion-1","question":"What is FIFO?","answer":"Old.","topic":"general","tags":[]}]);
+    c.seed_private(NOTION, &rows);
+    c.cb(&["cards", "grade", "notion-1", "good"]);
+    let schedule = c.records("tutor/card-state.json");
+    assert!(schedule.get("notion-1").is_some());
+    c.apply(json!([{"deck":"private","action":"rewrite","id":"notion-1","answer":"First in, first out."}]));
+    let approved = c.records(NOTION);
+    assert_eq!(approved["cards"][0]["answer"], "First in, first out.");
+    c.apply(json!([{"deck":"private","action":"keep","id":"notion-1"}]));
+    c.seed_private(NOTION, &rows);
+    assert_eq!(
+        c.refresh(&["reapply"], 0).trim(),
+        "private cards removed again 0, rewritten again 1"
+    );
+    assert_eq!(c.records(NOTION), approved);
+    assert_eq!(c.records("tutor/card-state.json"), schedule);
+    assert_eq!(c.records(LEDGER)["cards"]["notion-1"]["rules"], rules());
+}
+
+// Intentional difference from the recorded behavior (#3380).
+#[test]
+fn a_topic_only_rewrite_reports_drift_and_restores_without_tags() {
+    let c = Case::new();
+    let rows = json!([{"id":"notion-1","question":"What is FIFO?","answer":"Old.","topic":"general","tags":[]}]);
+    c.seed_private(NOTION, &rows);
+    c.apply(json!([{"deck":"private","action":"rewrite","id":"notion-1","topic":"trees"}]));
+    let approved = c.records(NOTION);
+    assert_eq!(approved["cards"][0]["topic"], "trees");
+    c.refresh(&["check"], 0);
+    c.seed_private(NOTION, &rows);
+    let snapshot = || [NOTION, LEDGER].map(|f| fs::read(c.root.join(f)).unwrap());
+    let before = snapshot();
+    assert!(before
+        .iter()
+        .all(|b| b.starts_with(careerbrew_vault::MAGIC)));
+    assert!(c
+        .refresh(&["check", "--list"], 1)
+        .contains("notion-1  drift-rewrite-lost"));
+    let expected = "private cards removed again 0, rewritten again 1";
+    assert_eq!(
+        c.refresh(&["reapply", "--dry-run"], 0).trim(),
+        format!("dry run: {expected}")
+    );
+    assert_eq!(snapshot(), before);
+    assert_eq!(c.refresh(&["reapply"], 0).trim(), expected);
+    assert_eq!(c.records(NOTION), approved);
+    let after = snapshot();
+    assert!(after[0].starts_with(careerbrew_vault::MAGIC));
+    assert_eq!(after[1], before[1]);
+    c.refresh(&["check"], 0);
+}
+
+#[test]
+fn legacy_rewrite_without_topic_and_override_without_original_still_load() {
+    let c = Case::new();
+    let q = "What is FIFO?";
+    c.seed_private(
+        NOTION,
+        &json!([{"id":"one","question":q,"answer":"Imported.","topic":"queues","tags":[]}]),
+    );
+    for (path, value) in [
+        (
+            LEDGER,
+            json!({"cards":{"one":{"action":"rewrite","question":q,"answer":"Old.","rules":rules()}}}),
+        ),
+        (
+            "tutor/card-overrides.json",
+            json!({"one":{"question":q,"previous":"Old.","answer":"First in, first out."}}),
+        ),
+    ] {
+        c.store()
+            .write_json(&c.root.join(path), &to_canon(&value))
+            .unwrap();
+    }
+    c.refresh(&["reapply"], 0);
+    let restored = &c.records(NOTION)["cards"][0];
+    assert_eq!(restored["answer"], "First in, first out.");
+    assert_eq!(restored["topic"], "queues");
+}
+
+#[test]
+fn keeping_a_changed_import_retires_the_old_rewrite() {
+    let c = Case::new();
+    let import =
+        |answer: &str| {
+            c.seed_private(NOTION,&json!([
+        {"id":"one","question":"What is FIFO?","answer":answer,"topic":"general","tags":[]}
+    ]))
+        };
+    import("A");
+    c.apply(json!([{"deck":"private","action":"rewrite","id":"one","answer":"B"}]));
+    import("Z");
+    c.apply(json!([{"deck":"private","action":"keep","id":"one"}]));
+    c.refresh(&["check"], 0);
+    c.refresh(&["reapply"], 0);
+    assert_eq!(c.records(NOTION)["cards"][0]["answer"], "Z");
+    assert_eq!(c.records(LEDGER)["cards"]["one"]["action"], "keep");
+}

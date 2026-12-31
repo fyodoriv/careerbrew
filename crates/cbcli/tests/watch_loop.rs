@@ -288,7 +288,43 @@ fn two_quiet_turns_leave_what_python_leaves() {
 /// first two turns leave what Python's two turns leave.
 #[test]
 fn twenty_turns_with_work_need_no_python() {
-    let record = record();
+    let mut record = record();
+    // Intentional difference #3337: on December 3 the graphs goal rotates
+    // to lesson, cards and mistakes. Coding comes first on the weekly list.
+    let goals = &mut record["work_turns"]["goals"];
+    let suggestion = &mut goals["state"]["last_suggestion"];
+    assert_eq!(*suggestion, "study:goal:exercise");
+    *suggestion = "study:goal:lesson".into();
+    let saved = &mut goals["saved"];
+    let plan = &mut saved["day/plan-2026-12-03.json"];
+    let mut data: Value = serde_json::from_str(plan.as_str().unwrap()).unwrap();
+    let blocks = data["schedule"].as_array_mut().unwrap();
+    let coding = blocks.remove(0);
+    assert_eq!(coding["task"], "goal:exercise");
+    for (block, (start, end)) in
+        blocks
+            .iter_mut()
+            .zip([("10:00", "10:10"), ("10:15", "10:25"), ("10:30", "10:40")])
+    {
+        block["start"] = format!("2026-12-03T{start}-05:00").into();
+        block["end"] = format!("2026-12-03T{end}-05:00").into();
+    }
+    *plan = serde_json::to_string_pretty(&data).unwrap().into();
+    let log = &mut saved["day/log-2026-12-03.md"];
+    *log = log
+        .as_str()
+        .unwrap()
+        .replace(
+            "This week: Mistake review: your prevention cards",
+            "This week: Coding: 1 exercise(s) in graphs",
+        )
+        .into();
+    for event in goals["events"].as_array_mut().unwrap() {
+        if event["event"] == "day.plan" {
+            assert_eq!(event["tasks"], 4);
+            event["tasks"] = 3.into();
+        }
+    }
     for name in [
         "tasks",
         "goals",
@@ -397,6 +433,40 @@ fn a_broken_subscription_does_not_hide_a_healthy_calendar_at_startup() {
 
 const ASSIGNED_JIRA: &str =
     r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
+
+#[test]
+fn invalid_assignments_record_a_failed_inbox_step() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    home.write("work/connectors.yaml", "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n");
+    let fixtures = home.dir.path().join("replies");
+    let jira = fixtures.join("jira.example.invalid");
+    fs::create_dir_all(&jira).unwrap();
+    fs::write(jira.join("rest_api_3_myself.json"), "{}").unwrap();
+    fs::write(jira.join("rest_api_3_search_jql.json"), "{}").unwrap();
+    let out = home
+        .command(&["day", "watch", "once"])
+        .env("CAREERBREW_HTTP_FIXTURES", &fixtures)
+        .env("CB_SYNTH_ITEM", "synthetic")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("Ticket lookup failed"),
+        "{out:?}"
+    );
+    assert!(home
+        .events()
+        .iter()
+        .any(|row| row["event"] == "day.source.error"
+            && row["source_kind"] == "inbox"
+            && row["error"] == "invalidticketlist"));
+    assert!(home
+        .events()
+        .iter()
+        .any(|row| row["event"] == "day.inbox" && row["status"] == "partial"));
+}
 
 #[test]
 fn missing_ticket_list_keeps_assignments_and_adds_an_impact_question() {
@@ -1901,6 +1971,138 @@ fn another_odd_setting_does_not_lose_the_saved_interval() {
     assert!(home.state()["last_cycle"].is_object());
 }
 
+/// A pre-#3429 replacement answers 86 even with extra probe arguments.
+/// Read its own mask before installing handlers or starting children.
+#[cfg(target_os = "linux")]
+#[test]
+fn rollback_leaves_both_controls_unblocked_and_counts_once() {
+    let home = Home::new();
+    home.set_state("paused");
+    let dir = home.dir.path();
+    let binary = dir.join("native");
+    fs::copy(BIN, &binary).unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch", "--interval=1"]);
+    cmd.env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    until("paused watcher", || home.state()["pid"] == watcher.0.id());
+    let older = dir.join("older");
+    fs::write(
+        &older,
+        r#"#!/bin/sh
+[ "$2" = --probe ] && exit 86
+[ "$CAREERBREW_RELOADED" = 1 ] || exit 1
+while read -r key value; do
+    if [ "$key" = SigBlk: ]; then
+        echo "$value" > "$HOME/mask"
+        exit 0
+    fi
+done < /proc/self/status
+exit 2
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&older, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::rename(older, binary).unwrap();
+    watcher.signal("-USR1");
+    until("older watcher", || watcher.0.try_wait().unwrap().is_some());
+    assert!(watcher.0.wait().unwrap().success());
+    let mask = fs::read_to_string(dir.join("mask")).unwrap();
+    let blocked = u64::from_str_radix(mask.trim(), 16).unwrap();
+    let controls = (1 << (libc::SIGUSR1 - 1)) | (1 << (libc::SIGUSR2 - 1));
+    assert_eq!(
+        (blocked & controls, home.state()["reloads"].as_u64()),
+        (0, Some(1))
+    );
+}
+
+#[test]
+fn upgrade_accepts_the_old_probe_and_preserves_the_old_count() {
+    let home = Home::new();
+    assert_eq!(
+        home.run(&["__day-watch", "--probe"]).status.code(),
+        Some(86)
+    );
+    home.write("day/watch.json", r#"{"state":"paused","reloads":1}"#);
+    let _watcher = start(&home, &[("CAREERBREW_RELOADED", "1")]);
+    until("replacement starts", || reloaded(&home));
+    assert_eq!(home.state()["reloads"], 1);
+}
+
+#[test]
+fn paused_reload_survives_a_signal_delivered_during_exec_handoff() {
+    let home = Home::new();
+    home.set_state("paused");
+    let dir = home.dir.path();
+    let binary = dir.join("native");
+    fs::copy(BIN, &binary).unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch", "--interval=1"]);
+    cmd.env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    let pid = watcher.0.id();
+    until("paused watcher", || home.state()["pid"] == pid);
+
+    // Delay the send after the real control path has validated the loop PID.
+    // Give the next image a shared status probe to wait behind, so the
+    // signal reaches it after exec but before it can install its handlers.
+    let mut sent = false;
+    careerbrew_workexec::watch::signal_loop(&home.data(), |target| {
+        assert_eq!(target as u32, pid);
+        let lock = home.data().join("day/watch.lock");
+        fs::rename(&lock, dir.join("old.lock")).unwrap();
+        let probe = fs::File::create(&lock).unwrap();
+        probe.lock_shared().unwrap();
+        let lock = lock.canonicalize().unwrap();
+        let update = dir.join("update");
+        fs::copy(BIN, &update).unwrap();
+        fs::rename(update, binary).unwrap();
+        watcher.signal("-USR1");
+        until("replacement waiting on the probe", || has_open(pid, &lock));
+        assert_eq!(home.state()["reloads"].as_u64().unwrap_or(0), 0);
+        watcher.signal("-USR2");
+        sent = true;
+    });
+    assert!(sent);
+    until("both reloads", || {
+        if let Some(status) = watcher.0.try_wait().unwrap() {
+            panic!("paused watcher exited during reload: {status}");
+        }
+        home.state()["reloads"] == 2 && day_watcher_running(&home.data()).unwrap()
+    });
+    assert_eq!(home.state()["pid"], pid);
+    assert_eq!(home.state()["state"], "paused");
+}
+
+#[test]
+fn status_explains_a_watcher_lost_while_paused() {
+    let home = Home::new();
+    home.set_state("paused");
+    let mut watcher = start(&home, &[]);
+    let status = || {
+        let out = home.run(&["day", "watch", "status"]);
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(status().contains("state: paused  running: True"));
+    watcher.0.kill().unwrap();
+    watcher.0.wait().unwrap();
+    let stopped = status();
+    assert!(
+        stopped.contains("state: stopped  running: False"),
+        "{stopped}"
+    );
+    assert!(stopped.contains("watcher lock"), "{stopped}");
+    assert!(stopped.contains("careerbrew day watch on"), "{stopped}");
+    home.write("sensitive-terms.txt", "watcher lock\n");
+    let hidden = status();
+    assert!(
+        hidden.contains("No process holds the [REDACTED]"),
+        "{hidden}"
+    );
+    assert!(!hidden.contains("watcher lock"));
+}
+
 #[test]
 fn a_watcher_replaced_while_waiting_for_a_status_probe_can_reload() {
     let home = Home::new();
@@ -2317,9 +2519,8 @@ fn the_command_line_controls_a_running_loop() {
         "watcher asked to load the current code at the next safe point \
          (state, pause, and results are kept)",
     );
-    // The counter is saved before exec. Wait until the replacement has
-    // installed its signal handlers before sending the stop signal.
-    until("the watcher restarts", || reloaded(&home));
+    // The counter now acknowledges a replacement ready for controls.
+    until("the watcher restarts", || home.state()["reloads"] == 1);
     assert_eq!(home.state()["reloads"], 1);
     control("off", "day watcher off (still running: False)");
     assert_eq!(home.state()["state"], "off");
@@ -4049,4 +4250,135 @@ fn a_bad_score_is_reported_once_and_the_next_turn_retries() {
     until("a successful retry", || home.cycles() == 1);
     assert!(home.python_starts().is_empty());
     assert_eq!(said(&log, error), 1);
+}
+
+/// #3298: a manual turn that skips a source keeps the check another watcher
+/// saved for it while the turn ran. The test holds the cursor lock, as that
+/// watcher does, and sees that the turn saved nothing before the lock. Linux
+/// can see the wait.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_manual_turn_keeps_a_source_check_saved_meanwhile() {
+    let home = Home::new();
+    let (fresh, newer) = ("2099-12-03T08:00:00", "2099-12-03T08:00:02");
+    let earlier = "2020-12-03T08:00:00";
+    let saved = serde_json::json!({"feed": {"at": fresh, "ok": true},
+        "mail": {"at": earlier, "ok": true}});
+    home.write("day/cursors.json", &saved.to_string());
+    let path = home.data().join("day/cursors.json");
+    let read = || -> Value { serde_json::from_slice(&fs::read(&path).unwrap()).unwrap() };
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let child = home
+        .command(&["day", "watch", "once"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &lock);
+    let early = read();
+    home.write(
+        "day/cursors.json",
+        &serde_json::json!({"feed": {"at": newer, "ok": true},
+            "mail": {"at": earlier, "ok": true}})
+        .to_string(),
+    );
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting && out.status.success(), "{out:?}");
+    assert_eq!(
+        early["mail"]["at"], earlier,
+        "saved before the lock: {early}"
+    );
+    let after = read();
+    assert_eq!(after["feed"]["at"], newer, "{after}");
+    assert_ne!(after["mail"]["at"], earlier, "{after}");
+}
+
+/// #3298: a `day loop run` from before an update holds the `day` folder shared
+/// for its whole life. A manual turn that finds no new result must still end
+/// when today's log is saved. (Writing the log or the plan takes the folder's
+/// own lock.) The limit only stops a hang: the turn ends long before it.
+#[test]
+fn a_manual_turn_ends_while_an_older_loop_holds_the_day_folder() {
+    let home = Home::new();
+    let earlier = "2020-12-03T08:00:00";
+    let saved = serde_json::json!({"mail": {"at": earlier, "ok": true}});
+    home.write("day/cursors.json", &saved.to_string());
+    home.write("day/log-2026-12-03.md", "# Day\n");
+    let day = home.data().join("day");
+    let old_loop = fs::File::open(&day).unwrap();
+    old_loop.lock_shared().unwrap();
+    let child = home
+        .command(&["day", "watch", "once"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (send, ended) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn(move || send.send(child.wait_with_output().unwrap()));
+    let out = ended.recv_timeout(std::time::Duration::from_secs(60));
+    drop(old_loop);
+    waiter.join().unwrap().ok();
+    let out = out.expect("the turn waited for the day folder");
+    assert!(out.status.success(), "{out:?}");
+    // #3309: it names what holds the folder and what to do.
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        said.matches("`day loop run` started before an update")
+            .count(),
+        1,
+        "{out:?}"
+    );
+    let after = fs::read(day.join("cursors.json")).unwrap();
+    let after: Value = serde_json::from_slice(&after).unwrap();
+    assert_ne!(after["mail"]["at"], earlier, "{after}");
+}
+
+/// #3309: one turn of the loop says it once. Saving then waits for the folder,
+/// so the test lets go of it, and only after a second check would have spoken.
+#[test]
+fn a_loop_turn_names_the_held_day_folder_once() {
+    let line = "another program holds the day folder";
+    let home = Home::new();
+    let old_loop = fs::File::open(home.data().join("day")).unwrap();
+    old_loop.lock_shared().unwrap();
+    let mut turn = Watcher(
+        home.command(&["__day-watch", "--interval=1", "--turns=1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let out = BufReader::new(turn.0.stdout.take().unwrap());
+    let (send, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        out.lines()
+            .map_while(Result::ok)
+            .try_for_each(|text| send.send(text))
+    });
+    let limit = Duration::from_secs(60);
+    let mut said = String::new();
+    while !said.contains(line) {
+        let next = lines
+            .recv_timeout(limit)
+            .expect("the turn named the folder");
+        said.push_str(&next);
+        said.push('\n');
+    }
+    std::thread::sleep(Duration::from_secs(4));
+    drop(old_loop);
+    loop {
+        match lines.recv_timeout(limit) {
+            Ok(next) => said.push_str(&next),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(stuck) => panic!("the turn did not end: {stuck}"),
+        }
+        said.push('\n');
+    }
+    let status = turn.0.wait().unwrap();
+    let errors = turn.0.stderr.take().unwrap();
+    said.push_str(&std::io::read_to_string(errors).unwrap());
+    assert!(status.success(), "{said}");
+    assert_eq!(said.matches(line).count(), 1, "{said}");
 }

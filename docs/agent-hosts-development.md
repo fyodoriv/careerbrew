@@ -86,6 +86,62 @@ Private plugin skills remain work-step resources, not globally published `$skill
 catalogue entries. Published repository skills use `careerbrew-*` names and
 `skillDirectories` for direct discovery on both primary hosts.
 
+### Update before work
+
+After editing `commands/work.md`, replace its stamp with the first 16 hex digits of the file's SHA-256 with the stamp replaced by literal `STAMP`. Update the matching constant in the `work_update` test.
+
+The update lock covers the comparison, including a cached start. Independent Git checkouts refresh together.
+These include local plugins, configured sources and installed agentbrew and dotfiles checkouts under the tooling folder.
+Tooling stays on its branch. It can advance on the default branch named by origin/HEAD (main if absent) when it tracks that branch on origin.
+A tracked edit prevents a tooling update. Git protects untracked files that an update would overwrite.
+A tracked edit in careerbrew can stay through a safe fast-forward. A refused source checkout skips repairs.
+If a tooling checkout stays on its last version, `kept_details` gives the reason and next step. Repairs and agent sync still run. A failed success stamp warns and leaves the update eligible for retry.
+Invalid checkout settings stop the stamped start with a native explanation. If validation rejects the checkout list before the update starts, the JSON includes the repair command and zero elapsed seconds.
+
+The program, dependencies, launcher and web repairs run together.
+Plugin refresh waits for the native program and its environment. Agent sync follows plugin deployment.
+The JSON keeps the redacted checkout and repair details, names failed parts in `kept` and gives a next step.
+
+Each chat compares the installed parts with its first snapshot, taken before its first update.
+Two existing chats can each need a prompt for the same change.
+The [private record](privacy.md#where-data-lives) supplies `update_seconds` to `careerbrew work measure --step 8 --json`.
+
+Before a pull, each installation saves its working program, digest and commit in `target/work-version`.
+A failed build leaves that version available. A refresh that changes nothing keeps the earlier copy.
+Plain day start also saves the program before advancing the source. Untracked files block switching but allow capture.
+The hold check runs before the update cache and refresh. Cached starts still list kept tools and their reasons.
+Compare each kept tool by commit and report its saved refusal reason separately.
+The saved switch direction lets the next start finish an interrupted checkout or program install and repeat an interrupted agent sync.
+If a go-back sync fails, the program restores `main` and the prior program and clears the switch before syncing again.
+If that sync also fails, run `agentbrew sync` before asking to go back again. The next ordinary start updates normally.
+A missing program can be rebuilt from its saved commit. Release checks out `main` and runs the usual update without reading a saved program.
+A damaged JSON document moves to `state.json.bad-*` once edits and commits are safe. The start names the file and resumes updates.
+If the cache is gone and the checkout is detached, say “take the next version” to return to `main`.
+
+#### Consecutive updates on restart (#3166)
+
+- **Hypothesis** — A fresh chat that loads the last prompted versions can reread new commands and skills if its own refresh changes them again. The current check treats each new version as a first warning.
+- **Measurement** — Run `cargo test -p careerbrew-cli --test replay_08 step_rust28b::work_update::` on hosted CI. Count stops across two successive updates and check the next start in the same chat.
+- **Success** — Exactly 1 stop for 2 consecutive instruction updates, 0 repeat stops on an unchanged retry and 0 missed first warnings or runtime changes.
+- **Pivot** — If any count differs, keep the restart check and narrow the conditions for rereading instructions.
+- **Anchor** — [Update before work](agent-hosts.md#update-before-work) requires one warning and records a repeated stale start as a fault.
+
+The owner extended the goal to every background update before the first hosted result. This replaces the one-stop target above.
+
+- **Hypothesis** — Rereading commands and skills in the current chat avoids even the first interruption. Comparing only runtime parts on consent keeps a later instruction change from invalidating the decision.
+- **Measurement** — Run the same hosted suite for the first start, two consecutive updates, an already open chat, consent, and concurrent runtime changes.
+- **Success** — 0 stops for readable instruction changes, 0 skipped runtime warnings and 0 approvals transferred to another runtime version.
+- **Pivot** — On 1 missed runtime change, stop the rollout and separate runtime approval from the instruction check.
+- **Anchor** — [US-124](user-stories.md#update-before-work-3166-part-of-us-124) covers updates during startup and version-specific consent.
+
+#### One version back on the work machine
+
+Say `/work go back` or run `careerbrew day start --go-back` in a clean installation.
+The saved program, commands and skills return together. The company plugin and shared tools stay put.
+Start a fresh `/work`. Even `--force` keeps the version it names.
+Say `/work take the next version` or run `careerbrew day start --take-next-version` to resume updates.
+Check `careerbrew work measure --step 8 --json` for `revert_tested` equal to 1 after that trial.
+
 ### Native deployment diagnostics (#303)
 
 Run `cargo run -p careerbrew-xtask --bin deployment-doctor -- command STATE MANIFEST SOURCE` with the state YAML, deployment manifest JSON and one source command. It checks copies and native prompt and skill wrappers without changing the files. For a full deployment check, use `check STATE MANIFEST REPO` after `--`. Rust selects the registered checkout by its shared Git directory, checks branch drift against the local origin/main ref and compares declared skill resources.
@@ -177,7 +233,7 @@ Private plugin names are handled by agentbrew provenance and its generic adapter
 ### Shared repository controls (#303)
 
 `xtask/tests/repo_controls.rs` checks the reporting instructions in
-`/careerbrew`, the Agentfile and the contributor guide. It also verifies
+`/work app`, the Agentfile and the contributor guide. It also verifies
 that the setup guide offers an existing plugin first and the work-day
 guide explains quoted shell input and whole-line network checks.
 
@@ -197,7 +253,7 @@ Resource measurements wait for the hosted migration batch.
 `repo_controls` is now the only owner of ten checks. This change deletes `tests/unit/test_{ownership_docs,checkup_command,grind_command,setup_story_health_check,agent_guide,careerbrew_command,metrics_report,block_local_tests_hook,e2e_us52_pipes,open_prs}.py`.
 
 - The first four already had a full Rust twin in the component above.
-- The other six are ported in the same change: the agent guide and `/careerbrew` size budgets, the telemetry consent lines, the speed report maximum, the hook fixture run, the daily-log selections with a 100,000-line inbox, and the open pull request list with a fake `gh`.
+- The other six are ported in the same change: the agent guide and `/work app` size budgets, the telemetry consent lines, the speed report maximum, the hook fixture run, the daily-log selections with a 100,000-line inbox, and the open pull request list with a fake `gh`.
 - `test_install_prompt.py` stayed pinned by the #327 safety test until #303 removed that pin. `install_prompt_and_steps` in `xtask/tests/repo_controls.rs` owns its checks. The hosted workflow and conflict marker checks moved to Rust in the next slice below.
 
 - **Hypothesis**: Deleting these ten modules loses no assertion, because each one has a Rust owner in `xtask/tests/repo_controls.rs`. Tracked Python files fall from 614 to 604 (-10, -1.6%).
@@ -317,3 +373,11 @@ The launcher announced readiness before the child installed its worker check.
 - **Success**: Zero survivors within five seconds on all six runs. Both the early exit and ignored termination controls still pass.
 - **Pivot**: One survivor or missed control stops the push. Keep the five-second limit.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Desktop session panel and interview practice (US-115, US-124)
+
+- **Hypothesis**. A single live view of the existing project records plus host worker locations will let an owner find work across three desktop apps without starting a second session. Routing exercises through the host terminal will preserve answers across repeated starts.
+- **Measurement**. Hosted `cd web && npm test -- desktop` checks mixed hosts, reuse, stale rows, navigation, pairing and practice files. On the Mac, open the panel twice and count tabs. Check the terminal command and the saved answer before and after a second start.
+- **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
+- **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
+- **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.

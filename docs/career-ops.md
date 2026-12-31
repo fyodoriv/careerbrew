@@ -58,13 +58,23 @@ career-ops report, such as a referral or a recruiter call.
 | Evaluated, Speculative, SKIP | not an application |
 
 Each stage a row reached is dated from the ledger; with no ledger line, the
-row's own date. A row with a report takes the report's company name, so it
-joins the openings by report number. Other rows join by company name, with
+row's own date. The linked filename identifies the employer first.
+Without a matching file, a number in the report cell identifies the employer
+if exactly one report matches, even when the tracker uses an alias.
+Otherwise the tracker’s company name applies. If the company is unknown,
+the native view lists all matching filenames for a tie or shows the row
+label (such as `? #7`) for a missing or unmatched number.
+Other rows join by company name, with
 case, spaces and a trailing legal form ignored ("Acme" is "Acme Inc.").
 Code: `career_ops.applications`, `strategy.application_rows`,
 `strategy.company_key`. Tests: `crates/cbcli/tests/step_map_d_jobs.rs`, `crates/cbcli/tests/port_jobs_center.rs`, `crates/career/src/career_ops.rs`. While a
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
+
+Practice advice counts each employer once and lists every chosen role.
+A pending screen starts the cooldown. Review and strategy wait for an onsite,
+offer, rejection or withdrawal before counting the interview in the pass rate.
+With no completed interviews the rate is null and review gives no stop advice.
 
 A company uses its interview loop for the season only when it reached a
 screen or a later stage (issue 835). The rule is the same for the tracker and
@@ -80,10 +90,10 @@ for `jobs log`:
 
 careerbrew reads the earlier stage from the status ledger, so set each stage
 through career-ops when it happens. A hand-edited row that goes straight to
-Rejected shows no interview, so it counts as closed, not as a loop. The rule
-reads rows by company, in date order: a rejection ends the newest interview
-stage of that company, unless an `applied` row came between them. One
-exception: the Notion import already sends a resume rejection to `applied`,
+Rejected shows no interview, so it counts as closed, not as a loop. For pass rates, an application for
+another role at the same employer leaves a pending screen open. A later
+rejection or withdrawal still counts as an interview result. The Notion
+import already sends a resume rejection to `applied`,
 so its `rejected` rows always count as a loop. Code: `strategy.used_companies`,
 `strategy.pass_rates`, `strategy.INTERVIEW_STAGES`. Tests:
 `crates/cbcli/tests/step_map_d_jobs.rs`, `crates/cbcli/tests/port_jobs_center.rs`.
@@ -405,6 +415,18 @@ careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-
   decides it.
 
 ## Raw postings for the profession-switch report
+
+The report converts stated pay to a year using 2,080 hours, 260 days, 52 weeks or 12 months.
+The original hourly and monthly suffixes take priority, even after punctuation.
+Otherwise the report checks for a period after the range, then for a label just before it on the same line.
+“Paid monthly” describes when you receive the money. “Monthly salary” gives the amount for one month.
+These additional rules convert only when the high end is below 500 per hour, 3,000 per day, 10,000 per week or 30,000 per month.
+Below 30,000 the report skips a bonus range or an unrecognized “per” unit such as “per quarter”.
+Without a period, the report treats the range as yearly. It keeps yearly amounts from 10,000 through 3,000,000.
+
+When you set a pay floor, a majority of wrong pay labels or six wrong labels blocks the estimate.
+This includes a sample with no usable pay left.
+If all checked ranges fall below the floor, the first step gives the minimum to search for.
 
 The Job hunt page and `careerbrew jobs profession label` take turns saving sample marks.
 If the report folder stays busy for two seconds, wait a moment and try the save again.

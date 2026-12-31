@@ -3,7 +3,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use common::{strict, with_env, Setup};
+use common::{strict, tools_without_popups, with_env, Setup};
 use oracle::{assert_same, native_stop, prepare_setup};
 
 /// One clock for every test in this binary.
@@ -186,6 +186,7 @@ fn work_with_an_empty_sources_map() {
 #[test]
 fn notify_off_with_an_odd_path() {
     strict(NOW);
+    tools_without_popups();
     // The recorder signs these folders by the name of this variable.
     let tools =
         std::env::var("CAREERBREW_TEST_TOOL_PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());

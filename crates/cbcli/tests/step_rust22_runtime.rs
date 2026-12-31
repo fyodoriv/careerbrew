@@ -79,7 +79,11 @@ if [ "$2" = "-m" ] && [ "$3" = "ruff" ]; then
     echo '[]'
     exit 0
 fi
-exec python3 "$@"
+# The words of a syntax error follow the Python version. A Mac's own `python3` is older
+# than the recorded one, so take Homebrew's when the Mac has it.
+python=/opt/homebrew/bin/python3
+[ -x "$python" ] || python=python3
+exec "$python" "$@"
 "#,
     )
     .unwrap();
@@ -186,4 +190,88 @@ exec python3 "$@"
             "topic": "mistakes", "tags": ["mistakes", "arrays and hashing"],
         }]}),
     );
+}
+
+const COPY: &str = "def rotate(matrix): return [list(row) for row in zip(*matrix[::-1])]";
+const ROTATE_TIP: &str = "Rotate the input matrix in place.";
+
+#[test]
+fn rotation_submit_teaches_mutation_only_for_a_copy() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "rotation-submit",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("copy.txt", COPY),
+            (
+                "exception.txt",
+                "def rotate(matrix): raise ValueError('bad row')",
+            ),
+        ],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_NATIVE_REPO",
+        common::repo().to_str().unwrap(),
+    );
+    for (file, kind, tip) in [
+        ("copy.txt", "in-place", ROTATE_TIP),
+        ("exception.txt", "exception", "Swapping in the transpose over the full square swaps every pair twice back; only loop j > i."),
+    ] {
+        let path = home.data.join(file);
+        let answer = observe(
+            &home,
+            &["exercises", "submit", "rotate-image", path.to_str().unwrap()],
+            &Side::Native,
+        );
+        assert_eq!(answer.code, Some(1), "{answer:?}");
+        let saved = rows(&home, MISTAKES);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0]["kind"], kind);
+        assert_eq!(saved[0]["tip"], tip);
+        let line = format!("mistake ({kind}): {tip}");
+        assert!(answer.stdout.lines().any(|s| s == line), "{answer:?}");
+        let deck = std::fs::read_to_string(home.data.join("tutor/decks/mistakes.yaml")).unwrap();
+        assert_eq!(careerbrew_setup::value::yaml_read(&deck).unwrap()["cards"][0]["answer"], tip);
+    }
+}
+
+// Intentional difference: a rotated copy alone used to count as solved.
+#[test]
+fn rotation_requires_both_the_changed_input_and_the_return_value() {
+    use careerbrew_exercises::{catalog, decide, runner::PythonPractice};
+
+    let mut ex = catalog::load(&common::repo().join("knowledge/exercises"))
+        .unwrap()
+        .into_iter()
+        .find(|ex| ex["id"] == "rotate-image")
+        .unwrap();
+    let practice = PythonPractice {
+        interpreter: "python3".into(),
+    };
+    let out = practice.run(&ex, COPY).unwrap();
+    assert_eq!(decide::grade(&ex, &out, &[])["correct"], false, "{out}");
+    let square = ex["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|case| case["args"][0] == json!([[1, 2], [3, 4]]))
+        .unwrap();
+    // The web result table prints the failing row's error.
+    assert_eq!(out["results"][square]["error"], ROTATE_TIP);
+
+    let tuples = "def rotate(matrix): matrix[:] = zip(*matrix[::-1]); return matrix";
+    let out = practice.run(&ex, tuples).unwrap();
+    assert_eq!(decide::grade(&ex, &out, &[])["passed"], 6, "{out}");
+
+    let changed = "def rotate(matrix): matrix[:] = [list(row) for row in zip(*matrix[::-1])]";
+    let out = practice.run(&ex, changed).unwrap();
+    assert_eq!(out["results"][square]["ok"], false);
+    let out = practice.run(&ex, ex["solution"].as_str().unwrap()).unwrap();
+    assert_eq!(decide::grade(&ex, &out, &[])["passed"], 6, "{out}");
+
+    ex["id"] = json!("rotate-copy");
+    let out = practice.run(&ex, COPY).unwrap();
+    assert_eq!(decide::grade(&ex, &out, &[])["passed"], 6, "{out}");
 }

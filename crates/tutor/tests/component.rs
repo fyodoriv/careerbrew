@@ -636,3 +636,510 @@ fn a_notion_job_with_a_broken_date_is_imported_with_no_date() {
         .unwrap();
     assert_eq!(job["at"], "");
 }
+
+// Intentional differences from Python (#3350). A legacy question hash alone
+// cannot identify a programming language or an operator.
+#[test]
+fn legacy_links_cannot_join_distinct_signs() {
+    let _env = lock();
+    let d = deck_home();
+    for (mine, other) in [
+        ("C", "C++"),
+        ("C", "C#"),
+        ("C++", "C#"),
+        ("NET", ".NET"),
+        ("a b", "a * b"),
+        ("a * b", "a ** b"),
+        ("B tree", "B+ tree"),
+    ] {
+        let hash = public::qhash(mine);
+        assert_eq!(hash, public::qhash(other));
+        let row = json!({"id":"other","question":other,"answer":"Other","topic":"cs","match":[hash],"explanation":"Other explanation"});
+        std::fs::write(
+            d.public.join("cs.yaml"),
+            serde_json::to_string(&json!({"cards":[row]})).unwrap(),
+        )
+        .unwrap();
+        cards::write_deck(
+            &d.root,
+            "mine",
+            &[json!({"id":"mine","question":mine,"answer":"Mine","topic":"cs"})],
+        )
+        .unwrap();
+        assert!(
+            public::explanation_for(&d.root, &d.public, mine)
+                .unwrap()
+                .is_none(),
+            "{mine} vs {other}"
+        );
+        let rows = queue(&d, t0(), None);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        let own = rows.iter().find(|c| c["id"] == "mine").unwrap();
+        assert_eq!(own["explanation_id"], "");
+        assert!(
+            public::explanation_for(&d.root, &d.public, &format!("{}?", other.to_lowercase()))
+                .unwrap()
+                .is_some()
+        );
+    }
+}
+
+#[test]
+fn measure_splits_in_the_committed_public_deck() {
+    let _env = lock();
+    let _home = deck_home();
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/cards");
+    let deck = public::load(&dir).unwrap();
+    let mut groups = std::collections::BTreeMap::new();
+    for card in &deck {
+        let question = card["question"].as_str().unwrap();
+        groups
+            .entry(public::qhash(question))
+            .or_insert_with(Vec::new)
+            .push(question);
+    }
+    let splits: Vec<_> = groups
+        .values()
+        .filter(|group| {
+            group
+                .iter()
+                .any(|q| public::comparison_key(q) != public::comparison_key(group[0]))
+        })
+        .collect();
+    let count: usize = splits.iter().map(|group| group.len()).sum();
+    assert!(
+        count * 100 <= deck.len(),
+        "{count}/{} split: {splits:?}",
+        deck.len()
+    );
+}
+
+#[test]
+fn notion_rejects_repeated_card_ids_before_writing() {
+    let _env = lock();
+    let _home = deck_home();
+    let bundle = tempfile::tempdir().unwrap();
+    notion_bundle(bundle.path(), "flashcards.json", |rows| {
+        rows[0]["id"] = json!("f1");
+        rows[2]["id"] = json!("f1");
+    });
+    let error = notion::load(bundle.path()).unwrap_err();
+    assert_eq!(
+        error.message,
+        "Duplicate flashcard ID f1 in rows 1 and 3. Nothing imported."
+    );
+    assert_eq!(
+        notion::plain("**Use** `2 ** 3` and `__name__`"),
+        "Use 2 ** 3 and __name__"
+    );
+    assert_eq!(
+        notion::plain("**Use**\n```\n* ** ***\n```"),
+        "Use\n\n* ** ***"
+    );
+}
+
+#[test]
+fn publishing_does_not_replace_the_other_tree() {
+    let _env = lock();
+    let d = deck_home();
+    let file = d.public.join("trees.yaml");
+    let old = "cards:\n- {id: kb-50c67ccba5d9, question: 'What is a B+ tree?', answer: Plus, topic: trees}\n";
+    std::fs::write(&file, old).unwrap();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let error = public::publish(
+        &d.root,
+        &d.public,
+        &repo,
+        &[json!({"question":"What is a B tree?"})],
+        false,
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("another question already uses this ID"),
+        "{}",
+        error.message
+    );
+    assert_eq!(std::fs::read_to_string(file).unwrap(), old);
+}
+
+#[test]
+fn later_plain_tree_cannot_take_private_notes() {
+    let _env = lock();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let [plain, plus] = ["B tree", "B+ tree"];
+    let hash = public::qhash(plus);
+    let notes = public::SECTIONS
+        .iter()
+        .map(|section| format!("{section}\n{}", ["detail"; 40].join(" ")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    for order in [[plain, plus], [plus, plain]] {
+        let d = deck_home();
+        let deck = |questions: &[&str]| {
+            let rows = questions
+                .iter()
+                .map(|q| json!({"id":q,"question":q,"answer":"Hidden","topic":"trees"}))
+                .collect::<Vec<_>>();
+            cards::write_deck(&d.root, "mine", &rows).unwrap();
+        };
+        deck(&[plus]);
+        let publish = |row| public::publish(&d.root, &d.public, &repo, &[row], false).unwrap();
+        publish(json!({"source_id":hash,"skip":true}));
+        publish(
+            json!({"source_id":hash,"private":true,"question":"How do leaves connect?","topic":"trees","answer":"Links connect adjacent leaves.","explanation":notes}),
+        );
+        let mut saved = public::private_cards(&d.root).unwrap();
+        // Only source_key is new. Older readers still have id, match and the original content.
+        assert_eq!(saved[0]["source_key"], public::comparison_key(plus));
+        assert_eq!(saved[0]["id"], format!("me-{hash}"));
+        assert_eq!(saved[0]["match"], json!([hash]));
+        assert_eq!(saved[0]["question"], "How do leaves connect?");
+        let notes = format!("{notes}\n");
+        assert_eq!(saved[0]["explanation"], notes);
+        deck(&order);
+        let pending = || public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        let shown = |q: &str| public::explanation_for(&d.root, &d.public, q).unwrap();
+        let rows = pending();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["question"], plain);
+        assert_ne!(rows[0]["source_id"], hash);
+        assert_eq!(rows[0]["hint"], "");
+        assert!(shown(plain).is_none());
+        assert_eq!(shown(plus).unwrap()["explanation"], notes);
+
+        // Intentional Python difference. Ambiguous old notes are visible but complete neither card.
+        saved[0].as_object_mut().unwrap().remove("source_key");
+        let file = "tutor/private-explanations.yaml";
+        careerbrew_tutor::write_yaml(&d.root, file, &json!({"cards":saved})).unwrap();
+        let bytes = || std::fs::read(d.root.join(file)).unwrap();
+        let before = bytes();
+        assert_eq!(pending().len(), 2);
+        for q in order {
+            assert_eq!(shown(q).unwrap()["explanation"], notes);
+        }
+        deck(&[plus]);
+        assert!(pending().is_empty());
+        assert_eq!(shown(plus).unwrap()["explanation"], notes);
+        // A public spelling cannot claim a private link or create another private job.
+        let shared = d.public.join("trees.yaml");
+        std::fs::write(
+            &shared,
+            json!({"cards":[{
+                "id":format!("kb-{hash}"), "question":plain, "topic":"trees",
+                "answer":"Shared", "explanation":"Public notes"
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        assert!(pending().iter().all(|row| row["private"] != true));
+        assert_eq!(shown(plus).unwrap()["explanation"], notes);
+        assert_eq!(shown(plain).unwrap()["explanation"], "Public notes");
+        assert_eq!(bytes(), before);
+    }
+}
+
+#[test]
+fn shared_id_updates_the_saved_plus_question_in_place() {
+    check_shared_update("B+ tree");
+}
+
+#[test]
+fn shared_id_accepts_the_saved_rewording_again() {
+    check_shared_update("How do leaves connect?");
+}
+
+fn check_shared_update(question: &str) {
+    let _env = lock();
+    let d = deck_home();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for q in ["B tree", "B+ tree"] {
+        cards::add(&d.root, q, "Original", &[], "mine").unwrap();
+    }
+    let hash = public::qhash("B+ tree");
+    let id = format!("me-{hash}");
+    careerbrew_tutor::write_yaml(
+        &d.root,
+        "tutor/private-explanations.yaml",
+        &json!({"cards":[{
+            "id":id,"match":[hash],"question":question,"topic":"trees",
+            "answer":"Links connect adjacent leaves.","explanation":"Original notes"
+        }]}),
+    )
+    .unwrap();
+    let notes = public::SECTIONS
+        .iter()
+        .map(|section| format!("{section}\n{}", ["updated"; 40].join(" ")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let row = json!({"source_id":hash,"private":true,"question":question,"topic":"trees",
+        "answer":"Links connect adjacent leaves.","explanation":notes});
+    public::publish(&d.root, &d.public, &repo, &[row], false).unwrap();
+    let saved = public::private_cards(&d.root).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0]["id"], id);
+    let shown = public::explanation_for(&d.root, &d.public, "B+ tree")
+        .unwrap()
+        .unwrap();
+    assert_eq!(shown["explanation"], format!("{notes}\n"));
+}
+
+#[test]
+fn older_client_shared_id_follows_the_submitted_spelling() {
+    let _env = lock();
+    for (question, other) in [("B+ tree", "B tree"), ("B tree", "B+ tree")] {
+        check_shared_id(question, Some(other));
+    }
+}
+
+#[test]
+fn older_client_shared_id_refuses_an_unknown_question() {
+    let _env = lock();
+    // Include a third spelling with the same hash as well as unrelated wording.
+    for question in ["B* tree", "How does branching work?"] {
+        check_shared_id(question, None);
+    }
+}
+
+fn check_shared_id(question: &str, remaining: Option<&str>) {
+    let d = deck_home();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for q in ["B tree", "B+ tree"] {
+        cards::add(&d.root, q, "Original", &[], "mine").unwrap();
+    }
+    let hash = public::qhash("B tree");
+    let old = json!({"id":format!("me-{hash}"),"match":[hash],"question":"How do leaves connect?",
+        "topic":"trees","answer":"Links connect adjacent leaves.","explanation":"Original notes"});
+    let file = "tutor/private-explanations.yaml";
+    careerbrew_tutor::write_yaml(&d.root, file, &json!({"cards":[old]})).unwrap();
+    careerbrew_tutor::write_json(
+        &d.root,
+        "tutor/public-skipped.json",
+        &json!({(hash.clone()):"personal"}),
+    )
+    .unwrap();
+    let before = std::fs::read(d.root.join(file)).unwrap();
+    let notes = public::SECTIONS
+        .iter()
+        .map(|section| format!("{section}\n{}", ["detail"; 40].join(" ")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let row = json!({"source_id":hash,"private":true,"question":question,"topic":"trees",
+        "answer":"Links connect adjacent leaves.","explanation":notes});
+    let result = public::publish(&d.root, &d.public, &repo, &[row], false);
+    if let Some(other) = remaining {
+        result.unwrap();
+        let pending = public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0]["question"], other);
+        let shown = public::explanation_for(&d.root, &d.public, question)
+            .unwrap()
+            .unwrap();
+        assert_eq!(shown["source_key"], public::comparison_key(question));
+        assert_ne!(shown["id"], old["id"]);
+        assert!(public::private_cards(&d.root).unwrap().contains(&old));
+    } else {
+        assert!(result.unwrap_err().message.contains("explain-queue"));
+        assert_eq!(std::fs::read(d.root.join(file)).unwrap(), before);
+    }
+}
+
+#[test]
+fn ambiguous_rewrites_and_new_notes_keep_separate_ids() {
+    let _env = lock();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let [plain, plus] = ["B tree", "B+ tree"];
+    let hash = public::qhash(plus);
+    let old = json!({"id":format!("me-{hash}"),"match":[hash],"question":"How do leaves connect?",
+        "topic":"trees","answer":"Links connect adjacent leaves.","explanation":"Original notes"});
+    let notes = public::SECTIONS
+        .iter()
+        .map(|section| format!("{section}\n{}", ["detail"; 40].join(" ")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    for order in [[plain, plus], [plus, plain]] {
+        let d = deck_home();
+        for q in order {
+            cards::add(&d.root, q, "Original", &[], "mine").unwrap();
+        }
+        let file = "tutor/private-explanations.yaml";
+        let restore =
+            || careerbrew_tutor::write_yaml(&d.root, file, &json!({"cards":[old]})).unwrap();
+        restore();
+        careerbrew_tutor::write_json(
+            &d.root,
+            "tutor/public-skipped.json",
+            &json!({(hash.clone()):"personal"}),
+        )
+        .unwrap();
+        let pending = || public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        let publish = |mut row: Value| {
+            row["answer"] = old["answer"].clone();
+            row["explanation"] = json!(notes);
+            public::publish(&d.root, &d.public, &repo, &[row], false).unwrap();
+        };
+        publish(
+            json!({"rewrite":old["id"],"source_id":hash,"private":true,"topic":"trees","question":"How are leaves linked?"}),
+        );
+        let rewritten = public::private_cards(&d.root).unwrap();
+        assert_eq!(rewritten[0]["question"], "How are leaves linked?");
+        assert!(rewritten[0].get("source_key").is_none());
+        assert_eq!(pending().len(), 2);
+
+        restore();
+        for (q, count) in [(plain, 2), (plus, 1)] {
+            let rows = pending();
+            assert_eq!(rows.len(), count);
+            let row = rows.into_iter().find(|r| r["question"] == q).unwrap();
+            publish(row);
+        }
+        assert!(pending().is_empty());
+        let saved = public::private_cards(&d.root).unwrap();
+        assert_eq!(saved.len(), 3);
+        assert!(saved.contains(&old));
+        for q in order {
+            let shown = public::explanation_for(&d.root, &d.public, q)
+                .unwrap()
+                .unwrap();
+            assert_eq!(shown["source_key"], public::comparison_key(q));
+            assert_ne!(shown["id"], old["id"]);
+        }
+    }
+}
+
+#[test]
+fn private_rewording_beats_exact_public_links_and_finishes_one_tree() {
+    let _env = lock();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let [plain, plus] = ["What is a B tree?", "What is a B+ tree?"];
+    let hash = public::qhash(plain);
+    for order in [[plain, plus], [plus, plain]] {
+        let d = deck_home();
+        for q in order {
+            cards::add(&d.root, q, "Hidden answer", &[], "mine").unwrap();
+        }
+        let rows = order.map(|q| {
+            json!({
+                "id":format!("public-{q}"), "question":q, "topic":"trees",
+                "answer":"Shared answer", "explanation":"Shared", "match":[hash]
+            })
+        });
+        std::fs::write(
+            d.public.join("trees.yaml"),
+            json!({"cards":rows}).to_string(),
+        )
+        .unwrap();
+        careerbrew_tutor::write_json(
+            &d.root,
+            "tutor/public-skipped.json",
+            &json!({(hash.clone()):"personal"}),
+        )
+        .unwrap();
+        let pending = || {
+            let rows = public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+            assert!(rows.iter().all(|r| r["hint"] == ""));
+            rows.into_iter()
+                .filter(|r| r.get("rewrite").is_none())
+                .collect::<Vec<_>>()
+        };
+        let before = pending();
+        assert_eq!(before.len(), 2);
+        assert!(before
+            .iter()
+            .all(|r| r["private"] == true && r["hint"] == ""));
+        careerbrew_tutor::write_yaml(
+            &d.root,
+            "tutor/private-explanations.yaml",
+            &json!({"cards":[{
+                "id":"me-tree", "question":"How does branching work?", "match":[hash],
+                "topic":"trees", "explanation":"My notes", "source_key":public::comparison_key(plain)
+            }]}),
+        )
+        .unwrap();
+        // Intentional difference from Python: the plain link completes only its owner.
+        let after = pending();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0]["question"], plus);
+        assert_eq!(after[0]["private"], true);
+        assert_eq!(after[0]["hint"], "");
+        let study = queue(&d, t0(), Some(10));
+        for (q, expected) in [(plain, "My notes"), (plus, "Shared")] {
+            let direct = public::explanation_for(&d.root, &d.public, q)
+                .unwrap()
+                .unwrap();
+            assert_eq!(direct["explanation"], expected);
+            let row = study.iter().find(|row| row["question"] == q).unwrap();
+            assert_eq!(row["explanation"], expected);
+            assert_eq!(row["explanation_id"], direct["id"]);
+        }
+    }
+}
+
+#[test]
+fn reworded_links_follow_each_tree_in_both_file_orders() {
+    let _env = lock();
+    let d = deck_home();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let questions = ["What is a B tree?", "What is a B+ tree?"];
+    let mut sources = public::SourceIds::default();
+    let mut reviews = Vec::new();
+    for (i, q) in questions.iter().enumerate() {
+        sources.include(q);
+        let card = cards::add(&d.root, q, "Original", &[], "mine").unwrap();
+        if i == 1 {
+            reviews = vec![
+                json!({"card":card["id"],"rating":"again","at":"2026-10-18T10:00:00+00:00"});
+                3
+            ];
+        }
+    }
+    careerbrew_tutor::write_jsonl(&d.root, "tutor/card-reviews.jsonl", &reviews).unwrap();
+    let mut public_rows:Vec<_>=questions.iter().enumerate().map(|(i,q)|json!({
+        "id":format!("tree-{i}"),"question":format!("Reworded number {i}?"),"topic":"trees",
+        "answer":"Public answer","match":[sources.id(q)],"explanation":format!("Explanation {i}")
+    })).collect();
+    for _ in 0..2 {
+        std::fs::write(
+            d.public.join("trees.yaml"),
+            json!({"cards":public_rows}).to_string(),
+        )
+        .unwrap();
+        let rows = queue(&d, t0(), Some(10));
+        assert_eq!(rows.len(), 2);
+        for (i, q) in questions.iter().enumerate() {
+            let card = rows.iter().find(|c| c["question"] == *q).unwrap();
+            assert_eq!(card["explanation_id"], format!("tree-{i}"));
+            assert_eq!(
+                public::explanation_for(&d.root, &d.public, q)
+                    .unwrap()
+                    .unwrap()["id"],
+                format!("tree-{i}")
+            );
+        }
+        let items = public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+        assert!(
+            items.iter().any(|row| row["rewrite"] == "tree-1"
+                && row["reason"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("learners keep failing")),
+            "{items:?}"
+        );
+        public_rows.reverse();
+    }
+    careerbrew_tutor::write_json(
+        &d.root,
+        "tutor/public-skipped.json",
+        &json!({"50c67ccba5d9":"personal"}),
+    )
+    .unwrap();
+    let items = public::explain_queue(&d.root, &d.public, &repo, None).unwrap();
+    assert_eq!(
+        items
+            .iter()
+            .filter(|r| r["private"] == true && r["hint"] == "")
+            .count(),
+        2
+    );
+}

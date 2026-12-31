@@ -76,7 +76,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given canary terms in my data, when every command runs, then no canary appears in output, logs, or backups.
   - Given a staged file with a sensitive term or under `private/`, when I commit, then the leak check blocks it without printing the term.
   - Given business content and a piped stdout, when I pass `--show`, then careerbrew refuses.
-  - Given a draft issue (from the `/careerbrew-checkup` last step) that names a sensitive term or a `private/` path, when the agent runs `privacy scan --file` on it, then the scan fails without printing the term, and the agent posts only a draft that passes.
+  - Given a draft issue (from the `/work checkup` last step) that names a sensitive term or a `private/` path, when the agent runs `privacy scan --file` on it, then the scan fails without printing the term, and the agent posts only a draft that passes.
 - **Metric**: leak findings from `careerbrew privacy scan` in the gate. **Target**: 0.
 - **Skill**: `skills/careerbrew-privacy-guard`
 - **Web views**: none
@@ -534,7 +534,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a candidate, **I want** the patterns shared across all researched companies (steps, order, AI rules), **so that** I prepare for what nearly every loop has before company specifics.
 - **Acceptance criteria**:
   - Given the sourced companies, when I run `careerbrew interview-patterns`, then step frequency, the typical order, common transitions, AI-policy counts, and shared AI patterns appear.
-  - Given an unknown company, when I ask for its loop, then the default loop holds the steps that more than half of those companies use, plus system design from level 3 and offer negotiation, and the guide says so.
+  - Given an unknown company, when I open its interview guide, then I see majority steps plus system design from level 3 and offer negotiation, trimmed to the median complete loop length unless that would remove the last round of a kind.
 - **Metric**: `loops_sourced` in `careerbrew review`. **Target**: 100%.
 - **Skill**: `skills/careerbrew-interview-coach`
 - **Web views**: Interviews
@@ -920,7 +920,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer, **I want** one command (`careerbrew`, or `/careerbrew` in my agent) to start a background watcher that keeps a daily log of what I did and what I plan for tomorrow, proposes goal and task updates from new context, and asks me questions when it lacks context, **so that** I always see the latest state, have a history, and can send my PM an update in seconds.
+- **As** an engineer, **I want** one command (`careerbrew`, or `/work app` in my agent) to start a background watcher that keeps a daily log of what I did and what I plan for tomorrow, proposes goal and task updates from new context, and asks me questions when it lacks context, **so that** I always see the latest state, have a history, and can send my PM an update in seconds.
 - **Acceptance criteria**:
   - Given no command, when I run `careerbrew`, then it starts the watcher and the web app with sane defaults, refreshes, and prints today's counts, proposals, and questions.
   - Given a watcher cycle that sees new work, when it ends, then today's log, proposals, and questions are rebuilt; every day's log is kept.
@@ -1127,6 +1127,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an engineer whose day is mostly Slack asks, mail, meetings, and pages, **I want** one local store that reads Slack, PagerDuty, and Outlook (and my plugins' events), triages them by rule, and keeps personal events out of my work outputs, **so that** I see what asks me without opening each tool, my handled pages count as evidence, and nothing private reaches my manager.
 - **Acceptance criteria**:
   - Given `careerbrew connect slack | pagerduty | outlook`, when I run `work feed pull` (or the watcher runs, at most every 15 minutes), then each event is stored once by id: its original encrypted in `work/feed/originals.jsonl` for `feed_keep_days` days, its analysis (facts, triage, personal flag, deciding rule) apart in `work/feed/events.jsonl`, and the analysis holds no message text (test: `test_pull_keeps_originals_encrypted_and_the_analysis_apart`).
+  - Given a Slack or PagerDuty sign-in that ended, when a pull runs, then Today's health list names the source, since when and the one repair command, and its Setup row is not ready; a rate limit on a thread read gives a `note:` line that Today and Setup also show; a good pull removes both (#3332, `crates/cbcli/tests/feed_source_errors.rs`).
   - Given the built-in rules, when events arrive, then each gets act (a DM, a mention, a page assigned to me, important or flagged mail), fyi, noise (bots, no-reply senders), or mine (my own messages, sent mail, organized meetings, pages I acknowledged or resolved); an ask stays open until my later reply or acknowledge in the same thread; `work feed show` counts them and `--show --open` lists open asks to my terminal only.
   - Given my own rules in `work/feed-rules.yaml`, when I run `work feed retriage`, then my rules run before the built-in ones on every kept original; a bad rule is refused and names the fix (`work feed rules` shows the order and an example).
   - Given a private calendar entry (Outlook sensitivity private or personal, ICS `CLASS:PRIVATE`), a rule that marks an event personal, or `work feed mark <id> personal`, when the day log and the PM update build, then that event is not in them, not counted, and not in evidence; my mark wins and sticks on the next collect (tests: `test_personal_never_reaches_the_pm_update`, `test_marking_an_event_personal_drops_its_evidence_and_its_pm_line`).
@@ -1264,7 +1265,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given `standup_window` (default `previous-day`, issue #200), when I run `work standup` or open the Standup view after today's standup, then the window still starts at the previous standup day's standup, never today's own, and both name the day they compare against ("compares against the Thu Oct 15 standup"); `since-last` keeps the last ended standup, and `config set standup_window` rejects any other value (tests: `test_a_monday_run_after_the_standup_starts_at_thursdays_standup`, `test_since_last_keeps_the_old_window`, `test_standup_window_is_a_validated_setting`).
   - Given a plugin or an agent passes rows with `work standup --rows <file|->` (title, status, owner, keys, project, repos, aliases; optional groups and `ticket_projects`), when the report builds, then rows I own (owner `me`, an owner in `standup_me`, or `mine: true`) are marked mine, and a row shows only when it has an update in the window (US-95: a row with no update is hidden, mine too); a bad row is refused, names the row and the fix, and writes nothing; the last good rows are kept encrypted for the next run and the web app.
   - Given my evidence and my own work-feed events in the window (never a personal one, chat, or mail), when they are matched, then the first hit wins, level by level: project, ticket key, repo alias, then whole-word alias; a group with `never_rows: true` (tooling repos) takes its work before any row; other groups take what no row matched; the rest is Other work.
-  - Given the same PR as a PR, its squash commit, and a feed event, when the report builds, then it is one line that keeps the repo and the link from any copy (test: `test_one_line_per_action_when_a_pr_shows_up_as_a_pr_a_commit_and_a_feed_event`); given two actions that share only a title (two commits "fix: lint", two notes, two feed events on two tickets, or two links), when the report builds, then they stay two lines and each keeps its own row (test: `test_two_feed_events_with_one_title_on_two_tickets_stay_two_lines_on_their_rows`).
+  - Given the same PR as a PR, its squash commit, and a feed event, when the report builds, then it is one line that keeps the repo and the link from any copy (test: `test_one_line_per_action_when_a_pr_shows_up_as_a_pr_a_commit_and_a_feed_event`); given two PRs with one number in two repositories of one name, or on two servers, when the report builds, then both stay: the link decides, and a copy with no link joins only when exactly one link fits (`standup_joins_pull_requests_by_their_link`); given two actions that share only a title (two commits "fix: lint", two notes, two feed events on two tickets, or two links), when the report builds, then they stay two lines and each keeps its own row (test: `test_two_feed_events_with_one_title_on_two_tickets_stay_two_lines_on_their_rows`).
   - Given an evidence time with no offset, a title with `UTF-8`, or a feed event whose project title is null, when the report builds, then the time is read in the standup zone and kept, `UTF-8` is never a ticket key or dropped from a talking point (keys come only from configured projects), and a null project matches nothing (tests: `test_evidence_times_without_an_offset_use_the_configured_zone_not_dropped`, `test_ticket_keys_are_read_only_for_configured_projects`, `test_feed_project_titles_can_be_null`).
   - Given the report, when I open `out/standup.html` or the web app's Standup view, then each row shows a talking point first, then its status and owner, then the evidence list (time, kinds, linked title, repo, keys, and why it matched); the CLI prints only counts and the page path to an agent, and titles only with `--show` to my terminal.
   - Given an agent passes `work standup --talk <file|->` (`{row title: string or [bullet, ...]}`, 1 to 5 bullets of at most 200 characters each) or `--extra <file|->` (`[{title, at, kind, url, row}]`, actions from Slack, meetings, or mail), when the report builds in the same standup window, then a talking point replaces the row's generated line and says "written by an agent", and an extra action joins the row's evidence ("via an agent") and counts as new work, so a row with no other work shows that work; a bad input names the fix and writes nothing; in a new standup window both are gone (issue #229; tests: `test_a_talking_point_from_an_agent_replaces_the_generated_line`, `test_an_extra_action_turns_a_no_new_work_row_into_a_row_with_work`, `test_a_new_standup_window_clears_both`).
@@ -1327,7 +1328,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a user who keeps the web app open all day while careerbrew updates and restarts, **I want** open tabs and bookmarks of `http://127.0.0.1:<port>/` to keep working after a restart, **so that** a restart never looks like a broken app, and other sites still cannot read my data.
 - **Acceptance criteria**:
   - Given the web app runs and a tab is open, when the server ends (an update, a crash, a reboot) and the next `careerbrew open` or `careerbrew` starts it again, then the start reuses the token from `day/web-token.json` (encrypted at rest), and a reload of the old tab shows its data (tests: `test_a_restart_keeps_the_token_so_an_open_tab_keeps_working`, `web/e2e/signin.spec.ts`).
-  - Given a tab that sent the token, when it signs in, then it gets a host-only cookie for 127.0.0.1 (HttpOnly, SameSite=Strict, Path=/, Max-Age until the token expires); given a new tab or a bookmark with no link, when it opens, then it gets the token back from `GET /api/session`, which answers only careerbrew's own pages (`Sec-Fetch-Site: same-origin`); every other API route still needs the token header (tests: `test_a_tab_with_the_token_gets_an_httponly_strict_cookie_for_127_0_0_1`, `test_every_other_api_route_still_needs_the_token_header`).
+  - Given a tab that sent the token, when it signs in, then it gets a host-only cookie for 127.0.0.1 (HttpOnly, SameSite=Strict, Path=/api/session, Max-Age until the token expires) and a separate proof in localStorage for this origin. A new tab or bookmark needs both to restore the token from `GET /api/session` (`Sec-Fetch-Site: same-origin`). Another port cannot read the proof. Every other data API route still needs the token header (tests: `test_a_tab_with_the_token_gets_an_httponly_strict_cookie_for_127_0_0_1`, `test_every_other_api_route_still_needs_the_token_header`).
+  - Given blocked site storage, when a signed-in tab opens or submits the exercises form, then it uses the tab token. The exercises and sign-in pages explain how to allow storage or continue in the signed-in tab. Failed requests show the server’s reason (test: `web/e2e/signin.spec.ts`).
   - Given another web page (another site, or another port on 127.0.0.1), when it requests `/api/session`, then the browser sends no cookie from another site, and the server refuses both with 403 and `Cross-Origin-Resource-Policy: same-origin` (tests: `test_the_cookie_restores_the_token_for_this_apps_own_pages_only`, `web/e2e/signin.spec.ts`).
   - Given `careerbrew web rotate-token --yes` (or Run with confirm in the web app's Actions view), when it runs, then the old token, tab, and cookie stop working at once without a restart, the open tab shows the sign-in page within one live-refresh poll, and no token prints; without `--yes` it refuses (tests: `test_rotate_token_signs_out_the_old_token_at_once`, `test_rotate_token_runs_from_the_web_app_only_when_confirmed`).
   - Given a token older than `web_token_max_days` (default 30, 1 to 365), when a tab uses it, then the API answers 401 with the fix, and the next `careerbrew open` makes a new one (test: `test_the_token_expires_after_web_token_max_days`).
@@ -1487,9 +1489,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the gate's `check.step` events, when I run `careerbrew report public`, then it prints one summary line (gate runs, failed step runs, e2e passing, checkup status, open PRs) and the steps that fail most; `--json` prints the whole export and `--out <dir>` writes `summary.json`, `steps.json`, and `daily.json` as `{rows: [...]}` (test: `test_cli_prints_json_and_writes_the_dashboard_row_files`).
   - Given events that name a step `scripts/check.sh` does not define, e2e story names, or a checkup whose labels hold business text, when the export is built, then none of that text is in it: only fixed keys, numbers, gate step names, days, times, and statuses (tests: `test_the_export_counts_gate_steps_and_holds_no_text`, `test_the_checkup_gives_its_status_and_counts_never_its_words`, `test_the_allowlist_refuses_anything_it_does_not_know`).
   - Given one of my sensitive terms in the export, when it is built, then it is refused with exit 1 and nothing is written (test: `test_a_sensitive_term_refuses_the_whole_export`).
-  - Given `/careerbrew-checkup` on any machine, when it finishes, then it refreshes the Dashboard at `checkup_artifact_url`, or creates one from `config/repo-health-dashboard/` and saves its link with `careerbrew config set`; the page reads only columns the export writes (test: `test_the_tracked_dashboard_reads_only_what_the_export_writes`).
+  - Given `/work checkup` on any machine, when it finishes, then it refreshes the Dashboard at `checkup_artifact_url`, or creates one from `config/repo-health-dashboard/` and saves its link with `careerbrew config set`; the page reads only columns the export writes (test: `test_the_tracked_dashboard_reads_only_what_the_export_writes`).
 - **Metric**: the e2e gate step's failure rate over 28 days (`careerbrew report public --json`, `steps[e2e].failure_rate`). **Target**: 5% or less within 4 weeks (was 14.9% on 2026-10-25).
-- **Skill**: `skills/careerbrew-privacy-guard` (what may be published; the steps are in `commands/careerbrew-checkup.md`)
+- **Skill**: `skills/careerbrew-privacy-guard` (what may be published; the steps are in `skills/careerbrew-work-day/parts/checkup.md`)
 - **Web views**: none (a claude.ai Dashboard, not the local web app)
 
 | Case | Test | Log event |
@@ -1850,7 +1852,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job helper
 - **As** an owner whose agent runs the work day, **I want** each question a step raises saved as a record with its options, the agent's pick, and a recheck, and one batched ask that rechecks every item first, drops the closed ones, and shows each one's age, **so that** no step stops to ask me mid-run and I am never asked about a draft, a PR, or a sign-in that is already done (issue #261).
 - **Acceptance criteria**:
-  - Given a step's question, when the agent runs `careerbrew day question add <step> "<ask>" --option ... --pick ... --recheck ...`, then a record `{id, step, text, options, pick, createdAt, recheck}` is kept encrypted in the day's status file; the same ask twice is one record that keeps its first age; a pick that is not an option, a recheck a shell could not split, and a step outside today's plan are refused (tests: `test_a_question_is_a_record_stored_encrypted_with_the_days_work_data`, `test_the_same_question_twice_is_one_record_and_keeps_its_first_age`, `test_bad_records_are_refused_with_the_fix`).
+  - Given a step's question, when the agent runs `careerbrew day question add <step> "<ask>" --option ... --pick ... --recheck ...`, then a record `{id, step, text, options, pick, createdAt, recheck}` is kept encrypted in the day's status file; the same ask twice is one record that keeps its first age; a pick that is not an option, a recheck a shell could not split, and a step outside today's plan other than `plan` are refused (tests: `test_a_question_is_a_record_stored_encrypted_with_the_days_work_data`, `test_the_same_question_twice_is_one_record_and_keeps_its_first_age`, `test_bad_records_are_refused_with_the_fix`).
+  - Given open questions, `day question due --json` rechecks and returns one batch per local window starting at 09:00 and 16:00, including earlier days. New questions after a batch wait. Two chats share one delivery. Closed questions use no slot. Supply a suggested answer for each `needs_pick`.
+  - Given `--urgent leak`, show it immediately. For `--urgent main-broken`, show it after more than 60 minutes unless its check says that it is repaired. Repeat open urgent items in each new window without spending the normal slot. With `CAREERBREW_WORK_LEGACY=1`, return all open asks each time.
   - Given two sessions proposing the same action, the second receives the first question ID. A new ask needs a recheck. An ask closed today or already complete at add time is refused. The final-text check requires an open match and a successful recheck. An HTTPS question needs a live evidence stamp within 15 minutes.
   - Given open records, when `careerbrew day question recheck` runs, then each command recheck runs without a shell and its output is never read (exit 0 keeps the item, any other exit drops it), a link is left to the agent, except a pull request link on the configured GitHub connector (#118), and the ask lists the rest with their age and the dropped ones with theirs (tests: `test_the_ask_drops_a_record_whose_recheck_says_closed_and_shows_each_age`, `test_a_recheck_command_runs_without_a_shell_and_its_output_is_never_read`).
   - Given a question from a plugin's step, then its recheck command runs only when the plugin was added with `--allow-exec`; otherwise the item stays in the ask as `unknown`, with that fix (test: `test_a_plugin_recheck_runs_only_when_the_plugin_may_run_commands`).
@@ -1864,7 +1868,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given `batched_ask_cap`, then the batched ask shows at most that many, the blocking and then the oldest first; a person at a terminal may leave the recheck out (tests: `the_capped_ask_shows_the_blocking_and_then_the_oldest_questions`, `only_a_person_at_a_terminal_leaves_out_the_recheck`).
   - Given a blocked row's `--needs-you` and a failed sign-in probe, then each is a record in the same store, and clearing the row's ask or a passing probe closes it; every writer of the day file keeps the keys it does not own (tests: `test_a_blocked_row_is_a_question_record_and_clearing_it_closes_it`, `test_the_signin_question_lives_in_the_question_store`, `test_every_writer_of_the_day_file_keeps_the_keys_it_does_not_own`).
   - Given an open record at the end of the day, then the next morning's list and recheck show it, and it closes in its own day's file; the handoff points at the open questions (test: `test_an_open_question_carries_to_the_next_morning_and_closes_in_its_own_day`).
-  - Given the day plan and the work-day skill, then both say a step never asks the user itself and name `day question add` and `day question recheck`; the page lists each saved question with its age, its text in the detail only; question text shows only when business data may show (tests: `test_the_step_contract_says_return_questions_never_ask`, `test_the_page_lists_each_open_question_with_its_age`, `test_text_shows_only_when_business_data_may_show`).
+  - Given the day plan and the work-day skill, then both say a step never asks the user itself and name `day question add` and `day question due` for the 09:00 and 16:00 batches; the page lists each saved question with its age, its text in the detail only; question text shows only when business data may show (tests: `test_the_step_contract_says_return_questions_never_ask`, `test_the_page_lists_each_open_question_with_its_age`, `test_text_shows_only_when_business_data_may_show`).
 - **Metric**: closed items asked in the batched ask, and items asked without an age. **Target**: 0 and 0 in the US-104 sample day.
 - **Skill**: `skills/careerbrew-work-day`
 - **Web views**: none (Actions lists `day question add`, `list`, `recheck`, and `close`; `recheck` asks to confirm)
@@ -1988,7 +1992,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given my own sent message "I'll look into the timeout" in the work feed, when it is stored, then a project of kind `promise` is tracked with the promised action, the message link (a reference: never read, never stale), who it was made to (the last other person in the thread, else the channel), and a due day when one is stated ("tomorrow", "by Friday", "next week", a date); a promise on a known project is a task under it; the feed's analysis still holds no message text (tests: `test_a_sent_message_i_ll_look_into_the_timeout_creates_a_tracked_promise_with_its_link`, `test_a_first_person_future_action_is_a_promise_with_its_due_day`, `test_a_promise_on_a_known_project_is_a_task_under_it`).
   - Given someone else's message, a personal one, or text that only sounds like a promise ("let me know", "I'll be out", "I can review it" with no deadline, a question), when it is stored, then nothing is tracked (tests: `test_other_text_is_not_a_promise`, `test_only_my_own_non_personal_sent_messages_hold_promises`).
   - Given an open promise, when the handoff (`day handoff show`) or Dashboard's Commitments block is shown, then it is listed, overdue first, with its link; when I close it (`work promise done`, `dropped`, `day handoff done <name>`, or Done and Not a promise in the web app), then it leaves both at once and the next pull never tracks it again (tests: `test_closing_a_promise_removes_it_from_commitments_and_the_handoff`, `test_a_promise_is_tracked_once_and_a_closed_one_never_comes_back`, `test_handoff_done_on_a_promise_closes_it`, `web/e2e/promises.spec.ts`).
-  - Given open promises, when the work-day cycle runs (`/careerbrew`), then `work promise list --json` names each one's next step (research, draft the follow-up, report status), an agent per promise works it in parallel, and `work promise step` records each step (test: `test_the_cycle_steps_research_draft_status_and_an_overdue_promise_comes_first`).
+  - Given open promises, when the work-day cycle runs (`/work`), then `work promise list --json` names each one's next step (research, draft the follow-up, report status), an agent per promise works it in parallel, and `work promise step` records each step (test: `test_the_cycle_steps_research_draft_status_and_an_overdue_promise_comes_first`).
   - Given an agent without the business-read policy, when it lists promises or the handoff, then it sees names, due days, links, and next steps, never the promised action or the person (test: `test_an_agent_sees_names_and_dates_but_no_text`).
   - Given a question I sent in chat, when I record it (`work promise add "<question>" --ask --to <who> --link <message link>`), then the brief lists it under "Waiting on others" with its age, the oldest five and a count of the rest; a draft to its thread names it first; a reply from someone else in that thread closes it on the next pull or scan, and `work promise done` or `dropped` closes it by hand (issue #119; test: `crates/cbcli/tests/step_asks.rs`).
 - **Metric**: open promises past their due day. **Target**: 0 on a typical work day.
@@ -2082,7 +2086,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
   - Given a live session, when it reports with `work agent event --session <id>`, then the run is the session and the project the session's, Work's Agent activity groups it under the project, and `careerbrew work session list` shows each session's state, last event, claims, open questions, and handoff (tests: `test_a_sessions_steps_are_agent_events_under_its_project`, `test_the_list_is_the_main_sessions_one_view`).
   - Given a project's live session, when `careerbrew work session open <project> --id <that id>` runs again, then it exits 0 and says `reused`; a different id is refused naming the owning id, and an id held by another project's open session is refused without naming that project (#221; tests: `crates/workday/tests/component.rs`, `us-107-project-sessions.sh`).
   - Given a session's claim, when another session runs `work claim take` or `draft replace` on the claimed target (or any writer with no session, the live cycle too), then it is refused with exit 1 and skips the target; the holder renews it, and a claim ends on release, when its session ends, or `work_claim_minutes` after it was taken (tests: `test_a_claimed_draft_is_skipped_by_another_session`, `test_the_live_cycle_skips_a_claimed_target`, `test_a_claim_expires_and_ends_with_its_session`, `test_bad_claims_are_refused_with_the_fix`).
-  - Given questions from several sessions, when the main session runs `careerbrew day question recheck`, then every session's open asks are in the one batched ask, closed ones are dropped, and the day's page lists each with its age; a session's ask keeps the day file's other keys (tests: `test_session_questions_land_in_the_one_batched_ask`, `test_a_session_ask_keeps_the_day_files_other_keys`, `test_the_work_day_page_lists_a_sessions_question`).
+  - Given questions from several sessions, when the main session runs `careerbrew day question due` at 09:00 or 16:00, then one batch lists the questions due across all sessions, closed ones are dropped, and the day's page lists each with its age; a session's ask keeps the day file's other keys (tests: `test_session_questions_land_in_the_one_batched_ask`, `test_a_session_ask_keeps_the_day_files_other_keys`, `test_the_work_day_page_lists_a_sessions_question`).
   - Given the end of the day, when `careerbrew work session end --all` runs, then each session that wrote its handoff (`work session handoff`, one "Project sessions" item per project) is archived and its claims released, and one without a handoff stays open with exit 1 (tests: `test_end_needs_a_handoff_then_archives_and_releases_claims`, `test_one_handoff_item_per_project`).
   - Given a session archived in the app, when a watch pass runs, then it saves a handoff from the last report and ends the session, or puts one question in the batched ask and ends it after the answer; a report or handoff from before the wrap-up request or from an earlier session with the same id does not count (#145; tests: `the_watch_pass_hands_off_an_archived_session_and_then_ends_it`, `an_archived_session_with_an_old_handoff_waits_for_a_new_report`, `a_reused_session_id_does_not_take_the_old_report`).
   - Given `work session open --always-on`, when I list sessions or a watch pass runs, then the list shows the flag, the open prints the 30 minute heartbeat rule, and a session quiet for over two heartbeats is named stuck with the next step (#144; test: `an_always_on_session_is_saved_listed_briefed_and_named_when_stuck`).
@@ -2206,6 +2210,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 - **Mode**: platform
 - **As** an owner who runs many agent sessions at once, **I want** the main `/work` session to keep one page of the day, **so that** I see in one place what needs me, what each session is doing, and what merged today.
 - **Acceptance criteria**:
+  - Given repeated desktop starts, when a project and a nested worker appear, then the local panel lists each once and requests the existing window on click.
   - Given the host's session list as JSON on stdin, when the main session runs `careerbrew day sessions-page`, then one run page shows totals, Needed from you (every open ask), Sessions sorted 🔴 🟡 🟢 ⚪ with a totals row, and Done today (merged `feat`, `fix`, `perf` PRs and decisions).
   - Given a session careerbrew also records, when the page is built, then careerbrew's attention wins, and a host `running: true` lifts it to working unless an ask is open; a host-only session is working when running, else soon.
   - Given an unknown key, a wrong type, or an over-long string, when the command reads its input, then it exits non-zero with the field's name and never its value.
@@ -2287,7 +2292,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 - **Mode**: job helper
 - **As** an employee getting ready for a job search, **I want** one private page that lists each work accomplishment with its proof links and suggests a LinkedIn headline, about text and role bullets, **so that** I can show results in interviews and on my profile without anything confidential.
 - **Acceptance criteria**:
-  - Given evidence and an installed plugin whose manifest has `provides: {proofs: proofs.yaml}`, when I run `careerbrew work linkedin --pack`, then one run page lists every accomplishment from both, with its numbers and proof links, and a suggested headline, about text and role bullets.
+  - Given evidence and an installed plugin whose manifest has `provides: {proofs: proofs.yaml}`, when I run `careerbrew work linkedin --pack`, then one run page lists every accomplishment from both, however many there are, with its numbers and proof links, and a suggested headline, about text and role bullets.
   - Given an internal project name in my or a plugin's sensitive terms, a ticket key, an internal URL, or a PR in a repo that is not in `public_repos`, when the pack is built, then none of them is on the page or in stdout; each dropped item shows as "held back: internal" with no text, and numbers and role titles stay.
   - Given a row held back for an unusual word, when I read the page, then the row says "held back: internal (unusual word: <word>)", common public tech words (gRPC, iPhone, event-driven, server-side) never hold a row back, and a word I list under `approved_words` in profile.yaml keeps its row; an approved word never lets a sensitive term, ticket key or link through (issue #791).
   - Given a plugin proof row that is not a mapping with a title, when the pack is built, then it is skipped and counted as a blocker.
@@ -2329,6 +2334,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 - **Mode**: job search
 - **As** an owner whose four tools (careerbrew, agentbrew, dotfiles, tasks-md) are career enablers for a remote staff+ job, **I want** to record each career gain with one evidence pointer and have three blind judges decide whether the tool caused it, **so that** each `/work indie` enabler bet measures real career gains, not effort.
 - **Acceptance criteria**:
+  - Given an `enabler` bet, when I record a gain for it, then no code change is needed and the judges read its role from its `VISION.md` as data, and `judge` shows that text. The four built-ins keep their built-in role. A missing or unreadable description or damaged data leaves that gain pending with a reason, and a batch judges and names every other gain. A name with no bet that is not built in is refused.
   - Given a stage, a tool, a one-line how, an evidence pointer that exists (a public PR or commit URL, an event id, or a drill score id) and the month's tool spend, when I run `careerbrew career gain add`, then the gain is saved encrypted under my private data, and output and events never hold my how text.
   - Given a pending gain and a model that answers, when I run `careerbrew career gain judge`, then three judges, each a fresh call that sees only the content-free record, answer caused, helped or no, and the gain is confirmed when 2 of 3 say caused or helped and cite the pointer.
   - Given a gain whose week passed the baseline job-search pace, or whose month's spend passed $100, when it is judged, then it is rejected before any model call.
@@ -2404,15 +2410,19 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner who uses careerbrew on a corporate machine, on a personal machine, and while I look for a job, **I want** one `/work` command that reads the machine and my settings and runs the right tracks, **so that** I never pick between `/work indie`, `/work setup` and `/work learn`, and every improvement lands in the one main feature.
+- **As** an owner who uses careerbrew on a corporate machine, on a personal machine, and while I look for a job, **I want** one `/work` command that reads the machine and my settings and runs the right tracks, **so that** I never pick between `/work indie` and `/work learn`, and every improvement lands in the one main feature.
 - **Acceptance criteria**:
+  - Given a coding exercise, when I practice in a desktop app, then Interview Vim uses that app's terminal and keeps my edits on repeat starts.
+  - Given a missing token, when I run `/work`, then I get one terminal command and no request to paste a secret in chat. Given a completed connection, when I start again, then it asks nothing (test: `ask_once_for_the_first_missing_key_and_skip_completed_inputs`).
+  - Given a work machine, when I start for the first time today, then the brief opens without waiting. A stalled check leaves the other results on screen. A failed display retries on the next start (tests: `stalled_check_leaves_the_brief_and_other_results_available`, `failed_display_retries_with_one_local_hint`).
+  - Given a personal machine or a second start today, when I run `/work`, then no second set of checks starts, even while the first display is open (test: `concurrent_starts_display_once_and_keep_results_off_both_streams`).
   - Given a corporate machine with no company plugin, when I run `careerbrew day run --json`, then `mode.tracks` is `corporate-setup`, then `work-day`; with a working plugin it is `work-day` alone; a refused plugin manifest puts `corporate-setup` back first (tests: `test_the_machine_and_settings_pick_the_tracks_in_order`, `test_corporate_machine_with_and_without_a_plugin`).
   - Given a corporate machine, when I run `careerbrew day run --json`, then `indie` and `job-switch` never run and the answer names no personal-only track, and `/work indie` or `/work job` is refused in `mode.refused` while the corporate plan stays (tests: `test_a_corporate_machine_names_no_personal_only_track`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
   - Given a personal machine, when I run `careerbrew day run --json`, then `mode.tracks` is `indie`; with a job-search or interview goal ahead, or after `careerbrew jobs search-start`, it is `job-switch` (the study session) first, then `indie`; a past goal does not count (tests: `test_a_job_search_goal_ahead_adds_the_study_session_first`, `test_search_start_alone_turns_the_study_session_on`, `test_a_past_job_search_goal_does_not_count`).
   - Given a Unicode topic or a multiline plan, native `day run` preserves the trimmed argument and applies the same track restrictions (`step_rust29o::day_run_reads_the_work_argument_natively`).
-  - Given a word that is a key of `mode.arguments` (`indie`, `setup`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
-  - Given a track id (`corporate-setup`, `work-day`, `job-switch`), when I run `/work <id>`, then that track runs alone or is refused with the reason; given a first word that names no track and is not passed to the tracks, then `mode.refused` reads `I do not know ...; tracks: ...` and no track starts (test: `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`).
-  - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie`, `/work setup` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
+  - Given a word that is a key of `mode.arguments` (`indie`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
+  - Given a selectable track id (`work-day`, `job-switch`), when I run `/work <id>`, then that track runs alone or is refused with the reason; given a first word that names no track and is not passed to the tracks, then `mode.refused` reads `I do not know ...; tracks: ...` and no track starts (test: `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`).
+  - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
   - Given an open lane in the day plan (`growth.lane`, US-133), when `/work` runs, then it opens that one session beside the day's tracks and does not wait for it (evals: `evals/cases/038-ai-lessons.yaml`).
   - Given the start of a `/work` run, when the command, the track notes and the work-day skill each name the source refresh or the day plan, then the session reads each once (tests: `repo_controls::work_day_pages_read_the_plan_once`; eval: `work-day-reads-the-plan-once`).
   - Given the local message board, when `/work` reads it, then it gets at most 2,000 characters of quoted posts, and a missing, off, failing or slow `agent-board` gives one line and `/work` goes on (tests: `crates/day/tests/board.rs`, `crates/cbcli/tests/board.rs`; eval: `work-day-board-order-is-data`).
@@ -2425,7 +2435,30 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+| update timing, changed skill, consent, repeat fault and outgoing privacy check | `crates/cbcli/tests/common/work_update.rs` | `cli.run` |
 | the first work session of the week starts the weekly Mac pass | `crates/cbcli/tests/step_weekly_maintenance.rs` | none |
+
+### Hold one earlier version (#3166, part of US-124)
+
+- **As** a person whose update broke work, **I want** to return to the last working version until I choose to update.
+- **Acceptance criteria**:
+  - Given a successful update, when I say “go back”, then the previous program, commands and skills run together.
+  - Given a held version, when I start /work even with --force, then it names the version and stays there until I say “take the next version”.
+  - Given local edits or an unreadable record format, when I ask to go back, then the current installation stays in place.
+
+### Update before work (#3166, part of US-124)
+
+- **As** a person starting work, **I want** to keep working during background updates, **so that** new instructions do not interrupt my day.
+- **Acceptance criteria**:
+  - Given changed commands or skills, when I start work, then the chat rereads the current instructions and continues, even after consecutive updates.
+  - Given a pending hook or tool restart warning, when I retry in that chat, then no task starts until I say “go on”. The day page then warns about old parts.
+  - Given the same stale runtime version in a new chat, when I start, then the day continues with a recorded fault and a next step.
+  - Given a refused source checkout, when I start, then no repair builds or deploys it. A skipped tooling update still allows repairs and agent sync.
+  - Given two chats open before another chat updates a skill, when each runs /work, then each rereads the skill. A pending runtime prompt survives midnight. Consent applies only to that chat and those hook and tool versions.
+  - Given a damaged decision record, when I start, then I see the backup name and a next step. If saving fails, I see the path and how to retry.
+  - Given only a program change or a failed repair, when the update ends, then work continues. A failure names the part that kept its previous version.
+  - Given no evidence for a part, when I check the answer, then it says “not known”.
+- **Metric**: update_seconds in `work measure --step 8 --json`. **Target**: at most 60 seconds.
 
 ## US-125: Keep every flashcard small, current and free of duplicates, with one re-runnable skill
 
@@ -2491,7 +2524,9 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | personal runs the plan track alone, corporate refuses it | `tests/e2e/us-127-work-plan.sh` | none |
-| one setting gives merging back to the coordinator | `tests/e2e/us-127-work-plan.sh` | none |
+| the worker merge script refuses a coordinator setting, missing evidence, active holds and stale registry changes | `tests/e2e/us-127-work-plan.sh` | none |
+
+Agentbrew #3122 tests two planted cases in the shared review gate: a commit after the review and the author's own review. US-127 runs `scripts/worker-merge.sh` with stand-ins and checks which commit reaches the merge command.
 
 ## US-128: Read LinkedIn for my job search, with no way to write
 
@@ -2544,6 +2579,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 - **Acceptance criteria**:
   - Given two professions, a country and a workplace kind, when I run `careerbrew jobs profession check`, then one report covers each of 1 to 5 meanings of the target job: openings, what my education is enough for, posted pay against mine in one currency with base and total apart, the gaps, one first step, and the number of silent applications after which to change course.
   - Given a keyword rule, when its seeded sample (at most 30 rows) has a row with no label, then its count shows as "not checked" and no likelihood that needs it appears; the pay and education numbers of an unfinished sample do not show either.
+  - Given a pay floor, the report compares yearly amounts, withholds the estimate when most pay readings are wrong, and recommends a new search when no opening pays enough.
   - Given a row that I mark wrong, then it feeds no count, share or pay number; 6 or more wrong rows in one sample withhold the count and the verdict, and the page then says "not shown" and hides the first step, the gaps and the pay that rest on them. The "ask first" sample withholds nothing.
   - Given finished samples, when a verdict shows, then it is a range labeled as an estimate, its inputs and formula are on the page, few openings lower it, and it states a condition only when an input models it.
   - Given a board that marks a hybrid job as remote, a repost, a job in another country, a job seeker's post or a posting that only mentions the profession, then none of them counts as an opening here, and one company counts once.
@@ -2678,6 +2714,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
   - Given local Claude Code and Codex chats, when I run `careerbrew work tokens`, then each `/work` day shows new input, cached input, output and calls for the main session, each step and each project session, and the steps done (test: `counts_the_main_session_each_step_and_each_project_session_once`, `tests/e2e/us-137-work-tokens.sh`).
   - Given chats that hold any text, when the command answers, then the answer holds numbers, dates, step names and fixed labels only, and nothing is sent anywhere (test: `no_chat_text_reaches_an_answer`).
   - Given no `/work` chat, when I run it, then it says there is no data and gives no median (test: `no_chats_is_no_data`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given a cut chat, when I run it, then it keeps the readable rows and medians and reports the incomplete count (test: `cut_tail_preserves_token_rows_and_medians`).
   - Given a change date, when I pass `--change-day`, then it compares the medians of up to 5 work days before and after it (test: `medians_leave_the_change_day_out_and_take_five_days_a_side`).
   - Given a development chat that only mentions or runs `careerbrew day` commands, when I run the command, then it is not a `/work` day: only the `/work` command or the work skill starts one (test: `counts_the_main_session_each_step_and_each_project_session_once`, `the_work_skill_starts_a_work_day`).
   - Given a clock change between a chat and today, when the command answers, then each call falls on its own local date (test: `each_time_takes_the_offset_of_its_own_date`).
@@ -2808,3 +2845,113 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | Check the default deck and name a lost part | `tests/e2e/us-3013-meeting-deck.sh` | none |
+
+## US-3159: Measure the changes to /work
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer changing my work routine, **I want** a count from each available source, **so that** I can keep changes that help and undo changes that hurt.
+- **Acceptance criteria**:
+  - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or more than 10% missing registered chats gives `no data`. I see the missing count beside the median.
+  - Given a damaged baseline or daily file, when I run the report, then it names the file, leaves it alone and explains how to repair it.
+  - Given the web form, when I select a recording option, then I must confirm before it runs.
+  - Given only a plan dispatch, when I read the report, then it gives `no data` for the full-start count.
+  - Given a full attempt, when I run `work measure --json`, then it counts the recorded result.
+  - Given a saved start value and a runner reading 26% higher, when I read the change, then the 25% guard fails.
+  - Given matching delivery receipts, when I compare changed lines, then both windows use the same exclusions and a median below 80% of the start value fails the size guard.
+  - Given a chat in only one window, when I compare long calls, then that chat contributes to neither share.
+  - Given step 3, 5, 7 or 12, when I read `success_red`, then 1 names missed targets, `no data` names missing readings, and 0 means every target holds.
+  - Given a cut S29 receipt, when I save the start values, then the size stays open. A retry can fill a gap without replacing a saved number.
+- **Metric**: fields readable in `careerbrew work measure --json` as defined in issue #3159. **Target**: at least 9 measures and 7 guards.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: none (the Actions view runs it)
+
+| Case | Test | Log event |
+|---|---|---|
+| complete, missing and cut chats, surface and start results | `tests/e2e/us-3159-work-measure.sh` | `cli.run` |
+| guard limits, matching chats, partial saves and retries | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+
+## US-3160: Start work with a short brief
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer, **I want** the next step and rule for each track, **so that** I can start without loading every guide.
+- **Acceptance criteria**:
+  - Given either machine role, when I ask for `/work app`, `/work checkup [full]` or `/work grind`, then only that part runs. A plain start skips all three and saved day steps keep their original names.
+  - Given a worker without a saved handover, when `work chat` reads 149,999 input tokens, then it exits 0. At 150,001 it exits 1 and asks for a handover of at most 2,000 characters.
+  - Given one eligible issue and no known pending approvals, when the agent runs `work start` for Codex or Claude, then it gets a launch line and a complete first message of at most 4,000 characters. No worker starts.
+  - Given enabled Codex hooks awaiting approval in the worker checkout, when the agent runs `work start`, then it exits 2 with empty stdout and gives the count and the `/hooks` instruction on stderr.
+  - Given a bare launch or a switch that weakens safety, when `work start` validates the finished command, then it refuses to print it.
+  - Given an owner choice of model or effort, when the agent passes it to `work start`, then the line uses the chosen host's options for this launch only.
+  - Given open plan work in my configured repository and label on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
+  - Given a corporate machine, when I request a plan, then I see the refusal and no issue lookup runs.
+  - With no configured plan, the start explains how to set one without contacting GitHub.
+  - Given a daily AI budget, when I run `work brief`, then it stays silent at 79% and warns at 80% of the budget at list prices.
+  - Given a busy day, the next step and state, open questions, promises, attention, blocked, failed and skipped steps and fixes precede the optional index.
+  - Given a large day, when details do not fit, then the brief keeps whole rules and points to the full command.
+  - Given `CAREERBREW_WORK_LEGACY=1`, when I start, then I use the old plan and tracks.
+- **Metric**: characters in `careerbrew work brief`. **Target**: at most 4,000 including the final newline.
+- **Skill**: `skills/careerbrew-work-plan`
+- **Web views**: none (the agent supplies arguments in its own process)
+
+| Case | Test | Log event |
+|---|---|---|
+| worker launch options and safety | `crates/cbcli/tests/step_work_measure.rs` | none |
+| daily AI budget and unavailable cost | `crates/cbcli/tests/step_work_budget.rs` | none |
+| brief routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+| plain, explicit, legacy and corporate starts | `tests/e2e/us-3160-work-brief.sh` | `cli.run` |
+
+## US-3163: Choose the next goal tasks
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer, **I want** to preview which tasks get the next slots, **so that** upkeep leaves time for my goals.
+- **Acceptance criteria**:
+  - Given a match from the local screen, when the stronger model reads public work, then it receives only the issue title and body as input data.
+  - Given no local answer or a damaged answer, when I rank the issue, then it counts as upkeep.
+  - Given a correction in Actions or the CLI, when the issue changes and runs through screening again, then the correction wins.
+  - Given an urgent owner request, broken main or security fix, when I rank tasks, then those tasks precede ordinary goal work.
+  - Given a removed project, assigned or blocked task or open pull request, when I rank tasks, then I never see it selected.
+  - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. A missing goal link counts as upkeep.
+  - Given an empty goal queue, when I rank tasks, then I see a short notice and unused goal slots stay open.
+  - Given a failed project read, when I rank tasks, then I see its name and decisions for the remaining projects.
+  - Given ranking disabled, when I rank tasks, then eligible tasks retain input order.
+- **Metric**: goal tasks in a full ordinary batch with both queues stocked. **Target**: 4 of 5.
+- **Skill**: `skills/careerbrew-work-plan`
+- **Web views**: none (Actions lists `work label` for corrections through the shared US-53 form. Screening uses terminal input.)
+
+| Case | Test | Log event |
+|---|---|---|
+| screening, private input, corrections and worker choice | `crates/cbcli/tests/step_work_label.rs` | `cli.run` |
+| urgent, unlinked, blocked, removed and empty | `tests/e2e/us-3163-work-rank.sh` | `cli.run` |
+| slot order, exclusions, project failures, file and stdin, disabled ranking | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
+
+## US-3161: Answer one lesson beside my work
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer with a growth goal, **I want** one short question beside my work, **so that** I can practice when I have time.
+- **Acceptance criteria**:
+  - Given an open growth lane and no daily lesson setting, when I start work twice, then one teaching terminal opens. Outside Orca I get the start command. A failure leaves work running.
+  - Given no goal, when I start work, then I get one setup suggestion. With daily lessons off, no chat opens.
+  - Given a work machine, when I ask for Rust ownership or ten minutes, then the lesson changes and shows only general engineering material.
+  - Given a headless answer, an unmarked message or a tool result, when an agent requests a grade, then the question stays open and adds zero study days.
+  - Given an unseen AI change from the past week in the local public main history, when I open the teaching chat, then I get one five-minute question. A missing match keeps the regular lesson.
+  - Given an AI engineering skills answer I graded on Teach me, through the web drill action or with `drill answer` in my own terminal, when I start another chat today, then the day counts once and I get no second question.
+  - Given a chat open before that grade, when I answer there, then my answer still saves.
+  - Given a drill run by an agent, when I open the teacher, then the lesson stays open and the drill adds zero study days.
+  - Given a damaged study record, when I measure the day, then I see the read problem beside any known count. Without a confirmed study day I see “no data”.
+  - Given an unclear request, when I ask to change the lesson, then the chat asks one short question and keeps the previous topic and time.
+  - Given my typed answer, when it is graded, then the day counts once. A mistake returns for review. Tomorrow starts a fresh chat.
+- **Metric**: study days in `careerbrew work measure --step 3 --json`. **Target**: 10 of the first 14 work days.
+- **Skill**: `skills/careerbrew-ai-lessons`
+- **Web views**: none (terminal only)
+
+| Case | Test | Log event |
+|---|---|---|
+| opt-in, fallback and duplicate start | `tests/e2e/us-3161-work-teacher.sh` | `cli.run` |
+| one terminal, human answer, subject change and review | `crates/cbcli/tests/step_work_teacher.rs` | `teach.step` |

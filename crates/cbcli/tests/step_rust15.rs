@@ -1902,6 +1902,7 @@ fn the_work_day_comparison_detects_a_planted_difference() {
 
 // ---------- wave 9: day question recheck, day render, day end ----------
 
+// "day.question.due" shares this handler. See step_question_due for native cases.
 const RECHECK: &str = "day.question.recheck";
 const RENDER: &str = "day.render";
 const END: &str = "day.end";
@@ -3317,7 +3318,28 @@ fn the_day_commands_serve_hand_written_shapes() {
             files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
         });
         plant(&home, rel, &text);
-        assert_same(&home, &["day", command], true, &text);
+        let args = ["day", command];
+        if !oracle::recording()
+            && (text.contains("minutes_per_day: '30'") || text.contains("minutes_per_day: 30.5"))
+        {
+            // Intentional difference #3337: hand-written shapes #5 and #7
+            // (next), #6 and #8 (plan). All three blocks take ten minutes.
+            let case = oracle::replay_case(&home, &args, &text);
+            let mut native = observe(&home, &args, &Side::Native);
+            let path = "day/plan-2026-11-20.json";
+            let plan = std::fs::read_to_string(home.data.join(path)).unwrap();
+            if command == "plan" {
+                native.stdout = before_short_study(native.stdout);
+            }
+            *native
+                .files
+                .iter_mut()
+                .find(|line| line.starts_with(path))
+                .unwrap() = file_line(path, before_short_study(plan).as_bytes());
+            oracle::compare(&case, &native, true, &text);
+        } else {
+            assert_same(&home, &args, true, &text);
+        }
     }
 }
 
@@ -3950,4 +3972,10 @@ fn the_work_day_refuses_a_folder_in_place_of_a_file() {
         std::fs::create_dir_all(root.join("data/jobs/search.json")).unwrap();
     }
     assert!(!assert_same(&home, &["day", "check"], false, "used-folder"));
+}
+
+#[test]
+fn replay_keeps_an_unrelated_due_command() {
+    let text = "careerbrew day question due";
+    assert_eq!(common::before_question_hours(text), text);
 }

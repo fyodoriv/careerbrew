@@ -508,6 +508,7 @@ pub fn record_drill(
     step: &Value,
     result: &Value,
     seconds: i64,
+    owner_grade: bool,
 ) -> Result<(String, String)> {
     let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
         .map_err(crate::TutorError::value)?;
@@ -522,8 +523,12 @@ pub fn record_drill(
     let met = careerbrew_tutor::strings(field(result, "met"));
     let knowledge = plugin(ctx, "knowledge")?;
     let rubrics = plugin(ctx, "rubrics")?;
-    let row = engine::record(
-        &ctx.root,
+    let mut schedule = engine::lock_schedule(&ctx.root)?;
+    if owner_grade {
+        schedule.mark_owner_grade();
+    }
+    let row = engine::record_locked(
+        schedule,
         &ctx.repo,
         &knowledge,
         &rubrics,

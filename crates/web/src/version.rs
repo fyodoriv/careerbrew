@@ -1,14 +1,14 @@
 //! The `/api/changes` version: `server.files_version(CHANGE_DIRS)`.
 //!
 //! A hash of file names, inodes, sizes and mtimes (never content) under the
-//! watched folders and the root goals file, with the same skip rules.
+//! watched folders and the root goals and settings files, with the same skip rules.
 
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 /// Paths whose writes change the live views.
-pub const CHANGE_DIRS: &[&str] = &["work", "day", "drafts", "goals.yaml"];
+pub const CHANGE_DIRS: &[&str] = &["work", "day", "drafts", "goals.yaml", "settings.yaml"];
 
 /// Locks, the server's own state and the watcher's bookkeeping: no view input.
 pub const CHANGE_SKIP: &[&str] = &[
@@ -18,8 +18,10 @@ pub const CHANGE_SKIP: &[&str] = &[
     "inbox.lock",
     "watch.lock",
     "watch.loop.lock",
+    "watch.run.lock",
     "watch.json",
     "cursors.json",
+    ".cursors.json.lock",
     "telemetry.json",
     "telemetry.lock",
     "telemetry-ask.lock",
@@ -104,7 +106,7 @@ pub fn files_version(root: &Path, dirs: &[&str]) -> String {
     let mut rows = Vec::new();
     for dir in dirs {
         let base = root.join(dir);
-        if *dir == "goals.yaml" {
+        if matches!(*dir, "goals.yaml" | "settings.yaml") {
             row(&base, dir, "", &mut rows);
         } else if base.is_dir() {
             scan(&base, &format!("{dir}/"), &mut rows, false);
@@ -151,6 +153,23 @@ mod tests {
                 "{api} must refresh when the change version moves"
             );
         }
+    }
+
+    #[test]
+    fn settings_appear_once_even_when_their_contents_are_unreadable() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // Intentional difference from Python (#3376). Only file metadata matters.
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("settings.yaml");
+        let poll = || files_version(home.path(), CHANGE_DIRS);
+        let missing = poll();
+        assert_eq!(poll(), missing);
+        std::fs::write(&path, "project_priority: [beta]\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let present = poll();
+        assert_ne!(present, missing);
+        assert_eq!(poll(), present);
     }
 
     #[test]

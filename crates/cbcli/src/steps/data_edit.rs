@@ -96,6 +96,13 @@ pub(super) fn starting_text(name: &str) -> Option<&'static str> {
             "#      currency: CAD, low: 200000, mid: 200000, high: 200000,\n",
             "#      salary_only: true, basis: offer}\n",
         ),
+        super::work_rank::FILE => concat!(
+            "# Remove the leading # and space. Use a name from project_priority.\n",
+            "# Set kind to goal or upkeep. Describe your goal in your own words.\n",
+            "# enabled: true\n",
+            "# projects:\n",
+            "#   sample: {kind: goal, goal: Make imports more reliable}\n",
+        ),
         "work/feed-rules.yaml" => concat!(
             "# Your feed rules. They run before the built-in rules.\n",
             "# rules:\n",
@@ -283,10 +290,18 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     } else if is_bets {
         let lock = super::rust25::lock_bets(&root);
         ("bets", lock.map(|_bets| save_unchanged()))
-    } else if is_target(&root.join("prep").join("stories.yaml")) {
-        // The lock of `prep story`, so neither writer loses the other's change.
+    } else if is_target(&root.join("profile.yaml")) {
+        // The lock of `data set profile.yaml`, imports and new-user setup.
+        let held = root.join(".profile-set.lock");
+        let lock = careerbrew_vault::lock::with_exact_lock(&held, save_unchanged);
+        (name, lock.ok())
+    } else if is_target(&root.join("prep").join("stories.yaml"))
+        || is_target(&root.join("work").join("connectors.yaml"))
+    {
+        // The folder lock of `prep story` and of the connector writers, so
+        // neither writer loses the other's change.
         let lock = careerbrew_vault::lock::acquire_parent(&target);
-        (name, lock.ok().map(|_stories| save_unchanged()))
+        (name, lock.ok().map(|_folder| save_unchanged()))
     } else if is_target(&root.join("work").join("feed-rules.yaml")) {
         // The lock of an accepted suggestion, which adds a rule.
         let held = careerbrew_feed::feed::feed_dir(&root).join(".lock");

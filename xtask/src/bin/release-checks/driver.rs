@@ -1,5 +1,8 @@
 //! Each invocation owns its checkout path, output destination and polling deadline.
-use super::{checks, latest_tag, plan, reject_trigger, valid_repo, workflow, Commit, Run};
+use super::{
+    checks, latest_tag, plan, programs, reject_trigger, reports_later, valid_repo, workflow,
+    Commit, Run,
+};
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -12,7 +15,7 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Driver {
     repo: String,
@@ -41,6 +44,12 @@ pub(super) fn run() -> ExitCode {
         output: options.remove("--github-output").unwrap_or_default(),
     };
     let result = match action.as_str() {
+        "programs" => {
+            if !options.is_empty() {
+                return invalid();
+            }
+            programs::finish(&driver.repo, &driver.dir)
+        }
         "gate" => {
             let Some(event) = options.remove("--event") else {
                 return invalid();
@@ -99,8 +108,63 @@ fn invalid() -> ExitCode {
     ExitCode::from(2)
 }
 
+fn pushed_to_main(run: &Value) -> bool {
+    run["event"] == "push" && run["head_branch"] == "main"
+}
+
+fn suite(run: &Value) -> Option<u64> {
+    run["check_suite_id"].as_u64()
+}
+
+/// Another branch at the same commit must not hold a release back or let one pass.
+/// A check of another service has no workflow run, so it stays.
+fn drop_other_runs(checks: &mut Vec<Run>, runs: &[Value]) {
+    let other: Vec<_> = runs
+        .iter()
+        .filter(|run| !pushed_to_main(run))
+        .filter_map(suite)
+        .collect();
+    checks.retain(|check| {
+        !check
+            .check_suite
+            .as_ref()
+            .is_some_and(|s| other.contains(&s.id))
+    });
+}
+
+/// The check suites of the unfinished push runs whose end starts this gate again.
+fn starting_suites(runs: &[Value]) -> Vec<u64> {
+    let starts = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/public-readiness.yml",
+    ];
+    runs.iter()
+        .filter(|run| run["status"] != "completed" && pushed_to_main(run))
+        .filter(|run| run["path"].as_str().is_some_and(|p| starts.contains(&p)))
+        .filter_map(suite)
+        .collect()
+}
+
+/// One line on the page of the run.
+pub(super) fn job_summary(line: &str) -> Result<()> {
+    let Some(path) = env::var_os("GITHUB_STEP_SUMMARY") else {
+        return Ok(());
+    };
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    writeln!(file, "{}", line.replace(['\r', '\n'], " "))?;
+    Ok(())
+}
+
+/// One plain sentence, so a release that did not happen is seen.
+fn summary(reason: &str) -> Result<()> {
+    job_summary(&format!("No release: {reason}."))
+}
+
 // Spool large check histories and logs without blocking a child on a full pipe.
-fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
+pub(super) fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
     let mut file = tempfile::tempfile()?;
     let mut child = Command::new(tool)
         .current_dir(dir)
@@ -124,7 +188,7 @@ fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
     Ok(text)
 }
 
-fn api(args: &[&str]) -> Result<Value> {
+pub(super) fn api(args: &[&str]) -> Result<Value> {
     Ok(serde_json::from_str(&command("gh", args, ".")?)?)
 }
 
@@ -164,7 +228,7 @@ impl Driver {
             "::notice::release-on-need: {}; nothing released",
             reason.replace(['\r', '\n'], " ")
         );
-        Ok(())
+        summary(reason)
     }
 
     fn required(&self) -> Option<Vec<String>> {
@@ -233,6 +297,31 @@ impl Driver {
             .collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Every workflow run of the commit, of all branches and events.
+    fn workflow_runs(&self, tip: &str) -> Result<Vec<Value>> {
+        let pages = command(
+            "gh",
+            &[
+                "api",
+                "--paginate",
+                &format!(
+                    "repos/{}/actions/runs?head_sha={tip}&per_page=100",
+                    self.repo
+                ),
+            ],
+            ".",
+        )?;
+        let mut runs = vec![];
+        for page in serde_json::Deserializer::from_str(&pages).into_iter::<Value>() {
+            let page = page?;
+            let rows = page["workflow_runs"]
+                .as_array()
+                .ok_or("missing workflow runs")?;
+            runs.extend_from_slice(rows);
+        }
+        Ok(runs)
+    }
+
     fn gate(&self, event: &str, path: &str, wait: Duration, interval: Duration) -> Result<()> {
         let payload: Value = if path.is_empty() {
             Value::Null
@@ -276,9 +365,16 @@ impl Driver {
             if status[0] != true && completed {
                 return self.skip("release", status[1].as_str().unwrap());
             }
-            let Ok(runs) = self.runs(&tip) else {
+            let Ok(mut runs) = self.runs(&tip) else {
                 return unavailable();
             };
+            // Read after the check runs, so that each of their runs is in the list.
+            let Ok(all) = self.workflow_runs(&tip) else {
+                return unavailable();
+            };
+            drop_other_runs(&mut runs, &all);
+            let waited = start.elapsed() >= wait;
+            let later = waited && reports_later(&runs, &starting_suites(&all));
             let check = checks(runs, required.clone());
             let detail = check[1].as_str().unwrap();
             if status[0] == true && check[0] == "pass" {
@@ -292,8 +388,16 @@ impl Driver {
             if check[0] == "blocked" {
                 return self.skip("release", detail);
             }
-            if start.elapsed() >= wait {
-                return self.skip("release", &format!("still waiting: {detail}"));
+            if waited {
+                // Red only when no later run of the gate comes. The end of CI or public-readiness
+                // starts another one.
+                if status[0] != true || later {
+                    return self.skip("release", &format!("still waiting: {detail}"));
+                }
+                let reason = format!("the wait time is over: {detail}");
+                self.outputs(&[("release", "false")])?;
+                summary(&reason)?;
+                return Err(format!("{reason}; nothing released").into());
             }
             thread::sleep(interval);
         }

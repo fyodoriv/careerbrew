@@ -609,6 +609,443 @@ fn the_feed_reads_every_pagerduty_incident() {
     assert!(out.contains("2 new, 0 updated, 0 error(s)"), "{out}");
 }
 
+// Intentional difference from Python (#3333). A missing assignment needs
+// confirmation by ID, even inside the list's time window.
+fn pull_pages(home: &Home, now: &str) -> String {
+    let (code, out, err) = home.run_with(now, &[TOKEN], &["work", "feed", "pull"]);
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+#[test]
+fn missing_page_closes_only_when_pagerduty_confirms_resolution() {
+    use serde_json::{json, Value};
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let (api, asked) = serve(move |line, _| {
+        let incident = |id: &str, status: &str| {
+            json!({
+                "id": id, "title": id, "created_at": PAGED_AT, "status": status
+            })
+        };
+        match line.split_whitespace().nth(1).unwrap() {
+            "/users/me" => ok(r#"{"user":{"id":"U1"}}"#),
+            path if path.starts_with("/users/U1/log_entries?") => ok(r#"{"log_entries":[]}"#),
+            path if path.starts_with("/incidents?") => {
+                let pages = if first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    vec![
+                        incident("P1", "triggered"),
+                        incident("P2", "triggered"),
+                        incident("P3", "triggered"),
+                    ]
+                } else {
+                    vec![]
+                };
+                ok(&json!({"incidents": pages}).to_string())
+            }
+            "/incidents/P1" => ok(&json!({"incident":incident("P1","resolved")}).to_string()),
+            "/incidents/P2" => ok(&json!({"incident":incident("P2","triggered")}).to_string()),
+            "/incidents/P3" => NOT_FOUND.into(),
+            _ => panic!("{line}"),
+        }
+    });
+    let home = Home::new(&[
+        PLAIN,
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\nrun_pages: false\nnotify_events: true\n",
+        ),
+    ]);
+    feed(&home, "pagerduty", &api);
+    pull_pages(&home, NOW);
+    assert_eq!(asked.lock().unwrap().len(), 3);
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[("CAREERBREW_NOTIFY", "off")],
+        &["notify", "check", "--wait"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let get = |path| {
+        let (code, body) = home.get(NOW, path).unwrap();
+        assert_eq!(code, 200, "{body}");
+        body
+    };
+    assert_eq!(get("/api/feed/asks")["total"], 3);
+    assert_eq!(
+        get("/api/notifications")["items"].as_array().unwrap().len(),
+        3
+    );
+    let events = "work/feed/events.jsonl";
+    let mut reviewed = String::new();
+    for line in home.read(events).lines() {
+        let mut row: Value = serde_json::from_str(line).unwrap();
+        if row["id"] == "pagerduty:P1" {
+            row["agent_analysis"] =
+                json!({"needs_user":true, "summary":"Check page", "project":""});
+        }
+        reviewed.push_str(&format!("{row}\n"));
+    }
+    home.write(events, &reviewed);
+    let out = pull_pages(&home, "2026-10-23T09:00:00");
+    let rows = home
+        .read("work/feed/events.jsonl")
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(s).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(rows.len(), 3);
+    for row in rows {
+        assert_eq!(
+            row["status"],
+            if row["id"] == "pagerduty:P1" {
+                "resolved"
+            } else {
+                "triggered"
+            }
+        );
+    }
+    assert_eq!(asked.lock().unwrap().len(), 9);
+    let today = get("/api/feed/asks");
+    assert_eq!(today["total"], 2);
+    assert!(today["asks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|a| a["id"] != "pagerduty:P1"));
+    let notices = get("/api/notifications");
+    assert_eq!(notices["status"]["open"], 2);
+    assert_eq!(notices["status"]["unread"], 2);
+    let page = notices["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["title"] == "Page: P1")
+        .unwrap();
+    assert_eq!(page["status"], "done");
+    assert_eq!(page["headline"], "PagerDuty: Resolved");
+    assert_eq!(page["actions"], json!([]));
+    let (code, listed, err) = home.run(NOW, &["notify", "list", "--all"]);
+    assert_eq!(code, 0, "{listed}{err}");
+    assert!(
+        listed.contains("2 open (2 unread)") && listed.contains("PagerDuty: Resolved"),
+        "{listed}"
+    );
+    let (code, out_mark, err) = home.run(NOW, &["work", "feed", "mark", "pagerduty:P2", "done"]);
+    assert_eq!(code, 0, "{out_mark}{err}");
+    assert_eq!(get("/api/feed/asks")["total"], 1);
+    let notices = get("/api/notifications");
+    assert_eq!(notices["status"]["open"], 2);
+    assert_eq!(notices["status"]["unread"], 2);
+    let (code, listed, err) = home.run(NOW, &["notify", "list"]);
+    assert_eq!(code, 0, "{listed}{err}");
+    assert!(listed.contains("2 open (2 unread)"), "{listed}");
+    assert_eq!(out.matches("note:").count(), 1, "{out}");
+    assert!(out.contains("HTTP 404"), "{out}");
+}
+
+const NOT_FOUND: &str = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+#[test]
+fn pagerduty_checks_the_second_account_only_after_reading_both_lists() {
+    let (first, a) = serve(|line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            ok(r#"{"incidents":[]}"#)
+        } else {
+            NOT_FOUND.into()
+        }
+    });
+    let initial = std::sync::atomic::AtomicBool::new(true);
+    let (second, b) = serve(move |line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U2"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            let mut pages =
+                vec![serde_json::json!({"id":"P2","status":"triggered","created_at":PAGED_AT})];
+            if initial.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                pages.push(
+                    serde_json::json!({"id":"P1","status":"triggered","created_at":PAGED_AT}),
+                );
+            }
+            ok(&serde_json::json!({"incidents":pages}).to_string())
+        } else {
+            ok(
+                r#"{"incident":{"id":"P1","status":"resolved","created_at":"2026-10-19T10:00:00Z"}}"#,
+            )
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    feed(&home, "pagerduty", &first);
+    home.write(
+        "work/connectors.yaml",
+        &format!("connectors:\n- {{kind: pagerduty, api: '{second}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+    pull_pages(&home, NOW);
+    let out = pull_pages(&home, NOW);
+    let rows = home.read("work/feed/events.jsonl");
+    assert_eq!(rows.matches("resolved").count(), 1, "{out}");
+    assert_eq!(rows.matches("triggered").count(), 1);
+    assert!(!out.contains("note:"), "{out}");
+    for requests in [a, b] {
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 7);
+        assert!(requests[6].contains("/incidents/P1 "));
+    }
+}
+
+#[test]
+fn three_missing_pages_give_one_safe_note() {
+    let initial = std::sync::atomic::AtomicBool::new(true);
+    let (api, _) = serve(move |line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            let count = if initial.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                3
+            } else {
+                0
+            };
+            let pages = (0..count).map(|i|serde_json::json!({"id":format!("P{i}"),"title":"synthetic-canary","status":"triggered","created_at":PAGED_AT})).collect::<Vec<_>>();
+            ok(&serde_json::json!({"incidents":pages}).to_string())
+        } else {
+            NOT_FOUND.into()
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    feed(&home, "pagerduty", &api);
+    pull_pages(&home, NOW);
+    let out = pull_pages(&home, NOW);
+    assert_eq!(out.matches("note:").count(), 1, "{out}");
+    assert!(
+        out.contains("3 pages could not be checked (HTTP 404)"),
+        "{out}"
+    );
+    assert!(out.contains("careerbrew work feed mark <id> done"), "{out}");
+    // Intentional difference from Python: the owner can look up just these IDs.
+    assert!(out.contains("careerbrew data show work/feed/unchecked.json"));
+    let (code, ids) = home.tty(NOW, &[], &["data", "show", "work/feed/unchecked.json"]);
+    assert_eq!(code, 0);
+    for id in ["pagerduty:P0", "pagerduty:P1", "pagerduty:P2"] {
+        assert!(ids.contains(id));
+        assert!(!out.contains(id));
+    }
+    assert!(!ids.contains("synthetic-canary") && !ids.contains(TOKEN.1));
+    assert!(!out.contains("synthetic-canary") && !out.contains(TOKEN.1));
+}
+
+#[test]
+fn pagerduty_checks_only_the_twenty_newest_open_pages_once_per_pull() {
+    use serde_json::json;
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let (api, asked) = serve(move |line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            let count = if first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                21
+            } else {
+                0
+            };
+            let pages = (0..count)
+                .map(|i| {
+                    json!({
+                        "id": format!("P{:02}", 21-i), "status": "acknowledged",
+                        "created_at": format!("2026-10-20T08:{i:02}:00Z")
+                    })
+                })
+                .collect::<Vec<_>>();
+            ok(&json!({"incidents":pages}).to_string())
+        } else if line.contains("/incidents/P01 ") {
+            redirect("/incidents/P02")
+        } else {
+            ok(
+                r#"{"incident":{"id":"WRONG","status":"resolved","created_at":"2026-10-20T08:00:00Z"}}"#,
+            )
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    feed(&home, "pagerduty", &api);
+    pull_pages(&home, NOW);
+    let config = home.read("work/sources.yaml");
+    home.write(
+        "work/sources.yaml",
+        &format!("{config}{}", config.lines().nth(1).unwrap()),
+    );
+    let out = pull_pages(&home, NOW);
+    let requests = asked.lock().unwrap();
+    let details = requests
+        .iter()
+        .filter(|r| r.contains("/incidents/"))
+        .collect::<Vec<_>>();
+    assert_eq!(details.len(), 20, "{out}");
+    assert_eq!(out.matches("note:").count(), 1, "{out}");
+    assert!(
+        out.contains("21 pages could not be checked")
+            && out.contains("20-request limit")
+            && out.contains("answer not understood")
+            && out.contains("HTTP 302"),
+        "{out}"
+    );
+    for i in 1..=20 {
+        assert!(details
+            .iter()
+            .any(|r| r.contains(&format!("/incidents/P{i:02} "))));
+    }
+    assert_eq!(
+        home.read("work/feed/events.jsonl")
+            .matches("acknowledged")
+            .count(),
+        21
+    );
+}
+
+/// One list, then empty lists. Only the oldest of 21 has a confirmed resolution.
+fn missing_pages(count: usize) -> (Home, Asked) {
+    use serde_json::json;
+    let initial = std::sync::atomic::AtomicBool::new(true);
+    let (api, asked) = serve(move |line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if line.contains("/log_entries") {
+            ok(r#"{"log_entries":[]}"#)
+        } else if line.contains("/incidents?") {
+            let n = if initial.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                count
+            } else {
+                0
+            };
+            let pages = (0..n)
+                .map(|i| {
+                    json!({
+                        "id": format!("P{i:02}"), "title":"synthetic-canary", "status":"triggered",
+                        "created_at": format!("2026-10-20T08:{i:02}:00Z")
+                    })
+                })
+                .collect::<Vec<_>>();
+            ok(&json!({"incidents":pages}).to_string())
+        } else if line.contains("/incidents/P00 ") && count == 21 {
+            ok(
+                r#"{"incident":{"id":"P00","status":"resolved","created_at":"2026-10-20T08:00:00Z"}}"#,
+            )
+        } else {
+            NOT_FOUND.into()
+        }
+    });
+    let home = Home::new(&[
+        SETTINGS,
+        PLAIN,
+        ("day/watch.json", r#"{"state":"on"}"#),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- {id: t1, title: Sample, status: open, source: user}\n",
+        ),
+    ]);
+    home.write(
+        "work/connectors.yaml",
+        &format!("connectors:\n- {{kind: pagerduty, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+    pull_pages(&home, NOW);
+    (home, asked)
+}
+
+fn watch_pages(home: &Home) -> String {
+    let _ = std::fs::remove_file(home.data.join("day/cursors.json"));
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[TOKEN, ("CAREERBREW_NOTIFY", "off")],
+        &["__day-watch", "--interval=1", "--turns=1"],
+    );
+    assert_eq!(code, 0);
+    for message in [&out, &err, &home.read("logs/events.jsonl")] {
+        assert!(!message.contains("synthetic-canary") && !message.contains(TOKEN.1));
+    }
+    assert_eq!(out.matches("could not be checked").count(), 1, "{out}");
+    out
+}
+
+#[test]
+fn watcher_reports_unchecked_pages_once() {
+    let (home, _) = missing_pages(3);
+    let out = watch_pages(&home);
+    assert!(out.contains("3 pages could not be checked (HTTP 404)"));
+    assert!(out.contains("careerbrew data show work/feed/unchecked.json"));
+    assert!(!out.contains("pagerduty:P"));
+}
+
+fn assert_page_health(home: &Home, reason: &str) {
+    for path in ["/api/today", "/api/setup"] {
+        let (status, body) = home.get(NOW, path).unwrap();
+        assert_eq!(status, 200);
+        let rows = if path == "/api/today" {
+            &body["feed_health"]["sources"]
+        } else {
+            &body["connectors"]
+        };
+        assert!(rows.to_string().contains(reason), "{path}");
+        assert!(!rows.to_string().contains("synthetic-canary"));
+    }
+}
+
+#[test]
+fn watcher_keeps_a_whole_check_failure_visible_until_recovery() {
+    let (home, _) = missing_pages(3);
+    // The list succeeds, but the follow-up cannot save its result.
+    let path = home.data.join("work/feed/unchecked.json");
+    std::fs::create_dir(&path).unwrap();
+    let out = watch_pages(&home);
+    assert!(out.contains("missing pages could not be checked"));
+    assert!(out.contains("The next pull tries again"));
+    assert_page_health(&home, "missing pages could not be checked");
+    std::fs::remove_dir(path).unwrap();
+    let out = watch_pages(&home);
+    assert!(out.contains("3 pages could not be checked"));
+    assert_page_health(&home, "3 pages could not be checked");
+    assert!(!home
+        .read("work/feed/source-errors.json")
+        .contains("missing pages could not be checked"));
+}
+
+#[test]
+fn twenty_persistent_not_found_answers_do_not_starve_the_oldest_page() {
+    let (home, asked) = missing_pages(21);
+    for turn in 1..=2 {
+        asked.lock().unwrap().clear();
+        let out = watch_pages(&home);
+        let requests = asked.lock().unwrap();
+        let details = requests
+            .iter()
+            .filter(|line| line.contains("/incidents/"))
+            .collect::<Vec<_>>();
+        assert_eq!(details.len(), 20);
+        if turn == 1 {
+            assert!(out.contains("21 pages could not be checked"));
+            assert!(details[0].contains("/incidents/P20 "));
+            assert!(details.iter().all(|line| !line.contains("/incidents/P00 ")));
+        } else {
+            assert!(details[0].contains("/incidents/P00 "));
+            assert!(out.contains("20 pages could not be checked"));
+        }
+    }
+    let (_, asks) = home.get(NOW, "/api/feed/asks").unwrap();
+    assert_eq!(asks["total"], 20);
+    let ids = home.read("work/feed/unchecked.json");
+    assert!(!ids.contains("pagerduty:P00"));
+    for i in 1..=20 {
+        assert!(ids.contains(&format!("pagerduty:P{i:02}")));
+    }
+    assert!(home.read("work/feed/events.jsonl").lines().any(|line| {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        row["id"] == "pagerduty:P00" && row["status"] == "resolved"
+    }));
+}
+
 /// `count` numbered rows, as `row` writes each one.
 fn numbered(count: usize, row: impl Fn(usize) -> String) -> String {
     (0..count).map(row).collect::<Vec<_>>().join(",")

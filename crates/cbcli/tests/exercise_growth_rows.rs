@@ -51,9 +51,9 @@ fn wrapped(ex: &Value, name: &str, inner: &str, wrapper: &str) -> String {
 fn slow_samples_of_the_largest_size_do_not_reject_quadratic_growth() {
     // A made-up CPU clock. At n=4 all runs but one cost twice as much, as on a
     // busy machine. The median alone would show cubic growth.
-    let clock = "import time\nelapsed = 0.0\nlarge = 0\ntime.process_time = lambda: elapsed\n\ndef make(n):\n    return [n]\n";
+    let clock = "import time\nelapsed = 0.0\nlarge = 0\ntime.process_time = lambda: elapsed\n";
     let code = "def f(n):\n    global large, elapsed\n    large += n == 4\n    elapsed += n * n / (64 if n < 4 or large == 1 else 32)\n";
-    let (rows, decision) = scaled(&synthetic(clock), code);
+    let (rows, decision) = scaled(&synthetic(PLAIN_INPUT), &format!("{clock}{code}"));
     assert_eq!(decision["ok"], true, "{decision} {rows:?}");
     assert_eq!(decision["slope"], json!(2.0), "{rows:?}");
 }
@@ -163,4 +163,51 @@ fn the_tree_search_reference_passes_and_a_full_walk_is_rejected() {
         let missed = problems[0].contains("misses its own complexity");
         assert!(missed, "{problems:?}");
     }
+}
+
+// Intentional difference from the old grader: no tie across the top-five cutoff.
+#[test]
+fn complete_frequency_buckets_reach_exactly_k() {
+    let ex = exercise("top-k-frequent-elements");
+    let code = r#"
+from collections import Counter
+
+def top_k_frequent(nums, k):
+    buckets = [[] for _ in range(len(nums) + 1)]
+    for value, count in Counter(nums).items():
+        buckets[count].append(value)
+    out = []
+    while len(out) != k:
+        out.extend(buckets.pop())
+    return out
+"#;
+    assert_linear_solution(&ex, code);
+}
+
+fn assert_linear_solution(ex: &Value, code: &str) {
+    let out = practice().run(ex, code).unwrap();
+    let results = out["results"].as_array().unwrap();
+    assert_eq!(results.len(), 5);
+    assert!(results.iter().all(|row| row["ok"] == true), "{out}");
+    let rows = out["scale"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{out}");
+    let decision = decide::complexity(ex.get("scale"), rows).unwrap();
+    assert_eq!(decision["ok"], true, "{decision} {out}");
+}
+
+// Intentional difference: generator definitions cannot replace learner helpers.
+#[test]
+fn learner_helpers_keep_their_names_during_scaling() {
+    let mut ex = exercise("contains-duplicate");
+    assert_linear_solution(
+        &ex,
+        "def make(xs): return set(xs)\ndef contains_duplicate(nums): return len(make(nums)) != len(nums)",
+    );
+
+    ex["scale"]["generator"] =
+        json!("def build(n): return list(range(n))\ndef make(n): return [build(n)]");
+    assert_linear_solution(
+        &ex,
+        "def build(xs): return set(xs)\ndef contains_duplicate(nums): return len(build(nums)) != len(nums)",
+    );
 }

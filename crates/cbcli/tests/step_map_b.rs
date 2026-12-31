@@ -850,6 +850,43 @@ fn the_block_and_proof_pack_use_the_same_headcount_rule() {
     }
 }
 
+/// #3347: the pack lists every accomplishment. Python stopped at 40 without a word.
+#[test]
+fn a_proof_pack_lists_more_than_40_accomplishments() {
+    let words = [
+        "parser",
+        "exporter",
+        "scheduler",
+        "importer",
+        "indexer",
+        "router",
+    ];
+    let rows: Vec<Value> = (0..41)
+        .map(|i| {
+            let title = format!(
+                "Improved the {} and {} checks",
+                words[i % 6],
+                words[(i / 6) % 6]
+            );
+            let day = format!("2026-{:02}-{:02}", 9 - i / 28, 28 - i % 28);
+            note(&format!("n{i}"), &title, &day)
+        })
+        .collect();
+    let case = flow(
+        "pack-41",
+        &[("work/evidence.jsonl", &jsonl(&rows))],
+        "work linkedin --pack",
+    )
+    .pages();
+    let got = play(&case, &Side::Native, map_ids::Ids::default());
+    let said = got["said"][0].to_string();
+    assert!(said.contains("proof pack: 41 accomplishment(s)"), "{said}");
+    let page = got["files"]["out/reports/latest.html"].as_str().unwrap();
+    assert!(page.contains("41 row(s)"));
+    // The oldest row is the last one.
+    assert!(page.contains("2026-08-16"));
+}
+
 #[test]
 fn proof_pack() {
     let (profile, evidence) = seed();
@@ -1806,6 +1843,8 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     }
     std::env::set_var("CAREERBREW_NOW", STANDUP);
     std::env::set_var("CAREERBREW_EVENTS", "off");
+    // The page's runs ask no model, as the runs above.
+    std::env::set_var("CAREERBREW_LLM", "off");
     std::env::set_var("TZ", "Etc/GMT+4");
     std::env::set_var(DECK, &deck);
     let state = server::State::new(

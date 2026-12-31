@@ -71,12 +71,82 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
     })
 }
 
+// Intentional difference #3344. Python treated the gap before December 7
+// as the last week. Restore just that blocker for the recorded page hashes.
+fn before_gap(mut text: String) -> String {
+    let html = text.contains("<li>Pivot line crossed: past-target-hours");
+    let (start, end, separator) = if html {
+        ("<li>", "</li>", "")
+    } else {
+        ("{", "}", ",\n  ")
+    };
+    let at = text.find("Pivot line crossed: past-target-hours").unwrap();
+    let from = text[..at].rfind(start).unwrap();
+    let to = at + text[at..].find(end).unwrap() + end.len();
+    let blocker = text[from..to]
+        .replace("past-target-hours", "past-target")
+        .replace("over 19.5 h", "past week 3")
+        .replace("hours target is missed", "target is missed");
+    text.insert_str(from, &format!("{blocker}{separator}"));
+    text.replace("Blockers (3)", "Blockers (4)")
+        .replace(
+            "Blockers <span class=\"count\">(3)",
+            "Blockers <span class=\"count\">(4)",
+        )
+        .replace("<b>3</b>lines crossed", "<b>4</b>lines crossed")
+        .replace("\"lines_crossed\": 3", "\"lines_crossed\": 4")
+}
+
 fn same(home: &Home, args: &[&str], label: &str) {
+    if label == "saved plan week json" && !oracle::recording() {
+        let mut case = oracle::replay_case(home, args, label);
+        let got = observe(home, args, &Side::Native);
+        let expected = &mut case["python"];
+        let mut week: serde_json::Value =
+            serde_json::from_str(expected["stdout"].as_str().unwrap()).unwrap();
+        let target = week["lines"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|line| line["id"] == "past-target")
+            .unwrap();
+        target["from_week"] = 11.into();
+        target["tripped"] = false.into();
+        // Intentional difference #3344. The same seven-week gap pauses the 2x clock.
+        let pivot = week["lines"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|line| line["id"] == "past-pivot")
+            .unwrap();
+        pivot["from_week"] = 27.into();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&got.stdout).unwrap(),
+            week
+        );
+        expected["stdout"] = got.stdout.clone().into();
+        let event = &mut expected["events"][0];
+        *event = event
+            .as_str()
+            .unwrap()
+            .replace("lines\": 4;", "lines\": 3;")
+            .into();
+        oracle::compare(&case, &got, true, label);
+        return;
+    }
     // Intentional difference #1317. Compare the recorded page hashes after
     // restoring just the old hour labels on these zero- or one-offer pages.
     if args == ["jobs", "week"] && !oracle::recording() {
         let mut case = oracle::replay_case(home, args, label);
         let mut direct = observe(home, args, &Side::Native);
+        if label == "saved plan week page" {
+            direct.stdout = direct.stdout.replace("3 blocker(s)", "4 blocker(s)");
+            for event in &mut direct.events {
+                *event = event
+                    .replace("lines\": 3;", "lines\": 4;")
+                    .replace("blockers\": 3;", "blockers\": 4;");
+            }
+        }
         if label == "week step lines" {
             let stdout = &mut case["python"]["stdout"];
             *stdout = stdout
@@ -94,8 +164,20 @@ fn same(home: &Home, args: &[&str], label: &str) {
                 continue;
             }
             let text = std::fs::read_to_string(home.data.join(path)).unwrap();
+            let text = if label == "saved plan week page" {
+                before_gap(text)
+            } else {
+                text
+            };
             // #769: a missing practice value was a zero on the recorded page.
             let text = text
+                // Intentional difference #3343: Python printed zero for empty steps.
+                .replace("applied to screen –", "applied to screen 0%")
+                .replace("screen to onsite –", "screen to onsite 0%")
+                .replace("onsite to offer –", "onsite to offer 0%")
+                .replace("to screen \\u2013", "to screen 0%")
+                .replace("to onsite \\u2013", "to onsite 0%")
+                .replace("to offer \\u2013", "to offer 0%")
                 .replace(
                     "drill score no data yet (14 days)",
                     "drill score 0% (14 days)",
@@ -131,12 +213,19 @@ fn every_metric(h: &Home, label: &str) {
     for &name in METRICS {
         let text = ["jobs", "metric", name];
         let json = ["jobs", "metric", name, "--json"];
-        if !matches!(name, "drill-score" | "card-retention") {
+        if !matches!(
+            name,
+            "drill-score"
+                | "card-retention"
+                | "applied-to-screen"
+                | "screen-to-onsite"
+                | "onsite-to-offer"
+        ) {
             same(h, &text, label);
             same(h, &json, label);
             continue;
         }
-        // #769: Keep all recorded fields and events. Only the empty value differs.
+        // #769 and #3343: Keep all recorded fields and events. Only the empty value differs.
         let mut plain = oracle::replay_case(h, &text, label);
         let mut structured = oracle::replay_case(h, &json, label);
         let saved = structured["python"]["stdout"].as_str().unwrap();
@@ -533,6 +622,30 @@ fn check_practice_page(h: &Home, drill: &str, cards: &str) {
             "Practice: drill score {drill} (14 days), card retention {cards} (30 days)"
         )));
     }
+}
+
+#[test]
+fn week_page_distinguishes_zero_from_an_unreached_stage() {
+    strict(NOW);
+    let h = home("five-applications", &[ZONE, PLAIN]);
+    let mut rows = String::new();
+    for i in 1..=5 {
+        let row = serde_json::json!({
+            "company": format!("Example {i}"), "tier": "target",
+            "stage": "applied", "at": "2026-11-30T09:00:00+00:00"
+        });
+        rows.push_str(&row.to_string());
+        rows.push('\n');
+    }
+    std::fs::create_dir_all(h.data.join("jobs")).unwrap();
+    std::fs::write(h.data.join("jobs/applications.jsonl"), rows).unwrap();
+    // observe() restores the initial home and would discard these five rows.
+    let out = observe_current(&h, &["jobs", "week"], &Side::Native);
+    assert_eq!(out.code, Some(0));
+    // Intentional Python difference (#3343): no percentage without samples.
+    let page = std::fs::read_to_string(h.data.join("out/reports/latest.html")).unwrap();
+    assert!(page.contains("Funnel: 5 applied, 0 screen, 0 onsite, 0 offer"));
+    assert!(page.contains("applied to screen 0%, screen to onsite –, onsite to offer –"));
 }
 
 #[test]

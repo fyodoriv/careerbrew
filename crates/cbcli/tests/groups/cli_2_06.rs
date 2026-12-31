@@ -34,6 +34,20 @@ mod step_rust32;
 mod step_rust33;
 #[path = "../step_task_links.rs"]
 mod step_task_links;
+#[path = "../step_work_budget.rs"]
+mod step_work_budget;
+#[path = "../step_work_chat.rs"]
+mod step_work_chat;
+#[path = "../step_work_label.rs"]
+mod step_work_label;
+#[path = "../step_work_measure.rs"]
+mod step_work_measure;
+#[path = "../step_work_rank.rs"]
+mod step_work_rank;
+#[path = "../step_work_start.rs"]
+mod step_work_start;
+#[path = "../step_work_teacher.rs"]
+mod step_work_teacher;
 #[path = "../story_outcomes.rs"]
 mod story_outcomes;
 #[path = "../waiting_reviews.rs"]

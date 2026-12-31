@@ -214,6 +214,8 @@ pub(super) struct Refresh {
     runs: Vec<&'static str>,
     mail: Option<crate::steps::rust10::hunt::MailPlan>,
     source_errors: Vec<(&'static str, &'static str)>,
+    /// The source lists this cycle read and could not use (#2694).
+    pub(super) unread: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
     /// The snapshot and pivots from the read-only changes preview.
     changes: Option<crate::steps::rust25::Checked>,
@@ -302,6 +304,38 @@ fn get_str<'a>(value: &'a Canon, name: &str) -> Option<&'a str> {
         Some(Canon::Str(s)) => Some(s),
         _ => None,
     }
+}
+
+/// Saves one source's checkpoint over the file as it is now: another watcher
+/// can have checked a source that this turn skipped (#3298). The file has its
+/// own lock: a `day loop run` from before an update holds the `day` folder. A
+/// failed mail check keeps the `last_good` of that fresh read.
+fn save_cursor(
+    store: &Store<'_>,
+    root: &Path,
+    mut cursors: Vec<(Canon, Canon)>,
+    name: &str,
+    mut cursor: Vec<(Canon, Canon)>,
+) -> Result<Vec<(Canon, Canon)>, &'static str> {
+    let path = root.join("day/cursors.json");
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let _lock = careerbrew_vault::lock::hold_exact(&lock).map_err(|_| "refresh")?;
+    if let Canon::Map(saved) = store
+        .read_json(&path, Canon::Null, false)
+        .map_err(|_| "refresh")?
+    {
+        cursors = saved;
+    }
+    if name == "mail" && cursor.iter().any(|(k, _)| *k == key("error")) {
+        if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
+            cursor.push((key("last_good"), at.clone()));
+        }
+    }
+    super::set_pair(&mut cursors, name, Canon::Map(cursor));
+    store
+        .write_json(&path, &Canon::Map(cursors.clone()))
+        .map_err(|_| "refresh")?;
+    Ok(cursors)
 }
 
 /// The mail cursor's `last_good` as `run_cycle` reads it: the saved one, else
@@ -1151,6 +1185,7 @@ fn plan_as(
     // Only due sources participate. A bad source still gets its checkpoint,
     // and the rest of this cycle runs normally.
     let mut source_errors = Vec::new();
+    let mut unread = Vec::new();
     let mut mail = None;
     if runs.contains(&"mail") {
         let last = Canon::Map(cursors.clone());
@@ -1162,7 +1197,10 @@ fn plan_as(
             source_errors.push(("mail", class));
         } else {
             match watch_source(store, root, "mail")? {
-                WatchSource::Failed(class) => source_errors.push(("mail", class)),
+                WatchSource::Failed(class) => {
+                    source_errors.push(("mail", class));
+                    unread.push("mail.yaml");
+                }
                 WatchSource::Mail => {
                     mail = Some(crate::steps::rust10::hunt::plan_mail(root, store, true)?)
                 }
@@ -1181,6 +1219,11 @@ fn plan_as(
         return None;
     }
     let calendar_error = source.failure();
+    // Every turn reads this list and leaves the day log out when it is
+    // damaged, so every turn says so, also when the calendar is not due.
+    if calendar_error.is_some() {
+        unread.push("day/calendars.yaml");
+    }
     let pivots = changes.as_ref().and_then(|preview| preview.pivots.as_ref());
     let meetings = if runs.contains(&"calendar") {
         match source {
@@ -1294,6 +1337,7 @@ fn plan_as(
         sent,
         runs,
         source_errors,
+        unread,
         mail,
         cursors,
         changes,
@@ -1355,12 +1399,8 @@ fn usage() -> (f64, f64) {
 
 /// The text of a pop-up as `watch.notify` sends it: redacted, then cut to
 /// 180 characters.
-fn popup_text(message: &str, terms: &[String], ties: bool) -> String {
-    let said = if ties {
-        careerbrew_policy::outputs::redact_union(message, terms)
-    } else {
-        careerbrew_policy::outputs::redact(message, terms)
-    };
+fn popup_text(message: &str, terms: &[String]) -> String {
+    let said = careerbrew_policy::outputs::redact(message, terms);
     said.chars().take(180).collect()
 }
 
@@ -1379,8 +1419,8 @@ pub(super) fn pop_up_through(
     message: &str,
     send: &dyn Fn(&[String]) -> Option<()>,
 ) -> Option<()> {
-    let (terms, ties) = crate::all_terms(root)?;
-    send(&pop_up_args(&popup_text(message, &terms, ties)))
+    let (terms, _) = crate::all_terms(root)?;
+    send(&pop_up_args(&popup_text(message, &terms)))
 }
 
 /// The message stays one argument: it is never part of the script.
@@ -1527,7 +1567,7 @@ impl Refresh {
         store: &Store<'_>,
         extra: &dyn Fn(&str) -> bool,
     ) -> Result<CycleStats, &'static str> {
-        self.run_with_notifier(ctx, store, extra, &pop_up)
+        self.run_with_notifier(ctx, store, extra, &pop_up, &|_| {})
     }
 
     pub(super) fn run_with_notifier(
@@ -1536,6 +1576,7 @@ impl Refresh {
         store: &Store<'_>,
         extra: &dyn Fn(&str) -> bool,
         notify: &dyn Fn(&Path, &str) -> Option<()>,
+        log: &dyn Fn(&str),
     ) -> Result<CycleStats, &'static str> {
         let root = ctx.root.as_path();
         let (cpu_before, _) = usage();
@@ -1559,20 +1600,31 @@ impl Refresh {
             match *name {
                 // The pull logs its own rows.
                 "feed" if !self.feed.is_empty() => {
-                    failed = crate::steps::rust09::populated::pull_turn(root, &self.feed)
-                        .err()
-                        .map(str::to_owned);
+                    failed = match crate::steps::rust09::populated::pull_turn(root, &self.feed) {
+                        Ok(note) => {
+                            if let Some(note) = note {
+                                log(&format!("note: {note}"));
+                            }
+                            None
+                        }
+                        Err(class) => Some(class.to_owned()),
+                    };
                 }
-                "feed" => emit_fields(
-                    root,
-                    "work.feed.pull",
-                    &[
-                        ("errors", canon_int(0)),
-                        ("new", canon_int(0)),
-                        ("sources", canon_int(0)),
-                        ("status", key("ok")),
-                    ],
-                ),
+                "feed" => {
+                    // A removed source takes its message with it (#3332). A
+                    // list that cannot be written fails no turn.
+                    let _ = careerbrew_feed::unread::clear(root);
+                    emit_fields(
+                        root,
+                        "work.feed.pull",
+                        &[
+                            ("errors", canon_int(0)),
+                            ("new", canon_int(0)),
+                            ("sources", canon_int(0)),
+                            ("status", key("ok")),
+                        ],
+                    )
+                }
                 "evidence" => {
                     if self.evidence.collects() {
                         // The step logs its own rows.
@@ -1695,19 +1747,11 @@ impl Refresh {
                     ],
                 );
                 cursor.push((key("error"), Canon::Str(class)));
-                if *name == "mail" {
-                    if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
-                        cursor.push((key("last_good"), at.clone()));
-                    }
-                }
             } else if let Some(started) = mail_started {
                 let now = Canon::Str(started.format("%Y-%m-%dT%H:%M:%S").to_string());
                 cursor.push((key("last_good"), now));
             }
-            super::set_pair(&mut cursors, name, Canon::Map(cursor));
-            store
-                .write_json(&root.join("day/cursors.json"), &Canon::Map(cursors.clone()))
-                .map_err(|_| "refresh")?;
+            cursors = save_cursor(store, root, cursors, name, cursor)?;
         }
         // `_rebuild`'s notice, against the state as it is now.
         let notice = |p: usize, q: usize| -> Result<(), &'static str> {
@@ -1943,10 +1987,10 @@ mod tests {
     #[test]
     fn a_pop_up_is_redacted_then_cut() {
         let terms = vec!["proposal".to_owned()];
-        let said = super::popup_text("careerbrew has 1 proposal(s)", &terms, false);
+        let said = super::popup_text("careerbrew has 1 proposal(s)", &terms);
         assert_eq!(said, "careerbrew has 1 [REDACTED](s)");
         let long = format!("{} proposal", "x".repeat(170));
-        let said = super::popup_text(&long, &terms, false);
+        let said = super::popup_text(&long, &terms);
         assert_eq!(said, format!("{} [REDACTED", "x".repeat(170)));
         assert_eq!(said.chars().count(), 180);
     }

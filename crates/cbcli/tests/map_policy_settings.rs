@@ -610,7 +610,14 @@ fn check(got: &Value, want: &[&str], corporate: bool, case: &str) {
     all.extend(names(&got["skipped"], "track"));
     all.sort_unstable();
     {
-        let mut every = vec!["corporate-setup", "work-day", "learn"];
+        let mut every = vec![
+            "corporate-setup",
+            "work-day",
+            "learn",
+            "app",
+            "checkup",
+            "grind",
+        ];
         if !corporate {
             every.extend(["job-switch", "indie", "plan"]);
         }
@@ -788,7 +795,6 @@ fn a_work_word_runs_its_track_alone_and_other_words_keep_the_plan() {
         ("learn the payments repo", "learn"),
         ("STUDY", "job-switch"),
         ("plan the revamp", "plan"),
-        ("setup", "corporate-setup"),
         ("work", "work-day"),
         ("day", "work-day"),
     ] {
@@ -836,7 +842,8 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
             assert!(!["job-switch", "indie", "plan"].contains(&track.as_str().unwrap()));
         }
     }
-    for (argument, want) in [("setup", "corporate-setup"), ("learn onboarding", "learn")] {
+    {
+        let (argument, want) = ("learn onboarding", "learn");
         let got = mode(&home, argument);
         assert_eq!(names(&got["tracks"], "id"), [want]);
         assert_eq!(got["argument"], argument);
@@ -864,7 +871,7 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
 #[test]
 fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
     let home = Home::new(&[QUIET]);
-    for id in ["corporate-setup", "work-day", "job-switch"] {
+    for id in ["work-day", "job-switch"] {
         let forms = [id.to_owned(), format!("{id}."), format!("--force {id} now")];
         for word in &forms {
             let got = mode(&home, word);
@@ -878,7 +885,7 @@ fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
         assert_eq!(names(&got["tracks"], "id"), ["indie"], "{word}");
         assert_eq!(got["refused"], json!(""), "{word}");
     }
-    let every = "corporate-setup, work-day, job-switch, indie, learn, plan";
+    let every = "work-day, job-switch, indie, learn, plan, app, checkup, grind";
     for (word, named) in [
         ("indei", "indei"),
         ("End the day", "end"),
@@ -899,7 +906,7 @@ fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
     assert_eq!(got["tracks"], json!([]));
     assert_eq!(
         got["refused"],
-        json!("I do not know `indei`; tracks: corporate-setup, work-day, learn")
+        json!("I do not know `indei`; tracks: work-day, learn, app, checkup, grind")
     );
     let got = mode(&home, "job-switch");
     check(&got, &["corporate-setup", "work-day"], true, "job-switch");
@@ -913,26 +920,43 @@ fn each_track_names_files_that_exist_and_work_is_the_one_command() {
     let tracks = text(&repo().join("skills/careerbrew-work-day/tracks.md"));
     let mut arguments: Vec<String> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    for argument in ["setup", "work", "study", "indie", "learn", "plan"] {
+    for argument in [
+        "work", "study", "indie", "learn", "plan", "app", "checkup", "grind",
+    ] {
         let got = mode(&home, argument);
         let track = &got["tracks"][0];
         let id = track["id"].as_str().unwrap().to_owned();
         assert!(!track["skills"].as_array().unwrap().is_empty());
+        let part = matches!(id.as_str(), "app" | "checkup" | "grind");
         for skill in track["skills"].as_array().unwrap() {
             let skill = skill.as_str().unwrap();
             let file = skill.replace("$(careerbrew where)/", "");
-            assert!(file.ends_with("/SKILL.md"), "{id}: {skill}");
+
             assert!(repo().join(&file).is_file(), "{id}: {skill} is missing");
+            if part {
+                assert_eq!(file, format!("skills/careerbrew-work-day/parts/{id}.md"));
+                assert!(tracks.contains(&file));
+                continue;
+            }
+            assert!(file.ends_with("/SKILL.md"), "{id}: {skill}");
             let short = file.rsplit("skills/").next().unwrap();
             assert!(work.contains(short), "/work loads {file} for {id}");
         }
-        assert!(track["start"].as_str().unwrap().starts_with("careerbrew "));
-        assert!(!track["done_when"].as_str().unwrap().is_empty(), "{id}");
-        assert!(work.contains(&format!("`{id}`")), "/work names {id}");
-        assert!(
-            tracks.contains(&format!("## `{id}`")),
-            "tracks.md explains {id}"
+        assert_eq!(
+            track["start"].as_str().unwrap().split_whitespace().next(),
+            Some("careerbrew")
         );
+        assert!(!track["done_when"].as_str().unwrap().is_empty(), "{id}");
+        if part {
+            assert!(work.contains(&format!("/work {id}")));
+            assert!(tracks.contains(&format!("| `{id}` |")));
+        } else {
+            assert!(work.contains(&format!("`{id}`")), "/work names {id}");
+            assert!(
+                tracks.contains(&format!("## `{id}`")),
+                "tracks.md explains {id}"
+            );
+        }
         for (_, value) in got["arguments"].as_object().unwrap() {
             arguments.push(value.as_str().unwrap().to_owned());
         }
@@ -941,13 +965,14 @@ fn each_track_names_files_that_exist_and_work_is_the_one_command() {
     arguments.sort_unstable();
     arguments.dedup();
     seen.sort_unstable();
-    assert_eq!(arguments, seen, "every track can be asked for by name");
+    assert_eq!(arguments, seen, "every selectable track has a name");
 
     for old in ["indie.md", "careerbrew-corporate.md", "careerbrew-learn.md"] {
         assert!(!repo().join("commands").join(old).exists(), "{old}");
     }
     assert!(work.contains("careerbrew day run --json") && work.contains("`mode`"));
     assert!(work.contains("CAREERBREW_WORK_ARGS=") && work.contains("single quotes"));
+    assert!(text(&repo().join("docs/agent-hosts.md")).len() <= 7000);
     assert!(work.len() <= 7000, "/work uses {} bytes", work.len());
     assert!(work.contains("skills/careerbrew-work-day/tracks.md"));
 }
@@ -1906,4 +1931,384 @@ fn a_literal_token_is_named_and_never_shown() {
     assert!(!out.contains("xoxp-literal"), "{out}");
     let page = home.data.join("out/reports/latest.html");
     assert!(!text(&page).contains("xoxp-literal"));
+}
+
+/// A `restic` stand-in: one snapshot dated 2 December, one more dated a day
+/// later when the repository holds `later`, and a note of each pruning.
+fn fake_restic(home: &Home) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let tool = home.base.join("bin/restic");
+    std::fs::create_dir_all(tool.parent().unwrap()).unwrap();
+    let script = r#"#!/bin/sh
+set -eu
+repo=$3
+id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+later=
+case "$4" in
+  init) /bin/mkdir -p "$repo/snapshots"; : > "$repo/config" ;;
+  --json)
+    case "$5" in
+      backup)
+        /usr/bin/tar -cf "$repo/pending" --null -T -
+        printf '{"message_type":"summary","snapshot_id":"%s"}\n' "$id" ;;
+      snapshots)
+        [ ! -e "$repo/later" ] || later=',{"time":"2026-12-03T10:00:00Z","id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'
+        printf '[{"time":"2026-12-02T10:00:00Z","original":"%s","id":"%s"}%s]\n' "$id" "$id" "$later" ;;
+      *) exit 1 ;;
+    esac ;;
+  restore) /bin/mkdir -p "$8"; /usr/bin/tar -xf "$repo/pending" -C "$8" ;;
+  tag) /bin/cp "$repo/pending" "$repo/snapshots/$id" ;;
+  forget) : > "$repo/pruned" ;;
+  *) exit 1 ;;
+esac
+"#;
+    std::fs::write(&tool, script).unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:/usr/bin:/bin", tool.parent().unwrap().display())
+}
+
+/// `backup create` into `<home>/repository` through the stand-in.
+fn create_backup(home: &Home) -> (i32, String, PathBuf) {
+    let path = fake_restic(home);
+    let repository = home.base.join("repository");
+    let envs = [
+        ("CAREERBREW_BACKUP_DIRS", repository.to_str().unwrap()),
+        ("PATH", path.as_str()),
+    ];
+    let (code, out) = said(home, &envs, &["backup", "create"]);
+    (code, out, repository)
+}
+
+// #3295: ten backups of an emptied folder pruned every backup that held records.
+#[test]
+fn a_backup_of_a_folder_with_no_owner_records_is_refused() {
+    let home = Home::new(&[("logs/events.jsonl", "{}\n")]);
+    let (code, out, repository) = create_backup(&home);
+    assert_ne!(code, 0, "{out}");
+    assert!(
+        out.contains("No owner records found. Check CAREERBREW_HOME. Previous backups kept."),
+        "{out}"
+    );
+    assert!(!out.contains("backup written"), "{out}");
+    assert!(!repository.exists(), "a refusal wrote to the repository");
+
+    // Finder files and an unused lock are no records either.
+    let finder = Home::new(&[
+        (".DS_Store", "x"),
+        ("work/.DS_Store", "x"),
+        ("work/feed/.lock", ""),
+    ]);
+    let (code, out, repository) = create_backup(&finder);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("No owner records found."), "{out}");
+    assert!(!repository.exists(), "a refusal wrote to the repository");
+}
+
+// #3295: after the clock moved back, pruning removed the backup just written.
+#[test]
+fn a_backup_dated_before_an_earlier_one_prunes_nothing() {
+    let home = Home::new(&[("work/note.md", "made-up\n")]);
+    let (code, out, repository) = create_backup(&home);
+    assert_eq!(code, 0, "{out}");
+    assert!(repository.join("pruned").is_file(), "{out}");
+    assert!(!out.contains("Clock moved backward"), "{out}");
+
+    std::fs::remove_file(repository.join("pruned")).unwrap();
+    std::fs::write(repository.join("later"), "").unwrap();
+    let (code, out, _) = create_backup(&home);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("backup written and verified"), "{out}");
+    assert!(
+        out.contains("Clock moved backward. New backup kept. Pruning skipped."),
+        "{out}"
+    );
+    assert!(!repository.join("pruned").exists(), "pruned: {out}");
+}
+
+// #3309: a snapshot written while the clock ran ahead stayed "the latest".
+#[test]
+fn backup_verify_passes_over_a_snapshot_dated_in_the_future() {
+    let home = Home::new(&[("work/note.md", "made-up\n")]);
+    let (code, out, repository) = create_backup(&home);
+    assert_eq!(code, 0, "{out}");
+    // Every listed snapshot now carries the tags the reader asked for.
+    let tool = home.base.join("bin/restic");
+    let script = text(&tool).replace(
+        "  --json)\n",
+        r#"  --json)
+    tags=$(printf '"%s"' "$9" | sed 's/,/","/g')
+    printf '[{"time":"2999-01-01T00:00:00Z","id":"%064d","tags":[%s]},{"time":"2026-12-02T10:00:00Z","id":"%s","tags":[%s]}]\n' 7 "$tags" "$id" "$tags"
+    exit 0
+"#,
+    );
+    std::fs::write(&tool, script).unwrap();
+    let path = format!("{}:/usr/bin:/bin", tool.parent().unwrap().display());
+    let envs = [
+        ("CAREERBREW_BACKUP_DIRS", repository.to_str().unwrap()),
+        ("PATH", path.as_str()),
+    ];
+    let (code, out) = said(&home, &envs, &["backup", "verify"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains(&format!("ok: {}", "a".repeat(64))), "{out}");
+}
+
+// #3309: run pages and a stopped write made an empty folder pass for records.
+#[test]
+fn written_pages_and_temporary_files_are_no_owner_records() {
+    let home = Home::new(&[
+        ("out/reports/run-1.html", "made-up\n"),
+        ("work/.note.md.42.0a1b2c3d.tmp", "made-up\n"),
+    ]);
+    let (code, out, repository) = create_backup(&home);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("No owner records found."), "{out}");
+    assert!(!repository.exists(), "a refusal wrote to the repository");
+
+    // A file the owner named `.tmp` is still a record.
+    let named = Home::new(&[("work/draft.tmp", "made-up\n")]);
+    let (code, out, _) = create_backup(&named);
+    assert_eq!(code, 0, "{out}");
+}
+
+// #3295: two names that differ in letter case left one file and said two.
+/// A Linux disk that reads `A.md` and `a.md` as one name needs a mount, which
+/// the hosted runner allows.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_restore_of_two_names_one_disk_reads_as_one_restores_nothing() {
+    use std::os::unix::fs::MetadataExt;
+    struct Mounted(PathBuf);
+    impl Drop for Mounted {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("sudo")
+                .args(["-n", "umount"])
+                .arg(&self.0)
+                .status();
+        }
+    }
+    let sudo = |args: &[&std::ffi::OsStr]| {
+        std::process::Command::new("sudo")
+            .arg("-n")
+            .args(args)
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    let (from, archive) = backup(&[("work/A.md", "first\n"), ("work/a.md", "second\n")]);
+
+    // A disk that keeps the two names apart restores both, as before.
+    let apart = from.base.join("apart");
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &apart);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&apart.join("work/A.md")), "first\n");
+    assert_eq!(text(&apart.join("work/a.md")), "second\n");
+
+    let image = from.base.join("fat.img");
+    std::fs::File::create(&image)
+        .unwrap()
+        .set_len(16 << 20)
+        .unwrap();
+    let disk = from.base.join("disk");
+    std::fs::create_dir(&disk).unwrap();
+    let owner = std::fs::metadata(&disk).unwrap();
+    let options = format!(
+        "loop,uid={},gid={},umask=077,quiet",
+        owner.uid(),
+        owner.gid()
+    );
+    let mounted = sudo(&["mkfs.vfat".as_ref(), image.as_os_str()])
+        && sudo(&[
+            "mount".as_ref(),
+            "-t".as_ref(),
+            "vfat".as_ref(),
+            "-o".as_ref(),
+            options.as_ref(),
+            image.as_os_str(),
+            disk.as_os_str(),
+        ]);
+    if !mounted {
+        assert!(
+            std::env::var_os("GITHUB_ACTIONS").is_none(),
+            "the runner must allow the vfat mount"
+        );
+        return;
+    }
+    let _mounted = Mounted(disk.clone());
+
+    let used = disk.join("used");
+    std::fs::create_dir(&used).unwrap();
+    std::fs::write(used.join("keep.md"), "live\n").unwrap();
+    for dest in [disk.join("recovered"), used.clone()] {
+        let (code, out) = restore_on_corporate(&from, &from, &archive, &dest);
+        assert_ne!(code, 0, "{dest:?}: {out}");
+        assert!(
+            out.contains("Two archive names collide on this disk. Nothing restored."),
+            "{dest:?}: {out}"
+        );
+        assert!(!out.contains("restored 2"), "{out}");
+    }
+    let names = |folder: &Path| {
+        std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&used), ["keep.md"]);
+    assert_eq!(names(&disk), ["used"]);
+
+    // Two folders that the disk reads as one hold both files, as before.
+    let (from, archive) = backup(&[("Work/x.md", "first\n"), ("work/y.md", "second\n")]);
+    // The folder on the folding disk holds a file, so the restore writes in place.
+    std::fs::create_dir(disk.join("merged")).unwrap();
+    std::fs::write(disk.join("merged/keep.md"), "live\n").unwrap();
+    for dest in [disk.join("merged"), from.base.join("merged")] {
+        let (code, out) = restore_on_corporate(&from, &from, &archive, &dest);
+        assert_eq!(code, 0, "{dest:?}: {out}");
+        assert_eq!(text(&dest.join("Work/x.md")), "first\n");
+        assert_eq!(text(&dest.join("work/y.md")), "second\n");
+    }
+    assert_eq!(names(&disk.join("merged/work")).len(), 2);
+}
+
+// #3295: whether two Unicode forms of é are one name is the disk's rule.
+#[test]
+fn a_restore_of_two_unicode_forms_follows_the_disk() {
+    // Each spelling lies in its own folder before packing: a disk that reads
+    // them as one name would keep only one file.
+    let from = Home::new(&[]);
+    let parts = [
+        ("one", "work/caf\u{e9}.md", "first\n"),
+        ("two", "work/cafe\u{301}.md", "second\n"),
+    ];
+    let mut tar = std::process::Command::new("/usr/bin/tar");
+    tar.env("COPYFILE_DISABLE", "1").args(["-czf", "-"]);
+    for (folder, name, content) in parts {
+        let folder = from.base.join(folder);
+        std::fs::create_dir_all(folder.join("work")).unwrap();
+        std::fs::write(folder.join(name), content).unwrap();
+        tar.arg("-C").arg(folder).arg(name);
+    }
+    let packed = tar.output().unwrap();
+    assert!(packed.status.success(), "{packed:?}");
+    let written = careerbrew_vault::synthetic_transfer::write_legacy_raw(
+        &packed.stdout,
+        &from.data,
+        &from.base.join("backup.key"),
+        &[from.base.join("archives")],
+        "20261202T100000Z",
+    )
+    .unwrap();
+    let archive = written[0].clone();
+    let ask = from.base.join("ask");
+    std::fs::create_dir(&ask).unwrap();
+    std::fs::write(ask.join("caf\u{e9}"), "").unwrap();
+    let one = ask.join("cafe\u{301}").exists();
+    let dest = from.base.join("restored");
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &dest);
+    if one {
+        assert_ne!(code, 0, "{out}");
+        assert!(
+            out.contains("Two archive names collide on this disk. Nothing restored."),
+            "{out}"
+        );
+        assert!(!dest.exists(), "{out}");
+    } else {
+        assert_eq!(code, 0, "{out}");
+        assert_eq!(text(&dest.join("work/caf\u{e9}.md")), "first\n");
+        assert_eq!(text(&dest.join("work/cafe\u{301}.md")), "second\n");
+    }
+}
+
+// #3295: only the folders that get a file need to take a new one.
+#[test]
+fn a_restore_writes_nothing_in_a_read_only_top_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    // The archive holds no top-level file: that folder takes none.
+    let from = Home::new(&[("work/note.md", "made-up\n")]);
+    std::fs::remove_file(from.data.join(".plaintext")).unwrap();
+    let key_path = from.base.join("backup.key");
+    let targets = [from.base.join("archives")];
+    let written =
+        write_legacy_fixture(&from.data, &key_path, &targets, "20261202T100000Z").unwrap();
+    let archive = written[0].clone();
+    from.write(".plaintext", "");
+    let used = from.base.join("used");
+    std::fs::create_dir_all(used.join("work")).unwrap();
+    let mode = |mode| std::fs::set_permissions(&used, std::fs::Permissions::from_mode(mode));
+    mode(0o500).unwrap();
+    let key = from.base.join("backup.key").display().to_string();
+    let args = [
+        "backup",
+        "restore",
+        archive.to_str().unwrap(),
+        used.to_str().unwrap(),
+    ];
+    let (code, out) = said(&from, &[("CAREERBREW_KEY_FILE", key.as_str())], &args);
+    mode(0o700).unwrap();
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&used.join("work/note.md")), "made-up\n");
+    assert_eq!(std::fs::read_dir(used.join("work")).unwrap().count(), 1);
+}
+
+// #3295: a backup made while `data edit` was open kept its plaintext copy.
+#[test]
+fn a_backup_leaves_out_the_copy_of_an_open_edit() {
+    let home = Home::new(&[
+        ("work/note.md", "made-up\n"),
+        (".edit/tmpAbc/note.md", "plaintext copy\n"),
+        ("work/.edit/kept.md", "a record\n"),
+    ]);
+    let (code, out, repository) = create_backup(&home);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("Backup complete. Temporary editing files excluded."),
+        "{out}"
+    );
+    let listed = std::process::Command::new("/usr/bin/tar")
+        .arg("-tf")
+        .arg(repository.join("snapshots").join("a".repeat(64)))
+        .output()
+        .unwrap();
+    let listed = String::from_utf8_lossy(&listed.stdout);
+    assert!(
+        !listed.lines().any(|line| line.starts_with(".edit")),
+        "{listed}"
+    );
+    assert!(listed.contains("work/.edit/kept.md"), "{listed}");
+
+    let quiet = Home::new(&[("work/note.md", "made-up\n")]);
+    std::fs::create_dir(quiet.data.join(".edit")).unwrap();
+    let (code, out, _) = create_backup(&quiet);
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("editing files"), "{out}");
+
+    // Only the folder holds editing copies. A file of that name is a record.
+    let file = Home::new(&[("work/note.md", "made-up\n"), (".edit", "a record\n")]);
+    let (code, out, repository) = create_backup(&file);
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("editing files"), "{out}");
+    let listed = std::process::Command::new("/usr/bin/tar")
+        .arg("-tf")
+        .arg(repository.join("snapshots").join("a".repeat(64)))
+        .output()
+        .unwrap();
+    let listed = String::from_utf8_lossy(&listed.stdout);
+    assert!(listed.lines().any(|line| line == ".edit"), "{listed}");
+    let kept = std::process::Command::new("/usr/bin/tar")
+        .arg("-xOf")
+        .arg(repository.join("snapshots").join("a".repeat(64)))
+        .arg(".edit")
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&kept.stdout), "a record\n");
+}
+
+#[test]
+fn repairs_are_automatic_and_the_retired_word_keeps_the_normal_plan() {
+    for home in [Home::new(&[QUIET]), Home::new(&[QUIET, CORPORATE])] {
+        let normal = mode(&home, "");
+        for old in ["setup", "corporate", "corporate-setup"] {
+            assert!(normal["arguments"].get(old).is_none());
+            assert_eq!(mode(&home, old), normal);
+        }
+    }
 }

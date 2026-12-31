@@ -126,7 +126,7 @@ pub fn read(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 
 /// A served POST act (after the front's length and JSON checks), or None.
 pub fn act(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
-    act_with_practice(ctx, dist, path, body, None)
+    act_with_practice(ctx, dist, path, body, None, false)
 }
 
 pub(crate) fn act_with_practice(
@@ -135,9 +135,10 @@ pub(crate) fn act_with_practice(
     path: &str,
     body: &Value,
     practice: Option<crate::teach_view::PracticeRunnerFactory>,
+    owner_grade: bool,
 ) -> Option<Answer> {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
-        serve_post(ctx, dist, path, body, practice)
+        serve_post(ctx, dist, path, body, practice, owner_grade)
     }))
     .ok()
     .flatten()
@@ -167,6 +168,7 @@ fn serve_post(
     path: &str,
     body: &Value,
     practice: Option<crate::teach_view::PracticeRunnerFactory>,
+    owner_grade: bool,
 ) -> Option<Answer> {
     let body = body.as_object()?;
     if path == "/api/goals" {
@@ -180,11 +182,19 @@ fn serve_post(
             public_dir(dist)?,
             &body,
             practice,
+            owner_grade,
         );
     }
     match path.split('/').collect::<Vec<_>>().as_slice() {
         ["", "api", "explanations", id, "flag"] => flag(ctx, dist, &unquote(id)?, body),
-        ["", "api", "cards", id, "review"] => card_review(ctx, dist, &unquote(id)?, body),
+        ["", "api", "cards", id, "review"] => match unquote(id) {
+            Some(id) => card_review(ctx, dist, &id, body),
+            // Without the id we cannot check the schedule before forwarding.
+            None if body.get("queue_only") == Some(&Value::Bool(true)) => Some(bad_request(
+                "cannot decode the card ID. Refresh Practice before grading again.",
+            )),
+            None => None,
+        },
         _ => None,
     }
 }
@@ -1265,6 +1275,10 @@ fn flag(
         };
     }
     let path = sub(&ctx.root, "tutor/explanation-flags.json")?;
+    // Held from the read to the save: a publish removes reports there.
+    let Ok(_lock) = careerbrew_tutor::public::writers_lock(&ctx.root) else {
+        return Some(Err((500, "could not save the report; try again".into())));
+    };
     let flags = read_json(ctx, &path)?;
     let mut flags = if truthy(&flags) {
         pairs_of(&flags)?
@@ -1359,14 +1373,15 @@ fn all_cards(ctx: &Context, public: &[Canon]) -> Option<Cards> {
         .by_id
         .values()
         .filter_map(|card| match get_pair(card, "question") {
-            Some(Canon::Str(q)) => Some(careerbrew_tutor::public::qhash(q)),
+            Some(Canon::Str(q)) => Some(careerbrew_tutor::public::lookup_keys(q)),
             _ => None,
         })
+        .flatten()
         .collect();
     for card in public {
         let question = text(card, "question")?;
-        let mut hashes = texts_or_absent(card, "match")?;
-        hashes.push(careerbrew_tutor::public::qhash(question));
+        let hashes =
+            careerbrew_tutor::public::comparison_keys(question, texts_or_absent(card, "match")?);
         if hashes.iter().any(|h| mine.contains(h)) {
             continue;
         }
@@ -1532,48 +1547,30 @@ fn interleave(ids: Vec<String>, cards: &Cards) -> Vec<String> {
 
 /// `public.explanation_for` over one read of the deck: the explanation and
 /// its id for a question, or None (no explanation).
-struct Explanations<'a> {
-    private: Vec<Canon>,
-    by_match: HashMap<String, &'a Canon>,
-    by_question: HashMap<String, &'a Canon>,
-}
-
-impl<'a> Explanations<'a> {
-    fn new(ctx: &Context, public: &'a [Canon]) -> Option<Self> {
-        let mut by_match = HashMap::new();
-        let mut by_question = HashMap::new();
-        for card in public {
-            for h in texts_or_absent(card, "match")? {
-                by_match.insert(h, card);
-            }
-            by_question
-                .entry(careerbrew_tutor::public::qhash(text(card, "question")?))
-                .or_insert(card);
-        }
-        Some(Self {
-            private: private_cards(ctx)?,
-            by_match,
-            by_question,
-        })
+fn explanations<'a>(
+    sources: careerbrew_tutor::public::SourceIds,
+    public: &'a [Canon],
+    private: &'a [Canon],
+) -> Option<careerbrew_tutor::public::Explanations<'a, Canon>> {
+    let mut index = careerbrew_tutor::public::Explanations::new(sources);
+    for card in public {
+        index.add_public(
+            card,
+            text(card, "id")?,
+            text(card, "question")?,
+            texts_or_absent(card, "match")?,
+        );
     }
-
-    fn of(&self, question: &str) -> Option<Option<(Canon, Canon)>> {
-        let h = careerbrew_tutor::public::qhash(question);
-        let mine = self
-            .private
-            .iter()
-            .find(|p| texts_or_absent(p, "match").is_some_and(|m| m.contains(&h)));
-        let found = mine
-            .or_else(|| self.by_match.get(&h).copied())
-            .or_else(|| self.by_question.get(&h).copied());
-        let Some(card) = found else {
-            return Some(None);
-        };
-        Some(Some((
-            field(card, "explanation")?.clone(),
-            field(card, "id")?.clone(),
-        )))
+    for card in private {
+        index.add_private(
+            card,
+            text(card, "id").unwrap_or(""),
+            text(card, "question").unwrap_or(""),
+            texts_or_absent(card, "match")?,
+            text(card, "source_key"),
+        );
     }
+    Some(index)
 }
 
 /// The queued card ids with their mode, in the order `cards.queue` asks them.
@@ -1627,7 +1624,19 @@ fn picked(d: &Deck, topics: &[String]) -> Option<Vec<(String, &'static str)>> {
 
 /// `cards.queue(limit=30)`.
 fn queue(ctx: &Context, d: &Deck, public: &[Canon], topics: &[String]) -> Option<J> {
-    let explain = Explanations::new(ctx, public)?;
+    let private = private_cards(ctx)?;
+    let mut sources = careerbrew_tutor::public::SourceIds::default();
+    if !private.is_empty() {
+        for card in d.cards.by_id.values() {
+            if matches!(get_pair(card,"deck"),Some(Canon::Str(deck)) if deck=="public") {
+                continue;
+            }
+            if let Some(Canon::Str(q)) = get_pair(card, "question") {
+                sources.include_private(q);
+            }
+        }
+    }
+    let explain = explanations(sources, public, &private)?;
     let mut rows = Vec::new();
     for (id, mode) in picked(d, topics)? {
         let mut card = d.cards.by_id[&id].clone();
@@ -1635,8 +1644,11 @@ fn queue(ctx: &Context, d: &Deck, public: &[Canon], topics: &[String]) -> Option
         let Some(Canon::Str(question)) = get_pair(&card, "question").cloned() else {
             return None;
         };
-        let (explanation, explanation_id) = match explain.of(&question)? {
-            Some(found) => found,
+        let (explanation, explanation_id) = match explain.of(&question) {
+            Some(found) => (
+                field(found, "explanation")?.clone(),
+                field(found, "id")?.clone(),
+            ),
             None => (s(""), s("")),
         };
         put(&mut card, "explanation", explanation);
@@ -1893,6 +1905,21 @@ fn card_review(
     card_id: &str,
     body: &serde_json::Map<String, Value>,
 ) -> Option<Answer> {
+    // The server holds its Practice gate here. Check before any argument,
+    // deck or metadata read can hand this grade to an unguarded handler.
+    let queue_only = body.get("queue_only") == Some(&Value::Bool(true));
+    if queue_only {
+        let Some((due, now)) = due_times(ctx).zip(now_micros(&ctx.root)) else {
+            return Some(Err((500, BAD_STUDY.into())));
+        };
+        if due.get(card_id).is_some_and(|when| *when > now) {
+            return Some(Err((
+                409,
+                "This card is already scheduled for later. Refresh Practice before grading again."
+                    .into(),
+            )));
+        }
+    }
     // Python reads the rating, then `int(seconds)`, then checks the rating.
     let rating = text_field(body, "rating")?;
     let seconds = match body.get("seconds") {
@@ -1923,7 +1950,9 @@ fn card_review(
     }
     let public = public_dir(dist)?;
     careerbrew_tutor::cards::all_cards(&ctx.root, &public).ok()?;
-    careerbrew_tutor::cards::states(&ctx.root).ok()?;
+    if !queue_only {
+        careerbrew_tutor::cards::states(&ctx.root).ok()?;
+    }
     let at = now_local(&ctx.root)?.with_timezone(&Utc).fixed_offset();
     #[cfg(test)]
     planted_panic(Plant::BeforeWrite);
@@ -2153,6 +2182,141 @@ fn improvements_view(ctx: &Context, dist: &Path) -> Option<J> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queue_keeps_plus_notes_when_plain_tree_arrives() {
+        use careerbrew_tutor::public::{comparison_key, qhash};
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = crate::views::tests::context_at(dir.path());
+        let tutor = dir.path().join("tutor");
+        std::fs::create_dir_all(tutor.join("decks")).unwrap();
+        let [plain, plus] = ["B tree", "B+ tree"];
+        let hash = qhash(plus);
+        let file = tutor.join("private-explanations.yaml");
+        let mut notes = json!({"cards":[{
+            "id":format!("me-{hash}"),"question":"How do leaves connect?",
+            "match":[hash],"explanation":"My notes","source_key":comparison_key(plus)
+        }]});
+        let check = |order: &[&str], public: &[Canon], expected_plain: &str| {
+            let cards = order
+                .iter()
+                .map(|q| json!({"id":q,"question":q,"topic":"trees","answer":"Hidden"}))
+                .collect::<Vec<_>>();
+            std::fs::write(
+                tutor.join("decks/mine.yaml"),
+                json!({"cards":cards}).to_string(),
+            )
+            .unwrap();
+            let d = deck(&ctx, public).unwrap();
+            let result = queue(&ctx, &d, public, &[]).unwrap();
+            let rows: Value = serde_json::from_str(&json::dumps(&result)).unwrap();
+            let rows = rows.as_array().unwrap();
+            assert_eq!(rows.len(), order.len());
+            for q in order {
+                let row = rows.iter().find(|r| r["question"] == *q).unwrap();
+                let body = if *q == plus {
+                    "My notes"
+                } else {
+                    expected_plain
+                };
+                assert_eq!(row["explanation"], body);
+                assert_eq!(
+                    row["explanation_id"],
+                    if body.is_empty() {
+                        String::new()
+                    } else {
+                        format!("me-{hash}")
+                    }
+                );
+            }
+        };
+        std::fs::write(&file, notes.to_string()).unwrap();
+        check(&[plus], &[], "");
+        for order in [[plain, plus], [plus, plain]] {
+            check(&order, &[], "");
+        }
+
+        // Only the deck loop in queue knows about plus here. Without it the
+        // public plain ID hides the ambiguous old notes on the plus question.
+        notes["cards"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_key");
+        let old = notes.to_string();
+        std::fs::write(&file, &old).unwrap();
+        let public = [Canon::Map(vec![
+            (s("id"), s(&format!("kb-{hash}"))),
+            (s("question"), s(plain)),
+            (s("explanation"), s("Shared")),
+        ])];
+        for order in [[plain, plus], [plus, plain]] {
+            check(&order, &public, "My notes");
+        }
+        assert_eq!(std::fs::read_to_string(file).unwrap(), old);
+    }
+
+    #[test]
+    fn private_rewording_beats_exact_public_links_for_only_one_tree() {
+        use careerbrew_tutor::public::{qhash, SourceIds};
+        let [plain, plus] = ["What is a B tree?", "What is a B+ tree?"];
+        let hash = qhash(plain);
+        let card = |id: &str, q: &str, body: &str| {
+            Canon::Map(vec![
+                (s("id"), s(id)),
+                (s("question"), s(q)),
+                (s("explanation"), s(body)),
+                (s("match"), Canon::List(vec![s(&hash)])),
+            ])
+        };
+        for order in [[plain, plus], [plus, plain]] {
+            let public = order.map(|q| card(q, q, "Shared"));
+            let mut private = [card("me-tree", "How does branching work?", "My notes")];
+            if let Canon::Map(fields) = &mut private[0] {
+                put(
+                    fields,
+                    "source_key",
+                    s(&careerbrew_tutor::public::comparison_key(plain)),
+                );
+            }
+            let mut sources = SourceIds::default();
+            for q in order {
+                sources.include(q);
+            }
+            let view = explanations(sources, &public, &private).unwrap();
+            for (q, body, id) in [(plain, "My notes", "me-tree"), (plus, "Shared", plus)] {
+                let actual = view.of(q).unwrap();
+                assert_eq!(text(actual, "explanation"), Some(body));
+                assert_eq!(text(actual, "id"), Some(id));
+            }
+        }
+    }
+
+    #[test]
+    fn reworded_tree_views_prefer_the_specific_link_in_either_order() {
+        let questions = ["What is a B tree?", "What is a B+ tree?"];
+        let mut sources = careerbrew_tutor::public::SourceIds::default();
+        for q in questions {
+            sources.include(q);
+        }
+        let mut cards = questions.map(|q| {
+            Canon::Map(vec![
+                (s("id"), s(q)),
+                (s("question"), s(&format!("Reworded {q}"))),
+                (s("explanation"), s(q)),
+                (s("match"), Canon::List(vec![s(&sources.id(q))])),
+            ])
+        });
+        for _ in 0..2 {
+            let view = explanations(Default::default(), &cards, &[]).unwrap();
+            for q in questions {
+                let found = view.of(q).unwrap();
+                assert_eq!(text(found, "explanation"), Some(q));
+                assert_eq!(text(found, "id"), Some(q));
+            }
+            cards.reverse();
+        }
+    }
 
     #[test]
     fn exercises_are_parsed_once_until_a_file_changes() {

@@ -2918,7 +2918,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         stopped.stdout = stdout;
         let repair =
             format!("error: {message}. Events were saved. Project memory was not updated.\n");
-        stopped.stderr = careerbrew_policy::outputs::redact_union(&repair, &terms);
+        stopped.stderr = careerbrew_policy::outputs::redact(&repair, &terms);
         stopped.code = 1;
         return Some(stopped);
     }

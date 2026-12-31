@@ -89,6 +89,19 @@ impl Transport {
         headers: &[(&str, String)],
         allowed: Option<&[String]>,
     ) -> Result<Value> {
+        if matches!(self, Self::Network { .. }) && http::parse_url(url)?.scheme != "https" {
+            return Err(SourceError::connector("a review recheck needs HTTPS"));
+        }
+        self.get_json_once(url, headers, allowed)
+    }
+
+    /// One connector GET. Refuse redirects even on the loopback test server.
+    pub fn get_json_once(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
         self.json(url, headers, allowed, true)
     }
 
@@ -1746,7 +1759,7 @@ fn system_proxy() -> bool {
 
 /// Why a tool gave no answer.
 #[derive(Debug, PartialEq, Eq)]
-enum NoAnswer {
+pub enum NoAnswer {
     /// It could not be started.
     Start,
     /// It started and did not finish in time; it is then stopped.
@@ -1763,6 +1776,15 @@ fn run(
     Ok((status.success(), stdout))
 }
 
+/// Preserve the exit status for callers with tool-specific retry rules. Discard stderr.
+pub fn read_tool_status(
+    command: Command,
+    limit: Duration,
+) -> std::result::Result<(std::process::ExitStatus, String), NoAnswer> {
+    let (status, stdout, _) = run_with_status(command, None, limit, false)?;
+    Ok((status, stdout))
+}
+
 /// Some tools use a nonzero exit for a normal empty answer. Return the
 /// status only when no diagnostic was written. Never retain diagnostic text.
 pub fn quiet_tool(command: Command, limit: Duration) -> Option<(std::process::ExitStatus, String)> {
@@ -1770,12 +1792,36 @@ pub fn quiet_tool(command: Command, limit: Duration) -> Option<(std::process::Ex
     quiet.then_some((status, stdout))
 }
 
+/// Like quiet_tool, with a dedicated process group for counters that spawn helpers.
+pub fn quiet_group(
+    command: Command,
+    limit: Duration,
+) -> Option<(std::process::ExitStatus, String)> {
+    let (status, stdout, quiet) = run_command(command, None, limit, true, true).ok()?;
+    quiet.then_some((status, stdout))
+}
+
 fn run_with_status(
-    mut command: Command,
+    command: Command,
     input: Option<&str>,
     limit: Duration,
     check_stderr: bool,
 ) -> std::result::Result<(std::process::ExitStatus, String, bool), NoAnswer> {
+    run_command(command, input, limit, check_stderr, false)
+}
+
+fn run_command(
+    mut command: Command,
+    input: Option<&str>,
+    limit: Duration,
+    check_stderr: bool,
+    group: bool,
+) -> std::result::Result<(std::process::ExitStatus, String, bool), NoAnswer> {
+    #[cfg(unix)]
+    if group {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     command
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -1789,6 +1835,16 @@ fn run_with_status(
             Stdio::null()
         });
     let mut child = command.spawn().map_err(|_| NoAnswer::Start)?;
+    #[cfg(unix)]
+    let pid = child.id() as libc::pid_t;
+    let unfinished = || {
+        #[cfg(unix)]
+        if group && pid > 1 {
+            // SAFETY: this child started its own group, separate from the caller.
+            unsafe { libc::killpg(pid, libc::SIGKILL) };
+        }
+        NoAnswer::Unfinished
+    };
     // Drain both pipes concurrently. A descendant can keep either one open.
     let diagnostic = child.stderr.take().map(|mut stderr| {
         let (send, receive) = std::sync::mpsc::channel();
@@ -1819,21 +1875,22 @@ fn run_with_status(
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
             _ => {
+                let error = unfinished();
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(NoAnswer::Unfinished);
+                return Err(error);
             }
         }
     };
     let remaining = || end.saturating_duration_since(Instant::now());
     let text = receive
         .recv_timeout(remaining())
-        .map_err(|_| NoAnswer::Unfinished)?
+        .map_err(|_| unfinished())?
         .map_err(|_| NoAnswer::Unfinished)?;
     let quiet = diagnostic
         .map(|rx| rx.recv_timeout(remaining()))
         .transpose()
-        .map_err(|_| NoAnswer::Unfinished)?
+        .map_err(|_| unfinished())?
         .unwrap_or(true);
     Ok((status, String::from_utf8_lossy(&text).into_owned(), quiet))
 }
@@ -2047,9 +2104,6 @@ fn exchange(
             builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
         } else {
             builder = builder.resolver(resolve);
-        }
-        if no_redirect && parsed.scheme != "https" {
-            return Err(SourceError::connector("a review recheck needs HTTPS"));
         }
         if let Some(proxy) = proxy {
             builder = builder.proxy(proxy);

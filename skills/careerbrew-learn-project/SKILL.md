@@ -56,13 +56,19 @@ A source that fails to fetch is skipped and named in your summary. Never repair 
 
 1. Read the sources. Write study notes with `careerbrew learn note <project> <NN-section>/<topic>.md --set FILE --consume`. Every claim cites a staged source or is left out (cite or refuse).
 2. Write `concepts.yaml` (shape in `references/pedagogy.md` §5): each concept has a section, a title, prerequisites, citations, and questions with a Bloom level, a prompt, and an answer. Tag each wrong option with the misconception it targets.
+   Keep the ID and title for prompt edits. Check `learn concepts --json` for `changed_titles`.
+   Restoring the previous title makes those answers count again.
 3. Import it: `careerbrew learn concepts <project> FILE --consume`. It refuses missing citations, prerequisite cycles, more than 30% pure-recall questions, and untagged distractors. Fix and rerun until it imports.
 4. Verify each question from the notes only (pedagogy §1). Drop a question the notes cannot answer uniquely.
 5. Offer the quick-depth doc or a short brief: the big picture first, then the few concepts that matter most, each linked to its note.
 
 ### 3. Practise, one step at a time
 
-Loop: `careerbrew learn next <project> --json` names the mode, the concept, the Bloom level, and a question. Run that mode, then record the result:
+Loop: `careerbrew learn next <project> --json` names the mode, the concept, the Bloom level, and a question. Use the actual question level for credit.
+Teach and quiz take the lowest level at or above the target, or the highest available at apply or above.
+Continue with the offered concept. Fill the gaps in `skipped` when `build` appears and import the deck again.
+Reviews and retests take the nearest available question.
+Run the mode and record the result with the command below.
 
 ```
 careerbrew learn answer <project> <concept> --mode <mode> --result correct|partial|wrong|dontknow --confidence low|medium|high --level <bloom> [--kind open|mcq|task] [--seconds N]
@@ -75,7 +81,7 @@ careerbrew learn answer <project> <concept> --mode <mode> --result correct|parti
 | `quiz` | Open recall by default: a "why" or "what happens when" question, graded by a hidden 2 to 4 point rubric (pedagogy §2). Multiple choice only for a first look at a section. |
 | `task` | An applied task on the real repo: locate the owner, where to add, trace the bug, blast radius. Graded against real paths. |
 | `review` | A spaced review FSRS scheduled. Ask in new words, never the same prompt. |
-| `retest` | A delayed retest of a mastered concept (+1 day, +7 days). New words, same level. A miss here is the honest signal: teach again. |
+| `retest` | A delayed retest of a mastered concept (+1 day, +7 days). Use new words at the selected level. A miss here is the honest signal: teach again. |
 
 Rules for every question (pedagogy §1 to §4):
 
@@ -90,6 +96,10 @@ Mastered means two correct answers that were not low-confidence, one at Bloom `a
 ### Hands-on: replay a PR, walk a tour
 
 - When `learn next` says `task`, or a section is mastered, offer a replay: `careerbrew learn replay list <project>`, pick a PR that touches the section, then `careerbrew learn replay start <project> <pr>`. Use `--python PATH` to select an interpreter with pytest and the project's test dependencies. Give the PR title as the brief, never the diff. The learner edits the clone it names; `careerbrew learn replay check <project> <pr>` grades it with the PR's own tests. Record it with `learn answer ... --mode task --kind task --level apply` on the concept it exercised.
+  Start and measure require tests that fail before the PR and pass in a separate clone of the PR.
+  A collection error before the PR can qualify. Check must pass the suite including a newly passing test.
+  A timeout after 300 seconds counts as a failure. Measure continues to the next PR.
+  To restart, move both the learner folder and the record file using the paths shown.
 - For a first look at a section, offer a code tour: write the tour JSON (each step a file, a line, a short explanation, and its concept), add it with `careerbrew learn tour add <project> <name> FILE --consume`, and export it with `careerbrew learn tour export <project> <name>`. Tell the user a tour is unreviewed until a maintainer runs `learn tour approve`. Mastered steps fade to a prediction on the next export.
 
 ### 4. Report

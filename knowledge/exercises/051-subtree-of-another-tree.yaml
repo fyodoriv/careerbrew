@@ -11,6 +11,7 @@ lesson: 'Try every node of the big tree as a starting point and run a "same tree
   '
 statement: 'Given two binary trees `root` and `sub`, return `True` if some node of `root` is the top of
   a subtree that is identical to `sub` (same shape and values, all the way down to the leaves).
+  An empty subtree is a subtree of every tree.
 
   '
 function: is_subtree

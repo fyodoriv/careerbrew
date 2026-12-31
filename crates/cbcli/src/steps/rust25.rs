@@ -885,16 +885,12 @@ fn held(ident: &str, b: &Canon, rows: &[Canon]) -> Option<bool> {
         Some(Canon::Int(n)) => usize::try_from(i64::try_from(n.clone()).ok()?).ok()?,
         Some(_) => return None,
     };
-    let mine: Vec<&Canon> = live(ident, rows)
-        .filter(|(position, _)| *position > skip)
-        .map(|(_, row)| row)
-        .collect();
-    Some(
-        mine.len() >= 2
-            && mine[mine.len() - 2..]
-                .iter()
-                .all(|r| text(r, "status") == Some("PIVOT")),
-    )
+    Some(careerbrew_reports::review::indie_held_since(
+        ident,
+        skip,
+        text(b, "first_reading").unwrap_or_default(),
+        rows,
+    ))
 }
 
 /// The non-baseline readings of a bet dated before its first reading date (issue #353).
@@ -1654,16 +1650,33 @@ fn run_measure_within(
         }
     };
     let left = || deadline.saturating_duration_since(std::time::Instant::now());
-    let (Ok(printed), Ok(_)) = (stdout.recv_timeout(left()), stderr.recv_timeout(left())) else {
+    let (Ok(printed), Ok(errors)) = (stdout.recv_timeout(left()), stderr.recv_timeout(left()))
+    else {
         return failed("TimeoutExpired");
     };
     if !status.success() {
         let code = status
             .code()
             .unwrap_or_else(|| -status.signal().unwrap_or(0));
-        return Some(Err(format!(
-            "the measure command of {ident} failed (exit {code}): no reading recorded"
-        )));
+        let mut message =
+            format!("the measure command of {ident} failed (exit {code}): no reading recorded");
+        // Other programs can print private paths or secrets. Only pass a
+        // gains error to indie_error, which serve redacts as one message.
+        if matches!(
+            Path::new(program).file_name().and_then(|s| s.to_str()),
+            Some("careerbrew" | "careerbrew-native")
+        ) && matches!(&argv[1..], [area, action, ..] if area == "career" && action == "gains")
+        {
+            for bytes in [&errors, &printed] {
+                let text = String::from_utf8_lossy(bytes);
+                if let Some(reason) = text.lines().find_map(|line| line.strip_prefix("error: ")) {
+                    message.push_str(". The command said: ");
+                    message.push_str(reason);
+                    break;
+                }
+            }
+        }
+        return Some(Err(message));
     }
     let printed = String::from_utf8_lossy(&printed).into_owned();
     let last = printed
@@ -2046,11 +2059,9 @@ fn indie_end(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let day = now.date_naive();
     let today = day.to_string();
     let bets: Vec<String> = files.bets()?.into_iter().map(|(id, _)| id).collect();
-    let asked: Vec<String> = careerbrew_workday::questions::records(&files.root, day)
-        .ok()?
-        .iter()
-        .filter_map(|q| q.get("step")?.as_str().map(str::to_owned))
-        .collect();
+    let questions = careerbrew_workday::questions::records(&files.root, day).ok()?;
+    let parse = careerbrew_vault::clock::aware_at;
+    let mut windows = Vec::new();
     let listed = careerbrew_workday::work_session::listing(&files.root, true).ok()?;
     // (bet, hours, asks, the id of the newest session)
     let mut seen: Vec<(String, f64, usize, String)> = Vec::new();
@@ -2060,12 +2071,12 @@ fn indie_end(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         if !bets.iter().any(|id| id == project) || field("day") != today {
             continue;
         }
-        let parse = careerbrew_vault::clock::aware_at;
+        let start = parse(field("started"))?;
         let stop = match field("ended") {
             "" => now,
             ended => parse(ended)?,
         };
-        let took = (stop - parse(field("started"))?).num_microseconds()? as f64 / 1e6 / 3600.0;
+        let took = (stop - start).num_microseconds()? as f64 / 1e6 / 3600.0;
         let at = match seen.iter().position(|row| row.0 == project) {
             Some(at) => at,
             None => {
@@ -2075,7 +2086,27 @@ fn indie_end(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         };
         let step = careerbrew_workday::work_session::step_of(field("id"));
         seen[at].1 += took.clamp(0.0, MAX_SESSION_HOURS);
-        seen[at].2 += asked.iter().filter(|a| **a == step).count();
+        windows.push((step, start, stop, at));
+    }
+    // A session ID can be reused. At a shared boundary the later start wins.
+    for question in questions {
+        let Some(step) = question.get("step").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Some(created) = question
+            .get("createdAt")
+            .and_then(|v| v.as_str())
+            .and_then(parse)
+        else {
+            continue;
+        };
+        if let Some((_, _, _, at)) = windows
+            .iter()
+            .filter(|(id, start, stop, _)| id == step && *start <= created && created <= *stop)
+            .max_by_key(|(_, start, _, _)| *start)
+        {
+            seen[*at].2 += 1;
+        }
     }
     let mut planned: Vec<(String, f64, usize, String)> = Vec::new();
     for (ident, took, asks, session) in &seen {
@@ -5255,6 +5286,7 @@ fn fetch_pages(
     targets: &[(String, String)],
     prev: &mut Canon,
     errors: &mut String,
+    warnings: &mut String,
 ) -> Option<Vec<(String, String)>> {
     use careerbrew_sources::transport::Transport;
     let mut out = Vec::new();
@@ -5280,8 +5312,12 @@ fn fetch_pages(
             Err(reason) => {
                 if let Some(hash) = old {
                     assign(&mut out, id.clone(), hash.to_owned());
-                } else if reason != super::rust10::hunt::UNREADABLE_PAGE {
-                    // No baseline and no response: skip as in the original fetch.
+                } else {
+                    // No baseline can be lost. Keep the diagnosis and retry
+                    // on the next fetch without failing the whole check.
+                    if reason == super::rust10::hunt::UNREADABLE_PAGE {
+                        warnings.push_str(&format!("warning: page {id}: {reason}\n"));
+                    }
                     continue;
                 }
                 errors.push_str(&format!("error: page {id}: {reason}\n"));
@@ -5385,8 +5421,13 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         });
     }
     let mut errors = String::new();
-    let pages = fetch_pages(ctx, &targets, &mut prev, &mut errors)?;
+    let mut warnings = String::new();
+    let pages = fetch_pages(ctx, &targets, &mut prev, &mut errors, &mut warnings)?;
     let finish = |mut out: Outcome| {
+        if !warnings.is_empty() {
+            out.stderr
+                .push_str(&super::say_text(warnings.trim_end(), terms));
+        }
         if !errors.is_empty() {
             out.stderr
                 .push_str(&super::say_text(errors.trim_end(), terms));
@@ -5435,6 +5476,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         ),
         0,
     )
+    .and_then(finish)
 }
 
 /// One `changes.check` as the refresh needs it: the stored snapshot text,

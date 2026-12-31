@@ -58,6 +58,10 @@ on:
         description: the e2e share (E2E_SHARD) or CLI test share (NATIVE_SHARD) i/n, empty for a whole part
         type: string
         default: ""
+      trace:
+        description: after an e2e part, trace what these story files start (#316); names, all, or all i/n
+        type: string
+        default: ""
       no_python:
         description: after an e2e part, run its stories again with no python3 and no uv (a report)
         type: boolean
@@ -147,6 +151,20 @@ jobs:
           test "$CHECKED_OUT" = true
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse --is-shallow-repository)" = false
+
+      # macOS assigns outgoing ports from 49152, above all our fixed test ports.
+      - name: Reserve fixed test ports before downloads
+        if: runner.os == 'Linux'
+        run: |
+          file=/proc/sys/net/ipv4/ip_local_reserved_ports
+          ports=$(cut -d '#' -f1 .github/test-ports.txt | tr -d ' \t' | paste -sd, -)
+          if current=$(cat "$file" 2>/dev/null) &&
+             printf '%s\n' "${current:+$current,}$ports" | sudo -n tee "$file" >/dev/null 2>&1 &&
+             actual=$(cat "$file" 2>/dev/null); then
+            echo "$file=$actual"
+          else
+            echo "::warning::Cannot set or verify $file on this runner. Continuing with the connector retry."
+          fi
 
       - name: Workspace free before preparation
         run: df -Pk . | awk 'END {print "workspace-free-kib=" $4}'
@@ -395,7 +413,7 @@ jobs:
           fi
           if ! command -v strace; then
             cargo build --locked -p careerbrew-xtask --bin wait-for-apt
-            sudo timeout 120s target/debug/wait-for-apt
+            sudo timeout 310s target/debug/wait-for-apt
             sudo apt-get update -qq
             sudo apt-get install -y strace
           fi
@@ -415,6 +433,10 @@ jobs:
         if: inputs.rust_group == 'broken-inputs'
         working-directory: web
         run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+
+      - name: Configure the disposable Linux browser CLI
+        if: inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e'
+        run: cat .github/browser-cargo.toml >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
 
       - name: Setup (scripts/setup.sh)
         id: setup
@@ -438,9 +460,9 @@ jobs:
         continue-on-error: true
         run: npx playwright install --with-deps chromium
 
-      - name: Wait for apt to release its package-list lock
+      - name: Wait for apt and dpkg to release their locks
         if: runner.os == 'Linux' && steps.browser.outcome != 'success' && inputs.steps == 'e2e'
-        run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt
+        run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 310s target/debug/wait-for-apt
 
       - name: Playwright browser (Chromium), second try
         if: steps.browser.outcome != 'success' && inputs.steps == 'e2e'
@@ -452,6 +474,11 @@ jobs:
       - name: Build the live health fixture before the stories
         if: inputs.proof
         run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture
+
+      # Linux images hold ShellCheck. Only the nightly run uses a Mac.
+      - name: ShellCheck (a Mac image has none)
+        if: runner.os == 'macOS' && contains(inputs.steps, 'rust-test')
+        run: command -v shellcheck || brew install shellcheck
 
       - name: Gate part (scripts/check.sh)
         id: gate
@@ -545,6 +572,18 @@ jobs:
         run: |
           E2E_NO_PYTHON_DIRS="$(tr : ' ' <<<"$PATH") /usr/bin /usr/local/bin $(echo /opt/hostedtoolcache/Python/*/*/bin "${UV_PYTHON_INSTALL_DIR:-/nonexistent}"/*/bin)" scripts/e2e.sh
 
+      # A report of what the stories start (#316). It fails on a file with no inventory row.
+      - name: Process tracer for the story trace
+        if: inputs.trace != '' && steps.setup.outcome == 'success'
+        run: command -v strace || { sudo apt-get update -qq && sudo apt-get install -y strace; }
+
+      - name: Story exec trace
+        if: inputs.trace != '' && steps.setup.outcome == 'success'
+        timeout-minutes: 90
+        env:
+          STORIES: ${{ inputs.trace }}
+        run: cargo xtask migration inventory --story-exec-check "$STORIES"
+
       # After the quick checks, in the same job and build folder: no second run for a draft.
       - name: Tests of the suites named in the pull request
         if: steps.pr.outputs.suites != ''
@@ -602,6 +641,12 @@ jobs:
             { echo '### US-58 loading timings'; echo '```'; cat "$US58_RECORD"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
 
+
+      - name: Verify tests kept the event checkout
+        if: >-
+          always() && steps.verified.outcome == 'success' &&
+          (startsWith(inputs.rust_group, 'cli-') || inputs.batch_cli || inputs.steps == 'e2e')
+        run: bash scripts/check-test-checkout.sh
 
       - name: Workspace free after tests
         if: always()

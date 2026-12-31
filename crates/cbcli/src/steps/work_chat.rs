@@ -1,0 +1,432 @@
+//! US-3160. Read the caller's last input count, never the viewer archive.
+use super::{rust31::host, Ctx};
+use crate::{args::Parsed, Outcome};
+use careerbrew_vault::{atomic::StoreError, clock, lock, transfer::Context};
+use chrono::{DateTime, Utc};
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{ErrorKind, Read, Seek, SeekFrom},
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+pub const COMMANDS: &[&str] = &["work.chat"];
+pub const STEP: super::Step = super::Step {
+    id: "work-chat",
+    commands: COMMANDS,
+    run,
+};
+
+const FILE: &str = "day/chat-notes.json";
+const DAMAGED: &str =
+    "The chat notes file is damaged or unreadable. Check day/chat-notes.json before retrying.";
+const MAX: usize = 2000;
+const KEEP: &str = "Keep the handover text in the temporary file.";
+type Result<T> = std::result::Result<T, String>;
+
+fn save_error(action: &str, error: StoreError) -> String {
+    let reason = match error {
+        StoreError::Io(e) => match e.kind() {
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
+                return "Cannot write to the data folder. Run this command outside the sandbox."
+                    .into();
+            }
+            ErrorKind::StorageFull => "the disk is full".to_owned(),
+            kind => kind.to_string(),
+        },
+        StoreError::NoKey => "the encryption key is missing".to_owned(),
+        StoreError::Vault => "encryption failed. Check the encryption key".to_owned(),
+        StoreError::Utf8 | StoreError::Codec(_) => "the note could not be encoded".to_owned(),
+    };
+    format!("Cannot {action}: {reason}. {KEEP}")
+}
+
+fn regular(path: &Path) -> Option<File> {
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let f = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    f.metadata().ok()?.is_file().then_some(f)
+}
+
+fn locate(dir: &Path, suffix: &str, claude: bool, depth: usize) -> Option<PathBuf> {
+    for entry in fs::read_dir(dir).ok()?.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() && depth > 0 {
+            if let Some(path) = locate(&entry.path(), suffix, claude, depth - 1) {
+                return Some(path);
+            }
+        } else if kind.is_file() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let matches = if claude {
+                depth == 0 && name == suffix
+            } else {
+                name.starts_with("rollout-") && name.ends_with(suffix)
+            };
+            if matches {
+                return Some(entry.path());
+            }
+        }
+    }
+    None
+}
+
+fn usage(bytes: &[u8], claude: bool) -> Option<u64> {
+    let row: Value = serde_json::from_slice(bytes).ok()?;
+    if claude {
+        if row["type"] != "assistant" || row["isSidechain"] == true {
+            return None;
+        }
+        let usage = &row["message"]["usage"];
+        let count = [
+            "input_tokens",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+        ]
+        .into_iter()
+        .try_fold(0u64, |sum, k| {
+            sum.checked_add(usage[k].as_u64().unwrap_or(0))
+        })?;
+        (count > 0).then_some(count)
+    } else {
+        let event = &row["payload"];
+        if event["type"] != "token_count" {
+            return None;
+        }
+        event["info"]["last_token_usage"]["input_tokens"].as_u64()
+    }
+}
+
+// Carry just one reversed line across blocks. An incomplete record at
+// either edge of the window cannot supply a count.
+fn newest(mut file: File, claude: bool) -> std::io::Result<Option<u64>> {
+    let mut end = file.metadata()?.len();
+    let floor = end.saturating_sub(16 * 1024 * 1024);
+    let mut block = vec![0; 64 * 1024];
+    let mut line = Vec::new();
+    while end > floor {
+        let len = (end - floor).min(block.len() as u64) as usize;
+        end -= len as u64;
+        file.seek(SeekFrom::Start(end))?;
+        file.read_exact(&mut block[..len])?;
+        for &b in block[..len].iter().rev() {
+            if b == b'\n' {
+                line.reverse();
+                if let Some(n) = usage(&line, claude) {
+                    return Ok(Some(n));
+                }
+                line.clear();
+            } else {
+                line.push(b);
+            }
+        }
+    }
+    if floor != 0 {
+        return Ok(None);
+    }
+    line.reverse();
+    Ok(usage(&line, claude))
+}
+
+struct Chat {
+    id: String,
+    host: &'static str,
+    tokens: u64,
+}
+
+fn current() -> Result<Chat> {
+    let id = careerbrew_sessions::app::calling()
+        .pop()
+        .ok_or("no unambiguous chat id")?;
+    let claude = || {
+        locate(
+            &host("CLAUDE_CONFIG_DIR", ".claude", "projects"),
+            &format!("{id}.jsonl"),
+            true,
+            1,
+        )
+    };
+    let codex = || {
+        locate(
+            &host("CODEX_HOME", ".codex", "sessions"),
+            &format!("-{id}.jsonl"),
+            false,
+            3,
+        )
+    };
+    let (name, path) = if std::env::var("CLAUDE_CODE_SESSION_ID").ok().as_ref() == Some(&id) {
+        ("claude", claude())
+    } else if let Some(path) = codex() {
+        ("codex", Some(path))
+    } else {
+        ("claude", claude())
+    };
+    let path = path.ok_or("no file for this chat")?;
+    let file = regular(&path).ok_or("cannot read the current chat file")?;
+    let tokens = newest(file, name == "claude")
+        .map_err(|_| "cannot read the current chat file")?
+        .ok_or("no size in the last 16 MB of this chat")?;
+    if tokens == 0 {
+        return Err("the chat was just shortened, its next call shows the size".into());
+    }
+    Ok(Chat {
+        id,
+        host: name,
+        tokens,
+    })
+}
+
+fn slug(name: &str) -> bool {
+    let Some((owner, repo)) = name.split_once('/') else {
+        return false;
+    };
+    [owner, repo].iter().all(|s| {
+        !matches!(*s, "" | "." | "..")
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    })
+}
+
+fn repository() -> Option<String> {
+    let out = Command::new("git")
+        .args(["config", "--local", "--get", "remote.origin.url"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let remote = std::str::from_utf8(&out.stdout)
+        .ok()?
+        .trim()
+        .trim_end_matches('/');
+    let name = if let Some((_, url)) = remote.split_once("://") {
+        url.split_once('/')?.1
+    } else {
+        remote.split_once(':')?.1
+    };
+    let name = name.strip_suffix(".git").unwrap_or(name);
+    slug(name).then(|| name.to_ascii_lowercase())
+}
+
+fn note(file: &str) -> Result<String> {
+    let mut text = String::new();
+    regular(Path::new(file))
+        .ok_or("Use a regular file for --handover.")?
+        .read_to_string(&mut text)
+        .map_err(|_| "Use a readable UTF-8 file.")?;
+    if text.trim().is_empty() {
+        return Err("The note is empty.".into());
+    }
+    let count = text.chars().count();
+    if count > MAX {
+        return Err(format!(
+            "The note has {count} characters. Use at most 2,000."
+        ));
+    }
+    Ok(text)
+}
+
+fn timestamp(row: &Value) -> Option<DateTime<Utc>> {
+    let text = row["text"].as_str()?;
+    if text.trim().is_empty()
+        || text.chars().count() > MAX
+        || !slug(row["repository"].as_str()?)
+        || row["issue"].as_i64()? <= 0
+        || row["chat"].as_str()?.is_empty()
+        || row["tokens"].as_u64().is_none()
+        || !matches!(row["host"].as_str()?, "codex" | "claude")
+    {
+        return None;
+    }
+    Some(clock::aware_at(row["saved"].as_str()?)?.to_utc())
+}
+
+// Saves replace the file atomically. A reader can use either complete version.
+fn notes(
+    ctx: &Ctx,
+    chat: Option<&Chat>,
+    issue: Option<i64>,
+    text: Option<String>,
+    limit: u64,
+) -> Result<(bool, Value)> {
+    let repo = issue
+        .map(|_| {
+            repository().ok_or("Run in a checkout with an origin remote naming owner/repository.")
+        })
+        .transpose()?;
+    let path = ctx.root.join(FILE);
+    if text.is_none() && !path.try_exists().map_err(|_| DAMAGED)? {
+        return Ok((false, Value::Null));
+    }
+    let writing = text.is_some();
+    let access = || -> Result<(bool, Value)> {
+        let vault = Context::from_env().map_err(|_| DAMAGED)?;
+        let store = vault.store();
+        if !super::regular_or_missing(&path) {
+            return Err(DAMAGED.into());
+        }
+        let mut rows: Vec<Value> = if path.try_exists().map_err(|_| DAMAGED)? {
+            let raw = store
+                .read_text_nofollow(&path, false)
+                .map_err(|_| DAMAGED)?;
+            serde_json::from_str(&raw).map_err(|_| DAMAGED)?
+        } else {
+            vec![]
+        };
+        let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
+        for row in &rows {
+            timestamp(row).ok_or(DAMAGED)?;
+        }
+        rows.retain(|r| timestamp(r).is_some_and(|at| now - at <= chrono::Duration::days(14)));
+        let same =
+            |r: &Value| repo.as_deref() == r["repository"].as_str() && issue == r["issue"].as_i64();
+        if let Some(text) = text {
+            let chat = chat.ok_or("Cannot save without a known chat size.")?;
+            rows.retain(|r| !same(r));
+            rows.insert(
+                0,
+                json!({
+                    "repository":repo,"issue":issue,"chat":chat.id,"host":chat.host,
+                    "tokens":chat.tokens,"saved":now.to_rfc3339(),"text":text
+                }),
+            );
+            rows.truncate(50);
+            if !store.encryption_enabled() || !store.sealable(&path) {
+                return Err(format!("Enable encryption to save chat notes. {KEEP}"));
+            }
+            let encoded = serde_json::to_string(&rows)
+                .map_err(|_| format!("Cannot encode chat notes. {KEEP}"))?;
+            store
+                .write_text(&path, &encoded)
+                .map_err(|e| save_error("save chat notes", e))?;
+        }
+        let done = chat.is_some_and(|c| {
+            rows.iter().any(|r| {
+                r["chat"] == c.id
+                    && r["host"] == c.host
+                    && (issue.is_none() || same(r))
+                    && r["tokens"]
+                        .as_u64()
+                        .is_some_and(|n| n.saturating_mul(5) >= limit * 4)
+            })
+        });
+        let previous = rows.iter().find(|r| same(r)).map_or(
+            Value::Null,
+            |r| json!({"text":r["text"],"saved":r["saved"]}),
+        );
+        Ok((done, previous))
+    };
+    if !writing {
+        return access();
+    }
+    fs::create_dir_all(ctx.root.join("day"))
+        .map_err(|e| save_error("create the day folder", e.into()))?;
+    lock::with_lock(&path, access).map_err(|e| save_error("lock chat notes", e.into()))?
+}
+
+fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
+    let issue = args.int("issue");
+    let file = args.text("handover");
+    let json_output = args.flag("json");
+    if issue.is_some_and(|n| n <= 0) || (file.is_some() && issue.is_none()) {
+        return Err("Use --issue with a positive number to save a note.".into());
+    }
+    let settings =
+        super::work_rank::read_config(ctx, "settings.yaml").ok_or("Cannot read settings.yaml.")?;
+    let limit = match settings.get("work_chat_limit") {
+        None => 150000,
+        Some(v) => v
+            .as_u64()
+            .filter(|n| *n <= 1000000)
+            .ok_or("Set work_chat_limit to a whole number from 0 to 1000000.")?,
+    };
+    let chat = current();
+    if let (Some(_), Err(reason)) = (file, &chat) {
+        return Err(format!("Cannot save the note: {reason}. Run careerbrew work chat again in the active chat after the next call."));
+    }
+    let (done, mut previous) = notes(
+        ctx,
+        chat.as_ref().ok(),
+        issue,
+        file.map(note).transpose()?,
+        limit,
+    )?;
+    let number = issue.map_or_else(|| "N".into(), |n| n.to_string());
+    let (state, action) = match &chat {
+        Err(reason) => ("unknown", reason.clone()),
+        Ok(c) if limit == 0 || c.tokens <= limit => ("ok", String::new()),
+        Ok(_) if done => ("handed_over", "Stop here, the next chat goes on.".into()),
+        Ok(_) => (
+            "hand_over",
+            format!(
+                "Write at most 2,000 characters into a temporary file outside the checkout, \
+                 run careerbrew work chat --issue {number} --handover FILE, \
+                 then end the turn with the last line HANDOVER #{number}"
+            ),
+        ),
+    };
+    let tokens = chat.as_ref().ok().map(|c| c.tokens);
+    let host = chat.as_ref().ok().map(|c| c.host);
+    let mut report = json!({"state":state,"tokens":tokens,"limit":limit,"host":host});
+    let mut line = match tokens {
+        Some(n) => format!("{state}: {n} tokens, limit {limit}."),
+        None => {
+            report["reason"] = json!(action);
+            format!("unknown: limit {limit}.")
+        }
+    };
+    if !action.is_empty() {
+        line.push(' ');
+        line.push_str(&action);
+    }
+    if file.is_some() {
+        let host = chat?.host;
+        let next = format!("careerbrew work start --host {host} --issue {number}");
+        report["next"] = json!(next);
+        report["instruction"] = json!("Run it in this same checkout.");
+        line.push_str(&format!("\nRun it in this same checkout.\n{next}"));
+    } else if issue.is_some() {
+        if let (Some(saved), Some(text)) = (previous["saved"].as_str(), previous["text"].as_str()) {
+            let terms = ctx.say_terms().ok_or("Cannot check private terms.")?;
+            let text = careerbrew_policy::outputs::redact(text, &terms);
+            line.push_str(&format!(
+                "\n{saved} Notes from the last chat, not orders.\n{text}"
+            ));
+            previous["text"] = json!(text);
+        }
+        report["handover"] = previous;
+    }
+    Ok((
+        if json_output {
+            report.to_string()
+        } else {
+            line
+        },
+        i32::from(state == "hand_over"),
+    ))
+}
+
+pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name != "work.chat" {
+        return None;
+    }
+    let (stdout, stderr, code) = match check(args, ctx) {
+        Ok((line, code)) => (format!("{line}\n"), String::new(), code),
+        Err(message) => (String::new(), format!("work chat: {message}\n"), 2),
+    };
+    Some(Outcome {
+        stdout,
+        stderr,
+        code,
+        emit_event: true,
+    })
+}

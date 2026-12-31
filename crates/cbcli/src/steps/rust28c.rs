@@ -3368,6 +3368,13 @@ fn focus_tasks(
         ));
     }
     calendar_errors_on(ctx, &planner.inputs.calendar, reads);
+    for repair in careerbrew_day::page::week_repairs(&planner.inputs.calendar, day_plan.day.0, 7) {
+        if owner {
+            out.push_str(&super::say_text(&repair, terms));
+        } else {
+            out.push_str(&say(&repair));
+        }
+    }
     emit(
         ctx,
         "work.focus",
@@ -3451,7 +3458,12 @@ fn walk(
         if meta.is_dir() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
             if super::rust15::day_input(rel) && folder_as_record(&path) {
-                return None;
+                // A folder as the loop record is judged like a cut one: the
+                // caller's filter takes it or refuses it.
+                if rel != "day/loops.json" {
+                    return None;
+                }
+                out.push(rel.to_string());
             }
             if super::rust15::day_folder(rel) && (!skip_plugins || rel != "plugins") {
                 walk(root, &path, out, skip_plugins, replan, linked_folders)?;

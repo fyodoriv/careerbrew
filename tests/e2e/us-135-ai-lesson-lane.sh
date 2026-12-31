@@ -8,7 +8,8 @@ out="$(growth)"
 expect "$out" '"id": "ai-lessons"' "the goal opens the lesson lane"
 expect "$out" '"minutes": 30' "the lane holds the goal's minutes"
 expect "$out" '"state": "open"' "nothing studied yet"
-expect "$out" '"finish": "careerbrew teach complete <step-id>"' "the lane names how a lesson ends"
+expect "$out" '"start": "careerbrew work teacher"' "the lane opens the daily chat"
+expect "$out" '"finish": "careerbrew work teacher --session' "the lane checks the answer"
 
 # one lesson through the CLI, then the next step, with the minutes logged
 left() { growth | jq -r .lane.minutes_left; }

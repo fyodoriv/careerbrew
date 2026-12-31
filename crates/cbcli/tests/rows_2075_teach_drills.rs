@@ -309,6 +309,7 @@ fn a_first_drill_has_an_ai_topic_and_criteria_and_counts_its_minutes() {
     assert_eq!(home.minutes(), before + 10);
     let attempts = home.rows("tutor/attempts.jsonl");
     assert_eq!(attempts.len(), 1);
+    assert!(attempts[0].get("owner_grade").is_none());
     assert_eq!(attempts[0]["item"], step["drill"]["id"]);
     assert_eq!(attempts[0]["at"], "2027-01-04T09:20:00+00:00");
     let next = home.next(later);
@@ -665,6 +666,63 @@ fn a_review_falling_due_does_not_cancel_an_open_validation() {
 }
 
 #[test]
+fn skipping_the_current_exercise_needs_no_python() {
+    let home = Home::goal("interview", 600);
+    home.confirm(&["arrays and hashing".into()]);
+    // #3381: isolate both PATH and the checkout's optional interpreter.
+    let checkout = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(repo().join("knowledge"), checkout.path().join("knowledge"))
+        .unwrap();
+    let run = |id: &str, flags: &[&str]| {
+        let out = home
+            .command(MONDAY, &["teach", "complete", id])
+            .args(flags)
+            .args(["--seconds", "0"])
+            .env("CAREERBREW_NATIVE_REPO", checkout.path())
+            .env("PATH", checkout.path())
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8([out.stdout, out.stderr].concat()).unwrap(),
+        )
+    };
+    let id = "exercise:contains-duplicate";
+    let file = home.path("solution.txt");
+    home.write(
+        "solution.txt",
+        &solution(&json!({"exercise":{"id":"contains-duplicate"}})),
+    );
+    let path = file.to_str().unwrap();
+    let (code, said) = run(id, &["--code-file", path]);
+    assert_eq!(code, Some(2), "{said}");
+    assert_eq!(
+        said.trim(),
+        format!(
+            "error: {}",
+            careerbrew_exercises::runner::NO_PRACTICE_PYTHON
+        )
+    );
+    let (code, said) = run("exercise:other", &["--skip"]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("not the current step"), "{said}");
+    let (code, said) = run(id, &["--skip", "--code-file", path]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("--skip alone"), "{said}");
+    assert!(home.rows(LOG).is_empty());
+
+    let (code, said) = run(id, &["--skip"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(said.lines().next(), Some("Skipped for now."));
+    let rows = home.rows(LOG);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["ref"], "contains-duplicate");
+    assert_eq!(rows[0]["outcome"], "skipped");
+    assert_eq!(rows[0]["seconds"], 0);
+    assert!(!home.path("tutor/exercise-attempts.jsonl").exists());
+}
+
+#[test]
 fn completing_by_id_cannot_bypass_the_retry_delay() {
     let home = Home::goal("interview", 600);
     home.write(
@@ -756,7 +814,11 @@ fn a_lesson_finished_with_its_time_opens_the_exercise() {
 }
 
 /// `POST /api/teach/complete` on the native front, for a step done right.
-fn post(home: &Home, now: &str, mut step: Value, seconds: i64) -> (u16, String) {
+fn post(home: &Home, now: &str, step: Value, seconds: i64) -> (u16, String) {
+    post_as(home, now, step, seconds, true)
+}
+
+fn post_as(home: &Home, now: &str, mut step: Value, seconds: i64, signed: bool) -> (u16, String) {
     let root = home.dir.path();
     for (name, value) in [
         ("HOME", root.as_os_str()),
@@ -780,6 +842,7 @@ fn post(home: &Home, now: &str, mut step: Value, seconds: i64) -> (u16, String) 
     let result = match step["kind"].as_str().unwrap() {
         "lesson" => json!({"confirmed": true}),
         "card" => json!({"rating": "easy"}),
+        "drill" => json!({"answer":"A synthetic response", "met":criteria(&step)}),
         _ => json!({"code": solution(&step)}),
     };
     let started = chrono::Utc::now() - chrono::Duration::seconds(seconds);
@@ -790,7 +853,10 @@ fn post(home: &Home, now: &str, mut step: Value, seconds: i64) -> (u16, String) 
         target: "/api/teach/complete".into(),
         headers: vec![
             ("Host".into(), "127.0.0.1:4173".into()),
-            ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+            (
+                "X-Careerbrew-Token".into(),
+                if signed { "synthetic-token" } else { "" }.into(),
+            ),
             ("Content-Length".into(), body.len().to_string()),
             ("Content-Type".into(), "application/json".into()),
         ],
@@ -857,6 +923,46 @@ fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
     assert_eq!(by_web.0, ["lesson", "exercise", "card"]);
     assert_eq!(by_command, by_web);
     assert_eq!(by_command.2, Some(0.5));
+    // Keep all in-process web calls in this one environment-writing test.
+    web_drill_credit(false);
+    web_drill_credit(true);
+}
+
+fn web_drill_credit(proved: bool) {
+    let home = Home::ai(600);
+    home.plan("ai-sd-evals-1");
+    // A passed exercise makes the drill due without an earlier lesson credit.
+    let exercise = json!({"at":"2027-01-04T08:55:00Z","kind":"exercise","ref":"synthetic","outcome":"pass","seconds":60});
+    home.write(LOG, &format!("{exercise}\n"));
+    let step = home.next(MONDAY);
+    assert_eq!(step["kind"], "drill", "{step}");
+    if !proved {
+        // The pinned sign-in still works, but cannot store an owner proof.
+        fs::create_dir_all(home.path("day/web-token.json")).unwrap();
+    }
+    home.write(
+        "work/measure/merges.json",
+        r#"[{"step":3,"day":"2027-01-03","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1798977600}]"#,
+    );
+    home.write(
+        "work/measure/starts.jsonl",
+        "{\"day\":739985,\"result\":1}\n",
+    );
+    let days =
+        || home.json(MONDAY, &["work", "measure", "--step", "3", "--json"])["study_days"].clone();
+    let (status, body) = post_as(&home, MONDAY, step.clone(), 60, false);
+    assert_eq!(status, 401, "{body}");
+    assert!(home.rows("tutor/attempts.jsonl").is_empty());
+    assert_eq!(days(), 0);
+    let (status, body) = post(&home, MONDAY, step, 60);
+    assert_eq!(status, 200, "{body}");
+    let rows = home.rows("tutor/attempts.jsonl");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].get("owner_grade").and_then(Value::as_bool),
+        proved.then_some(true)
+    );
+    assert_eq!(days(), u64::from(proved));
 }
 
 #[test]

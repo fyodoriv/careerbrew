@@ -45,7 +45,9 @@ privilege merely because a different host runs it. Never publish personal report
 
 ## Worker and shell controls
 
-`careerbrew-grind` selects exposed capabilities. Codex owned-child collaboration
+Desktop /work uses the [local session panel and Interview Vim](work-desktop.md).
+
+`/work grind` selects exposed capabilities. Codex owned-child collaboration
 status/wait/message tools and shell-session polling replace Claude Monitor,
 SendMessage and Bash background options. Do not message unrelated user chats.
 Without worker tools, execute sequentially in the current chat. A quiet worker is
@@ -81,3 +83,22 @@ presence proves source resolution, not successful private service authorization.
 Load `careerbrew-best-practices` before a skill's first step. Keep its host
 contract before `## Iterate`, which remains the final section. The evaluator
 checks the published skill name and preserves that section-order rule.
+
+## Update before work
+
+Use `careerbrew day start --update-only --json --loaded-stamp STAMP:KEY` with the loaded stamp and one fresh random key per chat.
+Reuse the key for retries and consent. For a known chat start time, append `:UNIX_SECONDS` or set `CAREERBREW_CHAT_STARTED` in Unix seconds. Never use a later shell time.
+If an old program rejects the option, force one unstamped update and retry the stamped call. If it still rejects it, report that and continue with `careerbrew day run`.
+
+Otherwise require `start_tasks: true`. For invalid checkout settings, show the warning and next step.
+Report `hold`, `kept` parts, reasons and next steps from `kept_details` and `repairs`, the top-level `next_step`, warnings and faults.
+The update does not signal other workers. Never interrupt them.
+A program change alone lets work continue. A matching stamp proves nothing about other parts. Missing evidence reads `not known`.
+
+For `reload_instructions: true`, read the current `commands/work.md` and the selected skills from `careerbrew where` before work. Continue at the brief without another update or chat. If a required file cannot be read, stop and name it.
+A changed hook or tool setting can still give `start_tasks: false`. For a restart prompt, start no task. Say only “close this chat, open a new one, type /work”.
+The question stays with that chat across midnight. Retry with `--go-on` only after “go on” and only for the prompted hook and tool versions. A later instruction change still allows consent and requires a reread.
+A fresh chat whose start time still predates the same prompted hook or tool version records a fault and continues. A previous hook approval does not block a later instruction reload.
+Consent and repeat faults mark the day report.
+
+See [update internals](agent-hosts-development.md#update-before-work).

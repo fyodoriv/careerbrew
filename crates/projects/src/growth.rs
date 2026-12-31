@@ -5,6 +5,7 @@
 //! ranking bonus every Rust ranking adds. The promotion bonus lives in the
 //! career crate, so [`report`] takes the ranked order from its caller.
 
+use crate::goals::{first_growth, pick_study_goal};
 use crate::{field, float, priorities, python_round, read_jsonl, read_yaml, text, truthy};
 use crate::{ProjectError, Result};
 use careerbrew_vault::canon::Canon;
@@ -227,8 +228,11 @@ fn lane(goal: &Value, studied: i64) -> Canon {
         ("minutes_left", int(left)),
         ("state", s(if left > 0 { "open" } else { "done for today" })),
         ("skill", s("skills/careerbrew-ai-lessons/SKILL.md")),
-        ("start", s("careerbrew teach next --json")),
-        ("finish", s("careerbrew teach complete <step-id>")),
+        ("start", s("careerbrew work teacher")),
+        (
+            "finish",
+            s("careerbrew work teacher --session <id> --grade <confirmed|not-yet>"),
+        ),
     ])
 }
 
@@ -308,10 +312,12 @@ pub fn area_of(task: &Value, work: &Value) -> Option<String> {
 
 /// The first `grow` goal in the queue.
 pub fn grow_goal(root: &Path) -> Result<Option<Value>> {
+    Ok(first_growth(&goal_queue(root)?).cloned())
+}
+
+fn goal_queue(root: &Path) -> Result<Vec<Value>> {
     let data = read_yaml(root, "goals.yaml", json!({}))?;
-    Ok(list(field(&data, "queue"))
-        .into_iter()
-        .find(|goal| text(field(goal, "kind")) == "grow"))
+    Ok(list(field(&data, "queue")))
 }
 
 fn start_day(since: &str) -> Option<NaiveDate> {
@@ -442,6 +448,27 @@ fn studied(root: &Path, now: DateTime<FixedOffset>) -> Result<i64> {
     Ok(seconds / 60)
 }
 
+/// Read just the lane for /work without ranking all tasks again.
+/// None means no growth goal. A null lane means another subject leads.
+pub fn work_lane(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Canon>> {
+    let goals = goal_queue(root)?;
+    if first_growth(&goals).is_none() {
+        return Ok(None);
+    }
+    selected_lane(root, &goals, now).map(Some)
+}
+
+fn selected_lane(root: &Path, goals: &[Value], now: DateTime<FixedOffset>) -> Result<Canon> {
+    let study = pick_study_goal(goals, now.date_naive())
+        .map_err(|err| ProjectError::new(err.class, err.message))?;
+    match study {
+        Some(selected) if text(field(&selected, "kind")) == "grow" => {
+            Ok(lane(&selected, studied(root, now)?))
+        }
+        _ => Ok(Canon::Null),
+    }
+}
+
 /// `growth.weeks`: AI hours and all hours of the last 4 weeks, oldest first.
 fn weeks(root: &Path, day: NaiveDate) -> Result<Canon> {
     let rows = read_jsonl(root, DAYS)?;
@@ -478,13 +505,15 @@ pub fn report(
     ranked: Ranked,
 ) -> Result<Option<Canon>> {
     let day = now.date_naive();
-    let Some(goal) = grow_goal(root)? else {
+    let goals = goal_queue(root)?;
+    let Some(goal) = first_growth(&goals) else {
         return Ok(Some(map(vec![
             ("goal", Canon::Null),
             ("suggest", s(SUGGEST)),
             ("lane", Canon::Null),
         ])));
     };
+    let lesson = selected_lane(root, &goals, now)?;
     let work = work_file()?;
     let tasks = priorities::load(root)?;
     let areas_of = tasks.iter().map(|t| area_of(t, &work)).collect::<Vec<_>>();
@@ -529,9 +558,9 @@ pub fn report(
         .take(5)
         .map(|(t, _)| task_row(t, None))
         .collect();
-    let since = text(field(&goal, "set_at"));
+    let since = text(field(goal, "set_at"));
     let zone = crate::zone::local_zone(root);
-    let target = target(root, &work, &goal, day, &tasks, zone)?;
+    let target = target(root, &work, goal, day, &tasks, zone)?;
     let (done_share, open) = (share_now(&tasks, &work, day, zone), share(&waiting));
     let amount = bonus(done_share, target);
     let (areas, state) = areas(root, repo, &tasks, &areas_of)?;
@@ -540,15 +569,15 @@ pub fn report(
         crate::python_g(amount),
         done_share.map_or_else(|| "unknown".to_owned(), |n| format!("{n}%")),
     );
-    let minutes = field(&goal, "minutes_per_day").and_then(Value::as_i64);
+    let minutes = field(goal, "minutes_per_day").and_then(Value::as_i64);
     // The goal's title and topics are the owner's words: shown as task titles are.
     let mut about = Vec::new();
     if show {
-        let topics = list(field(&goal, "topics"))
+        let topics = list(field(goal, "topics"))
             .iter()
             .map(|t| s(text(Some(t))))
             .collect();
-        about.push(("title", s(text(field(&goal, "title")))));
+        about.push(("title", s(text(field(goal, "title")))));
         about.push(("topics", Canon::List(topics)));
     }
     about.push(("minutes_per_day", optional(minutes)));
@@ -583,7 +612,7 @@ pub fn report(
             "push",
             map(vec![("bonus", Canon::Float(amount)), ("why", s(why))]),
         ),
-        ("lane", lane(&goal, studied(root, now)?)),
+        ("lane", lesson),
         ("weeks", weeks(root, day)?),
     ])))
 }
@@ -750,6 +779,12 @@ pub fn idea(root: &Path, repo: &Path, now: DateTime<FixedOffset>) -> Result<Opti
 /// Keeps the day's counts (hours and target, no titles) and returns the row. A
 /// second end of the day replaces it. None without a `grow` goal.
 pub fn record_day(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Value>> {
+    if grow_goal(root)?.is_none() {
+        return Ok(None);
+    }
+    // Held from the read to the save: two evening records keep both days (#3298).
+    // The folder itself is the lock, so no new file joins the data.
+    let _lock = careerbrew_vault::lock::acquire_parent(&root.join(DAYS))?;
     let Some((row, rows)) = day_counts(root, now)? else {
         return Ok(None);
     };
