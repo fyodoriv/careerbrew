@@ -1048,7 +1048,7 @@ fn the_rust_server_runs_with_no_python() {
     let h = rust_home(
         "rust28a-serve-rust",
         vec![
-            ("settings.yaml", "web_server: native\n"),
+            ("settings.yaml", "timezone: Etc/UTC\nweb_server: native\n"),
             PLAIN,
             NATIVE_TOKEN,
         ],
