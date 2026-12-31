@@ -1205,6 +1205,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             name,
             "a connector with no user and no token"
                 | "a github connector with days as text"
+                | "proposed task with no why"
                 | "a sparse notice with pop-ups on"
                 | "notices nested deeper than Rust reads"
                 | "an evidence time with no zone"

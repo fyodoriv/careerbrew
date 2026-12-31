@@ -171,13 +171,12 @@ pub(super) const GAP_KEYS: &[&str] = &[
 /// and the ladders, less the example evidence sources. `day inbox` reads more
 /// of them. The source preflight already checked the connector list.
 /// `{day}` is today.
-const INBOX_ABSENT: [&str; 9] = [
+const INBOX_ABSENT: [&str; 8] = [
     "day/{day}.jsonl",
     "work/tasks.yaml",
     "work/feed/events.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
-    "day/suggestions.jsonl",
     "work/projects.yaml",
     "goals.yaml",
     "work/evidence.jsonl",
@@ -592,7 +591,8 @@ fn regenerate(
 /// The kept work records a watcher turn serves: each one absent, or in the
 /// shape Python writes. `watch_loop::read_as_python` checks them; a caller of
 /// `plan_work` without that check hands over with `keeps_work_records`.
-pub(super) const WORK_RECORDS: [&str; 6] = [
+pub(super) const WORK_RECORDS: [&str; 7] = [
+    "day/suggestions.jsonl",
     careerbrew_feed::unread::FILE,
     "work/evidence.jsonl",
     "work/feed/events.jsonl",

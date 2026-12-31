@@ -134,7 +134,49 @@ const TURN_FILES: &[&str] = &[
     "day/work-today.json",
 ];
 
-pub(in crate::steps) fn refused(store: &Store, root: &Path) -> Option<String> {
+pub(in crate::steps) fn refused(ctx: &super::Ctx, store: &Store) -> Option<String> {
+    let root = ctx.root.as_path();
+    if crate::steps::rust16::suggestion_rows(store, root).is_none() {
+        return Some(message(
+            "day/suggestions.jsonl",
+            "key suggestion",
+            "invalid plugin suggestion",
+            RESTORE,
+        ));
+    }
+    if let Some(index) = crate::steps::rust13::watch::invalid_impact(store, root) {
+        return Some(message(
+            "work/tasks.yaml",
+            &format!("item {}, key measured_impact", index + 1),
+            "invalid impact record",
+            "write a mapping with a list of evidence links",
+        ));
+    }
+    if !crate::steps::rust19ops::watch_scan_readable(ctx, store)
+        && root.join("jobs/daily-scan.json").exists()
+    {
+        return Some(message(
+            "jobs/daily-scan.json",
+            "key runs",
+            "cannot read the scan history",
+            RESTORE,
+        ));
+    }
+    if let Some(file) = Record::read(store, root, "goals.yaml") {
+        if let Some(Canon::List(queue)) = file.yaml().as_ref().and_then(|v| get(v, "queue")) {
+            for (i, row) in queue.iter().enumerate() {
+                if matches!(get(row, "date"), Some(Canon::Date(_))) {
+                    return Some(file.invalid(
+                        &["queue", &i.to_string(), "date"],
+                        i,
+                        "date",
+                        "cannot compare a YAML date with text",
+                        "put the goal date in quotes",
+                    ));
+                }
+            }
+        }
+    }
     TURN_FILES
         .iter()
         .find_map(|file| unreadable(store, root, file))

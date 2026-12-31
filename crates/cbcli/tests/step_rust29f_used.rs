@@ -510,15 +510,67 @@ fn native_watcher_inputs() {
         })
         .collect::<Vec<_>>();
     let inbox = serde_json::json!({"items":skipped}).to_string();
+    // Existing direct native rows in step_rust29f_changes (do not run twice):
+    // "turn" connector: a_work_turn_runs_a_configured_connector_like_python
+    // "turn" plugin: a_plugin_connector_keeps_its_origin_like_python
+    // "turn" settings: a_work_turn_reads_edited_settings_like_python
+    // "turn" quiet evidence: a_turn_with_no_work_reads_kept_evidence_alone_like_python
+    // "turn" quiet feed: a_turn_with_no_work_keeps_a_marked_event_like_python
+    // "turn" resets: watch_once_reads_signal_resets_like_python
+    // "turn" daily scan: a_work_turn_runs_the_daily_scan_like_python
+    // "turn" missing title, time or kind: a_work_turn_with_bare_evidence_rows_is_like_python
+    // "turn" new evidence today: a_work_turn_reads_local_evidence_like_python
+    // "turn" repeated evidence id: a_work_turn_with_an_evidence_id_kept_twice_is_like_python
+    // "turn" new and changed marked events: a_work_turn_keeps_new_evidence_like_python
+    // "turn" non-text feed places: a_turn_names_odd_feed_places_like_python
+    // Existing direct native rows in broken_inputs:
+    // "names" sent PM files: watch_once_names_each_damaged_sent_input
+    // "names" settings and resets: watch_once_names_each_damaged_file
+    // "names" missing result id: watch_once_checks_results
+    // "names" numeric notice refs: watch_once_checks_notifications
+    // "names" broken plan: watch_once_checks_plan
+    const TASKS: &str = "work/tasks.yaml";
+    const NOTES: &str = "work/evidence.jsonl";
+    const ASK: (&str, &str) = (
+        "day/suggestions.jsonl",
+        r#"{"origin":"plugin:demo","plugin":"demo","ref":"one","what":"Review sample","why":"Check output","accept":"sample","task":"","link":"","at":"2026-11-29T13:00:00Z"}"#,
+    );
+    const LOCK: (&str, &str) = (
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+    );
+    const MANIFEST: (&str, &str) = (
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\n",
+    );
     let rows = [
-        ("installed plugin", "turn", vec![
-            ("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#),
-            ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\n"),
-            ("day/suggestions.jsonl", r#"{"origin":"plugin:demo","plugin":"demo","ref":"one","what":"Review sample","why":"Check output","accept":"sample","task":"","link":"","at":"2026-11-29T13:00:00Z"}"#),
-        ]),
+        ("installed plugin", "turn", vec![LOCK, MANIFEST, ASK]),
+        ("completed review", "turn", vec![LOCK, MANIFEST, ASK, ("work/feed/events.jsonl", r#"{"id":"e1","thread":"one","source":"chat","kind":"review","actor":"me","title":"Synthetic review"}"#)]),
         ("other source", "turn", vec![("work/tasks.yaml", "tasks: [{id: t1, title: Check output, status: proposed, source: user, why: Review}]")]),
         ("missing reason", "turn", vec![("work/tasks.yaml", "tasks: [{id: t2, title: Check output, status: proposed, source: agent}]")]),
         ("four skips", "turn", vec![SHIPPED_TODAY, ("day/inbox.json", inbox.as_str())]),
+        ("removed plugin", "turn", vec![ASK]),
+        ("broken suggestion", "names", vec![("day/suggestions.jsonl", "{")]),
+        ("no source", "turn", vec![(TASKS, "tasks: [{id: custom, title: Check output, status: proposed, why: ''}]")]),
+        ("bad title", "names", vec![(TASKS, "tasks: [{id: t1, title: 1, status: proposed}]")]),
+        ("repeated id", "names", vec![(TASKS, "tasks: [{id: t1, title: First, status: proposed}, {id: t1, title: Second, status: open}]")]),
+        ("multiline id", "names", vec![(TASKS, r#"tasks: [{id: "t\n1", title: First, status: proposed}]"#)]),
+        ("quiet rules", "turn", vec![("work/feed-rules.yaml", "rules: []")]),
+        ("quiet connectors", "turn", vec![("work/connectors.yaml", "connectors: []")]),
+        ("quiet notices", "turn", vec![("day/notifications.json", r#"{"items":[]}"#)]),
+        ("no zone", "turn", vec![USED_TASKS, (NOTES, r#"{"id":"a","title":"Sample","at":"2026-01-05T08:00:00"}"#)]),
+        ("unquoted goal date", "names", vec![("goals.yaml", "long_term: []\nqueue: [{id: graphs, title: Graphs, kind: learn, date: 2026-01-05}]")]),
+        ("scalar impact", "names", vec![(TASKS, "tasks: [{id: t1, title: First, status: done, measured_impact: saved}]")]),
+        ("mixed links", "turn", vec![(TASKS, "tasks: [{id: t1, title: First, status: done, measured_impact: {result: saved, evidence: [3, link]}}]")]),
+        ("text links", "turn", vec![(TASKS, "tasks: [{id: t1, title: First, status: done, measured_impact: {result: saved, evidence: link}}]")]),
+        ("noniterable links", "names", vec![(TASKS, "tasks: [{id: t1, title: First, status: done, measured_impact: {result: saved, evidence: 3}}]")]),
+        ("broken scan", "names", vec![USED_TASKS, ("settings.yaml","jobs_scan_daily: true"), ("jobs/daily-scan.json", r#"{"runs":3}"#)]),
+        ("missing evidence id", "names", vec![USED_TASKS, (NOTES, r#"{"title":"Sample"}"#)]),
+        ("bad review", "names", vec![USED_TASKS, ("work/feed/events.jsonl", r#"{"id":"e1","agent_analysis":null}"#)]),
+        ("bad rule", "names", vec![USED_TASKS, ("work/feed-rules.yaml", "rules: [{when: {kind: review}, personal: 'yes'}]")]),
+        ("bad notice list", "names", vec![USED_TASKS, ("day/notifications.json", r#"{"items":3}"#)]),
+        ("other pr id", "turn", vec![(TASKS, "tasks: [{id: t1, title: Check output, status: proposed, source: agent, why: Review}]"), (NOTES, r#"{"id":"custom","kind":"pr","title":"Sample","at":"2026-11-29T08:00:00Z"}"#)]),
+        ("numeric note impact", "turn", vec![SHIPPED_TODAY, (NOTES, r#"{"id":"n1","kind":"note","impact":5,"title":"Sample","at":"2026-11-29T08:00:00Z"}"#)]),
     ];
     let mut failures = Vec::new();
     for (name, expected, files) in rows {
@@ -528,6 +580,7 @@ fn native_watcher_inputs() {
             files: &[PLAIN],
         });
         native_checkout(&mut h);
+        let target = files.last().unwrap().0;
         for (file, text) in files {
             let path = h.data.join(file);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -536,14 +589,92 @@ fn native_watcher_inputs() {
         let out = native_command(&h, ONCE).output().unwrap();
         let code = out.status.code().unwrap();
         eprintln!("{name}: expected {expected}, exit {code}");
-        if code != 0 {
-            failures.push(format!(
-                "{name}: expected {expected}, exit {code}: {}",
-                String::from_utf8_lossy(&out.stderr)
-            ));
+        let error = String::from_utf8_lossy(&out.stderr);
+        let ok = match expected {
+            "turn" => code == 0,
+            "names" => matches!(code, 1 | 64) && error.contains(target) && error.contains("fix:"),
+            _ => panic!("unknown outcome {expected}"),
+        };
+        if !ok {
+            failures.push(format!("{name}: expected {expected}, exit {code}: {error}"));
+            continue;
+        }
+        if expected == "turn" {
+            let saved = std::fs::read(h.data.join("day/inbox.json")).unwrap();
+            let saved: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+            let items = saved["items"].as_array().unwrap();
+            let wanted = match name {
+                "installed plugin" => "Review sample (suggested by plugin demo)",
+                "completed review" => {
+                    assert!(
+                        items
+                            .iter()
+                            .any(|i| i["kind"] == "plugin" && i["status"] == "expired"),
+                        "{items:?}"
+                    );
+                    continue;
+                }
+                "other source" => "Plan t1: Check output (added by user: Review)",
+                "missing reason" => "Plan t2: Check output (added by agent: no reason given)",
+                "no source" => "Plan custom: Check output (added by agent: no reason given)",
+                "removed plugin" => {
+                    assert!(!items.iter().any(|i| i["kind"] == "plugin"));
+                    continue;
+                }
+                "four skips" => {
+                    assert_eq!(
+                        items.iter().filter(|i| i["status"] == "dismissed").count(),
+                        4
+                    );
+                    assert!(!items
+                        .iter()
+                        .any(|i| i["kind"] == "impact" && i["status"] == "open"));
+                    continue;
+                }
+                _ => continue,
+            };
+            assert!(
+                items.iter().any(|i| i["text"] == wanted),
+                "{name}: {items:?}"
+            );
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn native_inbox_keeps_proposal_sources_and_default_reasons() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "inbox-proposal-sources",
+        cli: &[],
+        files: &[PLAIN, ("work/tasks.yaml", "tasks:\n- {id: t1, title: First, source: user, status: proposed, why: Review}\n- {id: t2, title: Second, status: proposed}\n")],
+    });
+    native_checkout(&mut h);
+    let out = native_command(&h, &["day", "inbox"]).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join("day/inbox.json")).unwrap()).unwrap();
+    let items = saved["items"].as_array().unwrap();
+    for (source, reason, text) in [
+        (
+            "user",
+            "user added it: Review",
+            "Plan t1: First (added by user: Review)",
+        ),
+        (
+            "agent",
+            "an agent added it: no reason given",
+            "Plan t2: Second (added by agent: no reason given)",
+        ),
+    ] {
+        assert!(
+            items
+                .iter()
+                .any(|i| i["text"] == text && i["why"] == reason && i["data"]["source"] == source),
+            "{items:?}"
+        );
+    }
 }
 
 /// The first cycle of a day builds the log, with and without tasks.

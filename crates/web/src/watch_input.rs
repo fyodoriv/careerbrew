@@ -448,8 +448,9 @@ fn check_turn(ctx: &Context, today: &str, background: bool) -> Option<String> {
     if let Some(problem) = plugin_problem(ctx) {
         return Some(problem);
     }
-    if let Some(problem) =
-        saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
+    if let Some(problem) = saved_inputs::tasks(store, root, Reader::Day)
+        .or_else(|| saved_inputs::tasks(store, root, Reader::Inbox { show: true }))
+        .or_else(|| saved_inputs::goals(store, root))
     {
         return Some(problem);
     }

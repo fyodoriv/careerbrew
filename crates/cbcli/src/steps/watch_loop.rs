@@ -387,6 +387,8 @@ fn holds_work(root: &Path, today: &str) -> bool {
             "work/tasks.yaml",
             "goals.yaml",
             "work/projects.yaml",
+            "work/feed-rules.yaml",
+            "day/suggestions.jsonl",
             "day/notifications.json",
         ]
         .iter()
@@ -832,7 +834,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     }
     // A refusal names the damaged file that caused it.
     run_once(ctx, &vault).or_else(|| {
-        crate::steps::rust23::watch_damage::refused(&vault.store(), &ctx.root)
+        crate::steps::rust23::watch_damage::refused(ctx, &vault.store())
             .map(crate::steps::rust23::watch_damage::stop)
     })
 }

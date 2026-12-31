@@ -1166,3 +1166,9 @@ day.plan;day.next;day.log;work.focus;day.send;day.pm-grade;day.watch;start,"An i
 day.start,"A copy of a handoff file is in the day folder, so move or delete it, then start again.",crates/cbcli/src/steps/rust28b_day.rs::start_day,rare,refuse,
 day.handoff;start,"A copy of a handoff file is in the day folder, so move or delete it, then run the command again.",crates/cbcli/src/steps/rust28b_day.rs::handoff_copy_stop,rare,refuse,
 day.*,"careerbrew cannot write to its data folder, so give this command write access to it (an agent sandbox can also refuse the write).",crates/cbcli/src/steps/mod.rs::closed_home,state,refuse,
+day.watch,A saved suggestion from an installed or removed plugin,crates/cbcli/src/steps/rust13.rs::plugin_items,normal,done,#3488
+day.watch;day.inbox,A proposed task from any source with or without a reason,crates/cbcli/src/steps/rust13.rs::proposed_task,normal,done,#3488
+day.watch,A fresh question after three or more skips,crates/cbcli/src/steps/rust13.rs::merge_fresh,normal,done,#3488
+day.watch,A numeric impact on a saved note,crates/cbcli/src/steps/rust13_watch.rs::noted,normal,done,#3488
+day.watch,Recorded impact with text or mixed evidence links,crates/cbcli/src/steps/rust13_watch.rs::add,normal,done,#3488
+day.watch,A home with feed rules alone,crates/cbcli/src/steps/watch_loop.rs::holds_work,normal,done,#3488
