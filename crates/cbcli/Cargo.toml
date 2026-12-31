@@ -102,10 +102,6 @@ name = "step_map_d_final"
 path = "tests/step_map_d_final.rs"
 
 [[test]]
-name = "step_registry"
-path = "tests/step_registry.rs"
-
-[[test]]
 name = "step_rust06"
 path = "tests/step_rust06.rs"
 
@@ -364,6 +360,10 @@ path = "tests/step_input_forms.rs"
 [[test]]
 name = "step_map_c4_review"
 path = "tests/step_map_c4_review.rs"
+
+[[test]]
+name = "step_registry"
+path = "tests/step_registry.rs"
 
 [[test]]
 name = "step_rust22_runtime"
