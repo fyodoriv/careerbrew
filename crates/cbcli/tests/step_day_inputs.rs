@@ -2,6 +2,23 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+#[allow(dead_code)]
+#[path = "common/refresh.rs"]
+mod refresh;
+
+fn observation(h: &common::Home, args: &[&str], side: common::Side) -> serde_json::Value {
+    let mut seen = common::observe(h, args, &side);
+    if args[1] == "end" {
+        // Apply the replay schema rule during recording too. Keep all work bytes.
+        let rel = "day/work-2026-12-03.json";
+        let raw = std::fs::read_to_string(h.data.join(rel)).unwrap();
+        let stamps = regex::Regex::new(r#",\n  "(?:version": \d+|updated_at": "[^"]*")"#).unwrap();
+        let text = stamps.replace_all(&raw, "");
+        let line = seen.files.iter_mut().find(|x| x.starts_with(rel)).unwrap();
+        *line = common::file_line(rel, text.as_bytes());
+    }
+    oracle::result(&seen)
+}
 
 fn compare(args: &[&str], records: &[&'static str]) {
     common::strict("2026-12-03T10:00:00");
@@ -21,7 +38,7 @@ fn compare(args: &[&str], records: &[&'static str]) {
         if rel.starts_with("day/pm-sending-") {
             cases.push(serde_json::json!({("0".repeat(64)):{"1":true}}).to_string());
         }
-        for text in cases {
+        for (index, text) in cases.into_iter().enumerate() {
             let files = vec![
                 (".plaintext", ""),
                 ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
@@ -32,10 +49,26 @@ fn compare(args: &[&str], records: &[&'static str]) {
                 cli: &[],
                 files: files.leak(),
             });
+            h.aliases
+                .push((common::repo().display().to_string(), "<repo>"));
             common::native_checkout(&mut h);
             common::fake_tools(&mut h, &[("git", "exit 128")]);
             common::with_env(&mut h, "TZ", "UTC");
-            oracle::assert_same(&h, args, true, &format!("{args:?} {rel}"));
+            let label = format!("{args:?} {rel} {index}");
+            match args[1] {
+                "watch" => refresh::same(&h, args, false, &label),
+                "run" | "end" => {
+                    let expected =
+                        oracle::answer(&format!("reader/{label}"), oracle::start(&h, args), || {
+                            observation(&h, args, common::Side::Python)
+                        });
+                    let actual = observation(&h, args, common::Side::Native);
+                    assert_eq!(actual, expected, "{label}");
+                }
+                _ => {
+                    oracle::assert_same(&h, args, true, &label);
+                }
+            }
         }
     }
 }
