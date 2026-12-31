@@ -156,6 +156,7 @@ day.update;day.check;day.render;day.start;day.run,Installed team defaults when t
 day.update,Marking a plugin step done when its verify command lacks execution permission,crates/cbcli/src/steps/rust15.rs::day_update,normal,done,#1907
 day.active,"The saved active-day time uses a hand-written date form, so restore it in YYYY-MM-DDTHH:MM:SS+HH:MM form with the original signed offset.",crates/cbcli/src/steps/rust15.rs::day_active,rare,refuse,
 day.render,"The report path is blocked, so restore a writable report directory and try again.",crates/cbcli/src/steps/rust15.rs::day_render,state,refuse,
+day.render,"A saved work day has a nontext summary, link or step, so restore the text fields before rendering the day.",crates/cbcli/src/steps/rust15.rs::day_render,state,refuse,
 day.update;day.question.add,Day records or their lock cannot be updated safely,crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust15.rs::question_add,state,done,#1895
 day.update;day.question.add,"The saved day record or its lock path is damaged, so restore the record or repair the lock path before retrying.",crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust15.rs::question_add,state,refuse,
 day.watch,"Another watcher is already running, so check careerbrew day watch status.",crates/cbcli/src/steps/watch_loop.rs::watch_on;crates/cbcli/src/steps/watch_loop.rs::run_watcher,state,refuse,

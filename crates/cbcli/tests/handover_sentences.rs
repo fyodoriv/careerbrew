@@ -202,6 +202,106 @@ fn explicit_default_knowledge_keeps_the_day_native() {
 }
 
 #[test]
+fn watcher_names_invalid_quiet_hours() {
+    strict("2026-11-30T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "watch-quiet-hours",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: UTC\nnotify_quiet_hours: '25:00-08:00'\n",
+            ),
+        ],
+    });
+    native_checkout(&mut home);
+    let out = native_command(&home, &["day", "watch", "once"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("notify_quiet_hours must be HH:MM-HH:MM"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn corporate_weekly_metrics_include_readiness() {
+    strict("2026-11-30T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "weekly-readiness",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: UTC\n"),
+            ("machine.yaml", "role: corporate\n"),
+        ],
+    });
+    native_checkout(&mut home);
+    let out = native_command(&home, &["metrics", "weekly", "--dry-run"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let text = String::from_utf8_lossy(&out.stdout);
+    for key in ["readiness_passed", "readiness_total"] {
+        assert!(text.contains(key), "{text}");
+    }
+}
+
+#[test]
+fn day_plan_ignores_malformed_send_impact_fields() {
+    strict("2026-11-30T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "plan-impact",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: UTC\nrun_pages: false\n"),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t001, title: Test, expected_impact: wrong, measured_impact: [1]}]\n",
+            ),
+        ],
+    });
+    let out = native_command(&home, &["day", "plan"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("09:00-10:00  t001"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn render_refuses_nontext_work_day_fields() {
+    strict("2026-11-30T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "render-text-fields",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: UTC\nrun_pages: false\n"),
+        ],
+    });
+    std::fs::create_dir_all(home.data.join("day")).unwrap();
+    let file = home.data.join("day/work-2026-11-30.json");
+    for field in ["summary", "link", "step"] {
+        let mut day = serde_json::json!({
+            "day": "2026-11-30", "handled": {}, "rows": [{
+                "step": "/careerbrew", "status": "done", "at": "2026-11-30T08:15:00+00:00",
+                "seconds": 900, "summary": "Note", "link": ""
+            }]
+        });
+        day["rows"][0][field] = 42.into();
+        let saved = day.to_string();
+        std::fs::write(&file, &saved).unwrap();
+        let out = native_command(&home, &["day", "render"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(64), "{field}: {out:?}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
+    }
+}
+
+#[test]
 fn saved_due_dates_keep_the_python_log_on_start_and_day_log() {
     let records: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/day_log.json")).unwrap();
