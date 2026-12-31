@@ -516,7 +516,7 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
         false
     };
     if !crate::steps::rust19ops::watch_scan_readable(ctx, store) {
-        return watch_blame("cannot read jobs/daily-scan.json");
+        return watch_blame("Cannot check whether the daily scan is due");
     }
     crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(promo_failed)
 }
@@ -789,10 +789,10 @@ fn prepare_cycle(
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<refresh::Refresh> {
     if !crate::steps::rust18::same_repo() {
-        return watch_blame("watcher was built from another checkout");
+        return watch_blame("Cannot match the program to this checkout");
     }
     if !review_clock_ok() {
-        return watch_blame("watcher clock override");
+        return watch_blame("Cannot use the clock override");
     }
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
@@ -800,19 +800,19 @@ fn prepare_cycle(
     unedited(&store, &ctx.root, examples, false, |_| {
         turn_settings(&store)
             .filter(|ok| *ok)
-            .or_else(|| watch_blame("watcher setting has the wrong type"))
+            .or_else(|| watch_blame("Cannot use the watcher settings"))
     })
-    .or_else(|| watch_blame("A kept work record"))?;
-    read_as_python(ctx, &store).or_else(|| watch_blame("A kept work record"))?;
+    .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
+    read_as_python(ctx, &store).or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     if work_home(ctx, &store)? {
         return refresh::plan_work(ctx, &store, vault, false, extra, None)
-            .or_else(|| watch_blame("A kept work record"));
+            .or_else(|| watch_blame("Cannot check the inputs for this turn"));
     }
-    let cycle =
-        refresh::plan(ctx, &store, vault, false).or_else(|| watch_blame("A kept work record"))?;
+    let cycle = refresh::plan(ctx, &store, vault, false)
+        .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     if cycle.calendar_error.is_none() {
         crate::steps::rust28c::prepare_save(ctx, true, extra)
-            .or_else(|| watch_blame("day log cannot use its inputs"))?;
+            .or_else(|| watch_blame("Cannot build today's log"))?;
     }
     Some(cycle)
 }
@@ -821,7 +821,7 @@ fn prepare_cycle(
 fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     use crate::steps::rust28c::{watch_source, WatchSource};
     let today = crate::steps::rust18::py_now(ctx)
-        .or_else(|| watch_blame("cannot determine the local date"))?
+        .or_else(|| watch_blame("Cannot confirm the local date"))?
         .date_naive()
         .to_string();
     Some(
@@ -829,7 +829,7 @@ fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
             || careerbrew_web::watch_input::invalid_sources(store, &ctx.root).is_some()
             || careerbrew_web::watch_input::invalid_rules(store, &ctx.root)
             || crate::steps::rust28b2_collect::any_source(&ctx.root, store)
-                .or_else(|| watch_blame("cannot list evidence sources"))?
+                .or_else(|| watch_blame("Cannot list evidence sources"))?
             // A calendar or mailbox can create the first result in an empty home.
             || matches!(watch_source(store, &ctx.root, "calendar"), Some(WatchSource::Linked | WatchSource::Local))
             || matches!(watch_source(store, &ctx.root, "mail"), Some(WatchSource::Mail)),
@@ -878,7 +878,7 @@ fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
         .say_terms()
         .or_else(|| handover::blame("redaction rules or error text"))?;
     let examples =
-        super::examples().or_else(|| handover::blame("cannot read the bundled examples"))?;
+        super::examples().or_else(|| handover::blame("Cannot check the inputs for this turn"))?;
     // The work turn also serves the kept records `read_as_python` checked.
     let work = handover::watch_preflight(|| work_home(ctx, &vault.store()))?;
     let extra = |rel: &str| {

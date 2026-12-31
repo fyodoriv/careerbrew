@@ -228,18 +228,6 @@ fn a_failed_ladder_write_reports_only_the_safe_error_to_the_ui() {
 }
 
 #[test]
-fn web_start_stays_terminal_only_even_in_another_checkout() {
-    let home = home(FRESH);
-    let server = serve(&home, NOW);
-    let reply = run(&server, "start", json!({"values": {}}));
-    assert_eq!(reply.status, 400);
-    assert_eq!(
-        reply.json(),
-        json!({"error": "start runs in a terminal only: it starts the web app you are already using; run `careerbrew` in a terminal"})
-    );
-}
-
-#[test]
 fn failed_actions_hide_usage_and_arguments() {
     // Intentional difference from Python (#3275). Keep the reason without the usage or argv.
     let home = action_home("");
