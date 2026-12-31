@@ -69,6 +69,27 @@ fn group_usage() {
             }
         }
     }
+    // The frozen parser predates board. Check its native errors directly.
+    let (board, cases): (Vec<_>, Vec<_>) =
+        cases.into_iter().partition(|args| args.contains(&"board"));
+    assert_eq!(board.len(), (globals.len() + 1) * 3);
+    for args in board {
+        let mut cmd = common::native_command(&home, &args);
+        let got = output(&home, &mut cmd, true);
+        let reason = if args.contains(&"syntheticprobe") {
+            "argument sub: invalid choice: 'syntheticprobe' (choose from add, next)"
+        } else {
+            "the following arguments are required: sub"
+        };
+        let stderr = format!(
+            "usage: careerbrew board [-h] {{add,next}} ...\ncareerbrew board: error: {reason}\n"
+        );
+        assert_eq!(
+            got,
+            json!({"code":2,"stdout":"","stderr":stderr}),
+            "{args:?}"
+        );
+    }
     assert!(cases.iter().any(|args| args.len() >= 3));
     let expected = oracle::answer("groups", json!(cases), || {
         cases

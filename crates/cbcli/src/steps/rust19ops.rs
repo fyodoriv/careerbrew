@@ -46,6 +46,10 @@ const WEB_REFUSED: [&str; 3] = ["serve:dashboard", "ui", "capture:server"];
 /// The longest a script runs from the web (`career_ops.WEB_SECONDS`).
 const WEB_LIMIT: Duration = Duration::from_secs(900);
 
+pub(super) fn via_ui() -> bool {
+    std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui")
+}
+
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // cmd_ops guards the jobs group but logs the actual ops command.
     let machine = peek_map_yaml(&ctx.root.join("machine.yaml"))?;
@@ -71,7 +75,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // What an install's `git` and `npm` printed, already redacted.
     let json_install = name == "ops.install" && args.flag("json");
-    let web = std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui");
+    let web = via_ui();
     let mut shown = (json_install || web).then(String::new);
     let result = dispatch(name, args, ctx, &terms, &mut shown)?;
     let mut answer = redacted(name, args, result, &terms)?;
@@ -609,7 +613,7 @@ fn run_script(script: &str, args: &[String], home: &Path, data: &Path) -> Option
     for name in ["HANDOFF", "PYTHON", "REASON", "REPO", "STDOUT_TTY"] {
         command.env_remove(format!("CAREERBREW_NATIVE_{name}"));
     }
-    let code = if std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui") {
+    let code = if via_ui() {
         if WEB_REFUSED.contains(&script) {
             return error(&format!("`{script}` serves a page until you stop it, so the web app does not run it; run `careerbrew ops run {script}` in a terminal"));
         }

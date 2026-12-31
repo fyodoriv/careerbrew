@@ -22,7 +22,7 @@ const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
 /// Intentional difference #3160: omit the brief and start rows, help and policy note.
-const NEW_COMMANDS: [&str; 10] = [
+const NEW_COMMANDS: [&str; 12] = [
     "day.question.due",
     BUDGET,
     SIGN_IN,
@@ -30,12 +30,18 @@ const NEW_COMMANDS: [&str; 10] = [
     "work.brief",
     "work.start",
     "work.chat",
+    "board.add",
+    "board.next",
     "work.rank",
     "work.label",
     "work.teacher",
 ];
 
 fn without_work_measure(mut text: String) -> String {
+    // Remove the native group help as well as its two pages.
+    let group = text.find("  \"board\": \"usage:").unwrap();
+    let end = group + text[group..].find('\n').unwrap() + 1;
+    text.replace_range(group..end, "");
     // #3160 has both a confirmation and an agent note.
     let confirm = text.find("   \"day.question.due\": ").unwrap();
     let end = confirm + text[confirm..].find('\n').unwrap() + 1;
@@ -46,6 +52,8 @@ fn without_work_measure(mut text: String) -> String {
         "work.brief",
         "work.start",
         "work.chat",
+        "board.add",
+        "board.next",
         "work.label",
         "work.teacher",
     ] {

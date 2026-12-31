@@ -439,6 +439,8 @@ fn console_help_uses_the_catalog_for_root_and_groups_with_rollback() {
     }
     let expected: String = pages
         .iter()
+        // The native loop above checks board. The frozen Python answer predates it.
+        .filter(|(path, _)| path.as_str() != "board")
         .map(|(_, page)| common::before_newer_options(&before_223(page)))
         .collect();
     assert_eq!(out, expected);

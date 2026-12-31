@@ -800,3 +800,40 @@ fn a_bet_command_is_cleared_by_empty_text_and_the_word_false_is_no_yes() {
     let saved = std::fs::read_to_string(&file).unwrap();
     assert!(!saved.contains("echo 5"), "{saved}");
 }
+
+#[test]
+fn damaged_board_keeps_live_file_claims_in_cli_and_web_output() {
+    let home = action_home("");
+    let work = home.data.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let sessions = json!({
+        "sessions":[{"id":"worker","project":"sample","day":"2026-10-02","started":NOW,"ended":""}],
+        "claims":[{"resource":"file:notes.md","session":"worker","at":NOW,"until":"2026-10-02T10:00:00+00:00"}]
+    });
+    std::fs::write(work.join("sessions.json"), sessions.to_string()).unwrap();
+    let list = |json: bool| {
+        let mut cmd = command(&home, NOW, &["work", "claim", "list"]);
+        cmd.env("CAREERBREW_NATIVE_STDOUT_TTY", "1");
+        if json {
+            cmd.arg("--json");
+        }
+        cmd.output().unwrap()
+    };
+    let before = [list(false), list(true)];
+    std::fs::write(work.join("board.jsonl"), b"{\"id\":").unwrap();
+    for (json, original) in [false, true].into_iter().zip(before) {
+        assert!(original.status.success());
+        assert!(String::from_utf8_lossy(&original.stdout).contains("file:notes.md"));
+        let partial = list(json);
+        assert_eq!(partial.status.code(), Some(1));
+        assert_eq!(partial.stdout, original.stdout);
+        assert!(String::from_utf8_lossy(&partial.stderr).contains("damaged"));
+    }
+    let server = serve(&home, NOW);
+    let (code, output) = ran(&server, "work.claim.list", json!({"values":{}}));
+    assert_eq!(code, 1);
+    assert!(
+        output.contains("file:notes.md") && output.contains("damaged"),
+        "{output}"
+    );
+}

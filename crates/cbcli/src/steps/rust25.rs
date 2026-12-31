@@ -3568,6 +3568,8 @@ fn prepare_replan(
     }
     let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
     let unread = [
+        "work/board.jsonl".to_owned(),
+        "work/.board.jsonl.lock".to_owned(),
         "work/sessions.json".to_owned(),
         "day/inbox.json".to_owned(),
         format!("day/handoff-{today}.json"),

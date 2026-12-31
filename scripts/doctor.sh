@@ -67,11 +67,70 @@ if [ -f Cargo.toml ]; then
   elif rust_readiness; then rust_ready=1; else fails=$((fails + 1)); fi
 fi
 
+# Begin Cargo probe.
+# This script invocation owns one private directory. Each probe opens a fresh file.
+doctor_dir=
+doctor_storage_pending=1
+run_doctor() {
+  local line lock='' package=0 offline=0 linker=0 stopped=0 file='' mask
+  local compiler='^error\[(E[0123456789]{4})\]:'
+  if [ "$doctor_storage_pending" = 1 ]; then
+    doctor_storage_pending=0
+    trap 'if [ -n "$doctor_dir" ] && [ ! -L "$doctor_dir" ]; then
+      rm -f -- "$doctor_dir/offline-doctor" "$doctor_dir/deployment-doctor" 2>/dev/null
+      rmdir -- "$doctor_dir" 2>/dev/null
+    fi' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    doctor_dir=$(mktemp -d "${TMPDIR:-/tmp}/doctor.XXXXXXXX" 2>/dev/null) || doctor_dir=
+  fi
+  # Keep fd 3 on /dev/null if opening fails. Silence Bash's own redirection errors too.
+  {
+    if [ -n "$doctor_dir" ] && [ ! -L "$doctor_dir" ] && [ ! -L "$doctor_dir/$1" ]; then
+      mask=$(umask)
+      umask 077
+      if exec 3>"$doctor_dir/$1"; then file="$doctor_dir/$1"; fi
+      umask "$mask"
+    fi
+    out=$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin "$@" 2>&3 3>&-)
+    code=$?
+  } 2>/dev/null 3>/dev/null
+  reason="unknown failure"
+  fix="cargo run --locked --offline -p careerbrew-xtask --bin $1"
+  if [ "$1" = deployment-doctor ]; then
+    fix="$fix -- check ~/.config/agentbrew/state.yaml ~/.config/agentbrew/manifest.json ."
+  fi
+  if [ "$code" = 0 ] || [ -z "$file" ]; then return 0; fi
+
+  # Only the first exact rustc code can leave stderr. Cargo and panics both use 101.
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ "$line" =~ $compiler ]]; then
+      reason="Rust error ${BASH_REMATCH[1]}"
+      return
+    fi
+    case "$line" in
+      "error: cannot create the lock file "*) lock=missing ;;
+      "error: cannot update the lock file "*|"error: the lock file "*" needs to be updated"*) lock=stale ;;
+      "error: failed to download "*|"error: no matching package named "*) package=1 ;;
+      *"--offline was specified"*|*"offline mode ("*"--offline"*) offline=1 ;;
+      "error: linker "*" not found"*) linker=1 ;;
+      "thread 'main' "*"panicked at "*|"error: process didn't exit successfully: "*"-doctor"*) stopped=1 ;;
+    esac
+  done 2>/dev/null < "$file"
+  if [ "$lock" = missing ]; then reason="lock file missing"; fix="cargo generate-lockfile --offline"
+  elif [ "$lock" = stale ]; then reason="lock file out of date"; fix="cargo check --offline"
+  elif [ "$package" = 1 ] && [ "$offline" = 1 ]; then reason="package missing locally"; fix="cargo fetch --locked"
+  elif [ "$linker" = 1 ]; then reason="linker missing"; fix="install the system linker"
+  elif [ "$stopped" = 1 ]; then reason="program stopped after build"; fix="RUST_BACKTRACE=1 $fix"
+  fi
+}
+# End Cargo probe.
+
 # Direct native dependencies are checked offline by offline-doctor. Cargo compiles it on the first run.
 if [ -f Cargo.toml ] && [ "$rust_ready" = 1 ]; then
   # offline-doctor repeats the toolchain line this run already printed; only its dependency lines count.
-  out="$(PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin offline-doctor 2>/dev/null)"
-  code=$?
+  PATH="$RUST_READY_BIN:$PATH" run_doctor offline-doctor
   lines="$(grep -E '^(ok|FAIL) ' <<< "$out" | grep -vE '^ok +Rust ')"
   if [ "$code" -le 1 ] && [ -n "$lines" ] && { [ "$code" = 0 ] || grep -q '^FAIL ' <<< "$lines"; }; then
     while IFS= read -r line; do
@@ -81,7 +140,7 @@ if [ -f Cargo.toml ] && [ "$rust_ready" = 1 ]; then
       esac
     done <<< "$lines"
   else
-    fail "native dependency check crashed (exit $code)" "cargo fetch --locked && cargo run --locked --offline -p careerbrew-xtask --bin offline-doctor"
+    fail "native dependency check crashed (exit $code): $reason" "$fix"
   fi
 fi
 
@@ -186,15 +245,14 @@ if [ ! -e "$agent_dir/manifest.json" ] && [ ! -e "$agent_dir/state.yaml" ] && [ 
 elif [ "$rust_ready" = 0 ] && [ "$downloaded" = 1 ]; then
   echo "note  deployed commands not checked: the check needs Rust"
 elif [ "$rust_ready" = 1 ]; then
-  out="$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin deployment-doctor -- check "$agent_dir/state.yaml" "$agent_dir/manifest.json" . 2>/dev/null)"
-  code=$?
+  run_doctor deployment-doctor -- check "$agent_dir/state.yaml" "$agent_dir/manifest.json" .
   if [ "$code" -le 1 ] && grep -qE '^(ok|FAIL) ' <<< "$out" && ! grep -qvE '^(ok|FAIL) ' <<< "$out" && { [ "$code" = 0 ] || grep -q '^FAIL ' <<< "$out"; }; then
     while IFS= read -r line; do
       echo "$line"
       case "$line" in FAIL*) fails=$((fails + 1)) ;; esac
     done <<< "$out"
   else
-    fail "deployed commands check crashed (exit $code)" "cargo fetch --locked && cargo run --locked --offline -p careerbrew-xtask --bin deployment-doctor -- check ~/.config/agentbrew/state.yaml ~/.config/agentbrew/manifest.json ."
+    fail "deployed commands check crashed (exit $code): $reason" "$fix"
   fi
 else
   fail "deployed commands check unavailable" "scripts/setup.sh"

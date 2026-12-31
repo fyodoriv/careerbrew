@@ -1549,6 +1549,8 @@ pub(super) fn day_input(rel: &str) -> bool {
                     | "live-sources.yaml"
                     | "outlook-auth.json"
                     | "projects.yaml"
+                    | "board.jsonl"
+                    | ".board.jsonl.lock"
                     | "sessions.json"
                     | "sources.yaml"
                     | "standup.json"
@@ -1872,6 +1874,8 @@ fn session_file_ok(rel: &str) -> bool {
     matches!(
         rel,
         "work/sessions.json"
+            | "work/board.jsonl"
+            | "work/.board.jsonl.lock"
             | "work/.sessions.json.lock"
             | "work/agents/events.jsonl"
             | "work/agents/.lock"

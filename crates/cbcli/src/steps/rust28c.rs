@@ -2639,7 +2639,9 @@ fn unread_record(rel: &str) -> bool {
     }
     matches!(
         rel,
-        "day/work-history.json"
+        "work/board.jsonl"
+            | "work/.board.jsonl.lock"
+            | "day/work-history.json"
             | "growth/days.jsonl"
             | "jobs/search.json"
             | "work/agents/events.jsonl"

@@ -104,6 +104,17 @@ fn recorded_catalog(line: &str) -> String {
         row["body"] == newest["body"],
         "the action catalog has no frozen successor"
     );
+    // Issue messages are discoverable in the catalog but require a calling chat.
+    for command in ["board.add", "board.next"] {
+        let action = row["body"]["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|action| action["name"] == command)
+            .unwrap();
+        assert_eq!(action["ui"], false);
+        assert!(action["terminal_only"].is_string());
+    }
     row["body"] = python["body"].clone();
     let headers = row["headers"].as_array_mut().unwrap();
     let length = headers

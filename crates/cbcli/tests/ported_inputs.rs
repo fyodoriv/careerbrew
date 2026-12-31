@@ -805,7 +805,7 @@ fn unrecognized_arguments_match_python() {
             });
             let said = String::from_utf8_lossy(&native.stderr);
             assert_eq!(
-                json!([native.status.code(), said]),
+                json!([native.status.code(), before_newer_options(&said)]),
                 want,
                 "{args:?} at {columns}"
             );
