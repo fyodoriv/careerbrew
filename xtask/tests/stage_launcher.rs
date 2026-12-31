@@ -27,7 +27,14 @@ fn compare(linked: bool, force: bool, foreign: bool) {
     if foreign {
         fs::write(&launcher, "mine\n").unwrap();
     }
-    executable(&cli, "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\nexit 7\n");
+    executable(
+        &cli,
+        r#"#!/bin/sh
+if [ "$#" = 1 ] && [ "$1" = --version ]; then exit 0; fi
+printf '<%s>\n' "$@"
+exit 7
+"#,
+    );
     fs::create_dir_all(root.join("target/release")).unwrap();
     symlink(&cli, root.join("target/release/careerbrew-native")).unwrap();
     let run = |mut cmd: Command| -> Output {
