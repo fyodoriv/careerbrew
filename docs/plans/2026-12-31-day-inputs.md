@@ -1,0 +1,88 @@
+# Day inputs (#3494)
+
+R reads (including conditional reads), – does not read. D is a date.
+The watcher uses plan, next, log and end for the corresponding steps.
+Grade means pm-grade, focus means work focus. Run includes JSON growth.
+Feed means a due feed step only (#3484). Learn means learning sent updates.
+A lock or output written without reading its contents does not count.
+
+| Record | plan | next | focus | log | grade | send | end | run | check | history | render | feed | learn |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `.plaintext` | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| `goals.yaml` | R | R | R | R | R | R | R | R | – | – | – | – | – |
+| `machine.yaml` | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| `metrics.jsonl` | R | R | R | R | R | R | R | R | – | – | – | – | – |
+| `plugins.lock.json` | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| `profile.yaml` | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| `sensitive-terms.txt` | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| `settings.yaml` | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| `work/checks.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+| `work/connectors.yaml` | R | R | R | R | R | R | R | – | – | – | – | R | – |
+| `work/evidence.jsonl` | R | R | R | R | R | R | R | R | – | – | – | – | – |
+| `work/live-sources.yaml` | – | – | – | – | – | – | – | – | – | – | – | R | – |
+| `work/outlook-auth.json` | R | R | R | R | R | R | R | – | – | – | – | R | – |
+| `work/projects.yaml` | R | R | R | R | R | R | R | R | – | – | – | – | – |
+| `work/sessions.json` | – | – | – | R | R | R | R | – | – | – | – | – | – |
+| `work/sources.yaml` | R | R | R | R | R | R | R | – | – | – | – | R | – |
+| `work/standup.json` | – | – | – | – | – | – | – | – | – | – | – | – | – |
+| `work/tasks.yaml` | R | R | R | R | R | R | R | R | – | – | – | – | – |
+| `work/team.yaml` | R | R | R | R | R | R | R | R | – | – | – | – | – |
+| `work/update-success.json` | – | – | – | – | – | – | – | R | R | R | R | – | – |
+| `work/board.jsonl` | – | – | – | – | – | – | – | – | – | – | – | – | – |
+| `work/.board.jsonl.lock` | – | – | – | – | – | – | – | – | – | – | – | – | – |
+| `work/feed/direct-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
+| `work/feed/events.jsonl` | – | – | – | R | R | R | R | R | R | R | R | R | R |
+| `work/feed/feed-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
+| `work/feed/originals.jsonl` | – | – | – | – | – | – | – | – | – | – | – | R | – |
+| `day/calendars.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+| `day/inbox.json` | R | R | R | R | R | R | R | R | – | – | – | – | – |
+| `day/loops.json` | – | – | – | – | – | – | R | – | – | – | – | – | – |
+| `day/signal-resets.json` | – | – | – | – | – | – | – | – | – | – | – | – | – |
+| `day/suggestions.jsonl` | – | – | – | – | – | – | – | – | – | – | – | – | – |
+| `day/work-history.json` | – | – | – | – | – | – | R | R | R | R | R | – | – |
+| `growth/days.jsonl` | – | – | – | – | – | – | – | R | – | – | – | – | – |
+| `jobs/search.json` | R | R | R | R | R | R | R | R | R | R | R | – | – |
+| `jobs/search-plan.json` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+| `jobs/target.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+| `tutor/exercise-attempts.jsonl` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+| `tutor/synced-solved.json` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+| `plugins/*` | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| `ladders/*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+| `work/agents/*.{json,jsonl}` | – | – | – | – | – | – | R | – | – | – | – | – | – |
+| `work/live/*.{json,jsonl}` | – | – | – | – | – | – | – | – | – | – | – | R | – |
+| `day/handoff-D.json` | – | – | – | – | – | – | R | – | – | – | – | – | – |
+| `day/log-D.md` | – | – | – | R | R | R | R | – | – | – | – | – | – |
+| `day/plan-D.json` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+| `day/pm-D.md` | – | – | – | R | R | R | R | – | – | – | – | – | – |
+| `day/pm-sent-D.md` | – | – | – | R | R | R | R | R | R | R | R | – | R |
+| `day/pm-sent-outcome-D.json` | – | – | – | R | R | R | R | R | R | R | R | – | R |
+| `day/pm-sent-receipt-D.json` | – | – | – | R | R | R | R | R | R | R | R | – | R |
+| `day/pm-sending-D.json` | – | – | – | – | – | R | – | – | – | – | – | – | – |
+| `day/pm-shown-D.json` | – | – | – | R | R | R | R | – | – | – | – | – | R |
+| `day/pm-edits.jsonl` | – | – | – | R | R | R | R | – | – | – | – | – | R |
+| `day/pm-resets.json` | – | – | – | R | R | R | R | – | – | – | – | – | – |
+| `day/work-D.json` | – | – | – | R | R | R | R | R | R | R | R | – | – |
+| `day/D.jsonl` | – | R | R | R | R | R | R | – | – | – | – | – | – |
+| `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+
+## Reader keys under src/careerbrew
+
+- Plan and next use day/planner.py build:155 and next_step:387. Focus uses work/focus.py build:346 and the calls at 146–201.
+- Log, grade and send use day/log.py build:53, render:249, PM edits:290 and send marks:740. See cli.py:2083,2931,2993.
+- End uses workday/end.py finish:217. The watcher calls the planner at day/watch.py:432,441 and learns sent updates at 281–289.
+- Run, check, history and render call workday/plan.py build:76 from cli.py:3624,3727,4138,4204. This includes day/pm_promises.py view:461 for the previous workday and workday/timing.py history:49.
+- The planner asks work/growth.py due_checks:159 for the native check list at day/planner.py:202. Use `1w` for a week. `weekly` fails the interval parser.
+- day/watch.py run_cycle:332 controls intake. day/pm_learn.py:125,143,223,274 separate send attempts from sent records and learned edits.
+- Sync copies and other unmatched siblings of dated files have no reader.
+
+## Prediction
+
+Hypothesis: One table of readers prevents valid day records from stopping unrelated commands.
+
+Measurement: Run the day_inputs matrix and writer cases on hosted Linux and compare the newly native cells with Python.
+
+Success: 0 valid records stop a command and 0 changed answers against Python.
+
+Pivot: If more than 6 cells each need over 150 new lines, land ignored records first and file the remaining groups.
+
+Anchor: #2168, #3490 and #2767 (2026).
