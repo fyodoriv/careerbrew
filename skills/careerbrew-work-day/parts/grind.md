@@ -1,18 +1,18 @@
 ---
-description: Run the checkup, finish open work, ship every open issue and unblocked task, then watch for new ones and ship each at once
+description: Check the repo, ship open work, then watch the queue
 ---
 
-Work the careerbrew queue until it is empty, then keep watching it. Run every command from the repo root. Follow `AGENTS.md` for every item: privacy, Rules, Delivery, and Gotchas.
+Work the careerbrew queue until it is empty, then keep watching it. Run every command from the folder printed by `careerbrew where`. Follow `AGENTS.md` for every item: privacy, Rules, Delivery, and Gotchas.
 
 Before work, read `docs/grind-host-controls.md` for shared memory and the current host controls.
 
 ## 1. Checkup
 
-Run `scripts/checkup.sh > <log> 2>&1; rc=$?` (the same run as `/careerbrew-checkup`). Never pipe it into `tail`: the pipe hides the exit code.
+Run `scripts/checkup.sh > <log> 2>&1; rc=$?` (the same run as `skills/careerbrew-work-day/parts/checkup.md`). Never pipe it into `tail`: the pipe hides the exit code.
 
 Show its HTML page, `.metrics/checkup.html`: send it with SendUserFile (display `render`), or print its full path. The page can hold private output, so keep it local and never publish it as an Artifact.
 
-Then summarize it like `/careerbrew-checkup`: the verdict, open PRs, each failed section, and the next action.
+Then summarize it like `skills/careerbrew-work-day/parts/checkup.md`: the verdict, open PRs, each failed section, and the next action.
 
 ## 2. Open work first
 

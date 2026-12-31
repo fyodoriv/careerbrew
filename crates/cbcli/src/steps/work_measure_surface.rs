@@ -284,7 +284,6 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "changes",
             "setup",
             "careerbrew-start-session",
-            "/careerbrew",
         ],
     ),
     (
@@ -496,13 +495,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
     (
         "quality",
-        &[
-            "checkup",
-            "report.public",
-            "careerbrew-best-practices",
-            "/careerbrew-checkup",
-            "/careerbrew-grind",
-        ],
+        &["checkup", "report.public", "careerbrew-best-practices"],
     ),
     (
         "notion",

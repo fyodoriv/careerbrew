@@ -64,7 +64,7 @@ fn fixture(root: &Path, settings: &str) {
         r#"#!/bin/sh
 [ "$1" = -C ] || exit 90
 case "$2" in
-    "$CAREERBREW_NATIVE_REPO"|"$CAREERBREW_NATIVE_REPO/commands") ;;
+    "$CAREERBREW_NATIVE_REPO"|"$CAREERBREW_NATIVE_REPO/commands"|"$CAREERBREW_NATIVE_REPO/skills/careerbrew-work-day/parts") ;;
     "${CAREERBREW_NATIVE_REPO%/checkout}/extra") ;;
     *) exit 91 ;;
 esac
@@ -116,6 +116,10 @@ fn start_command(root: &Path, checkout: &Path) -> Command {
 }
 
 fn update(root: &Path, checkout: &Path, moved: bool) -> Value {
+    assert!(!checkout.join("commands/careerbrew.md").exists());
+    assert!(checkout
+        .join("skills/careerbrew-work-day/parts/app.md")
+        .is_file());
     fixture(root, "");
     let out = day_start(root, checkout, &["--force"]);
     assert_eq!(
@@ -150,8 +154,12 @@ fn refresh_preserves_edits_and_counts_the_actual_upstream_commits() {
             &root,
             &["init", "-q", "--template=", "-b", "main", "upstream"],
         );
-        fs::create_dir(upstream.join("commands")).unwrap();
-        commit(&upstream, "commands/careerbrew.md", "Synthetic command.\n");
+        fs::create_dir_all(upstream.join("skills/careerbrew-work-day/parts/")).unwrap();
+        commit(
+            &upstream,
+            "skills/careerbrew-work-day/parts/app.md",
+            "Synthetic command.\n",
+        );
         commit(&upstream, "README.md", "base\n");
         git(
             &root,
@@ -215,8 +223,12 @@ fn pair(root: &Path) -> std::path::PathBuf {
         root,
         &["init", "-q", "--template=", "-b", "main", "upstream"],
     );
-    fs::create_dir(upstream.join("commands")).unwrap();
-    commit(&upstream, "commands/careerbrew.md", "Synthetic command.\n");
+    fs::create_dir_all(upstream.join("skills/careerbrew-work-day/parts/")).unwrap();
+    commit(
+        &upstream,
+        "skills/careerbrew-work-day/parts/app.md",
+        "Synthetic command.\n",
+    );
     commit(&upstream, ".gitignore", "local.cfg\n");
     fs::write(upstream.join("local.cfg"), "tracked\n").unwrap();
     git(&upstream, &["add", "-f", "--", "local.cfg"]);
@@ -231,6 +243,7 @@ fn pair(root: &Path) -> std::path::PathBuf {
 /// A clean and pushed branch with one command file that `main` does not have.
 fn topic(checkout: &Path, from: &str) {
     git(checkout, &["checkout", "-q", "-b", "topic", from]);
+    fs::create_dir_all(checkout.join("commands")).unwrap();
     commit(checkout, "commands/topic.md", "Synthetic topic.\n");
     git(checkout, &["push", "-q", "-u", "origin", "topic"]);
 }

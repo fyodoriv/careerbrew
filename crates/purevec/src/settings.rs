@@ -126,7 +126,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("pm_report_title", D::Str("Daily update"), P::Text, "subject and first line of the PM report"),
     ("metrics_share", D::Bool(false), P::Bool, "write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)"),
     ("telemetry_consent", D::Str("unset"), P::Choice(&["unset", "yes", "no"]), "your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off"),
-    ("checkup_artifact_url", D::Str(""), P::ArtifactUrl, "this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
+    ("checkup_artifact_url", D::Str(""), P::ArtifactUrl, "this machine's repo health Dashboard on claude.ai: /work checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
     ("pro_data_url", D::Str(""), P::HttpUrl, "the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)"),
     ("pm_send_via", D::Str("slack"), P::PmSendVia, "how Send delivers the PM update: slack (posts it) or email (opens a draft)"),
     ("pm_draft_at", D::Str("off"), P::PmDraftAt, "the afternoon PM update: off (default), auto (an hour before work_end) or HH:MM; on a work day the watch pass then asks once, holds the automatic wrap-up until careerbrew day end, and has the agent keep the draft current; nothing is sent"),

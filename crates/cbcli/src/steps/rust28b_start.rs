@@ -596,7 +596,7 @@ fn own_step_file(repo: &Path) -> Option<Option<PathBuf>> {
             }
         }
     }
-    let path = first?;
+    let path = first.or_else(|| careerbrew_workday::steps::work_part(repo, "careerbrew"))?;
     let readable = careerbrew_setup::workflow::read(&path, repo, None)
         .ok()
         .is_some_and(|bytes| String::from_utf8(bytes).is_ok());

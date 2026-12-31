@@ -86,6 +86,41 @@ fn path_of(home: &Home, plan: &Value, name: &str) -> PathBuf {
 }
 
 #[test]
+fn old_step_names_prefer_the_part_to_a_stale_agent_command() {
+    let home = settings("work_steps: [/careerbrew-checkup, /careerbrew-grind]\n");
+    let names = [
+        ("careerbrew", "app"),
+        ("careerbrew-checkup", "checkup"),
+        ("careerbrew-grind", "grind"),
+    ];
+    for (name, _) in names {
+        put(
+            &home.base.join(format!(".claude/commands/{name}.md")),
+            "stale",
+        );
+    }
+    let got = plan(&home, NOW);
+    for (name, part) in names {
+        assert!(path_of(&home, &got, &format!("/{name}"))
+            .ends_with(format!("skills/careerbrew-work-day/parts/{part}.md")));
+    }
+}
+
+#[test]
+fn a_plugin_keeps_its_own_checkup_step() {
+    let home = settings("");
+    let (code, out) = add_commands_plugin(
+        &home,
+        "work_steps: [/careerbrew-checkup]\nprovides: {commands: commands}\n",
+        &[("commands/careerbrew-checkup.md", "Plugin checkup")],
+    );
+    assert_eq!(code, 0, "{out}");
+    let got = plan(&home, NOW);
+    assert_eq!(step(&got, "/careerbrew-checkup")["from"], "plugin:steps-co");
+    assert!(path_of(&home, &got, "/careerbrew-checkup").ends_with("commands/careerbrew-checkup.md"));
+}
+
+#[test]
 fn the_plan_is_careerbrew_then_settings_then_plugins() {
     let home = settings("");
     home.ok(
@@ -111,7 +146,9 @@ fn the_plan_is_careerbrew_then_settings_then_plugins() {
             ("/team-sync", "plugin:steps-co"),
         ]
     );
-    assert!(path_of(&home, &got, "/careerbrew").ends_with("commands/careerbrew.md"));
+    assert!(
+        path_of(&home, &got, "/careerbrew").ends_with("skills/careerbrew-work-day/parts/app.md")
+    );
     assert_eq!(got["dashboard"]["title"], json!("Work day Wed Oct 28"));
     let rows = got["dashboard"]["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 4);

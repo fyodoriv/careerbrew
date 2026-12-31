@@ -233,7 +233,7 @@ Private plugin names are handled by agentbrew provenance and its generic adapter
 ### Shared repository controls (#303)
 
 `xtask/tests/repo_controls.rs` checks the reporting instructions in
-`/careerbrew`, the Agentfile and the contributor guide. It also verifies
+`/work app`, the Agentfile and the contributor guide. It also verifies
 that the setup guide offers an existing plugin first and the work-day
 guide explains quoted shell input and whole-line network checks.
 
@@ -253,7 +253,7 @@ Resource measurements wait for the hosted migration batch.
 `repo_controls` is now the only owner of ten checks. This change deletes `tests/unit/test_{ownership_docs,checkup_command,grind_command,setup_story_health_check,agent_guide,careerbrew_command,metrics_report,block_local_tests_hook,e2e_us52_pipes,open_prs}.py`.
 
 - The first four already had a full Rust twin in the component above.
-- The other six are ported in the same change: the agent guide and `/careerbrew` size budgets, the telemetry consent lines, the speed report maximum, the hook fixture run, the daily-log selections with a 100,000-line inbox, and the open pull request list with a fake `gh`.
+- The other six are ported in the same change: the agent guide and `/work app` size budgets, the telemetry consent lines, the speed report maximum, the hook fixture run, the daily-log selections with a 100,000-line inbox, and the open pull request list with a fake `gh`.
 - `test_install_prompt.py` stayed pinned by the #327 safety test until #303 removed that pin. `install_prompt_and_steps` in `xtask/tests/repo_controls.rs` owns its checks. The hosted workflow and conflict marker checks moved to Rust in the next slice below.
 
 - **Hypothesis**: Deleting these ten modules loses no assertion, because each one has a Rust owner in `xtask/tests/repo_controls.rs`. Tracked Python files fall from 614 to 604 (-10, -1.6%).

@@ -20,7 +20,7 @@ const NO_HELP_PAGE: [&str; 5] = [
 /// Words that only look like a command: the file, then the first unknown word.
 const PROSE: [(&str, &str); 3] = [
     ("config/handover-ledger.csv", "from"),
-    ("commands/careerbrew-checkup.md", "repo"),
+    ("skills/careerbrew-work-day/parts/checkup.md", "repo"),
     ("crates/voice/src/synthetic.rs", "plan"),
 ];
 

@@ -78,7 +78,7 @@ id: work-companion-start-and-questions
 suite: regression
 skill: careerbrew-work-companion
 should: act
-input: "/careerbrew"
+input: "/work app"
 expect:
   - "Runs `careerbrew`, relays today's counts, asks each open question in plain words and applies answers with `day answer`, applies proposals only after a yes, sends goal approvals to the web app, and never sends the PM update"
 ---

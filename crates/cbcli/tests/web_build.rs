@@ -78,7 +78,11 @@ impl Fixture {
         } else {
             put(&upstream, ".gitignore", "/target/\n");
         }
-        put(&upstream, "commands/careerbrew.md", "Synthetic command.\n");
+        put(
+            &upstream,
+            "skills/careerbrew-work-day/parts/app.md",
+            "Synthetic command.\n",
+        );
         put(
             &upstream,
             "web/.gitignore",

@@ -372,7 +372,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 <a name="setup"></a>
 ### Install, start, settings and update
 
-**Foundation · Rank 22.** `/careerbrew`, `careerbrew config`, Setup. [Workflow guide](../INSTALL.md).
+**Foundation · Rank 22.** `/work app`, `careerbrew config`, Setup. [Workflow guide](../INSTALL.md).
 
 **Setup (3/5)** — Local dependencies and machine role at first install.
 
@@ -380,7 +380,6 @@ The Actions view shows the command’s exit code and any error message it gives 
 - **Web views** — `setup`
 - **Stories** — `US-01`, `US-29`, `US-30`
 - **Skills** — `careerbrew-start-session`
-- **Agent commands** — `/careerbrew`
 
 <a name="research"></a>
 ### Interview research and common patterns
@@ -521,7 +520,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="checks"></a>
 ### Recurring checks
 
-**Work · Rank 30.** Actions, `careerbrew work check list`, `/careerbrew`. [Workflow guide](plugins.md).
+**Work · Rank 30.** Actions, `careerbrew work check list`, `/work`. [Workflow guide](plugins.md).
 
 **Setup (1/5)** — One line per check: a name and an interval. A company plugin can ship the list.
 
@@ -637,14 +636,13 @@ The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the d
 <a name="quality"></a>
 ### Checkup, repo health and quality checks
 
-**Maintainer · Rank 41.** `/careerbrew-checkup`, `/careerbrew-grind`, `careerbrew checkup`. [Workflow guide](ci.md).
+**Maintainer · Rank 41.** `/work checkup`, `/work grind`, `careerbrew checkup`. [Workflow guide](ci.md).
 
 **Setup (3/5)** — Contributor checkout, and hosted CI where applicable.
 
 - **Actions** — `checkup`, `report.public`
 - **Stories** — `US-27`, `US-34`, `US-66`, `US-79`, `US-111`
 - **Skills** — `careerbrew-best-practices`
-- **Agent commands** — `/careerbrew-checkup`, `/careerbrew-grind`
 
 <a name="notion"></a>
 ### Notion import and local library
