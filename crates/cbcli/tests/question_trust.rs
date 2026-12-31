@@ -487,7 +487,10 @@ fn a_question_from_another_machine_runs_only_after_a_yes() {
             1,
             "{moment:?}: {out}"
         );
-        assert!(out.contains("careerbrew day question recheck"), "{out}");
+        assert!(
+            out.contains("careerbrew day question recheck at a terminal"),
+            "{out}"
+        );
     }
     batched(&home);
     assert!(!ran.exists() && !carried.exists(), "a stored command ran");

@@ -269,7 +269,7 @@ fn same_records(home: &Home, key: &str, env: &[(&str, &str)]) {
     let shown = |side: &Side| {
         common::restore(home);
         let got = run_with(home, ASK, side, env);
-        json!({"code": got.code, "stdout": got.stdout, "records": opened(home)})
+        json!({"code": got.code, "stdout": common::before_question_hours(&got.stdout), "records": opened(home)})
     };
     common::restore(home);
     let start = json!([oracle::start(home, ASK), env]);

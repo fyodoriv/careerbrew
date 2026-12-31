@@ -268,7 +268,7 @@ pub fn ask_cli(
 ) -> Value {
     match ask(root, session, question, options, pick, recheck) {
         Ok(question) => invocation_text(0, format!(
-            "question {} saved for {} ({} recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n",
+            "question {} saved for {} ({} recheck); the main session asks it at 09:00 or 16:00 (careerbrew day question due)\n",
             text(field(&question, "id")),
             text(field(&question, "step")),
             crate::questions::kind(&text(field(&question, "recheck")))

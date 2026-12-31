@@ -2,6 +2,7 @@
 //! against what the pinned Python prints, writes and logs for the same
 //! synthetic home. Record `fixtures/day_plugin.json` again:
 //! `the hosted oracle-drivers recording`.
+mod common;
 use serde_json::{json, Map, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -154,7 +155,9 @@ fn before_session_contract(text: &str) -> String {
         r#""arguments": {"work": "work-day""#,
         r#""arguments": {"setup": "corporate-setup", "corporate": "corporate-setup", "work": "work-day""#,
     );
-    text.replace(
+    common::before_question_hours(&text)
+    .replace("the batched ask (`careerbrew day question due`) holds every session's questions.", "the batched ask (`careerbrew day question recheck`) holds every session's questions.")
+    .replace(
         " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.",
         "",
     )
