@@ -4,6 +4,8 @@
 mod board;
 #[path = "../checkup_history.rs"]
 mod checkup_history;
+#[path = "../day_inputs.rs"]
+mod day_inputs;
 #[path = "../day_next_urgent.rs"]
 mod day_next_urgent;
 #[path = "../day_start_gate.rs"]

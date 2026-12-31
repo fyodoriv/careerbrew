@@ -1,0 +1,254 @@
+//! #3494. Run the real binary in independent synthetic homes.
+mod common;
+use common::{Home, Setup};
+use serde_json::{json, Value};
+use std::{fs, process::Output};
+
+const TODAY: &str = "2026-12-03T10:00:00";
+const TOMORROW: &str = "2026-12-04T10:00:00";
+const SETTINGS: &str = "timezone: Etc/UTC\nrun_pages: false\n";
+const FIXED: &[&str] = &[
+    ".plaintext",
+    "goals.yaml",
+    "machine.yaml",
+    "metrics.jsonl",
+    "plugins.lock.json",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "settings.yaml",
+    "work/checks.yaml",
+    "work/connectors.yaml",
+    "work/evidence.jsonl",
+    "work/live-sources.yaml",
+    "work/outlook-auth.json",
+    "work/projects.yaml",
+    "work/sessions.json",
+    "work/sources.yaml",
+    "work/standup.json",
+    "work/tasks.yaml",
+    "work/team.yaml",
+    "work/update-success.json",
+    "work/board.jsonl",
+    "work/.board.jsonl.lock",
+    "work/feed/direct-cycle.json",
+    "work/feed/events.jsonl",
+    "work/feed/feed-cycle.json",
+    "work/feed/originals.jsonl",
+    "day/calendars.yaml",
+    "day/inbox.json",
+    "day/loops.json",
+    "day/signal-resets.json",
+    "day/suggestions.jsonl",
+    "day/work-history.json",
+    "growth/days.jsonl",
+    "jobs/search.json",
+    "jobs/search-plan.json",
+    "jobs/target.yaml",
+    "tutor/exercise-attempts.jsonl",
+    "tutor/synced-solved.json",
+];
+const FORMS: &[&str] = &[
+    "plugins/demo/README.md",
+    "ladders/README.md",
+    "work/agents/state.json",
+    "work/agents/events.jsonl",
+    "work/live/state.json",
+    "work/live/cycles.jsonl",
+    "day/handoff-2026-12-03.json",
+    "day/log-2026-12-03.md",
+    "day/plan-2026-12-02.json",
+    "day/pm-2026-12-03.md",
+    "day/pm-sent-2026-12-02.md",
+    "day/pm-sent-outcome-2026-12-02.json",
+    "day/pm-sent-receipt-2026-12-02.json",
+    "day/pm-sending-2026-12-03.json",
+    "day/pm-shown-2026-12-02.json",
+    "day/pm-edits.jsonl",
+    "day/pm-resets.json",
+    "day/work-2026-12-03.json",
+    "day/2026-12-03.jsonl",
+    "out/reports/job-switch-demo.md",
+];
+const COMMANDS: &[&[&str]] = &[
+    &["day", "plan"],
+    &["day", "next"],
+    &["work", "focus"],
+    &["day", "log"],
+    &["day", "pm-grade"],
+    &["day", "send"],
+    &["day", "end"],
+    &["day", "run", "--json"],
+    &["day", "check"],
+    &["day", "history"],
+    &["day", "render"],
+    &["day", "watch", "once"],
+];
+
+#[test]
+fn every_input_has_a_fixture() {
+    let names = include_str!("../src/steps/rust15.rs")
+        .split_once("pub(super) const BOARD_FILES:")
+        .unwrap()
+        .1
+        .split_once("/// True when a day command")
+        .unwrap()
+        .0;
+    let mut actual: Vec<_> = names.split('"').skip(1).step_by(2).collect();
+    actual.sort_unstable();
+    let mut expected = FIXED.to_vec();
+    expected.sort_unstable();
+    assert_eq!(actual, expected);
+}
+
+fn home() -> Home {
+    let mut h = common::prepare_step(
+        &Setup {
+            id: "day-inputs",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", SETTINGS)],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    common::fake_tools(&mut h, &[("git", "exit 128")]);
+    common::with_env(&mut h, "TZ", "UTC");
+    h
+}
+
+fn put(h: &Home, rel: &str, text: &str) {
+    let path = h.data.join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn sample(samples: &Value, rel: &str) -> String {
+    if let Some(s) = samples[rel].as_str() {
+        return s.replace("every: weekly", "every: 1w");
+    }
+    match rel {
+        "settings.yaml" => SETTINGS,
+        "machine.yaml" => "role: personal\n",
+        "work/tasks.yaml" => "tasks: []\n",
+        "work/projects.yaml" => "projects: {}\n",
+        "work/sources.yaml" => "sources: []\n",
+        "day/calendars.yaml" => "calendars: []\n",
+        "day/inbox.json" => r#"{"items":[]}"#,
+        "day/loops.json" => r#"{"loops":[]}"#,
+        "day/handoff-2026-12-03.json" => r#"{"day":"2026-12-03","items":[]}"#,
+        "day/work-history.json" => r#"{"days":{}}"#,
+        "day/plan-2026-12-02.json" => r#"{"day":"2026-12-02","blocks":[]}"#,
+        _ if rel.ends_with(".json") || rel.ends_with(".yaml") => "{}",
+        _ => "",
+    }
+    .to_owned()
+}
+
+fn run(h: &Home, args: &[&str]) -> Output {
+    common::native_command(h, args).output().unwrap()
+}
+
+fn readers(h: &Home, label: &str, now: &str, errors: &mut Vec<String>) {
+    common::strict_here(now);
+    common::keep(h);
+    for args in COMMANDS {
+        common::restore(h);
+        let out = run(h, args);
+        let err = String::from_utf8_lossy(&out.stderr);
+        if !matches!(out.status.code(), Some(0..=2))
+            || err.contains("refused: this input is not supported")
+            || err.contains("refused: - ")
+            || err.contains("Nothing was changed.")
+        {
+            errors.push(format!("{label} {now} {args:?} {} {err}", out.status));
+        }
+    }
+    common::restore(h);
+}
+
+#[test]
+fn one_valid_record_at_a_time() {
+    let samples: Value = serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    let mut errors = Vec::new();
+    for &rel in FIXED.iter().chain(FORMS) {
+        let h = home();
+        if rel.starts_with("plugins/") {
+            put(&h, "plugins.lock.json", r#"{"plugins":{}}"#);
+        }
+        put(&h, rel, &sample(&samples, rel));
+        readers(&h, rel, TODAY, &mut errors);
+    }
+    let h = home();
+    put(
+        &h,
+        "day/pm-sending-2026-12-03.json",
+        &json!({("0".repeat(64)):{"1":true}}).to_string(),
+    );
+    readers(&h, "pending send", TODAY, &mut errors);
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+fn write(h: &Home, args: &[&str]) {
+    let out = run(h, args);
+    assert!(out.status.success(), "{args:?} {out:?}");
+}
+
+#[test]
+fn writers_leave_usable_records_for_both_days() {
+    let mut errors = Vec::new();
+    for writer in [
+        "end", "pm-sent", "pm-grade", "accept", "dismiss", "mute", "reset", "handoff", "loop",
+        "feed",
+    ] {
+        common::strict_here(TODAY);
+        let h = home();
+        match writer {
+            "end" => write(&h, &["day", "end"]),
+            "pm-sent" => {
+                write(&h, &["day", "end"]);
+                let path = h.home.join("sent.txt");
+                fs::write(
+                    &path,
+                    "Today\n- shipped the synthetic thing\n\nTomorrow\n- review the demo\n",
+                )
+                .unwrap();
+                write(&h, &["day", "pm-sent", path.to_str().unwrap()]);
+            }
+            "pm-grade" => write(&h, &["day", "pm-grade", "--record"]),
+            "accept" | "dismiss" => {
+                put(
+                    &h,
+                    "day/inbox.json",
+                    r#"{"items":[{"created_at":"2026-12-03T09:00:00+00:00","data":{"accept":"Read it","link":"","plugin":"demo","ref":"r1","task":"","what":"Synthetic idea"},"id":"plugin-b49eb357","kind":"plugin","origin":"plugin:demo","status":"open","text":"Synthetic idea (suggested by plugin demo)","type":"proposal","why":"synthetic reason"}]}"#,
+                );
+                write(&h, &["day", writer, "plugin-b49eb357"]);
+            }
+            "mute" | "reset" => {
+                let items:Vec<_>=(0..3).map(|n|json!({"id":format!("memory-dddd000{n}"),"type":"question","kind":"memory","data":{"project":"billing"},"status":"open","text":"Remember this?","created_at":"2026-12-03T09:00:00"})).collect();
+                put(&h, "day/inbox.json", &json!({"items":items}).to_string());
+                for n in 0..3 {
+                    write(&h, &["day", "dismiss", &format!("memory-dddd000{n}")]);
+                }
+                if writer == "reset" {
+                    write(&h, &["signals", "reset", "memory", "project:billing"]);
+                }
+            }
+            "handoff" => write(&h, &["day", "handoff", "add", "waiting", "Wait for review"]),
+            "loop" => write(&h, &["day", "loop", "add", "--kind", "cron", "--id", "c9"]),
+            "feed" => {
+                let path = h.home.join("feed.jsonl");
+                fs::write(
+                    &path,
+                    r#"{"id":"a","source":"mail","title":"Review","at":"2026-12-03T08:00:00Z"}"#,
+                )
+                .unwrap();
+                write(&h, &["work", "feed", "add", path.to_str().unwrap()]);
+                write(&h, &["work", "feed", "cycle"]);
+            }
+            _ => unreachable!(),
+        }
+        for now in [TODAY, TOMORROW] {
+            readers(&h, writer, now, &mut errors);
+        }
+    }
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
