@@ -72,7 +72,7 @@ printf 'name: start-py\nversion: 1.0.0\nwork_steps: [{step: /synthetic-tests, ve
 mkdir -p "$SCRATCH/plugin-py" && mv "$SCRATCH/plugin-py.yaml" "$SCRATCH/plugin-py/careerbrew-plugin.yaml"
 expect "$(cb plugin add "$SCRATCH/plugin-py" 2>&1 || true)" "names its interpreter" "error case: a test step with bare python3 is refused"
 # Self-update runs the real CLI against a scratch checkout, never the owner launcher.
-mkdir -p "$SCRATCH/app/scripts" "$SCRATCH/app/commands" "$SCRATCH/update-bin"
+mkdir -p "$SCRATCH/app/scripts" "$SCRATCH/app/commands" "$SCRATCH/app/skills/careerbrew-work-day/parts/" "$SCRATCH/update-bin"
 export UPDATE_VENV="$SCRATCH/update-venv"
 # Record each attempt before the real installer can return early.
 {
@@ -82,11 +82,11 @@ export UPDATE_VENV="$SCRATCH/update-venv"
 chmod +x "$SCRATCH/app/scripts/install-launcher.sh"
 printf 'Current work instructions\n' >"$SCRATCH/app/commands/work.md"
 # Every real checkout holds this command; the native updater hands over a checkout without it.
-printf 'Start the day\n' >"$SCRATCH/app/commands/careerbrew.md"
+printf 'Start the day\n' >"$SCRATCH/app/skills/careerbrew-work-day/parts/app.md"
 printf 'commands: [./commands]\n' >"$SCRATCH/app/Agentfile.yaml"
 # The native updater schedules dependency sync only for a checkout with a project file.
 printf '[project]\nname = "fixture"\nversion = "0.0.1"\n' >"$SCRATCH/app/pyproject.toml"
-g "$SCRATCH/app" add scripts commands Agentfile.yaml pyproject.toml
+g "$SCRATCH/app" add scripts commands skills Agentfile.yaml pyproject.toml
 g "$SCRATCH/app" commit -m update-fixture
 g "$SCRATCH/app" push origin main
 cat >"$SCRATCH/update-bin/uv" <<'SH'

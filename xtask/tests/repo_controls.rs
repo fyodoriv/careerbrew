@@ -99,14 +99,14 @@ fn install_prompt_and_steps() {
     contains_all(
         prompt,
         &[
-            "blob/HEAD/INSTALL.md",
+            "contents/INSTALL.md",
             "updates an existing clone",
             "only use careerbrew or also contribute",
             "scripts/doctor.sh",
             "fix every failing line",
             "propose adopt or merge",
             "extend careerbrew instead of building local copies",
-            "start careerbrew for the first time (`/careerbrew`)",
+            "start careerbrew for the first time (`/work app`)",
             "offer an issue or PR",
             "ChatGPT.app",
             "Work/Codex",
@@ -270,7 +270,7 @@ fn feedback_requires_consent_at_the_command_and_in_the_guide() {
     assert!(!safe(&guide.replace("Only after your yes", "")));
 
     contains_all(
-        &text("commands/careerbrew.md"),
+        &text("skills/careerbrew-work-day/parts/app.md"),
         &["report-upstream", "post only after they say yes"],
     );
     assert!(text("AGENTS.md").contains("CONTRIBUTING.md#report-problems-and-ideas"));
@@ -303,14 +303,17 @@ fn setup_offers_plugin_reuse_first_and_explains_shell_traps() {
 
 #[test]
 fn checkup_filing_and_permissions() {
-    let command = text("commands/careerbrew-checkup.md");
+    let command = text("skills/careerbrew-work-day/parts/checkup.md");
     assert!(command.len() <= 8000 && command.encode_utf16().count() <= 8000);
-    let head = command.split_once("\n---\n").unwrap().0;
+    assert!(command.contains("file each problem found"));
+    let work = text("commands/work.md");
+    let head = work.split_once("\n---\n").unwrap().0;
     contains_all(
         head,
         &[
-            "file each problem found",
-            "Bash(careerbrew privacy scan:*)",
+            "Bash(careerbrew:*)",
+            "Bash(scripts/checkup.sh:*)",
+            "Bash(NO_CACHE=1 scripts/checkup.sh:*)",
             "Bash(gh issue list:*)",
             "Bash(gh pr list:*)",
         ],
@@ -378,13 +381,13 @@ fn checkup_filing_and_permissions() {
             "`not filed: GitHub out of reach`",
         ],
     );
-    assert!(text("docs/plugins.md").contains("last step of `/careerbrew-checkup`"));
+    assert!(text("docs/plugins.md").contains("last step of `/work checkup`"));
 }
 
 #[test]
 fn grind_ownership_order_and_failures() {
     let command = [
-        "commands/careerbrew-grind.md",
+        "skills/careerbrew-work-day/parts/grind.md",
         "docs/grind-host-controls.md",
         "docs/grind-gate-batching.md",
     ]
@@ -470,7 +473,7 @@ fn grind_ownership_order_and_failures() {
     );
     assert!(!native.contains("stalled-agents.py"));
     for doc in ["AGENTS.md", "README.md"] {
-        assert!(text(doc).contains("`/careerbrew-grind`"))
+        assert!(text(doc).contains("`/work grind`"))
     }
     assert!(text("Agentfile.yaml").contains("  - ./commands"));
 }
@@ -679,6 +682,9 @@ fn run(command: &mut Command, seconds: u64) -> (Option<i32>, String, String) {
 
 #[test]
 fn agent_guide_and_careerbrew_command_budgets() {
+    for part in ["app", "checkup", "grind"] {
+        assert!(text(&format!("skills/careerbrew-work-day/parts/{part}.md")).len() <= 8000);
+    }
     // agentbrew refuses a command above 8,000 bytes (#523, #1953).
     for entry in fs::read_dir(root().join("commands")).unwrap() {
         let path = entry.unwrap().path();
@@ -687,7 +693,7 @@ fn agent_guide_and_careerbrew_command_budgets() {
             assert!(bytes <= 8_000, "{}: {bytes} bytes", path.display());
         }
     }
-    let command = text("commands/careerbrew.md");
+    let command = text("skills/careerbrew-work-day/parts/app.md");
     let flat = command.split_whitespace().collect::<Vec<_>>().join(" ");
     contains_all(
         &flat,

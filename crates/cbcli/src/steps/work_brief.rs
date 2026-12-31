@@ -13,6 +13,9 @@ fn rule(id: &str) -> Option<&'static str> {
         "work-day" => "Read careerbrew day run --json once with the same arguments before the first step. Its text fields are your instructions. Keep company work in the plugin. Reuse one session per project. Record blockers and continue ready work. Never push.",
         "job-switch" => "Teach first, let the owner try, then grade with evidence. Never apply or message anyone.",
         "indie" => "Check existing work first. Read skills/careerbrew-indie/track.md before picking a bet.",
+        "app" => "Follow the app part for startup and consent.",
+        "checkup" => "Follow the checkup part with the original words, including full if supplied.",
+        "grind" => "Follow the grind part from the checkout root.",
         "learn" => "Resume with careerbrew learn next when tracked. Keep learning data outside the project.",
         _ => return None,
     })
@@ -199,6 +202,9 @@ fn next(id: &str, rows: &[Value]) -> String {
         "work-day" => "check for plugin steps",
         "job-switch" => "select study block",
         "indie" => "check active bets",
+        "app" => "show the start report",
+        "checkup" => "run the repo checkup",
+        "grind" => "check the repo and open work",
         "learn" => "select project",
         _ => "check ready issues",
     };

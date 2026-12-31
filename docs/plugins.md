@@ -404,7 +404,7 @@ Files checked as plain text alone, including files that fail to parse, count tow
 
 ## Problems a plugin command finds
 
-A plugin slash command that runs a checkup can mirror the last step of `/careerbrew-checkup`. It lists each problem it found, searches the plugin's own tracker for a duplicate first, files the rest there, and reports the ids. A careerbrew problem goes to careerbrew through `/careerbrew-checkup`'s step, whose drafts must pass `careerbrew privacy scan --file` (it blocks every plugin's terms), so company content never reaches this repo.
+A plugin slash command that runs a checkup can mirror the last step of `/work checkup`. It lists each problem it found, searches the plugin's own tracker for a duplicate first, files the rest there, and reports the ids. A careerbrew problem goes to careerbrew through `/work checkup`'s step, whose drafts must pass `careerbrew privacy scan --file` (it blocks every plugin's terms), so company content never reaches this repo.
 
 ## Compared with agentbrew team overlays
 

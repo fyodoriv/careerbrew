@@ -5,7 +5,8 @@ A private, local-first career assistant for programmers. It finds you the best n
 **Start with Claude (one step):** open Claude Code, ChatGPT.app in Work/Codex mode, or the Codex CLI on a new or existing machine and say:
 
 ```text
-Install or update careerbrew on this machine by following https://github.com/fyodoriv/careerbrew/blob/HEAD/INSTALL.md (it updates an existing clone). Ask whether I only use careerbrew or also contribute to it. Then run `scripts/doctor.sh` and fix every failing line with me. Audit the career skills and commands already on this machine against careerbrew's and propose adopt or merge for each one. From now on, extend careerbrew instead of building local copies. Follow docs/agent-hosts.md; if configured shared memory fails, pause context-dependent work until recall succeeds. Then start careerbrew for the first time (`/careerbrew`) in Claude Code. In ChatGPT.app Work/Codex, use `agentbrew commands list --json` to find the deployed native careerbrew command skill; if the host does not expose it, use the careerbrew CLI. Walk me through what it needs from me. At the end, list anything that could work better and offer an issue or PR for each.
+Install or update careerbrew on this machine by following INSTALL.md from https://api.github.com/repositories/1456085186/contents/INSTALL.md with the header `Accept: application/vnd.github.raw+json` (it updates an existing clone).
+Ask whether I only use careerbrew or also contribute to it. Then run `scripts/doctor.sh` and fix every failing line with me. Audit the career skills and commands already on this machine against careerbrew's and propose adopt or merge for each one. From now on, extend careerbrew instead of building local copies. Follow docs/agent-hosts.md; if configured shared memory fails, pause context-dependent work until recall succeeds. Then start careerbrew for the first time (`/work app`) in Claude Code. In ChatGPT.app Work/Codex, use `agentbrew commands list --json` to find the deployed native work command skill; if the host does not expose it, use the careerbrew CLI. Walk me through what it needs from me. At the end, list anything that could work better and offer an issue or PR for each.
 ```
 
 The agent explains the plan, asks one round of questions (use or contribute, the machine's role, plugins), installs, fixes what the doctor finds, and starts careerbrew with you. Without an agent, set it up in one line (safe to run again; it ends with the doctor):
@@ -134,7 +135,7 @@ Docs map: [docs/README.md](docs/README.md) · user stories: [docs/user-stories.m
 
 ## Web app
 
-**Start:** run `careerbrew` (or `/careerbrew` in your agent). One command starts everything with sane defaults: the day watcher, the local web app, and a refresh. It then shows today's log, proposals, and questions.
+**Start:** run `careerbrew` (or `/work app` in your agent). One command starts everything with sane defaults: the day watcher, the local web app, and a refresh. It then shows today's log, proposals, and questions.
 
 - **Daily log:** the watcher keeps one for every day (done today, plan for tomorrow) and rebuilds it on every new change.
 - **PM update:** the Today view holds a draft with Copy and Send. It has one line per project, ranked by `careerbrew work priority set <project> --rank <n> --match <glob>`, and each line names its results. Beside it, a "why it matters" note per line (who benefits, what it should change, a checked result) is for you only: it is never copied or sent. [Sent-message edits and DMs](docs/feedback-signals.md#edits-to-sent-pm-messages) teach later drafts when their source can be identified.
@@ -184,7 +185,7 @@ Every action runs three ways: the CLI, agents (`careerbrew actions --json`), and
 
 **Run pages:** every long run ends with one HTML page instead of a wall of text. The long runs: `scripts/checkup.sh`, `careerbrew`, `review`, `indie run`, `indie review`, `day sessions-page`, `work linkedin --pack`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`, `plugin new`. The page has Done (with evidence: counts, ids, PRs, commands run), Blockers (why, and the fix), and Next (each action with its exact command). The run prints only the page path and one summary line, its key counts first (for example `machine-ready: blocked: corporate readiness: 7/9; ...`); in your own terminal, `careerbrew` also prints the web app link with its token. `careerbrew report latest` prints the page's items as text. Open the newest with `careerbrew open --report latest` (the web app's Reports view); agents read `careerbrew report latest --json` (counts, ids, statuses, and commands only, never your text) and ask you which next action to take. Pages live in `private/out/reports/`; `careerbrew config set run_pages false` turns them off.
 
-**Repo health Dashboard:** `careerbrew report public` prints how the repo itself is doing, from repo facts only: gate step failure rates and times, e2e stories passing, and the last repo checkup. `--json` is for agents, and `--out <dir>` writes the row files of a claude.ai Dashboard. `/careerbrew-checkup` keeps one such Dashboard per machine at one stable link (`careerbrew config set checkup_artifact_url <link>`; the first checkup creates it from `config/repo-health-dashboard/`, so every machine gets the same page). It is the only careerbrew data an agent may publish, and the export refuses itself if it holds any of your sensitive terms.
+**Repo health Dashboard:** `careerbrew report public` prints how the repo itself is doing, from repo facts only: gate step failure rates and times, e2e stories passing, and the last repo checkup. `--json` is for agents, and `--out <dir>` writes the row files of a claude.ai Dashboard. `/work checkup` keeps one such Dashboard per machine at one stable link (`careerbrew config set checkup_artifact_url <link>`; the first checkup creates it from `config/repo-health-dashboard/`, so every machine gets the same page). It is the only careerbrew data an agent may publish, and the export refuses itself if it holds any of your sensitive terms.
 
 `careerbrew open` opens your browser (or run `careerbrew serve`, then open the printed URL).
 
@@ -402,13 +403,13 @@ The docs map is [docs/README.md](docs/README.md). Agents start at [AGENTS.md](AG
 
 Tests run on hosted CI only ([docs/ci.md](docs/ci.md)). CI is Linux only; macOS coverage is the local gate and the nightly job.
 
-To let an agent work on careerbrew itself, run `/careerbrew-grind` in Claude Code. It runs the checkup, finishes open PRs and branches, and ships every open issue you filed and every unblocked task, one PR each. Issues by other people wait until you say yes.
+To let an agent work on careerbrew itself, run `/work grind` in Claude Code. It runs the checkup, finishes open PRs and branches, and ships every open issue you filed and every unblocked task, one PR each. Issues by other people wait until you say yes.
 
 It ends each batch with an HTML report and asks you what to do next. Then it watches for new issues and tasks every 5 minutes and ships each one at once.
 
 Agent workflows support Claude Code and ChatGPT Work/Codex through the same action catalogue. See [Agent hosts](docs/agent-hosts.md) for native controls, shared-memory boundaries, and [Agent host development](docs/agent-hosts-development.md) for source-managed plugin deployment.
 
-In Codex, explicitly invoke `$agentbrew-command-careerbrew`; Claude Code uses `/careerbrew`. Both resolve this repo’s source command through agentbrew.
+In Codex, explicitly invoke `$agentbrew-command-work app`; Claude Code uses `/work app`. Both resolve this repo’s source command through agentbrew.
 
 ## Licence
 

@@ -1,13 +1,13 @@
 ---
-description: careerbrew's one main command - it reads this machine and your settings and runs the right tracks - corporate setup and the plugin work day, a job-switch study session while you look for a job, your indie projects, or learning a project (careerbrew-work-day, careerbrew-indie, careerbrew-corporate-setup, careerbrew-study-plan, careerbrew-learn-project skills)
-allowed-tools: Bash(careerbrew:*)
+description: Choose work tracks for this machine, or start the app, check the repo or work the queue on request.
+allowed-tools: Bash(careerbrew:*), Bash(scripts/checkup.sh:*), Bash(NO_CACHE=1 scripts/checkup.sh:*), Bash(scripts/native.sh report:*), Bash(scripts/native.sh config), Bash(scripts/native.sh config set checkup_artifact_url:*), Bash(scripts/native.sh open:*), Bash(scripts/native.sh privacy scan:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(gh repo view:*)
 ---
 
-`/work` (US-124) chooses tracks. `/careerbrew` starts the app. `/careerbrew-checkup` and `/careerbrew-grind` maintain it.
+`/work` (US-124) chooses tracks. For `/work app`, `/work checkup [full]` or `/work grind`, open the matching part in tracks.md.
 
 Only on request run `careerbrew day start --go-back` for “go back” or `careerbrew day start --take-next-version` for “take the next version”. Show the result, reread this file and track skills, then stop.
 
-Before work run `careerbrew day start --update-only --json --loaded-stamp f557a60115d7f3ff:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+Before work run `careerbrew day start --update-only --json --loaded-stamp 612da5714e6013b8:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
 If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry the stamped call, then if still unknown say so, skip the brief and use the `Legacy` start below.
 Otherwise start nothing without `start_tasks: true`. If `start_tasks` is false, stop. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `hold`, `kept` parts on their last version, `warning`, `fault` and `next_step`. On `updated: true`, reread `commands/work.md` and track skills from `careerbrew where` in this chat. Stop on missing files. Continue at the brief without another refresh.
 

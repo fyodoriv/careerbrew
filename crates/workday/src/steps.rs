@@ -530,7 +530,19 @@ pub fn resolve(step: &str, roots: &[PathBuf]) -> Result<Value> {
     Ok(resolution(None, false, String::new(), None))
 }
 
-/// The file of an own step: what `repo`'s Agentfile declares, then the user's
+/// Saved day plans still use the original command names.
+pub fn work_part(repo: &Path, name: &str) -> Option<PathBuf> {
+    let file = match name {
+        "careerbrew" => "app.md",
+        "careerbrew-checkup" => "checkup.md",
+        "careerbrew-grind" => "grind.md",
+        _ => return None,
+    };
+    let path = repo.join("skills/careerbrew-work-day/parts").join(file);
+    path.is_file().then_some(path)
+}
+
+/// Look in the Agentfile, then work-day parts, then the user's
 /// agent folders, then installed plugins.
 pub fn resolve_in(step: &str, repo: &Path) -> Result<Value> {
     // Declared entries hold canonical paths, so `..` in `repo` would hide one.
@@ -600,6 +612,9 @@ pub fn resolve_in(step: &str, repo: &Path) -> Result<Value> {
     }
     if let Some((path, source_directory)) = owned.into_iter().next() {
         return read_owned_resolution(&path, repo, source_directory.as_deref());
+    }
+    if let Some(path) = work_part(repo, &name) {
+        return read_owned_resolution(&path, repo, None);
     }
 
     let roots = vec![

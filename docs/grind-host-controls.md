@@ -49,6 +49,6 @@ Keep every worker alive:
 - On Claude Code only, for the whole batch, keep a Monitor on `python3 -I ~/.claude/skills/run-goal/scripts/stalled-agents.py --session <id> --minutes 20 --watch 300` (agentbrew run-goal skill; `<id>` is this session's folder name under `~/.claude/projects/<project>/`), and re-arm it at each expiry. On a `STALLED <agent>` line, resume that worker at once with `SendMessage`. A `KILLED <task>` line next to it names the gate shell that died: tell that worker to rerun its gate in the foreground.
 - A check-in judges each worker by its last transcript write (that script), never by who holds the `heavy-run` lock.
 
-Issue poll (`/careerbrew-grind` step 5):
+Issue poll (`/work grind` step 5):
 
 Run the poll outside the sandbox when the available permission controls allow it. A Monitor runs sandboxed, and `gh` fails there with a TLS error. On Claude Code only, start the poll loop with Bash `run_in_background` (sandbox off), write its lines to a log, and let a Monitor follow that log for new-item and error lines.

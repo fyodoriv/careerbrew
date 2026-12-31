@@ -1,6 +1,5 @@
 ---
 description: Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next
-allowed-tools: Bash(careerbrew:*)
 ---
 
 For desktop worker navigation or Interview Vim, follow `docs/work-desktop.md` under `careerbrew where`.

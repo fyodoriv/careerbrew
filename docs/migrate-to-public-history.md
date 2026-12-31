@@ -75,7 +75,7 @@ Run them in the checkout (`careerbrew where` prints its folder).
 
 - The data folder, its encryption key, and all settings.
 - Company plugins: a plugin lives in its own repository and its interface did not change.
-- Commands: `careerbrew`, `/careerbrew`, `/work`.
+- Commands: `careerbrew`, `/work app`, `/work`.
 
 ## What changed
 

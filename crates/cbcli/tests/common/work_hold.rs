@@ -28,7 +28,13 @@ fn versions(level: u8) -> (Home, PathBuf) {
             .unwrap();
         assert!(done.status.success(), "{args:?} {done:?}");
     };
-    for dir in ["commands", "skills/example", "scripts", "config"] {
+    for dir in [
+        "commands",
+        "skills/careerbrew-work-day/parts/",
+        "skills/example",
+        "scripts",
+        "config",
+    ] {
         fs::create_dir_all(origin.join(dir)).unwrap();
     }
     git(&origin, &["init", "-b", "main"]);
@@ -38,7 +44,7 @@ fn versions(level: u8) -> (Home, PathBuf) {
             "Agentfile.yaml",
             "commands: [./commands]\nskills: [./skills]\n",
         ),
-        ("commands/careerbrew.md", "test"),
+        ("skills/careerbrew-work-day/parts/app.md", "test"),
         ("commands/work.md", "--loaded-stamp test:KEY"),
         ("config/work-records.json", r#"{"work update":1}"#),
         ("pyproject.toml", "[project]\nname = \"example\"\n"),
