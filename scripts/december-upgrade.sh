@@ -141,7 +141,7 @@ upgrade() (
   launcher="$CAREERBREW_BIN_DIR/careerbrew"
   matches "initial uv launcher" 'exec uv run' "$launcher"
   check "old console executable" test -x .venv/bin/careerbrew
-  if [[ $scenario == missing-agentbrew ]]; then
+  if [[ $scenario == missing-agentbrew || $scenario == sync-only ]]; then
     if command -v agentbrew >/dev/null; then fail "expected agentbrew absent, got present"; fi
     mkdir -p "$HOME/.claude"
   elif [[ $scenario == sealed || $scenario == sealed-personal ]]; then
@@ -163,23 +163,30 @@ SH
   careerbrew day start --update-only >"$HOME/old.log" 2>&1 || status=$?
   echo "December updater exit $status" >&3
   expect "fast-forward commit" "$target" "$(git rev-parse HEAD)"
-  if [[ $target == "$control" || $scenario == missing-agentbrew ]]; then
+  if [[ $target == "$control" || $scenario == missing-agentbrew || $scenario == sync-only ]]; then
     [[ $status != 0 ]] || fail "old updater: expected nonzero exit, got 0"
-    if [[ $scenario == missing-agentbrew ]]; then
+    if [[ $target == "$control" ]]; then
+      absent "control manifest" pyproject.toml
+    else
       matches "agentbrew repair advice" 'agent commands: install agentbrew' "$HOME/old.log"
+      check "console before dependency sync" test -x .venv/bin/careerbrew
+    fi
+    # Missing agentbrew stops the updater before its first repair. In a
+    # separate checkout, run only that repair to plant the recursion case.
+    if [[ $scenario == sync-only ]]; then
+      check "dependency sync without launcher replacement" uv sync
+      absent "console after dependency sync" .venv/bin/careerbrew
     fi
     matches "uv launcher after failed upgrade" 'exec uv run' "$launcher"
     absent "native binary before repair" target/release/careerbrew-native
-    # Without a manifest, sync leaves the console that imports the removed
-    # package. With the manifest, uv run syncs first and finds the launcher again.
+    # The old console takes precedence over the installed launcher on PATH.
     rc=0
     timeout 60 "$launcher" --version >"$HOME/version.log" 2>&1 || rc=$?
     if [[ $rc == 0 || $rc == 124 ]]; then
       excerpt "$HOME/version.log"
       fail "old launcher: expected nonzero exit other than 124, got $rc"
     fi
-    if [[ $target == "$control" ]]; then
-      absent "control manifest" pyproject.toml
+    if [[ $scenario != sync-only ]]; then
       check "stranded console executable" test -x .venv/bin/careerbrew
       matches "stranded console import" 'from careerbrew.cli import main' .venv/bin/careerbrew
       expect "stranded console exit" 1 "$rc"
@@ -276,6 +283,7 @@ run_scenario "$head" sealed
 run_scenario "$head" sealed-personal
 run_scenario "$head" interrupted
 run_scenario "$head" missing-agentbrew
+run_scenario "$head" sync-only
 
 # Reuse the quick test's inputs with a fresh clone and the real download path.
 unset RUSTC
