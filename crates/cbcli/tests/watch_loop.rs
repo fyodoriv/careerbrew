@@ -3866,6 +3866,69 @@ fn repaired_inputs_rebuild_the_inbox_without_another_result() {
 }
 
 #[test]
+fn standup_waits_for_the_source_list_before_reporting_a_missed_meeting() {
+    // Each watcher installs signal handlers. Capture its notices in a child.
+    if let Ok(expected) = std::env::var("EXPECTED_STANDUP_NOTICES") {
+        let calls = std::cell::Cell::new(0);
+        let code = careerbrew_cli::steps::rust28a::watch_turn_with_notifier(&|args| {
+            if args.last()?.contains("Standup page") {
+                calls.set(calls.get() + 1);
+            }
+            Some(())
+        });
+        assert_eq!(code, 0);
+        assert_eq!(calls.get().to_string(), expected);
+        println!("standup notices checked");
+        return;
+    }
+    let home = Home::new();
+    home.write(
+        "settings.yaml",
+        "standup_prep_minutes: 30\ntimezone: Etc/UTC\n",
+    );
+    home.write(
+        "day/calendars.yaml",
+        "calendars:\n- {kind: ics, path: ~/team.ics}\n",
+    );
+    fs::write(home.dir.path().join("team.ics"),
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\nSUMMARY:Team standup\r\nDTSTART:20261203T100000Z\r\nDTEND:20261203T101500Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").unwrap();
+    let pass = |expected: &str| {
+        let out = home
+            .command_at(
+                &std::env::current_exe().unwrap(),
+                &[
+                    "--exact",
+                    std::thread::current().name().unwrap(),
+                    "--nocapture",
+                ],
+            )
+            .env("CAREERBREW_NOW", "2026-12-03T11:02:00+00:00")
+            .env("TZ", "UTC")
+            .env("CAREERBREW_NOTIFY", "on")
+            .env("EXPECTED_STANDUP_NOTICES", expected)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success() && home.python_starts().is_empty(),
+            "{out:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("standup notices checked"),
+            "{out:?}"
+        );
+    };
+    home.write("work/sources.yaml", "sources: 3\n");
+    pass("0");
+    let state = home.state();
+    for key in ["standup_day", "standup_page", "standup_reason"] {
+        assert!(state.get(key).is_none(), "{state}");
+    }
+    home.write("work/sources.yaml", "sources: []\n");
+    pass("1");
+    assert_eq!(home.state()["standup_page"], "missed");
+}
+
+#[test]
 fn isolate_damaged_rules() {
     isolated_source(
         "feed",

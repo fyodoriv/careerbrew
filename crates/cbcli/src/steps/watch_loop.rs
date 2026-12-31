@@ -1054,7 +1054,10 @@ fn turn(
     // After every hand-over to Python is decided, so this step has written
     // nothing when Python starts. Outside work hours too: a standup can open
     // the day.
-    *wake_in = standup_step::tick(ctx, vault, notify);
+    // The unreadable list may hold a moved Outlook standup.
+    if careerbrew_web::watch_input::invalid_sources(store, &ctx.root).is_none() {
+        *wake_in = standup_step::tick(ctx, vault, notify);
+    }
     rows
 }
 
