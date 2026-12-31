@@ -1789,9 +1789,18 @@ pub(crate) mod work {
     /// resources in full where business data shows and hidden elsewhere.
     pub(super) fn claim_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let show = show_work_records(ctx, args.flag("json"))?;
-        let issues = match super::super::work_board::list(ctx, show, args.flag("json")) {
-            Ok(rows) => rows,
-            Err(msg) => return Some(super::super::work_board::outcome(Err(msg))),
+        let (issues, stderr, code) =
+            match super::super::work_board::list(ctx, show, args.flag("json")) {
+                Ok(rows) => (rows, String::new(), 0),
+                Err(msg) => (Vec::new(), format!("{msg}\n"), 1),
+            };
+        let finish = |stdout| {
+            Some(Outcome {
+                stdout,
+                stderr,
+                code,
+                emit_event: true,
+            })
         };
         let vault = vault()?;
         let store = vault.store();
@@ -1825,7 +1834,7 @@ pub(crate) mod work {
         let mut out = String::new();
         if args.flag("json") && show {
             full.extend(issues);
-            return served(format!("{{\"claims\": [{}]}}\n", full.join(", ")), 0);
+            return finish(format!("{{\"claims\": [{}]}}\n", full.join(", ")));
         }
         if args.flag("json") {
             out.push_str("{\"claims\": [");
@@ -1848,7 +1857,7 @@ pub(crate) mod work {
                 out.push_str(issue);
             }
             out.push_str("]}\n");
-            return served(out, 0);
+            return finish(out);
         }
         for (i, [session, _, until, kind]) in rows.iter().enumerate() {
             let hhmm = until.chars().skip(11).take(5).collect::<String>();
@@ -1862,7 +1871,7 @@ pub(crate) mod work {
             out.push_str(issue);
         }
         out.push_str(&format!("claims: {} held\n", rows.len() + issues.len()));
-        served(out, 0)
+        finish(out)
     }
 
     /// Owner JSON keeps all fields of a stored claim in their saved order.

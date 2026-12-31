@@ -45,7 +45,7 @@ fn writer() -> Result<String> {
 fn check_task_name(ctx: &Ctx, task: &str) -> Result<()> {
     let terms = ctx.say_terms().ok_or("Cannot check private terms.")?;
     if careerbrew_policy::outputs::redact(task, &terms) != task {
-        return Err("Use the issue number without the private name.".into());
+        return Err("This name holds a private term, so the board cannot store it. Say in the pull request that you work on it.".into());
     }
     Ok(())
 }
@@ -300,17 +300,24 @@ pub const STEP: super::Step = super::Step {
     run,
 };
 
-fn inactive(r: &Record) -> bool {
+fn inactive(board: &Board, r: &Record) -> bool {
     if status(r) == "gone" {
         return true;
     }
-    let Some(modified) =
-        work_chat::log(&r.chat, &r.host).and_then(|path| path.metadata().ok()?.modified().ok())
-    else {
-        return false;
-    };
     let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
-    now - chrono::DateTime::<Utc>::from(modified) >= chrono::Duration::minutes(120)
+    if let Some(path) = work_chat::log(&r.chat, &r.host) {
+        return path
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|modified| {
+                now - chrono::DateTime::<Utc>::from(modified) >= chrono::Duration::minutes(120)
+            });
+    }
+    r.process.is_none()
+        && board
+            .latest_for(&r.task, &r.chat)
+            .and_then(|last| clock::aware_at(&last.at))
+            .is_some_and(|at| now - at.to_utc() >= chrono::Duration::hours(24))
 }
 
 fn add(args: &Parsed, ctx: &Ctx) -> Reply {
@@ -327,7 +334,7 @@ fn add(args: &Parsed, ctx: &Ctx) -> Reply {
     change(ctx, |b| {
         let exceptional = kind == Kind::Handover
             && b.holder(&task)
-                .is_some_and(|r| r.chat != chat && inactive(r));
+                .is_some_and(|r| r.chat != chat && inactive(b, r));
         let number = b.authorize(&task, &chat, n, kind, answers, exceptional)?;
         let mut r = record(b, &chat, &task, kind, number);
         r.text = text;

@@ -61,6 +61,12 @@ impl Board {
     pub fn holder(&self, task: &str) -> Option<&Record> {
         self.held.get(task).map(|i| &self.rows[*i])
     }
+    pub fn latest_for(&self, task: &str, chat: &str) -> Option<&Record> {
+        self.rows
+            .iter()
+            .rev()
+            .find(|r| r.task == task && r.chat == chat)
+    }
     pub fn open(&self) -> impl Iterator<Item = &Record> {
         self.rows
             .iter()

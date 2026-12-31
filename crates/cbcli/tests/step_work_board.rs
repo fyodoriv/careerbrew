@@ -216,6 +216,10 @@ fn death_and_pid_reuse_but_never_age_allow_takeover() {
             1
         )
         .contains("(process alive)"));
+        output(
+            add(&h, "b", "handover", TASK).env("CAREERBREW_NOW", "2026-12-10T12:00:00+00:00"),
+            2,
+        );
         let takeover = if reuse {
             row["process"]["started_at"] = "earlier".into();
             let key = careerbrew_vault::synthetic::key_for_data(
@@ -388,12 +392,17 @@ fn damage_preserves_every_byte() {
             cmd(&h, "alpha", TAKE),
             cmd(&h, "alpha", RELEASE),
             cmd(&h, "alpha", NEXT),
-            cmd(&h, "alpha", &["work", "claim", "list"]),
             add(&h, "alpha", "fact", FIRST),
         ] {
             assert!(output(&mut c, 2).contains("damaged"));
             assert_eq!(fs::read(&path).unwrap(), bad);
         }
+        let partial = cmd(&h, "alpha", &["work", "claim", "list"])
+            .output()
+            .unwrap();
+        assert_eq!(partial.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&partial.stderr).contains("damaged"));
+        assert_eq!(fs::read(&path).unwrap(), bad);
     }
 }
 
@@ -427,7 +436,7 @@ fn next_needs_no_writer_lock_or_token_count() {
 }
 
 #[test]
-fn terminal_lists_claims_without_a_chat_and_refuses_damage() {
+fn terminal_lists_claims_without_a_chat_and_reports_damage() {
     let h = home();
     output(&mut cmd(&h, "alpha", TAKE), 0);
     let list = || {
@@ -440,8 +449,11 @@ fn terminal_lists_claims_without_a_chat_and_refuses_damage() {
     assert_eq!(v["claims"][0]["resource"], FIRST);
     assert_eq!(v["claims"][0]["session"], "alpha");
     fs::write(h.data.join(FILE), b"broken").unwrap();
-    assert!(output(&mut list(), 2).contains("damaged"));
-    assert!(output(list().arg("--json"), 2).contains("damaged"));
+    for args in [vec![], vec!["--json"]] {
+        let partial = list().args(args).output().unwrap();
+        assert_eq!(partial.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&partial.stderr).contains("damaged"));
+    }
 }
 
 #[test]
@@ -494,7 +506,7 @@ fn private_task_names_are_refused_before_take_or_post() {
         assert_eq!(out.status.code(), Some(2));
         assert!(out.stdout.is_empty());
         let message = String::from_utf8(out.stderr).unwrap();
-        assert!(message.contains("issue number without the private name"));
+        assert_eq!(message.trim_end(), "This name holds a private term, so the board cannot store it. Say in the pull request that you work on it.");
         assert!(!message.to_lowercase().contains("canaryword"));
         assert!(!h.data.join(FILE).exists());
     }
@@ -521,4 +533,25 @@ fn web_click_cannot_write_as_the_server_chat() {
     }
     assert!(output(cmd(&h, "alpha", NEXT).env(via, "ui"), 0).contains("b2 question"));
     assert_eq!(fs::read(h.data.join(FILE)).unwrap(), before);
+}
+
+#[test]
+fn missing_process_and_log_allow_handover_after_one_day_of_holder_silence() {
+    let h = home();
+    output(&mut cmd(&h, "alpha", TAKE), 0);
+    output(
+        add(&h, "alpha", "fact", FIRST).env("CAREERBREW_NOW", "2026-12-01T14:00:00Z"),
+        0,
+    );
+    output(
+        add(&h, "beta", "question", TASK).env("CAREERBREW_NOW", "2026-12-01T16:00:00Z"),
+        0,
+    );
+    for (now, code) in [("2026-12-02T13:00:00Z", 2), ("2026-12-02T15:00:00Z", 0)] {
+        output(cmd(&h, "beta", TAKE).env("CAREERBREW_NOW", now), 1);
+        output(
+            add(&h, "beta", "handover", TASK).env("CAREERBREW_NOW", now),
+            code,
+        );
+    }
 }
