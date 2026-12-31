@@ -1543,6 +1543,46 @@ fn a_manual_cycle_runs_while_the_watcher_is_off() {
 }
 
 #[test]
+fn a_manual_work_cycle_rebuilds_the_log_beside_the_board() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "tasks: []\n");
+    let files = [
+        (
+            "work/board.jsonl",
+            concat!(
+                r#"{"id":"b1","kind":"fact","task":"issue:sample/one#42","number":0,"chat":"fixture","#,
+                r#""host":"test","process":null,"at":"2026-12-03T09:00:00Z","text":"synthetic","answers":null}"#,
+                "\n"
+            ),
+        ),
+        ("work/.board.jsonl.lock", ""),
+    ];
+    for (name, contents) in files {
+        home.write(name, contents);
+    }
+    let log = home.data().join("day/log-2026-12-03.md");
+    assert!(!log.exists());
+    let out = home.run(&["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(log.is_file());
+    assert_eq!(home.cycles(), 1);
+    let status = home.run(&["day", "watch", "status"]);
+    assert!(status.status.success(), "{status:?}");
+    let state = home.state();
+    let at = state["last_cycle"]["at"].as_str().unwrap();
+    assert!(String::from_utf8(status.stdout)
+        .unwrap()
+        .contains(&format!("last cycle: {at}  added ")));
+    for (name, contents) in files {
+        assert_eq!(
+            fs::read(home.data().join(name)).unwrap(),
+            contents.as_bytes(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn bare_start_launches_the_native_watcher() {
     let home = Home::new();
     let settings = fs::read_to_string(home.data().join("settings.yaml")).unwrap();
@@ -1836,8 +1876,21 @@ fn day_watch_off_then_on_during_a_turn_keeps_the_watcher() {
 
 #[test]
 fn day_watch_on_starts_the_native_loop_once() {
+    starts_once("off");
+}
+
+#[test]
+fn day_watch_on_starts_an_enabled_but_idle_watcher() {
+    starts_once("on");
+}
+
+fn starts_once(state: &str) {
     let home = Home::new();
-    home.write("day/watch.json", "{\"state\": \"off\"}");
+    home.write("day/watch.json", &format!(r#"{{"state":"{state}"}}"#));
+    let before = home.run(&["day", "watch", "status"]);
+    assert!(before.status.success(), "{before:?}");
+    let before = String::from_utf8(before.stdout).unwrap();
+    assert!(before.contains(&format!("state: {state}  running: False")));
     let on = || {
         let out = home.run(&["day", "watch", "on"]);
         assert!(out.status.success(), "{out:?}");
@@ -1860,11 +1913,15 @@ fn day_watch_on_starts_the_native_loop_once() {
         .filter(|name| name.to_string_lossy().starts_with("watch.loop."))
         .collect();
     let again = on();
+    let running = home.run(&["day", "watch", "status"]);
     // The loop is not this test's child: stop it before the asserts.
     home.set_off();
     let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
     assert!(stopped.unwrap().success());
     until("the loop stops", || home.state()["pid"].is_null());
+    assert!(running.status.success(), "{running:?}");
+    let running = String::from_utf8(running.stdout).unwrap();
+    assert!(running.contains("state: on  running: True"));
     assert!(locked, "the advertised PID was visible without a held lock");
     assert_eq!(loop_files, [std::ffi::OsString::from("watch.loop.lock")]);
     let pause = "Pause any time: careerbrew day watch pause\n";
