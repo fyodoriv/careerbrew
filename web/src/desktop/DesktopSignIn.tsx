@@ -24,25 +24,37 @@ export function DesktopSignIn({ onPaired, onRecheck, busy }: { onPaired: () => v
   const [round, setRound] = useState(0);
   useEffect(() => {
     let stopped = false;
+    let pending = false;
     let timer = 0;
     let misses = 0;
     const pair = async () => {
+      if (stopped || pending || document.hidden) return;
+      pending = true;
       let reply: Awaited<ReturnType<typeof pairDesktop>>;
       // Blocked storage or a failed request counts as one miss.
       try { reply = await pairDesktop(tabSecret()); } catch { reply = "unavailable"; }
+      pending = false;
       if (stopped) return;
       if (reply === "ready") return onPaired();
+      if (document.hidden) return;
       if (reply !== "unavailable") {
         misses = 0;
         setCode(reply.code);
       } else if (misses === RETRY.length) {
         setCode("");
+        stopped = true;
         return setFailed(true);
       }
       timer = window.setTimeout(() => void pair(), reply === "unavailable" ? RETRY[misses++] : POLL);
     };
+    const visibility = () => {
+      window.clearTimeout(timer);
+      if (!document.hidden) void pair();
+    };
+    document.addEventListener("visibilitychange", visibility);
     void pair();
     return () => {
+      document.removeEventListener("visibilitychange", visibility);
       stopped = true;
       window.clearTimeout(timer);
     };

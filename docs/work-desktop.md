@@ -25,7 +25,7 @@ node "$(careerbrew where)/web/src/desktop/work.ts" approve
 ```
 
 - **Only the owner approves. An agent never runs `approve`**, never types a code and never reads a code from a tab.
-- Type only the code in your own panel. It works once, for that tab and the server that showed it, and expires after two minutes. The panel then shows the next code by itself.
+- Type only the code in your own panel. It works once, for that tab and the server that showed it, and expires after two minutes. The panel then shows the next code by itself. Approval checks pause while the tab is hidden and resume when you return.
 - A failed request is retried after 1.5, 3 and 6 seconds. Then the panel stops and waits for **Check again**, which also picks up a sign-in made in another tab.
 - **Approval signs the browser in to careerbrew, not only that tab**, the same as `careerbrew open`. New tabs and restarts stay signed in until the sign-in expires or `careerbrew web rotate-token` runs. Never publish the panel or pair a different window.
 - The check for an interactive terminal stops accidents. It does not stop a hostile program that already runs as you.
@@ -34,7 +34,7 @@ node "$(careerbrew where)/web/src/desktop/work.ts" approve
 
 The web server relays `/api/desktop/sessions`, `/focus` and `/vim` to a small local daemon. These need the normal token. `/api/desktop/pair` gives a token only after the approval above. The daemon listens on a Unix socket in `~/.local/state/careerbrew/desktop` that only the owner can open. It has no network port and receives no command, path or host id from the browser. On a work computer, Interview Vim from the panel opens general practice only. The daemon asks Orca for sessions only after an Orca window or worker registered.
 
-If the panel goes offline, run `/work` in the same chat and retry in the existing panel. A late response from an earlier sign-in check cannot replace a new sign-in link.
+If the panel goes offline or refuses sign-in, run `/work` in the same chat and retry in the existing panel. A late response from an earlier sign-in check cannot replace a new sign-in link.
 
 ### One daemon per data folder
 

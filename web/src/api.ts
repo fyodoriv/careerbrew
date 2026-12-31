@@ -3,6 +3,7 @@
 // and is sent as a header; the fragment never reaches the server. It lasts across
 // restarts (issue #141). New tabs need both a cookie and proof from this origin.
 
+import { inPanel } from "./desktop/panel";
 import { slackCopy } from "./pm-copy";
 
 export type Status = "KEEP" | "WATCH" | "PIVOT" | "no-data";
@@ -339,6 +340,7 @@ export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): 
     if (repair) return { error: repair };
     return { error: res.status >= 500
       ? "Sign-in failed. Check the data folder and retry."
+      : inPanel() ? "Sign-in was refused. Run /work in this chat and retry."
       : "Sign-in was refused. Run `careerbrew open` and retry." };
   }
   const body = res.ok ? ((answer.body ?? {}) as { token?: string }) : {};
@@ -377,10 +379,14 @@ export async function pairDesktop(tab: string): Promise<{ code: string } | "read
 // The live work sessions the desktop daemon lists. Keys are opaque and short-lived.
 export interface DesktopRow { key: string; parent?: string; label: string; host?: "claude" | "codex" | "orca"; attention: "now" | "soon" | "working" | "done" }
 
-const EXERCISES_OFFLINE = "The web app does not answer. Run careerbrew open.";
+function exerciseRecovery(offline: boolean): string {
+  if (inPanel()) return "Run /work in this chat, sign in here and reload the exercise.";
+  return offline ? "The web app does not answer. Run careerbrew open." : "Sign in with careerbrew open and reload this page.";
+}
 export class ExerciseStorageError extends Error {
   constructor() {
-    super("Site storage is unavailable. Allow site storage for this address, or run careerbrew open and open the exercises in the tab it opens.");
+    super(inPanel() ? "Allow site storage in this app and run /work again in this chat."
+      : "Site storage is unavailable. Allow site storage for this address, or run careerbrew open and open the exercises in the tab it opens.");
   }
 }
 
@@ -394,10 +400,10 @@ export async function exercisePage(): Promise<string> {
       const state = await signIn(initial);
       restored = true;
       if (typeof state === "object") throw new ApiError(state.status ?? 0, state.error);
-      if (state === "offline") throw new ApiError(0, EXERCISES_OFFLINE);
+      if (state === "offline") throw new ApiError(0, exerciseRecovery(true));
       if (state === "signed-out" && storageWarning()) throw new ExerciseStorageError();
       token = sessionStorage.getItem(TOKEN_KEY);
-      if (!token || state === "signed-out") throw new ApiError(401, "Sign in with careerbrew open and reload this page.");
+      if (!token || state === "signed-out") throw new ApiError(401, exerciseRecovery(false));
     }
     let answer;
     try {
@@ -406,7 +412,7 @@ export async function exercisePage(): Promise<string> {
       });
     } catch (error) {
       if (error instanceof ApiError) throw error;
-      throw new ApiError(0, EXERCISES_OFFLINE);
+      throw new ApiError(0, exerciseRecovery(true));
     }
     const { res, body } = answer;
     if (res.ok && typeof body === "string") return body;
@@ -419,7 +425,7 @@ export async function exercisePage(): Promise<string> {
     }
     const repair = knownRepair(body);
     if (repair) throw new ApiError(res.status, repair);
-    if (res.status === 401) throw new ApiError(401, "Sign in with careerbrew open and reload this page.");
+    if (res.status === 401) throw new ApiError(401, exerciseRecovery(false));
     if (res.status === 403) throw new ApiError(403, "Exercises unavailable. Check your access and retry.");
     throw new ApiError(res.status, "Could not load exercises. Check the data folder and retry.");
   }
