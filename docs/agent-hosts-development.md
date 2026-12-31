@@ -228,6 +228,56 @@ and at most 64 characters including `agentbrew-command-`. The story gate rejects
 new names outside that subset before the own-repo doctor could misidentify them.
 Private plugin names are handled by agentbrew provenance and its generic adapter.
 
+## A ready queue for /work (#3163, #3160)
+
+Prediction against 0546e2aef before changing selection.
+
+- **Hypothesis** — Reading readiness before proposing an issue and carrying the upkeep allowance across starts will leave more time for AI engineering work. The brief currently reads the first open issue. Every small ranking call grants another upkeep slot.
+- **Measurement** — Run `gh pr checks` for the planted blocked and assigned candidates, repeated small batches and emergency cases. Read `careerbrew work measure --step 5 --json` for the share after seven days. Check the share again without the rebuild itself.
+- **Success** — Zero blocked or assigned suggestions. At most one ordinary upkeep start per five weekly slots, including partial batches. Zero slots spent on a preview or repeated receipt. At least 40% goal work after seven days with at least ten completed non-rebuild tasks.
+- **Pivot** — One excluded project starting, one missed emergency or one extra upkeep start stops rollout. Under 20% goal work after seven days calls for reviewing the supply of ready tasks. Missing readings stay unknown.
+- **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163), #3163 and #3195. The owner controls the goals and can correct each label.
+
+### Simultaneous launch attempts (#3163)
+
+- **Hypothesis** — Reserving a place under the data folder lock before launching prevents two coordinators from spending the last upkeep place.
+- **Measurement** — Run the hosted `step_work_rank` suite with competing reservations, a failed launch and a stale confirmation.
+- **Success** — One winner out of two contenders. One retry after release. Zero starts counted before confirmation. Zero stale approvals.
+- **Pivot** — One duplicate launch, one lost retry or one unconfirmed start counted stops rollout.
+- **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163). Checking the allowance only after launch can leave a live worker without a receipt.
+
+### Preserve ready work after screening or a partial merge (#3163)
+
+- **Hypothesis** — An unavailable classifier currently writes a fallback upkeep label. The weekly cap then hides linked goal tasks. A merge can also look like completion while the issue stays open. Separating those cases keeps ready work visible.
+- **Measurement** — Run the hosted `step_work_rank` and `step_work_label` suites and the US-3163 story. Compare fallback, explicit owner labels, stopped workers, stale snapshots and a partial delivery.
+- **Success** — Two linked tasks still start without the strong route. Zero owner labels are overridden. Zero held tasks take a preview place. An open issue after a partial delivery gets zero finishes. A stale snapshot never starts a closed task.
+- **Pivot** — Any duplicate launch, bypass of a blocked task or silent loss of a correction stops rollout. Keep the reservation and report the repair.
+- **Anchor** — US-3163 calls for four goal starts per upkeep start. A failed screen gives no evidence that the task is upkeep.
+
+### Rank a local match without private goal text (#3163)
+
+- **Hypothesis** — When the stronger route is absent, a successful local match is discarded. Retaining that match for the same input lets the planner start goal work without copying the owner's goal into a task file.
+- **Measurement** — Run the hosted `step_work_label` suite. Pass the same private snapshot through screening, preview, reservation and start with only a local screen.
+- **Success** — Two matching tasks start as goal work. Zero private goal values in the output. Editing the issue or goal invalidates the match.
+- **Pivot** — If any stale match counts, a failed local screen supplies evidence or an owner correction loses, keep the queue on hold.
+- **Anchor** — US-3163 and the default visibility rule in the work plan.
+
+### Keep goal evidence through a failed retry (#3163)
+
+- **Hypothesis** — A failed local retry rebuilds the fallback row from scratch. Keeping a previous match for the same task text, visibility and goal will prevent a temporary failure from spending an upkeep place. A confirmed start alone cannot prove a worker is still running.
+- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-queue-91dc -f part=native-cli -f suites='step_work_rank step_work_label step_work_measure'`. Compare the first match, a failed retry, changed inputs and a valid negative. Check the warning, no-start reading, place state and refusal reasons.
+- **Success** — Zero lost matches for unchanged inputs, zero stale matches after a change or negative decision and zero false warnings for a matched task. Every tested refusal explains what to check. No worker activity claim from a saved start.
+- **Pivot** — One wrong admission or lost match calls for separate evidence storage. One misleading message calls for tracking the cause closer to the decision.
+- **Anchor** — US-3163 limits weekly upkeep starts. An unreliable retry can stop the next goal task.
+
+### Protect a newer match during an overlapping retry (#3163)
+
+- **Hypothesis** — A failed check that started before a successful local match can overwrite it because the write lock protects only a full model answer. Checking the saved row again under the same lock will keep the newer evidence.
+- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-queue-91dc -f part=native-cli -f suites='step_work_label step_work_rank step_work_measure'`. Save a match during an in-flight check, then fail that check. Include a changed task, an owner decision and a full model decision as controls.
+- **Success** — Zero matches lost to a failed concurrent write, zero stale matches applied to a changed task and zero lost owner decisions.
+- **Pivot** — One lost decision or stale match calls for revision tracking per task.
+- **Anchor** — US-3163 and the local match retry prediction above. A failed check cannot disprove a concurrent successful check.
+
 ## Repository control history
 
 ### Shared repository controls (#303)
@@ -373,56 +423,6 @@ The launcher announced readiness before the child installed its worker check.
 - **Success**: Zero survivors within five seconds on all six runs. Both the early exit and ignored termination controls still pass.
 - **Pivot**: One survivor or missed control stops the push. Keep the five-second limit.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
-
-## A ready queue for /work (#3163, #3160)
-
-Prediction against 0546e2aef before changing selection.
-
-- **Hypothesis** — Reading readiness before proposing an issue and carrying the upkeep allowance across starts will leave more time for AI engineering work. The brief currently reads the first open issue. Every small ranking call grants another upkeep slot.
-- **Measurement** — Run `gh pr checks` for the planted blocked and assigned candidates, repeated small batches and emergency cases. Read `careerbrew work measure --step 5 --json` for the share after seven days. Check the share again without the rebuild itself.
-- **Success** — Zero blocked or assigned suggestions. At most one ordinary upkeep start per five weekly slots, including partial batches. Zero slots spent on a preview or repeated receipt. At least 40% goal work after seven days with at least ten completed non-rebuild tasks.
-- **Pivot** — One excluded project starting, one missed emergency or one extra upkeep start stops rollout. Under 20% goal work after seven days calls for reviewing the supply of ready tasks. Missing readings stay unknown.
-- **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163), #3163 and #3195. The owner controls the goals and can correct each label.
-
-### Simultaneous launch attempts (#3163)
-
-- **Hypothesis** — Reserving a place under the data folder lock before launching prevents two coordinators from spending the last upkeep place.
-- **Measurement** — Run the hosted `step_work_rank` suite with competing reservations, a failed launch and a stale confirmation.
-- **Success** — One winner out of two contenders. One retry after release. Zero starts counted before confirmation. Zero stale approvals.
-- **Pivot** — One duplicate launch, one lost retry or one unconfirmed start counted stops rollout.
-- **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163). Checking the allowance only after launch can leave a live worker without a receipt.
-
-### Preserve ready work after screening or a partial merge (#3163)
-
-- **Hypothesis** — An unavailable classifier currently writes a fallback upkeep label. The weekly cap then hides linked goal tasks. A merge can also look like completion while the issue stays open. Separating those cases keeps ready work visible.
-- **Measurement** — Run the hosted `step_work_rank` and `step_work_label` suites and the US-3163 story. Compare fallback, explicit owner labels, stopped workers, stale snapshots and a partial delivery.
-- **Success** — Two linked tasks still start without the strong route. Zero owner labels are overridden. Zero held tasks take a preview place. An open issue after a partial delivery gets zero finishes. A stale snapshot never starts a closed task.
-- **Pivot** — Any duplicate launch, bypass of a blocked task or silent loss of a correction stops rollout. Keep the reservation and report the repair.
-- **Anchor** — US-3163 calls for four goal starts per upkeep start. A failed screen gives no evidence that the task is upkeep.
-
-### Rank a local match without private goal text (#3163)
-
-- **Hypothesis** — When the stronger route is absent, a successful local match is discarded. Retaining that match for the same input lets the planner start goal work without copying the owner's goal into a task file.
-- **Measurement** — Run the hosted `step_work_label` suite. Pass the same private snapshot through screening, preview, reservation and start with only a local screen.
-- **Success** — Two matching tasks start as goal work. Zero private goal values in the output. Editing the issue or goal invalidates the match.
-- **Pivot** — If any stale match counts, a failed local screen supplies evidence or an owner correction loses, keep the queue on hold.
-- **Anchor** — US-3163 and the default visibility rule in the work plan.
-
-### Keep goal evidence through a failed retry (#3163)
-
-- **Hypothesis** — A failed local retry rebuilds the fallback row from scratch. Keeping a previous match for the same task text, visibility and goal will prevent a temporary failure from spending an upkeep place. A confirmed start alone cannot prove a worker is still running.
-- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-queue-91dc -f part=native-cli -f suites='step_work_rank step_work_label step_work_measure'`. Compare the first match, a failed retry, changed inputs and a valid negative. Check the warning, no-start reading, place state and refusal reasons.
-- **Success** — Zero lost matches for unchanged inputs, zero stale matches after a change or negative decision and zero false warnings for a matched task. Every tested refusal explains what to check. No worker activity claim from a saved start.
-- **Pivot** — One wrong admission or lost match calls for separate evidence storage. One misleading message calls for tracking the cause closer to the decision.
-- **Anchor** — US-3163 limits weekly upkeep starts. An unreliable retry can stop the next goal task.
-
-### Protect a newer match during an overlapping retry (#3163)
-
-- **Hypothesis** — A failed check that started before a successful local match can overwrite it because the write lock protects only a full model answer. Checking the saved row again under the same lock will keep the newer evidence.
-- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-queue-91dc -f part=native-cli -f suites='step_work_label step_work_rank step_work_measure'`. Save a match during an in-flight check, then fail that check. Include a changed task, an owner decision and a full model decision as controls.
-- **Success** — Zero matches lost to a failed concurrent write, zero stale matches applied to a changed task and zero lost owner decisions.
-- **Pivot** — One lost decision or stale match calls for revision tracking per task.
-- **Anchor** — US-3163 and the local match retry prediction above. A failed check cannot disprove a concurrent successful check.
 
 ## Desktop session panel and interview practice (US-115, US-124)
 
