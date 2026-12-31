@@ -1,6 +1,8 @@
 //! `POST /api/jobs/choose` and `/api/jobs/unchoose` on the native web front:
 //! the answer bytes, the written files and the event rows equal the recorded
 //! answers of the Python handler. A request the front forwards writes nothing.
+#[path = "common/before_3344.rs"]
+mod before_3344;
 mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
@@ -94,6 +96,7 @@ const FILLED: &[(&str, &str)] = &[
 fn files(home: &Home) -> Vec<String> {
     let mut out = Vec::new();
     walk(&home.data, &home.data, &mut out);
+    before_3344::files(home, &mut out, "web");
     out.sort();
     out
 }
@@ -524,7 +527,10 @@ fn same_saved_inputs() {
             assert_eq!(answer, step["answer"].as_str().unwrap(), "{name}");
             for (rel, want) in step["files"].as_object().unwrap() {
                 assert_eq!(
-                    std::fs::read_to_string(home.data.join(rel)).unwrap(),
+                    before_3344::recorded(
+                        &std::fs::read_to_string(home.data.join(rel)).unwrap(),
+                        "web"
+                    ),
                     want.as_str().unwrap(),
                     "{name}: {rel}"
                 );
@@ -588,6 +594,11 @@ fn saved_measurement_commands_match_python() {
         &format!("{link}}}"),
         &format!(r#"{link}, "checked": null}}"#),
     );
+    // Intentional difference #3343: only the empty funnel's three rates change.
+    let empty =
+        r#""rates": {"applied-to-screen": 0.0, "screen-to-onsite": 0.0, "onsite-to-offer": 0.0}"#;
+    assert!(want.contains(empty));
+    let want = want.replacen(empty, &empty.replace("0.0", "null"), 1);
     assert_eq!(std::str::from_utf8(&answer.body).unwrap(), want);
     assert_eq!(files(&home), before);
 }

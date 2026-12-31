@@ -2,8 +2,11 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+#[path = "common/watch_status.rs"]
+mod watch_status;
 use common::{strict, with_env, Setup};
 use oracle::{assert_same, prepare_setup};
+use watch_status::stopped_status;
 
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -74,7 +77,7 @@ fn an_old_watch_state_file_is_read() {
         cli: &[],
         files: &[("day/watch.json", "{\"state\": \"paused\", \"pid\": null}")],
     });
-    assert_same(&home, &["day", "watch", "status"], true, "old watch state");
+    stopped_status(&home, "old watch state");
     let prior_home = std::env::var_os("CAREERBREW_HOME");
     std::env::set_var("CAREERBREW_HOME", &home.data);
     let state = careerbrew_day::watch::state(&home.data);

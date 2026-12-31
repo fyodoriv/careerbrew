@@ -159,6 +159,13 @@ impl Backups<'_> {
                 "vault has no eligible files; check CAREERBREW_HOME before backing up",
             ));
         }
+        // An event log and setup files alone are no records. Ten such backups
+        // would prune every one that holds them.
+        if !vault_has_files(&root)? {
+            return Err(error(
+                "No owner records found. Check CAREERBREW_HOME. Previous backups kept.",
+            ));
+        }
         let binary = match binary() {
             Ok(binary) => binary,
             Err(failure) => {
@@ -179,6 +186,7 @@ impl Backups<'_> {
         let vault_tag = self
             .vault_tag(true)?
             .ok_or_else(|| error("cannot identify this vault"))?;
+        let editing = fs::read_dir(root.join(EDITS)).is_ok_and(|mut left| left.next().is_some());
         for path in paths.iter().cloned() {
             snapshot_stage::check()?;
             let repo = Repository::new(path, &binary, &password);
@@ -201,13 +209,20 @@ impl Backups<'_> {
             let id = repo
                 .mark_verified(&pending, &vault_tag)
                 .map_err(|failure| restic_error("mark verified", failure))?;
-            repo.retain(&vault_tag)
+            let pruned = repo
+                .retain(&vault_tag, &id)
                 .map_err(|failure| restic_error("retention", failure))?;
             let path = repo.path.join("snapshots").join(id);
             output.push_str(&format!(
                 "backup written and verified: {}\n",
                 path.display()
             ));
+            if !pruned {
+                output.push_str("Clock moved backward. New backup kept. Pruning skipped. Check the date on this computer.\n");
+            }
+        }
+        if editing {
+            output.push_str("Backup complete. Temporary editing files excluded.\n");
         }
         self.emit("backup.create", "targets", paths.len())
     }
@@ -266,6 +281,9 @@ impl Backups<'_> {
     ) -> Result<Option<(Repository, String)>, TransferError> {
         let mut latest = None;
         let mut seen = None;
+        // restic dates a snapshot by the real clock. One dated past it was
+        // written while the clock ran ahead, and is not the newest (#3309).
+        let limit = chrono::Utc::now() + chrono::Duration::hours(1);
         for path in paths {
             let repo = self.repository(path.clone())?;
             for snapshot in repo
@@ -276,11 +294,10 @@ impl Backups<'_> {
                     return Err(error("more than one vault has verified snapshots; run `restic snapshots --tag careerbrew-verified`, then `careerbrew backup verify <repository>/snapshots/<snapshot-id>`"));
                 }
                 seen = Some(snapshot.vault);
-                if latest
-                    .as_ref()
-                    .is_none_or(|(time, _, _)| snapshot.time > *time)
-                {
-                    latest = Some((snapshot.time, repo.path.clone(), snapshot.id));
+                // Any real date beats a future one, then the later date wins.
+                let rank = (snapshot.time <= limit, snapshot.time);
+                if latest.as_ref().is_none_or(|(best, _, _)| rank > *best) {
+                    latest = Some((rank, repo.path.clone(), snapshot.id));
                 }
             }
         }
@@ -739,11 +756,16 @@ fn open_regular(path: &Path) -> io::Result<File> {
 
 type Manifest = BTreeMap<PathBuf, (u64, [u8; 32])>;
 
-fn excluded_source(name: &OsStr, at_root: bool) -> bool {
+/// Where `data edit` keeps the plaintext copy it edits.
+const EDITS: &str = ".edit";
+
+fn excluded_source(name: &OsStr, at_root: bool, is_dir: bool) -> bool {
     name == "cache"
         || name == ".staging"
         || (at_root
-            && (name.eq_ignore_ascii_case("machine.yaml") || name == crate::lock::MODE_LOCK))
+            && ((name == EDITS && is_dir)
+                || name.eq_ignore_ascii_case("machine.yaml")
+                || name == crate::lock::MODE_LOCK))
 }
 
 fn vault_has_files(root: &Path) -> io::Result<bool> {
@@ -757,14 +779,25 @@ fn vault_has_files(root: &Path) -> io::Result<bool> {
             snapshot_stage::check()?;
             let entry = entry?;
             let name = entry.file_name();
+            let kind = entry.file_type()?;
+            // Finder files and unused locks come with a folder that holds no records.
+            // Nor do written pages (`out/`) and a write that never finished.
+            if name == ".DS_Store"
+                || (at_root && name == "out" && kind.is_dir())
+                || (kind.is_file() && crate::atomic::is_tmp_name(&name.to_string_lossy()))
+                || (name.as_bytes().ends_with(b".lock")
+                    && kind.is_file()
+                    && entry.metadata()?.len() == 0)
+            {
+                continue;
+            }
             // These setup files do not make a fresh vault a data source.
-            if excluded_source(&name, at_root)
+            if excluded_source(&name, at_root, kind.is_dir())
                 || (at_root && (name == crate::store::TERMS_FILE || name == ".plaintext"))
                 || (at_root && name == crate::lock::UPDATE_LOCK)
             {
                 continue;
             }
-            let kind = entry.file_type()?;
             let path = entry.path();
             // Verification can create this log on a fresh machine.
             if (kind.is_file() && path != event_log)
@@ -784,11 +817,11 @@ fn manifest(root: &Path, source: bool) -> Result<Manifest, TransferError> {
             snapshot_stage::check()?;
             let entry = entry?;
             let name = entry.file_name();
-            if source && excluded_source(&name, dir == root) {
+            let kind = entry.file_type()?;
+            if source && excluded_source(&name, dir == root, kind.is_dir()) {
                 continue;
             }
             let path = entry.path();
-            let kind = entry.file_type()?;
             if kind.is_dir() {
                 collect(root, &path, source, files)?;
             } else if kind.is_file() {

@@ -126,7 +126,7 @@ pub fn snapshot(
                 ])
             } else {
                 assert!(kind.is_file());
-                let raw = fs::read(path).unwrap();
+                let raw = common::as_linux_git_config(&name, fs::read(path).unwrap());
                 // Intentional difference (#3234). Omit only empty, regular
                 // coordination files in both setup and signed release snapshots.
                 if raw.is_empty() && common::PUBLICATION_LOCKS.contains(&name.as_str()) {
@@ -144,6 +144,9 @@ pub fn snapshot(
                     };
                 let bytes = plain.as_deref().unwrap_or(&raw);
                 let content = match std::str::from_utf8(bytes) {
+                    Ok(text) if name == "changes/snapshot.json" => {
+                        json!(mask(&name, normalize(&common::before_784_snapshot(text))))
+                    }
                     Ok(text) if common::run_page_summary(&name) => {
                         json!(mask(&name, normalize(&common::without_source_counts(text))))
                     }
@@ -258,6 +261,22 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
                     r#""merge --ff-only --quiet @{u}"|"merge --ff-only --no-overwrite-ignore --quiet @{u}")"#,
                     r#""merge --ff-only --quiet @{u}")"#,
                 );
+            }
+            // Intentional difference (#3349). The successful measure fixture
+            // names its passing test for the shared replay check.
+            if entry.file_name() == "py" && text.contains("parent-of-gggg") {
+                text = text.replace(
+                    "echo 'PASSED tests/test_a.py::test_x'; echo '1 passed'",
+                    "echo '1 passed'",
+                );
+            }
+            // A Mac on Apple silicon answers 1 and Linux records 0. Both mean that the
+            // hardware matches the program (`checkup_fixture`).
+            if cfg!(target_os = "macos")
+                && entry.file_name() == "sysctl"
+                && text == "#!/bin/sh\necho 1\n"
+            {
+                text = "#!/bin/sh\necho 0\n".to_owned();
             }
             scripts.insert(entry.file_name().into_string().unwrap(), (mode, text));
         }
@@ -469,6 +488,27 @@ fn lookup(key: &str, start: &str) -> Value {
     if suite() == "step_rust15" && case["label"] == "used plan and end" {
         if let Some(text) = case["python"]["stdout"].as_str() {
             case["python"]["stdout"] = json!(text.replace("(540 min free)", "(450 min free)"));
+        }
+    }
+    // Intentional difference #3342: work focus used to log the error
+    // without printing a repair. Keep the rest of each answer byte exact.
+    if case["args"] == json!(["work", "focus"]) {
+        let repair = match case["label"].as_str() {
+            Some("outlook-expired work focus") =>
+                "Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal.",
+            Some("outlook-server-error work focus" | "outlook-offline work focus"
+                | "outlook-locked-keychain work focus" | "calendar token") =>
+                "Calendar graph could not be read. Run `careerbrew data edit day/calendars.yaml` in your terminal.",
+            Some("unknown-rule" | "missing-to" | "missing-start" | "link words focus"
+                | "owner-false" | "calendar-missing" | "calendar-two" | "calendar-link"
+                | "calendar-reference" | "calendar-week-ahead")
+                if case["python"]["events"].to_string().contains("calendar.error") =>
+                "Calendar ics could not be read. Run `careerbrew data edit day/calendars.yaml` in your terminal.",
+            _ => "",
+        };
+        if !repair.is_empty() {
+            let text = case["python"]["stdout"].as_str().unwrap();
+            case["python"]["stdout"] = json!(format!("{text}{repair}\n"));
         }
     }
     if let Some(stdout) = case.pointer_mut("/python/stdout") {
@@ -930,6 +970,12 @@ pub fn result(observed: &Observed) -> Value {
         } else {
             observed.stdout.clone()
         };
+        // Intentional difference (#3161): only the growth lane's two commands changed.
+        let stdout = stdout.replace(
+            r#""start": "careerbrew work teacher", "finish": "careerbrew work teacher --session <id> --grade <confirmed|not-yet>""#,
+            r#""start": "careerbrew teach next --json", "finish": "careerbrew teach complete <step-id>""#,
+        );
+        let stdout = common::before_command_labels(&stdout);
         json!(common::before_session_contract(&before_1952(&stdout)))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
@@ -972,9 +1018,11 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
     let locks = match args[..] {
         ["career", "gain", "add" | "judge", ..] => vec![sibling("career/gains.jsonl")],
         ["work", "feed", "mark", ..] => vec![sibling("work/evidence.jsonl")],
-        ["machine", "new-user", ..] | ["plugin", "new", ..] => {
-            vec![sibling("settings.yaml")]
+        // #3298: setup saves the profile under the lock of `data set`.
+        ["machine", "new-user", ..] => {
+            vec![sibling("settings.yaml"), ".profile-set.lock".to_owned()]
         }
+        ["plugin", "new", ..] => vec![sibling("settings.yaml")],
         ["data", "edit", file] => vec![sibling(file)],
         // #3142: a sync import saves the settings under their lock.
         ["sync", "import", ..] => vec![sibling("settings.yaml")],
@@ -1000,6 +1048,23 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
                 .as_array_mut()
                 .unwrap()
                 .retain(|row| *row != empty);
+        }
+    }
+    native
+}
+
+/// Intentional difference (#3332): a pull saves the sources it could not
+/// read, so a later view can name them. Drop that one file row, and only
+/// when the record lacks the file.
+fn without_source_errors(recorded: &Value, mut native: Value) -> Value {
+    let saved = |row: &Value| {
+        row.as_str()
+            .is_some_and(|row| row.starts_with("work/feed/source-errors.json "))
+    };
+    let recorded = recorded["files"].as_array();
+    if !recorded.is_some_and(|files| files.iter().any(saved)) {
+        if let Some(files) = native["files"].as_array_mut() {
+            files.retain(|row| !saved(row));
         }
     }
     native
@@ -1035,6 +1100,24 @@ fn before_short_terms(mut native: Value) -> Value {
     native
 }
 
+/// Intentional difference (#3309): `learn concepts --check` refuses a file
+/// with no `concepts:` list, as the import does. The record passes it.
+fn before_unlisted_concepts(recorded: &Value, mut native: Value) -> Value {
+    let refused = "  the file has no `concepts:` list\nconcepts check: 1 problem(s)\n";
+    let passed = "concepts check: pass\n";
+    if native["stdout"] != refused || native["code"] != 1 || recorded["stdout"] != passed {
+        return native;
+    }
+    native["stdout"] = json!(passed);
+    native["code"] = json!(0);
+    for event in native["events"].as_array_mut().into_iter().flatten() {
+        if let Some(text) = event.as_str() {
+            *event = json!(text.replace(r#"status": "fail""#, r#"status": "ok""#));
+        }
+    }
+    native
+}
+
 fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
@@ -1043,10 +1126,12 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     }
     assert!(!was_served || served, "{label}: native coverage regressed");
     if served {
+        let known = before_unlisted_concepts(&case["python"], result(native));
+        let known = without_source_errors(&case["python"], known);
         assert_eq!(
             case["python"],
             before_short_terms(before_saved_checks(with_recorded_example(
-                without_new_lock(&case["args"], &case["python"], result(native))
+                without_new_lock(&case["args"], &case["python"], known)
             ))),
             "{label}: observation mismatch"
         );
@@ -1158,6 +1243,50 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
     compare_live(home, args, must_serve, label).1
 }
 
+// Intentional difference (#3349). Every new answer carries a subject.
+// Compare the bytes of all the old fields, including the sealed case.
+#[allow(dead_code)]
+pub fn compare_answer(home: &Home, args: &[&str], label: &str, title: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = replay_case(home, args, label);
+    let mut got = common::observe(home, args, &Side::Native);
+    if got.code == Some(0) {
+        let rel = "learn/alpha/log.jsonl";
+        let raw = std::fs::read(home.data.join(rel)).unwrap();
+        let key = raw.starts_with(careerbrew_vault::MAGIC).then(|| {
+            careerbrew_vault::synthetic::key_for_data(
+                &home.data,
+                std::path::Path::new(&home.key),
+                false,
+            )
+            .unwrap()
+        });
+        let plain = key
+            .as_ref()
+            .map(|k| careerbrew_vault::open(Some(k), &raw).unwrap())
+            .unwrap_or(raw);
+        let rows = String::from_utf8(plain).unwrap();
+        let last: serde_json::Value = serde_json::from_str(rows.lines().last().unwrap()).unwrap();
+        let hash = careerbrew_learn::project::subject(&serde_json::json!({"title":title}));
+        assert_eq!(last["subject"], hash);
+        let added = format!(r#", "subject": "{hash}""#);
+        let (before, after) = rows.rsplit_once(&added).unwrap();
+        let old = format!("{before}{after}");
+        let bytes = match key {
+            Some(k) => careerbrew_vault::seal(&k, old.as_bytes()).unwrap(),
+            None => old.into_bytes(),
+        };
+        *got.files
+            .iter_mut()
+            .find(|line| line.starts_with(rel))
+            .unwrap() = common::file_line(rel, &bytes);
+    }
+    compare(&case, &got, true, label);
+}
+
 /// Intentional difference (#99): a wrong session id now also names the live
 /// sessions of today. `live` is that list; the record lacks it.
 #[allow(dead_code)]
@@ -1198,6 +1327,36 @@ pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     let key = next_case();
     let mut case = lookup(&key, &start(home, args));
     common::named_json_list(args, &mut case["python"]["stdout"]);
+    // Intentional difference (#2959). Only the metric column in a plain
+    // review changes. Compare all values, actions and stored files as before.
+    if args.first() == Some(&"review") {
+        if let Some(table) = case["python"]["stdout"].as_str() {
+            let column = |line: &str| {
+                let status = line.get(..9)?.trim();
+                if !matches!(status, "no-data" | "KEEP" | "WATCH" | "PIVOT") {
+                    return None;
+                }
+                let id = line.get(9..33)?.trim();
+                Some(format!("{} [{id}]", careerbrew_web::label(id)))
+            };
+            let width = table
+                .lines()
+                .filter_map(column)
+                .map(|s| s.len())
+                .max()
+                .unwrap_or(0);
+            let shown: String = table
+                .split_inclusive('\n')
+                .map(|line| {
+                    if let Some(metric) = column(line) {
+                        return format!("{}{metric:<width$}{}", &line[..9], &line[33..]);
+                    }
+                    line.to_owned()
+                })
+                .collect();
+            case["python"]["stdout"] = shown.into();
+        }
+    }
     assert_eq!(
         case["args"],
         json!(portable_args(home, args)),

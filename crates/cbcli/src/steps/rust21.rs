@@ -1066,7 +1066,7 @@ fn teaches_ai_goal(goal: &Canon) -> bool {
 }
 
 /// The card decks `teach` reads: the shipped ones, or the test override.
-fn public_cards(repo: &Path) -> Option<PathBuf> {
+pub(super) fn public_cards(repo: &Path) -> Option<PathBuf> {
     match std::env::var_os("CAREERBREW_PUBLIC_CARDS") {
         Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
         Some(_) => None,
@@ -1202,10 +1202,6 @@ fn teach_complete(
         Ok(step) => step,
         Err(message) => return refused(&message),
     };
-    if current["kind"] == "exercise" && careerbrew_web::teach_view::practice_runner(&repo).is_none()
-    {
-        return refused(careerbrew_exercises::runner::NO_PRACTICE_PYTHON);
-    }
     // Wrong flag names are refused before any file is read: the paths stand in for the values.
     let named = teacher::Given {
         code: files[0].map(str::to_owned),
@@ -1213,8 +1209,15 @@ fn teach_complete(
         explain: files[2].map(str::to_owned),
         ..given.clone()
     };
-    if let Err(error) = teacher::result_for(&current, &named, skip) {
-        return refused(&error.message);
+    let result = match teacher::result_for(&current, &named, skip) {
+        Ok(result) => result,
+        Err(error) => return refused(&error.message),
+    };
+    // Warn before waiting for code on standard input.
+    if careerbrew_web::teach_view::needs_practice(&current, &result)
+        && careerbrew_web::teach_view::practice_runner(&repo).is_none()
+    {
+        return refused(careerbrew_exercises::runner::NO_PRACTICE_PYTHON);
     }
     let mut values: [Option<String>; 3] = [None, None, None];
     for (slot, file) in values.iter_mut().zip(files) {
@@ -1631,7 +1634,23 @@ fn grade(
         return None;
     }
     // A different process may have graded this item while we waited.
-    let schedule = careerbrew_tutor::engine::lock_schedule(&vault.root).ok()?;
+    use std::io::IsTerminal;
+    let mut schedule = careerbrew_tutor::engine::lock_schedule(&vault.root).ok()?;
+    if super::owner_ui()
+        || (std::io::stdin().is_terminal()
+            && ![
+                "CLAUDECODE",
+                "CODEX_SANDBOX",
+                "CLAUDE_CODE_SESSION_ID",
+                "CODEX_THREAD_ID",
+                "ORCA_AGENT_SESSION_ID",
+                "OPENCODE",
+            ]
+            .iter()
+            .any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty())))
+    {
+        schedule.mark_owner_grade();
+    }
     grade_ready(vault)?;
     vault.store().prepare_write_key().ok()?;
     careerbrew_tutor::pin_event_version(crate::events::version());

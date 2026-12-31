@@ -1,6 +1,23 @@
 # The tracks of `/work`
 
-`commands/work.md` picks the tracks from `mode` in `careerbrew day run --json` (US-124). This file holds what each track does. Run the tracks in `mode.tracks` order; a track ends when its `done_when` line holds.
+## Start
+
+On Claude Code Desktop, Codex Desktop and Orca, read `docs/work-desktop.md` in the Careerbrew checkout after the brief. Run `node "$(careerbrew where)/web/src/desktop/work.ts" start` once. Follow its pairing and worker rules on every track. Show one local session panel. Never block work on a panel failure. Use Interview Vim in this same app for every coding exercise.
+
+On a plain personal start, the brief can add a configured plan after study.
+Set `CAREERBREW_WORK_LEGACY=1` to use the full plan instead.
+Reuse the full plan if already read at this start with the same arguments.
+Read it again only after an update or a change to the plan.
+Outside `work-day`, fetch missing details only when needed.
+Use the growth and Lanes rules in `commands/work.md` with the growth report when indicated.
+
+- `mode.tracks`: the tracks to run, in order. Each has `why`, its `skills` (load each before the track's first step), its `start` command, and `done_when`.
+- `mode.skipped`: the tracks that do not run here, each with why. Say them in one line when the owner asks why a track did not run.
+- `$ARGUMENTS`: when its first word is a key of `mode.arguments` (`work`, `job`, `study`, `interview`, `indie`, `learn`, `plan`, and the others listed) or a selectable track id, run only that track; the other words go to it (`/work learn <repo or topic>`). The words in `mode.pass_through` ("end of day", "review") go to each track that runs. Only the automatic repair track cannot be requested by name. Other tracks can be requested on any machine, except that a corporate machine refuses `job-switch`, `indie` and `plan`. When `mode.refused` is set, say it in one line and run `mode.tracks`, which is empty for an unknown word: then start nothing. A corporate machine never runs `job-switch`, `indie` or `plan`.
+
+`commands/work.md` follows the brief in planner order (US-124). The brief counts as the plan read except for `work-day`. Before its first step read `careerbrew day run --json` once with the same arguments. Its text fields are your instructions. A track ends when its `done_when` line holds.
+
+On a work machine the brief handles the four daily checks. Never rerun them in chat or copy results into a report, log, issue or board. Only the owner decides what leaves. Relay the compatibility line once if present and continue the normal start. If the brief asks for a token, relay that question once. Do not ask for a value or repeat a finished step.
 
 ## Dashboards
 
@@ -22,7 +39,7 @@ On every `/work` run, show these local pages before the first track. An open por
 
 When: corporate machine with no working company plugin.
 
-Follow `docs/corporate-machine.md`. Load `skills/careerbrew-corporate-setup/SKILL.md` for the role, tokens and pairing, and `skills/careerbrew-corporate-plugin/SKILL.md` for the plugin. Start with `careerbrew machine ready` as the baseline; the track ends when its summary line says `corporate readiness: N/N` (failed checks and their fixes: `careerbrew report latest`). Never ask for a token in chat: give the owner each `careerbrew secret set` command to run. Never push from this machine, and never put company content in the careerbrew repo. Report the before and after readiness counts, each FAIL you fixed, and what the owner still has to type.
+Follow `docs/corporate-machine.md`. Load `skills/careerbrew-corporate-setup/SKILL.md` for the role, tokens and pairing, and `skills/careerbrew-corporate-plugin/SKILL.md` for the plugin. Start with `careerbrew machine ready` as the baseline; the track ends when its summary line says `corporate readiness: N/N` (failed checks and their fixes: `careerbrew report latest`). Never ask for a token in chat: give the owner just the first missing `careerbrew secret set` command to run in their terminal. Never push from this machine, and never put company content in the careerbrew repo. Report the before and after readiness counts, each FAIL you fixed, and what the owner still has to type.
 
 ## `work-day`
 
@@ -37,11 +54,11 @@ To keep standing rules for a project session, run `careerbrew work project rules
 
 `careerbrew draft replace <target> --file <file>` saves and checks a local careerbrew draft. To put it in a chat tool, save it there separately and read it back there.
 
-The source refresh, `careerbrew day start --update-only --json`, runs before reading any plan; when `/work` already ran it at this start, do not run it again. If it returns `skipped_minutes_ago`, report the age and continue. When the owner requests a forced refresh, add `--force`. The first build can take up to 30 minutes: run the command in the background, and go on when the top-level `ok` is true, even if the `native program` repair failed (report that repair). This fast-forwards clean source checkouts, repairs dependencies and the launcher, refreshes installed plugins, and syncs configured agent commands. If it fails, report its failed repair or untouched checkout and stop the affected work; never build a plan from stale inputs. When it returns `updated: true`, re-read `$(careerbrew where)/commands/work.md`, the careerbrew-work-day skill, and the changed plugin step files before continuing with the new text.
+Follow the stamped update in `commands/work.md` before reading any plan. If `/work` already ran it at this start, do not run it again. The first build can take up to 30 minutes. Run it in the background. Wait for `start_tasks: true` before starting work. For a restart warning, follow the command's consent rule. Report any cached age, kept parts and next steps. Preserve dirty checkouts. On `updated: true`, re-read the command, the work-day skill and changed plugin steps.
 
 After the first-turn source refresh and reload, at the start of every active /work turn, run `careerbrew day loop catch-up --json`. A stored pass or wrap-up more than 5 minutes late runs now, even on a turn started by a goal hook. A due event is claimed once; keep one recorded timer. If the host says its goal hook is active, pass `CAREERBREW_GOAL_ACTIVE=1` to the start preflight; otherwise leave the fact unknown. To move today’s wrap-up use `careerbrew day wrap --at HH:MM`; to hold automatic wrap-up and clock ending use `careerbrew day wrap --hold`. The moved wrap-up and end must both finish before midnight. For later work, hold it and explicitly run `careerbrew day end` when ready. An explicit `careerbrew day end` means end now, including while held.
 
-Start from the day plan `/work` already read (`careerbrew day run --json`; run it only when you have none), then run `careerbrew day start` once before the first step (refresh, shell traps, one sign-in ask): the day plan (steps, the machine rule, flow, questions, watch, end of day, and the dashboard rows). Run `/careerbrew` inline, then any start gate and the quick `start_of_day.operator_turn` dispatchers in the owner's initial turn before waiting on background results. Use `careerbrew day check --json` to start each ready step and recheck after each completion; stages are an earliest-start view, never barriers. Keep each step's row current with `careerbrew day update <step> --status <status>`, and write the day's page with `careerbrew day render`. A step never asks the user mid-run: it saves each question with `careerbrew day question add`, and `careerbrew day question recheck` drops the closed ones before the one batched ask. The day ends by clock: wrap-up starts at `work_end` minus `work_wrap_minutes`, and `careerbrew day end` (or the first watch pass after `work_end`) reads the PM draft, writes the handoff, and stops the loops. This session runs only the work process: give each pressing project one session per project, reused all day (`careerbrew work session open <project> --id <id>`), which writes its events, updates, questions, and claims through careerbrew and ends with its project's handoff (`careerbrew work session end --all`).
+Start from the day plan described above. Reuse the full JSON if already read for this start. Then run `careerbrew day start` once before stage 1 (refresh, shell traps, one sign-in ask). Run `/careerbrew` inline, then any start gate and the quick `start_of_day.operator_turn` dispatchers in the owner's initial turn before waiting on background results. Use `careerbrew day check --json` to start each ready step and recheck after each completion; stages are an earliest-start view, never barriers. Keep each step's row current with `careerbrew day update <step> --status <status>`, and write the day's page with `careerbrew day render`. A step never asks the user mid-run: it saves each question with `careerbrew day question add`, and `careerbrew day question due` drops closed questions and lists the rest at 09:00 and 16:00. The day ends by clock: wrap-up starts at `work_end` minus `work_wrap_minutes`, and `careerbrew day end` (or the first watch pass after `work_end`) reads the PM draft, writes the handoff, and stops the loops. This session runs only the work process: give each pressing project one session per project, reused all day (`careerbrew work session open <project> --id <id>`), which writes its events, updates, questions, and claims through careerbrew and ends with its project's handoff (`careerbrew work session end --all`).
 
 Agent-provider gate: before you read work data with your own tools, follow rule 1 of `careerbrew-best-practices`.
 
@@ -49,7 +66,7 @@ Recheck `chat_promises.items` first when present. For each open item, reuse the 
 
 To review suggested sent-PM outcomes, run `careerbrew work promise outcomes --json`. Ask the owner to confirm each decision; the owner can run `careerbrew work promise accept <id> --yes`. For `decision-needs-review`, show the prior and current state and dates, then ask the owner to choose a listed keep, reopen, or drop id. Keep restores the prior decision; reopen uses the original due date. If a choice also creates or keeps a separate promise, show that consequence and its due date before confirmation. Never choose for them. `careerbrew work promise stats --days 7 --json` shows aggregate counts. A missing receipt, invalid record, or ambiguous match is not an approved outcome.
 
-For project delivery, read each task's full scope. Deliver tasks one at a time, in order, each scope item shipped and verified before the next. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue independent work. A plan or questions alone is not delivery. Report each scope item done or not, with proof or blocker. Title each session `<attention emoji> <name>` (skill Sessions); re-title on change. Keep the day page: `careerbrew day sessions-page` at start, on each state change, at end; open it locally.
+For project delivery, read each task's full scope. Deliver tasks one at a time, in order, each scope item shipped and verified before the next. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue independent work. A plan or questions alone is not delivery. Report each scope item done or not, with proof or blocker. Title each session `<attention emoji> <name>` (skill Sessions); re-title on change. Keep the day page: `careerbrew day sessions-page` at start, on each state change and at end. Keep it for history when the desktop panel is open. Otherwise open it locally.
 
 Before project sessions or delivery, read `.projects` from `careerbrew work project list --json`. Choose only a project on this active list. If a related ask points to an archived project, leave it paused and do not create a replacement project. If the owner asks to resume that project by name this turn, run `careerbrew work project activate <name>` and check the list again. Skip projects with `quiet: true`, including projects with open PM promises; report those promises as deferred. Resume from the saved handoff on the return date. Set a quiet period with `careerbrew work project set <name> --quiet-until YYYY-MM-DD`; clear it with `--quiet-until none`.
 
@@ -81,6 +98,16 @@ Load `skills/careerbrew-learn-project/SKILL.md` and follow it. Start with `caree
 
 ## `plan`
 
-When: only when asked, on a personal machine: `/work plan <plan page, plan file, or repo>`.
+When: on a personal machine, the brief reports open issues for `CAREERBREW_WORK_PLAN=owner/repo:label` or the owner asks for `/work plan <plan page, plan file, or repo>`. The legacy start requires the explicit request.
 
 Load `skills/careerbrew-work-plan/SKILL.md` and follow it. This session is the coordinator: it picks ready tasks, and starts one Orca worker per agent host (Claude, Codex, Kimi). In careerbrew each worker merges its own PR after a fresh review and a green `local-gate`; `careerbrew config set work_plan_merge coordinator` gives that back to this session. In every other repo workers never merge: this session reviews and merges. careerbrew tasks come first while a job search is near. Report at the owner's report times (default 9 am and 6 pm).
+
+## On request on either machine
+
+Read the selected part under `careerbrew where`. Pass the original words. Record `other`.
+
+| Track | Runs when | Part |
+|---|---|---|
+| `app` | `/work app` | `skills/careerbrew-work-day/parts/app.md` |
+| `checkup` | `/work checkup [full]` | `skills/careerbrew-work-day/parts/checkup.md` |
+| `grind` | `/work grind` | `skills/careerbrew-work-day/parts/grind.md` |

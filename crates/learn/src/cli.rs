@@ -67,13 +67,24 @@ pub fn learn_start(
     specs: &[(String, String)],
     consume: bool,
 ) -> Result<Invocation> {
-    let manifest = project::start(root, name, specs, consume)?;
+    let (manifest, notes) = project::start_with_notes(root, name, specs, consume)?;
     let fresh = &manifest["freshness"];
     let changed = crate::strings(field(fresh, "changed"));
     let unchanged = field(fresh, "unchanged")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
-    Ok(invocation(0, format!("{name}: {} source(s) staged; changed: {}; unchanged: {unchanged}\nnext: write notes (careerbrew learn note {name} <section>/<note>.md --set FILE), then careerbrew learn concepts {name} FILE\n", manifest["sources"].as_array().map_or(0, Vec::len), if changed.is_empty() { "none".into() } else { changed.join(", ") })))
+    let mut lines = vec![format!(
+        "{name}: {} source(s) staged; changed: {}; unchanged: {unchanged}",
+        manifest["sources"].as_array().map_or(0, Vec::len),
+        if changed.is_empty() {
+            "none".into()
+        } else {
+            changed.join(", ")
+        }
+    )];
+    lines.extend(notes);
+    lines.push(format!("next: write notes (careerbrew learn note {name} <section>/<note>.md --set FILE), then careerbrew learn concepts {name} FILE\n"));
+    Ok(invocation(0, lines.join("\n")))
 }
 
 pub fn learn_note(
@@ -138,12 +149,20 @@ pub fn learn_concepts(
     }
     Ok(invocation(
         0,
-        format!(
-            "imported {} concept(s) in {} section(s); each is a card with spaced reviews\n",
-            result["concepts"].as_u64().unwrap_or(0),
-            result["sections"].as_u64().unwrap_or(0)
+        import_summary(
+            rows.len(),
+            result["sections"].as_u64().unwrap_or(0) as usize,
+            &crate::strings(result.get("changed_titles")),
         ),
     ))
+}
+
+pub fn import_summary(concepts: usize, sections: usize, changed: &[String]) -> String {
+    let mut out = format!("imported {concepts} concept(s) in {sections} section(s); each is a card with spaced reviews\n");
+    for id in changed {
+        out.push_str(&format!("{id}: the title changed. Earlier answers no longer count. Restore the old title to count them again.\n"));
+    }
+    out
 }
 
 pub fn learn_next(root: &Path, name: &str) -> Result<Invocation> {
@@ -158,6 +177,24 @@ pub fn learn_next(root: &Path, name: &str) -> Result<Invocation> {
             text(field(&step, "level")),
             text(field(question, "prompt"))
         ));
+    }
+    if mode != "build" {
+        if let Some(skipped) = step["skipped"].as_array() {
+            let missing = skipped
+                .iter()
+                .map(|row| {
+                    format!(
+                        "{} needs {}",
+                        text(row.get("concept")),
+                        text(row.get("level"))
+                    )
+                })
+                .collect::<Vec<_>>();
+            out.push_str(&format!(
+                "Skipped {}. Add questions with `careerbrew learn concepts {name} <file>`.\n",
+                missing.join(", ")
+            ));
+        }
     }
     Ok(invocation(0, out))
 }
@@ -253,6 +290,12 @@ pub fn replay_start(
     python: Option<&str>,
 ) -> Result<Invocation> {
     let task = replay::start(root, name, pr, supplied, python)?;
+    if task["resumed"] == true {
+        return Ok(invocation(
+            0,
+            format!("Kept your work. {}\n", replay::restart(root, name, pr)),
+        ));
+    }
     Ok(invocation(0, format!("PR #{pr}: {}\ncode at {} is from just before the PR; these tests now fail: {}\nmake them pass, then: careerbrew learn replay check {name} {pr}\n", text(field(&task, "title")), text(field(&task, "dir")), crate::strings(field(&task, "tests")).join(", "))))
 }
 

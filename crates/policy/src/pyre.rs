@@ -587,6 +587,20 @@ impl Regex {
         out
     }
 
+    /// The matches from every start, so ones that overlap are all found.
+    pub(crate) fn every_match(&self, t: &[char]) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        let mut pos = 0;
+        while pos <= t.len() {
+            let Some((s, e, _)) = self.search(t, pos, false) else {
+                break;
+            };
+            out.push((s, e));
+            pos = s + 1;
+        }
+        out
+    }
+
     /// `bool(re.search(...))`.
     pub fn is_match(&self, s: &str) -> bool {
         let t: Vec<char> = s.chars().collect();

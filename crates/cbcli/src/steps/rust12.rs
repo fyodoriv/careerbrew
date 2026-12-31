@@ -407,6 +407,7 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         value.as_array().cloned().or_else(|| empty.then(Vec::new))
     };
     let mut concepts = Vec::new();
+    let mut subjects = BTreeMap::new();
     let file = at("concepts.yaml");
     if let Some(list) = object("concepts.yaml")?.get("concepts") {
         let Some(list) = items(list) else {
@@ -420,6 +421,10 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
                     Some(Some(_)) => {}
                 }
             }
+            subjects.insert(
+                py_key(&concept["id"]).ok_or(Stop::HandOver)?,
+                lp::subject(concept),
+            );
             concepts.push(concept["id"].clone());
         }
     }
@@ -446,7 +451,9 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
                 return damaged(&file, problem);
             };
             let open = list.iter().filter(|row| row.get("result").is_none());
-            pending.extend(open.filter_map(|row| row["due"].as_str().map(str::to_owned)));
+            pending.extend(
+                open.filter_map(|row| row["due"].as_str().map(|due| (id.clone(), due.to_owned()))),
+            );
         }
     }
     if let Some(log) = model.get("retest_log") {
@@ -457,6 +464,7 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
     }
     let file = at("log.jsonl");
     let mut answers = BTreeMap::<String, Vec<serde_json::Value>>::new();
+    let mut replaced = BTreeSet::new();
     for (line, row) in rows(store, root, &file)? {
         let missing = |key: &str| row.get(key).is_none();
         if missing("concept") || missing("mode") || (row["mode"] != "pretest" && missing("result"))
@@ -475,9 +483,20 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
             let problem = format!("line {line} needs confidence low, medium or high");
             return damaged(&file, problem);
         }
-        answers.entry(concept).or_default().push(row);
+        if row
+            .get("subject")
+            .zip(subjects.get(&concept))
+            .is_some_and(|(key, current)| key != current)
+        {
+            if let Some(id) = row["concept"].as_str() {
+                replaced.insert(id.to_owned());
+            }
+        } else {
+            answers.entry(concept).or_default().push(row);
+        }
     }
     let mut mastered = 0;
+    let mut mastered_ids = BTreeSet::new();
     for id in &concepts {
         let rows = py_key(id).and_then(|key| answers.get(&key));
         let Ok(done) = is_mastered(rows.map_or(&[], Vec::as_slice)) else {
@@ -487,6 +506,9 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
             );
             return damaged(&file, problem);
         };
+        if done {
+            mastered_ids.extend(id.as_str());
+        }
         mastered += usize::from(done);
     }
     let file = at("manifest.json");
@@ -617,10 +639,23 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         ));
     }
     let folder = root.join("learn").join(dir);
-    let card_ids = cards.into_keys().collect();
+    let card_ids = cards
+        .into_keys()
+        .filter(|id| {
+            !replaced.contains(id)
+                || answers
+                    .get(&format!("s{id}"))
+                    .is_some_and(|rows| rows.iter().any(|row| row["mode"] != "pretest"))
+        })
+        .collect();
     let (mut due, now) =
         careerbrew_learn::cards::due_now(root, &folder, &card_ids).map_err(|_| Stop::HandOver)?;
-    due += pending.iter().filter(|due| **due <= now).count() as u64;
+    due += pending
+        .iter()
+        .filter(|(id, due)| {
+            (!replaced.contains(id) || mastered_ids.contains(id.as_str())) && *due <= now
+        })
+        .count() as u64;
     Ok(format!(
         "{name}: {mastered}/{} mastered, {due} due",
         concepts.len()
@@ -1106,6 +1141,12 @@ fn status_json(st: &Value, order: &[String]) -> Option<String> {
 fn step_json(root: &Path, slug: &str, step: &Value) -> Option<String> {
     let plain = |key: &str| Some((key.to_owned(), json_of(step.get(key)?)?));
     let mut fields = vec![plain("mode")?, plain("why")?];
+    if let Some(skipped) = step.get("skipped") {
+        fields.push((
+            "skipped".into(),
+            json_of_canon(&careerbrew_setup::value::to_canon(skipped))?,
+        ));
+    }
     if let Some(id) = str_of(step, "concept") {
         for key in ["concept", "section", "title", "level"] {
             fields.push(plain(key)?);
@@ -1884,7 +1925,7 @@ fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outc
     }) {
         return None;
     }
-    let log = lp::by_concept(&log);
+    let log = lp::current_rows(&concepts, &log);
     let out_dir = root.join("out").join("tours");
     let out = out_dir.join(format!("{slug}-{name}.tour"));
     let plain_or_absent = |path: &Path| {
@@ -1897,7 +1938,7 @@ fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outc
         return None;
     }
     let shown = out.to_str()?;
-    let (state, changed) = careerbrew_learn::tour::review_state(root, project, &tour.record)
+    let review = careerbrew_learn::tour::review_state(root, project, &tour.record)
         .ok()
         .filter(|_| tour.repo.is_dir())?;
     let mut steps = Vec::new();
@@ -1919,15 +1960,8 @@ fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outc
             description,
         ));
     }
-    if state != "approved" {
-        let note = if state == "unreviewed" {
-            "No maintainer has approved this tour yet.".to_owned()
-        } else {
-            format!(
-                "Changed since a maintainer approved it: {}. Read with care.",
-                changed.join(", ")
-            )
-        };
+    let state = review.state;
+    if let Some(note) = review.warning() {
         let first = &mut steps.first_mut()?.2;
         *first = format!("**{note}**\n\n{first}");
     }
@@ -1939,7 +1973,7 @@ fn export_tour(ctx: &Ctx, project: &str, name: &str, tour: &Tour) -> Option<Outc
         "learn.tour",
         vec![
             ("action", Canon::Str("export".into())),
-            ("status", Canon::Str(state.clone())),
+            ("status", Canon::Str(state.to_owned())),
             ("steps", count(steps.len())),
             ("faded", count(faded)),
         ],
@@ -2300,6 +2334,7 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let file = super::rust28b2_indie::py_path(given);
     let file = file.as_str();
     let check = args.flag("check");
+    let json = args.flag("json");
     let consume = args.flag("consume");
     let root = &ctx.root;
     // A sealed folder needs the key (Python could make one); a plaintext
@@ -2358,6 +2393,21 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Canon::Map(pairs) => pairs.is_empty(),
         _ => false,
     };
+    // `concepts: []` empties the deck on purpose. A file without the list (a
+    // mistyped key, an empty file) must not (#3296).
+    let unlisted = empty
+        || matches!(&doc, Canon::Map(pairs) if !pairs
+            .iter()
+            .any(|(key, _)| matches!(key, Canon::Str(key) if key == "concepts")));
+    if unlisted && !check {
+        emit_error(ctx, "learn.concepts", "valueerror");
+        return Some(Outcome {
+            stdout: "error: Missing concepts list. Kept the input, deck and retests. Add a `concepts:` list, then import again.\n".to_owned(),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        });
+    }
     let rows: Vec<Canon> = match &doc {
         _ if empty => Vec::new(),
         Canon::Map(_) => {
@@ -2412,8 +2462,12 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .map(careerbrew_setup::value::from_canon)
         .collect();
     touch_dirs(root, std::slice::from_ref(&folder))?;
-    let problems = lp::check_concepts(root, project, &values).ok()?;
+    let mut problems = lp::check_concepts(root, project, &values).ok()?;
     if check {
+        // The import refuses this file, so the check cannot pass it (#3309).
+        if unlisted {
+            problems.insert(0, "the file has no `concepts:` list".to_owned());
+        }
         let mut out = String::new();
         for line in &problems {
             out.push_str(&format!("  {line}\n"));
@@ -2427,7 +2481,11 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         ));
         return Some(Outcome {
-            stdout: out,
+            stdout: if json {
+                format!("{}\n", serde_json::json!({"problems":problems}))
+            } else {
+                out
+            },
             stderr: String::new(),
             code: i32::from(!problems.is_empty()),
             emit_event: true,
@@ -2455,29 +2513,82 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let manifest = manifest_ok(root, &slug)?;
-    let plan = import_plan(root, &slug, &rows, &manifest)?;
+    let mut plan = import_plan(root, &slug, &rows, &manifest)?;
+    let mut staged =
+        careerbrew_setup::value::from_canon(plan.manifest.as_ref().unwrap_or(&manifest));
+    if lp::baseline_citations(&mut staged, &values).ok()? {
+        plan.manifest = Some(careerbrew_setup::value::to_canon(&staged));
+    }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    store
-        .write_text(&folder.join("concepts.yaml"), &plan.concepts)
-        .ok()?;
-    for (name, value) in [
-        ("manifest.json", &plan.manifest),
-        ("model.json", &plan.model),
-    ] {
-        if let Some(value) = value {
-            store.write_json(&folder.join(name), value).ok()?;
+    let path = folder.join("concepts.yaml");
+    let mut backup = None;
+    let changed = match lp::changed_titles(root, project, &values) {
+        Ok(changed) => changed,
+        Err(_) => {
+            // A log or key error must never authorize replacing a valid deck.
+            let name = format!(
+                "concepts-{}.yaml",
+                careerbrew_learn::now().format("%Y-%m-%d-%H%M%S")
+            );
+            let copy = folder.join(&name);
+            let saved = match store.read_text_nofollow(&path, false) {
+                Ok(old) if careerbrew_vault::json_yaml::yaml_read(&old).is_err() => matches!(
+                    store.write_text_checked(&copy, &old, |_| {
+                        std::fs::symlink_metadata(&copy)
+                            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                    }),
+                    Ok(true)
+                ),
+                // Keep the exact bytes, including any vault envelope. The store
+                // replaces the original by rename, leaving the backup intact.
+                Err(careerbrew_vault::atomic::StoreError::Utf8) => {
+                    std::fs::hard_link(&path, &copy).is_ok()
+                }
+                _ => return None,
+            };
+            if !saved {
+                return Some(consume_error(ctx, "learn.concepts", &format!(
+                    "Could not back up the damaged deck to {name}. Kept the original and the input. Check the destination and retry."
+                )));
+            }
+            backup = Some(name);
+            Vec::new()
         }
-    }
+    };
     let decks = folder.join("srs").join("decks");
-    std::fs::create_dir_all(&decks).ok()?;
-    store
-        .write_text(&decks.join("concepts.yaml"), &plan.deck)
-        .ok()?;
+    let save = || {
+        store.write_text(&path, &plan.concepts).ok()?;
+        for (name, value) in [
+            ("manifest.json", &plan.manifest),
+            ("model.json", &plan.model),
+        ] {
+            if let Some(value) = value {
+                store.write_json(&folder.join(name), value).ok()?;
+            }
+        }
+        std::fs::create_dir_all(&decks).ok()?;
+        store
+            .write_text(&decks.join("concepts.yaml"), &plan.deck)
+            .ok()
+    };
+    if save().is_none() {
+        let name = backup.as_deref()?;
+        return Some(consume_error(ctx, "learn.concepts", &format!(
+            "Import stopped while saving. The old deck is in {name} beside concepts.yaml. Kept the input. Check the project files before retrying."
+        )));
+    }
     emit_concepts(ctx, rows.len());
     if consume {
         let saved: [&Path; 2] = [&folder.join("concepts.yaml"), &decks.join("concepts.yaml")];
         if let Err(error) = consume_input(file, &input, &saved) {
+            if let Some(name) = &backup {
+                return Some(consume_error(
+                    ctx,
+                    "learn.concepts",
+                    &format!("{error} The old deck is in {name} beside concepts.yaml."),
+                ));
+            }
             return Some(consume_error(ctx, "learn.concepts", error));
         }
     }
@@ -2489,26 +2600,33 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             sections.push(section);
         }
     }
-    done(format!(
-        "imported {} concept(s) in {} section(s); each is a card with spaced reviews\n",
-        rows.len(),
-        sections.len()
-    ))
+    if json {
+        let mut result = serde_json::json!({"concepts":rows.len(),"sections":sections.len(),"changed_titles":changed});
+        if let Some(name) = backup {
+            result["backup"] = Value::String(name);
+        }
+        return done(format!("{result}\n"));
+    }
+    let mut summary = careerbrew_learn::cli::import_summary(rows.len(), sections.len(), &changed);
+    if let Some(name) = backup {
+        summary.push_str(&format!("Saved the damaged deck beside concepts.yaml as {name}. Kept all answers. Could not compare titles.\n"));
+    }
+    done(summary)
 }
 
+pub(super) const CHANGED_INPUT: &str =
+    "The input changed during import. Kept the source. Check it and retry the import.";
 const UNREADABLE_INPUT: &str =
     "cannot read the input. Check the source path and permissions, then retry the import.";
 
 fn check_input(file: &str, input: &str) -> Result<(), &'static str> {
     if std::fs::read_to_string(file).map_err(|_| UNREADABLE_INPUT)? != input {
-        return Err(
-            "The input changed during import. Kept the source. Check it and retry the import.",
-        );
+        return Err(CHANGED_INPUT);
     }
     Ok(())
 }
 
-fn consume_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
+pub(super) fn consume_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
     emit_error(ctx, command, "oserror");
     Outcome {
         stdout: String::new(),
@@ -2519,7 +2637,7 @@ fn consume_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
 }
 
 // Resolve aliases after saving, then compare the original bytes before removal.
-fn consume_input(file: &str, input: &str, saved: &[&Path]) -> Result<(), &'static str> {
+pub(super) fn consume_input(file: &str, input: &str, saved: &[&Path]) -> Result<(), &'static str> {
     let source = Path::new(file)
         .canonicalize()
         .map_err(|_| UNREADABLE_INPUT)?;

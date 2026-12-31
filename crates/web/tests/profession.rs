@@ -137,6 +137,12 @@ fn events(home: &Home, since: usize) -> Vec<Value> {
         .collect()
 }
 
+// Intentional difference from Python (#3348). In two-reports steps 0, 6,
+// 7 and 8 the Data scientist sample still needs labels. Check both copies
+// on the page and the one saved after each successful label.
+const APPLY: &str = "Apply to the three newest openings in the sample and log each one.";
+const LABEL: &str = "Label the sample rows before choosing openings.";
+
 /// The name and the plain text digest of every saved report.
 fn reports(home: &Home, changes: &[(String, String)]) -> Value {
     let keys = keys(home);
@@ -150,6 +156,12 @@ fn reports(home: &Home, changes: &[(String, String)]) -> Value {
         if path.extension().is_some_and(|e| e == "json") {
             let mut text = store.read_text(&path, None, false).unwrap().unwrap();
             for (old, new) in changes {
+                if new == LABEL {
+                    if !path.ends_with("2026-11-20-50290b82.json") {
+                        continue;
+                    }
+                    assert_eq!(text.matches(LABEL).count(), 1);
+                }
                 assert!(text.contains(new));
                 text = text.replace(new, old);
             }
@@ -199,12 +211,76 @@ fn native_verdicts(want: &str, changes: &mut Vec<(String, String)>) -> String {
     expected
 }
 
+// Intentional difference from Python (#3348), filled step 16. All five
+// pay marks are wrong. Both meanings need pay, so neither has an estimate.
+fn rejected_pay(home: &Home, before: Value, want: &str, body: &[u8]) {
+    let mut page: Value = serde_json::from_str(want).unwrap();
+    let report = &mut page["report"];
+    let saved = filled_report(home);
+    let mut expected = before;
+    let rows = expected["samples"]["pay"].as_array_mut().unwrap();
+    assert_eq!(rows.len(), 5);
+    for row in rows {
+        row["label"] = json!("wrong");
+    }
+    for i in 0..2 {
+        let name = str_of(&report["verdicts"][i]["name"]).to_owned();
+        let text = format!("{name}: not shown. Most sample rows were wrong for pay. Other job titles do not fix this: the program read these rows wrong. Report one of the wrong lines as a problem.");
+        report["verdicts"][i] = json!({"name": name, "text": text, "state": "not shown",
+            "estimate": null, "first_step": "", "stop_after": null});
+        report["tables"][0]["rows"][i][1] = json!("not shown");
+        report["tables"][0]["rows"][i][3] = json!(text);
+        report["tables"][1]["rows"][i] =
+            json!([name, "not shown", "not shown", "not shown", "not shown"]);
+        let verdict = &mut expected["result"]["verdicts"][i];
+        for (key, value) in report["verdicts"][i].as_object().unwrap() {
+            verdict[key.as_str()] = value.clone();
+        }
+        verdict["stopped"] = json!(["pay"]);
+        verdict["waiting"] = json!(["pay"]);
+        verdict["gaps"] = json!([]);
+        for key in ["jobs_low", "jobs_high", "pay_floor"] {
+            verdict["inputs"].as_object_mut().unwrap().remove(key);
+        }
+        let pay = &mut verdict["pay"];
+        pay["status"] = json!("too many wrong");
+        pay.as_object_mut().unwrap().remove("floor_share");
+        for side in ["base", "total"] {
+            let current = pay[side]["current"].clone();
+            pay[side] = json!({"postings":null, "low":null, "median":null, "note":"",
+                "high":null, "current":current, "change_pct":null});
+        }
+    }
+    for row in report["tables"][2]["rows"].as_array_mut().unwrap() {
+        row[3] = json!("-");
+        row[9] = json!("too many wrong");
+    }
+    report["tables"][3]["rows"] = json!([]);
+    report["samples"][4]["status"] = json!("too many wrong");
+    assert_eq!(serde_json::from_slice::<Value>(body).unwrap(), page);
+    // Steps 15 and 17 pin the original digest on either side of this edit.
+    expected["result"]["checks"]["pay"] = json!({"found":5, "sampled":5, "labelled":5,
+        "right":0, "status":"too many wrong", "value":null, "low":null, "high":null, "share_low":null});
+    assert_eq!(saved, expected);
+}
+
+fn filled_report(home: &Home) -> Value {
+    let path = home.data.join("jobs/profession/2026-11-20-64a87152.json");
+    let text = store(home, &keys(home))
+        .read_text(&path, None, false)
+        .unwrap()
+        .unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
 fn replay(name: &str, now: &str, case: &Value) {
     let home = home(now, case);
     let state = server(&home);
     for (i, step) in case["steps"].as_array().unwrap().iter().enumerate() {
         let at = format!("{name} step {i}: {}", step["body"]);
         let method = str_of(&step["method"]);
+        let all_pay_wrong = name == "filled" && i == 16;
+        let before = all_pay_wrong.then(|| filled_report(&home));
         let since = event_lines(&home).len();
         let outcome = send(&state, method, step["body"].as_str().unwrap_or(""));
         let Outcome::Answer(response) = outcome else {
@@ -212,21 +288,45 @@ fn replay(name: &str, now: &str, case: &Value) {
         };
         assert_eq!(json!(response.status), step["status"], "{at}");
         let mut changes = Vec::new();
-        match step.get("want") {
-            Some(want) => assert_eq!(
+        let mut expected_events = step["events"].clone();
+        match (name, i, step.get("want")) {
+            ("filled", 16, Some(want)) => {
+                rejected_pay(&home, before.unwrap(), str_of(want), &response.body);
+                expected_events[0]["checked"] = json!(5);
+            }
+            ("two-reports", 0 | 8, Some(want)) => {
+                let expected = str_of(want);
+                assert_eq!(expected.matches(APPLY).count(), 2);
+                assert_eq!(
+                    response.body,
+                    expected.replace(APPLY, LABEL).as_bytes(),
+                    "{at}"
+                );
+            }
+            ("two-reports", 6 | 7, None) => {
+                let body = std::str::from_utf8(&response.body).unwrap();
+                assert_eq!(body.matches(LABEL).count(), 2, "{at}");
+                assert_eq!(
+                    json!(digest(body.replace(LABEL, APPLY).as_bytes())),
+                    step["want_sha256"],
+                    "{at}"
+                );
+                changes.push((APPLY.into(), LABEL.into()));
+            }
+            (_, _, Some(want)) => assert_eq!(
                 std::str::from_utf8(&response.body),
                 Ok(native_verdicts(str_of(want), &mut changes).as_str()),
                 "{at}"
             ),
-            None => assert_eq!(json!(digest(&response.body)), step["want_sha256"], "{at}"),
+            (_, _, None) => assert_eq!(json!(digest(&response.body)), step["want_sha256"], "{at}"),
         }
         assert_eq!(
             json!(response.header("X-Careerbrew-Cache")),
             step["cache"],
             "{at}"
         );
-        assert_eq!(json!(events(&home, since)), step["events"], "{at}");
-        if let Some(want) = step.get("reports") {
+        assert_eq!(json!(events(&home, since)), expected_events, "{at}");
+        if let Some(want) = step.get("reports").filter(|_| !all_pay_wrong) {
             assert_eq!(&reports(&home, &changes), want, "{at}");
         }
     }

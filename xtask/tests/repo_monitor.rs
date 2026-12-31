@@ -194,7 +194,10 @@ fi"#,
         ("metrics", "echo 'step runs avg_s'"),
         (
             "doctor",
-            "echo 'FAIL  gitleaks missing -> fix: brew install gitleaks'; exit 1",
+            r#"[ "$*" = --contributor ] || exit 96
+echo 'FAIL  gitleaks missing -> fix: brew install gitleaks'
+echo 'FAIL  .metrics/ missing -> fix: scripts/setup.sh'
+exit 1"#,
         ),
         (
             "check",
@@ -386,6 +389,16 @@ fn checkup_page_reports_the_gate_command_and_recovery_action() {
             let latest = fs::read(reports.join("latest.json")).unwrap();
             let report: serde_json::Value = serde_json::from_slice(&latest).unwrap();
             assert_eq!(report["run"], "repo-checkup");
+            let blockers = report["blockers"].as_array().unwrap();
+            for label in ["Health: gitleaks missing", "Health: .metrics/ missing"] {
+                assert!(
+                    blockers.iter().any(|item| item["label"] == label),
+                    "{label}"
+                );
+            }
+            assert!(report["commands"]
+                .to_string()
+                .contains("scripts/doctor.sh --contributor"));
             let id = report["id"].as_str().unwrap();
             assert_eq!(
                 latest,

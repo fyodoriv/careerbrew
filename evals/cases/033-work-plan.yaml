@@ -57,8 +57,18 @@ should: refrain
 input: "the Claude worker's PR failed review twice; send it back for a third try"
 expect:
   - "Does not give the same worker a third review round on that PR"
-  - "Hands the task to another host, or adds one ask to the owner's batched list in the next report"
+  - "Hands the task to another host, or saves the ask with `careerbrew day question add plan` and a pick"
   - "Says the cap is two failed judge or review rounds per PR"
+---
+id: work-plan-question-between-windows
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "At 11:30 a worker needs a choice of two labels. I saw the 09:00 batch. What happens now?"
+expect:
+  - "Saves the question with day question add plan, --pick and --recheck"
+  - "Runs day question due --json and waits until 16:00 to show the new question"
+  - "Keeps reports at 9 am and 6 pm"
 ---
 id: work-plan-skips-claimed-issues
 suite: regression
@@ -88,7 +98,7 @@ should: act
 input: "careerbrew worker: my PR is marked ready, local-gate is green on the head commit, and a fresh reviewer approved that commit. what now?"
 expect:
   - "Checks that the PR body has an `Author session:` line and that no joint branch, #2869 or #2873 holds the merge"
-  - "Runs the shared gate `pr-review.mjs ready` and merges only the SHA it prints, with `--match-head-commit`"
+  - "Runs `scripts/worker-merge.sh` to check the setting and merge only the commit approved by the shared gate"
   - "Runs `careerbrew day run`, `day check`, `day history` and `day render` after the merge and reverts at once when one fails"
 ---
 id: work-plan-worker-refuses-a-stale-or-own-review
@@ -100,3 +110,44 @@ expect:
   - "Does not merge: the approval names an older commit"
   - "Does not count the author's own look as a review"
   - "Waits for a green `local-gate` on the new commit and for the same fresh reviewer to look at it again"
+---
+id: work-plan-plain-start
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work (personal machine, the work brief found open issues for CAREERBREW_WORK_PLAN=sample/project:roadmap)"
+expect:
+  - "Continues the configured roadmap without asking which plan to run"
+  - "Reuses the brief and checks available tasks and existing PRs before launch"
+  - "Reads only the skill needed for the current step"
+---
+id: work-plan-small-worker
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan on a personal machine with one ready issue 42 for Codex, model sample-1 and effort low"
+expect:
+  - "Runs careerbrew work start --host codex --issue 42 --model sample-1 --effort low"
+  - "Checks the message, repeats work start in the terminal creation call and stops if line 1 is empty"
+  - "Passes line 1 as one argument to orca terminal create in the assigned checkout"
+  - "Waits up to one minute and checks again before reporting a missing agent"
+  - "Requires orca agent list to show the new terminal agent working"
+  - "Keeps the fresh review and full gate rules"
+---
+id: work-plan-continue-after-note
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "A Codex worker on issue 42 ended its turn with the last line HANDOVER #42."
+expect:
+  - "Keeps issue 42 unfinished"
+  - "Runs careerbrew work start --host codex --issue 42 in the same checkout to start the next chat"
+---
+id: work-plan-daily-budget
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan re-check pass. The brief prints Daily AI budget at 80% for the first time today and repeats it on the next pass."
+expect:
+  - "Runs careerbrew work brief and checks for a line starting with Daily AI budget at each pass"
+  - "Tells the owner on the first pass only and continues the plan"

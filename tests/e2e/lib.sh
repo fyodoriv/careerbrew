@@ -160,6 +160,32 @@ cb() {
 # puts the new one in place with one rename, so a story beside this one never finds it half written.
 native_build() { bash "$ROOT/scripts/build-native.sh" >&2; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# Only the two background watcher stories opt in. Keep the log until after
+# the failure message, including when expect calls fail directly.
+watcher_diagnostics() {
+  trap 'fail "watcher story line $LINENO: $BASH_COMMAND"' ERR
+  trap 'if [ "$?" -ne 0 ]; then
+    echo "watcher.log (last 20 lines):" >&2
+    if [ -s "$CAREERBREW_HOME/logs/watcher.log" ]; then
+      tail -n 20 "$CAREERBREW_HOME/logs/watcher.log" >&2 || :
+    else
+      echo "no watcher output yet" >&2
+    fi
+  fi
+  rm -rf "$SCRATCH"' EXIT
+}
+
+# Leave the matching status in the story's st so assertions see the same cycle.
+wait_for_watcher() {
+  local tries="$1" pattern="$2" required="${3:-}" i
+  for ((i=0; i<=tries; i++)); do
+    st="$(cb day watch status)" || fail "day watch status waiting for $pattern: $st"
+    if [[ $st =~ $pattern && $st == *"$required"* ]]; then return 0; fi
+    if ((i < tries)); then sleep 0.2 || fail "sleep waiting for $pattern"; fi
+  done
+  fail "day watch status timed out waiting for ${required:+$required and }$pattern: $st"
+}
 # A here-string, not `printf | grep -q`: with pipefail, grep -q exiting on an early
 # match sent SIGPIPE to printf and failed the pipe (test: xtask/tests/story_controls.rs).
 expect() { # expect <haystack> <needle> <message>

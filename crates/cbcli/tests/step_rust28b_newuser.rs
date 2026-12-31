@@ -70,6 +70,16 @@ fn recorded_python(h: &Home, args: &[&str], label: &str) -> serde_json::Value {
     })
 }
 
+/// Intentional difference (#3298): setup saves the profile under the lock of
+/// `data set`. Python made no lock file, so drop that one empty row.
+fn without_profile_lock(mut result: serde_json::Value) -> serde_json::Value {
+    let empty = file_line(".profile-set.lock", b"");
+    if let Some(files) = result["files"].as_array_mut() {
+        files.retain(|row| *row != empty);
+    }
+    result
+}
+
 /// An installed plugin with two tools on a personal machine: the role
 /// change, the profile, the sources, the connectors (an older jira entry is
 /// replaced), the readiness rows and the run page.
@@ -108,11 +118,11 @@ fn overlap_dir(seed: &str) -> tempfile::TempDir {
 
 #[test]
 fn overlapping_terms_cannot_hide_the_page_path() {
-    use careerbrew_policy::outputs::redact_union;
+    use careerbrew_policy::outputs::redact;
     let terms = ["zyx".to_owned(), "zyxquo".to_owned()];
     for i in 0..20 {
         let candidate = format!("step-{i}-ZyX");
-        assert_ne!(redact_union(&candidate, &terms), candidate);
+        assert_ne!(redact(&candidate, &terms), candidate);
         let dir = overlap_dir(&candidate);
         let name = dir.path().file_name().unwrap().to_str().unwrap();
         let suffix = name.strip_prefix("step-").unwrap();
@@ -120,7 +130,7 @@ fn overlapping_terms_cannot_hide_the_page_path() {
         let path = dir.path().to_str().unwrap();
         assert_eq!(path.len(), 38);
         assert_eq!(
-            redact_union(&format!("{path}/Zyxquo"), &terms),
+            redact(&format!("{path}/Zyxquo"), &terms),
             format!("{path}/[REDACTED]")
         );
     }
@@ -292,7 +302,7 @@ fn new_user_without_a_company_plugin_explains_the_next_step() {
         b"name: Saved Name\n"
     );
     assert_eq!(
-        oracle::result(&got),
+        without_profile_lock(oracle::result(&got)),
         recorded_python(&h, &args, "no-company-plugin")
     );
 }
@@ -335,7 +345,10 @@ fn new_user_records_repositories_from_a_relative_search_root() {
             serde_json::json!([oracle::result(&output), saved])
         },
     );
-    assert_eq!(serde_json::json!([oracle::result(&got), sources]), want);
+    assert_eq!(
+        serde_json::json!([without_profile_lock(oracle::result(&got)), sources]),
+        want
+    );
 }
 
 #[test]
@@ -379,7 +392,7 @@ fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
         serde_json::json!([oracle::result(&output), shown(saved)])
     });
     assert_eq!(
-        serde_json::json!([oracle::result(&got), shown(direct)]),
+        serde_json::json!([without_profile_lock(oracle::result(&got)), shown(direct)]),
         want
     );
 }
@@ -416,7 +429,7 @@ fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
         "{got:?}"
     );
     assert_eq!(
-        oracle::result(&got),
+        without_profile_lock(oracle::result(&got)),
         recorded_python(&h, &args, "selected-team-ladder")
     );
 }
@@ -460,7 +473,7 @@ esac
     assert!(!h.data.join("plugins.lock.json").exists());
     assert!(!h.data.join("profile.yaml").exists());
     assert_eq!(
-        oracle::result(&got),
+        without_profile_lock(oracle::result(&got)),
         recorded_python(&h, &url, "failed-plugin-clone")
     );
 }
@@ -505,7 +518,7 @@ esac
         .join("plugins/remote-company/careerbrew-plugin.yaml")
         .is_file());
     assert_eq!(
-        oracle::result(&got),
+        without_profile_lock(oracle::result(&got)),
         recorded_python(&h, &args, "synthetic-remote-plugin")
     );
 }
@@ -669,4 +682,95 @@ exec /usr/bin/git "$@"
         assert!(!h.data.join("profile.yaml").exists());
         assert!(!h.home.join("command-sync").exists());
     }
+}
+
+/// #3298: a profile correction that finishes while setup runs stays. Linux can
+/// see the wait, so a setup that takes no lock fails every time.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_name_corrected_while_setup_runs_stays() {
+    strict(NOW);
+    let h = home(
+        "rust28b-newuser-corrected",
+        &[&[
+            "plugin",
+            "new",
+            "Zyxquo",
+            "--connect",
+            "github,jira",
+            "--no-prompt",
+        ]],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("profile.yaml", "name: Alex\n"),
+        ],
+    );
+    plant_repos(&h);
+    restore(&h);
+    let lock = h.data.join(".profile-set.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let child = native_command(&h, &args(&[]))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = waiting_on_lock(&child, &lock);
+    let profile = h.data.join("profile.yaml");
+    std::fs::write(&profile, "name: Sam\n").unwrap();
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting, "setup must wait for {lock:?}: {out:?}");
+    let saved = std::fs::read_to_string(&profile).unwrap();
+    assert!(
+        saved.contains("name: Sam") && saved.contains("employer:"),
+        "{saved}"
+    );
+}
+
+/// #3309: a connector saved while setup runs stays, because setup takes the
+/// lock of the connector writers and reads the file again inside it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_connector_saved_while_setup_runs_stays() {
+    strict(NOW);
+    let h = home(
+        "rust28b-newuser-corrected",
+        &[&[
+            "plugin",
+            "new",
+            "Zyxquo",
+            "--connect",
+            "github,jira",
+            "--no-prompt",
+        ]],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("profile.yaml", "name: Alex\n"),
+        ],
+    );
+    plant_repos(&h);
+    restore(&h);
+    let work = h.data.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let file = work.join("connectors.yaml");
+    let held = careerbrew_vault::lock::acquire_parent(&file).unwrap();
+    let child = native_command(&h, &args(&[]))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = waiting_on_lock(&child, &work);
+    std::fs::write(&file, "connectors:\n- kind: notion\n  name: added\n").unwrap();
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting, "setup must wait for {work:?}: {out:?}");
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        saved.contains("name: added") && saved.contains("kind: jira"),
+        "{saved}"
+    );
 }

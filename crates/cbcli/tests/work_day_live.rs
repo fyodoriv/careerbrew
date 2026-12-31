@@ -784,6 +784,30 @@ fn without_host_state(got: &mut common::Observed) {
     }
 }
 
+#[test]
+fn replay_keeps_unexpected_work_arguments_visible_after_the_mask() {
+    let replay = |args: &str| {
+        let mut got = Observed {
+            code: Some(0),
+            stdout: restore_retired_work_aliases(&format!(r#"{{"arguments": {{{args}}}}}"#)),
+            files: vec![],
+            events: vec![],
+        };
+        without_host_state(&mut got);
+        got.stdout
+    };
+    let current = r#""work": "work-day", "day": "work-day""#;
+    let expected = replay(current);
+    assert!(expected.contains(r#""setup":"corporate-setup""#));
+    for alias in ["setup", "corporate"] {
+        assert_ne!(
+            replay(&format!(r#"{current}, "{alias}": "corporate-setup""#)),
+            expected
+        );
+    }
+    assert_ne!(replay(r#""work": "work-day""#), expected);
+}
+
 /// Python's shlex keeps a backslash in single quotes, and its limits count
 /// characters. A plugin that passes there is not refused (#2353).
 #[test]
@@ -809,6 +833,17 @@ fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
             ),
         ])),
     });
+    // A Mac's bash is version 3, which adds a shell trap. The saved fact is for
+    // a later bash, so give that one answer here.
+    if cfg!(target_os = "macos") {
+        common::fake_tools(
+            &mut home,
+            &[(
+                "bash",
+                "[ \"$2\" = 'echo ${BASH_VERSINFO[0]}' ] && { echo 5; exit 0; }\nexec /bin/bash \"$@\"",
+            )],
+        );
+    }
     for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
         if argv[1] == "start" {
             let checkout = day_checkout::isolate(&mut home, &common::repo());

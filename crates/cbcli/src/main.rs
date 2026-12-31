@@ -8,6 +8,9 @@ fn main() {
     careerbrew_cli::routed::drop_unmarked_switches();
     // Before an update can replace the file.
     careerbrew_vault::checkout::exe();
+    if std::env::args_os().len() == 1 && careerbrew_cli::steps::work_visit::background() {
+        return;
+    }
     careerbrew_cli::routed::fold_dot_steps();
     let args: Vec<String> = match std::env::args_os()
         .skip(1)
@@ -189,6 +192,18 @@ fn internal(command: &str, rest: &[String], env: &Env) {
                 std::process::exit(1);
             };
             std::process::exit(i32::from(writeln!(std::io::stdout(), "{line}").is_err()));
+        }
+        // The agent hooks row of `scripts/doctor.sh` (#1353): a script's call, read only.
+        ("__agent-hooks", [checkout]) => {
+            let var = |key| std::env::var_os(key).unwrap_or_default();
+            let path: Vec<_> = std::env::split_paths(&var("PATH")).collect();
+            let (row, code) = careerbrew_cli::agent_hooks::row(
+                std::path::Path::new(checkout),
+                std::path::Path::new(&var("HOME")),
+                &path,
+            );
+            let written = writeln!(std::io::stdout(), "{row}");
+            std::process::exit(if written.is_err() { 1 } else { code });
         }
         // The message board as `/work` reads it (#1959): no command of its own.
         ("__board", []) => {

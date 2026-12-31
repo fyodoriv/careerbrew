@@ -50,21 +50,37 @@ pub(crate) fn deck_path(name: &str) -> String {
     format!("tutor/decks/{}.yaml", slug(name))
 }
 
-/// Applies Teach me's answer override to one card of a rewritten deck; true when a stale override was dropped.
+/// True when a correction was migrated or a stale correction was dropped.
 fn apply_override(
     overrides: &mut Map<String, Value>,
     id: &str,
     question: &str,
+    markup: Option<&str>,
     answer: &mut String,
 ) -> bool {
-    let Some(ov) = overrides.get(id) else {
+    let Some(ov) = overrides.get_mut(id) else {
         return false;
     };
-    let previous = text(field(ov, "previous"));
+    let previous = text(ov.get("original_answer").or_else(|| field(ov, "previous")));
     let fixed = text(field(ov, "answer"));
-    if text(field(ov, "question")) == question && (answer == &previous || answer == &fixed) {
+    // Refresh can write the approved pair back after import has applied the fix.
+    if ov["question"] == question && *answer == fixed {
+        return false;
+    }
+    let question_key = if ov["original_question"].is_string() {
+        "original_question"
+    } else {
+        "question"
+    };
+    let saved = text(field(ov, question_key));
+    let migrate = saved != question
+        && markup.is_some_and(|raw| crate::notion::previous_spelling(raw) == saved);
+    if (saved == question || migrate) && (answer == &previous || answer == &fixed) {
         *answer = fixed;
-        false
+        if migrate {
+            ov[question_key] = json!(question);
+        }
+        migrate
     } else {
         overrides.remove(id);
         true
@@ -93,7 +109,13 @@ pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
             continue;
         }
         let id = text(field(card, "id"));
-        changed |= apply_override(&mut overrides, &id, &question, &mut answer);
+        changed |= apply_override(
+            &mut overrides,
+            &id,
+            &question,
+            card.get("original_markup").and_then(Value::as_str),
+            &mut answer,
+        );
         let tags = strings(field(card, "tags"));
         let topic = text(field(card, "topic"));
         let topic = if topic.is_empty() {
@@ -189,6 +211,22 @@ fn put_rows(deck: &mut Pairs, rows: Vec<Canon>) {
     }
 }
 
+// Keep and reapply must agree on which correction belongs to a rewrite.
+pub(crate) fn corrects_rewrite(decision: &Value, correction: &Value) -> bool {
+    decision["action"] == "rewrite"
+        && decision["question"] == correction["question"]
+        && correction["answer"].is_string()
+        && decision["original_answer"].is_string()
+        && decision["original_answer"] == correction["original_answer"]
+}
+
+pub(crate) fn holds_rewrite(decision: &Value, card: &Value, correction: &Value) -> bool {
+    decision["action"] == "rewrite"
+        && decision["question"] == card["question"]
+        && (deck_text(decision.get("answer")).trim() == deck_text(card.get("answer")).trim()
+            || (corrects_rewrite(decision, correction) && correction["answer"] == card["answer"]))
+}
+
 /// `cards.update`: update one card's answer in place, keeping its id and FSRS state.
 pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
     if answer.trim().is_empty() {
@@ -213,13 +251,13 @@ pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
         let mut data = read_deck(root, &relative)?;
         let mut rows = rows_of(&mut data);
         let mut updated = None;
-        let mut previous = String::new();
+        let mut before = Value::Null;
         for row in &mut rows {
             let card = careerbrew_setup::value::from_canon(row);
             if text(field(&card, "id")) != card_id {
                 continue;
             }
-            previous = text(field(&card, "answer")).trim().to_owned();
+            before = card;
             let Canon::Map(pairs) = row else { continue };
             let fixed = Canon::Str(answer.trim().into());
             match key(pairs, "answer") {
@@ -234,19 +272,35 @@ pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
         put_rows(&mut data, rows);
         // Both files are checked before the first write.
         crate::check_entries(root, overrides_path())?;
-        write_stored_deck(root, &relative, data)?;
+        let ledger = read_json(root, "tutor/card-refresh.json", Value::Null)?;
+        let decision = &ledger["cards"][card_id];
         let mut overrides = read_json(root, overrides_path(), json!({}))?
             .as_object()
             .cloned()
             .unwrap_or_default();
-        overrides.insert(
-            card_id.to_owned(),
-            json!({
-                "question": text(field(&card, "question")).trim(),
-                "previous": previous,
-                "answer": answer.trim(),
-            }),
-        );
+        let previous = deck_text(before.get("answer")).trim().to_owned();
+        let mut correction = json!({
+            "question": text(field(&card, "question")).trim(),
+            "previous": previous,
+            "answer": answer.trim(),
+        });
+        // Import compares the source, while refresh sees the intermediate rewrite.
+        let original_question = decision
+            .get("original_question")
+            .unwrap_or(&decision["question"]);
+        let old = overrides.get(card_id).unwrap_or(&Value::Null);
+        if decision["action"] == "rewrite"
+            && decision["original_answer"].is_string()
+            && (holds_rewrite(decision, &before, old)
+                || (*original_question == before["question"]
+                    && decision["original_answer"] == previous))
+        {
+            correction["question"] = decision["question"].clone();
+            correction["original_question"] = original_question.clone();
+            correction["original_answer"] = decision["original_answer"].clone();
+        }
+        overrides.insert(card_id.to_owned(), correction);
+        write_stored_deck(root, &relative, data)?;
         write_json(root, overrides_path(), &Value::Object(overrides))?;
         let deck = path
             .file_stem()
@@ -317,7 +371,11 @@ struct Decks {
     public: Vec<Value>,
 }
 
-fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Result<Decks> {
+fn read_decks(
+    root: &Path,
+    mut first: impl FnMut(&str),
+    on_error: impl Fn(&Path, TutorError) -> TutorError,
+) -> Result<BTreeMap<String, Value>> {
     let folder = root.join("tutor/decks");
     let mut files = std::fs::read_dir(&folder)
         .ok()
@@ -333,7 +391,8 @@ fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Re
     files.sort();
     let mut out = BTreeMap::new();
     for path in files {
-        let data = crate::read_yaml_abs(&path, json!({}))?;
+        let data =
+            crate::read_yaml_abs(&path, json!({})).map_err(|error| on_error(&path, error))?;
         for mut card in field(&data, "cards")
             .and_then(Value::as_array)
             .cloned()
@@ -347,14 +406,48 @@ fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Re
             out.insert(id, card);
         }
     }
+    Ok(out)
+}
+
+pub(crate) fn publication_cards(root: &Path) -> Result<Vec<Value>> {
+    let decks = read_decks(
+        root,
+        |_| {},
+        |path, _| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let message =
+                format!("Cannot read tutor/decks/{name}. Check the deck before publishing.");
+            let Ok(terms) = careerbrew_setup::redaction::terms_for_print(root) else {
+                return TutorError::new(
+                    "PublishError",
+                    "Cannot read a tutor deck. Check the decks before publishing.",
+                );
+            };
+            let safe = careerbrew_policy::outputs::redact(&message, &terms);
+            TutorError::new(
+                "PublishError",
+                careerbrew_policy::outputs::cut(&safe, 400, &terms),
+            )
+        },
+    )?;
+    Ok(decks
+        .into_values()
+        .filter(|card| card["deck"] != "public")
+        .collect())
+}
+
+fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Result<Decks> {
+    let mut out = read_decks(root, &mut first, |_, error| error)?;
     let mine = out
         .values()
-        .map(|card| crate::public::qhash(&text(field(card, "question"))))
+        .flat_map(|card| crate::public::lookup_keys(&text(field(card, "question"))))
         .collect::<BTreeSet<_>>();
     let public = crate::public::load_linked(root, public_dir)?;
     for card in &public {
-        let mut matches = strings(field(card, "match"));
-        matches.push(crate::public::qhash(&text(field(card, "question"))));
+        let mut matches = crate::public::links_for(card);
+        matches.push(crate::public::comparison_key(&text(field(
+            card, "question",
+        ))));
         if matches.iter().all(|hash| !mine.contains(hash)) {
             let id = text(field(card, "id"));
             if !out.contains_key(&id) {
@@ -392,30 +485,48 @@ fn attach_explanation(mut card: Value, explanation: Option<&Value>) -> Value {
     card
 }
 
-/// Preserve explanation_for's tie rules in file order. A question is a
-/// fallback. The last public match beats it and the first private match wins.
-fn explain_queue(root: &Path, public: &[Value], rows: Vec<Value>) -> Result<Vec<Value>> {
-    if rows.is_empty() {
-        return Ok(rows);
-    }
-    let private = crate::public::private_cards(root)?;
-    let mut index = BTreeMap::new();
-    for card in public {
-        let hash = crate::public::qhash(&text(field(card, "question")));
-        index.entry(hash).or_insert(card);
-    }
-    for card in public.iter().chain(private.iter().rev()) {
-        for hash in strings(field(card, "match")) {
-            index.insert(hash, card);
+fn study_index<'a>(
+    cards: &BTreeMap<String, Value>,
+    public: &'a [Value],
+    private: &'a [Value],
+) -> crate::public::Explanations<'a, Value> {
+    let mut sources = crate::public::SourceIds::default();
+    if !private.is_empty() {
+        for card in cards.values() {
+            if card["deck"] != "public" {
+                sources.include_private(&text(field(card, "question")));
+            }
         }
     }
-    Ok(rows
-        .into_iter()
-        .map(|card| {
-            let hash = crate::public::qhash(&text(field(&card, "question")));
-            attach_explanation(card, index.get(&hash).copied())
-        })
-        .collect())
+    let mut index = crate::public::Explanations::new(sources);
+    for card in public {
+        index.add_public(
+            card,
+            &text(field(card, "id")),
+            &text(field(card, "question")),
+            strings(field(card, "match")),
+        );
+    }
+    for card in private {
+        index.add_private(
+            card,
+            &text(field(card, "id")),
+            &text(field(card, "question")),
+            strings(field(card, "match")),
+            card["source_key"].as_str(),
+        );
+    }
+    index
+}
+
+pub(crate) fn study_explanation(
+    root: &Path,
+    public_dir: &Path,
+    question: &str,
+) -> Result<Option<Value>> {
+    let Decks { cards, public } = load_cards(root, public_dir, |_| {})?;
+    let private = crate::public::private_cards(root)?;
+    Ok(study_index(&cards, &public, &private).of(question).cloned())
 }
 
 pub fn states(root: &Path) -> Result<BTreeMap<String, CardState>> {
@@ -647,18 +758,18 @@ pub fn queue_tagged(
         Some(cap) => cap,
         None => new_per_day(root)?,
     };
-    let Decks { mut cards, public } = load_cards(root, public_dir, |_| {})?;
-    if let Some(tags) = tags {
-        cards.retain(|_, card| {
+    let Decks { cards, public } = load_cards(root, public_dir, |_| {})?;
+    let eligible = cards.iter().filter(|(_, card)| {
+        tags.is_none_or(|tags| {
             strings(field(card, "tags"))
                 .iter()
                 .any(|t| tags.contains(t))
-        });
-    }
+        })
+    });
     let states = states(root)?;
     let suspended = suspended(root)?;
-    let mut due = cards
-        .iter()
+    let mut due = eligible
+        .clone()
         .filter(|(id, _)| {
             !suspended.contains(*id) && states.get(*id).is_some_and(|state| state.due <= at)
         })
@@ -679,8 +790,7 @@ pub fn queue_tagged(
         .map(|row| text(field(row, "card")))
         .collect::<BTreeSet<_>>();
     let slots = (cap - introduced.len() as i64).max(0) as usize;
-    let fresh = cards
-        .iter()
+    let fresh = eligible
         .filter(|(id, _)| !states.contains_key(*id) && !suspended.contains(*id))
         .map(|(_, card)| {
             let mut card = card.clone();
@@ -697,8 +807,18 @@ pub fn queue_tagged(
     )
     .into_iter()
     .take(slots);
-    let rows = due_rows.into_iter().chain(new_rows).take(limit).collect();
-    explain_queue(root, &public, rows)
+    let mut rows = due_rows.into_iter().chain(new_rows).take(limit).peekable();
+    if rows.peek().is_none() {
+        return Ok(Vec::new());
+    }
+    let private = crate::public::private_cards(root)?;
+    let index = study_index(&cards, &public, &private);
+    Ok(rows
+        .map(|card| {
+            let found = index.of(&text(field(&card, "question")));
+            attach_explanation(card, found)
+        })
+        .collect())
 }
 
 /// `cards.next_new`: the first unseen card with one of `tags`, in the order of

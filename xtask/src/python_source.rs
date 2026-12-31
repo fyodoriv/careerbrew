@@ -115,9 +115,10 @@ mod session_contract {
         serde_json::from_str(literal).ok()
     }
 
-    /// #50 changed two phrases in Rust; the Python file keeps the old ones.
+    /// Python keeps the wording from before #50 and the question windows in #3160.
     fn since_50(text: &str) -> String {
-        text.replace(
+        text.replace("the batched ask (`careerbrew day question recheck`) holds every session's questions.", "the batched ask (`careerbrew day question due`) holds every session's questions.")
+        .replace(
             "agent session `<emoji> <name>`",
             "agent session `<emoji> <project>: <goal>`",
         )

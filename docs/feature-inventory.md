@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 286 registered actions, 18 web views, 129 user stories, 39 skills and 4 repo-owned agent commands.
+Snapshot coverage is 44 workflows, 298 registered actions, 19 web views, 139 user stories, 41 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -56,7 +56,7 @@ The native privacy scanner can check an explicit checkout or just its staged cha
 <a name="today"></a>
 ### Today, Dashboard and day planning
 
-**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. [Workflow guide](web.md).
+**Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. Week and the morning notice show the calendar repair. Study times stay visible as unconfirmed. Week hides task limits if a workday has missing calendar data. Accepting a goal from a notification keeps the saved schedule and explains why. Free time is an upper bound after a partial read and unknown if all calendars fail. [Workflow guide](web.md).
 
 `day next` can suggest a higher-ranked task due today or overdue if it fits the free slot. It keeps the saved plan.
 
@@ -151,6 +151,12 @@ Native promise scan recognizes owner plans, team commitments and short replies. 
 
 <a name="pm"></a>
 ### PM update, ladder grade and promise outcomes
+
+Clear a saved PM update and leave the box to restore the generated draft after saving.
+If you change the message or destination while Slack replies, Today shows “Changes not sent”.
+Dashboard keeps the day visible while it refreshes and enables Copy update when fresh text arrives.
+Today can still copy unsaved edits.
+If you keep typing after you click Answer, only the submitted words are saved. Use Copy answer to keep the longer version.
 
 If saved PM records are unreadable, restore them before recording what you sent with `day pm-sent`. The native command checks the saved draft, receipt, and edit history before it replaces sent text or updates linked promises.
 
@@ -304,7 +310,7 @@ Inbox groups use saved or inherited project priorities. Group previews show sugg
 <a name="workday"></a>
 ### Role-aware runner and workday orchestration
 
-**Work · Rank 15.** `/work`, `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
+**Work · Rank 15.** `/work` repairs missing connections and shows four daily checks on the work machine. See `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 
@@ -318,12 +324,13 @@ A native late catch-up that another pass already completed stays current. Loop s
 A PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app. You can select email in saved settings or pass the route on the command line.
 A dated day log keeps a saved log or builds the requested day if its log is missing. Its focus advice still uses today's plan. The terminal and permitted plugins can show the log text. A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
-- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`, `day.budget`
+- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.question.due`, `day.loop`, `day.budget`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
 - **Web views** — `workday`
-- **Questions** — `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
+- **Questions** — `day question due --json` returns rechecked asks at 09:00 and 16:00. `day question add plan` accepts `--urgent leak` or `--urgent main-broken` (after an hour). `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`, `US-139`
-- **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
+- **Start** — [Update installed parts and check the loaded chat](agent-hosts.md#update-before-work) before reading the plan. Reread changed commands and skills in the same chat. [Go back one version](agent-hosts-development.md#one-version-back-on-the-work-machine) and hold it until the person resumes updates (#3166).
+- **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`. Personal plan workers use `scripts/worker-merge.sh` to check the merge setting and reviewed commit before merging.
 - **Agent commands** — `/work`
 
 <a name="prep"></a>
@@ -365,7 +372,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 <a name="setup"></a>
 ### Install, start, settings and update
 
-**Foundation · Rank 22.** `/careerbrew`, `careerbrew config`, Setup. [Workflow guide](../INSTALL.md).
+**Foundation · Rank 22.** `/work app`, `careerbrew config`, Setup. [Workflow guide](../INSTALL.md).
 
 **Setup (3/5)** — Local dependencies and machine role at first install.
 
@@ -373,7 +380,6 @@ The Actions view shows the command’s exit code and any error message it gives 
 - **Web views** — `setup`
 - **Stories** — `US-01`, `US-29`, `US-30`
 - **Skills** — `careerbrew-start-session`
-- **Agent commands** — `/careerbrew`
 
 <a name="research"></a>
 ### Interview research and common patterns
@@ -435,6 +441,7 @@ It uses the active AI engineering goal and the saved staff level when choosing t
 With closed input, `drill session` shows the next prompt and records no grade.
 Use `drill next --item ID` to repeat a lesson without changing its review date.
 After practice, `drill progress` can build the readiness chart from saved attempts and reviews in Rust.
+Practice explains how to install ffmpeg when a local speech tool needs WAV recordings.
 
 - **Actions** — `drill.next`, `drill.answer`, `drill.speak`, `drill.session`, `drill.progress`, `drill.list`
 - **Native coverage** — `drill answer` can save a first grade for a built-in
@@ -513,7 +520,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="checks"></a>
 ### Recurring checks
 
-**Work · Rank 30.** Actions, `careerbrew work check list`, `/careerbrew`. [Workflow guide](plugins.md).
+**Work · Rank 30.** Actions, `careerbrew work check list`, `/work`. [Workflow guide](plugins.md).
 
 **Setup (1/5)** — One line per check: a name and an interval. A company plugin can ship the list.
 
@@ -581,6 +588,8 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Learning · Rank 36.** Goals, Teach me, `careerbrew teach next`. [Workflow guide](practice.md).
 Teach me shows the current step when another tab already saved the answer.
+An exercise solved after three failed tries returns for review, including after a passing terminal submission.
+Daily plans rotate activities by date when ten minutes per activity would exceed the goal budget.
 With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one lesson a day](practice.md#one-short-lesson-a-day).
 
 **Setup (2/5)** — An owner-set goal and learning context.
@@ -596,7 +605,7 @@ With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one less
 **Drafts waiting for you** lists saved replies in the main session footer and on the work-day page.
 Set `operator_sends_drafts` to `true` to skip send-only questions.
 
-**Work and Indie · Rank 36.** `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
+**Work and Indie · Rank 36.** [Desktop sessions and Interview Vim](work-desktop.md). `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
 
 **Setup (3/5)** — Agent host controls or sequential fallback and tracked projects.
 
@@ -604,8 +613,15 @@ Use the session ID from the agent tool. The first character must be an
 ASCII letter or digit. The ID can also contain dots, underscores, colons
 and hyphens, up to 64 characters in total.
 
-- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`
-- **Stories** — `US-107`, `US-137`
+`work start` checks Codex hook approvals before printing a worker launch. [Launch tests](../crates/cbcli/tests/step_work_start.rs) cover both hosts.
+`work chat` checks the current token count and saves encrypted notes for the next worker. [Chat tests](../crates/cbcli/tests/step_work_chat.rs) cover both hosts.
+
+With `work_daily_budget` above zero, `work brief` warns at 80% of the daily list-price cost limit for AI chats on this machine.
+
+The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the daily terminal, public change lessons, self-graded AI engineering skills, repeat scores and who can answer.
+
+- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`, `work.start`, `work.chat`, `work.rank`, `work.label`, `work.teacher`
+- **Stories** — `US-107`, `US-137`, `US-3159`, `US-3160`, `US-3163`, `US-3161`
 
 <a name="exercises"></a>
 ### Coding exercises
@@ -620,7 +636,7 @@ and hyphens, up to 64 characters in total.
 <a name="quality"></a>
 ### Checkup, repo health and quality checks
 
-**Maintainer · Rank 41.** `/careerbrew-checkup`, `/careerbrew-grind`, `careerbrew checkup`. [Workflow guide](ci.md).
+**Maintainer · Rank 41.** `/work checkup`, `/work grind`, `careerbrew checkup`. [Workflow guide](ci.md).
 
 US-111 checks the installed launcher with retired routing settings and a missing program.
 
@@ -629,7 +645,6 @@ US-111 checks the installed launcher with retired routing settings and a missing
 - **Actions** — `checkup`, `report.public`
 - **Stories** — `US-27`, `US-34`, `US-66`, `US-79`, `US-111`
 - **Skills** — `careerbrew-best-practices`
-- **Agent commands** — `/careerbrew-checkup`, `/careerbrew-grind`
 
 <a name="notion"></a>
 ### Notion import and local library

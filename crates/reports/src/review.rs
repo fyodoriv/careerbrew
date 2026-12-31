@@ -355,6 +355,31 @@ pub fn goals(r: &Reader, repo: &Path) -> Option<Vec<(String, Pairs)>> {
     Some(out)
 }
 
+/// Two consecutive regular PIVOT readings hold an Indie bet until a decision.
+/// Apply the decision boundary before filtering so undo keeps its original position.
+pub fn indie_held_since(id: &str, decided: usize, first: &str, rows: &[Canon]) -> bool {
+    use careerbrew_career::stored::truthy;
+    let mine = rows.iter().filter_map(|row| match row {
+        Canon::Map(fields) if str_of(fields, "bet") == Some(id) => Some(fields),
+        _ => None,
+    });
+    let mut previous = false;
+    for row in mine.skip(decided) {
+        if get(row, "removed").is_some_and(truthy)
+            || get(row, "baseline").is_some_and(truthy)
+            || str_of(row, "at").is_some_and(|at| at < first)
+        {
+            continue;
+        }
+        let pivot = str_of(row, "status") == Some("PIVOT");
+        if previous && pivot {
+            return true;
+        }
+        previous = pivot;
+    }
+    false
+}
+
 /// `review.status(value, goal)`.
 pub fn status(value: Option<Num>, goal: &Pairs) -> Option<&'static str> {
     let Some(value) = value else {
@@ -572,25 +597,36 @@ fn upkeep_before_evidence(r: &Reader, clock: &Clock) -> Option<Metrics> {
             .collect::<Vec<_>>()
     };
     let promo = promotion_history(r, &metric_rows)?;
-    let mut promo_values = Vec::new();
-    let six = clock.minus_days(6)?;
-    let mut week_ago = None;
+    let mut last = None;
+    let cutoff = clock.minus_days(7)?;
+    let mut current = None;
+    let mut baseline = None;
     for row in &promo {
         let value = need_number(get(row, "value"))?;
-        promo_values.push(value);
-        if aware(str_of(row, "at")?)? <= six {
-            week_ago = Some(value);
+        last = Some(value);
+        let at = aware(str_of(row, "at")?)?;
+        if at <= clock.at {
+            let slot = if at > cutoff {
+                &mut current
+            } else {
+                &mut baseline
+            };
+            if slot.is_none_or(|(when, _)| at >= when) {
+                *slot = Some((at, value));
+            }
         }
     }
-    let last = promo_values.last().copied();
     out.push(("promo_coverage", last));
+    // A weekly change needs observations on both sides of the cutoff.
+    let comparable = current
+        .zip(baseline)
+        .filter(|((end, _), (start, _))| *end - *start <= Duration::days(14));
     out.push((
         "gap_closure",
-        match (last, week_ago) {
-            (Some(Num::Int(a)), Some(Num::Int(b))) => Some(Num::Int(a - b)),
-            (Some(a), Some(b)) => Some(Num::Float(round(a.f() - b.f(), 3))),
-            _ => None,
-        },
+        comparable.map(|((_, a), (_, b))| match (a, b) {
+            (Num::Int(a), Num::Int(b)) => Num::Int(a - b),
+            _ => Num::Float(round(a.f() - b.f(), 3)),
+        }),
     ));
     let mut ratios = Vec::new();
     for row in of("estimate_ratio") {

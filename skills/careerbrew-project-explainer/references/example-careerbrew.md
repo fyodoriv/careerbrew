@@ -11,7 +11,7 @@
 | Actor or system | Talks to careerbrew how | Source |
 |---|---|---|
 | The owner | runs `careerbrew` in a terminal and reads the web app [S1] | [S1] |
-| A coding agent | runs `/careerbrew` and discovers actions with `careerbrew actions --json` [S1] | [S1] |
+| A coding agent | runs `/work app` and discovers actions with `careerbrew actions --json` [S1] | [S1] |
 | Work tools | read through native connectors [S6] | [S6] |
 | Model providers | named only in `config/models.yaml`, local route first [S1] | [S1] |
 

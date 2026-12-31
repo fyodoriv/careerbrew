@@ -63,18 +63,149 @@ fn stage(company: &str, stage: &str, day: &str) -> String {
 
 #[test]
 fn the_command_center_cases() {
+    follow_ups_rank_by_wait_at_every_size();
+    action_rows_preserve_offer_and_onsites();
+    oldest_application_still_gets_a_follow_up();
+    empty_steps_match_the_funnel_metric();
     empty_and_timeline();
     openings_and_follow_ups();
     scans();
     ranking_and_weeks();
     job_switch_checks();
     tracker_only_pipeline();
+    linked_interview();
     follow_ups_and_spent_marks();
     stale_strategy_and_closed_postings();
+    tracker_invalidates_strategy();
     broken_switch_views();
     page_rows();
     switch_rows();
     plan_rows();
+}
+
+// Intentional Python difference (#3398): rank by wait even when every row fits.
+fn follow_ups_rank_by_wait_at_every_size() {
+    let now = "2027-01-11T18:00:00";
+    let started = ("jobs/search.json", r#"{"started":"2027-01-01"}"#);
+    for size in [3, 12, 13] {
+        let home = Home::new(&[GOAL, started]);
+        let mut rows = stage("Tailspin", "onsite", "2027-01-04");
+        rows.push_str(&stage("Litware", "applied", "2027-01-02"));
+        rows.push_str(&stage("Fabrikam", "applied", "2027-01-01"));
+        let mut table = vec!["Tailspin".to_owned()];
+        for i in 1..=size - 3 {
+            let company = format!("Example {i:02}");
+            rows.push_str(&stage(&company, "applied", "2027-01-11"));
+            table.push(company);
+        }
+        // Leave room for both selected applications after the recent rows.
+        table.truncate(10);
+        table.extend(["Litware".to_owned(), "Fabrikam".to_owned()]);
+        home.write("jobs/applications.jsonl", &rows);
+        let got = center(&home, now);
+        assert_eq!(column(&got["pipeline"]["live"], "company"), table, "{size}");
+        assert_eq!(
+            column(&got["next"], "id"),
+            ["prep-tailspin", "follow-up-fabrikam", "follow-up-litware"],
+            "{size}"
+        );
+    }
+
+    // Ties keep stage then company order, even with reversed input.
+    let home = Home::new(&[GOAL, started]);
+    let rows = [
+        stage("Litware", "applied", "2027-01-01"),
+        stage("Fabrikam", "applied", "2027-01-01"),
+        stage("Tailspin", "onsite", "2027-01-01"),
+    ];
+    home.write("jobs/applications.jsonl", &rows.concat());
+    let got = center(&home, now);
+    assert_eq!(
+        column(&got["pipeline"]["live"], "company"),
+        ["Tailspin", "Fabrikam", "Litware"]
+    );
+    assert_eq!(
+        column(&got["next"], "id"),
+        ["prep-tailspin", "follow-up-tailspin", "follow-up-fabrikam"]
+    );
+}
+
+fn action_rows_preserve_offer_and_onsites() {
+    let home = Home::new(&[GOAL, ("jobs/search.json", r#"{"started":"2027-01-01"}"#)]);
+    let mut rows = stage("Northwind", "offer", "2027-01-08");
+    rows.push_str(&stage("Tailspin", "onsite", "2027-01-10"));
+    rows.push_str(&stage("Contoso", "onsite", "2027-01-09"));
+    rows.push_str(&stage("Fabrikam", "applied", "2027-01-01"));
+    rows.push_str(&stage("Litware", "applied", "2027-01-02"));
+    for i in 1..=10 {
+        rows.push_str(&stage(&format!("Example {i:02}"), "applied", "2027-01-04"));
+    }
+    home.write("jobs/applications.jsonl", &rows);
+    let got = center(&home, "2027-01-11T18:00:00");
+    let pipeline = &got["pipeline"];
+    assert_eq!(
+        column(&pipeline["live"], "company"),
+        [
+            "Northwind",
+            "Tailspin",
+            "Contoso",
+            "Example 01",
+            "Example 02",
+            "Example 03",
+            "Example 04",
+            "Example 05",
+            "Example 06",
+            "Example 07",
+            "Litware",
+            "Fabrikam",
+        ]
+    );
+    assert_eq!(
+        column(&got["next"], "id"),
+        ["prep-tailspin", "follow-up-fabrikam", "follow-up-litware"]
+    );
+    assert_eq!(column(&pipeline["lines"], "rule"),
+        ["3 more applications. See the career-ops tracker and jobs/applications.jsonl for all entries."]);
+}
+
+// Intentional Python differences (#3343): the page limit cannot hide a due
+// action, and only stages with observations have a rate.
+fn oldest_application_still_gets_a_follow_up() {
+    let home = Home::new(&[("jobs/search.json", r#"{"started":"2027-01-04"}"#)]);
+    let mut rows = stage("Fabrikam", "applied", "2027-01-04");
+    for i in 1..=12 {
+        rows.push_str(&stage(&format!("Example {i}"), "applied", "2027-01-11"));
+    }
+    home.write("jobs/applications.jsonl", &rows);
+    let got = center(&home, "2027-01-11T18:00:00");
+    let pipeline = &got["pipeline"];
+    assert_eq!(pipeline["funnel"]["applied"], 13);
+    assert_eq!(pipeline["live"].as_array().unwrap().len(), 12);
+    assert_eq!(pipeline["live"][11]["company"], "Fabrikam");
+    assert_eq!(pipeline["live"][11]["quiet_days"], 7);
+    assert_eq!(
+        action(&got, "follow-up-fabrikam")["do"],
+        "Follow up with Fabrikam"
+    );
+    assert_eq!(column(&pipeline["lines"], "rule"),
+        ["1 more application. See the career-ops tracker and jobs/applications.jsonl for all entries."]);
+}
+
+fn empty_steps_match_the_funnel_metric() {
+    let now = "2027-01-11T18:00:00";
+    let home = Home::new(&[]);
+    home.write(
+        "jobs/applications.jsonl",
+        &stage("Fabrikam", "applied", "2027-01-11"),
+    );
+    let got = center(&home, now);
+    let rates = &got["pipeline"]["rates"];
+    let metric = home.json(now, &["jobs", "metric", "funnel", "--json"]);
+    assert_eq!(rates, &metric["current_rates"]);
+    assert_eq!(rates["applied-to-screen"], 0.0);
+    assert_eq!(rates.get("screen-to-onsite"), Some(&Value::Null));
+    assert_eq!(rates.get("onsite-to-offer"), Some(&Value::Null));
+    assert_eq!(got["pipeline"]["lines"], json!([]));
 }
 
 /// Rows of the Python file that the cases above do not assert.
@@ -549,7 +680,27 @@ fn plan_rows() {
         assert_eq!(baseline(&home)["target_source"], "factor");
     }
     newer_and_older_files(&plan);
+    borrowed_shortlist_date();
     late_check_and_recheck(&plan);
+}
+
+// Intentional difference from Python (#3346): saving weeks does not check employers.
+fn borrowed_shortlist_date() {
+    let home = Home::new(&[GOAL, STARTED]);
+    let companies = json!({"version": 1, "companies": [row("Tailspin", fit(2, 2, 1, 1))]});
+    home.write(
+        "out/reports/job-switch-2026-12-15.json",
+        &companies.to_string(),
+    );
+    let weeks = json!({"version": 1, "weeks": [{"week": 1, "date": "2026-12-29", "main": "Review", "hours": 5}]});
+    home.write("out/reports/job-switch-2026-12-29.json", &weeks.to_string());
+    let got = center(&home, "2026-12-29T10:00:00");
+    assert_eq!(got["switch"]["date"], "2026-12-15"); // Checked Tue Dec 15.
+    assert_eq!(got["switch"]["days_old"], 14);
+    assert_eq!(
+        action(&got, "recheck")["do"],
+        "Re-check the shortlist: postings, ask-by dates and open questions"
+    );
 }
 
 fn late_check_and_recheck(plan: &Value) {
@@ -648,6 +799,8 @@ fn newer_and_older_files(plan: &Value) {
     let got = center(&home, NOW)["switch"].clone();
     assert_eq!(column(&got["ranked"], "company"), ["Tailspin"]);
     assert_eq!(got["weeks"], before["weeks"]);
+    assert_eq!(got["date"], "2026-12-05");
+    assert_eq!(got["days_old"], 2);
     let lent = "it has no companies, so they come from job-switch-2026-12-05.json: copy them into \
         this file";
     assert_eq!(got["problems"], json!([lent]));
@@ -1009,6 +1162,65 @@ fn job_switch_checks() {
     }
 }
 
+// Intentional difference from Python (#3346): a number alone cannot break a tie.
+fn linked_interview() {
+    let home = Home::new(&[STARTED]);
+    report(&home, 7, "B", "4.1/5");
+    let prep = |company: &str, link: &str| {
+        home.write("career-ops/data/applications.md", &format!(
+            "| # | Date | Company | Status | Report |\n| 7 | 2026-12-05 | {company} | Interview | {link} |\n"
+        ));
+        center(&home, NOW)["next"][0]["do"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let missing = "[007](reports/007-missing.md)";
+    assert_eq!(prep("?", "—"), "Prep for ? #7 onsite");
+    assert_eq!(prep("?", missing), "Prep for B onsite");
+
+    report(&home, 7, "A", "4.2/5");
+    assert_eq!(prep("?", "—"), "Prep for ? #7 onsite");
+    assert_eq!(prep("?", "[007](reports/007-a.md)"), "Prep for A onsite");
+    assert_eq!(prep("A", "[007](reports/007-b.md)"), "Prep for B onsite");
+    for link in ["[007]", missing] {
+        for company in ["?", ""] {
+            assert_eq!(
+                prep(company, link),
+                "Prep for ambiguous reports 007-a.md, 007-b.md onsite"
+            );
+        }
+        assert_eq!(prep("A", link), "Prep for A onsite");
+        let (status, jobs) = home.get(NOW, "/api/jobs").expect("native");
+        assert_eq!(status, 200);
+        let plan = &jobs["strategy"];
+        assert_eq!(plan["used_this_season"], json!(["A"]));
+        let suggested: Vec<_> = plan["suggested"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|rows| column(rows, "company"))
+            .collect();
+        assert_eq!(suggested, ["B"], "{link}");
+    }
+
+    report(&home, 10, "Synthetic Ten", "5/5");
+    for (link, expected) in [
+        ("—", "Prep for Alias onsite"),
+        ("[#011]", "Prep for Alias onsite"),
+        ("[#010]", "Prep for Synthetic Ten onsite"),
+        (
+            "[#010](reports/010-missing.md)",
+            "Prep for Synthetic Ten onsite",
+        ),
+    ] {
+        assert_eq!(prep("Alias", link), expected, "{link}");
+    }
+    let (code, out, _) = home.run(NOW, &["jobs", "choose", "10", "dream"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("used its interview loop this season"), "{out}");
+}
+
 fn tracker_only_pipeline() {
     let home = Home::new(&[STARTED]);
     report(&home, 1, "Northwind", "4.0/5");
@@ -1120,6 +1332,74 @@ fn files(home: &Home) -> Vec<(std::path::PathBuf, Vec<u8>)> {
     }
     found.sort();
     found
+}
+
+// Intentional difference from Python (#3346): tracker edits alone change eligibility.
+fn tracker_invalidates_strategy() {
+    let home = Home::new(&[(
+        "profile.yaml",
+        "name: Sam Example\nemployer: Example Corp\n",
+    )]);
+    report(&home, 7, "Example Shop", "4.6/5");
+    home.ok(NOW, &["jobs", "strategy"]);
+    for name in [
+        "career-ops/reports",
+        "career-ops/reports/007-example-shop.md",
+    ] {
+        age(&home, name, 1_699_999_940);
+    }
+    age(&home, "jobs/strategy.json", 1_700_000_000);
+    let jobs = || {
+        let (status, body) = home.get(NOW, "/api/jobs").expect("native");
+        assert_eq!(status, 200, "{body}");
+        body["strategy"].clone()
+    };
+    assert_eq!(jobs()["suggested"]["dream"][0]["posting_id"], "7");
+    let tracker = "career-ops/data/applications.md";
+    home.write(tracker, "| # | Date | Company | Status | Report |\n| 7 | 2026-12-05 | Example Shop | Responded | [007](reports/007-example-shop.md) |\n");
+    age(&home, tracker, 1_700_000_000);
+    let before = files(&home);
+    let plan = jobs();
+    assert!(
+        plan["suggested"]
+            .as_object()
+            .unwrap()
+            .values()
+            .all(|rows| rows == &json!([])),
+        "{plan}"
+    );
+    assert_eq!(plan["used_this_season"], json!(["Example Shop"]));
+    assert_eq!(center(&home, NOW)["openings"]["rows"][0]["spent"], true);
+    assert_eq!(files(&home), before);
+
+    // Older strategies have no cooldown list. Only a spent suggestion is stale.
+    let mut legacy = json!({"phase": "saved", "suggested": {"dream": [{"company": "Other Shop"}]}});
+    home.write("jobs/strategy.json", &legacy.to_string());
+    assert_eq!(jobs(), legacy);
+    assert_eq!(center(&home, NOW)["phase"], "saved");
+    legacy["suggested"]["dream"][0]["company"] = json!("Example Shop Inc.");
+    home.write("jobs/strategy.json", &legacy.to_string());
+    assert_eq!(jobs()["suggested"]["dream"], json!([]));
+
+    // A malformed suggestion neither forces a handoff nor hides a spent employer.
+    for suggested in [
+        json!("broken"),
+        json!({"dream": "broken"}),
+        json!({"dream": ["broken"]}),
+        json!({"dream": [{"company": 7}]}),
+    ] {
+        legacy["suggested"] = suggested;
+        home.write("jobs/strategy.json", &legacy.to_string());
+        assert_eq!(jobs(), legacy);
+    }
+    legacy["suggested"] = json!({
+        "dream": "broken",
+        "target": ["broken", {"company": 7}, {"company": "Example Shop"}]
+    });
+    home.write("jobs/strategy.json", &legacy.to_string());
+    let refreshed = jobs();
+    assert_eq!(refreshed["used_this_season"], json!(["Example Shop"]));
+    assert_eq!(refreshed["suggested"]["target"], json!([]));
 }
 
 fn stale_strategy_and_closed_postings() {

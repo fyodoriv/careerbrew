@@ -14,7 +14,7 @@ sentence of evidence. Calibrate the judge against your own labels before you tru
 The telemetry consent regression uses a deterministic check in
 `crates/voice/tests/eval_limits.rs`. It checks the status lookup,
 owner choice, explicit opt-in and terminal-only key entry in the
-`/careerbrew` command. Removing the usage paragraph must lose all four
+`/work app` command. Removing the usage paragraph must lose all four
 instructions. The model judge rejected the unchanged command in two of
 three paired trials, so this check covers the instructions directly.
 

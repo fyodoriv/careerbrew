@@ -16,6 +16,152 @@ const CRASH: &str = "def contains_duplicate(nums):\n    return nums[0] in nums[1
 const GOOD: &str = "def contains_duplicate(nums):\n    seen = set()\n    for x in nums:\n        if x in seen:\n            return True\n        seen.add(x)\n    return False\n";
 const PRACTICE: &str = "queue:\n- {id: g, kind: custom, title: Practice, minutes_per_day: 600}\n";
 
+fn pending_retry() -> (Home, String) {
+    let (home, dir) = (home(PRACTICE), catalog());
+    // New public cards can otherwise fill the day before a review.
+    std::fs::create_dir(home.base.join("empty-cards")).unwrap();
+    confirm_lesson(&home, &dir);
+    for _ in 0..3 {
+        solve(&home, &dir, MONDAY, &work(&home, &dir, MONDAY), CRASH);
+    }
+    (home, dir)
+}
+
+#[test]
+fn failing_a_retry_without_a_pass_restarts_the_three_day_wait() {
+    let (home, dir) = pending_retry();
+    let id = "contains-duplicate";
+    let retry = work(&home, &dir, LATER);
+    assert_eq!(retry["exercise"]["id"], id);
+    assert_eq!(retry["exercise"]["hints"], json!([]));
+    let done = solve(&home, &dir, LATER, &retry, CRASH);
+    assert_eq!(done["result"]["grade"]["correct"], false);
+
+    // As on main, the fourth failure keeps the only exercise out of the
+    // curriculum until the next retry. No hints carry over to that retry.
+    for now in [LATER, "2027-01-10T09:59+00:00"] {
+        let next = work(&home, &dir, now);
+        assert!(next["exercise"].is_null(), "{now}: {next}");
+        let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
+        assert_eq!(state["retry_later"], json!([id]));
+    }
+    let back = work(&home, &dir, "2027-01-10T10:00+00:00");
+    assert_eq!(back["exercise"]["id"], id);
+    assert_eq!(back["exercise"]["hints"], json!([]));
+}
+
+#[test]
+fn failing_the_due_retry_after_three_review_failures_restarts_the_wait() {
+    let (home, dir) = (home(PRACTICE), catalog());
+    std::fs::create_dir(home.base.join("empty-cards")).unwrap();
+    let id = "contains-duplicate";
+    let first = confirm_lesson(&home, &dir);
+    let passed = solve(&home, &dir, MONDAY, &first, GOOD);
+    assert_eq!(passed["result"]["grade"]["correct"], true);
+    let review = "2027-02-01T10:00+00:00";
+    for _ in 0..3 {
+        let step = work(&home, &dir, review);
+        assert_eq!(step["exercise"]["id"], id);
+        let done = solve(&home, &dir, review, &step, CRASH);
+        assert_eq!(done["result"]["grade"]["correct"], false);
+    }
+    let due = "2027-02-04T10:00+00:00";
+    let retry = work(&home, &dir, due);
+    assert_eq!(retry["exercise"]["id"], id);
+    assert_eq!(retry["exercise"]["hints"], json!([]));
+    let failed = solve(&home, &dir, due, &retry, CRASH);
+    assert_eq!(failed["result"]["grade"]["correct"], false);
+    let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
+    assert_eq!(state["retry_later"], json!([id]));
+    for now in [due, "2027-02-07T09:59+00:00"] {
+        assert_ne!(work(&home, &dir, now)["exercise"]["id"], id);
+    }
+    let back = work(&home, &dir, "2027-02-07T10:00+00:00");
+    assert_eq!(back["exercise"]["id"], id);
+    assert_eq!(back["exercise"]["hints"], json!([]));
+}
+
+#[test]
+fn importing_a_solve_keeps_the_three_day_retry() {
+    let (home, dir) = pending_retry();
+    let fixtures = repo().join("tests/fixtures/http");
+    let (code, out, err) = home.run_with(
+        "2027-01-05T10:00+00:00",
+        &[
+            ("CAREERBREW_EXERCISES", &dir),
+            ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+        ],
+        &["exercises", "sync", "--leetcode", "someone"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("1 new"), "{out}");
+    let step = work(&home, &dir, LATER);
+    assert_eq!(step["exercise"]["id"], "contains-duplicate", "{step}");
+    assert_eq!(step["retry"], true);
+}
+
+fn submitted(home: &Home, dir: &str) -> PathBuf {
+    let file = home.base.join("solution.py");
+    std::fs::write(&file, GOOD).unwrap();
+    let (code, out, err) = home.run_with(
+        LATER,
+        &[("CAREERBREW_EXERCISES", dir)],
+        &[
+            "exercises",
+            "submit",
+            "contains-duplicate",
+            file.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    file
+}
+
+#[test]
+fn a_solve_after_three_failures_starts_the_review_clock() {
+    for source in ["submit", "teach"] {
+        let (home, dir) = pending_retry();
+        let id = "contains-duplicate";
+        let submitted_file = if source == "submit" {
+            Some(submitted(&home, &dir))
+        } else {
+            solve(&home, &dir, LATER, &work(&home, &dir, LATER), GOOD);
+            None
+        };
+        assert_ne!(
+            work(&home, &dir, "2027-02-03T10:00+00:00")["kind"],
+            "exercise",
+            "{source}"
+        );
+        let before = home.read("teach/state.json");
+        let review = work(&home, &dir, "2027-02-04T10:00+00:00");
+        assert_eq!(review["exercise"]["id"], id, "{source}: {review}");
+        assert_eq!(review["attempts"], 0);
+        assert_eq!(review["retry"], true);
+        if let Some(file) = submitted_file {
+            assert_eq!(home.read("teach/state.json"), before);
+            std::fs::write(&file, CRASH).unwrap();
+            home.run_with(
+                "2027-02-04T11:00+00:00",
+                &[("CAREERBREW_EXERCISES", &dir)],
+                &["exercises", "submit", id, file.to_str().unwrap()],
+            );
+            assert_eq!(
+                rows(&home, "tutor/exercise-attempts.jsonl").last().unwrap()["correct"],
+                false
+            );
+            assert_ne!(
+                work(&home, &dir, "2027-02-05T10:00+00:00")["kind"],
+                "exercise"
+            );
+            assert_eq!(
+                work(&home, &dir, "2027-02-08T10:00+00:00")["exercise"]["id"],
+                id
+            );
+        }
+    }
+}
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -49,7 +195,12 @@ fn rows(home: &Home, name: &str) -> Vec<Value> {
 
 /// A teach command over the exercise catalog in `dir`.
 fn teach(home: &Home, dir: &str, now: &str, args: &[&str]) -> Value {
-    let (code, out, err) = home.run_with(now, &[("CAREERBREW_EXERCISES", dir)], args);
+    let mut envs = vec![("CAREERBREW_EXERCISES", dir)];
+    let cards = home.base.join("empty-cards");
+    if cards.is_dir() {
+        envs.push(("CAREERBREW_PUBLIC_CARDS", cards.to_str().unwrap()));
+    }
+    let (code, out, err) = home.run_with(now, &envs, args);
     assert_eq!(code, 0, "{args:?}: {out}{err}");
     serde_json::from_str(&out).unwrap()
 }
@@ -373,6 +524,98 @@ fn web_and_saved_record_cases() {
     for tier in ["practice", "target", "dream"] {
         a_resume_application_keeps_its_tier(tier);
     }
+    open_review_accepts_a_web_answer_after_submit();
+    for interrupted in [false, true] {
+        failed_web_review_unlocks_the_next_hint(interrupted);
+    }
+}
+
+// #3374: after a pass, count the first review try at the new reset second.
+// Python reads the older saved cutoff and later excludes that exact second.
+fn failed_web_review_unlocks_the_next_hint(interrupted: bool) {
+    let (home, dir) = pending_retry();
+    submitted(&home, &dir);
+    let now = "2027-02-04T10:00+00:00";
+    let review = work(&home, &dir, now);
+    let id = "contains-duplicate";
+    assert_eq!(review["exercise"]["id"], id);
+    assert_eq!(review["exercise"]["hints"], json!([]));
+    if interrupted {
+        home.ok(
+            "2027-02-04T10:00:00",
+            &["approvals", "request", "Review request"],
+        );
+        assert_eq!(next(&home, &dir, now)["kind"], "approve");
+    }
+    std::env::set_var("CAREERBREW_EXERCISES", &dir);
+    let done = post(
+        &home,
+        now,
+        "/api/teach/complete",
+        &json!({"step":review,"result":{"code":CRASH}}),
+    );
+    std::env::remove_var("CAREERBREW_EXERCISES");
+    assert_eq!(done["result"]["grade"]["correct"], false, "{done}");
+    if interrupted {
+        std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+        let approval = next(&home, &dir, now);
+        post(
+            &home,
+            now,
+            "/api/teach/complete",
+            &json!({"step":approval,"result":{"decision":"rejected","note":"skip"}}),
+        );
+    }
+    // Each command starts a fresh process over the same saved history.
+    let again = work(&home, &dir, now);
+    assert_eq!(again["exercise"]["id"], id, "{interrupted}: {again}");
+    let exercise = yaml("tests/fixtures/exercises/001-contains-duplicate.yaml");
+    assert_eq!(again["exercise"]["hints"], json!([exercise["hints"][0]]));
+    assert_no_saved_retry(&home);
+    solve(&home, &dir, now, &again, CRASH);
+    let third = work(&home, &dir, now);
+    assert_eq!(third["exercise"]["id"], id);
+    let done = solve(&home, &dir, now, &third, CRASH);
+    assert!(!done["result"]["solution"].is_null(), "{done}");
+    assert_ne!(
+        work(&home, &dir, "2027-02-07T09:59+00:00")["exercise"]["id"],
+        id
+    );
+    let due = "2027-02-07T10:00+00:00";
+    let back = work(&home, &dir, due);
+    assert_eq!(back["exercise"]["id"], id);
+    let passed = solve(&home, &dir, due, &back, GOOD);
+    assert_eq!(passed["result"]["grade"]["correct"], true);
+    assert_no_saved_retry(&home);
+}
+
+fn assert_no_saved_retry(home: &Home) {
+    let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
+    assert_eq!(state["retry_later"], json!([]));
+}
+
+fn open_review_accepts_a_web_answer_after_submit() {
+    let (home, dir) = pending_retry();
+    submitted(&home, &dir);
+    let now = "2027-02-04T10:00+00:00";
+    let review = work(&home, &dir, now);
+    assert_eq!(review["exercise"]["id"], "contains-duplicate", "{review}");
+    // An approval arrives while the exercise is open in another tab.
+    home.ok(
+        "2027-02-04T10:00:00",
+        &["approvals", "request", "Review request"],
+    );
+    assert_eq!(next(&home, &dir, now)["kind"], "approve");
+    std::env::set_var("CAREERBREW_EXERCISES", &dir);
+    let done = post(
+        &home,
+        now,
+        "/api/teach/complete",
+        &json!({"step":review,"result":{"code":GOOD}}),
+    );
+    std::env::remove_var("CAREERBREW_EXERCISES");
+    assert_eq!(done["result"]["grade"]["correct"], true, "{done}");
+    assert_no_saved_retry(&home);
 }
 
 fn approvals_come_first_and_only_the_decision_is_recorded() {

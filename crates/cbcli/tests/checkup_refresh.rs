@@ -1819,6 +1819,9 @@ fn tls_proxy(trusted: bool, nested: bool) {
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
     let (cert, key) = (path("cert.pem"), path("key.pem"));
+    // Without a file of its own, OpenSSL 1.1.1 adds a second basicConstraints.
+    let config = path("openssl.cnf");
+    std::fs::write(&config, "[req]\ndistinguished_name = dn\n[dn]\n").unwrap();
     let made = std::process::Command::new("openssl")
         .args([
             "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
@@ -1830,6 +1833,7 @@ fn tls_proxy(trusted: bool, nested: bool) {
             "subjectAltName=IP:127.0.0.1",
         ])
         .args(["-addext", "basicConstraints=critical,CA:FALSE"])
+        .args(["-config", &config])
         .args(["-keyout", &key, "-out", &cert])
         .output()
         .unwrap();
@@ -1918,4 +1922,51 @@ fn tls_proxy(trusted: bool, nested: bool) {
         assert_eq!(got, "url could not be read (URLError)");
         assert!(asked.is_empty(), "{asked:?}");
     }
+}
+
+/// #3297: the refresh exports the command's own clock. The collect after it
+/// must not take that for a time that the caller gave.
+#[test]
+fn a_collect_after_a_refresh_reads_the_real_clock() {
+    let (address, _asked) = proxy(|_| PAGE);
+    let home = with_source("url", "http://pages.example.net/plan");
+    let ledger = home
+        .read(LEDGER)
+        .replace("memory: ''", "memory: work/notes.md");
+    home.write(LEDGER, &ledger);
+    home.write("work/notes.md", "");
+    home.write("work/sources.yaml", "sources:\n- kind: gh\n");
+    let bin = home.base.join("fake-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    for (file, title) in [("new.json", "Released"), ("old.json", "Draft")] {
+        let row = format!(
+            r#"[{{"number":7,"title":"{title}","url":"https://example.test/o/r/pull/7","createdAt":"2026-10-10T00:00:00Z","closedAt":"","state":"open","repository":{{"nameWithOwner":"o/r"}},"isDraft":false}}]"#
+        );
+        std::fs::write(bin.join(file), row).unwrap();
+    }
+    // The first read waits for the next second, lets a second collect save
+    // the old title, then answers with the new one.
+    let gh = "#!/bin/sh\n[ \"$1\" = search ] || exit 1\ndir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  start=$(date +%s)\n  turns=0\n  while [ \"$(date +%s)\" = \"$start\" ]; do\n    turns=$((turns+1))\n    [ $turns -lt 20000 ] || exit 1\n  done\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  cat \"$dir/new.json\"\nelse\n  cat \"$dir/old.json\"\nfi\n";
+    let second = format!("#!/bin/sh\nexec '{}' work collect\n", port_home::BIN);
+    for (name, body) in [("gh", gh), ("second", second.as_str())] {
+        let text = home.base.join("script.txt");
+        std::fs::write(&text, body).unwrap();
+        // Another process writes the script, so Linux never finds it busy.
+        let done = std::process::Command::new("/usr/bin/install")
+            .args(["-m", "755"])
+            .args([&text, &bin.join(name)])
+            .status()
+            .unwrap();
+        assert!(done.success());
+    }
+    std::fs::write(bin.join("overlap"), "").unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let env = [("http_proxy", address.as_str()), ("PATH", path.as_str())];
+    let (code, out, err) = home.run_with("", &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}{err}");
+    assert!(!bin.join("overlap").exists(), "{out}{err}");
+    let rows = home.read("work/evidence.jsonl");
+    assert!(rows.contains("Released"), "{rows}{out}{err}");
+    assert!(!rows.contains("Draft"), "{rows}");
 }

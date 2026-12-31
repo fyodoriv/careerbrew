@@ -631,7 +631,8 @@ fn events(got: &Observed) -> Vec<String> {
 }
 
 fn digest(home: &Home, text: &str) -> String {
-    let text = masked(&common::before_saved_checks_line(text))
+    let text = common::before_question_hours(text);
+    let text = masked(&common::before_saved_checks_line(&text))
         .replace(live(home).to_str().unwrap(), "<live>")
         .replace(common::repo().to_str().unwrap(), "<repo>");
     careerbrew_day::sha256_hex(&text)
@@ -651,6 +652,10 @@ fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -
     };
     let payload = match damage {
         Damage::Text(bytes) | Damage::Raw(bytes) => match std::str::from_utf8(bytes) {
+            Ok(text) if rel == Path::new("records/changes/snapshot.json") => {
+                // #784: sign the recorded company hashes, but damage the live snapshot.
+                common::before_784_snapshot(text).replace(live(home).to_str().unwrap(), "<live>")
+            }
             Ok(text) => text.replace(live(home).to_str().unwrap(), "<live>"),
             Err(_) => format!("{bytes:?}"),
         },
@@ -720,6 +725,9 @@ fn changes(
             Some(Node::Unreadable) => "unreadable".into(),
             Some(Node::Folder) => unreachable!(),
             Some(Node::File(bytes)) => match std::str::from_utf8(bytes) {
+                Ok(text) if name == "records/changes/snapshot.json" => {
+                    digest(home, &common::before_784_snapshot(text))
+                }
                 Ok(text)
                     if home.fixture == "day.end" && name == "records/day/work-2026-12-03.json" =>
                 {

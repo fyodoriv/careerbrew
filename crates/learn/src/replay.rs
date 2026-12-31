@@ -221,7 +221,9 @@ fn command(tests: &[String], python: &str) -> Vec<String> {
         "-m".into(),
         "pytest".into(),
         "-q".into(),
-        "-x".into(),
+        "-rA".into(),
+        "--color=no".into(),
+        "--no-header".into(),
         "-p".into(),
         "no:cacheprovider".into(),
         "-p".into(),
@@ -232,9 +234,103 @@ fn command(tests: &[String], python: &str) -> Vec<String> {
     .collect()
 }
 
+struct Outcome {
+    missing_pytest: bool,
+    code: Option<i32>,
+    last: String,
+    timed_out: bool,
+    passed: Vec<String>,
+}
+
+fn cannot_run() -> careerbrew_projects::ProjectError {
+    error(
+        "ValueError",
+        "The tests could not run. Check the interpreter, build and test dependencies.",
+    )
+}
+
+/// Python's `str.isspace` for one character.
+fn py_space(c: char) -> bool {
+    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+}
+
+/// Python's `str.splitlines` boundaries.
+fn py_break(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r'
+            | '\u{b}'
+            | '\u{c}'
+            | '\u{1c}'
+            | '\u{1d}'
+            | '\u{1e}'
+            | '\u{85}'
+            | '\u{2028}'
+            | '\u{2029}'
+    )
+}
+
+/// The last line of `(stdout + stderr).strip().splitlines()`, or "".
+fn last_line(text: &str) -> String {
+    let body = text.trim_matches(py_space);
+    match body.rfind(py_break) {
+        Some(at) => {
+            let len = body[at..].chars().next().map_or(1, char::len_utf8);
+            body[at + len..].to_owned()
+        }
+        None => body.to_owned(),
+    }
+}
+
+/// Keep grading even when a test writes non-UTF-8 diagnostics.
+fn decode(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+}
+
+// Compare complete pytest node ids, including parameter names. Store only
+// their digests in the task, never the test output.
+fn passed_tests(folder: &Path, output: &str) -> Vec<String> {
+    // Parameters can name files by absolute path. Replace the longer spelling
+    // first when the canonical path contains the supplied path.
+    let canonical = folder.canonicalize().ok();
+    let mut roots = [Some(folder), canonical.as_deref()]
+        .into_iter()
+        .flatten()
+        // A filesystem root would replace every separator in a relative ID.
+        .filter(|path| path.file_name().is_some())
+        .filter_map(Path::to_str)
+        .collect::<Vec<_>>();
+    roots.sort_unstable_by_key(|root| std::cmp::Reverse(root.len()));
+    roots.dedup();
+    output
+        .lines()
+        .filter_map(|line| {
+            let node = line.strip_prefix("PASSED ")?;
+            if !node.contains("::") {
+                return None;
+            }
+            let stable = roots
+                .iter()
+                .fold(node.to_owned(), |id, root| id.replace(*root, "<checkout>"));
+            Some(crate::digest(&stable))
+        })
+        .collect()
+}
+
 /// `now` is the `CAREERBREW_NOW` the caller was started with.
-fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, String)> {
-    let mut process = Command::new(&command[0]);
+fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<Outcome> {
+    run_with_limit(folder, command, now, TEST_TIMEOUT)
+}
+
+fn run_with_limit(
+    folder: &Path,
+    command: &[String],
+    now: Option<&OsStr>,
+    limit: Duration,
+) -> Result<Outcome> {
+    let mut process = Command::new(command.first().ok_or_else(cannot_run)?);
     process
         .args(&command[1..])
         .current_dir(folder)
@@ -253,26 +349,34 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, 
             folder.display()
         ),
     );
-    let mut child = process.spawn()?;
-    let deadline = std::time::Instant::now() + TEST_TIMEOUT;
+    let mut child = process.spawn().map_err(|_| cannot_run())?;
+    let deadline = std::time::Instant::now() + limit;
     let Some(done) = careerbrew_vault::capture::read_within(&mut child, deadline)? else {
-        return Ok((
-            false,
-            format!("timed out after {} s", TEST_TIMEOUT.as_secs()),
-        ));
+        return Ok(Outcome {
+            missing_pytest: false,
+            code: None,
+            timed_out: true,
+            last: format!("timed out after {} s", limit.as_secs()),
+            passed: Vec::new(),
+        });
     };
     let (status, stdout, stderr) = (done.status, done.stdout, done.stderr);
-    let combined =
-        String::from_utf8_lossy(&stdout).into_owned() + &String::from_utf8_lossy(&stderr);
+    let stderr = decode(&stderr);
+    // Match the interpreter's -m diagnostic, not an import in a traceback.
+    let missing_pytest =
+        status.code() == Some(1) && stderr.trim_end().ends_with(": No module named pytest");
+    let combined = decode(&stdout) + &stderr;
     let terms = careerbrew_setup::redaction::terms_from_env()
         .map_err(|message| error("ValueError", message))?;
-    let hidden = careerbrew_policy::outputs::redact_union(&combined, &terms);
-    let last = careerbrew_policy::text::strip(&hidden)
-        .lines()
-        .last()
-        .unwrap_or("")
-        .to_owned();
-    Ok((status.success(), last))
+    let hidden = careerbrew_policy::outputs::redact(&combined, &terms);
+    let last = last_line(&hidden);
+    Ok(Outcome {
+        missing_pytest,
+        code: status.code(),
+        last,
+        timed_out: false,
+        passed: passed_tests(folder, &combined),
+    })
 }
 
 fn clone(repo: &Path, dest: &Path, parent: &str, sha: &str, tests: &[String]) -> Result<()> {
@@ -309,6 +413,72 @@ fn pick(repo: &Path, pr: u64) -> Result<Value> {
     ))
 }
 
+enum Exercise {
+    Ready(String),
+    AlreadyPassed,
+    Unusable(String),
+}
+
+/// Run the parent and the PR in separate clones. Only the parent's clone
+/// can become a learner checkout. A collection error can be the exercise.
+fn evaluate(
+    repo: &Path,
+    work: &Path,
+    parent: &str,
+    sha: &str,
+    tests: &[String],
+    cmd: &[String],
+    progress: impl Fn(&str),
+) -> Result<Exercise> {
+    clone(repo, work, parent, sha, tests)?;
+    let now = careerbrew_vault::clock::raw();
+    progress("Running tests before the change.");
+    let before = run(work, cmd, now.as_deref())?;
+    if before.missing_pytest {
+        return Err(error("ValueError", "pytest is missing in this Python. Pass --python PATH to an interpreter with pytest installed."));
+    }
+    if before.timed_out {
+        return Ok(Exercise::Unusable(before.last));
+    }
+    if before.code == Some(0) {
+        return Ok(Exercise::AlreadyPassed);
+    }
+    let scratch = tempfile::tempdir()?;
+    let solution = scratch.path().join("solution");
+    clone(repo, &solution, sha, sha, tests)?;
+    progress("Running tests with the change.");
+    let after = run(&solution, cmd, now.as_deref())?;
+    if after.code != Some(0) {
+        return Ok(Exercise::Unusable(format!(
+            "the tests fail on the PR itself: {}",
+            careerbrew_policy::outputs::cut(&after.last, 80, &[])
+        )));
+    }
+    Ok(
+        match after
+            .passed
+            .into_iter()
+            .find(|id| !before.passed.contains(id))
+        {
+            Some(id) => Exercise::Ready(id),
+            None => {
+                Exercise::Unusable("No new passing test on the PR. Pick another exercise.".into())
+            }
+        },
+    )
+}
+
+pub fn restart(root: &Path, project_name: &str, pr: u64) -> String {
+    let folder = project::folder(root, project_name)
+        .join("replay")
+        .join(pr.to_string());
+    format!(
+        "To restart, move {} and {} aside, then run start again.",
+        folder.display(),
+        folder.with_extension("json").display()
+    )
+}
+
 pub fn start(
     root: &Path,
     project_name: &str,
@@ -331,34 +501,45 @@ pub fn start(
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
-    let resumed = dest.try_exists()?;
-    if resumed {
-        let previous = read_json(
+    if dest.try_exists()? {
+        let mut previous = read_json(
             root,
             &format!("learn/{}/replay/{pr}.json", project::slug(project_name)),
             Value::Null,
         )?;
-        if !dest.join(".git").is_dir() || previous["sha"] != sha {
+        if !dest.join(".git").is_dir()
+            || previous["sha"] != sha
+            || !previous["failed_test"].is_string()
+        {
+            return Err(error("ValueError", restart(root, project_name, pr)));
+        }
+        previous["resumed"] = json!(true);
+        return Ok(previous);
+    }
+    let relative = format!("learn/{}/replay/{pr}.json", project::slug(project_name));
+    if root.join(&relative).try_exists()? {
+        return Err(error("ValueError", restart(root, project_name, pr)));
+    }
+    let folder = dest.parent().expect("replay folder");
+    std::fs::create_dir_all(folder)?;
+    let scratch = tempfile::tempdir_in(folder)?;
+    let work = scratch.path().join("clone");
+    let cmd = command(&tests, &python);
+    let failed = match evaluate(&repo, &work, &parent, &sha, &tests, &cmd, |stage| {
+        eprintln!("{stage}")
+    })? {
+        Exercise::Ready(id) => id,
+        Exercise::AlreadyPassed => {
             return Err(error(
                 "ValueError",
-                format!(
-                    "Move {} aside and run start again to restart",
-                    dest.display()
-                ),
-            ));
+                "The tests already pass before the PR. Pick another exercise.",
+            ))
         }
-    } else {
-        clone(&repo, &dest, &parent, &sha, &tests)?;
-    }
-    let mut task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": command(&tests, &python), "started": stamp()});
-    write_json(
-        root,
-        &format!("learn/{}/replay/{pr}.json", project::slug(project_name)),
-        &task,
-    )?;
-    if resumed {
-        task["resumed"] = json!(true);
-    }
+        Exercise::Unusable(reason) => return Err(error("ValueError", reason)),
+    };
+    std::fs::rename(work, &dest)?;
+    let task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": cmd, "failed_test": failed, "started": stamp()});
+    write_json(root, &relative, &task)?;
     Ok(task)
 }
 
@@ -375,7 +556,22 @@ pub fn check_at(root: &Path, project_name: &str, pr: u64, now: Option<&OsStr>) -
         return Err(error("KeyError", format!("no replay task #{pr} in {project_name}; start it with `careerbrew learn replay start {project_name} {pr}`")));
     }
     let command = crate::strings(field(&task, "cmd"));
-    let (passed, last) = run(Path::new(&text(field(&task, "dir"))), &command, now)?;
+    let failed = task["failed_test"].as_str().ok_or_else(|| {
+        error(
+            "ValueError",
+            format!(
+                "No failing test was recorded at start. {}",
+                restart(root, project_name, pr)
+            ),
+        )
+    })?;
+    let outcome = run(Path::new(&text(field(&task, "dir"))), &command, now)?;
+    let passed = outcome.code == Some(0) && outcome.passed.iter().any(|node| node == failed);
+    let last = if outcome.code == Some(0) && !passed {
+        "The test that failed at start did not pass.".to_owned()
+    } else {
+        outcome.last
+    };
     let row = json!({"pr": pr, "passed": passed, "at": stamp()});
     append_jsonl(
         root,
@@ -411,26 +607,14 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
         .prefix("careerbrew-replay-")
         .tempdir()?;
     let dest = temp.path().join("clone");
-    clone(repo, &dest, &parent, &sha, &tests)?;
-    let command = command(&tests, &python);
-    let now = careerbrew_vault::clock::raw();
-    let (before, _) = run(&dest, &command, now.as_deref())?;
-    if before {
-        return Ok((false, "the tests already pass before the PR".into()));
-    }
-    git(&dest, &["checkout", "-q", "--detach", &sha], true)?;
-    let (after, last) = run(&dest, &command, now.as_deref())?;
-    if after {
-        Ok((true, "fails before, passes after".into()))
-    } else {
-        Ok((
-            false,
-            format!(
-                "the tests fail on the PR itself: {}",
-                careerbrew_policy::outputs::cut(&last, 80, &[])
-            ),
-        ))
-    }
+    let cmd = command(&tests, &python);
+    Ok(
+        match evaluate(repo, &dest, &parent, &sha, &tests, &cmd, |_| {})? {
+            Exercise::Ready(_) => (true, "fails before, passes after".into()),
+            Exercise::AlreadyPassed => (false, "the tests already pass before the PR".into()),
+            Exercise::Unusable(reason) => (false, reason),
+        },
+    )
 }
 
 pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value> {
@@ -454,6 +638,70 @@ pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_deadline_covers_each_inherited_pipe_and_the_child() {
+        let dir = tempfile::tempdir().unwrap();
+        for script in [
+            "echo partial; sleep 4 2>/dev/null & exit 0",
+            "echo partial >&2; sleep 4 >/dev/null & exit 0",
+            "exec sleep 4 >/dev/null 2>&1",
+        ] {
+            let cmd = ["/bin/sh".into(), "-c".into(), script.into()];
+            let start = std::time::Instant::now();
+            let got = run_with_limit(dir.path(), &cmd, None, Duration::from_secs(1)).unwrap();
+            assert!(got.timed_out, "{script}");
+            assert_eq!(got.last, "timed out after 1 s");
+            assert!(start.elapsed() < Duration::from_secs(3), "{script}");
+        }
+    }
+
+    #[test]
+    fn replay_drains_both_pipes_and_joins_stdout_before_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = [
+            "/bin/sh".into(),
+            "-c".into(),
+            "echo last >&2; head -c 262144 /dev/zero; echo first; exit 7".into(),
+        ];
+        let result = run_with_limit(dir.path(), &cmd, None, Duration::from_secs(3)).unwrap();
+        assert_eq!(result.code, Some(7));
+        assert_eq!(result.last, "last");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn checkout_aliases_match_but_parameter_files_stay_distinct() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        let alias = real.join("alias");
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        let ids = |root: &Path, file: &str| {
+            passed_tests(
+                &alias,
+                &format!("PASSED test.py::test_path[{}/{file}]", root.display()),
+            )
+        };
+        assert_eq!(ids(&alias, "a.txt"), ids(&real, "a.txt"));
+        assert_ne!(ids(&alias, "a.txt"), ids(&real, "b.txt"));
+    }
+
+    #[test]
+    fn filesystem_root_preserves_relative_test_ids() {
+        let node = "tests/test_add.py::test_add";
+        assert_eq!(
+            passed_tests(Path::new("/"), &format!("PASSED {node}")),
+            vec![crate::digest(node)]
+        );
+    }
+
+    #[test]
+    fn timeout_is_a_failed_result_not_a_spawn_error() {
+        let cmd = ["/bin/sh".into(), "-c".into(), "exec /bin/sleep 2".into()];
+        let result = run_with_limit(Path::new("."), &cmd, None, Duration::ZERO).unwrap();
+        assert_ne!(result.code, Some(0));
+        assert_eq!(result.last, "timed out after 0 s");
+    }
 
     #[test]
     fn replay_takes_the_supplied_python() {

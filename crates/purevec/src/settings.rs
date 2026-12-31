@@ -67,6 +67,14 @@ pub fn has_choices(key: &str) -> bool {
             .any(|row| row.0 == key && matches!(row.2, P::Choice(_) | P::PmSendVia))
 }
 
+/// Literal choices declared in the settings table, in help order.
+pub fn fixed_choices(key: &str) -> &'static [&'static str] {
+    match DEFAULTS.iter().find(|row| row.0 == key) {
+        Some((_, _, P::Choice(choices), _)) => choices,
+        _ => &[],
+    }
+}
+
 /// A validator.
 enum P {
     Text,
@@ -118,7 +126,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("pm_report_title", D::Str("Daily update"), P::Text, "subject and first line of the PM report"),
     ("metrics_share", D::Bool(false), P::Bool, "write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)"),
     ("telemetry_consent", D::Str("unset"), P::Choice(&["unset", "yes", "no"]), "your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off"),
-    ("checkup_artifact_url", D::Str(""), P::ArtifactUrl, "this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
+    ("checkup_artifact_url", D::Str(""), P::ArtifactUrl, "this machine's repo health Dashboard on claude.ai: /work checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
     ("pro_data_url", D::Str(""), P::HttpUrl, "the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)"),
     ("pm_send_via", D::Str("slack"), P::PmSendVia, "how Send delivers the PM update: slack (posts it) or email (opens a draft)"),
     ("pm_draft_at", D::Str("off"), P::PmDraftAt, "the afternoon PM update: off (default), auto (an hour before work_end) or HH:MM; on a work day the watch pass then asks once, holds the automatic wrap-up until careerbrew day end, and has the agent keep the draft current; nothing is sent"),
@@ -149,10 +157,12 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("standup_prep_minutes", D::Int(0), P::Int(0, 240), "minutes before the standup of the day that the day watcher builds the standup page; 0 (the default) is off, 30 is usual. The time is today's calendar meeting with a standup title, else standup_time when set"),
     ("standup_proof_minutes", D::Int(60), P::Int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
+    ("work_chat_limit", D::Int(150000), P::Int(0, 1000000), "ask the worker to save a note and stop above this many input tokens per call (0 turns the limit off)"),
     ("work_loop_min_seconds", D::Int(600), P::Int(60, 3600), "the shortest time `day loop pass` asks an agent to wait for its next pass (`day loop run` keeps its own measured time)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
     ("work_weekly_maintenance", D::Bool(false), P::Bool, "day run starts `dotfiles maintenance work-session` and does not wait; dotfiles runs one pass in seven days (#1167; off, and never on a corporate machine)"),
+    ("work_daily_budget", D::Int(0), P::Int(0, 100_000), "US dollars per day for all AI chats on this machine at list prices, not the bill of a subscription; 0 is off"),
     ("work_plan_merge", D::Str("worker"), P::Choice(&["worker", "coordinator"]), "who merges a careerbrew change of `/work plan`: worker (after a fresh review and a green local-gate) or coordinator (only the session that runs the plan)"),
     ("proofs_fetch_tickets", D::Bool(false), P::Bool, "`work proofs view monthly --fill` also asks each jira source for the closed tickets of the month (read only; off: it reads only what `work collect` saved)"),
     ("pm_standup_draft", D::Bool(false), P::Bool, "the daily update draft gets one first-person line for each of your standup items of the day (off: the draft comes from recorded work only)"),
@@ -186,7 +196,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("review_skip_unless_asked", D::Strs(&[]), P::List, "repositories (owner/name) that `work review-ask waiting` leaves out unless a review request names you"),
     ("live_review_queue", D::Bool(false), P::Bool, "the live cycle reads the `work review-ask waiting` list, skips drafts and other teams' requests, and keeps one review session a day instead of one for each ask (off: one session for each ask)"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
-    ("daily_lesson", D::Bool(false), P::Bool, "one short lesson each day, on the Today page, in `careerbrew teach next --daily` and as a reminder (opt-in)"),
+    ("daily_lesson", D::Bool(false), P::Bool, "opt in to one short lesson on Today, in `careerbrew teach next --daily` and as a reminder. Set false to stop the growth lesson at /work"),
     (
         "one_to_one_predict",
         D::Bool(false),
@@ -1358,6 +1368,8 @@ const HIDDEN: &[&str] = &[
     "review_status_reactions",
     "review_teams",
     "standup_prep_minutes",
+    "work_chat_limit",
+    "work_daily_budget",
     "work_loop_min_seconds",
     "work_plan_merge",
     "work_session_reopen",

@@ -44,7 +44,8 @@ export function usePaging(id: string) {
   return {
     page: Number.isInteger(n) && n >= 1 ? n : null,
     filter: state[`${id}-filter`] ?? null,
-    setPage: (p: number) => set({ [id]: p > 1 ? String(p) : null }),
+    // Omit page one only when the focused row would also open page one.
+    setPage: (p: number, defaultPage: number) => set({ [id]: p === 1 && defaultPage === 1 ? null : String(p) }),
     setFilter: (f: string | null) => set({ [`${id}-filter`]: f, [id]: null }),
     option: (key: string): string | null => state[`${id}-${key}`] ?? null,
     setOption: (key: string, v: string | null) => set({ [`${id}-${key}`]: v, [id]: null }),

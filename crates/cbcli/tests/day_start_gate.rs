@@ -181,6 +181,23 @@ fn a_slow_part_stops_at_its_limit_and_the_day_still_starts() {
 }
 
 #[test]
+fn successful_start_checks_use_the_web_status_word() {
+    let h = home("day-gate-labels");
+    settings(
+        &h,
+        "work_gate_sync: good-sync\nwork_gate_status: good-sync\n",
+    );
+    let (code, out) = run(&h, &["day", "start", "--gate"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out.matches(": ok").count(), 0, "{out}");
+    has(&out, "sync: OK");
+    has(&out, "status: OK");
+    let (_, raw) = run(&h, &["day", "start", "--gate", "--json"]);
+    let body: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(body["status"]["ok"], true);
+}
+
+#[test]
 fn a_slow_launcher_and_a_failing_status_command_each_add_one_line() {
     let h = home("day-gate-health");
     write(&h.home.join("slow-launcher"), "");

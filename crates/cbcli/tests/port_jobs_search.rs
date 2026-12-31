@@ -1001,3 +1001,254 @@ fn a_plan_with_no_application_stage_or_a_damaged_one_keeps_the_fixed_weeks() {
     home.write("out/reports/job-switch-2026-11-30.json", "{broken");
     fixed(&home, Some("the newest job-switch file cannot be read"));
 }
+
+/// #1978: macOS ends `TMPDIR` with `/`, so a data folder under it holds `//`.
+#[test]
+fn a_repeated_slash_in_the_data_folder_path_is_not_refused() {
+    let home = Home::new(&[STARTED]);
+    let spelled = format!("{}//data/", home.base.display());
+    for args in [
+        &["jobs", "strategy"][..],
+        &["interview", "Example Shop", "--level", "5"],
+    ] {
+        let (code, out, err) =
+            home.run_with(&at("2026-12-07"), &[("CAREERBREW_HOME", &spelled)], args);
+        assert_eq!(code, 0, "{args:?}: {out}{err}");
+    }
+    assert!(home.data.join("out/strategy.md").is_file());
+}
+
+/// #1978: a Mac's `TMPDIR` is below `/var`, a link to `/private/var`. A data
+/// folder reached through such a link is not a linked plugin folder.
+#[test]
+fn a_linked_parent_of_the_data_folder_does_not_refuse_the_day_plan() {
+    let home = Home::new(&[]);
+    let source = home.base.join("steps-co");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: steps-co\nversion: 1.0.0\nwork_steps: [/review-prs]\n",
+    )
+    .unwrap();
+    let (code, out, err) = home.run_with(
+        &at("2026-12-07"),
+        &[],
+        &["plugin", "add", source.to_str().unwrap()],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let link = home.base.join("linked");
+    std::os::unix::fs::symlink(&home.base, &link).unwrap();
+    let spelled = format!("{}/data", link.display());
+    let (code, out, err) = home.run_with(
+        &at("2026-12-07"),
+        &[("CAREERBREW_HOME", &spelled)],
+        &["day", "run", "--json"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("/review-prs"), "{out}");
+}
+
+/// #1978: a link above the data folder is normal. The data folder, its `plugins` folder or
+/// one plugin being a link is not: the native day plan leaves it (exit 64).
+#[test]
+fn a_linked_data_or_plugin_folder_still_refuses_the_day_plan() {
+    for linked in ["data", "data/plugins", "data/plugins/steps-co"] {
+        let home = Home::new(&[]);
+        let source = home.base.join("steps-co");
+        std::fs::create_dir(&source).unwrap();
+        std::fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            "name: steps-co\nversion: 1.0.0\nwork_steps: [/review-prs]\n",
+        )
+        .unwrap();
+        let (code, out, err) = home.run_with(
+            &at("2026-12-07"),
+            &[],
+            &["plugin", "add", source.to_str().unwrap()],
+        );
+        assert_eq!(code, 0, "{linked}: {out}{err}");
+        let folder = home.base.join(linked);
+        let moved = home.base.join("moved");
+        std::fs::rename(&folder, &moved).unwrap();
+        std::os::unix::fs::symlink(&moved, &folder).unwrap();
+        let (code, out, err) = home.run_with(&at("2026-12-07"), &[], &["day", "run", "--json"]);
+        assert_eq!(code, 64, "{linked}: {out}{err}");
+    }
+}
+
+// Intentional differences from Python (#3344). Pending screens used to count as failures.
+#[test]
+fn pending_screens_do_not_tell_the_owner_to_stop() {
+    let home = Home::new(&[]);
+    for company in ["Fixture One", "Fixture Two"] {
+        home.ok(&at(START), &["jobs", "log", company, "practice", "screen"]);
+    }
+    let output = home.ok(&at(START), &["review", "--html"]);
+    for text in [output, home.read("out/dashboard.html")] {
+        assert!(!text.contains("Stop applying"));
+    }
+    let row: Value = serde_json::from_str(home.read("review.jsonl").trim()).unwrap();
+    assert_eq!(row["status"]["practice_pass_rate"], "no-data");
+    assert_eq!(
+        jobs(&home, START, &["strategy"])["pass_rates"]["practice"],
+        json!({"loops":0,"pass_rate":null})
+    );
+
+    // A completed five-employer search still gets the same advice.
+    apps(
+        &home,
+        &[
+            ("One", "onsite", START),
+            ("Two", "offer", START),
+            ("Three", "onsite", START),
+            ("Four", "screen", START),
+            ("Four", "rejected", START),
+            ("Five", "screen", START),
+            ("Five", "withdrawn", START),
+        ],
+    );
+    assert_eq!(
+        jobs(&home, START, &["strategy"])["pass_rates"]["practice"],
+        json!({"loops":5,"pass_rate":0.6})
+    );
+    home.ok(&at(START), &["review", "--html"]);
+    let log = home.read("review.jsonl");
+    let last: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+    assert_eq!(last["status"]["practice_pass_rate"], "KEEP");
+}
+
+#[test]
+fn a_second_application_keeps_the_open_screen_for_review_and_strategy() {
+    let home = Home::new(&[]);
+    apps(
+        &home,
+        &[
+            ("Fixture Shop", "screen", START),
+            ("Fixture Shop Inc.", "applied", "2026-12-01"),
+            ("Fixture Shop", "rejected", "2026-12-02"),
+        ],
+    );
+    let day = "2026-12-02";
+    home.ok(&at(day), &["review", "--html"]);
+    let row: Value = serde_json::from_str(home.read("review.jsonl").trim()).unwrap();
+    assert_eq!(row["values"]["practice_pass_rate"], 0.0);
+    assert_eq!(row["status"]["practice_pass_rate"], "PIVOT");
+    assert_eq!(
+        jobs(&home, day, &["strategy"])["pass_rates"]["practice"],
+        json!({"loops":1,"pass_rate":0.0})
+    );
+}
+
+#[test]
+fn a_six_week_break_also_delays_the_later_pivot() {
+    let home = Home::new(&[STARTED]);
+    switch_plan(&home, START, START, 17, json!(5));
+    let path = "out/reports/job-switch-2026-11-30.json";
+    home.write(path, &home.read(path).replace("2027-03-22", "2027-05-03"));
+    for (day, missed, pivot) in [
+        ("2027-05-03", false, false),
+        ("2027-05-10", true, false),
+        ("2027-05-26", true, false),
+        ("2027-05-27", true, true),
+    ] {
+        let week = jobs(&home, day, &["week"]);
+        assert_eq!(tripped(&week, "past-target")["tripped"], missed, "{day}");
+        let line = tripped(&week, "past-pivot");
+        assert_eq!(line["from_week"], 26);
+        assert_eq!(line["tripped"], pivot, "{day}");
+    }
+}
+
+// Python counted the break as week two.
+#[test]
+fn a_break_does_not_use_up_the_last_planned_week() {
+    let home = Home::new(&[(
+        "jobs/search.json",
+        r#"{"started":"2026-12-21","baseline_weeks":4}"#,
+    )]);
+    home.write(
+        "out/reports/job-switch-2026-12-21.json",
+        r#"{"version":1,"weeks":[
+        {"week":2,"date":"2027-01-04","hours":5},
+        {"week":1,"date":"2026-12-21","hours":5}]}"#,
+    );
+    for day in ["2027-01-04", "2027-01-10", "2027-01-11"] {
+        let week = jobs(&home, day, &["week"]);
+        for id in ["past-target", "past-pivot"] {
+            let line = tripped(&week, id);
+            assert_eq!(line["from_week"], 4);
+            assert_eq!(line["tripped"], day == "2027-01-11");
+        }
+    }
+}
+
+// Python ignored search-start and returned zeros or the older setting.
+#[test]
+fn funnel_uses_the_search_start_baseline() {
+    let home = Home::new(&[]);
+    let day = "2026-12-01";
+    home.ok(
+        &at(day),
+        &[
+            "jobs",
+            "search-start",
+            "--date",
+            day,
+            "--baseline-funnel",
+            "40,20,2,1",
+        ],
+    );
+    for both in [false, true] {
+        if both {
+            home.ok(
+                &at(day),
+                &["config", "set", "jobs_last_funnel", "40,10,4,1"],
+            );
+        }
+        let result = jobs(&home, day, &["metric", "funnel"]);
+        assert_eq!(
+            result["baseline"],
+            json!({"applied":40,"screen":20,"onsite":2,"offer":1})
+        );
+        assert_eq!(result["focus_stage"], "screen-to-onsite");
+        assert_eq!(result["baseline_source"], "search-start");
+        assert_eq!(result["baseline_rates"]["screen-to-onsite"], 0.1);
+        let plan = jobs(&home, day, &["plan"]);
+        assert!(plan["weeks"][0]["steps"]
+            .to_string()
+            .contains("screen-to-onsite: rehearse"));
+    }
+    home.write("settings.yaml", "jobs_last_funnel: [1,2]\n");
+    for args in [
+        &["jobs", "metric", "funnel", "--json"][..],
+        &["jobs", "plan", "--json"],
+    ] {
+        let (code, out, err) = home.run(&at(day), args);
+        assert_eq!(code, 0, "{err}");
+        assert!(out.contains("screen-to-onsite"));
+        assert_eq!(err.lines().count(), 1);
+        assert!(
+            err.contains("jobs_last_funnel") && err.contains("search-start"),
+            "{err}"
+        );
+    }
+}
+
+// Python counted both postings in the advice.
+#[test]
+fn practice_counts_one_employer_but_keeps_both_roles() {
+    let home = Home::new(&[]);
+    for (id, company, role) in [
+        ("1", "Fixture Shop", "Engineer"),
+        ("2", "fixture shop Inc.", "Lead"),
+    ] {
+        home.write(&format!("career-ops/reports/00{id}-role.md"),
+            &format!("# Evaluation: {company} — {role}\n\n**URL:** https://jobs.example.com/{id}\n**Score:** 4.6/5\n"));
+        home.ok(&at(START), &["jobs", "choose", id, "practice"]);
+    }
+    let strategy = jobs(&home, START, &["strategy"]);
+    assert_eq!(strategy["tiers"]["practice"].as_array().unwrap().len(), 2);
+    assert!(strategy["steps"]
+        .to_string()
+        .contains("apply to 1 practice company;"));
+}

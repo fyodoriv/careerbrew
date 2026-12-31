@@ -165,6 +165,448 @@ fn step(mode: &str, concept: &str) -> (String, String) {
     (mode.to_owned(), concept.to_owned())
 }
 
+#[test]
+fn quiz_can_repeat_apply_or_advance_over_a_missing_level() {
+    let toy = Toy::bare("learn-advance");
+    toy.start_repo();
+    toy.import(&[QUEUE]);
+    toy.answer(T0, "queue", "correct", "high", "apply", "quiz");
+    assert_eq!(toy.json(T0, "next")["level"], "apply");
+    toy.import(&[&QUEUE.replace("bloom: apply", "bloom: evaluate")]);
+    assert_eq!(toy.json(T0, "next")["level"], "evaluate");
+}
+
+#[test]
+fn a_missing_apply_question_does_not_block_another_lesson() {
+    let toy = Toy::bare("learn-skip");
+    toy.start_repo();
+    let basic = QUEUE.replace(", {bloom: apply, prompt: Why?, answer: Because.}", "");
+    let other = QUEUE
+        .replace("id: queue", "id: jobs")
+        .replace("The queue", "Jobs");
+    toy.import(&[&basic, &other]);
+    toy.answer(T0, "queue", "correct", "high", "understand", "teach");
+    let next = toy.json(T0, "next");
+    assert_eq!(next["concept"], "jobs");
+    assert_eq!(
+        next["skipped"],
+        json!([{"concept":"queue","level":"apply"}])
+    );
+    let text = toy.ok(T0, &["learn", "next", "Toy"]);
+    assert!(
+        text.lines()
+            .any(|line| line.contains("queue") && line.contains("apply")),
+        "{text}"
+    );
+}
+
+#[test]
+fn changed_title_names_the_lost_credit_and_how_to_restore_it() {
+    let toy = Toy::bare("learn-title");
+    toy.start_repo();
+    toy.import(&[QUEUE]);
+    toy.master_queue(T0);
+    let path = toy.file(
+        "replacement.yaml",
+        &format!("concepts:\n{}", QUEUE.replace("The queue", "Retry limits")),
+    );
+    let text = toy.ok(T0, &["learn", "concepts", "Toy", &path]);
+    assert!(
+        text.lines()
+            .any(|line| line.contains("queue") && line.contains("old title")),
+        "{text}"
+    );
+    toy.import(&[QUEUE]);
+    assert_eq!(toy.status(T0)["mastered"], 1);
+    let output = toy.ok(T0, &["learn", "concepts", "Toy", &path, "--json"]);
+    let result: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(result["changed_titles"], json!(["queue"]));
+    assert_eq!(toy.status(T0)["mastered"], 0);
+}
+
+#[test]
+fn legacy_mastery_survives_reads_and_needs_a_real_review() {
+    let toy = Toy::bare("learn-legacy");
+    std::fs::create_dir_all(&toy.home.data).unwrap();
+    std::fs::write(toy.home.data.join(".plaintext"), "").unwrap();
+    toy.start_repo();
+    let basic = QUEUE.replace(", {bloom: apply, prompt: Why?, answer: Because.}", "");
+    toy.import(&[&basic]);
+    let folder = toy.home.data.join("learn/toy");
+    let log = ["understand", "apply"]
+        .map(|level| {
+            json!({
+                "concept":"queue","section":"core","mode":"quiz","result":"correct",
+                "confidence":"high","level":level,"at":T0,"mastered":level=="apply"
+            })
+            .to_string()
+                + "\n"
+        })
+        .concat();
+    let model = json!({"retests":{"queue":[{"kind":"+1d","due":DAY_1}]}}).to_string();
+    std::fs::write(folder.join("log.jsonl"), &log).unwrap();
+    std::fs::write(folder.join("model.json"), &model).unwrap();
+    assert_eq!(toy.status(DAY_2)["mastered"], 1);
+    let next = toy.ok(DAY_2, &["learn", "next", "Toy"]);
+    assert!(
+        next.starts_with("retest:") && next.contains("ask at understand:"),
+        "{next}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("log.jsonl")).unwrap(),
+        log
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("model.json")).unwrap(),
+        model
+    );
+    toy.import(&[QUEUE]);
+    let review = toy.json(DAY_2, "next");
+    assert_eq!(review["mode"], "retest");
+    assert_eq!(review["question"]["bloom"], "apply");
+}
+
+#[test]
+fn collection_error_is_allowed_only_when_the_pr_passes() {
+    let mut toy = replay_toy("learn-collection");
+    fake_tools(
+        &mut toy.home,
+        &[(
+            "collect",
+            r#"
+if /usr/bin/grep -q cleanup src/queue.py; then
+    echo "PASSED tests/test_queue.py::test_queue[$PWD/tests/test_queue.py]"
+    exit 0
+fi
+echo 'ERROR collecting tests/test_queue.py'; exit 2"#,
+        )],
+    );
+    let path = toy.home._dir.path().join("fake-bin/collect");
+    let args = [
+        "learn",
+        "replay",
+        "start",
+        "toy",
+        "7",
+        "--python",
+        path.to_str().unwrap(),
+    ];
+    toy.ok(T0, &args);
+    let folder = toy.home.data.join("learn/toy/replay");
+    assert!(!std::fs::read_to_string(folder.join("7/src/queue.py"))
+        .unwrap()
+        .contains("cleanup"));
+    let check = ["learn", "replay", "check", "toy", "7"];
+    assert_ne!(toy.run(T0, &check).0, 0);
+    std::fs::write(folder.join("7/src/queue.py"), "# cleanup").unwrap();
+    assert!(toy.ok(T0, &check).contains("PR #7: pass"));
+    let message = toy.ok(T0, &args);
+    for name in ["7", "7.json"] {
+        let source = folder.join(name);
+        assert!(message.contains(source.to_str().unwrap()), "{message}");
+        std::fs::rename(&source, folder.join(format!("saved-{name}"))).unwrap();
+    }
+    toy.ok(T0, &args);
+}
+
+#[test]
+fn replay_saves_a_grade_with_non_utf8_test_output() {
+    let mut toy = replay_toy("learn-output-bytes");
+    fake_tools(
+        &mut toy.home,
+        &[(
+            "bytes",
+            r#"
+if test -f solved; then
+    printf '\377\rPASSED tests/test_queue.py::test_queue\r\n'
+    printf '\377\r\n' >&2
+elif test -f solution-marker; then
+    echo 'PASSED tests/test_queue.py::test_queue'
+else
+    echo 'FAILED tests/test_queue.py::test_queue'
+    exit 1
+fi"#,
+        )],
+    );
+    let runner = toy.home._dir.path().join("fake-bin/bytes");
+    toy.ok(
+        T0,
+        &[
+            "learn",
+            "replay",
+            "start",
+            "toy",
+            "7",
+            "--python",
+            runner.to_str().unwrap(),
+        ],
+    );
+    let project = toy.home.data.join("learn/toy");
+    std::fs::write(project.join("replay/7/solved"), "").unwrap();
+    let out = toy.ok(T0, &["learn", "replay", "check", "toy", "7"]);
+    assert!(out.contains("PR #7: pass"), "{out}");
+    let row: Value =
+        serde_json::from_slice(&std::fs::read(project.join("replay.jsonl")).unwrap()).unwrap();
+    assert_eq!(row["pr"], 7);
+    assert_eq!(row["passed"], true);
+}
+
+fn replay_toy(id: &'static str) -> Toy {
+    let toy = Toy::bare(id);
+    std::fs::create_dir_all(&toy.home.data).unwrap();
+    std::fs::write(toy.home.data.join(".plaintext"), "").unwrap();
+    toy.start_repo();
+    let commit = |subject: &str| {
+        for args in [
+            vec!["add", "."],
+            vec![
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                subject,
+            ],
+        ] {
+            assert!(Command::new("git")
+                .current_dir(&toy.repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        }
+    };
+    commit("initial");
+    std::fs::create_dir(toy.repo.join("tests")).unwrap();
+    toy.file(
+        "toyrepo/tests/test_queue.py",
+        "def test_queue(): assert True\n",
+    );
+    toy.file("toyrepo/src/queue.py", "class Queue: ...  # cleanup\n");
+    toy.file("toyrepo/solution-marker", "merged");
+    commit("refactor: tidy queue (#7)");
+    toy
+}
+
+#[test]
+fn replay_start_runs_path_and_checkout_venv_interpreters() {
+    let mut toy = replay_toy("learn-interpreters");
+    let home = &mut toy.home;
+    let project_bin = toy.repo.join(".venv/bin");
+    std::fs::create_dir_all(&project_bin).unwrap();
+    let checkout = home._dir.path().join("checkout");
+    std::fs::create_dir(&checkout).unwrap();
+    with_env(home, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    let path_bin = home._dir.path().join("bin");
+    std::fs::create_dir(&path_bin).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/git", path_bin.join("git")).unwrap();
+    // PATH may include the learned environment through a directory alias.
+    let alias = home._dir.path().join("project-bin");
+    std::os::unix::fs::symlink(&project_bin, &alias).unwrap();
+    let selected = home._dir.path().join("selected");
+    std::fs::create_dir(&selected).unwrap();
+    let path_python = selected.join("python3");
+    {
+        // Model pytest installed with pip --user. Isolated mode and -s hide it.
+        let user_base = home._dir.path().join("user-site");
+        std::fs::create_dir(&user_base).unwrap();
+        std::fs::write(user_base.join("pytest"), "").unwrap();
+        with_env(home, "PYTHONUSERBASE", user_base.to_str().unwrap());
+        common::fake_tools(
+            home,
+            &[
+                ("forbidden", r#"echo ran > "$HOME/project-ran""#),
+                ("unsuitable", r#"echo checked > "$HOME/probed"; exit 1"#),
+                (
+                    "usable",
+                    r#"
+if [ "$*" != "-m pytest --version" ]; then
+    if [ -f solution-marker ]; then echo 'PASSED tests/test_queue.py::test_queue'; exit 0; fi
+    echo 'FAILED tests/test_queue.py::test_queue'; exit 1
+fi
+[ "$PWD" = / ] && [ -z "$CAREERBREW_HOME$CAREERBREW_KEY_FILE$PYTHONHOME$PYTHONPATH" ] || exit 1
+[ -z "$PYTHONNOUSERSITE" ] && [ -f "$PYTHONUSERBASE/pytest" ] || exit 1
+[ "$*" = "-m pytest --version" ]"#,
+                ),
+            ],
+        );
+        let bin = home._dir.path().join("fake-bin");
+        for (tool, dir) in [
+            ("forbidden", &project_bin),
+            ("unsuitable", &path_bin),
+            ("usable", &selected),
+        ] {
+            std::os::unix::fs::symlink(bin.join(tool), dir.join("python3")).unwrap();
+        }
+        home.path = std::env::join_paths([&alias, &path_bin, &selected])
+            .unwrap()
+            .into_string()
+            .unwrap();
+    }
+
+    let folder = home.data.join("learn/toy/replay");
+    let check = |python: &std::path::Path| {
+        toy.ok(T0, &["learn", "replay", "start", "toy", "7"]);
+        let task: Value =
+            serde_json::from_slice(&std::fs::read(folder.join("7.json")).unwrap()).unwrap();
+        assert_eq!(task["cmd"][0], python.to_str().unwrap());
+    };
+    check(&path_python);
+    assert!(!toy.home.home.join("project-ran").exists());
+    assert!(toy.home.home.join("probed").exists());
+    for name in ["7", "7.json"] {
+        std::fs::rename(folder.join(name), folder.join(format!("path-{name}"))).unwrap();
+    }
+    let venv = checkout.join(".venv/bin");
+    std::fs::create_dir_all(&venv).unwrap();
+    let checkout_python = venv.join("python");
+    std::os::unix::fs::symlink(&path_python, &checkout_python).unwrap();
+    check(&checkout_python);
+}
+
+#[test]
+fn replay_needs_a_real_failure_before_work() {
+    let mut toy = replay_toy("learn-before");
+    fake_tools(
+        &mut toy.home,
+        &[
+            ("green", "echo 'PASSED tests/test_queue.py::test_queue'"),
+            (
+                "broken",
+                "echo 'ERROR collecting tests/test_queue.py'; exit 1",
+            ),
+            (
+                "red",
+                "echo 'PASSED tests/test_queue.py::other'
+if test -e solved || test -e solution-marker; then
+    echo 'PASSED tests/test_queue.py::test_queue'
+elif ! test -e skipped; then
+    echo 'FAILED tests/test_queue.py::test_queue - assertion'
+    exit 1
+fi",
+            ),
+        ],
+    );
+    let folder = toy.home.data.join("learn/toy/replay");
+    let start = |tool: &str| {
+        let path = toy.home._dir.path().join("fake-bin").join(tool);
+        toy.run(
+            T0,
+            &[
+                "learn",
+                "replay",
+                "start",
+                "toy",
+                "7",
+                "--python",
+                path.to_str().unwrap(),
+            ],
+        )
+    };
+    let check = || toy.run(T0, &["learn", "replay", "check", "toy", "7"]);
+    for (tool, message) in [
+        (
+            "green",
+            "The tests already pass before the PR. Pick another exercise.",
+        ),
+        (
+            "broken",
+            "the tests fail on the PR itself: ERROR collecting tests/test_queue.py",
+        ),
+        ("absent", "could not run"),
+    ] {
+        let (code, out) = start(tool);
+        assert_ne!(code, 0, "{out}");
+        assert!(out.contains(message), "{out}");
+        assert!(!folder.join("7.json").exists() && !folder.join("7").exists());
+        assert_ne!(check().0, 0);
+    }
+    let measure = |tool: &str| {
+        let path = toy.home._dir.path().join("fake-bin").join(tool);
+        let text = toy.ok(
+            T0,
+            &[
+                "learn",
+                "replay",
+                "measure",
+                "--repo",
+                toy.repo.to_str().unwrap(),
+                "--python",
+                path.to_str().unwrap(),
+                "--json",
+            ],
+        );
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    assert_eq!(measure("green")["runnable"], 0);
+    assert_eq!(
+        measure("broken")["rows"][0]["why"],
+        "the tests fail on the PR itself: ERROR collecting tests/test_queue.py"
+    );
+    assert_eq!(measure("red")["runnable"], 1);
+    let (code, out) = start("red");
+    assert_eq!(code, 0, "{out}");
+    std::fs::write(folder.join("7/skipped"), "").unwrap();
+    assert_ne!(check().0, 0);
+    std::fs::write(folder.join("7/solved"), "").unwrap();
+    assert!(check().1.contains("PR #7: pass"));
+}
+
+#[test]
+fn one_basic_question_cannot_supply_apply_credit() {
+    let toy = Toy::bare("learn-level");
+    toy.start_repo();
+    let basic = QUEUE
+        .replace(", {bloom: apply, prompt: Why?, answer: Because.}", "")
+        .replace("Why?", "Why use a queue?");
+    toy.import(&[&basic]);
+    toy.answer(T0, "queue", "correct", "high", "understand", "quiz");
+    let next = toy.ok(T0, &["learn", "next", "Toy"]);
+    assert!(
+        next.contains("No apply question is there. Add one before mastery."),
+        "{next}"
+    );
+    assert!(next.contains("careerbrew learn concepts"));
+    assert!(!toy
+        .answer(T0, "queue", "correct", "high", "apply", "quiz")
+        .contains("mastered"));
+    assert_eq!(toy.status(T0)["mastered"], 0);
+    toy.import(&[QUEUE]);
+    assert_eq!(toy.json(T0, "next")["level"], "apply");
+}
+
+#[test]
+fn wording_keeps_credit_but_a_reused_id_does_not() {
+    let toy = Toy::bare("learn-subject");
+    toy.start_repo();
+    toy.import(&[QUEUE]);
+    toy.master_queue(T0);
+    let path = toy.home.data.join("learn/toy/log.jsonl");
+    let before = std::fs::read(&path).unwrap();
+    for n in 1..=10 {
+        toy.import(&[&QUEUE.replace("Why?", &format!("Why use a queue here {n}?"))]);
+        assert_eq!(toy.status(T0)["mastered"], 1);
+    }
+    toy.import(&[&QUEUE
+        .replace("The queue", "Retry limits")
+        .replace("Why?", "How many tries?")
+        .replace("Because.", "Three.")]);
+    for at in [T0, DAY_7] {
+        let next = toy.ok(at, &["learn", "next", "Toy"]);
+        assert!(next.starts_with("teach: Retry limits"), "{next}");
+        let status = toy.status(at);
+        assert_eq!(status["mastered"], 0);
+        assert_eq!(status["due_retests"], 0);
+        assert_eq!(status["due_reviews"], 0);
+        assert!(toy.ok(at, &["learn", "list"]).contains("0/1 mastered"));
+    }
+    assert_eq!(std::fs::read(path).unwrap(), before);
+    assert!(!toy
+        .answer(DAY_7, "queue", "correct", "high", "apply", "quiz")
+        .contains("mastered"));
+}
+
 /// Every file of a folder outside `.git`, as relative names in order.
 fn tree(root: &std::path::Path) -> Vec<String> {
     let mut folders = vec![root.to_owned()];
@@ -265,6 +707,16 @@ fn the_concept_check_names_each_fault_and_blocks_the_import() {
     let good = format!("concepts:\n{QUEUE}{WORKER}{DEPLOY}");
     let good = toy.file("good.yaml", &good);
     toy.ok(T0, &["learn", "concepts", "Toy", &good, "--check"]);
+}
+
+#[test]
+fn the_concept_check_fails_a_list_under_a_wrong_key() {
+    let toy = Toy::staged("learn-wrong-key");
+    let file = toy.file("wrong.yaml", &format!("concept:\n{QUEUE}"));
+    let (code, said) = toy.run(T0, &["learn", "concepts", "Toy", &file, "--check"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("no `concepts:` list"), "{said}");
+    assert!(!said.contains("concepts check: pass"), "{said}");
 }
 
 #[test]

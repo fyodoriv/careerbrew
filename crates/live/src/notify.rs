@@ -2296,7 +2296,11 @@ fn act_inner(
                 && text(field(&row, "sub")) == "goal"
                 && via == "ui"
             {
-                inbox_decide_ui(root, &item).map_err(|error| notify_error(error.message))?;
+                if let Some(note) = inbox_decide_checked(root, &item, "accept", true, false)
+                    .map_err(|error| notify_error(error.message))?
+                {
+                    row["next"] = json!(note);
+                }
             } else if let Some(apply) = accept_suggestion.as_ref().filter(|_| {
                 action == "accept"
                     && matches!(open_item["kind"].as_str(), Some("source" | "feed-rule"))
@@ -2418,10 +2422,46 @@ fn act_inner(
 }
 
 pub fn status(root: &Path) -> Result<Value> {
+    status_for(root, &load(root)?, &[])
+}
+
+/// Count saved notice states. Only confirmed PagerDuty resolutions change
+/// these counts between checks. A manual mark affects the next check.
+pub fn notice_counts<'a>(
+    notices: impl Iterator<Item = (&'a str, Option<&'a str>)>,
+    feed: &[Value],
+) -> (i64, i64) {
+    let resolved = feed
+        .iter()
+        .filter(|row| {
+            row["source"] == "pagerduty" && row["kind"] == "page" && row["status"] == "resolved"
+        })
+        .filter_map(|row| row["id"].as_str())
+        .collect::<BTreeSet<_>>();
+    let mut open = 0;
+    let mut unread = 0;
+    for (status, last) in notices {
+        if last.is_some_and(|id| resolved.contains(id)) {
+            continue;
+        }
+        open += i64::from(OPEN.contains(&status));
+        unread += i64::from(status == "new");
+    }
+    (open, unread)
+}
+
+fn status_for(root: &Path, state: &Value, feed: &[Value]) -> Result<Value> {
     let settings = settings(root)?;
     let (kind, _, note) = backend(root)?;
     let now_ = now();
-    let state = load(root)?;
+    let notices = state["items"].as_array().into_iter().flatten().map(|row| {
+        let last = row["refs"]
+            .as_array()
+            .and_then(|refs| refs.last())
+            .and_then(Value::as_str);
+        (row["status"].as_str().unwrap_or_default(), last)
+    });
+    let (open, unread) = notice_counts(notices, feed);
     Ok(json!({
         "enabled": settings["enabled"].clone(),
         "min_priority": settings["min_priority"].clone(),
@@ -2434,10 +2474,16 @@ pub fn status(root: &Path) -> Result<Value> {
         "backend_note": note,
         "quiet_now": in_quiet(now_, &text(field(&settings, "quiet_hours"))),
         "sent_today": state["popups"].as_array().into_iter().flatten().filter(|popup| dt(&text(field(popup, "at"))).with_timezone(&now_.timezone()).date_naive() == now_.date_naive()).count(),
-        "open": state["items"].as_array().into_iter().flatten().filter(|row| OPEN.contains(&text(field(row, "status")).as_str())).count(),
-        "unread": state["items"].as_array().into_iter().flatten().filter(|row| text(field(row, "status")) == "new").count(),
+        "open": open,
+        "unread": unread,
     }))
 }
+
+pub const RESOLVED_PAGE: [(&str, &str); 3] = [
+    ("headline", "PagerDuty: Resolved"),
+    ("why", "PagerDuty confirmed the incident is resolved"),
+    ("next", "No action needed"),
+];
 
 pub fn view(root: &Path) -> Result<Value> {
     view_with_suggestion_title(root, |item| Ok(text(field(item, "text"))))
@@ -2462,6 +2508,7 @@ pub fn view_with_suggestion_title(
         .map(|item| (text(field(&item, "id")), item))
         .collect::<BTreeMap<_, _>>();
     let notification_state = load(root)?;
+    let summary = status_for(root, &notification_state, &every)?;
     let unconfirmed = notification_state["popups"]
         .as_array()
         .into_iter()
@@ -2545,6 +2592,15 @@ pub fn view_with_suggestion_title(
                 if truthy(field(feed_row, "personal")) {
                     continue;
                 }
+                if feed_row["source"] == "pagerduty"
+                    && feed_row["kind"] == "page"
+                    && feed_row["status"] == "resolved"
+                    && row["status"] == "done"
+                {
+                    for (key, value) in RESOLVED_PAGE {
+                        row[key] = json!(value);
+                    }
+                }
                 let actions = if is_open {
                     vec!["snooze", "dismiss"]
                 } else {
@@ -2603,7 +2659,7 @@ pub fn view_with_suggestion_title(
             std::cmp::Reverse(row["priority"].as_i64().unwrap_or_default()),
         )
     });
-    Ok(json!({"items": rows, "status": status(root)?}))
+    Ok(json!({"items": rows, "status": summary}))
 }
 
 pub fn inbox_load(root: &Path) -> Result<Vec<Value>> {
@@ -2772,7 +2828,7 @@ pub fn cli_inbox_action(item: &Value, action: &str) -> bool {
 }
 
 fn inbox_decide(root: &Path, item_id: &str, action: &str, goal_ui: bool) -> Result<()> {
-    inbox_decide_checked(root, item_id, action, goal_ui, false)
+    inbox_decide_checked(root, item_id, action, goal_ui, false).map(|_| ())
 }
 
 fn inbox_decide_checked(
@@ -2781,7 +2837,7 @@ fn inbox_decide_checked(
     action: &str,
     goal_ui: bool,
     cli: bool,
-) -> Result<()> {
+) -> Result<Option<String>> {
     // Resolve the schedule before even creating the inbox lock. Recheck
     // the proposal under the lock before appending anything to the queue.
     let goal = if goal_ui
@@ -2794,6 +2850,7 @@ fn inbox_decide_checked(
         None
     };
     inbox_locked(root, || {
+        let mut note = None;
         let mut items = inbox_load(root)?;
         let Some(index) = items
             .iter()
@@ -2846,7 +2903,7 @@ fn inbox_decide_checked(
                         queue.push(new);
                     }
                     crate::write_yaml(root, "goals.yaml", &goals)?;
-                    replan_goal(root, schedule)?;
+                    note = replan_goal(root, schedule)?;
                     std::fs::create_dir_all(root.join("tutor"))?;
                     std::fs::create_dir_all(root.join("work"))?;
                 }
@@ -2957,7 +3014,7 @@ fn inbox_decide_checked(
                 vec![("status", Canon::Str("ok".into()))],
             )?;
         }
-        Ok(())
+        Ok(note)
     })
 }
 
@@ -3150,7 +3207,7 @@ fn goal_schedule(root: &Path, now: DateTime<FixedOffset>) -> Result<GoalSchedule
     })
 }
 
-fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<()> {
+fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<Option<String>> {
     let GoalSchedule {
         now,
         start,
@@ -3161,6 +3218,16 @@ fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<()> {
     let day = day_date.format("%Y-%m-%d").to_string();
     let path = format!("day/plan-{day}.json");
     let existing = read_json(root, &path, json!({}))?;
+    let errors = existing["calendar_errors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    if let Some(repair) = careerbrew_day::page::saved_calendar_repair(errors) {
+        return Ok(Some(format!(
+            "Goal accepted. Today's plan is unchanged because free time is unknown. {repair}"
+        )));
+    }
     let existing_empty = existing.as_object().is_none_or(Map::is_empty);
     let elapsed = TimeDelta::seconds(i64::from(now.second()))
         + TimeDelta::nanoseconds(i64::from(now.nanosecond()));
@@ -3258,7 +3325,8 @@ fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<()> {
     if plan["day"].is_null() {
         plan["day"] = json!(day);
     }
-    crate::write_json(root, &path, &plan)
+    crate::write_json(root, &path, &plan)?;
+    Ok(None)
 }
 
 pub fn inbox_decide_ui(root: &Path, item_id: &str) -> Result<()> {
@@ -3303,8 +3371,18 @@ mod snooze_tests {
         std::fs::write(&today, "{").unwrap();
         let late = inbox_decide_ui(root, "offer");
         let saved_once = goals_load(root);
-        std::fs::remove_file(today).unwrap();
-        let accept = inbox_decide_ui(root, "offer");
+        let prior = json!({"calendar_errors":[careerbrew_day::meetings::RECONNECT],
+            "meetings":[{"start":"2026-11-30T12:00+00:00","end":"2026-11-30T13:00+00:00"}],
+            "free_minutes":90,"focus_minutes":72,"schedule":[{"task":"kept"}],"unplaced":["later"]});
+        std::fs::write(&today, prior.to_string()).unwrap();
+        save(
+            root,
+            &json!({"items":[{"id":"notice","kind":"suggestion","sub":"goal",
+            "item":"offer","status":"new"}]}),
+        )
+        .unwrap();
+        let accept = act(root, "notice", "accept", "ui", None);
+        let kept = std::fs::read_to_string(today).unwrap();
         let items = inbox_load(root);
         let retry = inbox_decide_ui(root, "offer");
         let goals = goals_load(root);
@@ -3319,7 +3397,11 @@ mod snooze_tests {
         assert_eq!(before.unwrap()[0]["status"], "open");
         assert!(late.is_err());
         assert_eq!(saved_once.unwrap()["queue"].as_array().unwrap().len(), 1);
-        accept.unwrap();
+        assert_eq!(kept, prior.to_string());
+        assert!(accept.unwrap()["next"]
+            .as_str()
+            .unwrap()
+            .contains("careerbrew connect outlook"));
         assert_eq!(items.unwrap()[0]["status"], "accepted");
         assert!(retry.is_err());
         let goals = goals.unwrap();
@@ -3343,14 +3425,26 @@ mod snooze_tests {
         .unwrap();
         let previous = std::env::var_os("CAREERBREW_HOME");
         std::env::set_var("CAREERBREW_HOME", root);
-        let result = goal_schedule(
-            root,
-            chrono::Utc
-                .with_ymd_and_hms(2026, 11, 30, 9, 0, 0)
-                .unwrap()
-                .fixed_offset(),
-        )
-        .and_then(|schedule| replan_goal(root, schedule));
+        let monday = plan_at("2026-11-30", "08:00").unwrap();
+        let today = root.join("day/plan-2026-11-30.json");
+        let replan =
+            || goal_schedule(root, monday).and_then(|schedule| replan_goal(root, schedule));
+        let failed = json!({"calendar_errors":[careerbrew_day::meetings::RECONNECT],"meetings":[],"schedule":[]});
+        std::fs::write(&today, failed.to_string()).unwrap();
+        assert!(replan().unwrap().is_some());
+        assert_eq!(std::fs::read_to_string(&today).unwrap(), failed.to_string());
+        for saved in [
+            json!({"meetings":[]}),
+            json!({"calendar_connected":true,"meetings":[],"calendar_errors":[]}),
+        ] {
+            std::fs::write(&today, saved.to_string()).unwrap();
+            assert!(replan().unwrap().is_none());
+            let plan: Value = serde_json::from_slice(&std::fs::read(&today).unwrap()).unwrap();
+            assert_eq!(plan["schedule"][0]["goal"], true);
+            assert_eq!(plan["free_minutes"], 510);
+        }
+        std::fs::remove_file(today).unwrap();
+        let result = replan();
         match previous {
             Some(value) => std::env::set_var("CAREERBREW_HOME", value),
             None => std::env::remove_var("CAREERBREW_HOME"),

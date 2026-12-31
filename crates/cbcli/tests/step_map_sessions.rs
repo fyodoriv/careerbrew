@@ -237,7 +237,7 @@ fn a_fallback_command_description_is_visible_only_with_the_grant() {
         "target/release",
         "commands",
         "skills",
-        "private/plugins/synthetic/commands",
+        "private/plugins/synthetic/skills/careerbrew-work-day/parts",
     ] {
         fs::create_dir_all(repo.join(dir)).unwrap();
     }
@@ -286,7 +286,7 @@ fn a_fallback_command_description_is_visible_only_with_the_grant() {
     for (path, text) in [
         (&fallback, "CANARY-FALLBACK-9Z."),
         (
-            &repo.join("private/plugins/synthetic/commands/careerbrew.md"),
+            &repo.join("private/plugins/synthetic/skills/careerbrew-work-day/parts/app.md"),
             "CANARY-FALLBACK-2Y.",
         ),
     ] {
@@ -322,14 +322,14 @@ fn only_a_declared_workflow_of_the_repository_is_public() {
         let step = json!({"from": from, "path": path, "about": "CANARY-FALLBACK-9Z"});
         careerbrew_cli::steps::public_about(&step, &home.data, &repo, &home.base)
     };
-    let declared = repo.join("commands/careerbrew.md");
+    let declared = repo.join("skills/careerbrew-work-day/parts/app.md");
     assert_eq!(about("careerbrew", &declared), "CANARY-FALLBACK-9Z");
     for from in ["settings", "plugin:synthetic"] {
         assert_eq!(about(from, &declared), "", "{from}");
     }
     for path in [
-        home.base.join("commands/careerbrew.md"),
-        repo.join("private/plugins/synthetic/commands/careerbrew.md"),
+        home.base.join("skills/careerbrew-work-day/parts/app.md"),
+        repo.join("private/plugins/synthetic/skills/careerbrew-work-day/parts/app.md"),
         repo.join("docs/README.md"),
     ] {
         assert_eq!(about("careerbrew", &path), "", "{}", path.display());

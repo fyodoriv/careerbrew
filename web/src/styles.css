@@ -195,10 +195,10 @@ form[data-action="work.project.set"] input, form[data-action="work.project.set"]
 input:focus, select:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 input:focus-visible, select:focus-visible { outline-offset: -1px; }
 button { cursor: pointer; font-weight: 500; border-color: var(--line-strong); box-shadow: inset 0 -1px 0 var(--line); }
-button:hover:not(:disabled) { background: var(--hover); }
-button:active:not(:disabled) { background: var(--press); box-shadow: none; }
-/* disabled says so three ways: its fill, its ink, and the cursor (and the native attribute) */
-button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: 1; cursor: not-allowed; background: var(--disabled-fill); color: var(--muted); box-shadow: none; border-color: var(--line-strong); }
+button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--hover); }
+button:active:not(:disabled, [aria-disabled="true"]) { background: var(--press); box-shadow: none; }
+/* A busy Retry keeps focus and uses the same disabled appearance. */
+button:disabled, button[aria-disabled="true"], input:disabled, select:disabled, textarea:disabled { opacity: 1; cursor: not-allowed; background: var(--disabled-fill); color: var(--muted); box-shadow: none; border-color: var(--line-strong); }
 button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; box-shadow: var(--shadow-key); }
 button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.05); }
 button.primary:active:not(:disabled) { filter: brightness(0.95); box-shadow: none; }

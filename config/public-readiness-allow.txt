@@ -8,10 +8,10 @@ CONTRIBUTING.md
 INSTALL.md
 scripts/install.sh
 LICENSE
-# The agent command that files issues in this project's own repository; it also holds the agent footer text.
-commands/careerbrew-checkup.md
-# The agent command that offers a bug report to this project's own repository.
-commands/careerbrew.md
+# The work-day part that files issues in this project's own repository; it also holds the agent footer text.
+skills/careerbrew-work-day/parts/checkup.md
+# The work-day part that offers a bug report to this project's own repository.
+skills/careerbrew-work-day/parts/app.md
 # The corporate setup skill: the bug report address of this project.
 skills/careerbrew-corporate-setup/SKILL.md
 # The package root: the project's own repository and contact address, and nothing else but the version.

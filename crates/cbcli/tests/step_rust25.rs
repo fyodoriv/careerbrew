@@ -967,6 +967,76 @@ fn indie_measure_matches_python() {
 }
 
 #[test]
+fn indie_measure_names_the_gain_rows_and_repair() {
+    strict(NOW);
+    let home = proposed_home(
+        "measure-gain-rows",
+        true,
+        &format!("'{} career gains --confirmed'", common::BIN),
+    );
+    plant(&home, "sensitive-terms.txt", "CANARY-GAIN-7Q\n");
+    let row = json!({"id":"CANARY-GAIN-7Q","stage":"reply","tool":"careerbrew",
+        "day":"2026-11-01","evidence_kind":"event","state":"pending"});
+    plant(&home, "career/gains.jsonl", &format!("{row}\n{row}\n"));
+    let reason = "career/gains.jsonl uses one gain id more than once, in rows 1 and 2, so give each gain a unique id with `careerbrew data edit career/gains.jsonl`.";
+    for (args, prefix) in [
+        (&["indie", "measure", "alpha"][..], ""),
+        (
+            &["indie", "decide", "alpha", "activate", "--yes"][..],
+            "bet alpha cannot be active yet: its baseline reading failed: ",
+        ),
+    ] {
+        let out = common::native_command(&home, args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(out.stderr.is_empty());
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("error: {prefix}the measure command of alpha failed (exit 1): no reading recorded. The command said: {reason} (breaks US-112)\n"));
+        assert!(!home.data.join("indie/measures.jsonl").exists());
+    }
+}
+
+#[test]
+fn only_gains_forwards_a_redacted_error_line() {
+    strict(NOW);
+    for (id, command, stderr, suffix) in [
+        ("measure-other", "other", true, ""),
+        ("measure-impostor", "other career gains", true, ""),
+        ("measure-subcommand", "careerbrew career gain", true, ""),
+        (
+            "measure-stderr",
+            "careerbrew career gains",
+            true,
+            ". The command said: first [REDACTED]",
+        ),
+        (
+            "measure-stdout",
+            "careerbrew career gains",
+            false,
+            ". The command said: fallback [REDACTED]",
+        ),
+    ] {
+        let mut home = proposed_home(id, true, command);
+        if !suffix.is_empty() {
+            plant(&home, "sensitive-terms.txt", "CANARY-GAIN-7Q\n");
+        }
+        let mut script = String::from("echo 'error: fallback CANARY-GAIN-7Q'\necho 'notice' >&2\n");
+        if stderr {
+            script.push_str("echo 'error: first CANARY-GAIN-7Q' >&2\necho 'error: second' >&2\n");
+        }
+        script.push_str("exit 3");
+        common::fake_tools(&mut home, &[("careerbrew", &script), ("other", &script)]);
+        let out = common::native_command(&home, &["indie", "measure", "alpha", "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(out.stderr.is_empty());
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("error: the measure command of alpha failed (exit 3): no reading recorded{suffix} (breaks US-112)\n"));
+        assert!(!home.data.join("indie/measures.jsonl").exists());
+        let events = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+        assert!(!events.contains("CANARY") && !events.contains("no reading recorded"));
+    }
+}
+
+#[test]
 fn indie_measure_saves_as_python_does() {
     strict(NOW);
     for (id, plain, command) in [
@@ -1079,6 +1149,68 @@ fn indie_measure_remove_last_preserves_other_rows_and_requires_confirmation() {
         std::fs::read_to_string(home.data.join(MEASURES.0)).unwrap(),
         expected.join("\n") + "\n"
     );
+}
+
+// Intentional difference from Python (#3371). A reused ID cannot copy an ask.
+#[test]
+fn indie_end_matches_a_question_to_the_session_open_at_creation() {
+    strict("2026-11-20T08:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "end-reused",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            BETS,
+        ],
+    });
+    let run = |hour: u8, args: &[&str]| {
+        let mut cmd = std::process::Command::new(common::BIN);
+        common::base(&mut cmd, &home);
+        let done = cmd
+            .env(
+                "CAREERBREW_NOW",
+                format!("2026-11-20T{hour:02}:00:00+00:00"),
+            )
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args:?}: {done:?}");
+        done.stdout
+    };
+    for project in ["alpha", "beta"] {
+        run(8, &["work", "project", "add", project]);
+    }
+    run(9, &["work", "session", "open", "alpha", "--id", "s1"]);
+    run(
+        10,
+        &["work", "session", "ask", "s1", "A?", "--recheck", "true"],
+    );
+    run(11, &["work", "session", "handoff", "s1", "A"]);
+    run(11, &["work", "session", "end", "s1"]);
+    run(12, &["work", "session", "open", "beta", "--id", "s1"]);
+    let check = |hour, beta: u64| {
+        let report: serde_json::Value =
+            serde_json::from_slice(&run(hour, &["indie", "end", "--json"])).unwrap();
+        let rows = report["days"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        for (name, count) in [("alpha", 1), ("beta", beta)] {
+            let row = rows.iter().find(|row| row["bet"] == name).unwrap();
+            assert_eq!(row["asks"], count, "{report}");
+        }
+        assert_eq!(
+            rows.iter()
+                .map(|r| r["asks"].as_u64().unwrap())
+                .sum::<u64>(),
+            1 + beta
+        );
+    };
+    check(13, 0);
+    run(
+        14,
+        &["work", "session", "ask", "s1", "B?", "--recheck", "true"],
+    );
+    check(15, 1);
 }
 
 #[test]
@@ -1916,6 +2048,50 @@ fn pages_home(
     home
 }
 
+/// Intentional difference from Python (#3288). Only visible page content
+/// can establish or replace a research baseline.
+#[test]
+fn changes_skips_unreadable_first_pages_and_keeps_saved_research() {
+    strict(NOW);
+    let home = pages_home("changes-page-metadata", &[], true);
+    let page = home._dir.path().join("page-http/stripe.com/jobs.html");
+    let fetch = || {
+        common::native_command(&home, &["changes", "--fetch"])
+            .output()
+            .unwrap()
+    };
+    let hidden = r#"<script type="application/ld+json">{"name":"Synthetic"}</script>"#;
+    std::fs::write(&page, hidden).unwrap();
+    let first = fetch();
+    let second = fetch();
+    for attempt in [&first, &second] {
+        let warning = String::from_utf8_lossy(&attempt.stderr);
+        assert!(
+            warning.contains("stripe-stripe-jobs") && warning.contains("no readable text"),
+            "{warning}"
+        );
+    }
+    std::fs::write(&page, "Synthetic jobs").unwrap();
+    let good = fetch();
+    assert!(good.status.success(), "{good:?}");
+    let snapshot = home.data.join("changes/snapshot.json");
+    let hash = || {
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(&snapshot).unwrap()).unwrap()
+            ["pages"]["stripe-stripe-jobs"]
+            .clone()
+    };
+    let saved = hash();
+    assert!(saved.is_string());
+    let results = [hidden, "<html><head><title>Jobs</title></head></html>"].map(|body| {
+        std::fs::write(&page, body).unwrap();
+        (fetch().status.code(), hash() == saved)
+    });
+    assert_eq!(
+        (first.status.code(), second.status.code(), results),
+        (Some(0), Some(0), [(Some(2), true); 2])
+    );
+}
+
 #[test]
 fn changes_migrates_legacy_hashes_and_keeps_unreadable_pages() {
     strict(NOW);
@@ -2131,7 +2307,43 @@ fn changes_rebuilds_the_strategy_in_a_plugin_home_like_python() {
         saved.join("snapshot.json"),
     )
     .unwrap();
-    assert_same(&home, &["changes", "--fetch"], true, "plugin strategy");
+    let args = ["changes", "--fetch"];
+    let label = "plugin strategy";
+    if oracle::recording() {
+        assert_same(&home, &args, true, label);
+        return;
+    }
+    // Intentional difference #3344. The rebuilt strategy has no ended
+    // interviews in any tier. Python stored zero for all three missing rates.
+    let case = oracle::replay_case(&home, &args, label);
+    let mut got = common::observe(&home, &args, &Side::Native);
+    let path = "jobs/strategy.json";
+    let text = std::fs::read_to_string(home.data.join(path)).unwrap();
+    let empty = r#""pass_rates": {
+    "dream": {
+      "loops": 0,
+      "pass_rate": null
+    },
+    "practice": {
+      "loops": 0,
+      "pass_rate": null
+    },
+    "target": {
+      "loops": 0,
+      "pass_rate": null
+    }
+  }"#;
+    assert_eq!(text.matches(empty).count(), 1, "{path}");
+    let text = common::portable(text, &home.aliases);
+    let observed = common::file_line(path, text.as_bytes());
+    let entry = got
+        .files
+        .iter_mut()
+        .find(|line| **line == observed)
+        .unwrap();
+    let recorded = text.replacen(empty, &empty.replace("null", "0.0"), 1);
+    *entry = common::file_line(path, recorded.as_bytes());
+    oracle::compare(&case, &got, true, label);
 }
 
 /// A `/` in a ladder name is a folder of the document: `paths.sub` makes it
@@ -2778,7 +2990,7 @@ fn changes_fetch_in_a_sealed_home_matches_python() {
                 let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
                 assert!(raw.starts_with(careerbrew_vault::MAGIC));
                 let plain = careerbrew_vault::open(Some(key.trim()), &raw).unwrap();
-                String::from_utf8(plain).unwrap()
+                common::before_784_snapshot(std::str::from_utf8(&plain).unwrap())
             });
         (seen.code, seen.stdout, plain)
     };
@@ -2851,7 +3063,10 @@ fn sealed_baseline(home: &common::Home, side: Side) -> (String, u32) {
         let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
         assert!(raw.starts_with(careerbrew_vault::MAGIC));
         let plain = careerbrew_vault::open(Some(key.trim()), &raw).unwrap();
-        (String::from_utf8(plain).unwrap(), mode)
+        (
+            common::before_784_snapshot(std::str::from_utf8(&plain).unwrap()),
+            mode,
+        )
     };
     seen_then!(home, &["changes"], &side, read).1
 }
@@ -3638,6 +3853,7 @@ fn sealed_replan_records(home: &common::Home) -> Vec<Vec<u8>> {
         careerbrew_vault::open(Some(key.trim()), &raw).unwrap()
     })
     .collect();
+    out[0] = common::before_784_snapshot(std::str::from_utf8(&out[0]).unwrap()).into_bytes();
     let doc = std::fs::read(home.data.join("out/promo-synthetic-ladder-two.md")).unwrap();
     assert!(!doc.starts_with(careerbrew_vault::MAGIC));
     // An intentional difference (issue #5): the native document labels
@@ -4299,6 +4515,15 @@ fn review_prints_story_metrics_with_a_plugin() {
         assert_eq!(result.code, Some(0));
         result.stdout
     };
+    // The name a person reads comes before the typed name (#2959).
+    let has = |text: &str, status: &str, metric: &str, value: &str| {
+        text.lines().any(|line| {
+            let words: Vec<_> = line.split_whitespace().collect();
+            let typed = format!("[{metric}]");
+            let at = words.iter().position(|word| *word == typed);
+            words.first() == Some(&status) && at.is_some_and(|at| words.get(at + 1) == Some(&value))
+        })
+    };
     let empty = check(&fresh, true, "review before the first task");
     for metric in [
         "loops_sourced",
@@ -4309,12 +4534,7 @@ fn review_prints_story_metrics_with_a_plugin() {
         "suggestion_follow_rate",
         "plan_done_rate",
     ] {
-        assert!(
-            empty
-                .lines()
-                .any(|line| line.split_whitespace().eq(["no-data", metric, "None"])),
-            "{empty}"
-        );
+        assert!(has(&empty, "no-data", metric, "None"), "{empty}");
     }
 
     // Populated homes can still go to Python. Check the shipped console
@@ -4332,15 +4552,11 @@ fn review_prints_story_metrics_with_a_plugin() {
         ],
     });
     let rows = check(&populated, false, "review after a mixed suggestion log");
-    for fields in [
+    for [status, metric, value] in [
         ["KEEP", "suggestion_follow_rate", "1.0"],
         ["WATCH", "plan_done_rate", "0.5"],
     ] {
-        assert!(
-            rows.lines()
-                .any(|line| line.split_whitespace().take(3).eq(fields)),
-            "{rows}"
-        );
+        assert!(has(&rows, status, metric, value), "{rows}");
     }
 }
 
@@ -4406,7 +4622,12 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
                     let linked = std::fs::symlink_metadata(file).unwrap().is_symlink();
                     let kept = std::fs::read(home.data.parent().unwrap().join("kept")).unwrap();
                     // Each log row holds its own time.
-                    let kept = String::from_utf8_lossy(&kept).into_owned();
+                    let kept = String::from_utf8_lossy(&kept);
+                    let kept = if rel == "changes/snapshot.json" {
+                        common::before_784_snapshot(&kept)
+                    } else {
+                        kept.into_owned()
+                    };
                     (linked, (rel != "logs/events.jsonl").then_some(kept))
                 };
                 seen_then!(&home, &["changes"], &side, read).1

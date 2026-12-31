@@ -69,6 +69,17 @@ fn repo() -> PathBuf {
         .unwrap()
 }
 
+#[test]
+fn shellcheck_reads_publication_in_the_builders_context() {
+    // -x follows sources. -a reports warnings inside them too.
+    let status = Command::new("shellcheck")
+        .current_dir(repo())
+        .args(["-ax", "--severity=warning", "scripts/build-native.sh"])
+        .status()
+        .expect("install ShellCheck to lint the native builder");
+    assert!(status.success(), "shellcheck failed: {status}");
+}
+
 fn env(home: &Path) -> [(&'static str, String); 4] {
     let (home, repo) = (home.display().to_string(), repo().display().to_string());
     let path = format!("{home}/tools:/usr/bin:/bin");

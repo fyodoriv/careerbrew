@@ -118,7 +118,43 @@ fn ask_path(state: &State, path: &str) -> Option<(u16, String, String)> {
 }
 
 fn assert_miss_then_hit(state: &State, body: &Value, name: &str) {
-    let want = body.as_str().unwrap();
+    // Intentional difference #3343: Python emitted 0.0 even without a sample.
+    let mut want = body.as_str().unwrap().to_owned();
+    let page: Value = serde_json::from_str(&want).unwrap();
+    for (stage, key) in [
+        ("applied", "applied-to-screen"),
+        ("screen", "screen-to-onsite"),
+        ("onsite", "onsite-to-offer"),
+    ] {
+        if page["pipeline"]["funnel"][stage] == 0 {
+            want = want.replace(&format!("\"{key}\": 0.0"), &format!("\"{key}\": null"));
+        }
+    }
+    // Intentional difference #3398: only one follow-up fits after prep and
+    // the pivot warning. Replace just that action in the recorded bytes.
+    let old = match page["next"][2]["id"].as_str() {
+        Some("follow-up-acme widgets") => {
+            r#"{"id": "follow-up-acme widgets", "do": "Follow up with Acme Widgets", "why": "applied with no change for 19 days", "command": "careerbrew jobs log 'Acme Widgets' target <stage>", "link": null}"#
+        }
+        Some("follow-up-quibblefrost inc.") => {
+            r#"{"id": "follow-up-quibblefrost inc.", "do": "Follow up with Quibblefrost Inc.", "why": "applied with no change for 9 days", "command": "careerbrew ops mode followup", "link": null}"#
+        }
+        _ => "",
+    };
+    if !old.is_empty() {
+        assert!(page["pipeline"]["live"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| {
+                row["company"] == "O'Quib Labs"
+                    && row["quiet_days"] == 31
+                    && row["follow_up"] == true
+            }));
+        assert_eq!(want.matches(old).count(), 1);
+        let longest = r#"{"id": "follow-up-o'quib labs", "do": "Follow up with O'Quib Labs", "why": "applied with no change for 31 days", "command": "careerbrew jobs log \"O'Quib Labs\" practice <stage>", "link": null}"#;
+        want = want.replacen(old, longest, 1);
+    }
     for cache in ["miss", "hit"] {
         assert_eq!(
             ask(state),
@@ -128,16 +164,23 @@ fn assert_miss_then_hit(state: &State, body: &Value, name: &str) {
     }
 }
 
-/// Python's recorded answer, plus the resource date that only Rust shows (#768).
-fn with_checked(recorded: &Value) -> Value {
+/// Python's recorded answer with the native resource and shortlist dates.
+fn switch_answer(name: &str, recorded: &Value) -> Value {
     let link = r#""link": "https://example.com/book""#;
     let text = recorded.as_str().unwrap();
     assert!(text.contains(&format!("{link}}}")));
-    text.replace(
+    let mut answer = text.replace(
         &format!("{link}}}"),
         &format!(r#"{link}, "checked": null}}"#),
-    )
-    .into()
+    );
+    // Intentional difference (#3346): on Nov 20 the companies are from
+    // Nov 17. The Nov 19 file supplies only the plan and stays the repair target.
+    if name == "borrow a shortlist" {
+        let old = r#""switch": {"date": "2026-11-19", "days_old": 1,"#;
+        assert!(answer.contains(old));
+        answer = answer.replacen(old, r#""switch": {"date": "2026-11-17", "days_old": 3,"#, 1);
+    }
+    answer.into()
 }
 
 /// Intentional difference (#3273): when no job-switch file is read, the plan
@@ -210,7 +253,7 @@ fn the_command_center_answers_like_python_or_forwards() {
         let name = case["name"].as_str().unwrap();
         let home = home(&switch, case);
         let state = front(&switch, case["now"].as_str().unwrap(), &home);
-        assert_miss_then_hit(&state, &with_checked(&case["want"]), name);
+        assert_miss_then_hit(&state, &switch_answer(name, &case["want"]), name);
         only_read_rows(&home, name);
         for (path, before) in case["files"].as_object().unwrap() {
             assert_eq!(

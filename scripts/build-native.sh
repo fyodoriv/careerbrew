@@ -27,7 +27,9 @@ sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml config/native-routes.t
 # The key of careerbrew-scan (#3179): the workspace's Cargo files and the crates
 # it compiles, not the command crate. Hash the bytes even for unchanged mtimes.
 scan_key() {
-  local inputs=(Cargo.toml Cargo.lock rust-toolchain.toml
+  # A Mac's bash 3.2 keeps only one word of braces after `local name=(`.
+  local inputs
+  inputs=(Cargo.toml Cargo.lock rust-toolchain.toml
     crates/{setup,vault,policy,purevec}/{Cargo.toml,src})
   local path
   for path in rust-toolchain .cargo/config .cargo/config.toml; do

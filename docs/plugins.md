@@ -404,7 +404,7 @@ Files checked as plain text alone, including files that fail to parse, count tow
 
 ## Problems a plugin command finds
 
-A plugin slash command that runs a checkup can mirror the last step of `/careerbrew-checkup`. It lists each problem it found, searches the plugin's own tracker for a duplicate first, files the rest there, and reports the ids. A careerbrew problem goes to careerbrew through `/careerbrew-checkup`'s step, whose drafts must pass `careerbrew privacy scan --file` (it blocks every plugin's terms), so company content never reaches this repo.
+A plugin slash command that runs a checkup can mirror the last step of `/work checkup`. It lists each problem it found, searches the plugin's own tracker for a duplicate first, files the rest there, and reports the ids. A careerbrew problem goes to careerbrew through `/work checkup`'s step, whose drafts must pass `careerbrew privacy scan --file` (it blocks every plugin's terms), so company content never reaches this repo.
 
 ## Compared with agentbrew team overlays
 
@@ -503,7 +503,7 @@ With careerbrew's `/careerbrew` first, that day runs in 4 stages: `/careerbrew`;
 
 ### Questions
 
-A step never asks the user itself (issue #261). It saves each question as a record and goes on: `careerbrew day question add <step> "<the ask>" --option <a> --pick <a> --recheck <check>`. After the last step, `careerbrew day question recheck` runs every recheck, drops the closed items, and lists the rest with their age for one batched ask.
+A step never asks the user itself (issue #261). It saves each question as a record and goes on: `careerbrew day question add <step> "<the ask>" --option <a> --pick <a> --recheck <check>`. Show only what `careerbrew day question due --json` lists at 09:00 and 16:00. It rechecks the questions and drops closed items. A leak is due now and a broken main is due after an hour if still broken.
 
 - A record is `{id, step, text, options, pick, createdAt, recheck}`, kept in the day's status file (encrypted). Open records carry over to the next morning. A blocked row's `--needs-you` and the sign-in ask are records too.
 - `recheck`: a command whose exit 0 means still open (no shell, output never read), or an `http(s)://` link. careerbrew reads only a pull request link on the configured GitHub connector (see below). For any other link, an agent checks it and runs `careerbrew day question close <id>`. Empty means it stays open until closed.

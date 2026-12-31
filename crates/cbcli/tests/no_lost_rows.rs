@@ -4,6 +4,9 @@
 
 #[cfg(target_os = "linux")]
 mod common;
+#[cfg(target_os = "linux")]
+#[path = "common/lock_probe.rs"]
+mod lock_probe;
 mod port_home;
 
 use careerbrew_vault::lock::with_lock;
@@ -31,6 +34,45 @@ fn an_edit_keeps_what_another_command_saved_while_the_editor_was_open() {
     let envs = [("EDITOR", editor.to_str().unwrap())];
     let (code, said) = home.tty(NOW, &envs, &["data", "edit", "goals.yaml"]);
     assert_eq!(home.read("goals.yaml"), "goals: [theirs]\n", "{said}");
+    assert!(said.contains("changed while the editor was open"), "{said}");
+    assert_eq!(code, 1, "{said}");
+}
+
+/// #3309: a profile edit takes the lock of the other profile writers, so it
+/// waits for them and then sees what they saved.
+#[test]
+fn a_profile_edit_waits_for_the_other_profile_writers() {
+    let home = Home::new(&[SETTINGS, ("profile.yaml", "name: Alex\n")]);
+    let target = home.data.join("profile.yaml");
+    let closed = home.base.join("editor-closed");
+    let editor = home.base.join("editor.sh");
+    let script = format!(
+        "#!/bin/sh\nprintf 'name: Mine\\n' > \"$1\"\n: > '{}'\n",
+        closed.display()
+    );
+    std::fs::write(&editor, script).unwrap();
+    std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let envs = [("EDITOR", editor.to_str().unwrap())];
+    let lock = home.data.join(".profile-set.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let (early, code, said) = std::thread::scope(|scope| {
+        let edit = scope.spawn(|| home.tty(NOW, &envs, &["data", "edit", "profile.yaml"]));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !closed.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(WAIT);
+        let early = home.read("profile.yaml");
+        std::fs::write(&target, "name: Theirs\n").unwrap();
+        drop(held);
+        let (code, said) = edit.join().unwrap();
+        (early, code, said)
+    });
+    assert_eq!(
+        early, "name: Alex\n",
+        "saved while another writer held the lock"
+    );
+    assert_eq!(home.read("profile.yaml"), "name: Theirs\n", "{said}");
     assert!(said.contains("changed while the editor was open"), "{said}");
     assert_eq!(code, 1, "{said}");
 }
@@ -315,7 +357,7 @@ fn owner_waits_for_clock_handoff_without_locking_the_home() {
             std::fs::File::open(lock).unwrap().try_lock(),
             Err(std::fs::TryLockError::WouldBlock)
         ));
-        std::fs::File::open(&home.data).unwrap().try_lock().unwrap();
+        lock_probe::acquire(&std::fs::File::open(&home.data).unwrap()).unwrap();
         (clock, owner)
     })
     .unwrap();

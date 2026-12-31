@@ -69,7 +69,11 @@ pub(crate) fn request_block(
     if id == "now" {
         schedule_times_ok(ctx, &at, 1)?;
     }
-    let loaded = load(ctx, request, &at, days)?;
+    let loaded = if id == "week" {
+        load_week(ctx, request, &at, days)?
+    } else {
+        load(ctx, request, &at, days)?
+    };
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let (planner, now) = (&loaded.planner, loaded.day_plan.now);
     let mut out = vec![
@@ -88,7 +92,7 @@ pub(crate) fn request_block(
         out.push(("tomorrow", tomorrow(planner, now, &labels)?));
     } else {
         let horizons = focus::planned(planner, now)?;
-        out.push(("horizon", planned_horizon(id, &horizons, planner, &labels)?));
+        out.push(("horizon", planned_horizon(id, &horizons, &loaded, &labels)?));
         let day = loaded.day_plan.day.0;
         plan = Some((horizons.today_n, planner.inputs.calendar.day(day).len()));
     }
@@ -126,9 +130,10 @@ fn tomorrow(planner: &Planner, now: i64, labels: &Labels) -> Option<J> {
 fn planned_horizon(
     id: &str,
     horizons: &focus::Horizons,
-    planner: &Planner,
+    loaded: &Loaded,
     labels: &Labels,
 ) -> Option<J> {
+    let planner = &loaded.planner;
     let (label, items, empty) = match id {
         "today" => (
             "Today",
@@ -152,12 +157,34 @@ fn planned_horizon(
         .iter()
         .map(|item| horizon_item(item, planner, labels))
         .collect::<Option<Vec<_>>>()?;
-    Some(json::obj(vec![
+    let mut row = vec![
         ("id", json::s(id)),
         ("label", json::s(label)),
         ("items", J::List(items)),
         ("empty", json::s(empty)),
-    ]))
+    ];
+    if id == "week" {
+        add_repairs(&mut row, loaded, 7, false);
+    }
+    Some(json::obj(row))
+}
+
+fn add_repairs(row: &mut Vec<(&str, J)>, loaded: &Loaded, days: i64, explain_limits: bool) {
+    let mut notes = careerbrew_day::page::week_repairs(
+        &loaded.planner.inputs.calendar,
+        loaded.day_plan.day.0,
+        days,
+    );
+    if explain_limits {
+        notes
+            .push("careerbrew could not read a calendar, so it cannot say which tasks fit.".into());
+    }
+    if !notes.is_empty() {
+        row.push((
+            "calendar_errors",
+            J::List(notes.into_iter().map(json::s).collect()),
+        ));
+    }
 }
 
 /// `server.focus()`, which is `focus.build()`: every Dashboard block at one
@@ -177,7 +204,7 @@ pub(crate) fn request_all(ctx: &Context, request: Request<'_, '_>) -> Option<J> 
     schedule_times_ok(ctx, &at, 1)?;
     // The planner refuses before it writes. Tomorrow reads an eighth day when
     // the next workday is a week away.
-    let loaded = load(ctx, request, &at, 8)?;
+    let loaded = load_week(ctx, request, &at, 8)?;
     // These two can make `work/`, so they come after the planner's refusals.
     let stale = focus_views::stale(ctx, &at)?;
     let mut ladder_horizons = Vec::new();
@@ -195,7 +222,7 @@ pub(crate) fn request_all(ctx: &Context, request: Request<'_, '_>) -> Option<J> 
     let planned = focus::planned(planner, now)?;
     let mut rows = Vec::new();
     for id in ["today", "week", "month"] {
-        rows.push(planned_horizon(id, &planned, planner, &labels)?);
+        rows.push(planned_horizon(id, &planned, &loaded, &labels)?);
     }
     // Python's order: the plan `now` keeps and logs, then the Today build.
     let mut horizons = vec![right_now(ctx, &loaded, &labels, &at)?];
@@ -406,6 +433,23 @@ type Rebuild<'a, 'm> = (
 pub(crate) struct Request<'a, 'm> {
     pub dist: &'a Path,
     pub rebuild: Option<Rebuild<'a, 'm>>,
+}
+
+/// Week readers can explain a failed source alongside the remaining plan.
+fn load_week(
+    ctx: &Context,
+    request: Request<'_, '_>,
+    at: &DateTime<FixedOffset>,
+    days: i64,
+) -> Option<Loaded> {
+    load_with_lock(
+        ctx,
+        || tutor_views::repo(request.dist),
+        at,
+        days,
+        true,
+        request.rebuild,
+    )
 }
 
 pub(crate) fn load(
@@ -714,12 +758,13 @@ fn schedule_times_ok(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Op
 pub(crate) fn week(ctx: &Context, request: Request<'_, '_>, days: i64) -> Option<J> {
     let at = focus_views::clock(ctx)?;
     schedule_times_ok(ctx, &at, days)?;
-    let loaded = load(ctx, request, &at, days)?;
+    let loaded = load_week(ctx, request, &at, days)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let plan = loaded
         .planner
         .plan_week(loaded.day_plan.day.0, loaded.day_plan.now, days);
-    let connected = loaded.planner.inputs.calendar.connected;
+    let inputs = &loaded.planner.inputs;
+    let calendar = &inputs.calendar;
     let mut out = Vec::new();
     for (i, day) in plan.days.iter().enumerate() {
         let (meetings, schedule) = day_parts(&ctx.root, &loaded, &labels, day)?;
@@ -730,17 +775,35 @@ pub(crate) fn week(ctx: &Context, request: Request<'_, '_>, days: i64) -> Option
             .to_string();
         let last = i + 1 == plan.days.len();
         let unplaced: &[String] = if last { &plan.unplaced } else { &[] };
+        let failed = calendar.incomplete_on(day.day);
+        let unknown = failed && !calendar.readable_on(day.day);
         let mut row = vec![
             ("day", json::s(date)),
             ("weekday", json::s(weekday)),
             ("workday", J::Bool(day.workday)),
             ("meetings", meetings),
             ("schedule", schedule),
-            ("free_minutes", J::Int(day.free)),
+            (
+                "free_minutes",
+                if unknown { J::Null } else { J::Int(day.free) },
+            ),
             ("unplaced", J::List(unplaced.iter().map(json::s).collect())),
-            ("calendar_connected", J::Bool(connected)),
+            ("calendar_connected", J::Bool(calendar.connected)),
         ];
-        if last {
+        if unknown && day.workday {
+            let clock = |m: i64| format!("{:02}:{:02}", m / 60, m % 60);
+            row.push((
+                "work_hours",
+                json::s(format!(
+                    "{}–{}",
+                    clock(inputs.start_min),
+                    clock(inputs.end_min)
+                )),
+            ));
+        } else if failed && !unknown {
+            row.push(("free_minutes_at_most", J::Bool(true)));
+        }
+        if let Some(limit) = plan.day_focus.filter(|_| last) {
             let big = plan
                 .too_big
                 .iter()
@@ -753,7 +816,7 @@ pub(crate) fn week(ctx: &Context, request: Request<'_, '_>, days: i64) -> Option
                 })
                 .collect();
             row.push(("too_big", J::List(big)));
-            row.push(("day_focus_minutes", J::Int(plan.day_focus)));
+            row.push(("day_focus_minutes", J::Int(limit)));
         }
         let titles = unplaced
             .iter()
@@ -765,19 +828,7 @@ pub(crate) fn week(ctx: &Context, request: Request<'_, '_>, days: i64) -> Option
     // Python's carry-over lookup makes `day/`.
     work_views::make_dirs(ctx, &["work", "day"])?;
     let mut answer = vec![("days", J::List(out))];
-    // A failed subscription affects the whole week. Show its repair once.
-    let notes: Vec<_> = loaded
-        .planner
-        .inputs
-        .calendar
-        .errors_on(loaded.day_plan.day.0)
-        .iter()
-        .filter(|note| careerbrew_day::meetings::damage::is_subscription_note(note))
-        .map(json::s)
-        .collect();
-    if !notes.is_empty() {
-        answer.push(("calendar_errors", J::List(notes)));
-    }
+    add_repairs(&mut answer, &loaded, days, plan.day_focus.is_none());
     Some(json::obj(answer))
 }
 

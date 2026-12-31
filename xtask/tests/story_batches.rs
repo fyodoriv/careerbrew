@@ -43,7 +43,7 @@ fn batch(native: bool, share: &str, variant: &str, jobs: &str, gate: bool) -> Re
             ("01-a","# e2e: weight: 20\necho a >>runs\nif test -f broken; then echo error >&2; exit 42; fi\n"),
             ("02-b","# e2e: serial: isolation\necho b >>runs\n"),
             ("03-c","# e2e: weight: 30 slow\n# npx playwright\nbrowser_story() { :; }\necho c >>runs\ntest -z \"$E2E_SHARD\"\n"),
-            ("04-d","echo d >>runs\n")
+            ("04-d","echo d >>runs\necho 'slowest: 1.0 s a case'\necho hidden\n")
         ] {
             let body = if gate {
                 format!("test -z \"$CHECK_STEPS$RUST_TEST_GROUP$E2E_SHARD\" || exit 44\n{body}")
@@ -161,6 +161,8 @@ fn schedule_and_cache() {
         assert_eq!(actual, run(false, "", variant, "1"), "{variant}");
         if variant == "ok" {
             assert_eq!(actual.runs, "c\na\nd\nb\n");
+            assert!(actual.lines.iter().any(|l| l == "slowest: 1.0 s a case"));
+            assert!(!actual.lines.iter().any(|l| l == "hidden"));
             assert!(actual.receipt.is_some());
         }
         if variant == "drift" || variant == "outside" {

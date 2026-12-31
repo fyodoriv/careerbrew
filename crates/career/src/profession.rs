@@ -854,7 +854,7 @@ fn gaps(
     Some(out)
 }
 
-fn first_step(name: &str, gaps: &[Gap]) -> String {
+fn preparation(name: &str, gaps: &[Gap]) -> Option<String> {
     let tools: Vec<&str> = gaps
         .iter()
         .filter_map(|g| match g {
@@ -869,20 +869,20 @@ fn first_step(name: &str, gaps: &[Gap]) -> String {
     });
     if let Some((what, share)) = degree {
         if share >= 0.5 {
-            return format!("Ask one person who hires for this job if experience can replace a {what}. Most postings read here ask for one.");
+            return Some(format!("Ask one person who hires for this job if experience can replace a {what}. Most postings read here ask for one."));
         }
     }
     if !tools.is_empty() {
-        return format!("Build one small public project that uses {}. Postings ask for them and your profile does not list them.", tools.join(" and "));
+        return Some(format!("Build one small public project that uses {}. Postings ask for them and your profile does not list them.", tools.join(" and ")));
     }
     let known = gaps.iter().find_map(|g| match g {
         Gap::Knowledge(what, points) => Some((what, *points)),
         _ => None,
     });
     match known {
-        Some((what, points)) if points >= 2.0 => format!("Ask the regulator or one school which licence and program this job needs ({name}). It needs much more {what} than your job now."),
-        Some((what, _)) => format!("Take one short course in {what}. It is the largest knowledge difference between the two jobs."),
-        None => "Apply to the three newest openings in the sample and log each one.".to_owned(),
+        Some((what, points)) if points >= 2.0 => Some(format!("Ask the regulator or one school which licence and program this job needs ({name}). It needs much more {what} than your job now.")),
+        Some((what, _)) => Some(format!("Take one short course in {what}. It is the largest knowledge difference between the two jobs.")),
+        None => None,
     }
 }
 
@@ -961,6 +961,8 @@ fn compute(report: &Report) -> Option<Computed> {
         let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
         let limit = if rule == "ask-first" {
             f64::INFINITY
+        } else if rule == "pay" {
+            rules::pay_wrong_limit(rows.len(), person.floor) as f64
         } else {
             rules::WRONG_MAX
         };
@@ -1079,8 +1081,10 @@ fn compute(report: &Report) -> Option<Computed> {
         };
         let mut pay = pay_facts(&paid, report, &person)?;
         let floor = mine_of("pay_floor");
-        if let Some((low, high)) = pay.floor_share {
+        if rules::needs_pay_check(person.floor, pay.floor_share, check("pay")?.status) {
             needed.push("pay".into());
+        }
+        if let Some((low, high)) = pay.floor_share {
             inputs.push(("pay_floor", floor?.clone()));
             let check = check("pay")?;
             shares.push((spread(low, check).0, spread(high, check).1));
@@ -1123,18 +1127,22 @@ fn compute(report: &Report) -> Option<Computed> {
             levels = counter(texted.iter().map(|r| LEVELS[r.level]));
         }
         let openings_text = openings.count_text(again.len(), ask.len());
+        use rules::Outlook;
+        let outlook;
         let mut estimate = None;
         let said: String;
         if !(openings.found > 0 || !again.is_empty() || !ask.is_empty()) {
+            outlook = Outlook::NoOpenings;
             said = format!("{}: no opening found here in the sources read, so there is no estimate. It does not mean that there are no jobs.", m.name);
         } else if !stopped.is_empty() {
-            said = format!(
-                "{}: not shown. 6 or more sample rows were wrong for {}. {}",
-                m.name,
-                stopped.join(", "),
-                rules::after_wrong_rows(&stopped)
+            outlook = Outlook::Withheld;
+            said = rules::withheld(
+                &m.name,
+                &stopped,
+                (check("pay")?.labelled - check("pay")?.right) as usize,
             );
         } else if !waiting.is_empty() {
+            outlook = Outlook::Unchecked;
             said = format!(
                 "{}: not checked. Label the samples first: {}.",
                 m.name,
@@ -1178,8 +1186,10 @@ fn compute(report: &Report) -> Option<Computed> {
                 })
             };
             if most == 0 {
+                outlook = Outlook::AllRejected;
                 said = format!("{}: every sample row was wrong, so no opening counts here. Change the job titles of this meaning and check again.", m.name);
             } else if shown.jobs_high != 0 {
+                outlook = Outlook::Estimate;
                 if shown.hours_application == 0.0 {
                     return None;
                 }
@@ -1236,6 +1246,7 @@ fn compute(report: &Report) -> Option<Computed> {
                 }
                 estimate = Some(found);
             } else {
+                outlook = Outlook::NoFit;
                 let mut limits = Vec::new();
                 for (key, words) in [
                     ("education", "the education you have now"),
@@ -1261,7 +1272,12 @@ fn compute(report: &Report) -> Option<Computed> {
             .cloned()
             .unwrap_or_else(|| map(Vec::new()));
         let mut found_gaps = gaps(m, &texted, report, &person, &checked)?;
-        let mut step = first_step(&m.name, &found_gaps);
+        let mut step = outlook.step(
+            preparation(&m.name, &found_gaps),
+            person.floor,
+            &pay.currency,
+            pay.floor_share,
+        );
         let mut stop_after = rules::stop_line(screen.low * SWITCH.0, screen.high * SWITCH.1);
         let state = if estimate.is_some() {
             "estimate"

@@ -30,9 +30,11 @@ triple() {
   esac
 }
 # The newest releases this checkout holds. A release without files yet leaves the one before it.
-tags() { git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname 2>/dev/null | sed -n 1,3p; }
+tags() { git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname 2>/dev/null | sed -n 1,10p; }
 rust_here() { (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1; }
 downloaded() { [ -f "$marker" ] && "$program" --version >/dev/null 2>&1 </dev/null; }
+at_least() { [ "$1" = "$2" ] || [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
+current_release() { [[ "$1" == v[0-9]* ]] && { [ -z "$2" ] || at_least "$1" "$2"; }; }
 sha256() {
   "${sha256_cmd[@]}" "$1" | awk '{print $1}'
 }
@@ -77,7 +79,7 @@ if [ "${1:-}" = --check ]; then
     exit 1
   fi
   if downloaded; then
-    [ "$(cat "$marker")" = "$(tags | sed -n 1p)" ] && exit 0
+    current_release "$(cat "$marker")" "$(tags | sed -n 1p)" && exit 0
     exit 1
   fi
   bash scripts/build-native.sh --check-source && exit 0
@@ -90,25 +92,20 @@ if rust_here || bash scripts/build-native.sh --check-source; then
 fi
 
 # The daily update fetches with --no-tags, so a new release is seen only when asked for. Offline is fine.
-offline=no
-GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin >/dev/null 2>&1 </dev/null || offline=yes
-installed=""
-# An interrupted rename can leave the previous program usable. Keep retrying the tag.
-if downloaded && grep -Eq '^(v[0-9]|unfinished$)' "$marker"; then installed="$(cat "$marker")"; fi
-keep_release() {
-  if [ "$installed" = unfinished ]; then
-    echo "native program: download interrupted. The working program stays until the next retry" >&2
-  else
-    echo "native program: no newer download; the program of $installed stays" >&2
-  fi
-  exit 0
-}
+GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin >/dev/null 2>&1 </dev/null || true
 
 name="$(triple)"
+releases="$(tags || true)"
+installed=""
+if downloaded; then
+  installed="$(cat "$marker")"
+  # No known newer version means no download and no permission prompt.
+  current_release "$installed" "${releases%%$'\n'*}" && exit 0
+  [[ "$installed" == v[0-9]* ]] || installed=unfinished
+fi
 role=0
-if [ -n "$name" ] && [ -n "$(tags)" ]; then personal || role=$?; fi
+if [ -n "$name" ] && [ -n "$releases" ]; then personal || role=$?; fi
 if [ "$role" != 0 ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
-  if [ -n "$installed" ]; then keep_release; fi
   {
     if [ "$role" = 1 ]; then
       echo "native program not downloaded: this corporate machine needs approval."
@@ -152,18 +149,35 @@ if [ ! -f "$marker" ] && "$program" --version >/dev/null 2>&1 </dev/null; then
     built_at="$(date -r "$program" +%s)"
   }
 fi
-for tag in $([ -z "$name" ] || tags); do
+# After an interrupted rename the marker cannot tell us which program runs.
+# Retry the newest archive only, and never go below the running version.
+interrupted() {
+  echo "Download interrupted. Keeping the working program until the newer release is available." >&2
+  exit 1
+}
+retry=""
+if [ "$installed" = unfinished ]; then
+  version="$("$program" --version </dev/null)"
+  retry="v${version#careerbrew }"
+fi
+[ -n "$name" ] || releases=""
+for tag in $releases; do
+  if [ -n "$retry" ] && ! at_least "$tag" "$retry"; then interrupted; fi
   [ -z "$local_commit" ] || git merge-base --is-ancestor "$local_commit" "$tag" 2>/dev/null || continue
   [ -z "$built_at" ] || [ "$(git log -1 --format=%ct "$tag^{commit}")" -gt "$built_at" ] || continue
-  if [ "$installed" = "$tag" ]; then
-    if [ -n "$work" ] || [ "$offline" = yes ]; then keep_release; fi
-    exit 0
-  fi
   file="careerbrew-$name.tar.gz"
   mkdir -p target/release
   rm -rf "$work"
   work="$(mktemp -d target/release/.download.XXXXXX)"
-  get "$work/$file" "$base/$tag/$file" && get "$work/$file.sha256" "$base/$tag/$file.sha256" || continue
+  if ! get "$work/$file" "$base/$tag/$file" || ! get "$work/$file.sha256" "$base/$tag/$file.sha256"; then
+    [ -z "$retry" ] || interrupted
+    if [ -n "$installed" ]; then
+      echo "native program: no newer download; the program of $installed stays" >&2
+      echo "Could not download $tag. Retry scripts/native-program.sh when the release is available." >&2
+      exit 1
+    fi
+    continue
+  fi
   # The hash of the file that was asked for; the .sha256 file does not choose what is checked.
   if ! digest="$(sha256 "$work/$file")" || [ -z "$digest" ] || [ "$digest" != "$(awk 'NR==1{print $1}' "$work/$file.sha256")" ]; then
     echo "native program not installed: the checksum of $file ($tag) is wrong; nothing was changed" >&2
@@ -189,6 +203,9 @@ for tag in $([ -z "$name" ] || tags); do
   exit 0
 done
 
-if [ -n "$installed" ]; then keep_release; fi
+if downloaded; then
+  echo "native program: no newer download; the program of $(cat "$marker") stays" >&2
+  exit 1
+fi
 # The build says what is missing.
 exec bash scripts/build-native.sh

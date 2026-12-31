@@ -1,0 +1,1 @@
+scripts/check-test-checkout.sh,keep-native,rust-00,Verify the event commit and tracked files after hosted tests (#3428)

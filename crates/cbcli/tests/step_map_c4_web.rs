@@ -8,6 +8,7 @@ use port_home::{column, Home, BIN};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::os::unix::fs::PermissionsExt;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -195,6 +196,46 @@ fn the_ranked_view_has_the_numbers_of_priority_show() {
         let line = out.lines().find(|line| line.contains(start));
         assert!(line.is_some_and(|line| line.ends_with(counts)), "{out}");
     }
+}
+
+#[test]
+fn a_priority_change_in_another_session_invalidates_put_back() {
+    // Intentional difference from Python (#3376). The live poll tracks settings.
+    let home = Home::new(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_priority: ['alpha=old-*', 'beta']\n",
+    )]);
+    let server = serve(&home, NOW);
+    let poll = || get(&server, "/api/changes")["version"].clone();
+    assert_eq!(priorities(&server), ["alpha", "beta"]);
+    assert_eq!(
+        get(&server, "/api/priority")["projects"][0]["match"],
+        json!(["old-*"])
+    );
+    let removed = act(&server, "work.priority.remove", json!({"project": "alpha"}));
+    assert_eq!(removed["exit"], 0);
+    assert_eq!(priorities(&server), ["beta"]);
+    let before = poll();
+    assert_eq!(poll(), before);
+
+    home.ok(
+        NOW,
+        &[
+            "work", "priority", "set", "alpha", "--rank", "2", "--match", "new-*",
+        ],
+    );
+    let after = poll();
+    assert_ne!(after, before);
+    let fresh = get(&server, "/api/priority");
+    let alpha = &fresh["projects"][1];
+    assert_eq!(alpha["name"], "alpha");
+    assert_eq!(alpha["rank"], 2);
+    assert_eq!(alpha["match"], json!(["new-*"]));
+    assert_eq!(poll(), after);
+
+    let settings = home.data.join("settings.yaml");
+    std::fs::set_permissions(settings, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert_eq!(poll(), after);
 }
 
 #[test]

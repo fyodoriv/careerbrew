@@ -602,7 +602,7 @@ fn changed_final_entries_fail_closed_before_reading() {
 
 #[test]
 fn command_requires_the_whole_telemetry_consent_paragraph() {
-    let text = include_str!("../../../commands/careerbrew.md");
+    let text = include_str!("../../../skills/careerbrew-work-day/parts/app.md");
     let reduced = text
         .lines()
         .filter(|line| !line.starts_with("Usage counts:"))

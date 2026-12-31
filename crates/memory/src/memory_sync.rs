@@ -12,8 +12,9 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 const NOTE_DAYS: i64 = 7;
 const KEEP_DAYS: i64 = 60;
@@ -937,8 +938,9 @@ fn local_now(root: &Path) -> Result<DateTime<FixedOffset>> {
 }
 
 pub fn aliases(id: &str) -> BTreeSet<String> {
-    Regex::new(r"^slack:[^:]+:(\d+\.\d+)$")
-        .unwrap()
+    static SLACK_MESSAGE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^slack:[^:]+:(\d+\.\d+)$").unwrap());
+    SLACK_MESSAGE
         .captures(id)
         .map(|found| BTreeSet::from([format!("slack:{}", &found[1])]))
         .unwrap_or_default()
@@ -1297,6 +1299,57 @@ fn prune(cut: &str, notes: &mut Value, present: Option<&BTreeSet<String>>) {
     }
 }
 
+/// True when more than one open project writes to the notes file `key`.
+/// Only then does a note keep the heading of its section (#3309): equal lines
+/// of two projects must not be taken for each other. The heading is saved in
+/// `headings`, beside `notes`: Python reads each note row as a pair.
+fn shared(root: &Path, every: &Value, wanted: &str) -> bool {
+    let users = every
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(name, row)| {
+            let memory = projects::notes_path(every, name);
+            text(field(row, "archived_at")).is_empty()
+                && !memory.is_empty()
+                && key(root, &memory) == wanted
+        });
+    users.take(2).count() > 1
+}
+
+// A row stopped mid-removal carries the heading of the section it was taken
+// from. Every other row has its heading beside the rows.
+fn heading_of<'a>(notes: &'a Value, saved_headings: &'a Value, id: &str) -> Option<&'a str> {
+    notes[id][4]
+        .as_str()
+        .or_else(|| saved_headings[id].as_str())
+}
+
+// The confirmed note that owns the line under `heading`: the one written in
+// that section, or one with no usable heading, as before headings were saved.
+fn claim(
+    confirmed: &mut Vec<String>,
+    notes: &Value,
+    heading: Option<&str>,
+    saved_headings: &Value,
+    headings: &BTreeSet<String>,
+    named: &BTreeSet<String>,
+) -> Option<String> {
+    let saved = |id: &String| heading_of(notes, saved_headings, id);
+    let at = confirmed
+        .iter()
+        .rposition(|id| saved(id).is_some() && saved(id) == heading)
+        .or_else(|| {
+            confirmed.iter().rposition(|id| match (saved(id), heading) {
+                (Some(saved), Some(heading)) => {
+                    !headings.contains(saved) && !named.contains(heading)
+                }
+                _ => true,
+            })
+        })?;
+    Some(confirmed.remove(at))
+}
+
 // Known sections distinguish generated bullets from matching owner copies.
 fn generated_sections(rec: &Value, text: &str) -> Vec<std::ops::Range<usize>> {
     let header = Regex::new(r"^## \d{4}-\d{2}-\d{2} work tools: \d+ new item\(s\)").unwrap();
@@ -1326,8 +1379,10 @@ fn stage_notes<'a>(
     changes: impl Iterator<Item = (&'a String, Value)>,
 ) -> Result<()> {
     let file = &mut state["files"][key];
-    if let Some(owned) = rec.get("own") {
-        file["own"] = owned.clone();
+    for key in ["own", "headings"] {
+        if let Some(value) = rec.get(key) {
+            file[key] = value.clone();
+        }
     }
     for (id, note) in changes {
         file["notes"][id] = note;
@@ -1482,6 +1537,7 @@ fn sync_out_inner(
                 let mut groups = BTreeMap::<String, Vec<String>>::new();
                 let hashes: BTreeSet<_> = present.iter().map(|line| digest(line)).collect();
                 let mut pending = Map::new();
+                let mut tags = BTreeMap::new();
                 for (id, item) in &work.items {
                     let id_digest = digest(id);
                     let old = notes.get(&id_digest);
@@ -1504,13 +1560,24 @@ fn sync_out_inner(
                         .map(|when| when.date_naive().to_string())
                         .unwrap_or_default();
                     let hash = digest(&format!("- {line}"));
+                    let tag = header_for(&work.for_[id]);
+                    tags.insert(id_digest.clone(), tag.clone());
                     pending.insert(id_digest, json!([hash, day]));
-                    groups
-                        .entry(header_for(&work.for_[id]))
-                        .or_default()
-                        .push(line);
+                    groups.entry(tag).or_default().push(line);
                 }
                 if !groups.is_empty() {
+                    let keeps_heading = shared(root, &every, &key);
+                    for (id, tag) in &tags {
+                        if keeps_heading {
+                            let count = groups[tag].len();
+                            let title = format!("{header}: {count} new item(s){tag}");
+                            rec["headings"][id] = json!(line_id(&format!("## {title}")));
+                        } else if let Some(map) =
+                            rec.get_mut("headings").and_then(Value::as_object_mut)
+                        {
+                            map.remove(id);
+                        }
+                    }
                     let section_text = groups
                         .iter()
                         .map(|(tag, lines)| {
@@ -1552,6 +1619,9 @@ fn sync_out_inner(
                     notes[id] = value;
                 }
                 prune(&cutoff, &mut notes, Some(&hashes));
+                if let Some(map) = rec.get_mut("headings").and_then(Value::as_object_mut) {
+                    map.retain(|id, _| notes.get(id).is_some());
+                }
                 rec["notes"] = notes;
                 state["files"][&key] = rec;
                 Ok(())
@@ -1583,7 +1653,7 @@ pub fn forget_personal(root: &Path) -> Result<usize> {
     forget(root, &personal_ids(root)?)
 }
 
-/// Remove the notes for exactly the events marked personal by this command.
+/// Remove the requested notes and finish pending removals in the same files.
 pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
     Ok(forget_with(root, ids, false, false, &mut |_| Ok(()))?.0)
 }
@@ -1657,12 +1727,18 @@ fn forget_with(
                 .flat_map(|rows| rows.keys())
                 .filter(|id| {
                     (want.contains(*id) && notes[*id].get(0) != Some(&Value::Null))
-                        || (resume_removals && removal_keep(&notes[*id]).is_some())
+                        || removal_keep(&notes[*id]).is_some()
                 })
                 .cloned()
                 .collect::<Vec<_>>();
-            if hit.is_empty() {
+            if hit.is_empty() || (!resume_removals && !hit.iter().any(|id| want.contains(id))) {
                 continue;
+            }
+            // Replacing this file invalidates every staged fingerprint in it.
+            // Resolve older marks (including Undo) against the same original.
+            let mut also_personal = BTreeSet::new();
+            if !resume_removals && hit.iter().any(|id| !want.contains(id)) {
+                also_personal.extend(personal_ids(root)?.iter().map(|id| digest(id)));
             }
             // Neither a staged addition nor a later sighting proves ownership.
             let requested = hit.len();
@@ -1677,6 +1753,7 @@ fn forget_with(
             let path = PathBuf::from(&key);
             let mut deleted = BTreeMap::new();
             let mut cancelled = BTreeSet::new();
+            let mut uncertain = BTreeSet::new();
             let reported = left.len();
             let result = (|| -> Result<bool> {
                 if hit.is_empty() {
@@ -1695,6 +1772,17 @@ fn forget_with(
                     rec = current;
                 }
                 let mut lines = keep_ends(&before);
+                // Both rewrite paths replace the file by rename. Even identical
+                // text on a replacement file cannot prove we still own a line.
+                let metadata = std::fs::metadata(&path)?;
+                let fingerprint = |text: &str| {
+                    digest(&format!(
+                        "{}:{}:{}",
+                        metadata.dev(),
+                        metadata.ino(),
+                        text.trim_end()
+                    ))
+                };
                 // A heading edit can hide the section. Count the whole file
                 // before deciding whether a digest is unique or absent.
                 let sections = if rec.get("own").is_some() {
@@ -1702,6 +1790,12 @@ fn forget_with(
                 } else {
                     Vec::new()
                 };
+                // Edits elsewhere need not block a retry in an intact section.
+                let originals = sections
+                    .iter()
+                    .map(|s| (s.start, fingerprint(&lines[s.clone()].concat())))
+                    .collect::<BTreeMap<_, _>>();
+                let whole = std::cell::OnceCell::new();
                 let mut positions = BTreeMap::<String, Vec<usize>>::new();
                 for (index, line) in lines.iter().enumerate() {
                     let hash = line_id(line);
@@ -1715,36 +1809,110 @@ fn forget_with(
                     .map(|s| line_id(lines[s.start]))
                     .collect::<BTreeSet<_>>();
                 let mut counts = BTreeMap::new();
+                let mut ambiguous = false;
                 for (hash, indexes) in positions {
+                    // Equal bullets can belong to different events. Count all
+                    // owners, even when only one of those events was marked.
+                    let mut matching = sections
+                        .iter()
+                        .filter(|section| indexes.iter().any(|index| section.contains(index)));
+                    if matching.nth(1).is_some() {
+                        let generated = indexes
+                            .iter()
+                            .filter(|&index| sections.iter().any(|s| s.contains(index)))
+                            .count();
+                        let owners = notes
+                            .as_object()
+                            .into_iter()
+                            .flat_map(|rows| rows.values())
+                            .filter(|note| !unconfirmed(note) && note[0] == hash)
+                            .count();
+                        if generated > owners {
+                            // A copied section can also match the fingerprint.
+                            // Leave only these records pending, including Undo.
+                            ambiguous = true;
+                            hit.retain(|id| notes[id][0] != hash);
+                            continue;
+                        }
+                    }
                     let total = indexes.len();
                     let mut remaining = total;
-                    let mut ids = copies.remove(&hash).unwrap_or_default();
+                    let ids = copies.remove(&hash).unwrap_or_default();
                     // A person may have removed their copy since we staged
                     // the rewrite. Resolve generated lines before counting.
-                    ids.sort_by_key(|id| removal_keep(&notes[id]).is_some());
                     let unique = total == 1
                         && ids
                             .iter()
                             .all(|id| removal_keep(&notes[id]).unwrap_or(0) == 0);
+                    let (mut pending, mut confirmed): (Vec<_>, Vec<_>) = ids
+                        .into_iter()
+                        .partition(|id| removal_keep(&notes[id]).is_some());
+                    let mut unmatched = false;
+                    let named = notes
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .filter(|(_, note)| note[0] == hash)
+                        .filter_map(|(id, _)| heading_of(&notes, &rec["headings"], id))
+                        .map(str::to_owned)
+                        .collect::<BTreeSet<_>>();
                     for index in indexes {
                         let section = sections.iter().find(|s| s.contains(&index));
                         if section.is_none() && !unique {
                             continue;
                         }
-                        let Some(id) = ids.pop() else { break };
-                        if !want.contains(&id) {
+                        let original = section.map_or_else(
+                            || whole.get_or_init(|| fingerprint(&before)),
+                            |s| &originals[&s.start],
+                        );
+                        // A pending removal (including Undo) can claim only its
+                        // original section. A confirmed event may own an equal
+                        // line left behind after that rewrite already finished.
+                        let owner = pending
+                            .iter()
+                            .position(|id| notes[id][5].as_str() == Some(original.as_str()))
+                            .map(|at| pending.swap_remove(at))
+                            .or_else(|| {
+                                let heading = section.map(|s| line_id(lines[s.start]));
+                                let heading = heading.as_deref();
+                                claim(
+                                    &mut confirmed,
+                                    &notes,
+                                    heading,
+                                    &rec["headings"],
+                                    &headings,
+                                    &named,
+                                )
+                            });
+                        let Some(id) = owner else {
+                            unmatched = true;
+                            continue;
+                        };
+                        if !want.contains(&id) && !also_personal.contains(&id) {
                             // Undo won before the rewrite. Keep the original bullet.
                             cancelled.insert(id);
                             continue;
                         }
-                        deleted.insert(id, section.map(|s| line_id(lines[s.start])));
+                        deleted.insert(
+                            id,
+                            (section.map(|s| line_id(lines[s.start])), original.clone()),
+                        );
                         lines[index] = "";
                         remaining -= 1;
                         if let Some(section) = section {
                             touched.insert(section.start);
                         }
                     }
+                    if unmatched {
+                        uncertain.extend(pending);
+                    }
                     counts.insert(hash, remaining);
+                }
+                if ambiguous && can_report {
+                    let file = note_filename(root, &path);
+                    left.push(KeptNote::ReviewCopy(format!(
+                        "Review {file}. Multiple sections match. Move your copy under a personal heading, then run `careerbrew work project sync`."
+                    )));
                 }
                 for section in sections {
                     if touched.contains(&section.start)
@@ -1758,6 +1926,10 @@ fn forget_with(
                 // A finished rewrite may leave the person's copies behind.
                 let total = hit.len();
                 hit.retain(|id| {
+                    if uncertain.contains(id) {
+                        review_copy = true;
+                        return can_report;
+                    }
                     let remaining = counts
                         .get(&text(notes[id].get(0)))
                         .copied()
@@ -1770,8 +1942,7 @@ fn forget_with(
                     }
                     // Only finish an uncertain removal when the caller can
                     // show the one-time warning. Silent sync leaves it pending.
-                    let unknown_section = notes[id][4]
-                        .as_str()
+                    let unknown_section = heading_of(&notes, &rec["headings"], id)
                         .is_none_or(|heading| !headings.contains(heading));
                     review_copy |= unknown_section;
                     !unknown_section || can_report
@@ -1783,10 +1954,13 @@ fn forget_with(
                     return Ok(true);
                 }
                 let new = lines.concat();
-                let changes = deleted.iter().map(|(id, heading)| {
+                let changes = deleted.iter().map(|(id, (heading, original))| {
                     let note = &notes[id];
                     let keep = counts[&text(note.get(0))];
-                    (id, json!([note[0], note[1], "remove", keep, heading]))
+                    (
+                        id,
+                        json!([note[0], note[1], "remove", keep, heading, original]),
+                    )
                 });
                 stage_notes(root, &mut state, &key, &rec, changes)?;
                 observer(&path)?;
@@ -1807,8 +1981,14 @@ fn forget_with(
                     let file = note_filename(root, &path);
                     left.push(KeptNote::ReviewCopy(format!("Review {file}. The remaining line may be your own copy or an old generated line.")));
                 }
+                // Undo gives a shared file's note back with its heading.
+                let keeps_heading = !cancelled.is_empty()
+                    && projects::load(root).is_ok_and(|every| shared(root, &every, &key));
                 for id in hit {
                     if cancelled.contains(&id) {
+                        if keeps_heading && notes[&id][4].is_string() {
+                            rec["headings"][&id] = notes[&id][4].clone();
+                        }
                         notes[&id] = json!([notes[&id][0], notes[&id][1]]);
                         continue;
                     }

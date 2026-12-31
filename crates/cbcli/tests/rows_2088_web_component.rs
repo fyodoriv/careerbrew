@@ -326,7 +326,8 @@ fn assert_review_saved(home: &Home, body: &Value) {
         ("score_separation", json!(25.5), "KEEP"),
         ("readiness", Value::Null, "no-data"),
         ("retention", Value::Null, "no-data"),
-        ("practice_pass_rate", json!(0.5), "KEEP"),
+        // Intentional difference #3344. Only the onsite has a result.
+        ("practice_pass_rate", json!(1.0), "KEEP"),
         ("promo_coverage", json!(0.75), "WATCH"),
         ("gap_closure", json!(0.25), "KEEP"),
         ("estimate_ratio", Value::Null, "no-data"),
@@ -1202,6 +1203,65 @@ fn a_new_approval_or_repeat_does_not_discard_an_open_lesson() {
             }
         }
     }
+}
+
+#[test]
+fn web_exercise_skip_needs_no_python() {
+    // #3381: change PATH only in this test's child process. The synthetic
+    // checkout also keeps a developer's virtual environment out of the test.
+    if std::env::var_os("CB_TEST_TEACH_SKIP").is_none() {
+        let checkout = tempfile::tempdir().unwrap();
+        let knowledge = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge");
+        std::os::unix::fs::symlink(knowledge, checkout.path().join("knowledge")).unwrap();
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "web_exercise_skip_needs_no_python"])
+            .env_clear()
+            .env("CB_TEST_TEACH_SKIP", "1")
+            .env("CAREERBREW_NATIVE_REPO", checkout.path())
+            .env("PATH", checkout.path())
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "{child:?}"
+        );
+        return;
+    }
+    let home = study_home("exercise");
+    let step = view(&home, "/api/teach").1["step"].clone();
+    assert_eq!(
+        careerbrew_teacher::teacher::first_id(&step),
+        "exercise:contains-duplicate"
+    );
+    let submit = |result: Value| {
+        let body = json!({"step":step, "result":result}).to_string();
+        post(&home, "/api/teach/complete", &body).expect("native completion")
+    };
+    let spec = careerbrew_setup::value::yaml_read(include_str!(
+        "../../../knowledge/exercises/001-contains-duplicate.yaml"
+    ))
+    .unwrap();
+    let (status, body) = submit(json!({"code":spec["solution"]}));
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(
+        body["error"],
+        format!(
+            "bad request: {}",
+            careerbrew_exercises::runner::NO_PRACTICE_PYTHON
+        )
+    );
+    // Intentional difference (#3381): reject mixed input instead of silently skipping.
+    assert_eq!(submit(json!({"skip":true,"code":spec["solution"]})).0, 400);
+    let (status, body) = submit(json!({"skip":true}));
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["message"], "Skipped for now.");
+    let rows = records(&home, "teach/steps.jsonl");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["ref"], "contains-duplicate");
+    assert_eq!(rows[0]["outcome"], "skipped");
+    assert_eq!(rows[0]["seconds"], 0);
+    assert!(!home.data.join("tutor/exercise-attempts.jsonl").exists());
+    assert_eq!(submit(json!({"skip":true})).0, 400);
 }
 
 #[test]

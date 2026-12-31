@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { api, ApiError } from "./api";
 import type { FeedHealth } from "./api";
@@ -28,6 +28,7 @@ it("855-1 initial load says it is checking, not unknown, and asks for no repair"
   expect(region).toHaveTextContent("Checking work source freshness…");
   expect(region).not.toHaveTextContent("freshness is unknown");
   expect(region).not.toHaveTextContent("Ask Claude");
+  await waitFor(() => expect(answer).toBeDefined());
   await act(async () => { answer(current); });
   expect(region).toHaveTextContent("Work sources are current.");
 });
@@ -48,6 +49,7 @@ it("855-2 a failed health check shows the explained error and Retry, never the u
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(screen.getByRole("alert")).toBe(alert);
   expect(screen.getByRole("button", { name: "Retrying…" })).toHaveAttribute("aria-disabled", "true");
+  await waitFor(() => expect(answer).toBeDefined());
   await act(async () => { answer(current); });
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(region).toHaveTextContent("Work sources are current.");
@@ -90,6 +92,49 @@ it("406-14/15 direct activity preserves old row-fact review and adapter state", 
   render(<FeedHealthNotice data={current} />);
   expect(screen.getByRole("region")).toHaveTextContent("Adapters stopped");
   expect(screen.getByRole("region")).toHaveTextContent("review is due");
+});
+
+it("explains missing setup and stale sources after a failed refresh (#3288)", () => {
+  const health: FeedHealth = { ...current, status: "missing", reason: "no-sources", sources: [
+    { ...current.sources[0], health: "stale", health_label: "Stale" },
+  ] };
+  render(<>
+    <FeedHealthNotice data={health} error="synthetic failure" />
+    <SourceAge row={{ id: "row", title: "safe", at: "now", kind: "note", source: "evidence", feed_source: "tickets" }} health={health} />
+  </>);
+  const region = screen.getByRole("region");
+  expect(region).toHaveTextContent("Last known status: Work sources were not set up.");
+  expect(region).toHaveTextContent("Set up my Careerbrew work feed.");
+  expect(region).toHaveTextContent("tickets: needs a fresh pull");
+  expect(screen.getByText(/Source needs a fresh pull/)).toHaveTextContent("acquired 14 min ago");
+  expect(screen.getByRole("alert")).toHaveTextContent("synthetic failure");
+});
+
+it("distinguishes a missing file from a feed that was never set up (#3288)", () => {
+  const data: FeedHealth = { ...current, status: "missing", reason: "required-gap" };
+  const { rerender } = render(<FeedHealthNotice data={data} />);
+  const region = screen.getByRole("region");
+  expect(region).toHaveTextContent("A required work source file is missing.");
+  expect(region).toHaveTextContent("Restore the missing file");
+  expect(region).toHaveTextContent("careerbrew work live cycle");
+  rerender(<FeedHealthNotice data={data} error="refresh failed" />);
+  expect(region).toHaveTextContent("A required work source file was missing.");
+  expect(region).not.toHaveTextContent("Set up my Careerbrew work feed.");
+  rerender(<FeedHealthNotice data={{ ...data, reason: "no-sources" }} />);
+  expect(region).toHaveTextContent("Set up my Careerbrew work feed.");
+});
+
+it("omits the acquisition sentence when no age is available (#3288)", () => {
+  const health: FeedHealth = { ...current, status: "unknown", sources: [
+    { ...current.sources[0], health: "unknown", age_seconds: null },
+  ] };
+  render(<>
+    <FeedHealthNotice data={health} />
+    <SourceAge row={{ id: "row", title: "safe", at: "now", kind: "note", source: "evidence", feed_source: "tickets" }} health={health} />
+  </>);
+  expect(screen.getByRole("region")).toHaveTextContent("tickets: has no freshness information");
+  expect(screen.getByText(/Source has no freshness information/)).toBeVisible();
+  expect(document.body).not.toHaveTextContent("Last acquired");
 });
 
 it("406-16 an ambiguous id prefix is not source provenance", () => {

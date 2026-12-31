@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/work_hold.rs,keep-native,rust-00,Hold one prior installation across work starts (#3166)
+crates/cbcli/tests/common/work_hold.rs,keep-native,rust-00,Isolated version switch and recovery tests (#3166)

@@ -54,6 +54,7 @@ fn rust_stops(home: &Home, args: &[&str], needle: &str, label: &str) {
     let error = String::from_utf8_lossy(&done.stderr);
     assert_eq!(done.status.code(), Some(1), "{label}: {error}");
     assert!(done.stdout.is_empty(), "{label}");
+    assert!(!error.contains("CANARY-GAIN-7Q"), "{label}");
     assert!(error.contains(needle), "{label}: {error}");
 }
 
@@ -375,4 +376,139 @@ fn three_judges_share_one_log_pass() {
     assert!(requests
         .lines()
         .all(|line| line.contains("cli.run") && !line.contains("left out")));
+}
+
+// #3445 intentionally differs from Python, which numbers a gain by the row count.
+
+/// A home whose ledger holds one pending gain for each id.
+fn numbered(name: &'static str, ids: &[&str]) -> Home {
+    let ledger: String = ids.iter().map(|id| PENDING.1.replace("g001", id)).collect();
+    let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+        ZONE,
+        PLAIN,
+        ("career/gains.jsonl", Box::leak(ledger.into_boxed_str())),
+    ]));
+    home(name, files)
+}
+
+const ADD: [&str; 13] = [
+    "career",
+    "gain",
+    "add",
+    "--stage",
+    "reply",
+    "--tool",
+    "careerbrew",
+    "--how",
+    "synthetic",
+    "--evidence",
+    "https://github.com/example/tool/pull/1",
+    "--spend-usd",
+    "10",
+];
+
+fn ledger(home: &Home) -> String {
+    std::fs::read_to_string(home.data.join(PENDING.0)).unwrap()
+}
+
+#[test]
+fn an_added_gain_never_repeats_an_id() {
+    strict(NOW);
+    // g001 of three was deleted, so the row count plus one is taken.
+    let h = numbered("gain-id-gap", &["g002", "g003"]);
+    let before = ledger(&h);
+    let adds: Vec<_> = (0..2)
+        .map(|_| {
+            let mut add = std::process::Command::new(BIN);
+            add.args(ADD)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            base(&mut add, &h);
+            add.spawn().unwrap()
+        })
+        .collect();
+    for add in adds {
+        let done = add.wait_with_output().unwrap();
+        assert_eq!(done.status.code(), Some(0), "{done:?}");
+    }
+    let after = ledger(&h);
+    let ids: Vec<String> = after
+        .lines()
+        .map(|line| {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            row["id"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    let unique: std::collections::BTreeSet<&String> = ids.iter().collect();
+    assert_eq!((ids.len(), unique.len()), (4, 4), "{ids:?}");
+    for (old, kept) in before.lines().zip(after.lines()) {
+        let parsed = |row| serde_json::from_str::<serde_json::Value>(row).unwrap();
+        assert_eq!(parsed(old), parsed(kept));
+    }
+}
+
+#[test]
+fn a_repeated_id_stops_add_and_the_list() {
+    strict(NOW);
+    let h = numbered(
+        "gain-id-twice",
+        &["a", "CANARY-GAIN-7Q", "b", "c", "CANARY-GAIN-7Q"],
+    );
+    std::fs::write(h.data.join("sensitive-terms.txt"), "CANARY-GAIN-7Q\n").unwrap();
+    let before = ledger(&h);
+    let needle = "career/gains.jsonl uses one gain id more than once, in rows 2 and 5, so give each gain a unique id with `careerbrew data edit career/gains.jsonl`.";
+    for args in [
+        &ADD[..],
+        &["career", "gains"],
+        &["career", "gains", "--json"],
+        &["career", "gains", "--confirmed"],
+        &["career", "gains", "--tool", "careerbrew"],
+    ] {
+        rust_stops(&h, args, needle, &args.join(" "));
+        assert_eq!(ledger(&h), before);
+    }
+}
+
+#[test]
+fn duplicate_positions_include_non_text_rows() {
+    strict(NOW);
+    let h = numbered("gain-non-text", &["first", "g003", "g003"]);
+    let before = ledger(&h).replace("\"first\"", "42");
+    std::fs::write(h.data.join(PENDING.0), &before).unwrap();
+    rust_stops(&h, &ADD, "in rows 2 and 3,", "add");
+    rust_stops(
+        &h,
+        &["career", "gains"],
+        "career/gains.jsonl holds a row this command cannot read",
+        "list",
+    );
+    let judge = native_command(&h, &["career", "gain", "judge", "g003"])
+        .output()
+        .unwrap();
+    assert_eq!(judge.status.code(), Some(1));
+    let text = String::from_utf8(judge.stdout).unwrap();
+    for row in ["row 2", "row 3"] {
+        assert!(
+            text.lines()
+                .any(|line| line.contains(row) && line.contains("duplicate id")),
+            "{text}"
+        );
+    }
+    assert_eq!(ledger(&h), before);
+}
+
+#[test]
+fn gain_ids_match_exactly_and_report_all_repeats() {
+    strict(NOW);
+    let h = numbered("gain-exact", &["g1", "G003", "g003"]);
+    for args in [&["career", "gains"][..], &ADD] {
+        let out = native_command(&h, args).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    let after = ledger(&h);
+    let added: serde_json::Value =
+        serde_json::from_str(after.lines().next_back().unwrap()).unwrap();
+    assert_eq!(added["id"], "g004");
+    let h = numbered("gain-triple", &["a", "a", "a", "b", "b"]);
+    rust_stops(&h, &ADD, "in rows 1, 2 and 3,", "triple");
 }

@@ -274,6 +274,7 @@ fn tests_payload(ex: &Value, code: &str) -> Value {
     json!({
         "code": code,
         "function": ex["function"],
+        "rotate_in_place": ex["id"] == "rotate-image",
         "tests": ex["tests"],
         "compare": ex.get("compare").cloned().unwrap_or_else(|| json!("exact")),
         "scale": null,

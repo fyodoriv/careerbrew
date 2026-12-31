@@ -402,11 +402,34 @@ pub fn before_proof_count(text: &str) -> String {
     )
 }
 
-pub const PUBLICATION_LOCKS: [&str; 3] = [
+pub const PUBLICATION_LOCKS: [&str; 6] = [
     careerbrew_vault::lock::MODE_LOCK,
     "work/feed/.events.jsonl.lock",
     "work/agents/.events.jsonl.lock",
+    // #3298: `cards publish` and a report on an explanation take turns.
+    "tutor/.explanations.lock",
+    // #3297: a collect reads and saves the source totals under it.
+    "work/.collect-counts.json.lock",
+    // #3298: a watcher turn saves a source check under it.
+    "day/.cursors.json.lock",
 ];
+
+/// Intentional difference (#784): moving advice into three loop notes changed
+/// their company hashes. Restore only those pairs in pretty or compact snapshots.
+pub fn before_784_snapshot(text: &str) -> String {
+    let mut snapshot = text.to_owned();
+    for (company, current, recorded) in [
+        ("amazon", "6b7cbcf2350a352b", "88787f2f67503903"),
+        ("gitlab", "150c5a36c190a9c4", "dd67648908ced173"),
+        ("google", "e79b7b5e39971405", "eec0d86c7b86aeac"),
+    ] {
+        for space in ["", " "] {
+            let pair = |hash: &str| format!(r#""{company}":{space}"{hash}""#);
+            snapshot = snapshot.replace(&pair(current), &pair(recorded));
+        }
+    }
+    snapshot
+}
 
 /// One data-root file as compared: its path and size, plus a content digest
 /// after `strict`, when the bytes are not a Fernet token
@@ -417,6 +440,10 @@ pub fn file_line(rel: &str, bytes: &[u8]) -> String {
     // promotion document ends with its claim label. Python wrote none.
     let unlabelled;
     let bytes = match std::str::from_utf8(bytes) {
+        Ok(text) if rel == "changes/snapshot.json" => {
+            unlabelled = before_784_snapshot(text);
+            unlabelled.as_bytes()
+        }
         Ok(text) if rel == "out/standup.html" => {
             unlabelled = before_proof_count(text);
             unlabelled.as_bytes()
@@ -1128,6 +1155,45 @@ pub fn without_source_counts(text: &str) -> String {
     out
 }
 
+/// A Mac has `osascript` in `/usr/bin` and a Linux recording machine has no notifier. On a
+/// Mac, the tool path of this test then holds each system tool but that one. Call it before
+/// the first home is prepared: one test runs in one process.
+pub fn tools_without_popups() {
+    if !cfg!(target_os = "macos") || std::env::var_os("CAREERBREW_TEST_TOOL_PATH").is_some() {
+        return;
+    }
+    let tools = std::env::temp_dir().join("careerbrew-tools-without-popups");
+    std::fs::create_dir_all(&tools).unwrap();
+    for folder in ["/usr/bin", "/bin"] {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() == "osascript" {
+                continue;
+            }
+            let linked = std::os::unix::fs::symlink(entry.path(), tools.join(entry.file_name()));
+            if let Err(error) = linked {
+                assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+            }
+        }
+    }
+    std::env::set_var("CAREERBREW_TEST_TOOL_PATH", tools);
+}
+
+/// `git init` on a Mac adds two settings for its file system. Recorded answers come from
+/// Linux, where Git writes neither.
+pub fn as_linux_git_config(name: &str, bytes: Vec<u8>) -> Vec<u8> {
+    if !cfg!(target_os = "macos") || !name.ends_with(".git/config") {
+        return bytes;
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => text
+            .replace("\tignorecase = true\n", "")
+            .replace("\tprecomposeunicode = true\n", "")
+            .into_bytes(),
+        Err(binary) => binary.into_bytes(),
+    }
+}
+
 pub fn walk_with(
     root: &Path,
     dir: &Path,
@@ -1142,8 +1208,8 @@ pub fn walk_with(
         if path.is_dir() {
             walk_with(root, &path, out, aliases);
         } else {
-            let bytes = std::fs::read(&path).unwrap_or_default();
             let rel = path.strip_prefix(root).unwrap().display().to_string();
+            let bytes = as_linux_git_config(&rel, std::fs::read(&path).unwrap_or_default());
             // Intentional difference #3: only Rust keeps the private links of
             // the public cards.
             // Intentional difference (#3138). Only the empty local end lock is new.
@@ -1223,6 +1289,11 @@ pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
 /// Multi-command recordings store stdout without argv. Check the #57 key
 /// while the flow still knows the command, then compare the exact row bytes.
 pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    if args == ["config", "show"]
+        || (args.starts_with(&["report", "latest"]) && !args.contains(&"--json"))
+    {
+        *stdout = before_command_labels(stdout);
+    }
     // Intentional Rust difference (#3258). python_removal_ready checks the new line.
     if args == ["plugin", "list"] {
         *stdout = stdout
@@ -1246,6 +1317,92 @@ pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
     *stdout = format!("{rows}\n");
 }
 
+/// Intentional difference (#2959). Compare the rest of each recorded line
+/// byte for byte. map_2531_run_pages checks the new labels on actual stdout.
+pub fn before_command_labels(text: &str) -> String {
+    if matches!(
+        text,
+        "no run pages yet: run `careerbrew review` to make a page.\n"
+            | "no run pages yet: run `careerbrew review` to make a page. Pages are off, so first run `careerbrew config set run_pages true`.\n"
+    ) {
+        return "no run pages yet: run scripts/checkup.sh, `careerbrew`, or `careerbrew review` (the run_pages setting must be on)\n".to_owned();
+    }
+    if text.starts_with("live feed: ") {
+        return text.replacen("\n  Not stored: chat\n", "\n  not_stored: chat\n", 1);
+    }
+    if text.starts_with("page: ") {
+        return text
+            .replacen("\nCheckup: Blocked at ", "\ncheckup: blocked at ", 1)
+            .replacen("\nReview: OK at ", "\nreview: ok at ", 1)
+            .replacen("\n[REDACTED]: OK at ", "\n[REDACTED]: ok at ", 1)
+            .replacen(
+                "\nWork collect: Blocked at ",
+                "\nwork-collect: blocked at ",
+                1,
+            )
+            .replacen("\nPlugin new: Blocked at ", "\nplugin-new: blocked at ", 1);
+    }
+    if text.contains("run page(s) in ") {
+        let mut out = text.to_owned();
+        let width = text
+            .lines()
+            .filter_map(|line| line.find(']'))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        for (name, id, status) in [
+            ("Review", "review-20261119-080000", "OK"),
+            ("Checkup", "checkup-20261120-090000", "Blocked"),
+        ] {
+            let name = format!("{name} [{id}]");
+            out = out.replace(
+                &format!("{name:<width$} {status:<8} "),
+                &format!("{id:<36} {:<8} ", status.to_ascii_lowercase()),
+            );
+        }
+        return out;
+    }
+    if text.starts_with("jobs_weakest_first ") {
+        // The first setting has a nonempty list representation. Its value
+        // starts one space beyond the widest displayed key.
+        let first = text.lines().next().unwrap();
+        let width = first.len() - first["jobs_weakest_first".len()..].trim_start().len() - 1;
+        return text
+            .split_inclusive('\n')
+            .map(|line| {
+                if let Some(rest) = line.strip_prefix("Standup window [standup_window] ") {
+                    return format!("standup_window     {}", rest.trim_start())
+                        .replace("Previous day [previous-day]", "previous-day")
+                        .replace("Since last [since-last]", "since-last")
+                        .replace("Previous day ", "previous-day ");
+                }
+                if let Some(rest) = line.strip_prefix("Notify backend [notify_backend] ") {
+                    return format!("notify_backend     {}", rest.trim_start())
+                        .replace("Terminal notifier [terminal-notifier]", "terminal-notifier");
+                }
+                let Some((key, tail)) = line.split_once(' ') else {
+                    return line.to_owned();
+                };
+                // Redaction runs after padding. These fixture keys have
+                // nonempty values, so count the spaces that survived.
+                let remove = if key.contains("[REDACTED]") {
+                    (tail.len() - tail.trim_start().len()).min(width.saturating_sub(18))
+                } else {
+                    width.saturating_sub(key.len().max(18))
+                };
+                match tail.strip_prefix(&" ".repeat(remove)) {
+                    Some(rest) if key == "checkup_artifact_url" => {
+                        format!("{key} {}", recorded_config_help(rest))
+                    }
+                    Some(rest) => format!("{key} {rest}"),
+                    None => line.to_owned(),
+                }
+            })
+            .collect();
+    }
+    text.to_owned()
+}
+
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
     restore(home);
     observe_current(home, args, side)
@@ -1264,6 +1421,10 @@ pub fn native_command(home: &Home, args: &[&str]) -> Command {
     };
     cmd.args(args);
     base(&mut cmd, home);
+    if args.starts_with(&["work", "start"]) {
+        // A test that needs a server supplies its own PATH after this call.
+        cmd.env("PATH", home._dir.path().join("no-hosts"));
+    }
     cmd
 }
 
@@ -1609,7 +1770,7 @@ pub fn terminal_current(home: &Home, args: &[&str]) -> Observed {
     terminal_current_typed(home, args, "")
 }
 
-const TERMINAL_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+pub const TERMINAL_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 pub fn read_terminal_into(
     reader: &mut (impl std::io::Read + std::os::fd::AsRawFd),
@@ -1648,6 +1809,57 @@ pub fn read_terminal_into(
             std::io::Error::last_os_error()
         );
         assert!(ready > 0, "terminal read timed out");
+    }
+}
+
+/// A child that is killed and reaped when a test leaves early, by a panic too.
+#[allow(dead_code)]
+pub struct Reaped(pub std::process::Child);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        // After a normal end both calls only give the known status.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Reads the terminal until the child has ended and nothing waits, at the latest
+/// until `deadline`. The caller keeps a slave handle open: a Mac drops unread
+/// output at the last close, and there a child may not end before its output is
+/// read.
+#[allow(dead_code)]
+pub fn read_terminal_until_end(
+    reader: &mut std::fs::File,
+    child: &mut Reaped,
+    output: &mut Vec<u8>,
+    deadline: std::time::Instant,
+) -> std::process::ExitStatus {
+    use std::{io::Read, os::fd::AsRawFd};
+
+    let mut chunk = [0; 4096];
+    let mut status = None;
+    loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the child stayed; read {:?}",
+            String::from_utf8_lossy(output)
+        );
+        let mut fd = libc::pollfd {
+            fd: reader.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: poll receives one initialized entry for the open reader.
+        if unsafe { libc::poll(&mut fd, 1, 10) } > 0 {
+            let read = reader.read(&mut chunk).unwrap();
+            output.extend_from_slice(&chunk[..read]);
+        } else if let Some(status) = status {
+            return status;
+        } else {
+            // One more poll after the end takes what the child wrote last.
+            status = child.0.try_wait().unwrap();
+        }
     }
 }
 
@@ -2057,11 +2269,22 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n",
         "",
     ),
+    (" [--go-back] [--take-next-version]", ""),
+    ("  --go-back      restore and hold the previous version on request\n  --take-next-version  release the hold and update on request\n",""),
+    // #3166 adds options to day start, without a new command.
+    (" [--loaded-stamp STAMP:KEY[:UNIX_SECONDS]] [--go-on]", ""),
+    ("  --loaded-stamp STAMP:KEY[:UNIX_SECONDS]  check the loaded chat before work\n  --go-on        accept this chat’s pending restart warning after consent\n",""),
     (" [--sources]", ""),
     (
         "  --sources            print what to write the update from; sends nothing\n",
         "",
     ),
+    // #3160: recorded help predates timed owner questions.
+    ("stamp,due,recheck,", "stamp,recheck,"),
+    ("stamp, due, recheck,", "stamp, recheck,"),
+    ("    due                 recheck and show questions due now\n", ""),
+    ("                                   [--urgent {leak,main-broken}]\n", ""),
+    ("  --urgent {leak,main-broken}\n                     ask now for a leak or after an hour for a broken main branch\n", ""),
     // #170: the native command `day budget`, in the group's page and errors.
     (",loop,budget}", ",loop}"),
     (", loop, budget)", ", loop)"),
@@ -2090,10 +2313,44 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
         "",
     ),
+    (",label,teacher,tokens,", ",label,tokens,"),
+    (", label, teacher, tokens,", ", label, tokens,"),
+    ("    teacher             open today's teaching chat beside the work\n", ""),
+    // Intentional difference #3160: remove chat, start and brief before replaying the measure change.
+    (",start,chat,measure,", ",start,measure,"),
+    (", start, chat, measure,", ", start, measure,"),
+    ("    chat                check the current chat and save a short handover\n", ""),
+    (",brief,start,measure,", ",brief,measure,"),
+    (", brief, start, measure,", ", brief, measure,"),
+    ("    start               print one worker launch and first message\n", ""),
+    (",check,brief,measure,", ",check,measure,"),
+    (", check, brief, measure,", ", check, measure,"),
+    ("    brief               show the tracks and next steps for this /work chat\n", ""),
+    // Intentional difference #3163: a native label action.
+    (",rank,label,tokens,", ",rank,tokens,"),
+    (", rank, label, tokens,", ", rank, tokens,"),
+    ("    label               correct a work task label\n", ""),
+    (",check,measure,rank,tokens,", ",check,measure,tokens,"),
+    (", check, measure, rank, tokens,", ", check, measure, tokens,"),
+    ("    rank                rank open tasks for the work plan\n", ""),
+    (",check,measure,tokens,", ",check,tokens,"),
+    (", check, measure, tokens,", ", check, tokens,"),
+    ("    measure             measure the /work change plan from local evidence\n", ""),
 ];
 
 /// Pages of commands that only the native program has.
-pub const NEWER_PAGES: &[&str] = &["day budget", "jobs levels-sign-in"];
+pub const NEWER_PAGES: &[&str] = &[
+    "day budget",
+    "day question due",
+    "jobs levels-sign-in",
+    "work measure",
+    "work brief",
+    "work start",
+    "work chat",
+    "work rank",
+    "work label",
+    "work teacher",
+];
 
 /// A help page or usage error without the newer options and commands, as
 /// Python recorded it.
@@ -2114,6 +2371,14 @@ pub fn before_newer_options_json(text: &str) -> String {
         })
 }
 
+/// Intentional difference #3166. The recorded day.start note predates chat checks.
+pub fn before_loaded_stamp(text: &str) -> String {
+    text.replace(
+        ". Read start_tasks before the plan with --loaded-stamp. Use --go-on only after consent.",
+        "",
+    )
+}
+
 // Intentional Python difference #27. Restore only the exact changed wording
 // for checks against historical parser, catalog and web registry recordings.
 pub fn recorded_repair_help(text: &str) -> String {
@@ -2123,14 +2388,31 @@ pub fn recorded_repair_help(text: &str) -> String {
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
 }
 
+/// Intentional difference #3166. Only replay restores the two retired aliases.
+pub fn restore_retired_work_aliases(text: &str) -> String {
+    // Duplicate keys would hide a returned alias when a mask parses the JSON.
+    if let Some((_, tail)) = text.split_once(r#""arguments": {"#) {
+        let arguments = tail.split('}').next().unwrap_or_default();
+        if arguments.contains(r#""setup":"#) || arguments.contains(r#""corporate":"#) {
+            return text.to_owned();
+        }
+    }
+    text.replace(
+        r#""arguments": {"work": "work-day""#,
+        r#""arguments": {"setup": "corporate-setup", "corporate": "corporate-setup", "work": "work-day""#,
+    )
+}
+
 /// The recorded work-day contract is older than #50, which changed two phrases,
 /// and `work session open` now also prints the goal contract (#40).
 pub fn before_session_contract(text: &str) -> String {
+    let text = restore_retired_work_aliases(text);
     let goal = careerbrew_sessions::sessions::GOAL_CONTRACT;
     let key = format!(", \"goal_contract\": {}", serde_json::json!(goal));
     // #35 added the default work scope sentence.
     let scope = " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.";
-    text.replace(goal, "")
+    before_question_hours(&text).replace(goal, "")
+        .replace("the batched ask (`careerbrew day question due`) holds every session's questions.", "the batched ask (`careerbrew day question recheck`) holds every session's questions.")
         .replace(&key, "")
         .replace(scope, "")
         .replace(
@@ -2138,6 +2420,63 @@ pub fn before_session_contract(text: &str) -> String {
             "agent session `<emoji> <name>`",
         )
         .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+}
+
+/// #3160 changed the checkup command in the settings help shown by both
+/// the CLI and the web API. Keep every other byte of the response.
+pub fn recorded_config_help(text: &str) -> String {
+    let hint = "this machine's repo health Dashboard on claude.ai: /work checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)";
+    text.replace(hint, &hint.replace("/work checkup", "/careerbrew-checkup"))
+}
+
+/// Frozen plans predate the three explicit work parts. Match only their
+/// exact JSON fields, so a different path, spelling or order still fails.
+pub fn before_work_parts(text: &str) -> String {
+    let text = recorded_config_help(text);
+    text.replace(
+        r#""<repo>/skills/careerbrew-work-day/parts/app.md""#,
+        r#""<repo>/commands/careerbrew.md""#,
+    )
+    .replace(
+        concat!(
+            r#", {"track": "app", "why": "runs only when asked: `/work app`"}"#,
+            r#", {"track": "checkup", "why": "runs only when asked: `/work checkup`"}"#,
+            r#", {"track": "grind", "why": "runs only when asked: `/work grind`"}"#,
+        ),
+        "",
+    )
+    .replace(
+        r#", "app": "app", "checkup": "checkup", "grind": "grind"}"#,
+        "}",
+    )
+    .replace(
+        "tracks: work-day, job-switch, indie, learn, plan, app, checkup, grind",
+        "tracks: work-day, job-switch, indie, learn, plan",
+    )
+    .replace(
+        "tracks: work-day, learn, app, checkup, grind",
+        "tracks: work-day, learn",
+    )
+}
+
+/// #3160: restore only the prompts in the frozen answers. Day run and
+/// question list now share a summary but had different instructions.
+pub fn before_question_hours(text: &str) -> String {
+    let text = before_work_parts(text);
+    let summary = if text.contains("why each step waits: careerbrew day run --json (steps[].why)") {
+        " open; ask them once after the last step: careerbrew day question recheck"
+    } else {
+        " open; before the batched ask: careerbrew day question recheck"
+    };
+    text.replace(" open; asked at 09:00 and 16:00: careerbrew day question due", summary)
+        .replace(" open from the work day; asked at 09:00 and 16:00: careerbrew day question due", " open from the work day; recheck them before you ask: careerbrew day question recheck")
+        .replace(" recheck); asked at 09:00 or 16:00: careerbrew day question due", " recheck); ask it after the last step: careerbrew day question recheck")
+        .replace("the main session asks it at 09:00 or 16:00 (careerbrew day question due)", "the main session asks it in the one batched ask (careerbrew day question recheck)")
+        // Sealed fixtures mask either "question" or "session" before replay.
+        .replace(" recheck); asked at 09:00 or 16:00: careerbrew day [REDACTED] due", " recheck); ask it after the last step: careerbrew day [REDACTED] recheck")
+        .replace("the main session asks it at 09:00 or 16:00 (careerbrew day [REDACTED] due)", "the main session asks it in the one batched ask (careerbrew day [REDACTED] recheck)")
+        .replace("the main [REDACTED] asks it at 09:00 or 16:00 (careerbrew day question due)", "the main [REDACTED] asks it in the one batched ask (careerbrew day question recheck)")
+        .replace("Show only what `careerbrew day question due --json` lists (09:00 and 16:00; at once a leak, or a broken main after an hour). It rechecks the due ones and drops closed items.", "Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age.")
 }
 
 /// Intentional difference (#3189): one new line counts the saved checks that
@@ -2234,4 +2573,19 @@ pub fn old_polls() -> String {
         " ".repeat(1024)
     )
     .repeat(4096)
+}
+
+/// Restore the old 09:00 plan for a three-activity, 30-minute goal (#3337).
+pub fn before_short_study(mut output: String) -> String {
+    for (now, was) in [
+        ("09:40", "09:45"),
+        ("09:30", "09:35"),
+        ("09:25", "09:30"),
+        ("09:15", "09:20"),
+        ("09:10", "09:15"),
+    ] {
+        assert!(output.contains(now), "{output}");
+        output = output.replace(now, was);
+    }
+    output
 }

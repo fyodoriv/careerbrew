@@ -54,9 +54,9 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // The scan is the commit gate: overlapping terms must not stop it.
-    let (terms, ties) = match name {
-        "privacy.scan" => ctx.scan_terms()?,
-        _ => (ctx.say_terms()?, false),
+    let terms = match name {
+        "privacy.scan" => ctx.scan_terms()?.0,
+        _ => ctx.say_terms()?,
     };
     // One `say` text per command: an `error:` line or the result.
     let one = |outcome: Outcome| super::said(outcome, &terms, Said::One);
@@ -67,7 +67,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             routed => one(routed),
         },
         "draft.judge" => one(super::draft_gate::judge(args, ctx)?),
-        "privacy.scan" => privacy_scan(args, ctx, &terms, ties),
+        "privacy.scan" => privacy_scan(args, ctx, &terms),
         "approvals.request" => approvals_request(args, ctx, &terms),
         "data.edit" => one(data_edit(args, ctx)?),
         "secret.set" => one(secret_set(args, ctx)?),
@@ -328,7 +328,7 @@ pub(super) fn draft_judge(args: &Parsed) -> Option<Outcome> {
 
 /// The scan itself is `careerbrew_setup::scan`, which the leak check's own
 /// program runs too (#3179). Only its stops are answered here.
-fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String], ties: bool) -> Option<Outcome> {
+fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_setup::scan::{self, Stop};
     let request = scan::Request {
         files: args.list("files"),
@@ -336,7 +336,7 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String], ties: bool) -> Optio
         staged: args.flag("staged"),
         show: args.flag("show"),
     };
-    match scan::run(&request, &ctx.root, terms, ties) {
+    match scan::run(&request, &ctx.root, terms) {
         Ok(answer) => served(answer.stdout, answer.code),
         Err(Stop::Error {
             class,

@@ -917,8 +917,11 @@ fn lines_are_redacted_as_say_does() {
         shown
             .stdout
             .lines()
-            .any(|row| row
-                .starts_with("ladder             generic-swe              [REDACTED].yaml ")),
+            .any(|row| row.split_whitespace().take(3).eq([
+                "ladder",
+                "generic-swe",
+                "[REDACTED].yaml"
+            ])),
         "{}",
         shown.stdout
     );

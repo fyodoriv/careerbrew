@@ -106,7 +106,7 @@ fn is_version(text: &str) -> bool {
 }
 
 /// Prose, dates, paths, and names the owner typed (capitals, spaces) are not ids.
-fn id_shaped(text: &str) -> bool {
+pub fn id_shaped(text: &str) -> bool {
     !is_version(text)
         && text.len() <= 60
         && text.starts_with(|c: char| c.is_ascii_lowercase())
@@ -117,14 +117,17 @@ fn id_shaped(text: &str) -> bool {
 
 /// Adds `<field>_label` next to each id, at any depth. A label the view already sent wins.
 pub fn add(value: &mut J) {
-    add_fields(value, false);
+    add_fields(value, false, false);
 }
 
-fn add_fields(value: &mut J, connector_arg: bool) {
+/// The actions whose `tool` choices are project ids.
+const GAIN_ACTIONS: [&str; 2] = ["career.gain.add", "career.gains"];
+
+fn add_fields(value: &mut J, connector_arg: bool, gain_arg: bool) {
     match value {
         J::List(items) => items
             .iter_mut()
-            .for_each(|item| add_fields(item, connector_arg)),
+            .for_each(|item| add_fields(item, connector_arg, gain_arg)),
         J::Obj(fields) => {
             // A project id is what a person types in commands: its words never come from the word list.
             let project = fields.iter().any(|(k, _)| k == "path_exists");
@@ -139,10 +142,17 @@ fn add_fields(value: &mut J, connector_arg: bool) {
                 && fields
                     .iter()
                     .any(|(k, v)| k == "name" && matches!(v, J::Str(name) if name == "connect"));
+            let gain = fields.iter().any(|(k, v)| {
+                k == "name" && matches!(v, J::Str(name) if GAIN_ACTIONS.contains(&name.as_str()))
+            });
+            let gain_tool = gain_arg
+                && fields
+                    .iter()
+                    .any(|(k, v)| k == "name" && matches!(v, J::Str(name) if name == "tool"));
             let mut at = 0;
             while at < fields.len() {
                 let (key, item) = &mut fields[at];
-                add_fields(item, connector && key == "args");
+                add_fields(item, connector && key == "args", gain && key == "args");
                 let words = match item {
                     J::Str(_) if free_value && key == "value" => None,
                     J::Str(id) if project && key == "id" && id_shaped(id) => {
@@ -161,7 +171,7 @@ fn add_fields(value: &mut J, connector_arg: bool) {
                     J::Str(reason) if key == "reason" => {
                         reason_words(reason).map(|words| (format!("{key}_label"), J::Str(words)))
                     }
-                    J::List(ids) if connector_arg && key == "choices" => Some((
+                    J::List(ids) if (connector_arg || gain_tool) && key == "choices" => Some((
                         "choices_labels".to_owned(),
                         J::Obj(
                             ids.iter()

@@ -7,7 +7,7 @@ import { clearCache } from "./cache";
 import { keepDates } from "./text";
 import { PmCopyBar, PmUpdate } from "./daylog";
 import { useDayLog } from "./useDayLog";
-import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
+import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReportProblem, ReviewView, SetupView, State, TodayView, WeekView, WorkView } from "./views";
 
 // The day log Today and Dashboard's Copy update bar (#145) load beside the view's own data.
 const EMPTY_LOG = { log: { day: "2026-10-19", tomorrow: "2026-10-20", done: {}, planned: [], blockers: [], questions: [], advice: [] }, markdown: "", pm: { subject: "Daily update", body: "", to: "" }, inbox: [], history: [] };
@@ -28,6 +28,51 @@ const TODAY = {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("views", () => {
+  function pendingSave() {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finish = resolve; });
+    const save = vi.fn(() => pending);
+    vi.stubGlobal("fetch", vi.fn((url: string, options?: RequestInit) =>
+      options?.method === "POST" ? save() : Promise.resolve(Response.json({ days: [] }))));
+    return { save, finish };
+  }
+
+  it.each([
+    [200, "Send notes", "Send notes"],
+    [200, "Write notes", ""],
+    [400, "Write notes", "Write notes"],
+    [400, "Send notes", "Send notes"],
+  ] as const)("Week after HTTP %i with %s in the field leaves %s", async (status, edited, expected) => {
+    const { save, finish } = pendingSave();
+    render(<WeekView />);
+    const title = screen.getByLabelText("New task");
+    fireEvent.change(title, { target: { value: "Write notes" } });
+    const add = screen.getByRole("button", { name: "Add task" });
+    fireEvent.click(add);
+    expect(add).toBeDisabled();
+    fireEvent.change(title, { target: { value: edited } });
+    await act(async () => finish(Response.json(status === 200 ? { task: {} } : { error: "Invalid task" }, { status })));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith("/api/tasks", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ title: "Write notes", hours: 1 }),
+    }));
+    expect(screen.getByLabelText("New task")).toHaveValue(expected);
+    if (status === 400) expect(screen.getByRole("alert")).toHaveTextContent("Invalid task");
+  });
+
+  it("keeps a newer explanation note editable when the previous report succeeds", async () => {
+    const { finish } = pendingSave();
+    render(<ReportProblem id="example" />);
+    fireEvent.click(screen.getByText("Report a problem with this explanation"));
+    const note = screen.getByLabelText("What is wrong");
+    fireEvent.change(note, { target: { value: "Wrong date" } });
+    fireEvent.click(screen.getByRole("button", { name: "Report" }));
+    fireEvent.change(note, { target: { value: "Missing example" } });
+    await act(async () => finish(Response.json({ flag: { note: "Wrong date" } })));
+    expect(screen.getByLabelText("What is wrong")).toHaveValue("Missing example");
+    expect(screen.getByRole("button", { name: "Report" })).toBeEnabled();
+  });
+
   it("Week accepts six minutes and enforces the server's hours range", async () => {
     mockApi({ days: [] });
     render(<WeekView />);
@@ -72,6 +117,36 @@ describe("views", () => {
     await waitFor(() => expect(container.querySelectorAll("[data-daylog-fresh=true]")).toHaveLength(2));
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/daylog"))).toHaveLength(1);
     expect(container.querySelector("[data-block=pm-update] [data-note-space]")).toBeNull();
+  });
+
+  const repair = "Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal.";
+  const monday = { ...TODAY.plan, weekday: "Mon", workday: true, calendar_connected: true };
+
+  it("Week keeps work hours and the plan when Outlook refuses sign-in", async () => {
+    const schedule = [{ start: "2026-10-19T11:00", end: "2026-10-19T12:00", title: "Prepare demo", task: "t1" }];
+    mockApi({ days: [{ ...monday, schedule, work_hours: "09:00–17:30", free_minutes: null }], calendar_errors: [repair] });
+    render(<WeekView />);
+    expect(await screen.findByText(repair)).toBeVisible();
+    expect(screen.getByText("Prepare demo")).toBeVisible();
+    expect(screen.getByText(/09:00–17:30/)).toBeVisible();
+    expect(screen.queryByText(/\d+ meetings?|\bfree\b|Calendar not connected/i)).toBeNull();
+  });
+
+  it("Week keeps the readable calendar and bounds free time", async () => {
+    const meetings = [{ start: "2026-10-19T10:00", end: "2026-10-19T10:30", title: "Team sync" }];
+    mockApi({ days: [{ ...monday, meetings, free_minutes_at_most: true }], calendar_errors: [repair] });
+    render(<WeekView />);
+    expect(await screen.findByText(repair)).toBeVisible();
+    expect(screen.getByText("Team sync")).toBeVisible();
+    expect(screen.getByText("1 meeting")).toBeVisible();
+    expect(screen.getByText("at most 7h free")).toBeVisible();
+  });
+
+  it("Week keeps the existing setup prompt for an unconnected calendar", async () => {
+    mockApi({ days: [{ ...monday, calendar_connected: false }] });
+    render(<WeekView />);
+    expect(await screen.findByText("Calendar not connected")).toBeVisible();
+    expect(screen.queryByText(/could not be read|at most|0 meetings/)).toBeNull();
   });
 
   it("Today and Week show one subscription repair beside the remaining meetings", async () => {
@@ -398,6 +473,22 @@ describe("views", () => {
     for (const held of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) fireEvent.keyDown(document.body, { key: "1", ...held });
     expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
     cleanup();  // the next test counts every alert on the page
+  });
+
+  it("Practice takes a key press from the moment the card is on the page (issue #3288)", async () => {
+    clearCache();
+    oneCard();
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    // The observer runs right after the card is on the page, before React runs its later effects.
+    const watch = new MutationObserver(() => {
+      if (!page.queryByText("Synthetic question?")) return;
+      watch.disconnect();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    });
+    watch.observe(container, { childList: true, subtree: true });
+    expect(await page.findByText("Synthetic answer")).toBeInTheDocument();
+    cleanup();
   });
 
   it("Practice grades and opens nothing until the new queue is there (issue #3101)", async () => {
@@ -1062,6 +1153,104 @@ it("keeps voice practice when companies fail (#3276)", async () => {
   expect(await screen.findByLabelText("Typed answer")).toBeEnabled();
 });
 
+it.each([0, 409, 500, 502])("checks the queue before grading again after an uncertain reply %i (#3288)", async (status) => {
+  const card = { id: "lost", question: "Original?", answer: "Yes", topic: "arrays" };
+  const cards = { queue: [card], stats: { total: 1, suspended: [], by_topic: {}, retention_30d: null } };
+  let reads = 0;
+  let posts = 0;
+  let queueOnly = false;
+  let finish!: () => void;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      posts++;
+      queueOnly = JSON.parse(String(init.body)).queue_only;
+      if (status) return Response.json({ error: "synthetic detail" }, { status });
+      throw new TypeError("lost reply");
+    }
+    if (url !== "/api/cards") return Response.json({ reviews_total: 0, weeks: [] });
+    if (++reads === 1) return Response.json(cards);
+    return new Promise<Response>((resolve) => { finish = () => resolve(Response.json({ ...cards, queue: [] })); });
+  }));
+  render(<PracticeView />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/could not confirm.*Original\?/i);
+  expect(screen.getByRole("button", { name: /Good/ })).toBeDisabled();
+  expect(queueOnly).toBe(true);
+  fireEvent.keyDown(document.body, { key: " " });
+  fireEvent.keyDown(document.body, { key: "3" });
+  expect(posts).toBe(1);
+  await waitFor(() => expect(reads).toBe(2));
+  await act(async () => finish());
+  expect(await screen.findByText("All done for now")).toBeVisible();
+  const message = status === 409
+    ? /Your grade for “Original\?” was not saved\./
+    : "The card “Original?” is no longer in the queue, so your grade may not be saved.";
+  expect(screen.getByText(message)).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText("Original?")).toBeNull();
+  expect(posts).toBe(1);
+});
+
+it.each([false, true])("keeps both the reordered failure and the next grade result, leech %s (#3288)", async (leech) => {
+  const card = { id: "saved", question: "First card?", answer: "Yes", topic: "arrays" };
+  const next = { ...card, id: "other", question: "Other card?" };
+  let queue = [card, next];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      if (url.includes("/saved/")) return Response.json({ error: "synthetic failure" }, { status: 500 });
+      queue = [card];
+      return Response.json({ review: { leech, due: "2026-10-20T09:00:00" } });
+    }
+    if (url !== "/api/cards") return Response.json({ reviews_total: 0, weeks: [] });
+    return Response.json({ queue, stats: { total: 2, suspended: [], by_topic: {}, retention_30d: null } });
+  }));
+  const first = render(<PracticeView />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  await screen.findByText(/synthetic failure/);
+  first.unmount();
+  queue = [next, card];
+  render(<PracticeView />);
+  await screen.findByText("Other card?");
+  expect(screen.getByRole("alert")).toHaveTextContent(/First card\?.*synthetic failure/);
+  fireEvent.click(screen.getByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  expect(await screen.findByText(leech ? /That card is a leech/ : /Next review/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(/First card\?.*synthetic failure/);
+});
+
+it("starts the next card's timer after resolving an uncertain grade (#3288)", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(10_000);
+  const seconds: number[] = [];
+  try {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        seconds.push(JSON.parse(String(init.body)).seconds);
+        if (seconds.length === 1) return Response.json({ error: "already scheduled" }, { status: 409 });
+        return Response.json({ review: { leech: false, due: "2026-10-20T09:00:00" } });
+      }
+      if (url !== "/api/cards") return Response.json({ reviews_total: 0, weeks: [] });
+      const id = seconds.length ? "Second" : "First";
+      return Response.json({ queue: [{ id, question: id, answer: "Yes", topic: "arrays" }], stats: { total: 2, suspended: [], by_topic: {}, retention_30d: null } });
+    }));
+    render(<PracticeView />);
+    fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+    clock.mockReturnValue(40_000);
+    fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+    await screen.findByText("Second");
+    expect(screen.getByText(/Your grade for .*First.* was not saved/)).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    clock.mockReturnValue(42_000);
+    fireEvent.click(screen.getByRole("button", { name: /Show answer/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+    await screen.findByText(/Next review/);
+    expect(seconds).toEqual([30, 2]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it.each([true, false])("restores a failed grade when reopened before rejection is %s (#3276)", async (early) => {
   let rejectGrade!: () => void;
   let reads = 0;
@@ -1085,12 +1274,22 @@ it.each([true, false])("restores a failed grade when reopened before rejection i
   }
   await act(async () => rejectGrade());
   if (!early) {
-    expect(screen.getByRole("alert")).toHaveTextContent(/grade.*try again/i);
-    expect(screen.getByRole("alert")).toHaveTextContent(/synthetic save detail.*Fix:/);
+    expect(screen.getByText(/Could not confirm your grade/)).toHaveTextContent(/grade.*try again/i);
+    expect(screen.getByText(/Could not confirm your grade/)).toHaveTextContent(/synthetic save detail.*Fix:/);
     first.unmount();
     render(<PracticeView />);
   }
   expect(await screen.findByText("Try again?")).toBeVisible();
-  expect(await screen.findByText(/Could not save your grade/)).toHaveTextContent(/synthetic save detail.*Fix:/);
+  expect(await screen.findByText(/Could not confirm your grade/)).toHaveTextContent(/synthetic save detail.*Fix:/);
   expect(await screen.findByRole("button", { name: /Show answer/ })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: /Show answer/ }));
+  expect(screen.getByRole("button", { name: /Good/ })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+});
+
+it("shows the loading counter while a retry has no data (#3309)", () => {
+  const q = { data: null, error: "synthetic failure", loading: true, cached: null, reload: () => undefined };
+  render(<State q={q} label="your cards">{() => null}</State>);
+  expect(screen.getByText(/synthetic failure/)).toBeVisible();
+  expect(screen.getByText("Loading your cards…")).toBeVisible();
 });

@@ -532,7 +532,8 @@ fn probe(pid: i32) -> io::Result<()> {
     }
 }
 
-// A zombie-only group on macOS can briefly return EPERM after its leader exits.
+// A departing peer can still answer signal zero after the leader is reaped.
+// On macOS a zombie-only group can instead return EPERM.
 fn alive(
     pid: i32,
     reaped: bool,
@@ -541,13 +542,13 @@ fn alive(
 ) -> io::Result<bool> {
     let until = Instant::now() + settle;
     loop {
-        match check(pid) {
-            Ok(()) => return Ok(true),
+        let answer = check(pid);
+        let remaining = until.saturating_duration_since(Instant::now());
+        match answer {
             Err(e) if e.raw_os_error() == Some(libc::ESRCH) => return Ok(false),
-            Err(e) if reaped && e.raw_os_error() == Some(libc::EPERM) && Instant::now() < until => {
-                sleep(STEP)
-            }
-            Err(e) => return Err(e),
+            Err(e) if e.raw_os_error() != Some(libc::EPERM) => return Err(e),
+            result if !reaped || remaining.is_zero() => return result.map(|()| true),
+            _ => sleep(STEP.min(remaining)),
         }
     }
 }
@@ -615,6 +616,7 @@ fn supervise(
     record["pgid"] = json!(pgid);
     record["sid"] = json!(sid);
     let mut status = None;
+    let mut absence_settle = settle;
     if pid == pgid && pid == sid && pid != own && pid > 1 {
         match child.wait_for(COMMAND_LIMIT) {
             Ok(Some(exit)) => status = Some(exit),
@@ -626,6 +628,8 @@ fn supervise(
         }
         // A reaped leader never authorizes a signal to a potentially reused group.
         if status.is_some() {
+            // The final evidence probe must not start a second settle window.
+            absence_settle = Duration::ZERO;
             match alive(pid, true, settle, check) {
                 Ok(true) => fail(record, "group-outlived-reaped-leader"),
                 Err(e) => error(record, "group-cleanup", &e),
@@ -663,7 +667,7 @@ fn supervise(
         record["exit"] = json!(exit.code().unwrap_or_else(|| -exit.signal().unwrap()));
         record["leader_reaped"] = json!(true);
     }
-    match alive(pid, status.is_some(), settle, check) {
+    match alive(pid, status.is_some(), absence_settle, check) {
         Ok(live) => record["group_absent"] = json!(!live),
         Err(e) => error(record, "group-absence", &e),
     }
@@ -776,6 +780,48 @@ fn invalid_config_refuses_install() {
         .iter()
         .any(|line| line == "lefthook\t1\tinstall"));
     assert!(result.stderr.to_lowercase().contains("hook"));
+}
+
+// Keep both children waitable by this test. Closing stdin releases each cat.
+// The peer stays in the original group after its leader has been reaped.
+fn peer_after_reap(release_early: bool) {
+    let spawn = |group| {
+        Command::new("cat")
+            .stdin(Stdio::piped())
+            .process_group(group)
+            .spawn()
+            .unwrap()
+    };
+    let mut leader = spawn(0);
+    let group = leader.id() as i32;
+    let mut peer = spawn(group);
+    assert!(leader.wait().unwrap().success());
+    let limit = if release_early { SETTLE } else { STEP * 3 };
+    let start = Instant::now();
+    let mut probes = 0;
+    let result = alive(group, true, limit, &mut |pid| {
+        probes += 1;
+        if release_early && probes == 2 {
+            assert!(peer.wait()?.success());
+        }
+        probe(pid)
+    });
+    assert!(peer.wait().unwrap().success());
+    assert_eq!(result.unwrap(), !release_early);
+    assert!(probes >= 2);
+    if !release_early {
+        assert!(start.elapsed() >= limit);
+    }
+}
+
+#[test]
+fn peer_leaves_during_settle() {
+    peer_after_reap(true);
+}
+
+#[test]
+fn peer_outlives_settle() {
+    peer_after_reap(false);
 }
 
 #[test]

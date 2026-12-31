@@ -1846,10 +1846,10 @@ pub fn uses_python_program(text: &str) -> bool {
         regex::Regex::new(concat!(
             r"\bfrom\s+careerbrew(?:\.\w+)*\s+import\b|(?:",
             r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*"#,
-            r#"|/activate\b(?s:.*?)[;&|(\r\n]\s*['"]?|venv/bin/"#,
+            r#"|/activate\b(?s:.*?)[;&|(\r\n]\s*(?:exec\s+)?['"]?|venv/bin/"#,
             r"|\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*",
-            r"|(?m:^[ \t]*from[ \t]+[\w.]+[ \t]+import\b)[^#\r\n]*?\b",
-            r#"|\b\w*(?:import|run_module)\w*\s*\([^)]*?['"]"#,
+            r"|(?m:^[ \t]*from[ \t]+[\w.]+[ \t]+import\b)[^;#\r\n]*?\b",
+            r#"|\b(?:__import__|import_module|run_module)\s*\([^)]*?['"]"#,
             r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
             r#"|\bpipx[\s'",]+(?:run|install)\b)"#,
             r#"(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?(?:,\s*|[^\w/;&|\r\n-]))"#,
@@ -1857,7 +1857,40 @@ pub fn uses_python_program(text: &str) -> bool {
         ))
         .expect("Python program patterns")
     });
-    text.contains("careerbrew") && PROGRAM.is_match(text)
+    text.contains("careerbrew") && (PROGRAM.is_match(text) || calls_loader_alias(text))
+}
+
+// An alias belongs to this file only. Its spelling need not resemble the loader.
+fn calls_loader_alias(text: &str) -> bool {
+    static IMPORT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"\bfrom\s+(importlib|runpy|builtins)\s+import\b\s*(\([^)]*\)|[^;#\r\n]+)",
+        )
+        .expect("loader imports")
+    });
+    static CALL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"\b(\w+)\s*\([^()]*?['"]careerbrew(?:$|[^\w/-])"#)
+            .expect("aliased loader calls")
+    });
+    let mut aliases = BTreeSet::<&str>::new();
+    for import in IMPORT.captures_iter(text) {
+        let (_, [module, names]) = import.extract();
+        let loader = match module {
+            "importlib" => "import_module",
+            "runpy" => "run_module",
+            _ => "__import__",
+        };
+        for item in names.split(['(', ',', ')']) {
+            let mut words = item.split_whitespace();
+            if words.next() == Some(loader) && words.next() == Some("as") {
+                aliases.extend(words.next());
+            }
+        }
+    }
+    !aliases.is_empty()
+        && CALL
+            .captures_iter(text)
+            .any(|call| aliases.contains(&call[1]))
 }
 
 fn plugin_text_form(path: &Path, text: &str) -> Option<&'static str> {
@@ -2505,7 +2538,35 @@ pub fn detect() -> Result<Vec<(String, Vec<String>)>> {
 #[cfg(test)]
 mod metadata_tests {
     use super::write_metadata;
+    use std::time::{Duration, Instant};
     use std::{fs, io, os::unix::fs::symlink};
+
+    // A child starting in another test can inherit a locked descriptor until exec.
+    fn acquire(file: &fs::File) -> Result<(), fs::TryLockError> {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut result = file.try_lock();
+        while matches!(result, Err(fs::TryLockError::WouldBlock)) {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            std::thread::sleep(remaining.min(Duration::from_millis(5)));
+            if Instant::now() >= deadline {
+                break;
+            }
+            result = file.try_lock();
+        }
+        result
+    }
+
+    #[test]
+    fn a_kept_lock_still_blocks_after_the_deadline() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("held");
+        let owner = fs::File::create(&path).unwrap();
+        owner.lock().unwrap();
+        let probe = fs::File::open(path).unwrap();
+        let start = Instant::now();
+        assert!(matches!(acquire(&probe), Err(fs::TryLockError::WouldBlock)));
+        assert!(start.elapsed() >= Duration::from_secs(1));
+    }
 
     #[test]
     fn failed_identity_leaves_an_unverified_path() {
@@ -2527,7 +2588,7 @@ mod metadata_tests {
         assert!(result.is_err());
         let path = created.unwrap();
         // A leaked descriptor would still hold the exclusive lock.
-        fs::File::open(&path).unwrap().try_lock().unwrap();
+        acquire(&fs::File::open(&path).unwrap()).unwrap();
         assert_eq!(fs::read_to_string(file).unwrap(), "previous");
         assert!(path.exists());
     }

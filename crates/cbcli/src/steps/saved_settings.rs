@@ -32,7 +32,7 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "day.inbox" => &[INBOX],
         "day.history" => &[STEPS, WRAP, "work_checkouts"],
         "day.question.add" => &["work_steps work_step_timeout work_slow_percent", WRAP, "work_checkouts"],
-        "day.question.check-text" | "day.question.recheck" | "day.question.stamp" => &["timezone"],
+        "day.question.check-text" | "day.question.due" | "day.question.recheck" | "day.question.stamp" => &["timezone"],
         "day.end" => &[STEPS, WRAP, PLAN, REPORT, "agent_keep_days work_checkouts"],
         "day.loop" if args.text("action") == Some("end") => &["agent_keep_days"],
         "day.loop" if matches!(args.text("action"), Some("pass" | "run" | "catch-up")) => {
@@ -56,6 +56,7 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "notify.status" => &[NOTIFY],
         "notify.check" | "notify.list" => &[NOTIFY, "project_priority"],
         "ops.status" => &["jobs_scan_daily timezone"],
+        "work.chat" => &["work_chat_limit"],
         "work.standup" => &["selected_team project_priority standup_days standup_time standup_tz standup_window standup_minutes standup_proof_minutes standup_me"],
         "work.priority.set" | "work.priority.show" | "work.priority.remove" => &["selected_team project_priority"],
         "work.team.feed" => &["selected_team project_priority timezone"],
@@ -205,6 +206,13 @@ fn compares_timeout(ctx: &Ctx, steps: &[serde_json::Value]) -> bool {
 /// Make a temporary read view only when YAML changed a value's type.
 /// Editors still compare and rewrite the original mapping under lock.
 pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<View>, Outcome> {
+    // The brief invokes day.run directly. Include its command-specific
+    // conversions as well as its input list, except for the static rollback.
+    let name = match name {
+        "work.brief" if super::work_brief::legacy() => return Ok(None),
+        "work.brief" => "day.run",
+        other => other,
+    };
     let groups = inputs(ctx, name, args);
     if groups.is_empty() {
         return Ok(None);
@@ -416,7 +424,13 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             ("work_checkouts", _, v) if used && !truthy(v) => Some(Canon::List(Vec::new())),
             // A scalar path would refresh one directory per letter.
             ("work_checkouts", _, v) if used && !matches!(v, Canon::List(_)) => {
-                return Err(invalid("a list containing careerbrew (its own checkout) or full paths such as ~/apps/notes", "careerbrew"))
+                let stop = invalid("a list containing careerbrew (its own checkout) or full paths such as ~/apps/notes", "careerbrew");
+                // Validation stops before the update timer starts. Keep the
+                // repair instruction in the stamped caller's JSON response.
+                if updating && args.flag("json") && args.text("loaded_stamp").is_some() {
+                    return Err(super::rust28b::start::work_update::unavailable(0.0, stop.stderr.trim()));
+                }
+                return Err(stop);
             }
             ("project_priority" | "standup_me", _, v) if used => Some(sequence(v).ok_or_else(|| invalid("a comma-separated list", "sample"))?),
             ("feed_tool_sources", _, Canon::Str(s)) if used && s.is_empty() => Some(Canon::List(vec![])),

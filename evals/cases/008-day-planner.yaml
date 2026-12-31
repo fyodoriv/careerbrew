@@ -28,7 +28,7 @@ skill: careerbrew-day-planner
 should: act
 setup: ["day", "plan"]
 cli: ["report", "latest"]
-expect_regex: "day-plan: \\w+ at [^\\n]*: plan for \\d{4}-\\d{2}-\\d{2}: \\d+ meeting\\(s\\)[^\\n]*\\ndone     Planned \\d{4}-\\d{2}-\\d{2}: "
+expect_regex: "Day plan: \\w+ at [^\\n]*: plan for \\d{4}-\\d{2}-\\d{2}: \\d+ meeting\\(s\\)[^\\n]*\\ndone     Planned \\d{4}-\\d{2}-\\d{2}: "
 ---
 id: day-planner-explains-what-decisions-changed
 suite: regression

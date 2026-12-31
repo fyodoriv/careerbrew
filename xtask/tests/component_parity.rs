@@ -6,6 +6,8 @@
 //! A pointer is a JSON pointer. A `*` segment matches every array item or
 //! every object value (in key order). A negative index counts from the end.
 //! A `?field=text` segment picks the first array item whose field holds that text.
+#[path = "../src/replay/calendar_goal.rs"]
+mod calendar_goal;
 use regex::Regex;
 use serde_json::{Map, Value};
 use std::{
@@ -649,6 +651,8 @@ impl Step<'_> {
 mod component_replay;
 #[path = "../src/replay/promo_labels.rs"]
 mod promo_labels;
+#[path = "../src/replay/question_hours.rs"]
+mod question_hours;
 
 const PIN: &str = "f4a32505a46f3b1a1fc359944996f9b5dc238c23";
 const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
@@ -904,6 +908,9 @@ fn parity(step: &str) {
             answer = owned(&answer);
         }
 
+        if step == "rust14" && engine == "rust" {
+            answer = calendar_goal::recorded(&answer).unwrap();
+        }
         let report: Value = serde_json::from_str(&answer).unwrap();
         let cases = report["cases"].as_array().unwrap();
         let ids: Vec<&str> = cases
@@ -989,6 +996,25 @@ fn parity(step: &str) {
         }
         if step == "rust11" {
             answer = component_replay::memory(&answer, started, chrono::Utc::now());
+        }
+        if step == "rust12" && engine == "rust" {
+            // Intentional difference (#3349). The deploy pretest asks the
+            // only question in its deck, at apply. Python called it understand.
+            let schedule = cases
+                .iter()
+                .find(|row| row["id"] == "learning-schedule")
+                .unwrap();
+            let deploy = &schedule["result"]["steps"][1];
+            assert_eq!(deploy["concept"], "deploy");
+            assert_eq!(deploy["level"], "apply");
+            let actual = serde_json::to_string(deploy).unwrap();
+            assert!(answer.contains(&actual));
+            answer = answer.replace(&actual, &actual.replace("apply", "understand"));
+        }
+        if step == "rust15" && engine == "rust" {
+            let recorded = question_hours::recorded(&answer);
+            assert_ne!(recorded, answer, "missing scheduled session question");
+            answer = recorded;
         }
         if step == "rust20" {
             answer = card_with_private_link(&answer);

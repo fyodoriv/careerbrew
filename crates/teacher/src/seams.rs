@@ -305,6 +305,7 @@ pub fn numbered_prompt(dir: &Path, number: &str) -> Option<String> {
 /// jitter. A full solve graduates immediately, with a four-week first gap.
 pub fn review_due(
     ctx: &Ctx,
+    history: &[Value],
     focus: &[String],
     skip: &[String],
     allowed: impl Fn(&Value) -> bool,
@@ -316,17 +317,17 @@ pub fn review_due(
     let zone = careerbrew_tutor::local_zone(&ctx.root);
     let today = now.with_timezone(&zone).date_naive();
     let mut active = None;
-    for row in attempts(ctx, None)? {
+    for row in history {
         let Some(at) = row["at"]
             .as_str()
             .and_then(careerbrew_vault::clock::aware_at)
         else {
             continue;
         };
-        let id = text(field(&row, "exercise"));
+        let id = text(field(row, "exercise"));
         let old = states.get(&id);
         // One distinct review per local day. A failed try keeps its exercise open.
-        let passed = truthy(field(&row, "correct"));
+        let passed = truthy(field(row, "correct"));
         if old.is_some_and(|state| state.due <= at) && at.with_timezone(&zone).date_naive() == today
         {
             if passed {

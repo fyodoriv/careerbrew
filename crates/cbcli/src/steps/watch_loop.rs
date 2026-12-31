@@ -12,7 +12,7 @@
 use super::refresh::pop_up;
 use super::{
     get_pair, key, read_state, refresh, served_extra, start_loop, state_stops_python,
-    stopped_watcher, unedited, update_state, watch_ready, watch_running,
+    stopped_watcher, unedited, update_state, update_state_with, watch_ready, watch_running,
 };
 use crate::args::Parsed;
 use crate::registry::Registry;
@@ -164,6 +164,14 @@ const PROBE_WAIT: Duration = Duration::from_secs(2);
 
 /// The exit code of `__day-watch --probe`.
 const PROBE_CODE: i32 = 86;
+const DEFERRED_CODE: i32 = 87;
+const DEFERRED_PROBE: &str = "--defer-controls";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Handoff {
+    Legacy,
+    Deferred,
+}
 
 /// A line for `logs/watcher.log`. A full disk must not end the watcher, so
 /// a failed write is dropped (`println!` would panic).
@@ -402,6 +410,7 @@ fn native_turn(
     interval: bool,
     hours: &Settings,
     notify: SuggestionNotifier<'_>,
+    unread: &mut Vec<&'static str>,
 ) -> Option<Turn> {
     let root = ctx.root.as_path();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -429,27 +438,31 @@ fn native_turn(
         read_as_python(ctx, &store)?;
         ctx.say_terms()?;
         let cycle = refresh::interval_cycle(ctx, &store, &vault)?;
+        unread.extend(&cycle.unread);
         let extra = |rel: &str| {
             watch_extra(root, &examples, rel)
                 || refresh::WORK_RECORDS.contains(&rel)
                 || rel == "work/feed/originals.jsonl"
         };
-        return Some(match cycle.run_with_notifier(ctx, &store, &extra, notify) {
-            Ok(stats) => Turn::Completed(stats.added as u64),
-            Err(step) => {
-                log(&format!(
-                    "watcher: the {step} step failed; the next turn tries again"
-                ));
-                Turn::Failed
-            }
-        });
+        return Some(
+            match cycle.run_with_notifier(ctx, &store, &extra, notify, &log) {
+                Ok(stats) => Turn::Completed(stats.added as u64),
+                Err(step) => {
+                    log(&format!(
+                        "watcher: the {step} step failed; the next turn tries again"
+                    ));
+                    Turn::Failed
+                }
+            },
+        );
     }
     if work_home(ctx, &store)? {
-        return work_turn(ctx, &vault, &examples, workday, notify);
+        return work_turn(ctx, &vault, &examples, workday, notify, unread);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
-    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
+    unread.extend(&cycle.unread);
+    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify, &log) {
         Ok(stats) => stats,
         Err(step) => {
             log(&format!(
@@ -515,6 +528,7 @@ fn work_turn(
     examples: &[(String, String)],
     workday: bool,
     notify: SuggestionNotifier<'_>,
+    unread: &mut Vec<&'static str>,
 ) -> Option<Turn> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
@@ -547,13 +561,14 @@ fn work_turn(
         crate::steps::rust28c::next_step(ctx, &extra, CalendarRead::Check, promo_failed, None)?;
     }
     let cycle = refresh::plan_work(ctx, &store, vault, false, &extra, Some(&day))?;
+    unread.extend(&cycle.unread);
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // The checks above are for `day`: a new day hands over.
     if today != day {
         return None;
     }
-    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
+    let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify, &log) {
         Ok(stats) => stats,
         Err(step) => {
             log(&format!(
@@ -817,6 +832,15 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
         return Some(stop);
     }
+    // A refusal names the damaged file that caused it.
+    run_once(ctx, &vault).or_else(|| {
+        crate::steps::rust23::watch_damage::refused(&vault.store(), &ctx.root)
+            .map(crate::steps::rust23::watch_damage::stop)
+    })
+}
+
+/// The turn of `watch_once` after its input checks. None refuses.
+fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let examples = super::examples()?;
     // The work turn also serves the kept records `read_as_python` checked.
@@ -826,7 +850,11 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
             || (work
                 && (refresh::WORK_RECORDS.contains(&rel) || rel == "work/feed/originals.jsonl"))
     };
-    let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    let cycle = prepare_cycle(ctx, vault, &examples, &extra)?;
+    // The loop says this in `turn`; a manual turn does not pass through it.
+    if let Some(line) = day_folder_held(&ctx.root) {
+        eprintln!("{line}");
+    }
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (
             format!(
@@ -839,10 +867,26 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     };
     Some(Outcome {
         stdout: crate::steps::say_text(&line, &terms),
-        stderr: String::new(),
+        stderr: crate::steps::rust23::watch_damage::loops_warning(&vault.store(), &ctx.root)
+            + &crate::steps::rust23::watch_damage::skipped_sources(&cycle.unread),
         code,
         emit_event: true,
     })
+}
+
+/// The line for a turn that finds the `day` folder held for two seconds, as a
+/// `day loop run` from before an update holds it (#3309). Saving today's plan
+/// or log waits for that folder.
+fn day_folder_held(root: &Path) -> Option<&'static str> {
+    let folder = File::open(root.join("day")).ok()?;
+    let start = Instant::now();
+    while matches!(folder.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+        if start.elapsed() >= Duration::from_secs(2) {
+            return Some("watcher: another program holds the day folder, so saving today's plan or log waits. If `day loop run` started before an update, stop it and start it again (breaks US-26)");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
 }
 
 /// `watch._maybe_plan`: once a day, count the saved plan and say it is ready.
@@ -876,10 +920,29 @@ fn maybe_plan(
         ],
     );
     update_state(store, root, vec![("last_plan_day", key(today))])?;
-    let ready = format!(
+    notify(root, &plan_notice(&saved, tasks, meetings))
+}
+
+fn plan_notice(saved: &[(Canon, Canon)], tasks: usize, meetings: usize) -> String {
+    if let Some(Canon::List(errors)) = get_pair(saved, "calendar_errors") {
+        let notes = errors.iter().filter_map(|error| match error {
+            Canon::Str(note) => Some(note.as_str()),
+            _ => None,
+        });
+        if let Some(repair) = careerbrew_day::page::saved_calendar_repair(notes) {
+            let known = match meetings {
+                0 => String::new(),
+                1 => ", 1 known meeting".into(),
+                n => format!(", {n} known meetings"),
+            };
+            return format!(
+                "{repair} Today's plan has {tasks} task(s){known}. Free time is unknown."
+            );
+        }
+    }
+    format!(
         "Today's plan is ready: {tasks} task(s) around {meetings} meeting(s). Run: careerbrew day plan"
-    );
-    notify(root, &ready)
+    )
 }
 
 enum Turn {
@@ -916,6 +979,7 @@ fn turn(
     interval: Option<u64>,
     notify: SuggestionNotifier<'_>,
     wake_in: &mut Option<u64>,
+    told: &mut Vec<&'static str>,
 ) -> Option<Turn> {
     *wake_in = None;
     let store = &vault.store();
@@ -937,10 +1001,39 @@ fn turn(
         log(stop.stderr.trim_end());
         return Some(Turn::Refused);
     }
-    let rows = cycle(ctx, vault, interval, notify);
+    if let Some(line) = day_folder_held(&ctx.root) {
+        log(line);
+    }
+    let mut unread = Vec::new();
+    let rows = cycle(ctx, vault, interval, notify, &mut unread);
+    warn_once(store, &ctx.root, &unread, told);
     // A standup can open the day outside work hours.
     *wake_in = standup_step::tick(ctx, vault, notify);
     rows
+}
+
+/// Log each damaged file once. `told` lives as long as this watcher process
+/// and drops a file when it reads again, so new damage is logged again.
+fn warn_once(
+    store: &Store<'_>,
+    root: &Path,
+    unread: &[&'static str],
+    told: &mut Vec<&'static str>,
+) {
+    use crate::steps::rust23::watch_damage;
+    // A source that is not due is not read, so absence here is no repair.
+    told.retain(|file| watch_damage::still_damaged(store, root, file));
+    let loops = watch_damage::loops_warning(store, root);
+    if !loops.is_empty() && !told.contains(&"day/loops.json") {
+        log(loops.trim_end());
+        told.push("day/loops.json");
+    }
+    for &file in unread {
+        if !told.contains(&file) {
+            log(watch_damage::skipped_sources(&[file]).trim_end());
+            told.push(file);
+        }
+    }
 }
 
 /// The rest of a turn: the work-hours gate, then the cycle.
@@ -949,6 +1042,7 @@ fn cycle(
     vault: &careerbrew_vault::transfer::Context,
     interval: Option<u64>,
     notify: SuggestionNotifier<'_>,
+    unread: &mut Vec<&'static str>,
 ) -> Option<Turn> {
     let store = &vault.store();
     use chrono::Datelike;
@@ -996,7 +1090,7 @@ fn cycle(
         log(&error);
         return Some(Turn::Refused);
     }
-    let rows = native_turn(ctx, interval.is_some(), &s, notify);
+    let rows = native_turn(ctx, interval.is_some(), &s, notify, unread);
     // The one scheduler also brings the daily lesson (#279); off by default.
     if rows.is_some() {
         crate::steps::rust21::remind_daily_lesson(ctx, vault);
@@ -1123,12 +1217,16 @@ fn check(mut cmd: Command) -> Option<ExitStatus> {
     }
 }
 
-/// Whether the binary on disk has the watcher: an older build does not, and
-/// replacing this process with it would end the watcher.
-fn knows_watcher(binary: &Path) -> bool {
+/// Older watchers ignore the extra argument and return 86. Only a watcher
+/// that promises to unblock signals can inherit a blocked mask.
+fn probe_watcher(binary: &Path) -> Option<Handoff> {
     let mut cmd = Command::new(binary);
-    cmd.args(["__day-watch", "--probe"]);
-    check(cmd).and_then(|status| status.code()) == Some(PROBE_CODE)
+    cmd.args(["__day-watch", "--probe", DEFERRED_PROBE]);
+    match check(cmd)?.code()? {
+        PROBE_CODE => Some(Handoff::Legacy),
+        DEFERRED_CODE => Some(Handoff::Deferred),
+        _ => None,
+    }
 }
 
 fn emit_status(root: &Path, event: &str, status: &str) {
@@ -1152,7 +1250,11 @@ pub fn watch_turn_with_notifier(send: &dyn Fn(&[String]) -> Option<()>) -> i32 {
 
 fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
     if args.iter().any(|a| a == "--probe") {
-        return PROBE_CODE;
+        return if args.iter().any(|a| a == DEFERRED_PROBE) {
+            DEFERRED_CODE
+        } else {
+            PROBE_CODE
+        };
     }
     let number = |flag: &str| {
         args.iter()
@@ -1181,9 +1283,14 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
     };
     // An exec resumes a running watcher. Let its turn report a bad edit
     // and retry it, just as it would without a reload.
-    let reloaded = !start_only && std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
+    // An older caller already counted this reload and left signals enabled.
+    let handoff = match get("CAREERBREW_RELOADED").as_deref() {
+        Some("1") if !start_only => Some(Handoff::Legacy),
+        Some("2") if !start_only => Some(Handoff::Deferred),
+        _ => None,
+    };
     std::env::remove_var("CAREERBREW_RELOADED");
-    if !reloaded && interval.is_some() {
+    if handoff.is_none() && interval.is_some() {
         if let Ok(vault) = careerbrew_vault::transfer::Context::from_env() {
             if let Some(problem) = interval_problem(&ctx, &vault.store()) {
                 eprintln!("{problem}");
@@ -1210,7 +1317,7 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
             None => crate::UNSUPPORTED,
         };
     }
-    watch(&ctx, interval, turns, notify, reloaded).unwrap_or_else(|message| {
+    watch(&ctx, interval, turns, notify, handoff).unwrap_or_else(|message| {
         log(&format!("error: {message}"));
         1
     })
@@ -1221,10 +1328,11 @@ fn watch(
     interval: Option<u64>,
     turns: Option<u64>,
     notify: SuggestionNotifier<'_>,
-    reloaded: bool,
+    handoff: Option<Handoff>,
 ) -> Result<i32, &'static str> {
     const STATE: &str = "cannot read or write the watcher state (breaks US-26)";
     let root = ctx.root.as_path();
+    let reloaded = handoff.is_some();
     // Lock first: a second watcher fails before any other side effect. After
     // a reload the old image's lock closes on exec.
     let wait = Duration::from_secs(if reloaded { 5 } else { 0 });
@@ -1240,6 +1348,9 @@ fn watch(
             nice(10);
         }
     }
+    if handoff == Some(Handoff::Deferred) && !control_mask(libc::SIG_UNBLOCK) {
+        return Err("cannot restore watcher signals after reload (breaks US-30)");
+    }
     // After the handlers: a signal to an announced loop must not end it.
     let _announced = announce(root).ok_or(STATE)?;
     let vault = careerbrew_vault::transfer::Context::from_env().map_err(|_| STATE)?;
@@ -1250,10 +1361,16 @@ fn watch(
         ("pid", Canon::Int(i64::from(std::process::id()).into())),
         ("code_stamp", key(&stamp)),
     ];
-    if !reloaded {
-        fields.push(("started_at", key(&now_stamp())));
+    if handoff == Some(Handoff::Deferred) {
+        // Status readers can request another reload as soon as this count
+        // changes. Publish it only after the replacement can take signals.
+        record_reload(&store, root, fields).ok_or(STATE)?;
+    } else {
+        if !reloaded {
+            fields.push(("started_at", key(&now_stamp())));
+        }
+        update_state(&store, root, fields).ok_or(STATE)?;
     }
-    update_state(&store, root, fields).ok_or(STATE)?;
     emit_status(
         root,
         "day.watch.start",
@@ -1262,6 +1379,7 @@ fn watch(
     let base = interval.unwrap_or_else(|| saved_interval(&store));
     let mut every = base;
     let mut ran = 0;
+    let mut told = Vec::new();
     while !STOP.load(Ordering::SeqCst) || called_back(&store, root) {
         // Cleared before any read: a signal during this pass skips the sleep.
         WAKE.store(false, Ordering::SeqCst);
@@ -1277,7 +1395,7 @@ fn watch(
             log("watcher: paused");
         }
         let mut wake_in = None;
-        if let Some(result) = turn(ctx, &vault, interval, notify, &mut wake_in) {
+        if let Some(result) = turn(ctx, &vault, interval, notify, &mut wake_in, &mut told) {
             every = result.wait(base, every);
             ran += 1;
             if turns == Some(ran) {
@@ -1318,36 +1436,62 @@ fn called_back(store: &Store<'_>, root: &Path) -> bool {
     back
 }
 
-/// Replace this process with the updated code when it passes the check:
-/// same pid, same state file, same results.
-fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) {
-    let failed = if !knows_watcher(binary) {
-        "the updated binary cannot run the watcher; still running the previous version"
-    } else {
-        let reloads = match read_state(store, root)
-            .as_deref()
-            .and_then(|s| get_pair(s, "reloads"))
-        {
+/// A sender can validate the old loop lock and signal the same PID after
+/// exec. The calling thread's signal mask survives exec, but handlers do
+/// not. Keep wake and reload pending until the new loop installs them.
+fn control_mask(how: libc::c_int) -> bool {
+    // SAFETY: sigemptyset initializes the local set before use. Both
+    // signals are valid and the optional previous mask is not requested.
+    unsafe {
+        let mut set = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+        libc::sigemptyset(set.as_mut_ptr()) == 0
+            && libc::sigaddset(set.as_mut_ptr(), SIGUSR1) == 0
+            && libc::sigaddset(set.as_mut_ptr(), SIGUSR2) == 0
+            && libc::pthread_sigmask(how, set.as_ptr(), std::ptr::null_mut()) == 0
+    }
+}
+
+/// The caller counts a legacy handoff. The replacement counts a deferred one.
+fn record_reload(store: &Store<'_>, root: &Path, mut fields: Vec<(&str, Canon)>) -> Option<()> {
+    update_state_with(store, root, |state| {
+        let reloads = match get_pair(state, "reloads") {
             Some(Canon::Int(n)) => n.to_string().parse::<i64>().unwrap_or(0),
             _ => 0,
         };
-        update_state(
-            store,
-            root,
-            vec![
-                ("reloads", Canon::Int((reloads + 1).into())),
-                ("reloaded_at", key(&now_stamp())),
-                ("reload_error", Canon::Null),
-            ],
-        );
-        emit_status(root, "day.watch.reload", "ok");
+        fields.extend([
+            ("reloads", Canon::Int(reloads.saturating_add(1).into())),
+            ("reloaded_at", key(&now_stamp())),
+            ("reload_error", Canon::Null),
+        ]);
+        Some(fields)
+    })?;
+    emit_status(root, "day.watch.reload", "ok");
+    Some(())
+}
+
+/// Replace this process with the updated code when it passes the check:
+/// same pid, same state file, same results.
+fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) {
+    let failed = if let Some(handoff) = probe_watcher(binary) {
         let mut cmd = Command::new(binary);
-        cmd.arg("__day-watch").env("CAREERBREW_RELOADED", "1");
+        cmd.arg("__day-watch");
         if let Some(every) = interval {
             cmd.arg(format!("--interval={every}"));
         }
-        let _ = cmd.exec();
+        if handoff == Handoff::Legacy {
+            if record_reload(store, root, Vec::new()).is_some() {
+                let _ = cmd.env("CAREERBREW_RELOADED", "1").exec();
+            }
+        } else if control_mask(libc::SIG_BLOCK) {
+            let _ = cmd.env("CAREERBREW_RELOADED", "2").exec();
+            // Only a failed exec returns to the old loop.
+            if !control_mask(libc::SIG_UNBLOCK) {
+                log("watcher: cannot restore signals after failed reload (breaks US-30)");
+            }
+        }
         "the updated binary did not start; still running the previous version"
+    } else {
+        "the updated binary cannot run the watcher; still running the previous version"
     };
     update_state(store, root, vec![("reload_error", key(failed))]);
     emit_status(root, "day.watch.reload", "failed");
@@ -1360,6 +1504,29 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
 #[cfg(test)]
 mod popup_tests {
     use super::super::refresh::pop_up_through;
+
+    #[test]
+    fn morning_counts_only_complete_calendars() {
+        use super::{key, plan_notice, Canon};
+        let errors = key("calendar_errors");
+        let empty = [(errors.clone(), Canon::List(vec![]))];
+        let normal =
+            "Today's plan is ready: 2 task(s) around 0 meeting(s). Run: careerbrew day plan";
+        assert_eq!(plan_notice(&[], 2, 0), normal);
+        assert_eq!(plan_notice(&empty, 2, 0), normal);
+        let failed = [(
+            errors,
+            Canon::List(vec![key(careerbrew_day::meetings::RECONNECT)]),
+        )];
+        for meetings in [0, 1] {
+            let notice = plan_notice(&failed, 2, meetings);
+            assert!(notice.contains("Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal."));
+            assert!(!notice.contains("around") && !notice.contains("0 meeting"));
+            if meetings == 1 {
+                assert!(notice.contains("1 known meeting"));
+            }
+        }
+    }
 
     /// The employer of `profile.yaml` and the terms of
     /// `sensitive-terms.txt` leave a pop-up, and the message is one argument.

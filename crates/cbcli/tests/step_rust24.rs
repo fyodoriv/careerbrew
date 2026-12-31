@@ -3427,6 +3427,14 @@ const NOTE_EVIDENCE: &str = concat!(
     "\n",
 );
 
+/// Intentional difference (#3309): two projects share one notes file, so the
+/// section heading of each note is saved beside the rows. The record lacks it.
+fn without_headings(state: &mut Value) {
+    for file in state["files"].as_object_mut().into_iter().flatten() {
+        file.1.as_object_mut().unwrap().remove("headings");
+    }
+}
+
 #[test]
 fn project_sync_writes_the_notes_python_writes() {
     strict(NOW);
@@ -3459,7 +3467,8 @@ fn project_sync_writes_the_notes_python_writes() {
             let read = |rel: &str| std::fs::read_to_string(home.data.join(rel)).unwrap();
             let projects = careerbrew_setup::value::yaml_read(&read("work/projects.yaml")).unwrap();
             let state = portable(read("work/memory-sync.json"), &home.aliases);
-            let state: Value = serde_json::from_str(&state).unwrap();
+            let mut state: Value = serde_json::from_str(&state).unwrap();
+            without_headings(&mut state);
             let memory = [read("notes.md"), read("../agent-notes.md")]
                 .map(|note| portable(note, &home.aliases));
             json!([oracle::result(&seen), projects, state, memory])
@@ -4916,6 +4925,82 @@ fn live_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -
     home
 }
 
+// Intentional differences from Python (#3370). Run only the native command.
+fn weekly_sample(weeks: &str, hours: Option<&str>) -> Value {
+    strict("2026-11-20T12:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "weekly-sample",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "indie/bets.yaml",
+                "bets:\n  alpha:\n    path: /usr\n    state: active\n",
+            ),
+            (
+                "indie/days.jsonl",
+                r#"{"id":"2026-11-13:alpha","day":"2026-11-13","bet":"alpha","hours":2.0,"asks":0,"session":""}
+"#,
+            ),
+        ],
+    });
+    let git = if let Some(script) = hours {
+        std::fs::write(
+            home.data.join("settings.yaml"),
+            "timezone: Etc/UTC\nindie_agent_time_command: synthetic-hours {project} {days}\n",
+        )
+        .unwrap();
+        fake_tools(&mut home, &[("synthetic-hours", script)]);
+        "2026-11-19T18:00:00+00:00"
+    } else {
+        "2026-11-13T18:00:00+00:00"
+    };
+    let script = format!(
+        r#"case "$3" in
+symbolic-ref) echo origin/main ;;
+log) printf '{git}\tfeat: export\n' ;;
+*) exit 1 ;;
+esac"#
+    );
+    fake_tools(&mut home, &[("git", &script)]);
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &home);
+    let done = cmd
+        .args(["indie", "review", "--weeks", weeks, "--json"])
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    serde_json::from_slice(&done.stdout).unwrap()
+}
+
+#[test]
+fn failed_hours_are_unknown_even_when_the_command_prints_zero() {
+    for (script, want) in [
+        (r#"echo '{"toolMs":0}'; exit 1"#, Value::Null),
+        (r#"echo '{"toolMs":0}'"#, json!(0.0)),
+        (r#"echo '{}'"#, Value::Null),
+    ] {
+        let review = weekly_sample("1", Some(script));
+        let week = &review["weeks"][0];
+        assert_eq!(week["outcomes"], 1);
+        for key in ["agent_hours", "hours_per_outcome"] {
+            assert_eq!(week.get(key), Some(&want), "{review}");
+        }
+    }
+}
+
+#[test]
+fn a_delivery_on_the_last_afternoon_stays_with_its_hours() {
+    let review = weekly_sample("2", None);
+    let earlier = &review["weeks"][0];
+    assert_eq!(earlier["week_ending"], "2026-11-13");
+    assert_eq!(earlier["outcomes"], 1);
+    assert_eq!(earlier["agent_hours"], 2.0);
+    assert_eq!(earlier["hours_per_outcome"], 2.0);
+    assert_eq!(review["weeks"][1]["outcomes"], 0);
+}
+
 #[test]
 fn indie_review_of_live_bets_matches_python() {
     strict(NOW);
@@ -5769,6 +5854,7 @@ fn nonblocking_terminal_keeps_output_across_would_block() {
     struct DelayedWriter {
         reader: File,
         writer: Option<File>,
+        text: Option<&'static str>,
     }
     impl AsRawFd for DelayedWriter {
         fn as_raw_fd(&self) -> RawFd {
@@ -5779,8 +5865,12 @@ fn nonblocking_terminal_keeps_output_across_would_block() {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
             let result = self.reader.read(buf);
             if matches!(&result, Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
-                if let Some(mut writer) = self.writer.take() {
-                    writer.write_all("café".as_bytes())?;
+                // Close only on the next empty read: a Mac drops output
+                // that is unread at the close.
+                if let Some(text) = self.text.take() {
+                    self.writer.as_mut().unwrap().write_all(text.as_bytes())?;
+                } else {
+                    self.writer = None;
                 }
             }
             result
@@ -5799,6 +5889,7 @@ fn nonblocking_terminal_keeps_output_across_would_block() {
     let mut terminal = DelayedWriter {
         reader,
         writer: Some(writer),
+        text: Some("café"),
     };
     assert_eq!(read_terminal(&mut terminal), "before: café");
 }
@@ -6438,8 +6529,18 @@ fn learn_replay_start_matches_python() {
         seen.files.retain(|line| !line.contains("/.git/"));
         oracle::result(&seen)
     };
-    let want = as_python(&home, &args, outcome);
+    // Intentional difference (#3349): the recorded runner always succeeds.
+    let want = oracle::answer(&oracle::next_case(), oracle::start(&home, &args), || {
+        outcome(&Side::Python)
+    });
     assert_eq!(want["code"], 0);
+    let got = outcome(&Side::Native);
+    assert_eq!(got["code"], 2);
+    assert!(got["stdout"]
+        .as_str()
+        .unwrap()
+        .contains("The tests already pass before the PR."));
+    assert!(!home.data.join("learn/alpha/replay/7.json").exists());
 }
 
 #[test]

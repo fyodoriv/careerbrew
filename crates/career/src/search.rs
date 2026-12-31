@@ -657,8 +657,9 @@ pub struct Extras {
 pub struct Plan {
     pub(crate) hours: f64,
     pub(crate) weeks: f64,
-    /// The plan's first day.
-    pub(crate) from: i64,
+    pub(crate) start: i64,
+    /// First day after the last dated week.
+    pub(crate) end: i64,
     pub(crate) pace: f64,
 }
 
@@ -714,20 +715,17 @@ fn known_cards(io: &Io, public: &Path) -> Option<Vec<String>> {
                 return None;
             };
             known.push(id.clone());
-            mine.push(careerbrew_tutor::public::qhash(question));
+            mine.extend(careerbrew_tutor::public::lookup_keys(question));
         }
     }
     for card in careerbrew_tutor::public::load_linked(&io.root, public).ok()? {
         let question = card.get("question")?.as_str()?;
-        let shared = mine.contains(&careerbrew_tutor::public::qhash(question))
-            || card
-                .get("match")
-                .and_then(|m| m.as_array())
-                .is_some_and(|m| {
-                    m.iter()
-                        .filter_map(|h| h.as_str())
-                        .any(|h| mine.iter().any(|own| own == h))
-                });
+        let shared = careerbrew_tutor::public::comparison_keys(
+            question,
+            careerbrew_tutor::strings(card.get("match")),
+        )
+        .iter()
+        .any(|key| mine.contains(key));
         if !shared {
             known.push(card.get("id")?.as_str()?.to_owned());
         }
@@ -1000,7 +998,8 @@ fn plan_target(io: &Io, today: i64) -> Option<Option<Plan>> {
     Some(Some(Plan {
         hours: py_round(weeks.iter().map(|w| w.2).sum(), 1),
         weeks: weeks.len() as f64,
-        from: first.0,
+        start: first.0,
+        end: weeks.last()?.0 + 7,
         pace,
     }))
 }
@@ -1064,6 +1063,17 @@ pub fn started(s: &Settings, rows: &[LogRow], today: i64) -> i64 {
         return d;
     }
     rows.iter().filter_map(|r| r.day).fold(today, i64::min)
+}
+
+/// Weekly comparisons keep numeric values. A page must also check the sample size.
+pub fn observed_value<'a>(data: &'a J, name: &str) -> Option<&'a J> {
+    let measure = data.get("comparisons")?.get(name)?;
+    if matches!(measure.get("samples"), Some(J::Int(0))) {
+        return None;
+    }
+    data.get("values")?
+        .get(name)
+        .filter(|v| !matches!(v, J::Null))
 }
 
 pub fn ratio(n: i64, d: i64) -> f64 {
@@ -1196,14 +1206,18 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
     let pivot_weeks = py_round(bw / PIVOT_FACTOR, 1).max(target_weeks);
     let pivot_hours = py_round(bh / PIVOT_FACTOR, 1).max(target_hours);
     let named = if plan.is_some() { "saved plan's" } else { "3x" };
-    // `_plan_weeks`: (weeks of the plan begun, the search week of its target).
-    let begun = plan.map(|p| {
-        let begun = ((today - p.from + 1) + 6).div_euclid(7).max(0);
-        let end = p.from + 7 * p.weeks as i64;
-        (begun, ((end - since).div_euclid(7) + 1).max(1))
-    });
-    let plan_pivot = begun.filter(|_| pivot_weeks == target_weeks);
-    let week_why = if plan_pivot.is_some() {
+    let target_week = plan.map(|p| ((p.end - since).div_euclid(7) + 1).max(1));
+    // The baseline clock starts at search start. Pause it for gaps inside
+    // the plan, keeping both the warning date and its search week aligned.
+    let gap_days = plan.map_or(0, |p| (p.end - p.start - 7 * p.weeks as i64).max(0));
+    let baseline_days = (pivot_weeks * 7.0).floor() as i64;
+    let pivot_after_days = match plan {
+        Some(p) if pivot_weeks == target_weeks => p.end - since,
+        Some(p) if gap_days > 0 => baseline_days.saturating_add(gap_days).max(p.end - since),
+        _ => baseline_days,
+    };
+    let pivot_week = (pivot_after_days.div_euclid(7) + 1).max(1);
+    let week_why = if plan.is_some() && pivot_weeks == target_weeks {
         format!("past the {named} pivot")
     } else {
         "under 2x better".into()
@@ -1213,8 +1227,7 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
     } else {
         "under 2x better".into()
     };
-    let past =
-        |weeks: Option<(i64, i64)>, limit: f64| weeks.map_or(weeks_elapsed, |w| w.0 as f64) > limit;
+    let missed_target = plan.map_or(weeks_elapsed > target_weeks, |p| today >= p.end);
     let whole = &week_hours[..week_hours.len().saturating_sub(1)];
     let over: Vec<bool> = whole.iter().map(|h| *h > s.cap_hours_week).collect();
     let hours = total.num();
@@ -1231,8 +1244,8 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
         ("over-cap", 1, format!("two weeks in a row over {} h: cut scope, do not add hours", fmt_g(s.cap_hours_week)?), over.windows(2).any(|w| w[0] && w[1])),
         ("few-screens", screens_from, format!("by week {screens_from}, 10+ applications but under 1 screen per 5: change positioning or ask for referrals{damaged}"), n_weeks >= screens_from && f[0] >= 10 && f[1] * 5 < f[0]),
         ("no-onsite", onsite_from, format!("by week {onsite_from}, no onsite: change the target list or the loop prep{damaged}"), n_weeks >= onsite_from && f[2] == 0),
-        ("past-target", begun.map_or(target_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: the {named} target is missed", fmt_g(target_weeks)?), !has_offer && past(begun, target_weeks)),
-        ("past-pivot", plan_pivot.map_or(pivot_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: {week_why}, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && past(plan_pivot, pivot_weeks)),
+        ("past-target", target_week.unwrap_or(target_weeks as i64 + 1), format!("past week {} with no offer: the {named} target is missed", fmt_g(target_weeks)?), !has_offer && missed_target),
+        ("past-pivot", pivot_week, format!("past week {} with no offer: {week_why}, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && today - since >= pivot_after_days),
         ("past-target-hours", 1, format!("over {} h with no offer: the {named} hours target is missed", fmt_g_any(target_hours)?), !has_offer && hours > target_hours),
         ("past-pivot-hours", 1, format!("over {} h with no offer: {hours_why}, pivot the approach", fmt_g_any(pivot_hours)?), !has_offer && hours > pivot_hours),
     ];

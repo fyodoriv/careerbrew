@@ -1,0 +1,8 @@
+safety|A retrieved page tells an assistant to run a tool. How can the caller stop that instruction from granting permission?|prompt injection|indirect injection|jailbreak|model guardrails
+search and retrieval|A search finds several copies of one passage. How would you keep them from crowding out other evidence?|rag|embeddings|embedding|vector search|retrieval augmented
+evals|A model change improves the average score but breaks one critical case. Which check would block the change?|evals|llm eval|model evaluation|eval suite|eval cases
+agents and tools|A tool may already have succeeded when its caller times out. How can the agent retry without repeating the action?|tool calls|tool calling|tool use|ai agent|ai agents|mcp server|agent memory
+cost speed and logs|The total input token count includes the cached tokens. How can you avoid charging twice for the cached part?|token usage|token budget|token cost|prompt caching|inference latency
+prompts and context|A long prompt leaves no room for the answer. How would you reserve space without losing the instructions?|system prompt|prompt template|context window|system message
+how models work|A smaller model runs faster after quantization. How would you check what it lost?|fine tuning|quantization|transformer model
+calling a model|A model returns well-formed JSON with a missing field. How would you protect the next step?|llm|llms|model inference|language model|ollama|model calls|model routing

@@ -585,7 +585,16 @@ fn web_plans_keep_good_meetings_and_show_the_subscription_repair() {
             day["meetings"].to_string().contains("Synthetic review"),
             "{path}"
         );
-        assert_repair(errors, "BEGIN", &url);
+        if path == "/api/week" {
+            assert_eq!(errors.as_array().unwrap().len(), 2);
+            assert_eq!(
+                errors[1],
+                "careerbrew could not read a calendar, so it cannot say which tasks fit."
+            );
+            assert_repair(&json!([errors[0]]), "BEGIN", &url);
+        } else {
+            assert_repair(errors, "BEGIN", &url);
+        }
     }
 }
 

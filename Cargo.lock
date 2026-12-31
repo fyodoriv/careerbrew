@@ -257,6 +257,7 @@ dependencies = [
  "tempfile",
  "toml",
  "unicode-normalization",
+ "uuid",
  "wait-timeout",
 ]
 
@@ -646,6 +647,7 @@ dependencies = [
  "chrono-tz",
  "csv",
  "fancy-regex",
+ "hmac",
  "html-escape",
  "indexmap",
  "libc",

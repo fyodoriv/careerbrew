@@ -10,7 +10,7 @@ use careerbrew_sources::connectors::GRAPH_API;
 use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -62,9 +62,15 @@ pub struct Calendar {
     pub errors: Vec<String>,
     days: BTreeMap<i64, Vec<Meeting>>,
     day_errors: BTreeMap<i64, Vec<String>>,
+    /// At least one feed answered, even if it returned no busy events.
+    readable_days: BTreeSet<i64>,
 }
 
 impl Calendar {
+    pub fn readable_on(&self, day: i64) -> bool {
+        self.readable_days.contains(&day)
+    }
+
     /// Only the first day supplies watcher results. Keep its errors in source order.
     pub fn into_facts(self) -> (Vec<calendar::Event>, Vec<String>) {
         (
@@ -79,6 +85,11 @@ impl Calendar {
             .iter()
             .chain(self.day_errors.values().flatten())
             .all(|error| error == RECONNECT || damage::is_subscription_note(error))
+    }
+
+    /// Even one failed source makes the gaps between known events provisional.
+    pub fn incomplete_on(&self, day: i64) -> bool {
+        !self.errors_on(day).is_empty()
     }
 
     /// Notes from the sources for this day, in configuration order.
@@ -1217,6 +1228,7 @@ pub fn load(
                     }
                 }
             };
+            out.readable_days.insert(day);
             for event in events {
                 if !event.busy {
                     continue;

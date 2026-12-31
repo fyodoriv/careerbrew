@@ -1,74 +1,16 @@
 //! #279: one short lesson for each local day, off until `daily_lesson` is true.
 //! Synthetic data only.
 
+#[path = "common/lesson_home.rs"]
+mod lesson_home;
 mod port_home;
+use lesson_home::{assert_no_job_talk, Home, DAY, ON, OWN_DUE, PUBLISHED};
 use serde_json::Value;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-
-const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
-const DAY: &str = "2026-11-20";
-const ON: &str = "timezone: UTC\ncards_new_per_day: 0\ndaily_lesson: true\n";
-/// A card of the owner's own deck, due before `DAY` at 10:00.
-const OWN_DECK: &str = "cards:\n- {id: own-1, question: 'Where does the billing service keep its synthetic retry limit?', answer: Synthetic, tags: [ai-python]}\n";
-const OWN_DUE: &str = r#"{"own-1":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-11-20T09:00:00+00:00","last_review":"2026-11-19T09:00:00+00:00"}}"#;
-/// A card of `knowledge/cards` with the `ai-python` tag.
-const PUBLISHED: &str = "kb-8e311336a457";
-
-fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
-
-struct Home(tempfile::TempDir, PathBuf);
 
 impl Home {
-    fn new(settings: &str) -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap().join("data");
-        fs::create_dir_all(&root).unwrap();
-        let home = Self(dir, root);
-        home.write(".plaintext", "");
-        home.write("settings.yaml", settings);
-        home
-    }
-
-    fn corporate(settings: &str) -> Self {
-        let home = Self::new(settings);
-        home.write("machine.yaml", "role: corporate\n");
-        home
-    }
-
-    fn write(&self, name: &str, text: &str) {
-        let path = self.1.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    }
-
-    fn own_card(&self) {
-        self.own_deck("mine");
-    }
-
-    /// The same due private card, in a deck with any name.
-    fn own_deck(&self, deck: &str) {
-        self.write(&format!("tutor/decks/{deck}.yaml"), OWN_DECK);
-        self.write("tutor/card-state.json", OWN_DUE);
-    }
-
-    fn mistake(&self, pattern: &str, kind: &str) {
-        let row = serde_json::json!({
-            "at": format!("{DAY}T08:00:00+00:00"), "source": "drill", "pattern": pattern,
-            "kind": kind, "detail": "Synthetic", "tip": "Synthetic", "repeat": false,
-        });
-        let path = self.1.join("tutor/mistakes.jsonl");
-        let old = fs::read_to_string(&path).unwrap_or_default();
-        self.write("tutor/mistakes.jsonl", &format!("{old}{row}\n"));
-    }
-
     /// A fake notifier that keeps each call, one line each.
     fn notifier(&self) -> PathBuf {
         let bin = self.0.path().join("bin");
@@ -81,57 +23,17 @@ impl Home {
         notes
     }
 
-    fn run(&self, day: &str, time: &str, args: &[&str]) -> String {
-        let path = format!("{}:/usr/bin:/bin", self.0.path().join("bin").display());
-        let out = Command::new(BIN)
-            .args(args)
-            .current_dir(repo())
-            .env_clear()
-            .env("PATH", path)
-            .env("HOME", &self.1)
-            .env(
-                "CAREERBREW_HOME",
-                careerbrew_vault::test_home::marked(&self.1),
-            )
-            .env("CAREERBREW_KEY_FILE", self.0.path().join("key/backup.key"))
-            .env("CAREERBREW_EVENTS", "off")
-            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
-            .env("CAREERBREW_NOW", format!("{day}T{time}:00+00:00"))
-            .env("DO_NOT_TRACK", "1")
-            .env("TZ", "UTC")
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{args:?}: {out:?}");
-        String::from_utf8(out.stdout).unwrap()
-    }
-
     fn lesson(&self, day: &str) -> Value {
         let out = self.run(day, "10:00", &["teach", "next", "--daily", "--json"]);
         serde_json::from_str(&out).unwrap()
-    }
-
-    fn kept(&self) -> Option<Value> {
-        let text = fs::read_to_string(self.1.join("teach/daily.json")).ok()?;
-        Some(serde_json::from_str(&text).unwrap())
-    }
-}
-
-fn assert_no_job_talk(lesson: &Value) {
-    let text = lesson.to_string().to_lowercase();
-    for word in [
-        "interview",
-        "recruiter",
-        "job search",
-        "job hunt",
-        "sample co",
-    ] {
-        assert!(!text.contains(word), "{word}: {lesson}");
     }
 }
 
 // Intentional difference from Python (#3273): Today distinguishes a failed read from off.
 #[test]
-fn today_warns_only_when_an_enabled_lesson_cannot_be_read() {
+fn today_handles_work_lessons_and_failed_reads() {
+    // The web front sets process environment variables. Keep its cases serial.
+    today_on_a_work_machine();
     for enabled in [true, false] {
         let settings = if enabled { ON } else { "timezone: UTC\n" };
         let home = port_home::Home::new(&[
@@ -145,6 +47,40 @@ fn today_warns_only_when_an_enabled_lesson_cannot_be_read() {
         assert_eq!(today.get("lesson_error").is_some(), enabled);
         assert!(!today.to_string().contains("synthetic invalid lesson"));
     }
+}
+
+// Intentional difference from Python (#3346): follow the displayed command
+// instead of sending a corporate reader to the personal-only Practice view.
+fn today_on_a_work_machine() {
+    let now = "2026-11-20T10:00:00+00:00";
+    let home = port_home::Home::new(&[
+        ("settings.yaml", ON),
+        ("machine.yaml", "role: corporate\n"),
+        (
+            "tutor/card-state.json",
+            &OWN_DUE.replace("own-1", PUBLISHED),
+        ),
+    ]);
+    let (status, today) = home.get(now, "/api/today").unwrap();
+    assert_eq!(status, 200);
+    assert!(today.get("lesson").is_none(), "would render #/practice");
+    let shown = today["next"]["plain"].as_str().unwrap();
+    assert!(shown.contains("This card is due for review."), "{shown}");
+    let (_, command) = shown.rsplit_once("Run careerbrew ").unwrap();
+    assert_eq!(command, "teach next --daily");
+    let args = command.split_whitespace().collect::<Vec<_>>();
+    let output = home.ok(now, &args);
+    let title = output
+        .lines()
+        .next()
+        .unwrap()
+        .strip_prefix("lesson: ")
+        .unwrap();
+    assert!(shown.contains(title), "{shown}");
+    assert_eq!(
+        home.json(now, &["teach", "next", "--daily", "--json"])["ref"],
+        PUBLISHED
+    );
 }
 
 #[test]

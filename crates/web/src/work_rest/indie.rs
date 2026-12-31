@@ -176,7 +176,6 @@ fn revenue(rows: &[Canon], id: &str, month: &str, previous: &str) -> Option<(J, 
 }
 
 struct Reading<'a> {
-    position: usize,
     status: &'a str,
     at: &'a str,
     value: f64,
@@ -184,11 +183,9 @@ struct Reading<'a> {
 
 fn readings<'a>(rows: &'a [Canon], id: &'a str) -> Option<Vec<Reading<'a>>> {
     matching(rows, id)
-        .enumerate()
-        .filter(|(_, row)| !has(row, "removed"))
-        .map(|(index, row)| {
+        .filter(|row| !has(row, "removed"))
+        .map(|row| {
             Some(Reading {
-                position: index + 1,
                 status: string(row, "status")?,
                 at: string(row, "at")?,
                 value: indie_amount(mget(row, "value")?)?,
@@ -273,12 +270,16 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
     let lacks = lacks(bet);
     let readings = readings(snapshot.measures, id)?;
     let boundary = match mget(bet, "decided_readings").filter(|value| truthy(value)) {
-        Some(Canon::Int(value)) => value.to_string().parse::<i64>().ok()?,
+        Some(Canon::Int(value)) => value.to_string().parse::<usize>().ok()?,
         None => 0,
         _ => return None,
     };
-    let held = matches!(readings.as_slice(), [.., prior, last]
-        if prior.position as i128 > i128::from(boundary) && prior.status == "PIVOT" && last.status == "PIVOT");
+    let held = careerbrew_reports::review::indie_held_since(
+        id,
+        boundary,
+        string(bet, "first_reading").unwrap_or_default(),
+        snapshot.measures,
+    );
     let (change, status, reading_at) = match readings.as_slice() {
         [.., prior, last] => (pct(last.value, Some(prior.value)), last.status, last.at),
         [last] => (None, last.status, last.at),

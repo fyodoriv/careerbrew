@@ -530,7 +530,7 @@ fn the_comparison_detects_a_planted_difference() {
     let native = observe(&one, &["report", "latest"], &Side::Native);
     let python = oracle::control(&two, &["report", "latest"]);
     assert_ne!(native, python);
-    assert!(native.stdout.contains("review: ok at"));
+    assert!(native.stdout.contains("Review: OK at"));
     assert!(python.stdout.contains("checkup: blocked at"));
 }
 
@@ -1124,10 +1124,13 @@ fn same_but_retention(home: &Home, args: &[&str], label: &str) {
     }
     let mut case = oracle::replay_case(home, args, label);
     let mut native = observe(home, args, &Side::Native);
-    assert!(native.stdout.contains("no-data  retention"), "{native:?}");
+    assert!(
+        native.stdout.contains("no-data  Retention [retention]"),
+        "{native:?}"
+    );
     let without = |text: &str| -> String {
         let lines = text.split_inclusive('\n');
-        lines.filter(|line| !line.contains(" retention ")).collect()
+        lines.filter(|line| !line.contains(" Retention ")).collect()
     };
     native.stdout = without(&native.stdout);
     let recorded = without(case["python"]["stdout"].as_str().unwrap());
@@ -1172,8 +1175,11 @@ fn review_counts_the_repeated_answers() {
     });
     let got = observe(&home, &["review"], &Side::Native);
     assert_eq!(got.code, Some(0), "{got:?}");
-    let line = got.stdout.lines().find(|line| line.contains(" retention "));
-    let line = line.unwrap();
+    let line = got
+        .stdout
+        .lines()
+        .find(|line| line.split_whitespace().nth(1) == Some("Retention"))
+        .unwrap_or_else(|| panic!("missing Retention row: {}", got.stdout));
     assert!(line.starts_with("PIVOT"), "{got:?}");
     assert!(line.contains(" 0.5 "), "{got:?}");
 }
@@ -1339,9 +1345,9 @@ fn review_comparison_detects_outcome_data() {
     let native = observe(&fresh, &["review"], &Side::Native);
     let python = oracle::control(&data, &["review"]);
     assert_ne!(native, python);
-    assert!(native
-        .stdout
-        .contains("no-data  promo_coverage           None"));
+    assert!(native.stdout.lines().any(|line| line
+        .starts_with("no-data  Promo coverage [promo_coverage]")
+        && line.contains(" None ")));
     assert!(
         python.stdout.contains("promo_coverage           0.5"),
         "{}",

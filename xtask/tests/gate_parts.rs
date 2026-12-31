@@ -367,7 +367,13 @@ fn macos_slot_problems(flow: &Yaml) -> Vec<String> {
     }
     let mut problems = Vec::new();
     let group = flow["concurrency"]["group"].as_str().unwrap_or("");
-    if flow["concurrency"]["cancel-in-progress"].as_bool() != Some(true)
+    // A workflow that only dispatch starts may let its running build finish (#3311): the group
+    // still runs one build per ref, and a newer run replaces the one that waits.
+    let dispatch_only = flow["on"]
+        .as_hash()
+        .is_some_and(|on| on.len() == 1 && !flow["on"]["workflow_dispatch"].is_badvalue());
+    let cancel = flow["concurrency"]["cancel-in-progress"].as_bool();
+    if cancel != Some(true) && !(dispatch_only && cancel == Some(false))
         || !group.contains("github.ref")
         || group.contains("run_id")
     {
@@ -432,6 +438,14 @@ fn the_slot_check_accepts_a_bounded_run_and_ignores_linux() {
     let bounded = "on:\n  schedule:\n    - cron: '23 7 * * *'\n  workflow_dispatch:\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    strategy:\n      max-parallel: ${{ inputs.macos && 2 || 256 }}\n      matrix:\n        os: [ubuntu-24.04, macos-15]\n    runs-on: ${{ matrix.os }}\n";
     let linux =
         "on:\n  schedule:\n    - cron: '0 4 * * *'\njobs:\n  a:\n    runs-on: ubuntu-24.04\n";
+    // Dispatch only, and the running build finishes: the shape of `release-program.yml`.
+    let finishes = "on:\n  workflow_dispatch:\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: false\njobs:\n  a:\n    runs-on: macos-15\n";
+    assert!(macos_slot_problems(&yaml(finishes)).is_empty());
+    let scheduled = finishes.replace(
+        "  workflow_dispatch:\n",
+        "  workflow_dispatch:\n  schedule:\n    - cron: '23 7 * * *'\n",
+    );
+    assert_eq!(macos_slot_problems(&yaml(&scheduled)).len(), 1);
     assert!(macos_slot_problems(&yaml(bounded)).is_empty());
     assert!(macos_slot_problems(&yaml(linux)).is_empty());
 }
@@ -744,6 +758,45 @@ fn cargo_and_playwright_restore_on_prs_but_save_only_on_the_default_branch() {
             to_json(&save["with"]["path"]),
             to_json(&restore["with"]["path"])
         );
+    }
+}
+
+#[test]
+fn only_linux_browser_jobs_build_a_disposable_cli() {
+    let flow = workflow("gate-part.yml");
+    let job = &flow["jobs"]["part"];
+    let profile = named_step(job, "name", "Configure the disposable Linux browser CLI");
+    let setup = named_step(job, "id", "setup");
+    let steps = list(&job["steps"]);
+    let index = |step: &Yaml| steps.iter().position(|item| item == step).unwrap();
+    assert!(index(profile) < index(setup));
+    assert!(text(&profile["run"]).contains(".github/browser-cargo.toml"));
+    assert_eq!(text(&flow["env"]["E2E_JOBS"]), "2");
+    for (os, steps, browser) in [
+        ("ubuntu-24.04", "e2e", true),
+        ("ubuntu-24.04", "rust-test", false),
+        ("macos-15", "e2e", false),
+    ] {
+        let ctx = json!({"inputs":{"steps":steps, "os":os}});
+        assert_eq!(truthy(&expr(text(&profile["if"]), &ctx)), browser);
+    }
+    let config = fs::read_to_string(root().join(".github/browser-cargo.toml")).unwrap();
+    let settings: toml::Value = toml::from_str(&config).unwrap();
+    let packages = settings["profile"]["release"]["package"]
+        .as_table()
+        .unwrap();
+    assert_eq!(
+        packages["careerbrew-cli"]["opt-level"].as_integer(),
+        Some(0)
+    );
+    assert!(!packages.contains_key("careerbrew-setup"));
+    // Cargo only warns about a name that no crate has any more.
+    for name in packages.keys() {
+        let folder = name.strip_prefix("careerbrew-").unwrap();
+        let folder = if folder == "cli" { "cbcli" } else { folder };
+        let manifest =
+            fs::read_to_string(root().join("crates").join(folder).join("Cargo.toml")).unwrap();
+        assert!(manifest.contains(&format!("name = \"{name}\"")), "{name}");
     }
 }
 
@@ -1416,7 +1469,14 @@ fn run_of(
     if classify {
         started.insert("classify".to_owned());
     }
-    for name in ["readiness", "quick", "restic", "record-steps", "proof"] {
+    for name in [
+        "readiness",
+        "quick",
+        "restic",
+        "record-steps",
+        "proof",
+        "story-trace",
+    ] {
         if holds(&jobs[name]["if"], &context) {
             started.insert(name.to_owned());
         }
@@ -1568,6 +1628,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
         "record-steps",
         "proof",
         "batch",
+        "story-trace",
     ];
     for part in &options[1..] {
         let expected = match *part {

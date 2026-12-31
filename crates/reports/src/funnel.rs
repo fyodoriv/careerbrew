@@ -4,6 +4,7 @@
 
 use crate::review::{get, round, str_of, Num, Pairs, Reader};
 use careerbrew_career::career_ops::{company_key, report_files, tracker_paths, tracker_stages};
+use careerbrew_career::strategy::Interview;
 use careerbrew_vault::canon::Canon;
 use serde_json::Value;
 use std::ffi::OsString;
@@ -12,14 +13,6 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const CALIBRATE_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// `strategy._interviewed`: a screen or a later stage, or a `rejected` row
-/// from the Notion import (issue 835).
-fn interviewed(row: &Pairs, stage: &str) -> bool {
-    matches!(stage, "screen" | "onsite" | "offer")
-        || (stage == "rejected"
-            && matches!(get(row, "origin"), Some(Canon::Str(origin)) if origin == "notion"))
-}
 
 /// `strategy._sets_tier`: a newer row sets its company's tier when it has
 /// one, and a Notion import's `history` row never replaces a tier the owner
@@ -43,36 +36,38 @@ pub fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
         dated.push((at, row));
     }
     dated.sort_by(|a, b| a.0.cmp(b.0)); // stable, like Python's `sorted`
-    let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
+    let mut latest = std::collections::BTreeMap::<String, (String, Interview)>::new();
     for (_, row) in dated {
         // `strategy.company_key` joins every spelling of a company (issue 875).
-        let company = company_key(str_of(row, "company")?);
-        let stage = str_of(row, "stage")?.to_owned();
+        // An unnamed step can answer mail but cannot identify a practice loop.
+        let company = match get(row, "company") {
+            None | Some(Canon::Null) => continue,
+            Some(Canon::Str(name)) => company_key(name),
+            _ => return None,
+        };
+        let stage = str_of(row, "stage")?;
         let tier = match get(row, "tier") {
             Some(Canon::Null) => String::new(),
             _ => str_of(row, "tier")?.to_owned(),
         };
-        let looped = interviewed(row, &stage);
-        match latest.iter_mut().find(|(c, _, _, _)| *c == company) {
-            Some(slot) => {
-                if sets_tier(&tier, &slot.1) {
-                    slot.1 = tier;
-                }
-                slot.2.push(stage);
-                slot.3 |= looped;
-            }
-            None => latest.push((company, tier, vec![stage], looped)),
+        let (held, interview) = latest.entry(company).or_default();
+        if sets_tier(&tier, held) {
+            *held = tier;
         }
+        let notion = matches!(get(row, "origin"), Some(Canon::Str(origin)) if origin == "notion");
+        interview.record(stage, notion);
     }
-    let comps: Vec<_> = latest
-        .iter()
-        .filter(|(_, tier, _, looped)| tier == "practice" && *looped)
-        .collect();
-    let passed = comps
-        .iter()
-        .filter(|(_, _, reached, _)| reached.iter().any(|s| s == "onsite" || s == "offer"))
-        .count();
-    Some((!comps.is_empty()).then(|| Num::Float(round(passed as f64 / comps.len() as f64, 3))))
+    let mut loops = 0usize;
+    let mut passes = 0;
+    for passed in latest
+        .values()
+        .filter(|(tier, _)| tier == "practice")
+        .filter_map(|(_, interview)| interview.result())
+    {
+        loops += 1;
+        passes += usize::from(passed);
+    }
+    Some((loops > 0).then(|| Num::Float(round(passes as f64 / loops as f64, 3))))
 }
 
 /// The logged applications and the tracker's rows (`strategy.application_rows`).
@@ -283,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn the_practice_pass_rate_matches_python() {
+    fn the_practice_pass_rate_counts_completed_interviews() {
         let row = application;
         let practice = Some("practice");
         let rate = |rows: &[Pairs]| practice_pass_rate(rows).unwrap();
@@ -292,7 +287,8 @@ mod tests {
             row("acme\u{1c}Inc", None, "onsite", 2, ""),
             row("Globex", practice, "screen", 1, ""),
         ];
-        assert_eq!(rate(&joined), Some(Num::Float(0.5)));
+        // Intentional difference #3344. The second screen is pending.
+        assert_eq!(rate(&joined), Some(Num::Float(1.0)));
         let unsorted = [
             row("Acme", Some("dream"), "onsite", 5, ""),
             row("Acme", practice, "screen", 1, ""),

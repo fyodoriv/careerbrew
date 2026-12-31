@@ -67,7 +67,8 @@ export function RefreshError({ q, label }: { q: Loadable<unknown>; label: string
 // "Updated hh:mm", while the fresh one loads.
 export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
-    if (q.error && !q.loading) return <BlockError label={label} error={q.error} retry={q.reload} />;
+    // A retry keeps the error and shows the seconds counter under it (#3309).
+    if (q.error) return <><BlockError label={label} error={q.error} retry={q.reload} busy={q.loading} />{q.loading && <Loading label={label} compact={compact} />}</>;
     return <Loading label={label} compact={compact} />;
   }
   return (
@@ -189,14 +190,18 @@ export function Markdown({ text }: { text: string }) {
 
 // Reader reports feed the improvement loop: `careerbrew cards explain-queue` sends the card back for a rewrite.
 export function ReportProblem({ id }: { id: string }) {
-  const [note, setNote] = useState("");
-  const [sent, setSent] = useState("");
+  const [note, setNote] = useState<string | null>(""); // null once the current note was sent
   const act = useAct();
-  if (sent) return <p className="muted small" role="status">{sent}</p>;
+  if (note === null) return <p className="muted small" role="status">Thanks: the card will be rewritten in the next card-explainer run.</p>;
+  const report = async () => {
+    if (await act.run(() => api.flagExplanation(id, note))) {
+      setNote((current) => current === note ? null : current);
+    }
+  };
   return (
     <details className="report">
       <summary>Report a problem with this explanation</summary>
-      <form className="search" onSubmit={(e) => { e.preventDefault(); void act.run(() => api.flagExplanation(id, note)).then((r) => r && setSent("Thanks: the card will be rewritten in the next card-explainer run.")); }}>
+      <form className="search" onSubmit={(e) => { e.preventDefault(); void report(); }}>
         <input aria-label="What is wrong" placeholder="What is wrong or unclear?" value={note} onChange={(e) => setNote(e.target.value)} />
         <button type="submit" disabled={act.busy}>Report</button>
       </form>
@@ -404,6 +409,12 @@ function StaleSources() {
   );
 }
 
+function CalendarWarnings({ errors }: { errors?: string[] }) {
+  return errors?.map((error) => (
+    <p key={error} className="callout callout-error">{error.startsWith("item ") ? "Calendar: " : ""}{error}</p>
+  ));
+}
+
 function HorizonItems({ h }: { h: Horizon }) {
   return h.items.length ? (
     <ol className="list">
@@ -427,6 +438,7 @@ function HorizonCard({ id, label }: { id: string; label: string }) {
       <State q={q} label={label.toLowerCase()}>
         {(d) => (
           <>
+            <CalendarWarnings errors={d.horizon?.calendar_errors} />
             {d.horizon && <HorizonItems h={d.horizon} />}
             {id === "now" && <p className="muted small foot">As of {hhmm(d.at)}</p>}
             {id === "company" && d.ladder && <p className="muted small foot">Ladder <code>{d.ladder}</code>{d.company_ladder ? " (your company's)" : " (generic)"}</p>}
@@ -717,7 +729,7 @@ export function WeekView({ epoch = 0 }: { epoch?: number }) {
     if (!title.trim()) return;
     const r = await act.run(() => api.addTask({ title, hours, due: due || undefined }));
     if (!r) return;
-    setTitle("");
+    setTitle((current) => current === title ? "" : current);
     q.reload();
   };
   return (
@@ -742,12 +754,16 @@ export function WeekView({ epoch = 0 }: { epoch?: number }) {
           const tooBig = last?.too_big ?? [];
           return (
             <>
-              {d.calendar_errors?.map((e) => <p key={e} className="callout callout-error">Calendar: {e}</p>)}
+              <CalendarWarnings errors={d.calendar_errors} />
               <div className="week" style={{ "--cols": Math.min(d.days.length, 7) } as CSSProperties}>
                 {d.days.map((day) => (
                   <article key={day.day} className={`day${day.workday ? "" : " day-off"}`} aria-label={`${day.weekday} ${day.day}`}>
                     <h3>{day.weekday} <span className="muted">{shortDay(day.day).split(" ").slice(1).join(" ")}</span></h3>
-                    <p className="muted small">{day.workday && day.calendar_connected === false ? "Calendar not connected" : day.workday ? <><span className="nowrap">{day.meetings.length} meeting{day.meetings.length === 1 ? "" : "s"}</span> · <span className="nowrap">{duration(day.free_minutes)} free</span></> : "Not a workday"}</p>
+                    <p className="muted small">
+                      {!day.workday ? "Not a workday" : day.calendar_connected === false ? "Calendar not connected" :
+                        day.free_minutes === null ? day.work_hours :
+                        <><span className="nowrap">{day.meetings.length} meeting{day.meetings.length === 1 ? "" : "s"}</span> · <span className="nowrap">{day.free_minutes_at_most && "at most "}{duration(day.free_minutes)} free</span></>}
+                    </p>
                     <Agenda meetings={day.meetings} schedule={day.schedule} />
                   </article>
                 ))}
@@ -1250,7 +1266,7 @@ export function SetupView() {
                 <ul className="rows">{d.connectors.map((c, i) => (
                   <li key={i}>
                     <div className="row-head"><span>{c.kind_label ?? c.kind} {c.ready ? <span className="tag">ready</span> : <span className="tag">needs setup</span>}</span><span className="muted small">{c.origin_label ?? c.origin} · secret: {c.secret ? <code>{c.secret}</code> : "none"}</span></div>
-                    {!c.ready && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
+                    {c.steps.length > 0 && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
                   </li>
                 ))}</ul>
               ) : <Empty>None connected.</Empty>}
@@ -1287,8 +1303,8 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
 
 // Browser-page scope. A remount waits for outstanding posts, including those still in transit.
 const pendingGrades = new Set<ReturnType<typeof api.reviewCard>>();
-// Keep the last failure across view changes in this browser page, until the next grade attempt.
-let failedGrade: { id: string; reason: string } | null = null;
+// Browser-page scope. A different card moving to the front does not resolve a failure.
+let failedGrade: { id: string; question: string; reason: string; uncertain: boolean; conflict: boolean } | null = null;
 
 export function PracticeView() {
   const [tick, setTick] = useState(0);
@@ -1303,23 +1319,40 @@ export function PracticeView() {
     return null;
   }, [tick], { key: waiting ? null : api.cards.key });
   const study = useData(api.study, [tick]);
-  const [shown, setShown] = useState(false);
+  const [revealed, setRevealed] = useState<string | null>(null);
   const [started, setStarted] = useState(() => Date.now());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const card = q.data?.queue[0];
-  const err = failure && failure.id === card?.id ? failure.reason : null;
+  const shown = revealed === card?.id;
+  const failedCard = q.data?.queue.find((item) => item.id === failure?.id);
   // The queue shown when the last grade went in: nothing grades or opens until a newer one replaces it.
   const latest = useRef(q.data);
   useEffect(() => { latest.current = q.data; }, [q.data]);
   const [graded, setGraded] = useState<typeof q.data>(null);
+  const refreshed = q.data && q.data !== graded && !q.cached && !q.loading && !q.error;
+  const checking = failure?.uncertain && !refreshed;
+  const saved = failure?.uncertain && refreshed && (failure.conflict || !failedCard);
   const held = busy || (graded !== null && graded === q.data);
+  useEffect(() => {
+    if (!failure?.uncertain || !refreshed || failedGrade !== failure) return;
+    if (saved) {
+      failedGrade = null;
+    } else {
+      // The card is still due. A later refresh for another card cannot settle this grade.
+      failedGrade = { ...failure, uncertain: false };
+      setFailure(failedGrade);
+    }
+  }, [failure, refreshed, saved]);
 
   const grade = async (rating: Rating) => {
-    if (!card || held) return; // one grade per card, even on a double key press
+    if (!card || held || checking || pendingGrades.size) return;
     setBusy(true);
-    failedGrade = null;
-    setFailure(null);
+    setNote("");
+    if (saved || failure?.id === card.id || !failedCard) {
+      failedGrade = null;
+      setFailure(null);
+    }
     const request = api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
     pendingGrades.add(request);
     try {
@@ -1328,23 +1361,31 @@ export function PracticeView() {
       const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
       if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
       setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
-      setShown(false);
+      setRevealed(null);
       setGraded(latest.current);
       setStarted(Date.now());
       setTick((t) => t + 1);
     } catch (e) {
-      failedGrade = { id: card.id, reason: explain(e) };
+      const conflict = e instanceof ApiError && e.status === 409;
+      const uncertain = conflict || !(e instanceof ApiError) || e.status === 408 || e.status >= 500 || e.status < 400;
+      failedGrade = { id: card.id, question: card.question, reason: conflict ? e.message : explain(e), uncertain, conflict };
       setFailure(failedGrade);
+      if (uncertain) {
+        setStarted(Date.now());
+        setGraded(latest.current);
+        setTick((t) => t + 1);
+      }
     } finally {
       pendingGrades.delete(request);
       setBusy(false);
     }
   };
 
-  useEffect(() => {
+  // A layout effect: a key press right after the card shows must find this card's handler (#3288).
+  useLayoutEffect(() => {
     const on = (e: KeyboardEvent) => {
       const key = cardKey(e);
-      if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); if (!held) setShown(true); return; }
+      if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); if (card && !held) setRevealed(card.id); return; }
       const g = GRADES.find((x) => x.key === key);
       if (shown && g) void grade(g.rating);
     };
@@ -1370,19 +1411,27 @@ export function PracticeView() {
                     <pre className="answer">{card.answer}</pre>
                     {card.explanation && <details className="explain"><summary>Explanation: how it works, an example, common mistakes</summary><Markdown text={card.explanation} />{card.explanation_id && <ReportProblem key={card.explanation_id} id={card.explanation_id} />}</details>}
                     <p className="muted small">How well did you recall it?</p>
-                    <div className="grades">{GRADES.map((g) => <button key={g.rating} className={`grade grade-${g.rating}`} disabled={held} onClick={() => void grade(g.rating)}><kbd>{g.key}</kbd> {g.label}</button>)}</div>
+                    <div className="grades">{GRADES.map((g) => <button key={g.rating} className={`grade grade-${g.rating}`} disabled={held || checking} onClick={() => void grade(g.rating)}><kbd>{g.key}</kbd> {g.label}</button>)}</div>
                   </>
                 ) : (
                   <>
                     <p className="muted small">Answer from memory first, out loud or on paper.</p>
-                    <button className="primary reveal" aria-label="Show answer (Space)" disabled={held} onClick={() => setShown(true)}>Show answer <kbd>Space</kbd></button>
+                    <button className="primary reveal" aria-label="Show answer (Space)" disabled={held} onClick={() => setRevealed(card.id)}>Show answer <kbd>Space</kbd></button>
                   </>
                 )}
               </div>
             ) : <Empty>No cards due and no new cards left today. Come back tomorrow, or add cards with <code>careerbrew cards add</code>.</Empty>}
             {busy && <span className="muted small working" aria-live="polite">Saving…</span>}
-            {note && !busy && !err && <p className="muted small" role="status">{note}</p>}
-            {err && <p className="error" role="alert">Could not save your grade.<br />{withCode(err)}</p>}
+            {note && !busy && <p className="muted small" role="status">{note}</p>}
+            {failure && (saved
+              ? <p role="status">{failure.conflict
+                ? `Your grade for “${failure.question}” was not saved. ${failure.reason}`
+                : `The card “${failure.question}” is no longer in the queue, so your grade may not be saved.`}</p>
+              : (checking || failedCard) && <p className="error" role="alert">
+                {checking ? "Could not confirm your grade. Refresh the queue before trying again." : "Could not save your grade."}
+                {" "}Card: {failure.question}
+                <br />{withCode(failure.reason)}
+              </p>)}
           </Section>
           )}
         </State>

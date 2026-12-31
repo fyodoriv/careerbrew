@@ -54,6 +54,7 @@ day.pm-sent
 day.question.add
 day.question.check-text
 day.question.close
+day.question.due
 day.question.list
 day.question.recheck
 day.question.stamp
@@ -288,4 +289,11 @@ work.team.add
 work.team.feed
 work.team.list
 work.team.remove
+work.brief
+work.start
+work.chat
+work.measure
+work.rank
+work.label
+work.teacher
 work.tokens
