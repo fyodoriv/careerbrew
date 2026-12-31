@@ -1047,7 +1047,7 @@ pub(super) fn remind_daily_lesson(ctx: &Ctx, vault: &careerbrew_vault::transfer:
     let Some(Some(lesson)) = daily_lesson(vault) else {
         return;
     };
-    if lesson["reminded"] == serde_json::Value::Bool(true) {
+    if lesson["unsaved"] == true || lesson["reminded"] == serde_json::Value::Bool(true) {
         return;
     }
     let at = careerbrew_teacher::now_local(&ctx.root);

@@ -18,6 +18,7 @@ pub mod events;
 pub mod helpers;
 pub mod json_yaml;
 pub mod keyfile;
+pub mod lesson_scores;
 pub mod lock;
 pub mod pyyaml_read;
 pub mod receipts;
