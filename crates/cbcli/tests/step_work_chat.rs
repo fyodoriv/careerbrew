@@ -699,6 +699,33 @@ fn interruption_after_first_rename_keeps_claim_until_retry() {
         report(cmd(&h, CODEX, "alpha").args(issue), 0)["state"],
         "handed_over"
     );
+    finish_second_claim(&h);
+    let snapshot = || [BOARD, NOTES].map(|path| fs::read(h.data.join(path)).unwrap());
+    let finished = snapshot();
+    let saved = report(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    assert_eq!(saved["state"], "handed_over");
+    assert_eq!(saved["notice"], "Another chat finished this task after you saved this note. Nothing was posted again. To offer the task again, save a new text.");
+    assert_eq!(snapshot(), finished);
+    assert_eq!(saved_counts(&h), (4, 1));
+    assert!(next(&h).get("id").is_none());
+    assert_eq!(
+        report(cmd(&h, CODEX, "alpha").args(issue), 0)["state"],
+        "handed_over"
+    );
+
+    fs::write(h.home.join("note"), "new checkpoint").unwrap();
+    let saved = report(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    assert_eq!(saved["state"], "handed_over");
+    assert!(saved.get("notice").is_none());
+    assert_eq!(saved_counts(&h), (6, 1));
+    let item = next(&h);
+    assert_eq!(item["id"], "b6");
+    assert_eq!(item["number"], 3);
+    assert_eq!(item["kind"], "handover");
+    assert_eq!(item["text"], "new checkpoint");
+}
+
+fn finish_second_claim(h: &Home) {
     let release = [
         "work",
         "claim",
@@ -707,19 +734,32 @@ fn interruption_after_first_rename_keeps_claim_until_retry() {
         "chat",
         "issue:sample/one#42@2",
     ];
-    let finished = output(native_command(&h, &release).env(CODEX, "beta"), 0);
+    let finished = output(native_command(h, &release).env(CODEX, "beta"), 0);
     assert!(finished.contains("Finished issue:sample/one#42@2."));
-    assert!(next(&h).get("id").is_none());
-    assert_eq!(saved_counts(&h), (4, 1));
+    assert!(next(h).get("id").is_none());
+    assert_eq!(saved_counts(h), (4, 1));
+}
+
+#[test]
+fn newer_claim_allows_the_same_text_after_another_chat_finished() {
+    let h = home();
+    chat(&h, CODEX, "alpha", 150001);
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    assert!(output(native_command(&h, TAKE).env(CODEX, "beta"), 0).contains("@2"));
+    finish_second_claim(&h);
+    assert!(output(native_command(&h, TAKE).env(CODEX, "alpha"), 0).contains("@3"));
+    assert_eq!(
+        report(cmd(&h, CODEX, "alpha").args(["--issue", "42"]), 1)["state"],
+        "hand_over"
+    );
     let saved = report(cmd(&h, CODEX, "alpha").args(SAVE), 0);
     assert_eq!(saved["state"], "handed_over");
+    assert!(saved.get("notice").is_none());
+    assert_eq!(saved_counts(&h), (6, 1));
     let item = next(&h);
-    let counts = saved_counts(&h);
-    assert!(
-        item.get("id").is_none(),
-        "{finished}{saved}\n{item}\n(board records, notes) = {counts:?}"
-    );
-    assert_eq!(counts, (4, 1));
+    assert_eq!(item["number"], 3);
+    assert_eq!(item["kind"], "handover");
+    assert_eq!(item["text"], "synthetic checkpoint");
 }
 
 fn launch(h: &Home, n: &str) -> Command {
