@@ -3167,6 +3167,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given a saved start value and a runner reading 26% higher, when I read the change, then the 25% guard fails.
   - Given matching delivery receipts, when I compare changed lines, then both windows use the same exclusions and a median below 80% of the start value fails the size guard.
   - Given a chat in only one window, when I compare long calls, then that chat contributes to neither share.
+  - Given step 3, 5, 7 or 12, when I read `success_red`, then 1 names missed targets, `no data` names missing readings, and 0 means every target holds.
   - Given a cut S29 receipt, when I save the start values, then the size stays open. A retry can fill a gap without replacing a saved number.
 - **Metric**: fields readable in `careerbrew work measure --json` as defined in issue #3159. **Target**: at least 9 measures and 7 guards.
 - **Skill**: `skills/careerbrew-work-day`
