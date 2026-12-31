@@ -208,7 +208,8 @@ fn slug(name: &str) -> bool {
     })
 }
 
-fn repository() -> Option<String> {
+// The loose parser can locate older notes. It cannot authorize a board save.
+fn repository() -> Option<(String, bool)> {
     let out = Command::new("git")
         .args(["config", "--local", "--get", "remote.origin.url"])
         .output()
@@ -220,13 +221,21 @@ fn repository() -> Option<String> {
         .ok()?
         .trim()
         .trim_end_matches('/');
-    let name = if let Some((_, url)) = remote.split_once("://") {
-        url.split_once('/')?.1
+    let (authority, name) = if let Some((_, url)) = remote.split_once("://") {
+        url.split_once('/')?
     } else {
-        remote.split_once(':')?.1
+        remote.split_once(':')?
     };
+    let host = authority
+        .rsplit('@')
+        .next()?
+        .split(':')
+        .next()?
+        .trim_end_matches('.');
+    let github =
+        host.eq_ignore_ascii_case("github.com") || host.eq_ignore_ascii_case("ssh.github.com");
     let name = name.strip_suffix(".git").unwrap_or(name);
-    slug(name).then(|| name.to_ascii_lowercase())
+    slug(name).then(|| (name.to_ascii_lowercase(), github))
 }
 
 pub(super) fn note(file: &str, option: &str) -> Result<String> {
@@ -301,30 +310,36 @@ fn notes(
     limit: u64,
     notice: &mut Option<&'static str>,
 ) -> Result<(Delivery, Value)> {
+    let legacy = work_brief::legacy();
     let github = issue
-        .filter(|_| !work_brief::legacy())
+        .filter(|_| !legacy)
         .and_then(|_| work_board::github_repo());
     let task = github
         .as_ref()
         .zip(issue)
         .map(|(repo, n)| format!("issue:{repo}#{n}"));
-    let repo = issue
-        .map(|_| {
-            github.or_else(repository).ok_or_else(|| {
+    let writing = text.is_some();
+    let (repo, unsupported_github) = match (issue, github) {
+        (None, _) => (None, false),
+        (_, Some(name)) => (Some(name), false),
+        _ => match repository() {
+            Some((name, github_host)) if legacy || !github_host || !writing => {
+                (Some(name), !legacy && github_host)
+            }
+            _ => {
                 let reason = "Run in a checkout with an origin remote naming owner/repository.";
-                if text.is_some() && !work_brief::legacy() {
+                return Err(if writing && !legacy {
                     format!("{reason} Neither note nor board record saved. {KEEP}")
                 } else {
                     reason.to_owned()
-                }
-            })
-        })
-        .transpose()?;
+                });
+            }
+        },
+    };
     let path = ctx.root.join(FILE);
-    if text.is_none() && task.is_none() && !path.try_exists().map_err(|_| DAMAGED)? {
+    if !writing && task.is_none() && !path.try_exists().map_err(|_| DAMAGED)? {
         return Ok((Delivery::Pending, Value::Null));
     }
-    let writing = text.is_some();
     let access = || -> Result<(Delivery, Value)> {
         let vault = Context::from_env().map_err(|_| DAMAGED)?;
         if writing && task.is_some() && vault.missing_key_with_sealed_data() {
@@ -358,22 +373,24 @@ fn notes(
                 store
                     .write_text(&path, &encoded)
                     .map_err(|e| save_error("save chat notes", e))?;
-                if !work_brief::legacy() {
+                if !legacy {
                     *notice =
                         Some("Saved the note. The board has no record without a GitHub origin.");
                 }
             }
         }
-        let sender = chat.filter(|c| {
-            rows.iter().any(|r| {
-                r["chat"] == c.id
-                    && r["host"] == c.host
-                    && (issue.is_none() || same(r))
-                    && r["tokens"]
-                        .as_u64()
-                        .is_some_and(|n| n.saturating_mul(5) >= limit * 4)
-            })
-        });
+        let sender = chat
+            .filter(|c| !unsupported_github && limit != 0 && c.tokens > limit)
+            .filter(|c| {
+                rows.iter().any(|r| {
+                    r["chat"] == c.id
+                        && r["host"] == c.host
+                        && (issue.is_none() || same(r))
+                        && r["tokens"]
+                            .as_u64()
+                            .is_some_and(|n| n.saturating_mul(5) >= limit * 4)
+                })
+            });
         let previous = rows.iter().find(|r| same(r)).map_or(
             Value::Null,
             |r| json!({"text":r["text"],"saved":r["saved"]}),
