@@ -3694,6 +3694,34 @@ fn isolated_source(source: &str, file: &str, bad: &str, kept: &str, previous: &s
 }
 
 #[test]
+fn ignored_calendar_kinds_keep_the_healthy_ics_meeting() {
+    for kind in ["3", "\"\""] {
+        let home = Home::new();
+        home.write("settings.yaml", "timezone: Etc/UTC\n");
+        home.write("work/tasks.yaml", ONE_TASK);
+        let path = working_calendar_and_git(&home);
+        home.write(
+            "day/calendars.yaml",
+            &format!("calendars:\n- {{kind: {kind}}}\n- {{kind: ics, path: ~/working.ics}}\n"),
+        );
+        let out = watcher_replies(&home).env("PATH", path).output().unwrap();
+        assert!(
+            out.status.success() && home.python_starts().is_empty(),
+            "{out:?}"
+        );
+        let log = String::from_utf8(out.stdout).unwrap();
+        assert!(!log.contains("day/calendars.yaml"), "{log}");
+        let cursors: Value =
+            serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap())
+                .unwrap();
+        assert_eq!(cursors["calendar"]["ok"], true, "{kind}: {cursors}");
+        let meetings = saved_meetings(&home);
+        assert_eq!(meetings.len(), 1, "{kind}: {log}");
+        assert_eq!(meetings[0]["title"], "Dentist");
+    }
+}
+
+#[test]
 fn isolate_sample_calendar() {
     isolated_source(
         "calendar",

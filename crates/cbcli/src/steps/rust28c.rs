@@ -1828,6 +1828,9 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
             Some(Canon::Str(value)) => Some(value.as_str()),
             _ => None,
         };
+        if meetings::ignored_kind(super::rust14::get(row, "kind")) {
+            continue;
+        }
         match text("kind") {
             Some("ics") if text("path").is_some_and(|path| !path.is_empty()) => (),
             Some("ics") if text("url").is_some() => calendar = WatchSource::Linked,
