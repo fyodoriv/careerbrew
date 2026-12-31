@@ -102,10 +102,6 @@ name = "step_map_d_final"
 path = "tests/step_map_d_final.rs"
 
 [[test]]
-name = "step_registry"
-path = "tests/step_registry.rs"
-
-[[test]]
 name = "step_rust06"
 path = "tests/step_rust06.rs"
 
@@ -254,6 +250,10 @@ path = "tests/step_day_send.rs"
 [[test]]
 name = "step_map_b2_remaining"
 path = "tests/step_map_b2_remaining.rs"
+
+[[test]]
+name = "step_registry"
+path = "tests/step_registry.rs"
 
 [[test]]
 name = "teach_flow"
