@@ -505,3 +505,89 @@ fn private_screen_matches_start_without_copying_the_goal_into_the_snapshot() {
         );
     }
 }
+
+fn preview(h: &Home, input: &Value) -> Value {
+    serde_json::from_str(&run(h, &["work", "rank", "--json"], input.clone())).unwrap()
+}
+
+#[test]
+fn a_failed_retry_keeps_the_saved_match_for_identical_input() {
+    let mut h = setup();
+    let mut replies = vec![reply("true"), reply("{}")];
+    replies.extend(vec![(500, Vec::new()); 4]);
+    let server = Fixture::start(replies).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    run(&h, SCREEN, batch("same"));
+    assert_eq!(preview(&h, &batch("same"))["tasks"][0]["kind"], "goal");
+    for failure in ["Invalid local", "Local model unavailable"] {
+        let notice = run(&h, SCREEN, batch("same"));
+        assert!(notice.contains(failure), "{notice}");
+        let result = preview(&h, &batch("same"));
+        assert_eq!(result["tasks"][0]["kind"], "goal", "{failure}: {result}");
+    }
+}
+
+#[test]
+fn a_saved_match_gives_no_goal_link_warning() {
+    let mut h = setup();
+    let server = Fixture::start(vec![reply("true")]).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    run(&h, SCREEN, batch("same"));
+    let matched = preview(&h, &batch("same"));
+    assert_eq!(matched["tasks"][0]["kind"], "goal", "{matched}");
+    assert!(
+        !matched["warnings"].to_string().contains("goal link"),
+        "{matched}"
+    );
+    let unmatched = preview(&h, &batch("other"));
+    assert!(
+        unmatched["warnings"].to_string().contains("goal link"),
+        "{unmatched}"
+    );
+}
+
+#[test]
+fn a_negative_answer_removes_the_saved_match() {
+    let mut h = setup();
+    let server = Fixture::start(vec![reply("true"), reply("false"), reply("{}")]).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    for _ in 0..2 {
+        run(&h, SCREEN, batch("same"));
+    }
+    assert_eq!(preview(&h, &batch("same"))["tasks"][0]["kind"], "upkeep");
+    run(&h, SCREEN, batch("same"));
+    assert_eq!(preview(&h, &batch("same"))["tasks"][0]["kind"], "upkeep");
+}
+
+#[test]
+fn a_failed_screen_of_changed_input_does_not_inherit_the_match() {
+    let mut visible = batch("same");
+    visible[0]["tasks"][0]["public"] = json!(false);
+    let mut body = batch("same");
+    body[0]["tasks"][0]["body"] = json!("other details");
+    for (name, changed) in [
+        ("title", batch("other")),
+        ("body", body),
+        ("visibility", visible),
+    ] {
+        let mut h = setup();
+        let server = Fixture::start(vec![reply("true"), reply("{}")]).unwrap();
+        model::model_repo(&mut h, server.port, false);
+        run(&h, SCREEN, batch("same"));
+        run(&h, SCREEN, changed.clone());
+        let result = preview(&h, &changed);
+        assert_eq!(result["tasks"][0]["kind"], "upkeep", "{name}: {result}");
+    }
+    let mut h = setup();
+    let server = Fixture::start(vec![reply("true"), reply("{}")]).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    run(&h, SCREEN, batch("same"));
+    std::fs::write(
+        h.data.join("work/ranking.yaml"),
+        "projects:\n  sample: {kind: goal, goal: changed}\n",
+    )
+    .unwrap();
+    run(&h, SCREEN, batch("same"));
+    let result = preview(&h, &batch("same"));
+    assert_eq!(result["tasks"][0]["kind"], "upkeep", "goal: {result}");
+}

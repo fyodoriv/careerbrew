@@ -3126,3 +3126,15 @@ echo '{"weeks":[{"start":"2026-12-21","complete":true,"owner_minutes_source":"me
     );
     assert_eq!(measure(&home)["owner_minutes_week"], "no data");
 }
+
+#[test]
+fn goal_share_without_recorded_starts_says_so() {
+    let report = measure(&fixture());
+    for key in ["goal_percent", "goal_percent_without_rebuild"] {
+        assert_eq!(report[key], "no data", "{key}");
+        assert_eq!(
+            report[format!("{key}_reason")],
+            format!("{key}: no plan starts recorded yet")
+        );
+    }
+}

@@ -459,3 +459,47 @@ fn offline_screen_does_not_reuse_a_previous_goal() {
     .unwrap();
     assert_eq!(picked(&home, "1", &tasks), [2]);
 }
+
+#[test]
+fn a_confirmed_start_is_listed_as_started() {
+    let home = home();
+    let tasks = upkeep_pair();
+    let handle = reserve(&home, "gamma#21", &tasks);
+    assert_eq!(report(&home, &[], &tasks)["places"][0]["state"], "reserved");
+    report(
+        &home,
+        &["--started", "gamma#21", "--handle", &handle],
+        &tasks,
+    );
+    assert_eq!(report(&home, &[], &tasks)["places"][0]["state"], "started");
+}
+
+#[test]
+fn a_refused_reservation_says_why_the_task_is_unavailable() {
+    let home = home();
+    let tasks = json!([{"project":"gamma","tasks":[
+        {"number":21,"blocked":true},
+        {"number":22,"labels":["blocked"]},
+        {"number":23,"assigned":true},
+        {"number":24,"assignees":["owner"]},
+        {"number":25}
+    ]}]);
+    launch(&home, "gamma#25", &tasks);
+    report(&home, &["--finished", "gamma#25"], &tasks);
+    let causes = ["blocked", "assigned", "finished"];
+    for (number, cause) in [
+        (21, "blocked"),
+        (22, "blocked"),
+        (23, "assigned"),
+        (24, "assigned"),
+        (25, "finished"),
+    ] {
+        let task = format!("gamma#{number}");
+        let output = command(&home, &["--reserve", &task], &tasks);
+        assert_eq!(output.status.code(), Some(2), "{task}: {output:?}");
+        let message = String::from_utf8(output.stderr).unwrap().to_lowercase();
+        for word in causes {
+            assert_eq!(message.contains(word), word == cause, "{task}: {message}");
+        }
+    }
+}
