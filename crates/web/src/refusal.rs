@@ -80,16 +80,23 @@ pub fn sentences(name: &str, reason: &str) -> Vec<&'static str> {
         .iter()
         .filter(|(commands, _)| commands.split(';').any(|pattern| names(pattern, name)))
         .map(|(_, sentence)| sentence.as_str())
-        .filter(|sentence| !sentence.contains(TESTED))
+        .filter(|sentence| {
+            !sentence.contains(TESTED) && !sentence.starts_with("Manual turn stopped. ")
+        })
         .collect()
 }
 
 /// The sentence of the row of `name` that holds `part`: the refusal site
 /// named its own row. None when `name` has no such row.
 pub fn named(name: &str, part: &str) -> Option<&'static str> {
+    // A manual turn can identify one general check even when its reason
+    // covers several rows. Keep unnamed refusals and other commands unchanged.
+    let general = name == "day.watch" && GENERAL.iter().any(|&(_, key)| key == part);
     rows()
         .iter()
-        .filter(|(commands, _)| commands.split(';').any(|pattern| names(pattern, name)))
+        .filter(|(commands, _)| {
+            (general && commands == "*") || commands.split(';').any(|pattern| names(pattern, name))
+        })
         .map(|(_, sentence)| sentence.as_str())
         .find(|sentence| sentence.contains(part))
 }
