@@ -1707,9 +1707,29 @@ fn every_day_input_has_a_watch_decision() {
 #[cfg(test)]
 #[test]
 fn a_refused_background_turn_leaves_no_cause_for_the_next_refusal() {
-    // Isolate the loop's environment and signal handlers in a child.
+    // Isolate the watcher's environment in a child.
     if std::env::var_os("WATCH_REFUSAL_CHILD").is_some() {
-        assert_eq!(run_watcher(&["--interval=1".into(), "--turns=1".into()]), 0);
+        let env = Env {
+            columns: None,
+            stdout_is_terminal: false,
+            caps: events::Caps::from_env(|name| std::env::var(name).ok()),
+        };
+        let ctx = Ctx {
+            env: &env,
+            root: env.caps.data_root().unwrap(),
+            reg: &Registry::load().unwrap(),
+            reason: Default::default(),
+        };
+        let vault = careerbrew_vault::transfer::Context::from_env().unwrap();
+        let lock = hold_lock(&ctx.root, Duration::ZERO).unwrap();
+        // Seed the thread so this catches a missing clear even outside manual
+        // preflight. The full loop retries refused cycles indefinitely.
+        let cause = "cpu_history field";
+        handover::blame::<()>(cause);
+        assert_eq!(
+            cycle(&ctx, &vault, Some(1), &lock, &pop_up, &mut Vec::new()),
+            None
+        );
         assert!(!crate::handover::blamed());
         let next = crate::handover::refuse("day.watch", "redaction");
         assert!(next.stderr.contains("redaction rules or error text"));
