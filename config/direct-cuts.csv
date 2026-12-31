@@ -80,13 +80,14 @@ crates/voice/src/frozen.rs,1,cuts a skill file hash
 crates/voice/src/http.rs,1,cuts request bytes to the stated length
 crates/web/src/actions_run.rs,1,web view keeps private terms (US-138)
 crates/web/src/acts.rs,1,tag values stay raw for matching
+crates/web/src/desktop.rs,1,shortens a hex digest to identify the desktop socket root
 crates/web/src/focus_views.rs,2,cuts a list or number, not text
 crates/web/src/jobs_views.rs,2,a fixed file error and company ids
 crates/web/src/profession/public.rs,2,slug made as a public id; the caches are a list
 crates/web/src/profession/view.rs,1,cuts the location of a public job posting
 crates/web/src/pyjson.rs,1,test oracle formats synthetic JSON errors only
 crates/web/src/reads.rs,1,cuts a list or number, not text
-crates/web/src/server.rs,2,route names used as telemetry keys only
+crates/web/src/server.rs,3,two route names for telemetry and a hex digest in a socket test
 crates/web/src/setting_values.rs,1,echoes the setting value the owner just typed
 crates/web/src/work_page.rs,1,cuts a list or number, not text
 crates/web/src/work_rest/indie.rs,1,takes the date of a time stamp
