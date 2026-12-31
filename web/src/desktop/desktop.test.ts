@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { draftScope, exerciseFile, interviewProfile } from "./interview.ts";
 import { connect } from "node:net";
-import { claudeTarget } from "./host.ts";
+import { claudeTarget, navigate } from "./host.ts";
 import { listen, panel, pairing } from "./server.ts";
 import { control, daemon, dataRoot, plainOrigin, privateDir, reusable, target } from "./work.ts";
 import { captureToken } from "../api";
@@ -20,6 +20,18 @@ const link: Link = { id: a, target: a, host: "codex", label: "Review", attention
 const chat = { orcaSessionId: c, state: "working", title: "Other", workspace: "Other" } as Place;
 
 describe("one panel for the three desktops", () => {
+  it("offers the native list when a desktop accepts a link without selecting the chat", async () => {
+    for (const host of ["claude", "codex"] as const) {
+      const target = host === "claude" ? "local_" + b : b;
+      const opened: string[] = [];
+      const note = await navigate({ ...link, host, target }, async uri => { opened.push(uri); });
+      expect(opened).toEqual([destination(host, target)]);
+      expect(note).toContain(host === "claude" ? "Claude" : "Codex");
+      expect(note).toContain("session list");
+      expect(note).not.toContain(target);
+    }
+  });
+
   it("keeps a project and its workers once, and skips unrelated chats", () => {
     const links = new Map<string, Link>();
     track(links, link);

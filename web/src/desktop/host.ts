@@ -69,12 +69,15 @@ export async function locations(): Promise<Pick<Place, "orcaSessionId" | "state"
 }
 
 // The browser supplies only a row key. Recheck the current destination on click.
-export async function navigate(row: Row) {
+export async function navigate(row: Row, openLink: (uri: string) => Promise<unknown> =
+  uri => run("/usr/bin/open", [uri], { timeout: 4000 })) {
   if (!row.host || !row.target) return "This session has no verified desktop link.";
   const uri = destination(row.host, row.target);
   if (uri) {
-    await run("/usr/bin/open", [uri], { timeout: 4000 });
-    return "Requested the existing session.";
+    await openLink(uri);
+    // macOS acknowledges delivery, but the app can stay on its start screen.
+    const app = row.host === "claude" ? "Claude" : "Codex";
+    return `Sent to ${app}. If the chat did not open, select it in the ${app} session list.`;
   }
   const id = "orca_session_id:" + row.target;
   const { places } = await orca("agent", "show", id) as { places: Place[] };
