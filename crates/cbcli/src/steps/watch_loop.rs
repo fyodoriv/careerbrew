@@ -16,6 +16,7 @@ use super::{
     stopped_watcher, unedited, update_state, update_state_with, watch_ready, watch_running,
 };
 use crate::args::Parsed;
+use crate::handover::{self, watch_blame};
 use crate::registry::Registry;
 use crate::steps::unowned::{canon_int, emit_fields, review_clock_ok};
 use crate::steps::Ctx;
@@ -114,10 +115,6 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "agent_keep_days"
         | "work_step_timeout"
         | "work_slow_percent"
-        | "notify_min_priority"
-        | "notify_daily_cap"
-        | "notify_batch_minutes"
-        | "notify_snooze_minutes"
         | "questions_per_day"
         | "work_gate_seconds" => number,
         name if name.starts_with("time_baseline_") => number,
@@ -129,7 +126,6 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "standup_window"
         | "outlook_client_id"
         | "outlook_tenant"
-        | "notify_quiet_hours"
         | "work_signin_probe"
         | "work_gate_root"
         | "work_gate_status"
@@ -152,7 +148,6 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "review_all_prs"
         | "review_skip_unless_asked" => list(|i| matches!(i, Canon::Str(_))),
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
-        "notify_backend" => matches!(value, Canon::Str(_)),
         // Opt-in readers handle malformed values as off, even in interval turns.
         _ => true,
     }
@@ -441,7 +436,7 @@ fn native_turn(
         }
         // The interval bypasses the hours gate. Only the planner fails,
         // and the cycle still collects sources and regenerates the inbox.
-        unedited(&store, root, &examples, false, |_| {
+        unedited(&store, root, &examples, true, |_| {
             settings_for_turn(&store, true)
         })?;
         read_as_python(ctx, &store)?;
@@ -520,11 +515,9 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     } else {
         false
     };
-    if root.join("work/feed-rules.yaml").exists() {
-        careerbrew_feed::feed::rules(root).ok()?;
+    if !crate::steps::rust19ops::watch_scan_readable(ctx, store) {
+        return watch_blame("Cannot check whether the daily scan is due");
     }
-    crate::steps::rust19ops::watch_scan_readable(ctx, store).then_some(())?;
-    crate::steps::rust14::watch_notify_readable(root).then_some(())?;
     crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(promo_failed)
 }
 
@@ -543,14 +536,10 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, false, |_| turn_settings(&store))?;
+    unedited(&store, root, examples, true, |_| turn_settings(&store))?;
     let promo_failed = read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
-    let extra = |rel: &str| {
-        watch_extra(root, examples, rel)
-            || refresh::WORK_RECORDS.contains(&rel)
-            || rel == "work/feed/originals.jsonl"
-    };
+    let extra = |rel: &str| work_extra(root, examples, rel);
     // An unreadable term list hands over before any write.
     ctx.say_terms()?;
     // Every refusal of the plan and the next step comes before the first
@@ -558,6 +547,8 @@ fn work_turn(
     let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(&day));
     if workday
+        && careerbrew_web::watch_input::invalid_sources(&store, root).is_none()
+        && careerbrew_web::watch_input::invalid_outlook(&store, root).is_none()
         && crate::steps::rust28c::watch_source(&store, root, "calendar")?
             .failure()
             .is_none()
@@ -700,6 +691,9 @@ fn suggestion_message(kind: &str, title: &str, text: &str) -> String {
 /// Python writes the same files with each one whole or cut. A machine record
 /// or team file that Python cannot read stays with it (`python_reads`).
 pub(super) fn daily_record(root: &Path, rel: &str) -> bool {
+    if crate::steps::rust15::BOARD_FILES.contains(&rel) {
+        return true;
+    }
     match rel {
         "work/sessions.json"
         | "work/agents/events.jsonl"
@@ -754,7 +748,8 @@ fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
 
 fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
-        || rel == "work/connectors.yaml"
+        // Feed preflight checks the live declaration before a pull.
+        || matches!(rel, "work/connectors.yaml" | careerbrew_web::watch_input::LIVE_SOURCES)
         || daily_record(root, rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
@@ -769,8 +764,10 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
         || rel.starts_with("day/pm-")
-        // The daily scan keeps its own record and career-ops its own data.
-        || rel == "jobs/daily-scan.json"
+        // Only the updater reads its stamp. The watcher uses search.json,
+        // never the career center's target or weekly plan.
+        || rel == "work/update-success.json"
+        || matches!(rel, "jobs/daily-scan.json" | "jobs/inbox.jsonl" | "jobs/target.yaml" | "jobs/search-plan.json")
         || rel.starts_with("career-ops/")
         // The weekly numbers keep their machine id and review rows.
         || matches!(rel, "metrics-share.json" | "review.jsonl" | ".review.jsonl.lock")
@@ -791,22 +788,31 @@ fn prepare_cycle(
     examples: &[(String, String)],
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<refresh::Refresh> {
-    if !crate::steps::rust18::same_repo() || !review_clock_ok() {
-        return None;
+    if !crate::steps::rust18::same_repo() {
+        return watch_blame("Cannot match the program to this checkout");
+    }
+    if !review_clock_ok() {
+        return watch_blame("Cannot use the clock override");
     }
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples, false, |_| {
         turn_settings(&store)
-    })?;
-    read_as_python(ctx, &store)?;
+            .filter(|ok| *ok)
+            .or_else(|| watch_blame("Cannot use the watcher settings"))
+    })
+    .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
+    read_as_python(ctx, &store).or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     if work_home(ctx, &store)? {
-        return refresh::plan_work(ctx, &store, vault, false, extra, None);
+        return refresh::plan_work(ctx, &store, vault, false, extra, None)
+            .or_else(|| watch_blame("Cannot check the inputs for this turn"));
     }
-    let cycle = refresh::plan(ctx, &store, vault, false)?;
+    let cycle = refresh::plan(ctx, &store, vault, false)
+        .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     if cycle.calendar_error.is_none() {
-        crate::steps::rust28c::prepare_save(ctx, true, extra)?;
+        crate::steps::rust28c::prepare_save(ctx, true, extra)
+            .or_else(|| watch_blame("Cannot build today's log"))?;
     }
     Some(cycle)
 }
@@ -814,10 +820,16 @@ fn prepare_cycle(
 /// A home with work, or with a source that the turn collects evidence from.
 fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     use crate::steps::rust28c::{watch_source, WatchSource};
-    let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    let today = crate::steps::rust18::py_now(ctx)
+        .or_else(|| watch_blame("Cannot confirm the local date"))?
+        .date_naive()
+        .to_string();
     Some(
         holds_work(&ctx.root, &today)
-            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?
+            || careerbrew_web::watch_input::invalid_sources(store, &ctx.root).is_some()
+            || careerbrew_web::watch_input::invalid_rules(store, &ctx.root)
+            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)
+                .or_else(|| watch_blame("Cannot list evidence sources"))?
             // A calendar or mailbox can create the first result in an empty home.
             || matches!(watch_source(store, &ctx.root, "calendar"), Some(WatchSource::Linked | WatchSource::Local))
             || matches!(watch_source(store, &ctx.root, "mail"), Some(WatchSource::Mail)),
@@ -827,7 +839,9 @@ fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
 /// `day watch once` runs the cycle outside work hours and does not send
 /// the loop's plan and next-step notices.
 pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok();
+    ctx.guard(vault.is_none(), "home");
+    let vault = vault.or_else(|| handover::blame("data folder is unavailable"))?;
     if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault) {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
@@ -835,24 +849,46 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
         return Some(stop);
     }
     // A refusal names the damaged file that caused it.
-    run_once(ctx, &vault).or_else(|| {
-        crate::steps::rust23::watch_damage::refused(&vault.store(), &ctx.root)
-            .map(crate::steps::rust23::watch_damage::stop)
-    })
+    if let Some(out) = run_once(ctx, &vault) {
+        return Some(out);
+    }
+    if let Some(problem) = crate::steps::rust23::watch_damage::refused(&vault.store(), &ctx.root) {
+        handover::clear_blame();
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
+    }
+    if let Some(problem) = handover::watch_record_error() {
+        return Some(Outcome {
+            code: crate::UNSUPPORTED,
+            ..crate::steps::rust23::watch_damage::stop(problem)
+        });
+    }
+    debug_assert!(handover::blamed(), "unnamed day watch once refusal");
+    None
+}
+
+fn work_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
+    watch_extra(root, examples, rel)
+        || refresh::WORK_RECORDS.contains(&rel)
+        || rel == "work/feed/originals.jsonl"
 }
 
 /// The turn of `watch_once` after its input checks. None refuses.
 fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
-    let terms = ctx.say_terms()?;
-    let examples = super::examples()?;
+    let terms = ctx
+        .say_terms()
+        .or_else(|| handover::blame("redaction rules or error text"))?;
+    let examples =
+        super::examples().or_else(|| handover::blame("Cannot check the inputs for this turn"))?;
     // The work turn also serves the kept records `read_as_python` checked.
-    let work = work_home(ctx, &vault.store())?;
+    let work = handover::watch_preflight(|| work_home(ctx, &vault.store()))?;
     let extra = |rel: &str| {
-        watch_extra(&ctx.root, &examples, rel)
-            || (work
-                && (refresh::WORK_RECORDS.contains(&rel) || rel == "work/feed/originals.jsonl"))
+        if work {
+            work_extra(&ctx.root, &examples, rel)
+        } else {
+            watch_extra(&ctx.root, &examples, rel)
+        }
     };
-    let cycle = prepare_cycle(ctx, vault, &examples, &extra)?;
+    let cycle = handover::watch_preflight(|| prepare_cycle(ctx, vault, &examples, &extra))?;
     // The loop says this in `turn`; a manual turn does not pass through it.
     if let Some(line) = day_folder_held(&ctx.root) {
         eprintln!("{line}");
@@ -870,7 +906,11 @@ fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
     Some(Outcome {
         stdout: crate::steps::say_text(&line, &terms),
         stderr: crate::steps::rust23::watch_damage::loops_warning(&vault.store(), &ctx.root)
-            + &crate::steps::rust23::watch_damage::skipped_sources(&cycle.unread),
+            + &crate::steps::rust23::watch_damage::skipped_sources(
+                &vault.store(),
+                &ctx.root,
+                &cycle.unread,
+            ),
         code,
         emit_event: true,
     })
@@ -1037,7 +1077,7 @@ fn turn(
             return Some(0);
         }
     }
-    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, vault) {
+    if let Some(problem) = crate::steps::rust23::watch_damage::background(ctx, vault) {
         log(&problem);
         return Some(0);
     }
@@ -1054,7 +1094,10 @@ fn turn(
     // After every hand-over to Python is decided, so this step has written
     // nothing when Python starts. Outside work hours too: a standup can open
     // the day.
-    *wake_in = standup_step::tick(ctx, vault, notify);
+    // The unreadable list may hold a moved Outlook standup.
+    if careerbrew_web::watch_input::invalid_sources(store, &ctx.root).is_none() {
+        *wake_in = standup_step::tick(ctx, vault, notify);
+    }
     rows
 }
 
@@ -1076,7 +1119,7 @@ fn warn_once(
     }
     for &file in unread {
         if !told.contains(&file) {
-            log(watch_damage::skipped_sources(&[file]).trim_end());
+            log(watch_damage::skipped_sources(store, root, &[file]).trim_end());
             told.push(file);
         }
     }
@@ -1131,14 +1174,10 @@ fn cycle(
             None => return python_turn(store, &ctx.root, interval, lock),
         }
     }
-    if let Some(error) = std::env::var_os("HOME").and_then(|home| {
-        careerbrew_day::meetings::damage::local_problem(store, &ctx.root, Path::new(&home))
-    }) {
-        log(&error);
-        return Some(0);
-    }
-    let rows = native_turn(ctx, interval.is_some(), &s, notify, unread)
-        .or_else(|| python_turn(store, &ctx.root, interval, lock));
+    let rows = native_turn(ctx, interval.is_some(), &s, notify, unread).or_else(|| {
+        handover::clear_blame();
+        python_turn(store, &ctx.root, interval, lock)
+    });
     // The one scheduler also brings the daily lesson (#279); off by default.
     if rows.is_some() {
         crate::steps::rust21::remind_daily_lesson(ctx, vault);
@@ -1599,6 +1638,125 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
         root,
         "careerbrew update failed its check; the watcher keeps running the previous version",
     );
+}
+
+#[test]
+fn every_day_input_has_a_watch_decision() {
+    use crate::steps::{rust15, rust28c::daylog};
+    use std::fs;
+
+    // The store reads its root from the environment. Isolate it from other tests.
+    if std::env::var_os("CB_WATCH_INPUT_TEST").is_none() {
+        let home = tempfile::tempdir().unwrap();
+        let result = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env_clear()
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path().join("records"))
+            .env("CB_WATCH_INPUT_TEST", "1")
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        return;
+    }
+    let root = PathBuf::from(std::env::var_os("CAREERBREW_HOME").unwrap());
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    let samples = [
+        "plugins/sample.yaml",
+        "ladders/sample.yaml",
+        "work/agents/events.jsonl",
+        "work/live/state.json",
+        "day/handoff-2026-12-02.json",
+        "day/log-2026-12-02.md",
+        "day/plan-2026-12-02.json",
+        "day/pm-2026-12-02.md",
+        "day/work-2026-12-02.json",
+        "day/2026-12-02.jsonl",
+        "out/reports/job-switch-sample.json",
+    ];
+    // Without a lock the watcher cannot verify plugin inputs.
+    let refused = ["plugins/sample.yaml"];
+    let extra = |rel: &str| work_extra(&root, &[], rel);
+    for rel in rust15::DAY_INPUTS
+        .iter()
+        .flat_map(|names| names.iter().copied())
+        .chain(samples)
+    {
+        assert!(rust15::day_input(rel), "{rel}");
+        let path = root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // Use a nonempty lock so the general empty-lock rule cannot mask a gap.
+        fs::write(&path, if rel.ends_with(".lock") { "held" } else { "" }).unwrap();
+        assert_eq!(
+            daylog::accepts_watch_inputs(&root, &extra),
+            !refused.contains(&rel),
+            "{rel}"
+        );
+        if rel != ".plaintext" {
+            fs::remove_file(path).unwrap();
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_refused_background_turn_leaves_no_cause_for_the_next_refusal() {
+    // Isolate the watcher's environment in a child.
+    if std::env::var_os("WATCH_REFUSAL_CHILD").is_some() {
+        let env = Env {
+            columns: None,
+            stdout_is_terminal: false,
+            caps: events::Caps::from_env(|name| std::env::var(name).ok()),
+        };
+        let ctx = Ctx {
+            env: &env,
+            root: env.caps.data_root().unwrap(),
+            reg: &Registry::load().unwrap(),
+            reason: Default::default(),
+        };
+        let vault = careerbrew_vault::transfer::Context::from_env().unwrap();
+        let lock = hold_lock(&ctx.root, Duration::ZERO).unwrap();
+        // Seed the thread so this catches a missing clear even outside manual
+        // preflight. The full loop retries refused cycles indefinitely.
+        let cause = "cpu_history field";
+        handover::blame::<()>(cause);
+        assert_eq!(
+            cycle(&ctx, &vault, Some(1), &lock, &pop_up, &mut Vec::new()),
+            None
+        );
+        assert!(!crate::handover::blamed());
+        let next = crate::handover::refuse("day.watch", "redaction");
+        assert!(next.stderr.contains("redaction rules or error text"));
+        assert!(!next.stderr.contains("cpu_history"));
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = careerbrew_vault::test_home::marked(dir.path().join("sample"));
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::write(root.join(".plaintext"), "").unwrap();
+    std::fs::write(
+        root.join("day/watch.json"),
+        r#"{"state":"on","cpu_history":1}"#,
+    )
+    .unwrap();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .arg("a_refused_background_turn_leaves_no_cause")
+        .env_clear()
+        .env("WATCH_REFUSAL_CHILD", "1")
+        .env("HOME", dir.path())
+        .env("CAREERBREW_HOME", &root)
+        .env("CAREERBREW_NOW", "2026-12-03T10:00:00")
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+        .env("TZ", "UTC")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(!root.join("day/cursors.json").exists());
 }
 
 #[cfg(test)]

@@ -335,12 +335,13 @@ fn null_or_map(value: Option<&Canon>) -> bool {
     matches!(value, None | Some(Canon::Null) | Some(Canon::Map(_)))
 }
 
-/// A watcher turn's check of its pop-ups before its first write: false when
-/// `notify_events` is on and only Python reads the home's notices.
-pub(super) fn watch_notify_readable(root: &Path) -> bool {
-    // The turn already checked the saved records before collection.
-    // The presenter resolves PATH at delivery, including relative entries.
-    !watch_notify_on(root) || event_version_ok()
+/// Check notification options separately from the shared clock and hours.
+pub(super) fn watch_backend(root: &Path) -> Option<String> {
+    let settings = read_yaml(root, "settings.yaml")?;
+    if !notify_settings_ok(&settings) || (watch_notify_on(root) && !event_version_ok()) {
+        return None;
+    }
+    Some(careerbrew_live::notify::backend(root).ok()?.0)
 }
 
 /// `notify_events` is saved as true.

@@ -36,7 +36,7 @@ gh api "repos/$repo/commits/$sha/check-runs?per_page=100" --paginate --slurp |
     length > 0 and all(.head_sha == $sha and .conclusion == "success")
   ' >/dev/null || stop "Missing a green local-gate on the reviewed commit."
 
-for hold in 2869 2873; do
+for hold in 2869 3474; do
   gh pr view "$hold" --repo "$repo" --json state,isDraft |
     jq -e '.state == "CLOSED" or .state == "MERGED" or (.state == "OPEN" and .isDraft == true)' >/dev/null ||
     stop "Cannot confirm that #$hold is closed or still a draft."

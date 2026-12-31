@@ -34,6 +34,8 @@ mod step_rust32;
 mod step_rust33;
 #[path = "../step_task_links.rs"]
 mod step_task_links;
+#[path = "../step_work_board.rs"]
+mod step_work_board;
 #[path = "../step_work_budget.rs"]
 mod step_work_budget;
 #[path = "../step_work_chat.rs"]

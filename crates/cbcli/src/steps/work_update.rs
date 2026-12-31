@@ -78,7 +78,7 @@ pub(super) fn run(
         if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
             (good, detail) = (false, "exit code 0\nlauncher not ready".into());
         }
-        // Remove this uv fallback with #2869 and #2873.
+        // Remove this uv fallback with #2869 and #3474.
         if !good
             && name == "plugins"
             && python_fallback

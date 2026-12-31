@@ -1784,7 +1784,11 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
     };
     let value = match pyyaml_read::read(&text) {
         Ok(value) => value,
-        Err(_) => return pyyaml_read::syntax_error_class(&text).map(Failed),
+        Err(_) => {
+            return Some(Failed(
+                pyyaml_read::syntax_error_class(&text).unwrap_or("ValueError"),
+            ))
+        }
     };
     // Python calls list((saved or {}).get(key, [])), then row.get("kind").
     let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
@@ -1812,6 +1816,12 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
     if source == "mail" {
         return Some(WatchSource::Mail);
     }
+    if std::env::var_os("HOME")
+        .and_then(|home| meetings::damage::local_problem(store, root, Path::new(&home)))
+        .is_some()
+    {
+        return Some(Failed("ValueError"));
+    }
     let mut calendar = Local;
     for row in rows {
         let text = |key| match super::rust14::get(row, key) {
@@ -1826,8 +1836,15 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
             Some("ics") if text("url").is_some() => calendar = WatchSource::Linked,
             // With neither path nor URL the planner records an ICS KeyError.
             Some("ics") if super::rust14::get(row, "url").is_none() => (),
-            Some("graph") if text("token").is_some() => calendar = WatchSource::Linked,
-            _ => return None,
+            // A wrong field type is source damage. Address policy stays in
+            // the shared preflight before any calendar command runs.
+            Some("graph")
+                if text("token").is_some()
+                    && matches!(super::rust14::get(row, "api"), None | Some(Canon::Str(_))) =>
+            {
+                calendar = WatchSource::Linked
+            }
+            _ => return Some(Failed("ValueError")),
         }
     }
     Some(calendar)
@@ -2646,7 +2663,7 @@ fn dated(rel: &str, prefix: &str) -> bool {
 /// saved job-switch plan reads `jobs/search.json`: `python_reads` hands over
 /// when one of these is damaged (#1995).
 fn unread_record(rel: &str) -> bool {
-    matches!(
+    super::rust15::BOARD_FILES.contains(&rel) || matches!(
         rel,
         "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
@@ -3461,7 +3478,7 @@ fn walk(
                 // A folder as the loop record is judged like a cut one: the
                 // caller's filter takes it or refuses it.
                 if rel != "day/loops.json" {
-                    return None;
+                    return crate::handover::watch_blame("data file or folder is a link");
                 }
                 out.push(rel.to_string());
             }
@@ -3470,6 +3487,8 @@ fn walk(
             }
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
+        } else if meta.is_symlink() {
+            return crate::handover::watch_blame("data file or folder is a link");
         } else {
             return None;
         }
@@ -4052,8 +4071,11 @@ pub(crate) fn prepare_save(
     // `daylog.save` reads no terminal. A terminal matters only when a plugin
     // may hold business text to show there.
     let shown = ctx.terminal() && ctx.plugins_present();
-    if shown || super::unowned::knowledge_changed() {
+    if shown {
         return None;
+    }
+    if super::unowned::knowledge_changed() {
+        return crate::handover::watch_blame("Unset CAREERBREW_EXTRA_KNOWLEDGE");
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();

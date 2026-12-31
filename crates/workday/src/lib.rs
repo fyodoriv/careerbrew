@@ -8,10 +8,12 @@ pub mod budget;
 pub mod gate;
 pub mod morning;
 pub mod questions;
+pub mod repair;
 pub mod stages;
 pub mod status;
 pub mod steps;
 pub mod synthetic;
+pub mod task_board;
 pub mod work_session;
 
 use careerbrew_projects::{ProjectError, Result};

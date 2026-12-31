@@ -1520,69 +1520,75 @@ pub(super) fn day_folder(rel: &str) -> bool {
         || matches!(rel.split('/').next(), Some("ladders" | "plugins"))
 }
 
+pub(super) const BOARD_FILES: &[&str] = &["work/board.jsonl", "work/.board.jsonl.lock"];
+
+pub(super) const DAY_INPUTS: &[&[&str]] = &[
+    BOARD_FILES,
+    &[
+        ".plaintext",
+        "goals.yaml",
+        "machine.yaml",
+        "metrics.jsonl",
+        "plugins.lock.json",
+        "profile.yaml",
+        "sensitive-terms.txt",
+        "settings.yaml",
+        "work/checks.yaml",
+        "work/connectors.yaml",
+        "work/evidence.jsonl",
+        "work/live-sources.yaml",
+        "work/outlook-auth.json",
+        "work/projects.yaml",
+        "work/sessions.json",
+        "work/sources.yaml",
+        "work/standup.json",
+        "work/tasks.yaml",
+        "work/team.yaml",
+        "work/update-success.json",
+        "work/feed/direct-cycle.json",
+        "work/feed/events.jsonl",
+        "work/feed/feed-cycle.json",
+        "work/feed/originals.jsonl",
+        "day/calendars.yaml",
+        "day/inbox.json",
+        "day/loops.json",
+        "day/signal-resets.json",
+        "day/suggestions.jsonl",
+        "day/work-history.json",
+        "growth/days.jsonl",
+        "jobs/search.json",
+        "jobs/search-plan.json",
+        "jobs/target.yaml",
+        "tutor/exercise-attempts.jsonl",
+        "tutor/synced-solved.json",
+    ],
+];
+
 /// True when a day command may read `rel`, a path in the data folder, as
 /// input. The one rule of every walker (#2168): a file that no day command
 /// reads is ignored. Each command names the inputs that it can handle, and
 /// hands over only for another input. A link in the place of an input hands over, but a linked
 /// `settings.yaml` is followed.
 pub(super) fn day_input(rel: &str) -> bool {
-    let (folder, name) = rel.split_once('/').unwrap_or(("", rel));
+    if DAY_INPUTS.iter().any(|names| names.contains(&rel)) {
+        return true;
+    }
+    let Some((folder, name)) = rel.split_once('/') else {
+        return false;
+    };
     let records = |rest: &str| rest.ends_with(".json") || rest.ends_with(".jsonl");
     match folder {
-        "" => matches!(
-            name,
-            ".plaintext"
-                | "goals.yaml"
-                | "machine.yaml"
-                | "metrics.jsonl"
-                | "plugins.lock.json"
-                | "profile.yaml"
-                | "sensitive-terms.txt"
-                | "settings.yaml"
-        ),
         "plugins" | "ladders" => true,
-        "work" => {
-            matches!(
-                name,
-                "checks.yaml"
-                    | "connectors.yaml"
-                    | "evidence.jsonl"
-                    | "live-sources.yaml"
-                    | "outlook-auth.json"
-                    | "projects.yaml"
-                    | "sessions.json"
-                    | "sources.yaml"
-                    | "standup.json"
-                    | "tasks.yaml"
-                    | "team.yaml"
-                    | "update-success.json"
-                    | "feed/direct-cycle.json"
-                    | "feed/events.jsonl"
-                    | "feed/feed-cycle.json"
-                    | "feed/originals.jsonl"
-            ) || ["agents/", "live/"]
-                .iter()
-                .any(|sub| name.strip_prefix(sub).is_some_and(records))
-        }
-        "day" if sync_copy(name) => false,
-        "day" => {
-            matches!(
-                name,
-                "calendars.yaml"
-                    | "inbox.json"
-                    | "loops.json"
-                    | "signal-resets.json"
-                    | "suggestions.jsonl"
-                    | "work-history.json"
-            ) || ["handoff-", "log-", "plan-", "pm-", "work-"]
+        "work" => ["agents/", "live/"]
+            .iter()
+            .any(|sub| name.strip_prefix(sub).is_some_and(records)),
+        "day" if !sync_copy(name) => {
+            ["handoff-", "log-", "plan-", "pm-", "work-"]
                 .iter()
                 .any(|prefix| name.starts_with(prefix))
                 || name.strip_suffix(".jsonl").is_some_and(day_form)
         }
-        "growth" => name == "days.jsonl",
-        "jobs" => matches!(name, "search.json" | "search-plan.json" | "target.yaml"),
         "out" => name.starts_with("reports/job-switch-"),
-        "tutor" => matches!(name, "exercise-attempts.jsonl" | "synced-solved.json"),
         _ => false,
     }
 }
@@ -1837,6 +1843,8 @@ fn session_file_ok(rel: &str) -> bool {
     matches!(
         rel,
         "work/sessions.json"
+            | "work/board.jsonl"
+            | "work/.board.jsonl.lock"
             | "work/.sessions.json.lock"
             | "work/agents/events.jsonl"
             | "work/agents/.lock"

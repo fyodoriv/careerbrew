@@ -119,7 +119,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 <a name="backup"></a>
 ### Encrypted backup and machine pairing
 
-**Foundation · Rank 5.** `careerbrew backup create` writes a verified restic snapshot. Pairing shares permitted settings through `careerbrew sync export`. [Workflow guide](privacy.md#backups).
+**Foundation · Rank 5.** `careerbrew backup create` writes a verified restic snapshot. Pairing shares permitted settings through `careerbrew sync export`. Use `--scores` on export and import to move public AI lesson scores by hand in either direction. [Workflow guide](privacy.md#backups).
 
 **Setup (4/5)** — Backup key or trusted pairing material and second machine if needed.
 
@@ -652,6 +652,7 @@ With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one less
 Set `operator_sends_drafts` to `true` to skip send-only questions.
 
 **Work and Indie · Rank 36.** [Desktop sessions and Interview Vim](work-desktop.md). `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
+The claim list marks ended issue holders and shows how another chat can return their tasks.
 
 **Setup (3/5)** — Agent host controls or sequential fallback and tracked projects.
 
@@ -660,14 +661,16 @@ ASCII letter or digit. The ID can also contain dots, underscores, colons
 and hyphens, up to 64 characters in total.
 
 `work start` checks Codex hook approvals before printing a worker launch. [Launch tests](../crates/cbcli/tests/step_work_start.rs) cover both hosts.
-`work chat` checks the current token count and saves encrypted notes for the next worker. [Chat tests](../crates/cbcli/tests/step_work_chat.rs) cover both hosts.
+`work chat` checks token counts and saves encrypted notes. For GitHub issues it posts the handover on the board and reads it there if the note expires or is evicted. `work start` identifies the open handover and `work measure --step 4` counts covered days. [Chat tests](../crates/cbcli/tests/step_work_chat.rs) cover both hosts.
+
+Numbered issue claims protect handovers. Workers post and read one encrypted message at a time. [Board tests](../crates/cbcli/tests/step_work_board.rs) cover competing chats.
 
 With `work_daily_budget` above zero, `work brief` warns at 80% of the daily list-price cost limit for AI chats on this machine.
 
 The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the daily terminal, public change lessons, self-graded AI engineering skills, repeat scores and who can answer.
 
 - **Panel** — Today
-- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`, `work.start`, `work.chat`, `work.rank`, `work.label`, `work.teacher`
+- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`, `work.start`, `work.chat`, `board.add`, `board.next`, `work.rank`, `work.label`, `work.teacher`
 - **Stories** — `US-107`, `US-137`, `US-3159`, `US-3160`, `US-3163`, `US-3161`
 
 <a name="exercises"></a>

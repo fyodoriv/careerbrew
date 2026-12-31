@@ -45,7 +45,7 @@ privilege merely because a different host runs it. Never publish personal report
 
 ## Worker and shell controls
 
-On desktop, `/work` and `/work app` share one [local panel](work-desktop.md), open no other page unasked, and use Interview Vim.
+On desktop, `/work` and `/work app` share one [local panel](work-desktop.md), open no other page unasked, and use Interview Vim. Plan coordinators check `careerbrew board next` before reading stopped workers’ chats.
 
 `/work grind` selects exposed capabilities. Codex owned-child collaboration
 status/wait/message tools and shell-session polling replace Claude Monitor,

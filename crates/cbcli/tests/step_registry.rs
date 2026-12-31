@@ -22,7 +22,7 @@ const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
 /// Intentional difference #3160: omit the brief and start rows, help and policy note.
-const NEW_COMMANDS: [&str; 10] = [
+const NEW_COMMANDS: [&str; 12] = [
     "day.question.due",
     BUDGET,
     SIGN_IN,
@@ -30,12 +30,18 @@ const NEW_COMMANDS: [&str; 10] = [
     "work.brief",
     "work.start",
     "work.chat",
+    "board.add",
+    "board.next",
     "work.rank",
     "work.label",
     "work.teacher",
 ];
 
 fn without_work_measure(mut text: String) -> String {
+    // Remove the native group help as well as its two pages.
+    let group = text.find("  \"board\": \"usage:").unwrap();
+    let end = group + text[group..].find('\n').unwrap() + 1;
+    text.replace_range(group..end, "");
     // #3160 has both a confirmation and an agent note.
     let confirm = text.find("   \"day.question.due\": ").unwrap();
     let end = confirm + text[confirm..].find('\n').unwrap() + 1;
@@ -46,6 +52,8 @@ fn without_work_measure(mut text: String) -> String {
         "work.brief",
         "work.start",
         "work.chat",
+        "board.add",
+        "board.next",
         "work.label",
         "work.teacher",
     ] {
@@ -144,6 +152,20 @@ fn python_registry() -> &'static str {
                 "   \"day.loop\": {\n    \"archived\": \"append\"\n   },\n",
                 "",
             );
+        // #3170: the native flag precedes the required file, so remove
+        // its trailing comma instead of a preceding argument's comma.
+        for command in ["sync.export", "sync.import"] {
+            let row = text.find(&format!("\"name\": \"{command}\"")).unwrap();
+            let start = row
+                + text[row..]
+                    .find("    {\n     \"name\": \"scores\",")
+                    .unwrap();
+            let end = start + text[start..].find("\n    },\n").unwrap() + "\n    },\n".len();
+            assert!(
+                text[start..end].contains("transfer only public lesson scores in either direction")
+            );
+            text.replace_range(start..end, "");
+        }
         for help in [
             "ask now for a leak or after an hour for a broken main branch",
             // #3166: options of an existing command. NEW_COMMANDS counts rows only.
