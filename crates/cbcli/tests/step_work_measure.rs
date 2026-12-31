@@ -3178,6 +3178,65 @@ echo '{"weeks":[{"start":"2026-12-21","complete":true,"owner_minutes_source":"me
 }
 
 #[test]
+fn watcher_returns_need_a_later_finish_and_never_certify_a_worker_handover() {
+    let h = fixture();
+    strict("2026-12-30T12:00:00+00:00");
+    deploy(&h, 6);
+    let missing = step_report(&h, "6", None);
+    assert_eq!(missing["repairs_ok"], "no data");
+    assert!(missing["repairs_ok_reason"]
+        .as_str()
+        .unwrap()
+        .contains("board"));
+    let mut rows = String::new();
+    let mut id = 0;
+    for issue in 1..=5 {
+        for (kind, number, chat, host, text) in [
+            ("claim", 1, "a", "codex", ""),
+            if issue == 5 {
+                ("handover", 1, "a", "codex", "checkpoint")
+            } else {
+                (
+                    "handover",
+                    1,
+                    "@watcher",
+                    "watcher",
+                    "The worker process ended. Return this task to the queue.",
+                )
+            },
+            ("claim", 2, "b", "codex", ""),
+            ("finished", 2, "b", "codex", ""),
+        ] {
+            if issue == 4 && number == 2 {
+                break;
+            }
+            id += 1;
+            let row = json!({"id":format!("b{id}"),"kind":kind,"task":format!("issue:sample/one#{issue}"),
+                "number":number,"chat":chat,"host":host,"process":null,"at":"2026-12-03T12:00:00Z","text":text,"answers":null});
+            rows.push_str(&format!("{row}\n"));
+        }
+    }
+    seed(&h, "work/board.jsonl", &rows);
+    assert_eq!(step_report(&h, "6", None)["repairs_ok"], 3);
+    // The fourth issue returns twice before one finish.
+    for (kind, number, chat, host, text) in [
+        ("claim", 2, "b", "codex", ""),
+        ("handover", 2, "@watcher", "watcher", "Worker stopped."),
+        ("claim", 3, "c", "codex", ""),
+        ("finished", 3, "c", "codex", ""),
+    ] {
+        id += 1;
+        let row = json!({"id":format!("b{id}"),"kind":kind,"task":"issue:sample/one#4",
+            "number":number,"chat":chat,"host":host,"process":null,"at":"2026-12-03T12:00:00Z","text":text,"answers":null});
+        rows.push_str(&format!("{row}\n"));
+    }
+    seed(&h, "work/board.jsonl", &rows);
+    assert_eq!(step_report(&h, "6", None)["repairs_ok"], 5);
+    deploy(&h, 4);
+    assert_eq!(step_report(&h, "4", None)["handover_on_board"], 0);
+}
+
+#[test]
 fn handover_days_follow_claim_order_even_when_the_clock_moves_back() {
     let h = fixture();
     strict("2026-12-30T12:00:00+00:00");
