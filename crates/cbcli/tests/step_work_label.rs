@@ -510,6 +510,133 @@ fn preview(h: &Home, input: &Value) -> Value {
     serde_json::from_str(&run(h, &["work", "rank", "--json"], input.clone())).unwrap()
 }
 
+fn deadline_fixture(h: &mut Home, server: &Fixture) {
+    model::model_repo(h, server.port, false);
+    let config = h._dir.path().join("repo/config/models.yaml");
+    writeln!(
+        std::fs::OpenOptions::new().append(true).open(config).unwrap(),
+        "  - name: work-strong\n    provider: ollama\n    base_url: {}\n    model: synthetic-strong\n    private_data: true",
+        server.url()
+    ).unwrap();
+    common::with_env(h, "CAREERBREW_TEST_OWNER", "1");
+    common::with_env(h, "CAREERBREW_TEST_SCREEN_DEADLINE", "short");
+}
+
+#[test]
+fn a_stronger_deadline_preserves_the_local_match_and_allows_retry() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut h = setup();
+    let requests = std::sync::Arc::new(AtomicUsize::new(0));
+    let count = requests.clone();
+    let server = Fixture::respond(move |request| {
+        let attempt = count.fetch_add(1, Ordering::SeqCst);
+        if request.body.as_ref().unwrap()["model"] == "synthetic-strong" {
+            if attempt == 1 {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+            }
+            reply(r#"{"kind":"goal","worker":"strong"}"#).into()
+        } else {
+            reply("true").into()
+        }
+    })
+    .unwrap();
+    deadline_fixture(&mut h, &server);
+    let input = json!([{"project":"sample","tasks":[
+        {"number":7,"title":"sample task","body":"details"}
+    ]}]);
+    let notice = run(&h, SCREEN, input.clone());
+    assert_eq!(requests.load(Ordering::SeqCst), 2);
+    assert!(
+        notice.contains("Screen time limit reached. 1 tasks left"),
+        "{notice}"
+    );
+    let held: Value = serde_json::from_str(&run(
+        &h,
+        &["work", "rank", "--json", "--reserve", "sample#7"],
+        input.clone(),
+    ))
+    .unwrap();
+    assert_eq!(held["kind"], "goal");
+    run(
+        &h,
+        &[
+            "work",
+            "rank",
+            "--release",
+            "sample#7",
+            "--handle",
+            held["handle"].as_str().unwrap(),
+        ],
+        input.clone(),
+    );
+    run(&h, SCREEN, input.clone());
+    assert_eq!(requests.load(Ordering::SeqCst), 4);
+    assert_eq!(preview(&h, &input)["tasks"][0]["worker"], "strong");
+}
+
+#[test]
+fn an_edited_issue_cannot_reserve_with_its_old_model_label() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut h = setup();
+    let stall = std::sync::Arc::new(AtomicBool::new(false));
+    let delay = stall.clone();
+    let server = Fixture::respond(move |request| {
+        if delay.swap(false, Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+        if request.body.as_ref().unwrap()["model"] == "synthetic-strong" {
+            reply(r#"{"kind":"goal","worker":"strong"}"#).into()
+        } else {
+            reply("true").into()
+        }
+    })
+    .unwrap();
+    deadline_fixture(&mut h, &server);
+    let mut input = json!([{"project":"sample","tasks":[
+        {"number":7,"title":"edited model task","body":"original details"},
+        {"number":8,"title":"unchanged model task","body":"original details"},
+        {"number":9,"title":"owner task","body":"original details"}
+    ]}]);
+    run(&h, SCREEN, input.clone());
+    run(
+        &h,
+        &[
+            "work",
+            "label",
+            "--project",
+            "sample",
+            "--number",
+            "9",
+            "--kind",
+            "goal",
+            "--worker",
+            "cheap",
+        ],
+        input.clone(),
+    );
+    input[0]["tasks"][0]["body"] = json!("updated details");
+    input[0]["tasks"][2]["body"] = json!("updated details");
+    stall.store(true, Ordering::SeqCst);
+    let notice = run(&h, SCREEN, input.clone());
+    assert!(
+        notice.contains("Screen time limit reached. 1 tasks left"),
+        "{notice}"
+    );
+    for (key, kind) in [
+        ("sample#8", "goal"),
+        ("sample#9", "goal"),
+        ("sample#7", "upkeep"),
+    ] {
+        let held: Value = serde_json::from_str(&run(
+            &h,
+            &["work", "rank", "--json", "--reserve", key],
+            input.clone(),
+        ))
+        .unwrap();
+        assert_eq!(held["kind"], kind, "{key}");
+    }
+}
+
 #[test]
 fn a_failed_retry_keeps_the_saved_match_for_identical_input() {
     let mut h = setup();

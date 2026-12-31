@@ -331,6 +331,55 @@ fn a_failed_launch_is_retried_and_a_stale_handle_changes_nothing() {
 }
 
 #[test]
+fn a_stopped_worker_can_continue_an_open_pr_once() {
+    let home = home();
+    let mut tasks = json!([{"project":"gamma","tasks":[
+        {"number":21,"state":"open"},
+        {"number":22,"state":"open","open_pr":true}
+    ]}]);
+    let previous = launch(&home, "gamma#21", &tasks);
+    let foreign = launch(&home, "alpha#1", &queue());
+    tasks[0]["tasks"][0]["open_pr"] = json!(true);
+    common::strict("2027-01-04T12:00:00");
+    assert!(picked(&home, "5", &tasks).is_empty());
+    for (key, handle) in [
+        ("gamma#21", "invalid"),
+        ("gamma#21", foreign.as_str()),
+        ("gamma#22", previous.as_str()),
+    ] {
+        refused(&home, &["--reserve", key, "--handle", handle], &tasks);
+    }
+    refused(&home, &["--reserve", "gamma#21"], &tasks);
+    refused(&home, &["--reserve", "gamma#22"], &tasks);
+    let resume = ["--reserve", "gamma#21", "--handle", previous.as_str()];
+    for (key, value) in [
+        ("state", json!("closed")),
+        ("blocked", json!(true)),
+        ("assignees", json!(["other-worker"])),
+        ("open_pr", json!("unknown")),
+    ] {
+        let mut unavailable = tasks.clone();
+        unavailable[0]["tasks"][0][key] = value;
+        refused(&home, &resume, &unavailable);
+    }
+
+    let held = report(&home, &resume, &tasks);
+    assert_eq!(held["kind"], "upkeep");
+    let next = held["handle"].as_str().unwrap();
+    assert_ne!(next, previous);
+    refused(&home, &resume, &tasks);
+    refused(&home, &["--reserve", "gamma#21", "--handle", next], &tasks);
+    report(&home, &["--release", "gamma#21", "--handle", next], &tasks);
+    refused(&home, &resume, &tasks);
+    let retry = report(&home, &["--reserve", "gamma#21", "--handle", next], &tasks);
+    let next = retry["handle"].as_str().unwrap();
+    let confirmed = report(&home, &["--started", "gamma#21", "--handle", next], &tasks);
+    assert_eq!(confirmed["started"], "2026-12-30");
+    report(&home, &["--finished", "gamma#21"], &tasks);
+    refused(&home, &["--reserve", "gamma#21", "--handle", next], &tasks);
+}
+
+#[test]
 fn unconfirmed_goals_earn_no_upkeep_place() {
     let home = home();
     let tasks = queue();

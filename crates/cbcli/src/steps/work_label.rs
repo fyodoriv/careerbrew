@@ -318,7 +318,15 @@ pub fn screen_deadline(start: Instant) -> Instant {
 }
 
 fn screen(ctx: &Ctx, config: &Value, members: &[Value]) -> Result<BTreeSet<String>, String> {
-    let deadline = screen_deadline(Instant::now());
+    let start = Instant::now();
+    // Bound deadline tests to a few seconds in a marked fixture home.
+    let deadline = if ctx.test_owner()
+        && std::env::var("CAREERBREW_TEST_SCREEN_DEADLINE").as_deref() == Ok("short")
+    {
+        start + Duration::from_secs(2)
+    } else {
+        screen_deadline(start)
+    };
     let batches = work_rank::snapshot(ctx, None)?;
     let labels = load(ctx)?;
     let mut notices = BTreeSet::new();
