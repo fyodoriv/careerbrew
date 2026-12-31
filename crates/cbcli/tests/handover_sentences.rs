@@ -328,9 +328,11 @@ fn saved_due_dates_keep_the_python_log_on_start_and_day_log() {
                 cli: &[],
                 files: &[
                     (".plaintext", ""),
+                    // The recorded day log has no inbox questions. Keep a refresh
+                    // from adding promotion questions for the four fixture tasks.
                     (
                         "settings.yaml",
-                        "timezone: America/New_York\nrun_pages: false\n",
+                        "timezone: America/New_York\nrun_pages: false\nquestions_per_day: 0\n",
                     ),
                     ("work/tasks.yaml", ""),
                 ],
