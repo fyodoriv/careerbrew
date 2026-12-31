@@ -406,21 +406,15 @@ pub(super) fn save_for_sending<T>(
     )
 }
 
-/// `daylog.save()` for the watcher's turn, which checks the files `also`
-/// accepts itself. With `write` off it only runs every refusal. None
-/// refuses before any write; Some(false) is a failed save.
-pub(in crate::steps) fn save_for_watch(
-    ctx: &Ctx,
-    wall: i64,
-    also: &dyn Fn(&str) -> bool,
-    write: bool,
-) -> Option<bool> {
-    save_for_watch_why(ctx, wall, also, write, &mut "", None)
+/// The caller owns the knowledge setting for both phases of one refresh.
+#[derive(Clone, Copy)]
+pub(in crate::steps) enum Caller {
+    Start,
+    Watch,
 }
 
-/// `save_for_watch`, with the Python name of the error that stopped a
-/// failed save in `why`.
-pub(in crate::steps) fn save_for_watch_why(
+pub(in crate::steps) fn refresh_log(
+    caller: Caller,
     ctx: &Ctx,
     wall: i64,
     also: &dyn Fn(&str) -> bool,
@@ -429,9 +423,12 @@ pub(in crate::steps) fn save_for_watch_why(
     snapshot: Option<&meetings::Calendar>,
 ) -> Option<bool> {
     let view = if write {
-        View::Watch(snapshot)
+        View::Watch(snapshot, caller)
     } else {
-        View::CheckWatch
+        match caller {
+            Caller::Start => View::CheckStart,
+            Caller::Watch => View::CheckWatch,
+        }
     };
     save_turn(ctx, wall, also, view, why)
 }
@@ -449,7 +446,7 @@ fn save_turn(
     if super::work_days(ctx, &context.store()) == Some([false; 7]) {
         return Some(true);
     }
-    let write = matches!(view, View::Watch(_));
+    let write = matches!(view, View::Watch(..));
     let mut checked = false;
     let check = |_: &Saved| {
         checked = true;
@@ -505,7 +502,7 @@ enum View<'a> {
     Grading(Box<careerbrew_day::loader::Cfg>),
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
-    Watch(Option<&'a meetings::Calendar>),
+    Watch(Option<&'a meetings::Calendar>, Caller),
     CheckWatch,
     CheckStart,
     Start(Option<&'a meetings::Calendar>),
@@ -589,10 +586,12 @@ fn save<T>(
             return crate::handover::watch_blame("Unset CAREERBREW_EXTRA_KNOWLEDGE");
         }
         View::CheckWatch => true,
-        View::Watch(_) => !crate::steps::unowned::knowledge_changed(),
-        View::CheckStart | View::Start(_) | View::Log(_) | View::Sending(_) => {
-            !super::unsupported_knowledge_setting()
-        }
+        View::Watch(_, Caller::Watch) => !crate::steps::unowned::knowledge_changed(),
+        View::Watch(_, Caller::Start)
+        | View::CheckStart
+        | View::Start(_)
+        | View::Log(_)
+        | View::Sending(_) => !super::unsupported_knowledge_setting(),
         // The web app is the owner's own screen. Python builds its day log with
         // no look at `agent_may_read_business`.
         View::Web(_) => !crate::steps::unowned::knowledge_changed(),
@@ -614,7 +613,7 @@ fn save<T>(
     };
     let web = matches!(view, View::Web(_));
     let checking = matches!(view, View::CheckWatch | View::CheckStart);
-    let watch = checking || matches!(view, View::Watch(_));
+    let watch = checking || matches!(view, View::Watch(..));
     let startup = matches!(view, View::Start(_));
     let log = watch || startup || matches!(view, View::Log(_));
     let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
@@ -639,7 +638,7 @@ fn save<T>(
         }
     );
     let snapshot = match &view {
-        View::Watch(snapshot) | View::Start(snapshot) => *snapshot,
+        View::Watch(snapshot, _) | View::Start(snapshot) => *snapshot,
         _ => None,
     };
     let links = match &view {

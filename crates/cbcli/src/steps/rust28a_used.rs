@@ -1,6 +1,6 @@
 //! `careerbrew start` in a home in daily use (#1835): planned tasks, goals
 //! or results. The refresh is the watcher's work turn
-//! (`rust29f_refresh::plan_work`), the log is `daylog.save()`, and the run
+//! (`rust29f_refresh::plan_start`), the log is `daylog.save()`, and the run
 //! page is `runs.start` over that log and the open inbox items.
 //!
 //! None before the first write on every home the work turn or the day log
@@ -146,9 +146,7 @@ pub(super) fn start(
         (!crate::steps::rust13::watch::broken_notices(&store, root)).then_some(())?;
         // A start that turns the watcher on ends a stored pause first.
         let watch_on = ready.watch_plan.is_some();
-        Some(refresh::plan_work(
-            ctx, &store, vault, watch_on, &extra, None,
-        )?)
+        Some(refresh::plan_start(ctx, &store, vault, watch_on, &extra)?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
     crate::steps::rust28c::daylog::check_start(ctx, wall, &extra)?;

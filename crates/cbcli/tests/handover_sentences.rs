@@ -167,27 +167,37 @@ fn explicit_default_knowledge_keeps_the_day_native() {
         ("day end", 0, "PM draft"),
         ("work focus", 0, "Right now:"),
         ("start --no-refresh --no-web --no-watch", 0, "data root:"),
+        ("start --no-web --no-watch", 0, "data root:"),
     ] {
-        let mut home = prepare_setup(&Setup {
-            id: "explicit-knowledge",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                ("settings.yaml", "timezone: UTC\nrun_pages: false\n"),
-                ("work/tasks.yaml", "tasks: [{id: t001, title: Check}]\n"),
-            ],
-        });
-        native_checkout(&mut home);
-        let args = command.split_whitespace().collect::<Vec<_>>();
-        let out = native_command(&home, &args)
-            .env("CAREERBREW_EXTRA_KNOWLEDGE", "1")
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(code), "{command}: {out:?}");
-        assert!(
-            String::from_utf8_lossy(&out.stdout).contains(words),
-            "{command}: {out:?}"
-        );
+        for draft in [false, true] {
+            if draft && command != "start --no-web --no-watch" {
+                continue;
+            }
+            let mut home = prepare_setup(&Setup {
+                id: "explicit-knowledge",
+                cli: &[],
+                files: &[
+                    (".plaintext", ""),
+                    ("settings.yaml", "timezone: UTC\nrun_pages: false\n"),
+                    ("work/tasks.yaml", "tasks: [{id: t001, title: Check}]\n"),
+                ],
+            });
+            native_checkout(&mut home);
+            if draft {
+                std::fs::create_dir_all(home.data.join("day")).unwrap();
+                std::fs::write(home.data.join("day/pm-2026-11-30.md"), "Draft\n").unwrap();
+            }
+            let args = command.split_whitespace().collect::<Vec<_>>();
+            let out = native_command(&home, &args)
+                .env("CAREERBREW_EXTRA_KNOWLEDGE", "1")
+                .output()
+                .unwrap();
+            assert_eq!(out.status.code(), Some(code), "{command}: {out:?}");
+            assert!(
+                String::from_utf8_lossy(&out.stdout).contains(words),
+                "{command}: {out:?}"
+            );
+        }
     }
 }
 

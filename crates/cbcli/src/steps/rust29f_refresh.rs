@@ -19,7 +19,7 @@
 //!
 //! `plan_work` is the watcher's turn in a home with planned tasks, goals or
 //! results (#1665): the same sources, and a rebuild from
-//! `rust13::watch` and `daylog::save_for_watch`.
+//! `rust13::watch` and `daylog::refresh_log`.
 //!
 //! `plan` checks everything before the start's first write and returns None
 //! for any home this port could read another way: a task list, a stored
@@ -27,7 +27,10 @@
 //! snapshot Python reads differently, a change to pivot on.
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
 use crate::handover::{watch_blame, WATCH_SUGGESTIONS};
-use crate::steps::rust28c::{watch_source, WatchSource};
+use crate::steps::rust28c::{
+    daylog::{self, Caller},
+    watch_source, WatchSource,
+};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
 use careerbrew_vault::atomic::StoreError;
@@ -230,6 +233,7 @@ pub(super) struct Refresh {
     // One startup or watcher turn, including failed subscription reads.
     snapshot: std::cell::OnceCell<Option<Calendar>>,
     rebuild: Option<Inbox>,
+    caller: Caller,
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
@@ -615,6 +619,36 @@ pub(super) fn plan_work(
     also: &dyn Fn(&str) -> bool,
     expected_day: Option<&str>,
 ) -> Option<Refresh> {
+    plan_turn(
+        ctx,
+        store,
+        vault,
+        watch_on,
+        also,
+        expected_day,
+        Caller::Watch,
+    )
+}
+
+pub(super) fn plan_start(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<Refresh> {
+    plan_turn(ctx, store, vault, watch_on, also, None, Caller::Start)
+}
+
+fn plan_turn(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
+    also: &dyn Fn(&str) -> bool,
+    expected_day: Option<&str>,
+    caller: Caller,
+) -> Option<Refresh> {
     // The checks of the rebuild: the log and the inbox of `day`.
     let checked = |day: &str, calendar_ok: bool| -> Option<Work> {
         let wall = crate::steps::rust28c::wall_now(ctx)
@@ -626,7 +660,7 @@ pub(super) fn plan_work(
             return watch_blame("Cannot confirm the local date");
         }
         if calendar_ok
-            && crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false) != Some(true)
+            && daylog::refresh_log(caller, ctx, wall, also, false, &mut "", None) != Some(true)
         {
             return watch_blame("Cannot build today's log");
         }
@@ -657,6 +691,7 @@ pub(super) fn plan_work(
     {
         work = Some(checked(&cycle.day, cycle.calendar_error.is_none())?);
     }
+    cycle.caller = caller;
     cycle.work = work;
     Some(cycle)
 }
@@ -1375,6 +1410,7 @@ fn plan_as(
         meetings,
         snapshot: Default::default(),
         rebuild,
+        caller: Caller::Watch,
         work: None,
         projects,
         backend,
@@ -1886,7 +1922,8 @@ impl Refresh {
                 step_failed(root, "log", "TypeError");
             } else {
                 let mut why = "OSError";
-                let saved = crate::steps::rust28c::daylog::save_for_watch_why(
+                let saved = daylog::refresh_log(
+                    self.caller,
                     ctx,
                     wall,
                     &also,
