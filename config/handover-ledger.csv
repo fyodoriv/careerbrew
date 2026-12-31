@@ -222,7 +222,7 @@ day.watch;POST /api/watch/on,A watcher turn whose work evidence holds an empty t
 day.watch;POST /api/watch/on,A watcher turn whose work evidence holds a time with no zone,crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1835
 day.watch,"day/watch.json cannot be read, so delete day/watch.json and try again.",crates/cbcli/src/steps/watch_loop.rs::watch_on,state,refuse,
-day.watch,"A secret calendar subscription cannot use a proxy, so retry on a direct connection.",crates/day/src/meetings.rs::located,rare,refuse,
+day.watch,"Manual turn stopped. A secret calendar subscription cannot use a proxy, so retry on a direct connection.",crates/day/src/meetings.rs::load,rare,refuse,
 start;day.plan,"A Graph calendar address is ambiguous, so set an ASCII API address without a query or use the default.",crates/day/src/meetings.rs::graph_api,rare,refuse,
 day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with a proposed task an agent added,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057

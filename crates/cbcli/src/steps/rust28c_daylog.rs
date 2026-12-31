@@ -428,27 +428,48 @@ pub(in crate::steps) fn save_for_watch_why(
     why: &mut &'static str,
     snapshot: Option<&meetings::Calendar>,
 ) -> Option<bool> {
+    let view = if write {
+        View::Watch(snapshot)
+    } else {
+        View::CheckWatch
+    };
+    save_turn(ctx, wall, also, view, why)
+}
+
+fn save_turn(
+    ctx: &Ctx,
+    wall: i64,
+    also: &dyn Fn(&str) -> bool,
+    view: View<'_>,
+    why: &mut &'static str,
+) -> Option<bool> {
     // The log needs a next workday. An empty week still allows collection
     // and inbox updates, so skip only this step in both preflight and save.
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     if super::work_days(ctx, &context.store()) == Some([false; 7]) {
         return Some(true);
     }
+    let write = matches!(view, View::Watch(_));
     let mut checked = false;
     let check = |_: &Saved| {
         checked = true;
         write.then_some(())
-    };
-    let view = if write {
-        View::Watch(snapshot)
-    } else {
-        View::CheckWatch
     };
     let saved = save(ctx, wall, view, also, check, why);
     match saved {
         Some(saved) => Some(saved.is_some()),
         None => (checked && !write).then_some(true),
     }
+}
+
+/// Start checks the log without writing it. Only a watcher turn refuses
+/// the explicit default knowledge setting.
+pub(in crate::steps) fn check_start(
+    ctx: &Ctx,
+    wall: i64,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<()> {
+    save_turn(ctx, wall, also, View::CheckStart, &mut "")?.then_some(())
 }
 
 /// `daylog.save()` for a start in a home in daily use: the saved day.
@@ -486,6 +507,7 @@ enum View<'a> {
     Log(Option<NaiveDate>),
     Watch(Option<&'a meetings::Calendar>),
     CheckWatch,
+    CheckStart,
     Start(Option<&'a meetings::Calendar>),
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
@@ -568,7 +590,9 @@ fn save<T>(
         }
         View::CheckWatch => true,
         View::Watch(_) => !crate::steps::unowned::knowledge_changed(),
-        View::Start(_) | View::Log(_) | View::Sending(_) => !super::unsupported_knowledge_setting(),
+        View::CheckStart | View::Start(_) | View::Log(_) | View::Sending(_) => {
+            !super::unsupported_knowledge_setting()
+        }
         // The web app is the owner's own screen. Python builds its day log with
         // no look at `agent_may_read_business`.
         View::Web(_) => !crate::steps::unowned::knowledge_changed(),
@@ -589,7 +613,7 @@ fn save<T>(
         _ => None,
     };
     let web = matches!(view, View::Web(_));
-    let checking = matches!(view, View::CheckWatch);
+    let checking = matches!(view, View::CheckWatch | View::CheckStart);
     let watch = checking || matches!(view, View::Watch(_));
     let startup = matches!(view, View::Start(_));
     let log = watch || startup || matches!(view, View::Log(_));

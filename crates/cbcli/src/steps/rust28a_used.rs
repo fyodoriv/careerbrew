@@ -151,9 +151,7 @@ pub(super) fn start(
         )?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
-    if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {
-        return None;
-    }
+    crate::steps::rust28c::daylog::check_start(ctx, wall, &extra)?;
     // The read leaves the clock as the cycle's steps find it: a pin it sets
     // has a form the research step refuses.
     let now = crate::steps::rust16::keeping_clock(|| {
