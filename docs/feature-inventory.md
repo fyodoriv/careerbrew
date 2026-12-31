@@ -618,6 +618,7 @@ and hyphens, up to 64 characters in total.
 `work chat` checks token counts and saves encrypted notes. For GitHub issues it posts the handover on the board and reads it there if the note expires or is evicted. `work start` identifies the open handover and `work measure --step 4` counts covered days. [Chat tests](../crates/cbcli/tests/step_work_chat.rs) cover both hosts.
 
 Numbered issue claims protect handovers. Workers post and read one encrypted message at a time. [Board tests](../crates/cbcli/tests/step_work_board.rs) cover competing chats.
+Plan queue handovers use the held place's latest handle to continue an open PR. Goal places use current model labels, owner corrections and local matches saved before a stronger call reached its deadline. [Plan queue guide](agent-commands.md#preview-the-plan-queue-3163).
 
 With `work_daily_budget` above zero, `work brief` warns at 80% of the daily list-price cost limit for AI chats on this machine.
 

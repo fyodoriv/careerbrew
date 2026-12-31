@@ -174,12 +174,14 @@ fn screen_digest(issue: &Value, public: bool, project: &Value) -> String {
     )
 }
 
+pub(super) fn same_input(row: &Value, task: &Value, project: &Value) -> bool {
+    row["digest"] == screen_digest(&issue_text(task), task["public"] == true, project)
+}
+
 // A local match is provisional until the stronger model answers. Never carry
 // that evidence over to a different issue revision, visibility or goal.
 pub(super) fn screened_match(row: &Value, task: &Value, project: &Value) -> bool {
-    row["screen_match"] == true
-        && goal(project).is_some()
-        && row["digest"] == screen_digest(&issue_text(task), task["public"] == true, project)
+    row["screen_match"] == true && goal(project).is_some() && same_input(row, task, project)
 }
 
 fn classify(
@@ -393,12 +395,15 @@ fn screen(ctx: &Ctx, config: &Value, members: &[Value]) -> Result<BTreeSet<Strin
                         &mut screen_match,
                     ) {
                         Ok(row) => row,
-                        Err(TIMEOUT) => {
-                            remaining += 1;
-                            continue;
-                        }
                         Err(reason) => {
-                            notices.insert(reason.to_owned());
+                            if reason == TIMEOUT {
+                                remaining += 1;
+                                if !screen_match {
+                                    continue;
+                                }
+                            } else {
+                                notices.insert(reason.to_owned());
+                            }
                             let mut row = decision("upkeep", "cheap", project);
                             row["fallback"] = json!(true);
                             // A failed retry of the same input keeps its local match.

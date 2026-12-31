@@ -153,6 +153,7 @@ Ranking warns about damaged labels and uses the intact rows. If it cannot read p
 Correct a decision with `careerbrew work label --project sample --number 7 --kind goal --worker cheap` or use **Actions → work label** with Screen off and confirm.
 Choose `goal` for the project goal or `upkeep` for maintenance. Choose `cheap` for easy work or `strong` for complex work.
 A saved label decision overrides the caller link and adds `worker` to the ranked task.
+An issue edit makes the earlier model decision ineligible for a goal place while screening is pending. Unchanged input can still use that decision.
 If screening fails, a `goal_link` counts only when it matches the current goal of a `goal` project. An owner decision survives edits and future screens. Changing the project goal invalidates the old link until corrected.
 
 Each open task needs a positive integer `number`. Supply a nonblank `goal_link` string for linked work.
@@ -166,12 +167,13 @@ Upkeep gets at most one place in each five ordinary starts of an ISO week, and f
 The week counts across batches, so five one-task calls give the same order as one five-task call.
 Extra goals may fill an unused upkeep place. Never fill missing goal places with extra upkeep.
 A preview records nothing. Before a launch, run the same snapshot with `--reserve PROJECT#N` and keep the `handle`.
-A `HANDOVER #N` continues the same task. Verify the old worker stopped and reserve the existing place with its previous handle before starting the next chat.
-After the worker is live, run `careerbrew work rank --started PROJECT#N --handle HANDLE`. After a failed launch, use `--release` with the same handle.
+A `HANDOVER #N` continues the same task. Verify the old worker stopped and reserve the existing place with its latest attempt handle before starting the next chat in the same checkout. This can continue an open PR and keeps the original start day across weeks. Check assignment, blocked labels and issue state before reserving.
+After the worker is live, run `careerbrew work rank --started PROJECT#N --handle HANDLE`. After a failed launch, use `--release` with the same handle. If an earlier start exists, use the released attempt's handle for the next reservation.
 The preview lists unfinished places under `places`, with handles, apart from the new `tasks`. They take no preview slot.
 Their `state` is `reserved` or `started`. `started` records a past launch and does not show that a worker is live.
 A refused reservation says when it knows the task is blocked, assigned, closed, finished or has an open PR.
 A failed rescreen keeps a saved local match while the title, body, visibility and goal stay the same.
+A positive local match also counts when the stronger call reaches the screen deadline. The next screen can retry the stronger decision.
 A failed screen also leaves a match or full answer that another screen saved while it ran.
 Read the issues again before each reservation. Check the launch options with `careerbrew actions work.rank --json`.
 A repeat records nothing, urgent work takes no place, and an unavailable task or a second upkeep start beyond the allowance is refused.

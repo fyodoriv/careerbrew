@@ -179,7 +179,7 @@ fn damaged_stronger_reply_is_retried_on_identical_input() {
     assert_eq!(rank(&h)["tasks"][0]["kind"], "upkeep");
     run(&h, SCREEN, batch("same"));
     assert_eq!(server.seen().len(), 4);
-    assert_eq!(rank(&h)["tasks"][0]["kind"], "goal");
+    assert_eq!(preview(&h, &batch("same"))["tasks"][0]["kind"], "goal");
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn only_public_text_reaches_the_second_route_once() {
     for secret in ["PRIVATE_CANARY", "SECRET_LABEL", "stale", "sample"] {
         assert!(!hosted.to_string().contains(secret));
     }
-    let result = rank(&h);
+    let result = preview(&h, &batch("public title"));
     assert_eq!(result["tasks"][0]["kind"], "goal");
     assert_eq!(result["tasks"][0]["worker"], "cheap");
     run(&h, SCREEN, batch("new title"));

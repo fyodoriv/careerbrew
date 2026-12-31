@@ -13,6 +13,7 @@ pub const STEP: super::Step = super::Step {
     commands: COMMANDS,
     run,
 };
+const OPEN_PR: &str = "has an open PR";
 
 struct Candidate<'a> {
     project: &'a str,
@@ -22,6 +23,7 @@ struct Candidate<'a> {
     worker: Option<&'a str>,
     emergency: Option<&'static str>,
     rebuild: bool,
+    resume_only: bool,
 }
 
 impl Candidate<'_> {
@@ -89,7 +91,7 @@ fn eligible(task: &Value) -> Result<Option<&'static str>, &'static str> {
         (blocked, "is blocked"),
         (assigned, "is assigned"),
         (closed, "is closed"),
-        (open_pr, "has an open PR"),
+        (open_pr, OPEN_PR),
     ]
     .into_iter()
     .find_map(|(taken, cause)| taken.then_some(cause)))
@@ -675,11 +677,14 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     incomplete.get_or_insert_with(||format!("{name} task #{number} could not be read. Check {key} and read it again."));
                 }
             }
-            if availability != Ok(None) {
-                let cause = availability
-                    .ok()
-                    .flatten()
-                    .unwrap_or("has an unreadable availability value");
+            let resume_only = availability == Ok(Some(OPEN_PR))
+                && reserve == Some((name, number))
+                && handle.is_some()
+                && receipt.is_some_and(|row| row.get("started").is_some());
+            if let Some(cause) = availability
+                .unwrap_or(Some("has an unreadable availability value"))
+                .filter(|_| !resume_only)
+            {
                 unavailable.entry((name, number)).or_insert(cause);
                 continue;
             }
@@ -692,16 +697,18 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     worker: label["worker"].as_str(),
                     emergency: None,
                     rebuild: false,
+                    resume_only: false,
                 });
                 queue.len() - 1
             });
             let candidate = &mut queue[position];
+            candidate.resume_only |= resume_only;
             candidate.rebuild |= rebuild(name, number, task);
+            let project = &config["projects"][name];
             candidate.goal |= goal
                 && if label.is_null() {
                     nonempty(&task["goal_link"])
                 } else if label["fallback"] == true && label["owner"] != true {
-                    let project = &config["projects"][name];
                     let matched = task["goal_link"] == project["goal"]
                         || super::work_label::screened_match(label, task, project);
                     if !matched && nonempty(&task["goal_link"]) {
@@ -709,7 +716,9 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     }
                     matched
                 } else {
-                    super::work_label::linked(label, &config["projects"][name])
+                    super::work_label::linked(label, project)
+                        && (label["owner"] == true
+                            || super::work_label::same_input(label, task, project))
                 };
             for (key, reason) in [
                 ("broken_main", "broken main"),
@@ -763,6 +772,9 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     return Err("this task is recorded as finished. No place reserved.".into())
                 }
                 Some(_) => return Err("another launch holds this task. No place reserved.".into()),
+                None if task.resume_only => {
+                    return Err(format!("this task {OPEN_PR}. No place reserved."))
+                }
                 None if ranked
                     && !task.goal
                     && task.emergency.is_none()
