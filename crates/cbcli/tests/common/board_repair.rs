@@ -207,24 +207,42 @@ fn damaged_board_warns_once() {
 
 #[test]
 fn busy_board_skips_one_turn_then_retries() {
+    check_busy_turn("work/.board.jsonl.lock", watch, 5);
+}
+
+#[test]
+fn busy_encryption_skips_an_off_hours_turn_then_retries() {
+    check_busy_turn(
+        ".encryption.lock",
+        |h| {
+            let mut c = native_command(h, &["__day-watch", "--turns=1"]);
+            c.env("CAREERBREW_NOW", "2026-12-02T02:00:00Z")
+                .env("CAREERBREW_NOTIFY", "off");
+            c
+        },
+        10,
+    );
+}
+
+fn check_busy_turn(name: &str, turn: fn(&Home) -> Command, seconds: u64) {
     let h = setup();
     stop(&mut start_holder(&h));
     let before = fs::read(h.data.join(FILE)).unwrap();
-    let lock = fs::File::open(h.data.join("work/.board.jsonl.lock")).unwrap();
+    let lock = fs::File::open(h.data.join(name)).unwrap();
     lock.lock().unwrap();
-    let mut command = watch(&h);
+    let mut command = turn(&h);
     let (send, receive) = std::sync::mpsc::channel();
     let handle = thread::spawn(move || send.send(command.output().unwrap()).unwrap());
-    let result = receive.recv_timeout(Duration::from_secs(5));
+    let result = receive.recv_timeout(Duration::from_secs(seconds));
     drop(lock);
     handle.join().unwrap();
-    let out = result.expect("watcher waited for the board lock");
+    let out = result.unwrap_or_else(|_| panic!("watcher waited for {name}"));
     assert!(out.status.success(), "{out:?}");
     let log = String::from_utf8(out.stdout).unwrap();
     assert!(!log.contains("watcher: cannot return tasks"), "{log}");
     assert!(!log.contains("watcher: tasks returned"), "{log}");
     assert_eq!(fs::read(h.data.join(FILE)).unwrap(), before);
-    assert!(output(&mut watch(&h), 0).contains("watcher: tasks returned 1"));
+    assert!(output(&mut turn(&h), 0).contains("watcher: tasks returned 1"));
     assert_eq!(rows(&h)[1]["host"], "watcher");
 }
 

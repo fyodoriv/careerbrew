@@ -111,7 +111,7 @@ fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize) -> Result<(), ()> 
             return Err(());
         }
         let mut changed = false;
-        let result = careerbrew_vault::lock::try_with_lock(&path, || {
+        let result = careerbrew_vault::lock::try_with_lock(&ctx.root, &path, || {
             work_board::change(ctx, |locked| {
                 let row = hand_back(locked, original, &candidate)?;
                 changed = row.is_some();

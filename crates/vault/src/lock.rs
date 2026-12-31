@@ -140,13 +140,21 @@ pub(crate) fn mode(root: &Path, shared: bool) -> std::io::Result<Held> {
 }
 
 fn hold(path: &Path, shared: bool) -> std::io::Result<Held> {
-    hold_using(path, shared, File::lock)
+    hold_using(
+        path,
+        shared,
+        if shared {
+            File::lock_shared
+        } else {
+            File::lock
+        },
+    )
 }
 
 fn hold_using(
     path: &Path,
     shared: bool,
-    exclusive: fn(&File) -> std::io::Result<()>,
+    acquire: fn(&File) -> std::io::Result<()>,
 ) -> std::io::Result<Held> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -173,11 +181,7 @@ fn hold_using(
         Some((_, true)) if !shared => return Err(ErrorKind::WouldBlock.into()),
         Some(held) => held,
         None => {
-            if shared {
-                opened.lock_shared()?;
-            } else {
-                exclusive(&opened)?;
-            }
+            acquire(&opened)?;
             (Rc::new(opened), shared)
         }
     };
@@ -227,8 +231,20 @@ pub fn with_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<T> {
     Ok(f())
 }
 
-/// Like [`with_lock`], including nested writes on this thread, but skip busy rows.
-pub fn try_with_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<Option<T>> {
+/// Try the shared encryption mode before the folder and row locks.
+/// Nested writes on this thread reuse all three holds.
+pub fn try_with_lock<T>(
+    root: &Path,
+    path: &Path,
+    f: impl FnOnce() -> T,
+) -> std::io::Result<Option<T>> {
+    let _mode = match hold_using(&root.join(MODE_LOCK), true, |file| {
+        file.try_lock_shared().map_err(Into::into)
+    }) {
+        Ok(lock) => lock,
+        Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(None),
+        Err(e) => return Err(e),
+    };
     let mut locks = Vec::new();
     for name in event_folder_lock(path)
         .into_iter()
@@ -290,6 +306,37 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn busy_mode_skips_rows_then_allows_nested_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("work/board.jsonl");
+        let writer = File::create(root.join(MODE_LOCK)).unwrap();
+        writer.lock().unwrap();
+        std::thread::scope(|scope| {
+            let (send, receive) = std::sync::mpsc::channel();
+            let path = &path;
+            scope.spawn(move || {
+                let result = try_with_lock(root, path, || "ran").unwrap();
+                send.send(result).unwrap();
+            });
+            let result = receive.recv_timeout(std::time::Duration::from_secs(2));
+            drop(writer);
+            assert_eq!(result.unwrap(), None);
+        });
+        let store = crate::store::Store::new(root, true, &|_| Ok(KEY.to_owned()));
+        let result = try_with_lock(root, &path, || {
+            assert!(held_here(&root.join(MODE_LOCK)));
+            store.write_text(&path, "returned").unwrap();
+            "ran"
+        });
+        assert_eq!(result.unwrap(), Some("ran"));
+        assert_eq!(
+            store.read_text(&path, None, false).unwrap().unwrap(),
+            "returned"
+        );
     }
 
     // An exclusive writer would block an unrelated publication.
