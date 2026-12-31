@@ -1314,8 +1314,14 @@ fn plan_as(
         unread.push(file);
         source_errors.push(("evidence", "ValueError"));
     }
-    let feed = if rules_unreadable {
-        unread.push("work/feed-rules.yaml");
+    let feed_problem = if rules_unreadable {
+        Some("work/feed-rules.yaml")
+    } else {
+        careerbrew_web::watch_input::live_sources_problem(store, root)
+            .map(|_| careerbrew_web::watch_input::LIVE_SOURCES)
+    };
+    let feed = if let Some(file) = feed_problem {
+        unread.push(file);
         source_errors.push(("feed", "ValueError"));
         Vec::new()
     } else if runs.contains(&"feed") {

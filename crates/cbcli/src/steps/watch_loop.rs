@@ -745,7 +745,8 @@ fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
 
 fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
-        || rel == "work/connectors.yaml"
+        // Feed preflight checks the live declaration before a pull.
+        || matches!(rel, "work/connectors.yaml" | careerbrew_web::watch_input::LIVE_SOURCES)
         || daily_record(root, rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
@@ -760,8 +761,10 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
         || rel.starts_with("day/pm-")
-        // The daily scan keeps its own record and career-ops its own data.
-        || matches!(rel, "jobs/daily-scan.json" | "jobs/inbox.jsonl")
+        // Only the updater reads its stamp. The watcher uses search.json,
+        // never the career center's target or weekly plan.
+        || rel == "work/update-success.json"
+        || matches!(rel, "jobs/daily-scan.json" | "jobs/inbox.jsonl" | "jobs/target.yaml" | "jobs/search-plan.json")
         || rel.starts_with("career-ops/")
         // The weekly numbers keep their machine id and review rows.
         || matches!(rel, "metrics-share.json" | "review.jsonl" | ".review.jsonl.lock")

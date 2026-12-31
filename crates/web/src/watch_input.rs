@@ -399,6 +399,7 @@ pub fn background_turn(ctx: &Context, today: &str) -> Option<String> {
         "day/calendars.yaml",
         "mail.yaml",
         "work/feed-rules.yaml",
+        LIVE_SOURCES,
         "work/sources.yaml",
         "work/connectors.yaml",
     ] {
@@ -414,6 +415,23 @@ pub fn background_turn(ctx: &Context, today: &str) -> Option<String> {
 
 pub fn invalid_rules(store: &Store, root: &Path) -> bool {
     watch_rules(store, root).is_none()
+}
+
+pub const LIVE_SOURCES: &str = "work/live-sources.yaml";
+
+/// Validate the local feed declaration separately from plugin sources so a
+/// damaged plugin cannot cause a warning about the user's file.
+pub fn live_sources_problem(store: &Store, root: &Path) -> Option<String> {
+    use careerbrew_live::live;
+    let file = Record::read(store, root, LIVE_SOURCES)?;
+    let valid = file.yaml().is_some_and(|mut config| {
+        if !matches!(config, Canon::Null | Canon::Map(_)) {
+            return false;
+        }
+        live::keep_non_finite_pulls(&mut config);
+        live::read_sources(&careerbrew_setup::value::from_canon(&config), LIVE_SOURCES).is_ok()
+    });
+    (!valid).then(|| file.invalid(&["sources"], 0, "sources", "invalid live sources", RESTORE))
 }
 
 /// Reject malformed lists before the feed reader can treat them as empty.
@@ -460,6 +478,9 @@ fn check_turn(ctx: &Context, today: &str, background: bool) -> Option<String> {
         }
     }
     if !background {
+        if let Some(problem) = live_sources_problem(store, root) {
+            return Some(problem);
+        }
         if let Some((_, problem)) = source_problem(store, root, false) {
             return Some(problem);
         }
