@@ -69,7 +69,7 @@ export const test = base.extend<{ proof: Proof }>({
       const request = route.request();
       const url = new URL(request.url());
       const same = proof.ready && url.origin === `http://127.0.0.1:${proof.ready.port}`;
-      const readPaths = new Set(["/api/session", "/api/config", "/api/overview", "/api/changes", "/api/daylog", "/api/today", "/api/inbox", "/api/priority", "/api/feed/asks"]);
+      const readPaths = new Set(["/api/session", "/api/config", "/api/overview", "/api/changes", "/api/daylog", "/api/today", "/api/checklist", "/api/inbox", "/api/priority", "/api/feed/asks"]);
       const staticRead = request.method() === "GET" && (url.pathname === "/" || url.pathname === "/favicon.ico" || url.pathname.startsWith("/assets/"));
       const healthRead = proof.ready !== null && isHealthRead(request.method(), url, `http://127.0.0.1:${proof.ready.port}`);
       const apiRead = request.method() === "GET" && (readPaths.has(url.pathname) || (url.pathname === "/api/tab-key" && url.search === "") || healthRead);
