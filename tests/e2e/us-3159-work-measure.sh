@@ -33,4 +33,18 @@ check '.work_starts_ok == "no data"' "plan dispatch is not a full start"
 cb work measure --record-start opened >/dev/null
 cb work measure --record-start failed >/dev/null
 check '.work_starts_ok == 1 and .start_ok_percent == 50' "one full start succeeded in two tries"
+measure_dir="$CAREERBREW_HOME/work/measure"
+mkdir -p "$CAREERBREW_HOME/teach"
+printf '%s\n' '[{"step":3,"day":"2026-12-01","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1796126400}]' >"$measure_dir/merges.json"
+jq -nc 'range(739951;739965) | {day:.,result:1}' >"$measure_dir/starts.jsonl"
+lessons="$CAREERBREW_HOME/teach/steps.jsonl"
+jq -nc 'range(1;11) as $d | {at:("2026-12-"+(("0"+($d|tostring))[-2:])+"T16:00:00Z"),
+  kind:"lesson",ref:($d%5|tostring),outcome:(if $d==10 then "not-yet" else "confirmed" end)}' >"$lessons"
+step_three() {
+  cb work measure --step 3 --json | jq -e "$1" >/dev/null || fail "step 3 expected $1"
+}
+step_three '.success_red == 0 and .repeat_answers == 5 and .repeat_right_percent == 80'
+jq -c 'if .ref=="4" and (.at | startswith("2026-12-09")) then .outcome="not-yet" else . end' "$lessons" >"$SCRATCH/changed"
+mv "$SCRATCH/changed" "$lessons"
+step_three '.success_red == 1 and .repeat_right_percent == 60'
 echo "PASS us-3159"
