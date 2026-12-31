@@ -146,14 +146,14 @@ pub(crate) fn act_with_practice(
 
 fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
     if let Some(id) = path.strip_prefix("/api/library/") {
-        return library_page(ctx, dist, &unquote(id)?);
+        return library(ctx, dist, Some(&unquote(id)?));
     }
     match path {
         "/api/mistakes" => mistakes_view(ctx).map(Ok),
         "/api/goals" => goals_view(ctx, dist).map(Ok),
         "/api/growth" => growth_view(ctx, dist).map(Ok),
         "/api/exercises" => exercises_view(ctx, dist).map(Ok),
-        "/api/library" => library_view(ctx, dist).map(Ok),
+        "/api/library" => library(ctx, dist, None),
         "/api/cards" => cards_view(ctx, dist).map(Ok),
         "/api/study" => study_view(ctx, dist).map(Ok),
         "/api/teach" => crate::teach_view::read(ctx, repo(dist)?, public_dir(dist)?),
@@ -1147,8 +1147,8 @@ fn page(card: &Canon, section: String) -> Option<Fields> {
     ])
 }
 
-/// `public.library_entries()`: id of each page with its full page.
-fn library_entries(ctx: &Context, dist: &Path) -> Option<Vec<(Canon, Fields)>> {
+/// Both Python routes build every card before selecting the index or a page.
+fn library(ctx: &Context, dist: &Path, page_id: Option<&str>) -> Option<Answer> {
     let mut public = public_cards(ctx, dist)?;
     let mut keyed = Vec::new();
     for card in public.drain(..) {
@@ -1165,13 +1165,20 @@ fn library_entries(ctx: &Context, dist: &Path) -> Option<Vec<(Canon, Fields)>> {
         ));
     }
     for card in private_cards(ctx)? {
+        // public._page reads answer and explanation before the page metadata.
+        if field(&card, "answer").is_some() && field(&card, "explanation").is_none() {
+            return Some(Err((500, "server error: 'explanation'".into())));
+        }
         field(&card, "question")?;
         out.push((
             field(&card, "id")?.clone(),
             page(&card, "my-explanations".into())?,
         ));
     }
-    Some(out)
+    match page_id {
+        Some(id) => library_page(ctx, out, id),
+        None => library_view(ctx, out).map(Ok),
+    }
 }
 
 /// `notion_import.library()`: the imported pages' index, plain maps with an
@@ -1187,9 +1194,9 @@ fn notion_library(ctx: &Context) -> Option<(Vec<Canon>, PathBuf)> {
     Some((rows, dir))
 }
 
-fn library_view(ctx: &Context, dist: &Path) -> Option<J> {
+fn library_view(ctx: &Context, entries: Vec<(Canon, Fields)>) -> Option<J> {
     let mut pages = Vec::new();
-    for (_, page) in library_entries(ctx, dist)? {
+    for (_, page) in entries {
         pages.push(J::Obj(page.into_iter().take(3).collect()));
     }
     for row in notion_library(ctx)?.0 {
@@ -1198,8 +1205,8 @@ fn library_view(ctx: &Context, dist: &Path) -> Option<J> {
     Some(json::obj(vec![("pages", J::List(pages))]))
 }
 
-fn library_page(ctx: &Context, dist: &Path, page_id: &str) -> Option<Answer> {
-    for (id, page) in library_entries(ctx, dist)? {
+fn library_page(ctx: &Context, entries: Vec<(Canon, Fields)>, page_id: &str) -> Option<Answer> {
+    for (id, page) in entries {
         if matches!(&id, Canon::Str(id) if id == page_id) {
             return Some(Ok(J::Obj(page)));
         }
