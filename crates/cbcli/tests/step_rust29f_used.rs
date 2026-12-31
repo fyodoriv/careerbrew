@@ -497,6 +497,60 @@ fn a_later_start_beside_a_project_file_is_like_python() {
 const ONCE: &[&str] = &["day", "watch", "once"];
 
 #[test]
+fn saved_log_turn_skips_unused_inputs() {
+    strict(NOW);
+    for state in [r#"{"state":"on"}"#, PAUSED.1] {
+        for (file, damage) in [
+            ("day/signal-resets.json", Some("[1]")),
+            ("day/signal-resets.json", Some("{")),
+            ("day/inbox.json", Some("[1]")),
+            ("day/inbox.json", Some("{")),
+            ("metrics.jsonl", Some("{")),
+            ("work/checks.yaml", None),
+            ("day/work-today.json", None),
+            ("day/pm-edits.jsonl", None),
+            ("day/pm-resets.json", None),
+            ("day/cursors.json", Some("{")),
+        ] {
+            let mut h = prepare_setup(&Setup {
+                id: "saved-log-turn",
+                cli: &[],
+                files: &[PLAIN, USED_TASKS],
+            });
+            native_checkout(&mut h);
+            std::fs::create_dir_all(h.data.join("day")).unwrap();
+            std::fs::write(h.data.join("day/watch.json"), state).unwrap();
+            let turn = |expected: i32, prefix: &str| {
+                let out = native_command(&h, ONCE).output().unwrap();
+                let text = String::from_utf8_lossy(if expected == 0 {
+                    &out.stdout
+                } else {
+                    &out.stderr
+                });
+                assert!(
+                    out.status.code() == Some(expected)
+                        && text.lines().any(|s| s.starts_with(prefix)),
+                    "{state} {file} {damage:?}: expected {expected} {prefix}, got {out:?}"
+                );
+            };
+            turn(0, "cycle: ");
+            turn(0, "cycle: ");
+            assert!(h.data.join("day/log-2026-11-30.md").is_file());
+            let path = h.data.join(file);
+            match damage {
+                Some(text) => std::fs::write(path, text).unwrap(),
+                None => std::fs::create_dir(path).unwrap(),
+            }
+            if file == "day/cursors.json" {
+                turn(1, "error: day/cursors.json");
+            } else {
+                turn(0, "cycle: 0 new result(s)");
+            }
+        }
+    }
+}
+
+#[test]
 fn manual_turn_reader_contract() {
     strict(NOW);
     const FEED: &str = "work/feed/events.jsonl";
