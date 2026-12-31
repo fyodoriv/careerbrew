@@ -42,6 +42,8 @@ mod step_work_label;
 mod step_work_measure;
 #[path = "../step_work_rank.rs"]
 mod step_work_rank;
+#[path = "../step_work_start.rs"]
+mod step_work_start;
 #[path = "../step_work_teacher.rs"]
 mod step_work_teacher;
 #[path = "../story_outcomes.rs"]
