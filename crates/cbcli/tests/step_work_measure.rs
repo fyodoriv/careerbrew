@@ -1252,6 +1252,12 @@ fn an_extra_command_is_counted() {
 #[test]
 fn work_parts_are_explicit_on_both_roles() {
     let home = brief_home();
+    // Keep the host's live preflight warnings out of the byte comparison.
+    seed(
+        &home,
+        "day/work-2026-11-20.json",
+        r#"{"day":"2026-11-20","start":{"preflight":[{"check":"synthetic","ok":true}]}}"#,
+    );
     let plain = common::native_command(&home, &["work", "brief"])
         .env("CAREERBREW_WORK_PLAN", "")
         .output()
