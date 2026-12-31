@@ -418,8 +418,15 @@ describe("Teach me on a desktop panel writes code in Interview Vim", () => {
     s.state.teach = exercise("two-sum");
     fireEvent.click(screen.getByRole("button", { name: "Load the current step" }));
     expect(await screen.findByText("Statement of two-sum.")).toBeInTheDocument();
+    // The new problem appears before the machine role finishes loading.
+    expect(await screen.findByText("Grade my saved exercise two-sum")).toBeInTheDocument();
     expect(screen.queryByText("Requested Interview Vim in Orca.")).toBeNull();
-    expect(screen.getByText("Grade my saved exercise two-sum")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Practice in Interview Vim" }));
+    await screen.findByText("Requested Interview Vim in Orca.");
+    expect(s.posts.map(post => post.body)).toEqual([
+      { window: key, expected: "contains-duplicate" },
+      { window: key, expected: "two-sum" },
+    ]);
   });
 
   it("says why Vim did not open, and can leave an exercise that is no longer current", async () => {
