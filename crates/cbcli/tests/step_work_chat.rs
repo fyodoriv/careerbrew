@@ -245,7 +245,16 @@ fn encrypted_notes_round_trip_and_expire() {
                 .env("CAREERBREW_NOW", "2026-12-16T12:00:00+00:00"),
             1,
         );
-        assert!(later["handover"].is_null());
+        assert_eq!(later["handover"]["text"], note);
+        assert_eq!(later["notice"], "Handover text from the board.");
+        let legacy = report(
+            read()
+                .args(issue)
+                .env("CAREERBREW_NOW", "2026-12-16T12:00:00+00:00")
+                .env("CAREERBREW_WORK_LEGACY", "1"),
+            1,
+        );
+        assert!(legacy["handover"].is_null() && legacy.get("notice").is_none());
         assert_eq!(report(read().args(issue), 0)["handover"]["text"], note);
         output(
             read()
@@ -253,7 +262,7 @@ fn encrypted_notes_round_trip_and_expire() {
                 .env("CAREERBREW_NOW", "2026-12-16T12:00:00+00:00"),
             0,
         );
-        assert!(report(read().args(issue), 1)["handover"].is_null());
+        assert_eq!(report(read().args(issue), 1)["handover"]["text"], note);
         git(&h, &["remote", "remove", "origin"]);
         assert!(output(read().args(SAVE), 2).contains("origin"));
     }
@@ -431,7 +440,8 @@ fn fifty_first_note_evicts_only_the_oldest() {
     }
     for n in ["1", "2", "51"] {
         let v = report(cmd(&h, CODEX, "first").args(["--issue", n]), 0);
-        assert_eq!(v["handover"].is_null(), n == "1");
+        assert_eq!(v["notice"].is_string(), n == "1");
+        assert_eq!(v["handover"]["text"], "synthetic checkpoint");
     }
 }
 
@@ -475,30 +485,32 @@ fn only_one_handover_wins_until_an_explicit_take() {
 }
 
 #[test]
-fn retry_after_board_rename_restores_the_note_once() {
+fn short_private_marker_stays_out_of_output_and_events() {
     let h = home();
     chat(&h, CODEX, "alpha", 500);
     fs::write(h.data.join("sensitive-terms.txt"), "CanaryWord\n").unwrap();
-    fs::write(
-        h.home.join("note"),
-        format!("{} CanaryWord", "ø".repeat(1989)),
-    )
-    .unwrap();
+    fs::write(h.home.join("note"), "ø CanaryWord checkpoint").unwrap();
     let save = || output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
     save();
     let board = fs::read(h.data.join(BOARD)).unwrap();
-    // Recreate the on-disk state after only the first rename.
-    fs::remove_file(h.data.join(NOTES)).unwrap();
     save();
     assert_eq!(fs::read(h.data.join(BOARD)).unwrap(), board);
     assert_eq!(next(&h)["id"], "b2");
-    assert!(!next(&h).to_string().contains("Canary"));
+    let item = next(&h).to_string();
+    assert!(item.contains("checkpoint") && !item.contains("Canary"));
+    chat(&h, CODEX, "beta", 500);
+    let error = output(cmd(&h, CODEX, "beta").args(SAVE), 2);
+    assert!(error.contains("temporary file") && !error.contains("Canary"));
+    fs::remove_file(h.data.join(NOTES)).unwrap();
     let note = output(cmd(&h, CODEX, "alpha").args(["--issue", "42"]), 0);
     assert!(note.contains('ø') && !note.contains("Canary"));
     let launch = || native_command(&h, &["work", "start", "--host", "claude", "--issue", "42"]);
     let start = output(launch().current_dir(&h.home).env("PATH", &h.path), 0);
     assert!(start.contains("work claim take --session chat issue:owner/repo#42"));
-    assert!(!start.contains('ø'));
+    assert!(!start.contains('ø') && !start.contains("Canary"));
+    assert!(note.contains("\nHandover text from the board.\n"));
+    let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(!events.is_empty() && !events.contains("Canary"));
     assert!(start
         .lines()
         .nth(2)
@@ -595,4 +607,113 @@ fn missing_key_keeps_both_ciphertexts() {
         "{error}"
     );
     assert_eq!(snapshot(), before);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn interruption_after_first_rename_keeps_claim_until_retry() {
+    use std::os::unix::process::ExitStatusExt;
+    let h = home();
+    chat(&h, CODEX, "alpha", 500);
+    output(native_command(&h, TAKE).env(CODEX, "alpha"), 0);
+    let before = fs::read(h.data.join(BOARD)).unwrap();
+    // Suppress the second rename and kill the writer before it can roll back.
+    let mut trace = Command::new("/usr/bin/strace");
+    common::base(&mut trace, &h);
+    let killed = trace
+        .current_dir(&h.home)
+        .env(CODEX, "alpha")
+        .args([
+            "-qq",
+            "-e",
+            "trace=rename",
+            "-e",
+            "inject=rename:error=EIO:signal=SIGKILL:when=2",
+            "-o",
+            "/dev/null",
+        ])
+        .arg(common::BIN)
+        .args(["work", "chat"])
+        .args(SAVE)
+        .output()
+        .unwrap();
+    assert!(
+        killed.status.signal() == Some(9) || killed.status.code() == Some(137),
+        "{killed:?}"
+    );
+    assert_eq!(fs::read(h.data.join(BOARD)).unwrap(), before);
+    assert!(output(native_command(&h, TAKE).env(CODEX, "beta"), 1).contains("held by"));
+    let read = report(cmd(&h, CODEX, "alpha").args(["--issue", "42"]), 0);
+    assert_eq!(read["handover"]["text"], "synthetic checkpoint");
+    for _ in 0..2 {
+        output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    }
+    assert_eq!(next(&h)["id"], "b2");
+    let key =
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), false)
+            .unwrap();
+    let read = |file: &str| {
+        String::from_utf8(
+            careerbrew_vault::open(Some(key.trim()), &fs::read(h.data.join(file)).unwrap())
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(read(BOARD).lines().count(), 2);
+    let notes: Vec<Value> = serde_json::from_str(&read(NOTES)).unwrap();
+    assert_eq!(notes.len(), 1);
+    assert!(output(native_command(&h, TAKE).env(CODEX, "beta"), 0).contains("@2"));
+}
+
+fn launch(h: &Home, n: &str) -> Command {
+    let mut c = native_command(h, &["work", "start", "--host", "claude", "--issue", n]);
+    c.current_dir(&h.home).env("PATH", &h.path);
+    c
+}
+
+#[test]
+fn start_selects_only_the_requested_open_task() {
+    let h = home();
+    chat(&h, CODEX, "alpha", 500);
+    chat(&h, CLAUDE, "other", 500);
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    output(
+        cmd(&h, CLAUDE, "other")
+            .args(["--issue", "43", "--handover", "note"])
+            .env("CAREERBREW_NOW", "2026-12-02T12:00:00Z"),
+        0,
+    );
+    for (issue, expected) in [
+        ("42", "2026-12-01 codex @1"),
+        ("43", "2026-12-02 claude @1"),
+    ] {
+        let start = output(&mut launch(&h, issue), 0);
+        assert_eq!(
+            start.lines().skip(2).collect::<Vec<_>>(),
+            [format!("Open handover: {expected}")]
+        );
+        assert!(!start.contains("synthetic checkpoint"));
+    }
+}
+
+#[test]
+fn start_warns_only_for_unreadable_board() {
+    let h = home();
+    let warning = "Could not read the board. Run careerbrew board next for the reason.";
+    let start = || launch(&h, "42");
+    assert_eq!(output(&mut start(), 0).lines().count(), 2);
+    chat(&h, CODEX, "alpha", 500);
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    let missing = output(
+        start().env("CAREERBREW_KEY_FILE", h.home.join("missing.key")),
+        0,
+    );
+    assert_eq!(missing.lines().skip(2).collect::<Vec<_>>(), [warning]);
+    fs::write(h.data.join(BOARD), "broken").unwrap();
+    assert_eq!(
+        output(&mut start(), 0).lines().skip(2).collect::<Vec<_>>(),
+        [warning]
+    );
+    git(&h, &["remote", "remove", "origin"]);
+    assert_eq!(output(&mut start(), 0).lines().count(), 2);
 }
