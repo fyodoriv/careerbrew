@@ -324,13 +324,22 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
         return None;
     }
     // `feed_rule_proposals` reads the notices, so `candidates` stops there.
-    if broken_notices(store, root) {
+    let failed = if broken_notices(store, root) {
+        Some("JSONDecodeError")
+    } else if careerbrew_web::watch_input::invalid_rules(store, root)
+        || careerbrew_web::watch_input::invalid_sources(store, root).is_some()
+    {
+        Some("ValueError")
+    } else {
+        None
+    };
+    if failed.is_some() {
         return Some(Inbox {
             lock,
             path,
             fresh: Vec::new(),
             proposed: Vec::new(),
-            failed: Some("JSONDecodeError"),
+            failed,
             tickets: None,
         });
     }
