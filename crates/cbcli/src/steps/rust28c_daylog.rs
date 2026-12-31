@@ -550,7 +550,7 @@ pub(in crate::steps) fn accepts_watch_inputs(
     root: &std::path::Path,
     also: &dyn Fn(&str) -> bool,
 ) -> bool {
-    let day = super::Day(NaiveDate::from_ymd_opt(2026, 12, 3).unwrap());
+    let day = super::Day(plan::due_days("2026-12-03", 0).unwrap());
     log_home_inputs(root, day, true, false, also).is_some()
 }
 
