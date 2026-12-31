@@ -3823,6 +3823,49 @@ fn repaired_rules_classify_the_deferred_meeting() {
 }
 
 #[test]
+fn repaired_inputs_rebuild_the_inbox_without_another_result() {
+    for (file, repaired) in [
+        ("work/feed-rules.yaml", "rules: []\n"),
+        ("work/sources.yaml", "sources: []\n"),
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        let result = record()["work_turns"]["shipped"]["inputs"][1]["text"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap()
+            .to_owned()
+            + "\n";
+        home.write("day/2026-12-03.jsonl", &result);
+        home.write(file, "[\n");
+        let log = home.data().join("day/log-2026-12-03.md");
+        let inbox = home.data().join("day/inbox.json");
+        home.turn();
+        assert!(!log.exists() && !inbox.exists(), "{file}");
+
+        home.write(file, repaired);
+        home.turn();
+        assert!(home.python_starts().is_empty(), "{file}");
+        assert_eq!(
+            fs::read_to_string(home.data().join("day/2026-12-03.jsonl")).unwrap(),
+            result
+        );
+        assert!(log.exists(), "{file}");
+        let saved: Value = serde_json::from_slice(&fs::read(inbox).unwrap()).unwrap();
+        assert!(
+            saved["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["kind"] == "task-done" && item["status"] == "open"),
+            "{file}: {saved}"
+        );
+    }
+}
+
+#[test]
 fn isolate_damaged_rules() {
     isolated_source(
         "feed",
