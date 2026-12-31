@@ -25,7 +25,7 @@ node "$(careerbrew where)/web/src/desktop/work.ts" approve
 ```
 
 - **Only the owner approves. An agent never runs `approve`**, never types a code and never reads a code from a tab.
-- Type only the code in your own panel. It works once, for that tab and the server that showed it, and expires after two minutes. The panel then shows the next code by itself. Approval checks pause while the tab is hidden and resume when you return.
+- Type only the code in your own panel. It works once, for that tab and the server that showed it, and expires after two minutes. The panel then shows the next code by itself. Approval checks pause while the tab is hidden. Return to the panel within two minutes of approval to finish signing in. If it shows a new code, the earlier approval expired.
 - A failed request is retried after 1.5, 3 and 6 seconds. Then the panel stops and waits for **Check again**, which also picks up a sign-in made in another tab.
 - **Approval signs the browser in to careerbrew, not only that tab**, the same as `careerbrew open`. New tabs and restarts stay signed in until the sign-in expires or `careerbrew web rotate-token` runs. Never publish the panel or pair a different window.
 - The check for an interactive terminal stops accidents. It does not stop a hostile program that already runs as you.
@@ -42,7 +42,7 @@ Each data folder has its own socket and daemon, so two `CAREERBREW_HOME` values 
 
 ### Updates
 
-An open panel keeps its daemon running, so each `start` checks the daemon's Node code. If that code differs, the start replaces the daemon for this data folder. The launch lock allows one replacement at a time.
+An open panel keeps its daemon running, so each `start` checks the daemon's Node code. If that code differs, the start replaces the daemon for this data folder. The launch lock allows one replacement at a time. If the initial check takes longer than two seconds, startup tries that read once more. It never repeats a write after a timeout.
 
 1. The old daemon hands over its worker links and windows on the private socket. It then removes its own socket, refuses further requests and exits. No process is signalled.
 2. The new daemon checks every link and window again. A rejected one is dropped with a message: register that worker again.

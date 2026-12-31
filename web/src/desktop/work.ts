@@ -47,11 +47,13 @@ function current() {
 type Handover = { links?: unknown; windows?: unknown };
 type Reply = Handover & { port?: number; build?: string };
 
+class ControlTimeout extends Error {}
+
 export function control(to: Target, input: object): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const socket = connect(to.path);
     let data = "";
-    socket.setTimeout(2000, () => socket.destroy(new Error("Timeout.")));
+    socket.setTimeout(2000, () => socket.destroy(new ControlTimeout("Timeout.")));
     socket.setEncoding("utf8");
     socket.on("connect", () => socket.write(JSON.stringify({ ...input, root: to.id }) + "\n"));
     socket.on("data", chunk => { data += chunk; });
@@ -104,11 +106,20 @@ async function restore(to: Target, { links, windows }: Handover) {
   }
 }
 
+// Only the initial read is safe to repeat. A late reply to a write may mean it already ran.
+async function startupPing(to: Target) {
+  try { return await control(to, { op: "ping" }); }
+  catch (error) {
+    if (!(error instanceof ControlTimeout)) throw error;
+    return control(to, { op: "ping" });
+  }
+}
+
 // Connect to this root's daemon, or start one. Replace a daemon that runs other
 // code. The caller holds the launch lock, so only one start does this at a time.
 export async function daemon(to: Target, launchDaemon: (to: Target) => void = spawnDaemon) {
   let running: Reply | undefined;
-  try { running = await control(to, { op: "ping" }); }
+  try { running = await startupPing(to); }
   catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ECONNREFUSED" && lstatSync(to.path).isSocket()) unlinkSync(to.path);
@@ -250,7 +261,7 @@ async function approve() {
   ask.close();
   if (!code.trim()) return;
   const { port } = await control(current(), { op: "approve", code: code.trim() });
-  console.log("Approved. That browser is now signed in to careerbrew at http://127.0.0.1:" + port + "/.");
+  console.log("Approved for port " + port + ". Return to this panel within two minutes to finish signing in.");
 }
 
 // Grades the saved draft of this data root, so the chat never builds its path.
