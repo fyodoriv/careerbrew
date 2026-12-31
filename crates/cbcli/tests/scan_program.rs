@@ -62,7 +62,9 @@ impl Home {
             "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
         );
         home.write("data/plugins/demo/terms.txt", &format!("{plugin}\n"));
-        home.write("draft.md", &(LINES.join("\n") + "\n"));
+        for draft in DRAFTS {
+            home.write(draft, &(LINES.join("\n") + "\n"));
+        }
         home.write("clean.md", "an ordinary line\n");
         home.write("repo/notes.md", &(LINES.join("\n") + "\n"));
         let git = |args: &[&str]| {
@@ -154,15 +156,18 @@ impl Home {
     }
 }
 
+const DRAFTS: [&str; 2] = ["neutral/draft.md", "zqx-folder/draft.md"];
+
 #[test]
 fn both_programs_give_one_answer_on_one_home() {
     let scanner = scanner();
     let home = Home::new();
-    let draft = home.path("draft.md").display().to_string();
+    let [draft, collision] = DRAFTS.map(|path| home.path(path).display().to_string());
     let clean = home.path("clean.md").display().to_string();
     let repo = home.path("repo").display().to_string();
     for (args, name) in [
         (vec!["--file", draft.as_str()], "draft.md"),
+        (vec!["--file", collision.as_str()], "draft.md"),
         (vec!["--repo", repo.as_str()], "notes.md"),
         (vec!["--staged"], "notes.md"),
     ] {
@@ -190,7 +195,7 @@ fn a_scan_that_cannot_finish_is_handed_over_and_fails() {
     home.handed_over(&scanner, &["--file", &missing]);
     // The whole program alone prints a matched text, so it starts no scan
     // that the small one has partly printed.
-    let draft = home.path("draft.md").display().to_string();
+    let draft = home.path(DRAFTS[0]).display().to_string();
     home.handed_over(&scanner, &["--show"]);
     home.handed_over(&scanner, &["--show", "--file", &draft]);
     let whole = home.run(NATIVE, &["privacy", "scan", "--file", &missing]);
