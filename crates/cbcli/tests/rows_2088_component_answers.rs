@@ -1163,6 +1163,8 @@ const NEW_COMMANDS: &[&str] = &[
     "work.brief",
     "work.start",
     "work.chat",
+    "board.add",
+    "board.next",
     "work.rank",
     "work.label",
     "work.teacher",
