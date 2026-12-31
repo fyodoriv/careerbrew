@@ -778,3 +778,86 @@ fn private_task_is_skipped_without_reporting_board_damage() {
         assert!(!text.contains("canaryword") && !text.contains("Could not read"));
     }
 }
+
+#[test]
+fn readable_note_needs_delivery_proof_only_above_an_enabled_limit() {
+    let h = home();
+    chat(&h, CODEX, "alpha", 120000);
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    fs::write(h.data.join(BOARD), "broken").unwrap();
+    let read = || {
+        let mut c = cmd(&h, CODEX, "alpha");
+        c.args(["--issue", "42"]);
+        c
+    };
+    let check_note = || {
+        let row = report(&mut read(), 0);
+        assert_eq!(row["state"], "ok");
+        assert_eq!(row["handover"]["text"], "synthetic checkpoint");
+    };
+    check_note();
+    chat(&h, CODEX, "alpha", 150001);
+    assert!(output(&mut read(), 2).contains("damaged"));
+    fs::write(
+        h.data.join("settings.yaml"),
+        "timezone: Etc/UTC\nwork_chat_limit: 0\n",
+    )
+    .unwrap();
+    check_note();
+    fs::remove_file(h.data.join(NOTES)).unwrap();
+    assert!(output(&mut read(), 2).contains("damaged"));
+}
+
+#[test]
+fn github_ssh_ports_publish_with_or_without_git_suffix() {
+    for host in ["github.com:22", "ssh.github.com:443"] {
+        for suffix in ["", ".git"] {
+            let h = home();
+            git(
+                &h,
+                &[
+                    "remote",
+                    "set-url",
+                    "origin",
+                    &format!("ssh://git@{host}/sample/one{suffix}"),
+                ],
+            );
+            chat(&h, CODEX, "alpha", 150001);
+            let saved = report(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+            assert_eq!(saved["state"], "handed_over");
+            assert!(saved.get("notice").is_none());
+            let item = next(&h);
+            assert_eq!(item["task"], "issue:sample/one#42");
+            assert_eq!(item["text"], "synthetic checkpoint");
+        }
+    }
+}
+
+#[test]
+fn unsupported_github_origin_cannot_confirm_a_note_only_save() {
+    for remote in [
+        "https://sample-user@github.com/sample/one.git",
+        "ssh://git@ssh.github.com:2222/sample/one",
+    ] {
+        let h = home();
+        git(&h, &["remote", "set-url", "origin", remote]);
+        chat(&h, CODEX, "alpha", 150001);
+        let err = output(cmd(&h, CODEX, "alpha").args(SAVE), 2);
+        assert!(
+            err.contains("origin remote naming owner/repository") && err.contains("temporary file")
+        );
+        assert!(!err.contains("github.com") && !err.contains("sample-user"));
+        assert!(!h.data.join(BOARD).exists() && !h.data.join(NOTES).exists());
+        // A note from an older client must not tell this worker to stop.
+        output(
+            cmd(&h, CODEX, "alpha")
+                .args(SAVE)
+                .env("CAREERBREW_WORK_LEGACY", "1"),
+            0,
+        );
+        let row = report(cmd(&h, CODEX, "alpha").args(["--issue", "42"]), 1);
+        assert_eq!(row["state"], "hand_over");
+        assert_eq!(row["handover"]["text"], "synthetic checkpoint");
+        assert!(!row.to_string().contains("sample-user"));
+    }
+}
