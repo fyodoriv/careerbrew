@@ -125,7 +125,8 @@ pub fn local_scores(
 /// One selection only. Imports never become local confirmations.
 #[derive(Default)]
 pub(crate) struct SharedLessons {
-    damaged: bool,
+    pub(crate) damaged: bool,
+    rows: Vec<careerbrew_vault::lesson_scores::Row>,
     patterns: BTreeSet<String>,
     deferred_patterns: BTreeSet<String>,
     new_tags: BTreeSet<String>,
@@ -133,20 +134,27 @@ pub(crate) struct SharedLessons {
 }
 
 impl SharedLessons {
-    pub(crate) fn load(ctx: &Ctx) -> Result<Self> {
-        use careerbrew_vault::lesson_scores::{read, topics};
-        let mut shared = Self::default();
-        let Ok(record) = read(&ctx.root) else {
-            shared.damaged = true;
-            return Ok(shared);
-        };
-        if record.rows.is_empty() {
-            return Ok(shared);
+    pub(crate) fn read(ctx: &Ctx) -> Self {
+        match careerbrew_vault::lesson_scores::read(&ctx.root) {
+            Ok(record) => Self {
+                rows: record.rows,
+                ..Self::default()
+            },
+            Err(_) => Self {
+                damaged: true,
+                ..Self::default()
+            },
+        }
+    }
+    /// Approvals and setup do not need a readable local card schedule.
+    pub(crate) fn merge_local(&mut self, ctx: &Ctx) -> Result<()> {
+        if self.rows.is_empty() {
+            return Ok(());
         }
         let local = local_scores(&ctx.root, &ctx.public)?;
         let today = crate::today(&ctx.root).to_string();
-        for area in topics().map_err(|e| err("ValueError", e))? {
-            let Some(remote) = record.rows.iter().find(|r| r.topic == area.id) else {
+        for area in careerbrew_vault::lesson_scores::topics().map_err(|e| err("ValueError", e))? {
+            let Some(remote) = self.rows.iter().find(|r| r.topic == area.id) else {
                 continue;
             };
             let Some(own) = local.iter().find(|r| r.topic == area.id) else {
@@ -156,22 +164,22 @@ impl SharedLessons {
             let deferred = next.is_some_and(|d| d > &today);
             if let Some(tag) = area.card_tag {
                 if deferred {
-                    shared.deferred.insert(tag.clone());
+                    self.deferred.insert(tag.clone());
                 }
                 if own.score.max(remote.score) == 100 {
-                    shared.new_tags.insert(tag);
+                    self.new_tags.insert(tag);
                 }
             }
             if remote.score == 100 {
                 if let Some(pattern) = area.pattern {
                     if deferred {
-                        shared.deferred_patterns.insert(pattern.clone());
+                        self.deferred_patterns.insert(pattern.clone());
                     }
-                    shared.patterns.insert(pattern);
+                    self.patterns.insert(pattern);
                 }
             }
         }
-        Ok(shared)
+        Ok(())
     }
     pub(crate) fn mastered(&self, pattern: &str) -> bool {
         self.patterns.contains(pattern)
@@ -189,7 +197,7 @@ impl SharedLessons {
         }
         pick
     }
-    pub(crate) fn skip(&self, ctx: &Ctx) -> Result<Vec<String>> {
+    pub(crate) fn skip(&self, ctx: &Ctx, history: &[Value]) -> Result<Vec<String>> {
         if self.patterns.is_empty() {
             return Ok(Vec::new());
         }
@@ -197,6 +205,8 @@ impl SharedLessons {
             .iter()
             .filter(|ex| self.mastered(&text(field(ex, "pattern"))))
             .map(|ex| text(field(ex, "id")))
+            // A failed retry leaves the timer but still has hints to show.
+            .filter(|id| teacher::last_try(history, id).is_none_or(|row| row["correct"] != false))
             .collect())
     }
     pub(crate) fn limit(&self) -> usize {

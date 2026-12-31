@@ -455,11 +455,12 @@ pub fn mistake_step(rep: &Value) -> Value {
 
 /// `next_step`: the single most useful thing to do now, worded for this machine.
 pub fn next_step(ctx: &Ctx) -> Result<Value> {
-    let shared = study::SharedLessons::load(ctx)?;
-    study::for_machine(ctx, shared.explain(next_any(ctx, &shared)?))
+    let mut shared = study::SharedLessons::read(ctx);
+    let pick = next_any(ctx, &mut shared)?;
+    study::for_machine(ctx, shared.explain(pick))
 }
 
-fn next_any(ctx: &Ctx, shared: &study::SharedLessons) -> Result<Value> {
+fn next_any(ctx: &Ctx, shared: &mut study::SharedLessons) -> Result<Value> {
     let goal = goals::study_goal(ctx, None)?.unwrap_or(Value::Null);
     let has_goal = truthy(Some(&goal));
     let focus = goals::focus(ctx, if has_goal { Some(&goal) } else { None })?;
@@ -521,6 +522,7 @@ fn next_any(ctx: &Ctx, shared: &study::SharedLessons) -> Result<Value> {
     let drill = study::week_drill(ctx, &goal, None)?;
     let tags = study::work_tags(ctx)?;
     let topics = list_of(&focus, "card_topics");
+    shared.merge_local(ctx)?;
     let mut due = careerbrew_tutor::cards::queue_tagged(
         &ctx.root,
         &ctx.public,
@@ -607,7 +609,7 @@ fn next_any(ctx: &Ctx, shared: &study::SharedLessons) -> Result<Value> {
                 json!({"exercise":public, "attempts":tries, "retry":review}),
             ));
         }
-        retry_later.extend(shared.skip(ctx)?);
+        retry_later.extend(shared.skip(ctx, &history)?);
         seams::next_exercise(ctx, &patterns, &retry_later)?
     } else {
         None
@@ -791,7 +793,7 @@ fn exercise_progress(history: &[Value], ex: &Value) -> (usize, Vec<Value>, bool)
     (tries, hints, review)
 }
 
-fn last_try<'a>(history: &'a [Value], id: &str) -> Option<&'a Value> {
+pub(crate) fn last_try<'a>(history: &'a [Value], id: &str) -> Option<&'a Value> {
     history.iter().rev().find(|row| row["exercise"] == id)
 }
 

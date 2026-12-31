@@ -354,6 +354,62 @@ fn daily_undo_takes_effect_on_the_next_day_and_damage_keeps_teaching() {
     assert_eq!(daily()["why"], kept["why"]);
 }
 #[test]
+fn sealed_scores_without_a_key_leave_the_local_daily_pick_unsaved() {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("corporate");
+    score_pair(&a, &b);
+    let path = bundle(&a);
+    score_cli(&a, &["sync", "export", "--scores", &path], 0);
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+    std::fs::write(
+        b.data.join("settings.yaml"),
+        "timezone: UTC\ncards_new_per_day: 0\ndaily_lesson: true\n",
+    )
+    .unwrap();
+    std::fs::write(b.data.join("goals.yaml"), "queue:\n- {id: ai, kind: learn, title: Learn AI, topics: [ai engineering], minutes_per_day: 60}\n").unwrap();
+    std::fs::remove_file(&b.key).unwrap();
+    let args = ["teach", "next", "--daily", "--json"];
+    let pick: Value = serde_json::from_str(&score_cli(&b, &args, 0)).unwrap();
+    assert_eq!(pick["kind"], "lesson");
+    let empty = tempfile::tempdir().unwrap();
+    let out = native_command(&b, &args)
+        .env("CAREERBREW_EXERCISES", empty.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let notice: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(notice["title"], "No lesson due today.");
+    for item in [pick, notice] {
+        assert!(item["why"].as_str().unwrap().contains(
+            "Delete teach/lesson-scores.json and repeat careerbrew sync import --scores <file>"
+        ));
+    }
+    assert!(!Path::new(&b.key).exists());
+    assert!(!b.data.join("teach/daily.json").exists());
+}
+
+#[test]
+fn imported_scores_do_not_require_cards_for_goal_setup_or_approval() {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("personal");
+    score_pair(&a, &b);
+    let path = bundle(&a);
+    score_cli(&a, &["sync", "export", "--scores", &path], 0);
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+    std::fs::create_dir_all(b.data.join("tutor")).unwrap();
+    std::fs::write(b.data.join("tutor/card-state.json"), "{").unwrap();
+    std::fs::write(b.data.join("goals.yaml"), "queue: []\n").unwrap();
+    let next = || -> Value {
+        serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap()
+    };
+    assert_eq!(next()["kind"], "goal");
+    std::fs::write(b.data.join("approvals.json"), r#"[{"id":"a1","title":"Synthetic ask","detail":"","by":"agent","at":"2026-11-20T08:00:00+00:00","status":"pending","note":""}]"#).unwrap();
+    assert_eq!(next()["kind"], "approve");
+}
+
+#[test]
 fn later_card_day_wins_and_a_due_card_is_a_review() {
     strict(NOW);
     let a = score_home("personal");
@@ -409,6 +465,20 @@ fn later_card_day_wins_and_a_due_card_is_a_review() {
         std::fs::remove_file(b.data.join("tutor/card-state.json")).unwrap();
         strict("2026-11-21T09:00:00+00:00");
         assert_eq!(next()["exercise"]["id"], exercise);
+        if !passed {
+            // A failed due retry leaves the timer but still needs its next hint.
+            let failed =
+                json!({"exercise":exercise,"at":"2026-11-21T08:00:00+00:00","correct":false});
+            std::fs::write(&attempts, format!("{row}\n{failed}\n")).unwrap();
+            std::fs::write(
+                b.data.join("teach/state.json"),
+                json!({"retry_later":[],"retry_since":{(exercise):row["at"]}}).to_string(),
+            )
+            .unwrap();
+            let retry = next();
+            assert_eq!(retry["exercise"]["id"], exercise);
+            assert_eq!(retry["attempts"], 2);
+        }
         schedule(&b, "2026-11-22");
     }
     // A failed attempt today leaves this review open across an import.

@@ -54,7 +54,8 @@ pub fn pick(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value>>
     let work = study::corporate(ctx)?;
     let today = crate::today(&ctx.root).to_string();
     let kept = crate::read_json(&ctx.root, STATE, json!({}))?;
-    let shared = study::SharedLessons::load(ctx)?;
+    let mut shared = study::SharedLessons::read(ctx);
+    shared.merge_local(ctx)?;
     if text(field(&kept, "date")) == today
         && field(&kept, "work") == Some(&Value::Bool(work))
         && !(kept["kind"] == "lesson"
@@ -78,7 +79,12 @@ pub fn pick(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value>>
         .position(|row| text(field(row, "ref")) != last)
         .unwrap_or(0);
     if found.is_empty() {
-        return Ok(None);
+        return Ok(shared.damaged.then(|| {
+            shared.explain(json!({
+                "kind":"notice", "title":"No lesson due today.", "work":work,
+                "why":"No local lesson is due.", "unsaved":true
+            }))
+        }));
     }
     let mut pick = found.swap_remove(at);
     // The same public merge can appear in several delivery windows. Retain
@@ -88,7 +94,12 @@ pub fn pick(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value>>
     }
     pick["date"] = json!(today);
     pick["work"] = json!(work);
-    save(&ctx.root, &pick)?;
+    // Use the vault's key-creation guard. All other save errors still propagate.
+    if shared.damaged && careerbrew_tutor::context()?.missing_key_with_sealed_data() {
+        pick["unsaved"] = json!(true);
+    } else {
+        save(&ctx.root, &pick)?;
+    }
     Ok(Some(shared.explain(pick)))
 }
 
@@ -236,7 +247,8 @@ fn candidates(ctx: &Ctx, work: bool, shared: &study::SharedLessons) -> Result<Ve
     if work && patterns.is_empty() {
         patterns = seams::AI_PATTERNS.iter().map(|p| (*p).to_owned()).collect();
     }
-    if let Some(exercise) = seams::next_exercise(ctx, &patterns, &shared.skip(ctx)?)? {
+    // Daily picks offer first lessons. Only teach next can resume an open try.
+    if let Some(exercise) = seams::next_exercise(ctx, &patterns, &shared.skip(ctx, &[])?)? {
         let pattern = text(field(&exercise, "pattern"));
         if general(&pattern) {
             out.push(row(
