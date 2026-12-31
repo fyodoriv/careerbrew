@@ -496,7 +496,8 @@ fn retry_after_board_rename_restores_the_note_once() {
     let note = output(cmd(&h, CODEX, "alpha").args(["--issue", "42"]), 0);
     assert!(note.contains('ø') && !note.contains("Canary"));
     let launch = || native_command(&h, &["work", "start", "--host", "claude", "--issue", "42"]);
-    let start = output(launch().current_dir(&h.home), 0);
+    let start = output(launch().current_dir(&h.home).env("PATH", &h.path), 0);
+    assert!(start.contains("work claim take --session chat issue:owner/repo#42"));
     assert!(!start.contains('ø'));
     assert!(start
         .lines()
@@ -506,6 +507,7 @@ fn retry_after_board_rename_restores_the_note_once() {
     let legacy = output(
         launch()
             .current_dir(&h.home)
+            .env("PATH", &h.path)
             .env("CAREERBREW_WORK_LEGACY", "1"),
         0,
     );
@@ -539,4 +541,58 @@ fn note_only_for_legacy_and_other_forges() {
         report(cmd(&h, CODEX, "alpha").args(["--issue", "42"]), 0)["handover"]["text"],
         "synthetic checkpoint"
     );
+}
+
+#[test]
+fn held_number_and_dead_holder_takeover() {
+    for dead in [false, true] {
+        let h = home();
+        chat(&h, CODEX, "worker", 500);
+        if dead {
+            fs::create_dir_all(h.data.join("work")).unwrap();
+            let claim = json!({"id":"b1","kind":"claim","task":TAKE[5],"number":1,"chat":"old","host":"codex",
+                "process":{"pid":2147483647,"started_at":"gone"},"at":"2026-12-01T11:00:00Z","text":"","answers":null});
+            fs::write(h.data.join(BOARD), format!("{claim}\n")).unwrap();
+        } else {
+            output(native_command(&h, TAKE).env(CODEX, "worker"), 0);
+        }
+        output(cmd(&h, CODEX, "worker").args(SAVE), 0);
+        let item = next(&h);
+        assert_eq!(item["number"], if dead { 2 } else { 1 });
+        assert_eq!(item["text"], "synthetic checkpoint");
+        assert_eq!(item["kind"], "handover");
+    }
+}
+
+#[test]
+fn damaged_board_preserves_the_previous_note() {
+    let h = home();
+    chat(&h, CODEX, "worker", 500);
+    output(cmd(&h, CODEX, "worker").args(SAVE), 0);
+    let before = fs::read(h.data.join(NOTES)).unwrap();
+    fs::write(h.data.join(BOARD), "broken").unwrap();
+    fs::write(h.home.join("note"), "replacement").unwrap();
+    let error = output(cmd(&h, CODEX, "worker").args(SAVE), 2);
+    assert!(error.contains("temporary file") && error.contains("damaged"));
+    assert_eq!(fs::read(h.data.join(NOTES)).unwrap(), before);
+}
+
+#[test]
+fn missing_key_keeps_both_ciphertexts() {
+    let h = home();
+    chat(&h, CODEX, "worker", 500);
+    output(cmd(&h, CODEX, "worker").args(SAVE), 0);
+    let snapshot = || [BOARD, NOTES].map(|path| fs::read(h.data.join(path)).unwrap());
+    let before = snapshot();
+    let error = output(
+        cmd(&h, CODEX, "worker")
+            .args(SAVE)
+            .env("CAREERBREW_KEY_FILE", h.home.join("missing.key")),
+        2,
+    );
+    assert!(
+        error.contains("key") && error.contains("temporary file"),
+        "{error}"
+    );
+    assert_eq!(snapshot(), before);
 }

@@ -614,7 +614,7 @@ ASCII letter or digit. The ID can also contain dots, underscores, colons
 and hyphens, up to 64 characters in total.
 
 `work start` checks Codex hook approvals before printing a worker launch. [Launch tests](../crates/cbcli/tests/step_work_start.rs) cover both hosts.
-`work chat` checks the current token count and saves encrypted notes for the next worker. [Chat tests](../crates/cbcli/tests/step_work_chat.rs) cover both hosts.
+`work chat` checks token counts and saves encrypted notes. For GitHub issues it posts the handover on the board. `work start` identifies the open handover and `work measure --step 4` counts covered days. [Chat tests](../crates/cbcli/tests/step_work_chat.rs) cover both hosts.
 
 Numbered issue claims protect handovers. Workers post and read one encrypted message at a time. [Board tests](../crates/cbcli/tests/step_work_board.rs) cover competing chats.
 

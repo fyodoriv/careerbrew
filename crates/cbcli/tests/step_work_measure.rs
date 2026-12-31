@@ -3204,6 +3204,11 @@ fn handover_days_follow_claim_order_even_when_the_clock_moves_back() {
     }
     seed(&h, "work/board.jsonl", &rows);
     assert_eq!(read()["handover_on_board"], 2);
+    let paired = json!([{"repository":"sample/one","issue":42,"host":"codex","chat":"d","tokens":100,"saved":"2026-12-09T12:00:00Z","text":"checkpoint"}]);
+    seed(&h, "day/chat-notes.json", &paired.to_string());
+    assert_eq!(read()["handover_on_board"], 2);
+    seed(&h, "day/chat-notes.json", "[broken");
+    assert_eq!(read()["handover_on_board"], "no data");
     let legacy = common::native_command(&h, &["work", "measure", "--step", "4", "--json"])
         .env("CAREERBREW_WORK_LEGACY", "1")
         .output()

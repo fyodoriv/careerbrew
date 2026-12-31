@@ -1069,6 +1069,75 @@ fn first_day(root: &Path, step: Option<i64>, today: NaiveDate) -> Option<NaiveDa
     }
 }
 
+fn handover_days(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate) -> Result<usize, String> {
+    use careerbrew_workday::task_board::{Kind, Record};
+    use std::collections::{BTreeMap, HashMap, HashSet};
+    let since = since.ok_or("no step 4 deployment date")?;
+    let vault = careerbrew_vault::transfer::Context::from_env()
+        .map_err(|_| "cannot read the encrypted store")?;
+    let store = vault.store();
+    let notes = super::work_chat::saved_notes(ctx, &store)?;
+    let board = super::work_board::history(ctx, &store)?;
+    let zone = data::local_zone(&ctx.root);
+    let mut days = BTreeMap::<NaiveDate, bool>::new();
+    let mut count = |at: &str, covered: bool| -> Result<(), String> {
+        let date = careerbrew_vault::clock::aware_at(at)
+            .ok_or("damaged handover time")?
+            .with_timezone(&zone)
+            .date_naive();
+        if (since..today).contains(&date) {
+            *days.entry(date).or_insert(true) &= covered;
+        }
+        Ok(())
+    };
+    // Replay all claims, including those already held at deployment. Compare
+    // positions, not timestamps. An exceptional post by a third party does
+    // not certify that the previous worker handed over.
+    let mut holders = HashMap::<&str, &Record>::new();
+    let mut posts = HashMap::<&str, &Record>::new();
+    let mut receipts = HashSet::new();
+    for r in board.records() {
+        let task = r.task.as_str();
+        match r.kind {
+            Kind::Claim => {
+                let post = posts.remove(task);
+                if let Some(old) = holders.insert(task, r) {
+                    if old.chat != r.chat {
+                        if let Some(post) = post {
+                            count(&post.at, true)?;
+                        } else {
+                            count(&r.at, false)?;
+                        }
+                    }
+                }
+            }
+            Kind::Finished => {
+                holders.remove(task);
+                posts.remove(task);
+            }
+            Kind::Handover if holders.get(task).is_some_and(|h| h.chat == r.chat) => {
+                posts.insert(task, r);
+                receipts.insert((task, r.chat.as_str(), r.at.as_str(), r.text.as_str()));
+            }
+            _ => {}
+        }
+    }
+    for row in notes {
+        // The note and its paired board post share the exact saved time.
+        let field = |k: &str| row[k].as_str().unwrap_or_default();
+        let task = format!("issue:{}#{}", field("repository"), row["issue"]);
+        let saved = field("saved");
+        count(
+            saved,
+            receipts.contains(&(task.as_str(), field("chat"), saved, field("text"))),
+        )?;
+    }
+    if days.is_empty() {
+        return Err("no handover on a complete day since deployment".into());
+    }
+    Ok(days.values().rev().take_while(|ok| **ok).count())
+}
+
 fn inside(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<f64> {
     let rows = merge_rows(root).ok()?;
     let mut taken = 0;
@@ -1542,6 +1611,12 @@ fn measure(args: &Parsed, ctx: &Ctx, record_daily: bool) -> Option<Outcome> {
         step,
         baseline,
     );
+    if step == Some(4) && start.is_none() && !super::work_brief::legacy() {
+        match handover_days(ctx, since, today) {
+            Ok(days) => report["handover_on_board"] = json!(days),
+            Err(reason) => report["handover_on_board_reason"] = json!(reason),
+        }
+    }
     if step == Some(3) && start.is_none() {
         for (field, reason) in [
             ("days", "no recorded work starts"),

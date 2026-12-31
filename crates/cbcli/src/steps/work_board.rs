@@ -109,10 +109,13 @@ fn task(name: &str) -> Result<String> {
         .ok_or_else(|| "Use issue:owner/repo#N.".into())
 }
 fn read(store: &Store<'_>, path: &Path) -> Result<Board> {
+    snapshot(store, path).map(|(board, _)| board)
+}
+fn snapshot(store: &Store<'_>, path: &Path) -> Result<(Board, String)> {
     let mut b = Board::default();
     let text = match store.read_text_nofollow(path, false) {
         Ok(s) => s,
-        Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => return Ok(b),
+        Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => return Ok((b, String::new())),
         Err(e) => return Err(error("read", e)),
     };
     if !text.ends_with('\n') {
@@ -132,7 +135,28 @@ fn read(store: &Store<'_>, path: &Path) -> Result<Board> {
         }
         b.push(r).map_err(|_| DAMAGED)?;
     }
-    Ok(b)
+    Ok((b, text))
+}
+pub(super) fn history(ctx: &Ctx, store: &Store<'_>) -> Result<Board> {
+    read(store, &ctx.root.join(FILE))
+}
+
+pub(super) fn github_repo() -> Option<String> {
+    let cwd = std::env::current_dir().ok()?;
+    let root = cwd.ancestors().find(|dir| dir.join(".git").exists())?;
+    super::work_measure_changes::origin(root).map(|name| name.to_ascii_lowercase())
+}
+
+pub(super) fn summary(ctx: &Ctx, issue: i64) -> Option<String> {
+    let task = task(&format!("issue:{}#{issue}", github_repo()?)).ok()?;
+    check_task_name(ctx, &task).ok()?;
+    let vault = Context::from_env().ok()?;
+    let board = history(ctx, &vault.store()).ok()?;
+    let r = board.open_handover(&task)?;
+    let day = clock::aware_at(&r.at)?
+        .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
+        .date_naive();
+    Some(format!("Open handover: {day} {} @{}\n", r.host, r.number))
 }
 fn record(b: &Board, chat: &str, task: &str, kind: Kind, number: u64) -> Record {
     Record {
@@ -151,6 +175,80 @@ fn record(b: &Board, chat: &str, task: &str, kind: Kind, number: u64) -> Record 
         answers: None,
     }
 }
+// The caller holds the notes lock. Always take the board lock second.
+pub(super) fn handover(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    name: &str,
+    notes: &Path,
+    rows: &mut [Value],
+) -> Result<()> {
+    let chat = writer()?;
+    let task = task(name)?;
+    let task = task.as_str();
+    check_task_name(ctx, task)?;
+    let path = ctx.root.join(FILE);
+    lock::with_lock(&path, || -> Result<()> {
+        let (mut board, mut raw) = snapshot(store, &path)?;
+        let text = rows[0]["text"].as_str().ok_or(DAMAGED)?.to_owned();
+        let holder = board.holder(task);
+        let take = board.take(task, &chat, holder.is_some_and(|r| status(r) == "gone"));
+        if let Some(r) = board.open_handover(task) {
+            if r.chat != chat || r.text != text {
+                return Err(format!(
+                    "Open handover by {} at {}. Take the claim first.",
+                    r.host, r.at
+                ));
+            }
+            // A crash after the board rename needs only the second write.
+            rows[0]["saved"] = json!(r.at);
+            return store
+                .write_text(notes, &json!(rows).to_string())
+                .map_err(|_| "Board record saved. Could not save the chat note.".into());
+        }
+        let number = match take {
+            Take::Mine(n) => n,
+            Take::New(n) => {
+                let claim = record(&board, &chat, task, Kind::Claim, n);
+                raw.push_str(&format!("{}\n", json!(claim)));
+                board.push(claim)?;
+                n
+            }
+            Take::Busy => {
+                let r = holder.ok_or(DAMAGED)?;
+                return Err(format!("Claim held by {} since {}.", r.host, r.at));
+            }
+        };
+        board.authorize(task, &chat, Some(number), Kind::Handover, None, false)?;
+        let mut r = record(&board, &chat, task, Kind::Handover, number);
+        r.at = rows[0]["saved"].as_str().ok_or(DAMAGED)?.to_owned();
+        r.text = text;
+        raw.push_str(&format!("{}\n", json!(r)));
+        board.push(r)?;
+        if !store.sealable(&path) {
+            return Err("Enable encryption to save the board.".into());
+        }
+        let encoded = json!(rows).to_string();
+        // Stage both ciphertexts and roll back the first rename on ordinary errors.
+        if let Err(e) = store.write_text_pair((&path, &raw), (notes, &encoded)) {
+            let saved = |file: &Path, expected: &str| match store.read_text_nofollow(file, false) {
+                Ok(actual) if actual == expected => "saved",
+                Ok(_) => "not saved",
+                Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => "not saved",
+                Err(_) => "unverified",
+            };
+            return Err(format!(
+                "{} Board record {}, chat note {}.",
+                error("write", e),
+                saved(&path, &raw),
+                saved(notes, &encoded)
+            ));
+        }
+        Ok(())
+    })
+    .map_err(|e| error("write", e.into()))?
+}
+
 fn change(
     ctx: &Ctx,
     decide: impl FnOnce(&Board) -> Result<(Option<Record>, String, i32)>,

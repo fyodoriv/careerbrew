@@ -55,6 +55,21 @@ pub struct Board {
 }
 
 impl Board {
+    /// Append order is authoritative even after a clock correction.
+    pub fn records(&self) -> &[Record] {
+        &self.rows
+    }
+
+    pub fn open_handover(&self, task: &str) -> Option<&Record> {
+        self.rows
+            .iter()
+            .rev()
+            .find(|r| {
+                r.task == task && matches!(r.kind, Kind::Claim | Kind::Finished | Kind::Handover)
+            })
+            .filter(|r| r.kind == Kind::Handover)
+    }
+
     pub fn next_id(&self) -> String {
         format!("b{}", self.rows.len() + 1)
     }

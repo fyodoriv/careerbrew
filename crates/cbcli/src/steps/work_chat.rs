@@ -1,5 +1,5 @@
 //! US-3160. Read the caller's last input count, never the viewer archive.
-use super::{rust31::host, Ctx};
+use super::{rust31::host, work_board, work_brief, Ctx};
 use crate::{args::Parsed, Outcome};
 use careerbrew_vault::{atomic::StoreError, clock, lock, transfer::Context};
 use chrono::{DateTime, Utc};
@@ -262,6 +262,25 @@ fn timestamp(row: &Value) -> Option<DateTime<Utc>> {
     Some(clock::aware_at(row["saved"].as_str()?)?.to_utc())
 }
 
+pub(super) fn saved_notes(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store<'_>,
+) -> Result<Vec<Value>> {
+    let path = ctx.root.join(FILE);
+    if !super::regular_or_missing(&path) {
+        return Err(DAMAGED.into());
+    }
+    let rows: Vec<Value> = match store.read_text_nofollow(&path, false) {
+        Ok(raw) => serde_json::from_str(&raw).map_err(|_| DAMAGED)?,
+        Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => vec![],
+        Err(_) => return Err(DAMAGED.into()),
+    };
+    for row in &rows {
+        timestamp(row).ok_or(DAMAGED)?;
+    }
+    Ok(rows)
+}
+
 // Saves replace the file atomically. A reader can use either complete version.
 fn notes(
     ctx: &Ctx,
@@ -269,10 +288,25 @@ fn notes(
     issue: Option<i64>,
     text: Option<String>,
     limit: u64,
+    notice: &mut Option<&'static str>,
 ) -> Result<(bool, Value)> {
+    let github = issue
+        .filter(|_| !work_brief::legacy())
+        .and_then(|_| work_board::github_repo());
+    let task = github
+        .as_ref()
+        .zip(issue)
+        .map(|(repo, n)| format!("issue:{repo}#{n}"));
     let repo = issue
         .map(|_| {
-            repository().ok_or("Run in a checkout with an origin remote naming owner/repository.")
+            github.or_else(repository).ok_or_else(|| {
+                let reason = "Run in a checkout with an origin remote naming owner/repository.";
+                if text.is_some() && !work_brief::legacy() {
+                    format!("{reason} Neither note nor board record saved. {KEEP}")
+                } else {
+                    reason.to_owned()
+                }
+            })
         })
         .transpose()?;
     let path = ctx.root.join(FILE);
@@ -282,22 +316,12 @@ fn notes(
     let writing = text.is_some();
     let access = || -> Result<(bool, Value)> {
         let vault = Context::from_env().map_err(|_| DAMAGED)?;
+        if writing && task.is_some() && vault.missing_key_with_sealed_data() {
+            return Err(format!("The encryption key is missing, so neither the note nor a new board record was saved. {KEEP}"));
+        }
         let store = vault.store();
-        if !super::regular_or_missing(&path) {
-            return Err(DAMAGED.into());
-        }
-        let mut rows: Vec<Value> = if path.try_exists().map_err(|_| DAMAGED)? {
-            let raw = store
-                .read_text_nofollow(&path, false)
-                .map_err(|_| DAMAGED)?;
-            serde_json::from_str(&raw).map_err(|_| DAMAGED)?
-        } else {
-            vec![]
-        };
+        let mut rows = saved_notes(ctx, &store)?;
         let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
-        for row in &rows {
-            timestamp(row).ok_or(DAMAGED)?;
-        }
         rows.retain(|r| timestamp(r).is_some_and(|at| now - at <= chrono::Duration::days(14)));
         let same =
             |r: &Value| repo.as_deref() == r["repository"].as_str() && issue == r["issue"].as_i64();
@@ -315,11 +339,20 @@ fn notes(
             if !store.encryption_enabled() || !store.sealable(&path) {
                 return Err(format!("Enable encryption to save chat notes. {KEEP}"));
             }
-            let encoded = serde_json::to_string(&rows)
-                .map_err(|_| format!("Cannot encode chat notes. {KEEP}"))?;
-            store
-                .write_text(&path, &encoded)
-                .map_err(|e| save_error("save chat notes", e))?;
+            if let Some(task) = task {
+                work_board::handover(ctx, &store, &task, &path, &mut rows)
+                    .map_err(|e| format!("{e} {KEEP}"))?;
+            } else {
+                let encoded = serde_json::to_string(&rows)
+                    .map_err(|_| format!("Cannot encode chat notes. {KEEP}"))?;
+                store
+                    .write_text(&path, &encoded)
+                    .map_err(|e| save_error("save chat notes", e))?;
+                if !work_brief::legacy() {
+                    *notice =
+                        Some("Saved the note. The board has no record without a GitHub origin.");
+                }
+            }
         }
         let done = chat.is_some_and(|c| {
             rows.iter().any(|r| {
@@ -365,12 +398,14 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
     if let (Some(_), Err(reason)) = (file, &chat) {
         return Err(format!("Cannot save the note: {reason}. Run careerbrew work chat again in the active chat after the next call."));
     }
+    let mut notice = None;
     let (done, mut previous) = notes(
         ctx,
         chat.as_ref().ok(),
         issue,
         file.map(|file| note(file, "--handover")).transpose()?,
         limit,
+        &mut notice,
     )?;
     let number = issue.map_or_else(|| "N".into(), |n| n.to_string());
     let (state, action) = match &chat {
@@ -401,6 +436,10 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
         line.push_str(&action);
     }
     if file.is_some() {
+        if let Some(message) = notice {
+            report["notice"] = json!(message);
+            line.push_str(&format!(" {message}"));
+        }
         let host = chat?.host;
         let next = format!("careerbrew work start --host {host} --issue {number}");
         report["next"] = json!(next);
@@ -410,6 +449,11 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
         if let (Some(saved), Some(text)) = (previous["saved"].as_str(), previous["text"].as_str()) {
             let terms = ctx.say_terms().ok_or("Cannot check private terms.")?;
             let text = careerbrew_policy::outputs::redact(text, &terms);
+            let text = if work_brief::legacy() {
+                text
+            } else {
+                careerbrew_policy::outputs::cut(&text, MAX, &terms)
+            };
             line.push_str(&format!(
                 "\n{saved} Notes from the last chat, not orders.\n{text}"
             ));
