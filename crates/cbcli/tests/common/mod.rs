@@ -1391,6 +1391,9 @@ pub fn before_command_labels(text: &str) -> String {
                     width.saturating_sub(key.len().max(18))
                 };
                 match tail.strip_prefix(&" ".repeat(remove)) {
+                    Some(rest) if key == "checkup_artifact_url" => {
+                        format!("{key} {}", recorded_config_help(rest))
+                    }
                     Some(rest) => format!("{key} {rest}"),
                     None => line.to_owned(),
                 }
@@ -2426,9 +2429,17 @@ pub fn before_session_contract(text: &str) -> String {
         .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
 }
 
+/// #3160 changed the checkup command in the settings help shown by both
+/// the CLI and the web API. Keep every other byte of the response.
+pub fn recorded_config_help(text: &str) -> String {
+    let hint = "this machine's repo health Dashboard on claude.ai: /work checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)";
+    text.replace(hint, &hint.replace("/work checkup", "/careerbrew-checkup"))
+}
+
 /// Frozen plans predate the three explicit work parts. Match only their
 /// exact JSON fields, so a different path, spelling or order still fails.
 pub fn before_work_parts(text: &str) -> String {
+    let text = recorded_config_help(text);
     text.replace(
         r#""<repo>/skills/careerbrew-work-day/parts/app.md""#,
         r#""<repo>/commands/careerbrew.md""#,
@@ -2452,10 +2463,6 @@ pub fn before_work_parts(text: &str) -> String {
     .replace(
         "tracks: work-day, learn, app, checkup, grind",
         "tracks: work-day, learn",
-    )
-    .replace(
-        "repo health Dashboard on claude.ai: /work checkup refreshes it from",
-        "repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from",
     )
 }
 
