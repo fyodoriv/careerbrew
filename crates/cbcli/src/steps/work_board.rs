@@ -2,6 +2,7 @@
 use super::{rust10::work::numbered_resource, rust28a::started_at, work_chat, Ctx};
 use crate::{args::Parsed, Outcome};
 use careerbrew_vault::{atomic::StoreError, clock, lock, store::Store, transfer::Context};
+use careerbrew_workday::repair::{self, State};
 use careerbrew_workday::task_board::{Board, Kind, Process, Record, Take};
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -86,20 +87,28 @@ fn status(r: &Record) -> &'static str {
     let Some(p) = &r.process else {
         return "unknown";
     };
-    if let Some(start) = started_at(p.pid.into()) {
+    match process_state(p, started_at(p.pid.into()).as_deref()) {
+        State::Alive => "alive",
+        State::Gone => "gone",
+        State::Unknown => "unknown",
+    }
+}
+
+fn process_state(p: &Process, start: Option<&str>) -> State {
+    if let Some(start) = start {
         return if start == p.started_at {
-            "alive"
+            State::Alive
         } else {
-            "gone"
+            State::Gone
         };
     }
     // SAFETY: signal zero only checks for a positive, validated pid.
     if unsafe { libc::kill(p.pid, 0) } != 0
         && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
     {
-        "gone"
+        State::Gone
     } else {
-        "unknown"
+        State::Unknown
     }
 }
 fn task(name: &str) -> Result<String> {
@@ -401,6 +410,55 @@ pub(super) fn claim(args: &Parsed, ctx: &Ctx, release: bool) -> Reply {
     })
 }
 
+fn listing_plan(board: &Board) -> repair::Plan<'_> {
+    if Path::new("/proc/self/stat").exists() {
+        return repair::inspect(board, |p| {
+            process_state(p, started_at(p.pid.into()).as_deref())
+        });
+    }
+    let mut pids: Vec<_> = board
+        .open()
+        .filter_map(|r| r.process.as_ref().map(|p| p.pid.to_string()))
+        .collect();
+    if pids.is_empty() {
+        return repair::inspect(board, |_| State::Unknown);
+    }
+    // Include ourselves so ps can succeed even when all holders have exited.
+    pids.push(std::process::id().to_string());
+    let mut ps = Command::new("/bin/ps");
+    ps.args(["-p", &pids.join(","), "-o", "pid=", "-o", "lstart="])
+        .env("TZ", "UTC")
+        .env("LC_ALL", "C");
+    let output = careerbrew_sources::transport::read_tool(ps, std::time::Duration::from_secs(10));
+    listing_from_ps(board, output.as_deref())
+}
+
+fn listing_from_ps<'a>(board: &'a Board, output: Option<&str>) -> repair::Plan<'a> {
+    let mut starts = std::collections::HashMap::new();
+    for line in output.unwrap_or_default().lines() {
+        let (pid, start) = line
+            .trim()
+            .split_once(char::is_whitespace)
+            .unwrap_or((line.trim(), ""));
+        if let Ok(pid) = pid.parse::<i32>() {
+            let start = start.trim();
+            let format = "%a %b %e %T %Y";
+            let valid = start.len() == 24
+                && chrono::NaiveDateTime::parse_from_str(start, format)
+                    .is_ok_and(|time| time.format(format).to_string() == start);
+            // A malformed row is not the same as a missing PID.
+            starts.insert(pid, valid.then_some(start));
+        }
+    }
+    if !matches!(starts.get(&(std::process::id() as i32)), Some(Some(_))) {
+        return repair::inspect(board, |_| State::Unknown);
+    }
+    repair::inspect(board, |p| match starts.get(&p.pid) {
+        Some(None) => State::Unknown,
+        start => process_state(p, start.copied().flatten()),
+    })
+}
+
 pub(super) fn list(ctx: &Ctx, show: bool, json: bool) -> Result<Vec<String>> {
     let path = ctx.root.join(FILE);
     if !path.try_exists().map_err(|e| error("read", e.into()))? {
@@ -408,8 +466,10 @@ pub(super) fn list(ctx: &Ctx, show: bool, json: bool) -> Result<Vec<String>> {
     }
     let vault = Context::from_env().map_err(|_| SETTINGS)?;
     let board = read(&vault.store(), &path)?;
+    let plan = (!super::work_brief::legacy()).then(|| listing_plan(&board));
     let mut lines = Vec::new();
-    for r in board.open() {
+    for (index, r) in board.open().enumerate() {
+        let state = plan.as_ref().map(|plan| plan.states[index]);
         let resource = if show {
             format!("{}@{}", r.task, r.number)
         } else {
@@ -423,9 +483,19 @@ pub(super) fn list(ctx: &Ctx, show: bool, json: bool) -> Result<Vec<String>> {
             if show {
                 v["resource"] = Value::String(resource);
             }
+            if let Some(state) = state {
+                v["process"] = json!(state);
+                v["return"] = json!(state.should_return());
+            }
             v.to_string()
         } else {
-            format!("  {resource}  session {}  since {}\n", r.chat, r.at)
+            let hint = match (state.is_some_and(State::should_return), show) {
+                (true, true) => format!("  process ended, give it back with careerbrew board add --kind handover --task {} --file note", r.task),
+                (true, false) => "  process ended".into(),
+                _ if state == Some(State::Unknown) => "  process not checked".into(),
+                _ => String::new(),
+            };
+            format!("  {resource}  session {}  since {}{hint}\n", r.chat, r.at)
         };
         lines.push(line);
     }
@@ -569,6 +639,53 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "board.next" => next(args, ctx),
         _ => return None,
     }))
+}
+
+#[test]
+fn listing_requires_readable_process_evidence() {
+    let mut board = Board::default();
+    let pid = std::process::id() as i32;
+    let stamp = "Tue Dec  1 12:00:00 2026";
+    let claim = |board: &mut Board, task: &str, pid, start: &str| {
+        board
+            .push(Record {
+                id: board.next_id(),
+                kind: Kind::Claim,
+                task: task.into(),
+                number: 1,
+                chat: task.into(),
+                host: "codex".into(),
+                process: Some(Process {
+                    pid,
+                    started_at: start.into(),
+                }),
+                at: "2026-12-01T12:00:00Z".into(),
+                text: String::new(),
+                answers: None,
+            })
+            .unwrap();
+    };
+    claim(&mut board, "one", pid, stamp);
+    claim(&mut board, "two", pid, "earlier");
+    for output in [None, Some(""), Some(format!("{pid} -").as_str())] {
+        let plan = listing_from_ps(&board, output);
+        assert_eq!(plan.unknown, 2);
+        assert!(plan.returns.is_empty());
+    }
+    let plan = listing_from_ps(&board, Some(&format!("  {pid}   {stamp}\n")));
+    assert_eq!(plan.states, [State::Alive, State::Gone]);
+    assert_eq!(plan.returns.len(), 1);
+    assert_eq!(plan.returns[0].task, "two");
+    assert_eq!(plan.returns[0].latest, None);
+    let cut = "Tue Dec  1 12:00:00 202";
+    let holder = i32::MAX;
+    claim(&mut board, "three", holder, stamp);
+    let plan = listing_from_ps(&board, Some(&format!("{pid} {cut}\n{holder} {stamp}")));
+    assert_eq!(plan.unknown, 3);
+    assert!(plan.returns.is_empty());
+    let plan = listing_from_ps(&board, Some(&format!("{pid} {stamp}\n{holder} {cut}")));
+    assert_eq!(plan.states, [State::Alive, State::Gone, State::Unknown]);
+    assert_eq!(plan.returns.len(), 1);
 }
 
 #[test]

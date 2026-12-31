@@ -436,6 +436,85 @@ fn next_needs_no_writer_lock_or_token_count() {
 }
 
 #[test]
+fn list_identifies_only_ended_claims_and_preserves_legacy_output() {
+    let h = home();
+    std::os::unix::fs::symlink("/bin/bash", h.home.join("claude")).unwrap();
+    let mut child = start_holder(&h);
+    let live: Value = serde_json::from_str(&records(&h)).unwrap();
+    let mut gone = live.clone();
+    gone["id"] = "b2".into();
+    gone["task"] = "issue:sample/one#43".into();
+    gone["chat"] = "ab".into();
+    gone["process"]["started_at"] = "earlier".into();
+    let mut unknown = gone.clone();
+    unknown["id"] = "b3".into();
+    unknown["task"] = "issue:sample/one#44".into();
+    unknown["chat"] = "ac".into();
+    unknown["process"] = Value::Null;
+    let key =
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), false)
+            .unwrap();
+    let bytes = careerbrew_vault::seal(
+        key.trim(),
+        format!("{live}\n{gone}\n{unknown}\n").as_bytes(),
+    )
+    .unwrap();
+    fs::write(h.data.join(FILE), &bytes).unwrap();
+    let list = |legacy: bool| {
+        let mut c = native_command(&h, &["work", "claim", "list"]);
+        c.env("CAREERBREW_NATIVE_STDOUT_TTY", "1")
+            .env("CAREERBREW_WORK_LEGACY", if legacy { "1" } else { "0" });
+        c
+    };
+    let mut text = String::new();
+    let mut rows = Vec::new();
+    for r in [&live, &gone, &unknown] {
+        let resource = format!("{}@1", r["task"].as_str().unwrap());
+        text.push_str(&format!(
+            "  {resource}  session {}  since {}\n",
+            r["chat"].as_str().unwrap(),
+            r["at"].as_str().unwrap()
+        ));
+        rows.push(serde_json::json!({"resource":resource, "session":r["chat"], "kind":"issue", "at":r["at"], "number":1, "host":r["host"], "until":null}).to_string());
+    }
+    text.push_str("claims: 3 held\n");
+    assert_eq!(output(&mut list(true), 0), text);
+    assert_eq!(
+        output(list(true).arg("--json"), 0),
+        format!("{{\"claims\": [{}]}}\n", rows.join(", "))
+    );
+    let v: Value = serde_json::from_str(&output(list(false).arg("--json"), 0)).unwrap();
+    for (i, state) in ["alive", "gone", "unknown"].iter().enumerate() {
+        assert_eq!(v["claims"][i]["process"], *state);
+        assert_eq!(v["claims"][i]["return"], i == 1);
+    }
+    let current = output(&mut list(false), 0);
+    let hint = "careerbrew board add --kind handover --task issue:sample/one#43 --file note";
+    assert_eq!(current.matches("process ended").count(), 1);
+    assert!(current.lines().nth(1).unwrap().ends_with(hint));
+    let hidden = output(list(false).env("CAREERBREW_NATIVE_STDOUT_TTY", "0"), 0);
+    assert!(!hidden.contains("sample/one"));
+    assert!(!hidden.contains("board add"));
+    for listing in [&current, &hidden] {
+        assert_eq!(listing.matches("  process not checked").count(), 1);
+        assert!(listing
+            .lines()
+            .nth(2)
+            .unwrap()
+            .ends_with("  process not checked"));
+    }
+    assert_eq!(fs::read(h.data.join(FILE)).unwrap(), bytes);
+    let args: Vec<_> = hint.split_whitespace().skip(1).collect();
+    output(&mut cmd(&h, "b", &args), 0);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let after: Value = serde_json::from_str(&output(list(false).arg("--json"), 0)).unwrap();
+    assert_eq!(after["claims"].as_array().unwrap().len(), 2);
+    assert_eq!(after["claims"][0]["process"], "gone");
+    assert_eq!(after["claims"][1]["process"], "unknown");
+}
+
+#[test]
 fn terminal_lists_claims_without_a_chat_and_reports_damage() {
     let h = home();
     output(&mut cmd(&h, "alpha", TAKE), 0);
