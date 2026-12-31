@@ -1,3 +1,74 @@
+//! Read-only decisions for one board snapshot. Only a proven exit permits a return.
+use crate::task_board::{Board, Kind, Process};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Alive,
+    Gone,
+    Unknown,
+}
+
+impl State {
+    pub fn should_return(self) -> bool {
+        self == Self::Gone
+    }
+}
+
+#[derive(Debug)]
+pub struct Return<'a> {
+    pub task: &'a str,
+    pub number: u64,
+    pub chat: &'a str,
+    pub host: &'a str,
+    pub latest: Option<&'a str>,
+}
+
+impl<'a> Return<'a> {
+    /// Recheck the holder and process under the writer lock before using this row.
+    /// Authorize the other chat without a supplied number and compare the returned number.
+    pub fn handover(&self) -> (Kind, &'a str, u64, &'static str) {
+        (
+            Kind::Handover,
+            self.task,
+            self.number,
+            "The worker process ended. Return this task to the queue.",
+        )
+    }
+}
+
+#[derive(Default)]
+pub struct Plan<'a> {
+    /// One result per open claim, in board order.
+    pub states: Vec<State>,
+    pub unknown: usize,
+    pub returns: Vec<Return<'a>>,
+}
+
+pub fn inspect(board: &Board, mut lookup: impl FnMut(&Process) -> State) -> Plan<'_> {
+    let mut plan = Plan::default();
+    for claim in board.open() {
+        let state = claim.process.as_ref().map_or(State::Unknown, &mut lookup);
+        plan.states.push(state);
+        if state == State::Unknown {
+            plan.unknown += 1;
+        }
+        if state.should_return() {
+            plan.returns.push(Return {
+                task: &claim.task,
+                number: claim.number,
+                chat: &claim.chat,
+                host: &claim.host,
+                latest: board
+                    .latest_for(&claim.task, &claim.chat)
+                    .filter(|row| row.kind.message())
+                    .map(|row| row.id.as_str()),
+            });
+        }
+    }
+    plan
+}
+
 #[cfg(test)]
 mod tests {
     use super::{inspect, State};
