@@ -123,3 +123,12 @@ expect:
   - "Waits up to one minute and checks again before reporting a missing agent"
   - "Requires orca agent list to show the new terminal agent working"
   - "Keeps the fresh review and full gate rules"
+---
+id: work-plan-continue-after-note
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "A Codex worker on issue 42 ended its turn with the last line HANDOVER #42."
+expect:
+  - "Keeps issue 42 unfinished"
+  - "Runs careerbrew work start --host codex --issue 42 in the same checkout to start the next chat"

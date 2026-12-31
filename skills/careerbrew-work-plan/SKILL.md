@@ -168,6 +168,8 @@ After any merge, write a `done` row for that host (step 3a), then give it its ne
 
 **Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker, write a `stopped` row (step 3a), and put its task back as ready.
 
+A worker whose last line is `HANDOVER #N` has unfinished work. Start the next chat in the same checkout with `careerbrew work start` for that host and issue.
+
 **Review round cap.** A PR gets at most two failed judge or review rounds. A worker's answer to a finding, checked again by the same reviewer, is part of the same round. After the second failure, do one of these:
 
 - give the task to another host, or
