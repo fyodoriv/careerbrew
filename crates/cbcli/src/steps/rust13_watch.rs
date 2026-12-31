@@ -10,6 +10,7 @@ use super::{
     competency_questions, complete_proposals, goal_item, inbox_items, merge_fresh, plain_or_absent,
     saved_ticket, task_list, top_gap, unmapped_task, Field, TicketSearch,
 };
+use crate::handover::{watch_blame, WATCH_SUGGESTIONS, WATCH_TASKS};
 use crate::steps::Ctx;
 use careerbrew_day::inbox::{self, cstr, ctext, Pairs};
 use careerbrew_vault::canon::Canon;
@@ -322,7 +323,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     let lock = root.join("day/inbox.lock");
     if !plain_or_absent(&lock)
         || !super::super::rust16::suggestion_rows(store, root)
-            .or_else(|| crate::handover::watch_blame("day/suggestions.jsonl"))?
+            .or_else(|| watch_blame(WATCH_SUGGESTIONS))?
             .is_empty()
     {
         return None;
@@ -369,8 +370,8 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     let mut tracked = Vec::new();
     let mut recorded = Recorded::default();
     let mut unmapped = Vec::new();
-    for task in task_list(store, &root.join("work/tasks.yaml"), true)
-        .or_else(|| crate::handover::watch_blame("work/tasks.yaml"))?
+    for task in
+        task_list(store, &root.join(WATCH_TASKS), true).or_else(|| watch_blame(WATCH_TASKS))?
     {
         let task = Canon::Map(task);
         let status = match super::super::rust14::get(&task, "status") {

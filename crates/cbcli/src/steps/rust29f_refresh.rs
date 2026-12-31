@@ -26,7 +26,7 @@
 //! open item other than one goal proposal, a sent update, a cursor or a
 //! snapshot Python reads differently, a change to pivot on.
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
-use crate::handover::watch_blame;
+use crate::handover::{watch_blame, WATCH_SUGGESTIONS};
 use crate::steps::rust28c::{watch_source, WatchSource};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
@@ -178,7 +178,7 @@ const INBOX_ABSENT: [&str; 9] = [
     "work/feed/events.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
-    "day/suggestions.jsonl",
+    WATCH_SUGGESTIONS,
     "work/projects.yaml",
     "goals.yaml",
     "work/evidence.jsonl",
@@ -561,8 +561,8 @@ fn regenerate(
     for rel in INBOX_ABSENT {
         let rel = rel.replace("{day}", &today);
         if !absent(&root.join(&rel)) && !pivot_results(root, &rel) {
-            if rel == "day/suggestions.jsonl" {
-                return watch_blame("day/suggestions.jsonl");
+            if rel == WATCH_SUGGESTIONS {
+                return watch_blame(WATCH_SUGGESTIONS);
             }
             return None;
         }

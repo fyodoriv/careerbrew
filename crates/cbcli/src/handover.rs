@@ -62,13 +62,16 @@ pub(crate) fn watch_blame<T>(part: &'static str) -> Option<T> {
     None
 }
 
+pub(crate) const WATCH_SUGGESTIONS: &str = "day/suggestions.jsonl";
+pub(crate) const WATCH_TASKS: &str = "work/tasks.yaml";
+
 /// The inbox knows the damaged record at the read. Only these fixed names
 /// use the file diagnostic instead of a ledger sentence.
 pub(crate) fn watch_record_error() -> Option<String> {
     let file = ROW.get()?;
     let problem = match file {
-        "day/suggestions.jsonl" => "cannot read the suggestions",
-        "work/tasks.yaml" => "cannot read the task list",
+        WATCH_SUGGESTIONS => "cannot read the suggestions",
+        WATCH_TASKS => "cannot read the task list",
         _ => return None,
     };
     clear_blame();

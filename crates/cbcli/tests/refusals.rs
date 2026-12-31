@@ -603,9 +603,41 @@ fn each_blamed_part_names_one_ledger_row() {
         .skip(1)
         .filter_map(|rest| rest.split_once('"').map(|(part, _)| part))
         .collect();
-    // Each site needs its run above: a row of another command would not print.
-    // The closed data folder has its own test below.
-    assert_eq!(parts.len(), NAMED.len() + CASES.len() + 1, "{parts:?}");
+    // The manual watcher has its own homes in watch_loop.rs. Several sites
+    // can reject the same input, including the four cursor checks.
+    let watcher = [
+        ("data folder is unavailable", 1),
+        ("cannot read the bundled examples", 1),
+        ("cannot determine the local date", 3),
+        ("cannot list evidence sources", 1),
+        ("watcher was built from another checkout", 1),
+        ("watcher clock override", 1),
+        ("watcher setting has the wrong type", 1),
+        ("A kept work record", 4),
+        ("cannot read jobs/daily-scan.json", 1),
+        ("watcher state in day/watch.json", 1),
+        ("cpu_history field", 1),
+        ("source time in day/cursors.json", 4),
+        ("day log cannot use its inputs", 2),
+        ("day changed while the watcher", 1),
+        ("cannot plan the inbox", 2),
+        ("knowledge files have changed", 1),
+        ("data file is a link or a folder", 3),
+    ];
+    let mut sites = NAMED.len() + CASES.len() + 1; // closed data folder below
+    for (part, count) in watcher {
+        assert_eq!(
+            parts.iter().filter(|&&p| p == part).count(),
+            count,
+            "{part}"
+        );
+        assert!(
+            careerbrew_web::refusal::named("day.watch", part).is_some(),
+            "{part}"
+        );
+        sites += count;
+    }
+    assert_eq!(parts.len(), sites, "{parts:?}");
     for part in parts {
         let found = rows.iter().filter(|row| row.contains(part)).count();
         assert_eq!(found, 1, "{part}");
