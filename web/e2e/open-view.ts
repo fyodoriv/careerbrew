@@ -14,10 +14,15 @@ export async function openView(page: Page, label: string): Promise<void> {
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
     return link("Views", label).click();
   }
-  // Unlisted pages have no navigation link: follow their address, as a link inside the content does.
-  if ("unlisted" in view) return page.evaluate((hash) => { window.location.hash = hash; }, `#/${view.id}`);
   const home = VIEWS.find((v) => v.id === view.home)!;
   const tab = "tab" in home ? home.tab : home.label;
   await link("Views", tab).click();
+  if ("unlisted" in view) {
+    if (view.id === "workday") {
+      const plan = page.locator('details[data-section="plan"]');
+      if (!(await plan.evaluate(el => el.hasAttribute("open")))) await plan.locator("summary").first().click();
+    }
+    return page.locator(`main a[href="#/${view.id}"]`).first().click();
+  }
   await link(`More in ${tab}`, label).click();
 }

@@ -71,3 +71,14 @@ it("opens the app for a signed-in browser without pairing", async () => {
   expect(await screen.findByText("the app")).toBeTruthy();
   expect(pairDesktop).not.toHaveBeenCalled();
 });
+
+it("accepts a normal sign-in link while the same tab is waiting for approval", async () => {
+  vi.mocked(signIn).mockResolvedValue("signed-out");
+  vi.mocked(pairDesktop).mockResolvedValue({ code: "0123456789" });
+  render(<DesktopSignIn><p>the app</p></DesktopSignIn>);
+  await screen.findByText("0123456789");
+  window.location.hash = "#/today&token=synthetic-link";
+  expect(await screen.findByText("the app")).toBeTruthy();
+  expect(window.location.hash).toBe("#/today");
+  expect(screen.queryByText("0123456789")).toBeNull();
+});

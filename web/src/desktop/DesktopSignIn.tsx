@@ -37,9 +37,16 @@ export function DesktopSignIn({ children }: { children: ReactNode }) {
       if (state !== "signed-out") return setOpen(true);
       await pair();
     };
+    // A signed link can arrive in the already open tab. The app's own
+    // hash listener only mounts after this screen closes.
+    const linked = () => {
+      if (/token=[A-Za-z0-9_-]+/.test(window.location.hash) && initialSession() !== "checking") setOpen(true);
+    };
+    window.addEventListener("hashchange", linked);
     void start().catch(() => setOpen(true));
     return () => {
       stopped = true;
+      window.removeEventListener("hashchange", linked);
       window.clearTimeout(timer);
     };
   }, [open]);
