@@ -806,14 +806,26 @@ fn prepare_cycle(
     })
     .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     read_as_python(ctx, &store).or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
+    // Both log builders call this as they walk the saved records. Name a
+    // damaged record at the rejection, before the outer check names the log.
+    let log_input = |rel: &str| {
+        let allowed = extra(rel);
+        if !allowed
+            && rel == handover::WATCH_TODAY
+            && crate::steps::rust23::watch_damage::unreadable(&store, &ctx.root, rel).is_some()
+        {
+            let _ = watch_blame::<()>(handover::WATCH_TODAY);
+        }
+        allowed
+    };
     if work_home(ctx, &store)? {
-        return refresh::plan_work(ctx, &store, vault, false, extra, None)
+        return refresh::plan_work(ctx, &store, vault, false, &log_input, None)
             .or_else(|| watch_blame("Cannot check the inputs for this turn"));
     }
     let cycle = refresh::plan(ctx, &store, vault, false)
         .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     if cycle.calendar_error.is_none() {
-        crate::steps::rust28c::prepare_save(ctx, true, extra)
+        crate::steps::rust28c::prepare_save(ctx, true, &log_input)
             .or_else(|| watch_blame("Cannot build today's log"))?;
     }
     Some(cycle)

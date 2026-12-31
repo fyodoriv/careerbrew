@@ -147,14 +147,23 @@ pub(in crate::steps) fn manual_files(store: &Store, root: &Path) -> Option<Strin
             ));
         }
     }
-    TURN_FILES
-        .iter()
-        .find_map(|file| unreadable(store, root, file))
+    TURN_FILES.iter().find_map(|&file| {
+        // The manual readers use an empty mapping for false values.
+        let empty_ok = !matches!(
+            file,
+            "settings.yaml" | "metrics.jsonl" | "sensitive-terms.txt"
+        );
+        file_problem(store, root, file, empty_ok)
+    })
 }
 
 /// The stop for a file that is not what its name says. A missing file and an
 /// empty document are not damage.
 pub(in crate::steps) fn unreadable(store: &Store, root: &Path, file: &str) -> Option<String> {
+    file_problem(store, root, file, false)
+}
+
+fn file_problem(store: &Store, root: &Path, file: &str, empty_ok: bool) -> Option<String> {
     let path = root.join(file);
     let kind = std::fs::metadata(&path).ok()?;
     // A read of a pipe would not end.
@@ -162,28 +171,29 @@ pub(in crate::steps) fn unreadable(store: &Store, root: &Path, file: &str) -> Op
         "cannot read the file"
     } else {
         match store.read_text(&path, None, false) {
-            Ok(text) => wrong_form(file, &text?)?,
+            Ok(text) => wrong_form(file, &text?, empty_ok)?,
             Err(_) => "cannot read the file",
         }
     };
     Some(message(file, "item 1, key record", wrong, RESTORE))
 }
 
-fn wrong_form(file: &str, text: &str) -> Option<&'static str> {
-    fn map<E>(value: Result<Canon, E>) -> Option<&'static str> {
+fn wrong_form(file: &str, text: &str, empty_ok: bool) -> Option<&'static str> {
+    fn map<E>(value: Result<Canon, E>, empty_ok: bool) -> Option<&'static str> {
         match value {
             Ok(Canon::Null | Canon::Map(_)) => None,
+            Ok(value) if empty_ok && !careerbrew_day::inbox::truthy(&value) => None,
             Ok(_) => Some("expected a mapping"),
             Err(_) => Some("cannot parse the file"),
         }
     }
     match file.rsplit('.').next()? {
-        "json" => map(json_yaml::json_read(text)),
-        "yaml" => map(json_yaml::yaml_read(text)),
+        "json" => map(json_yaml::json_read(text), empty_ok),
+        "yaml" => map(json_yaml::yaml_read(text), empty_ok),
         "jsonl" => text
             .lines()
             .filter(|line| !line.trim().is_empty())
-            .find_map(|line| map(json_yaml::json_read(line))),
+            .find_map(|line| map(json_yaml::json_read(line), false)),
         _ => None,
     }
 }

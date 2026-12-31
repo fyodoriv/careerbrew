@@ -134,6 +134,7 @@ fn row_error(file: &str, row: &Canon, manual: bool) -> Option<(&'static str, &'s
     let unkeyed_event = manual
         && file == "work/feed/events.jsonl"
         && matches!(row, Canon::Map(_))
+        && !get(row, "evidence").is_some_and(careerbrew_day::inbox::truthy)
         && get(row, "id").is_none();
     match file {
         "work/evidence.jsonl" | "work/feed/events.jsonl" | "work/feed/originals.jsonl"
