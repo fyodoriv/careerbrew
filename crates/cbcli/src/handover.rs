@@ -64,22 +64,26 @@ pub(crate) fn watch_blame<T>(part: &'static str) -> Option<T> {
 
 pub(crate) const WATCH_SUGGESTIONS: &str = "day/suggestions.jsonl";
 pub(crate) const WATCH_TASKS: &str = "work/tasks.yaml";
+pub(crate) const WATCH_IMPACT: &str = "cannot use a measured impact";
+pub(crate) const WATCH_GOAL_DATE: &str = "cannot use a goal date";
 
 /// The inbox knows the damaged record at the read. Only these fixed names
 /// use the file diagnostic instead of a ledger sentence.
 pub(crate) fn watch_record_error() -> Option<String> {
-    let file = ROW.get()?;
-    let problem = match file {
-        WATCH_SUGGESTIONS => "cannot use the suggestions",
-        WATCH_TASKS => "cannot use the task list",
+    let restore = "check its last change, or restore a backup";
+    let (file, problem, fix) = match ROW.get()? {
+        WATCH_SUGGESTIONS => (WATCH_SUGGESTIONS, "cannot use the suggestions", restore),
+        WATCH_TASKS => (WATCH_TASKS, "cannot use the task list", restore),
+        WATCH_IMPACT => (
+            WATCH_TASKS,
+            WATCH_IMPACT,
+            "write measured_impact as a mapping with a list of evidence links",
+        ),
+        WATCH_GOAL_DATE => ("goals.yaml", WATCH_GOAL_DATE, "put the date in quotes"),
         _ => return None,
     };
     clear_blame();
-    Some(careerbrew_vault::damaged::file_message(
-        file,
-        problem,
-        "check its last change, or restore a backup",
-    ))
+    Some(careerbrew_vault::damaged::file_message(file, problem, fix))
 }
 
 /// Forget a row named before this run.

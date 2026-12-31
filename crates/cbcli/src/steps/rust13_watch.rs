@@ -26,6 +26,7 @@ pub(in crate::steps) struct Inbox {
     lock: PathBuf,
     path: PathBuf,
     fresh: Vec<(String, Pairs)>,
+    plugins: std::ops::Range<usize>,
     /// The tasks behind the plan proposals: (item id, task).
     proposed: Vec<(String, Canon)>,
     /// The class Python's inbox step fails with; nothing is merged then.
@@ -294,7 +295,7 @@ pub(super) fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Op
             )
     };
     if !queue.iter().all(readable) {
-        return None;
+        return watch_blame(crate::handover::WATCH_GOAL_DATE);
     }
     for goal in &queue {
         match super::super::rust14::get(goal, "date") {
@@ -349,6 +350,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
             lock,
             path,
             fresh: Vec::new(),
+            plugins: 0..0,
             proposed: Vec::new(),
             failed,
             tickets: None,
@@ -384,7 +386,9 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
             None => "open",
             Some(_) => cstr(&task, "status")?,
         };
-        recorded.add(&task)?;
+        recorded
+            .add(&task)
+            .or_else(|| watch_blame(crate::handover::WATCH_IMPACT))?;
         if status == "proposed" {
             let (id, fields) = super::proposed_task(&task, &terms)?;
             proposed.push((id.clone(), task.clone()));
@@ -444,6 +448,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     }
     fresh.extend(planned);
     fresh.extend(feed_rules(store, root)?);
+    let plugins_at = fresh.len();
     fresh.extend(super::plugin_items(store, root).or_else(|| watch_blame(WATCH_SUGGESTIONS))?);
     let tickets_at = fresh.len();
     let (proposals, saved_refs, has_projects) = super::project_sources(store, root, &terms)?;
@@ -510,6 +515,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
         lock,
         path,
         fresh,
+        plugins: plugins_at..tickets_at,
         proposed,
         failed: None,
         tickets: None,
@@ -610,6 +616,10 @@ impl Inbox {
             expired,
             maybe,
         } = careerbrew_vault::lock::with_exact_lock(&self.lock, || {
+            // A purge can finish while the ticket request is in flight.
+            // Tickets were inserted immediately after this range.
+            let plugins = super::plugin_items(store, &ctx.root).ok_or("ValueError")?;
+            fresh.splice(self.plugins.clone(), plugins);
             let merged = self
                 .merged(ctx, store, fresh, keep_tickets)
                 .ok_or("ValueError")?;

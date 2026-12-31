@@ -3365,7 +3365,9 @@ fn complete_proposals(
         let signal = if kind == "agent-task" {
             let id = cstr(item, "id")?;
             let (_, task) = proposed.iter().find(|(key, _)| key == id)?;
-            signals.completion(&from_canon(task), made, &now)?
+            let mut task = from_canon(task);
+            careerbrew_projects::priorities::migrate_link(&mut task);
+            signals.completion(&task, made, &now)?
         } else {
             let data = from_canon(super::rust14::get(item, "data")?);
             signals.item_completion(kind, &data, cstr(item, "why")?, made, &now)?

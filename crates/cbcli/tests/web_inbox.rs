@@ -541,6 +541,17 @@ fn suggested_home() -> (Home, [&'static str; 12]) {
 #[cfg(target_os = "linux")]
 #[test]
 fn queued_suggest_and_refresh_leave_both_files_purged() {
+    queued_refresh(&["day", "inbox"]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn queued_watcher_leaves_both_files_purged() {
+    queued_refresh(&["day", "watch", "once"]);
+}
+
+#[cfg(target_os = "linux")]
+fn queued_refresh(args: &[&str]) {
     let (home, suggest) = suggested_home();
     let inbox = home.data().join("day/inbox.lock");
     let sibling = home.data().join("day/.suggestions.jsonl.lock");
@@ -551,7 +562,17 @@ fn queued_suggest_and_refresh_leave_both_files_purged() {
         .unwrap();
     wait_for_inbox_lock(&purge, &sibling);
     let queued = home.native(&suggest).spawn().unwrap();
-    let refresh = home.native(&["day", "inbox"]).spawn().unwrap();
+    let refresh = home
+        .native(args)
+        .env(
+            "CAREERBREW_NATIVE_REPO",
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .canonicalize()
+                .unwrap(),
+        )
+        .spawn()
+        .unwrap();
     wait_for_inbox_lock(&queued, &inbox);
     wait_for_inbox_lock(&refresh, &inbox);
     drop(pause);

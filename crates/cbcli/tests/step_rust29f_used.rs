@@ -510,7 +510,7 @@ fn native_watcher_inputs() {
         })
         .collect::<Vec<_>>();
     let inbox = serde_json::json!({"items":skipped}).to_string();
-    // Existing direct native rows in step_rust29f_changes (do not run twice):
+    // Background turn coverage in step_rust29f_changes (__day-watch):
     // "turn" connector: a_work_turn_runs_a_configured_connector_like_python
     // "turn" plugin: a_plugin_connector_keeps_its_origin_like_python
     // "turn" settings: a_work_turn_reads_edited_settings_like_python
@@ -524,7 +524,7 @@ fn native_watcher_inputs() {
     // "turn" new and changed marked events: a_work_turn_keeps_new_evidence_like_python
     // "turn" non-text feed places: a_turn_names_odd_feed_places_like_python
     // Existing direct native rows in broken_inputs:
-    // "names" sent PM files: watch_once_names_each_damaged_sent_input
+    // "names" PM edits and resets: watch_once_names_each_damaged_sent_input
     // "names" settings and resets: watch_once_names_each_damaged_file
     // "names" missing result id: watch_once_checks_results
     // "names" numeric notice refs: watch_once_checks_notifications
@@ -545,6 +545,11 @@ fn native_watcher_inputs() {
     );
     let rows = [
         ("installed plugin", "turn", vec![LOCK, MANIFEST, ASK]),
+        ("saved PM text", "turn", vec![USED_TASKS, ("day/pm-sent-2026-11-29.md", "sample: shipped.\n")]),
+        ("shown draft", "turn", vec![USED_TASKS, ("day/pm-shown-2026-11-29.json", r#"{"raw":"sample: shipped.","shown":"sample: shipped."}"#), ("day/pm-sent-2026-11-29.md", "sample: shipped.\n")]),
+        ("feed without id", "turn", vec![USED_TASKS, ("work/feed/events.jsonl", r#"{"kind":"review","title":"Sample","source":"chat"}"#)]),
+        ("mapping evidence", "turn", vec![(TASKS, "tasks: [{id: t1, title: First, status: done, measured_impact: {result: saved, evidence: {link: 1}}}]")]),
+        ("upcoming date", "names", vec![("goals.yaml", "long_term: []\nupcoming: {id: graphs, title: Graphs, kind: learn, date: 2026-01-05}")]),
         ("completed review", "turn", vec![LOCK, MANIFEST, ASK, ("work/feed/events.jsonl", r#"{"id":"e1","thread":"one","source":"chat","kind":"review","actor":"me","title":"Synthetic review"}"#)]),
         ("other source", "turn", vec![("work/tasks.yaml", "tasks: [{id: t1, title: Check output, status: proposed, source: user, why: Review}]")]),
         ("missing reason", "turn", vec![("work/tasks.yaml", "tasks: [{id: t2, title: Check output, status: proposed, source: agent}]")]),
@@ -590,9 +595,27 @@ fn native_watcher_inputs() {
         let code = out.status.code().unwrap();
         eprintln!("{name}: expected {expected}, exit {code}");
         let error = String::from_utf8_lossy(&out.stderr);
+        assert!(!error.contains("refused: -"), "{name}: {error}");
+        let cause = match name {
+            "scalar impact" | "noniterable links" => Some("cannot use a measured impact (fix: write measured_impact as a mapping with a list of evidence links)"),
+            "unquoted goal date" | "upcoming date" => Some("cannot use a goal date (fix: put the date in quotes)"),
+            "broken scan" => Some("Cannot check whether the daily scan is due"),
+            _ => None,
+        };
         let ok = match expected {
-            "turn" => code == 0,
-            "names" => matches!(code, 1 | 64) && error.contains(target) && error.contains("fix:"),
+            "turn" => {
+                code == 0
+                    && String::from_utf8_lossy(&out.stdout)
+                        .lines()
+                        .any(|line| line.starts_with("cycle: ") && line.contains(" new result(s)"))
+            }
+            "names" => {
+                error.contains(target)
+                    && match cause {
+                        Some(reason) => code == 64 && error.contains(reason),
+                        None => matches!(code, 1 | 64) && error.contains("fix:"),
+                    }
+            }
             _ => panic!("unknown outcome {expected}"),
         };
         if !ok {
@@ -640,6 +663,33 @@ fn native_watcher_inputs() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_legacy_link_expires_a_proposal_in_both_inboxes() {
+    strict(NOW);
+    for args in [ONCE, &["day", "inbox"]] {
+        let mut h = prepare_setup(&Setup {
+            id: "legacy-proposal-link",
+            cli: &[],
+            files: &[PLAIN,
+                ("work/tasks.yaml", "tasks: [{id: t1, title: Merge the fix, source: user, status: proposed, link: 'https://code.example.org/sample/demo/pull/7'}]"),
+                ("work/evidence.jsonl", r#"{"kind":"pr","id":"pr:sample/demo#7","state":"merged","title":"Sample","at":"2026-11-28T09:00:00Z","tags":[]}"#)],
+        });
+        native_checkout(&mut h);
+        let out = native_command(&h, args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(h.data.join("day/inbox.json")).unwrap()).unwrap();
+        assert!(
+            saved["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| i["kind"] == "agent-task" && i["status"] == "expired"),
+            "{args:?}: {saved}"
+        );
+    }
 }
 
 #[test]
