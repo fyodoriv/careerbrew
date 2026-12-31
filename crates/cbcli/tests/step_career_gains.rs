@@ -506,7 +506,8 @@ fn gain_ids_match_exactly_and_report_all_repeats() {
         assert!(out.status.success(), "{out:?}");
     }
     let after = ledger(&h);
-    let added: serde_json::Value = serde_json::from_str(after.lines().last().unwrap()).unwrap();
+    let added: serde_json::Value =
+        serde_json::from_str(after.lines().next_back().unwrap()).unwrap();
     assert_eq!(added["id"], "g004");
     let h = numbered("gain-triple", &["a", "a", "a", "b", "b"]);
     rust_stops(&h, &ADD, "in rows 1, 2 and 3,", "triple");
