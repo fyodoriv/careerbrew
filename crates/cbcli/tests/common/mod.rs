@@ -2427,6 +2427,10 @@ pub fn before_question_hours(text: &str) -> String {
         .replace(" open from the work day; asked at 09:00 and 16:00: careerbrew day question due", " open from the work day; recheck them before you ask: careerbrew day question recheck")
         .replace(" recheck); asked at 09:00 or 16:00: careerbrew day question due", " recheck); ask it after the last step: careerbrew day question recheck")
         .replace("the main session asks it at 09:00 or 16:00 (careerbrew day question due)", "the main session asks it in the one batched ask (careerbrew day question recheck)")
+        // Sealed fixtures mask either "question" or "session" before replay.
+        .replace(" recheck); asked at 09:00 or 16:00: careerbrew day [REDACTED] due", " recheck); ask it after the last step: careerbrew day [REDACTED] recheck")
+        .replace("the main session asks it at 09:00 or 16:00 (careerbrew day [REDACTED] due)", "the main session asks it in the one batched ask (careerbrew day [REDACTED] recheck)")
+        .replace("the main [REDACTED] asks it at 09:00 or 16:00 (careerbrew day question due)", "the main [REDACTED] asks it in the one batched ask (careerbrew day question recheck)")
         .replace("Show only what `careerbrew day question due --json` lists (09:00 and 16:00, a leak now). It runs every recheck and drops the closed items.", "Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age.")
 }
 
