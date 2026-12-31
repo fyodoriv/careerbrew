@@ -142,7 +142,10 @@ SH
          section && /^scripts\/native-program.sh$/ { print; getline; print; exit }' INSTALL.md >"$HOME/repair.sh"
     bash -e "$HOME/repair.sh"
     grep -qx 'mode=native' "$launcher"
-    test "$(timeout 60 "$launcher" --version)" = "$expected"
+    if ! actual=$(timeout 60 "$launcher" --version) || [[ $actual != "$expected" ]]; then
+      echo "December upgrade ($scenario): repaired launcher version check failed" >&2
+      exit 1
+    fi
     echo "GREEN ($scenario): recovered the December launcher"
     exit 0
   fi

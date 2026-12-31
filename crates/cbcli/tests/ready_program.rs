@@ -1105,6 +1105,36 @@ fn rollback_builds_the_old_homepage_before_switching_launchers() {
 }
 
 #[test]
+fn december_repair_rejects_a_failed_version_with_matching_output() {
+    let check = include_str!("../../../scripts/december-upgrade.sh")
+        .split_once(r#"grep -qx 'mode=native' "$launcher""#)
+        .unwrap()
+        .1
+        .split_once("    exit 0")
+        .unwrap()
+        .0;
+    let dir = tempfile::tempdir().unwrap();
+    let launcher = dir.path().join("careerbrew");
+    script(&launcher, "echo fixture-version\nexit 7");
+    script(&dir.path().join("timeout"), r#"shift; exec "$@""#);
+    let out = Command::new("/bin/bash")
+        .args(["-eu", "-c", check])
+        .env_clear()
+        .env("PATH", dir.path())
+        .env("launcher", launcher)
+        .env("expected", "fixture-version")
+        .env("scenario", "control")
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "{out:?}");
+    assert!(
+        text(&out).contains("repaired launcher version check failed"),
+        "{out:?}"
+    );
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
 fn a_legacy_rollback_request_cannot_replace_the_native_launcher() {
     if triple().is_none() {
         return;
