@@ -122,6 +122,9 @@ fn put(h: &Home, rel: &str, text: &str) {
 }
 
 fn sample(samples: &Value, rel: &str) -> String {
+    if rel == "day/2026-12-03.jsonl" {
+        return r#"{"id":"r1","at":"2026-12-03T09:00:00+00:00","kind":"note","text":"Sample note"}"#.to_owned();
+    }
     if let Some(s) = samples[rel].as_str() {
         return s.replace("every: weekly", "every: 1w");
     }
@@ -187,6 +190,35 @@ fn one_valid_record_at_a_time() {
     assert!(errors.is_empty(), "{}", errors.join("\n"));
 }
 
+#[test]
+fn invalid_interval_names_the_check_only_when_read() {
+    common::strict_here(TODAY);
+    let samples: Value = serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    for args in COMMANDS {
+        let h = home();
+        put(
+            &h,
+            "work/checks.yaml",
+            samples["work/checks.yaml"].as_str().unwrap(),
+        );
+        let out = run(&h, args);
+        let err = String::from_utf8_lossy(&out.stderr);
+        match args[1] {
+            "run" | "check" | "history" | "render" => {
+                assert!(out.status.success(), "{args:?} {out:?}")
+            }
+            "watch" => continue, // The steps due in this turn determine the inputs.
+            _ => {
+                assert_eq!(out.status.code(), Some(1), "{args:?} {out:?}");
+                assert!(
+                    err.contains("work/checks.yaml") && err.contains("every"),
+                    "{args:?} {out:?}"
+                );
+            }
+        }
+    }
+}
+
 fn write(h: &Home, args: &[&str]) {
     let out = run(h, args);
     assert!(out.status.success(), "{args:?} {out:?}");
@@ -242,7 +274,7 @@ fn writers_leave_usable_records_for_both_days() {
                 )
                 .unwrap();
                 write(&h, &["work", "feed", "add", path.to_str().unwrap()]);
-                write(&h, &["work", "feed", "cycle"]);
+                write(&h, &["work", "feed", "cycle", "--require", "mail"]);
             }
             _ => unreachable!(),
         }

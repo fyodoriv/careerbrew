@@ -60,6 +60,7 @@
 //! (the content checks and the unlinked-reference refusal of
 //! `careerbrew_day::pm_checks`, for text `pm_checks::plain_text` accepts).
 //! The bare start (`prepare_save`) keeps the narrower home.
+use super::rust15::DayReader;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::events;
@@ -385,6 +386,13 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         day,
         true,
         true,
+        Some(if focus {
+            DayReader::Focus
+        } else if sender {
+            DayReader::Send
+        } else {
+            DayReader::Log
+        }),
         &|rel| {
             (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
             || (!focus && (rel == draft_rel || matches!(rel,
@@ -1695,6 +1703,11 @@ fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if command == DayCommand::Next {
+        if let Some(problem) = inputs::check_damage(&store, &ctx.root, day) {
+            return Some(Some(damaged_stop(problem)));
+        }
+    }
     if matches!(command, DayCommand::Plan | DayCommand::End) {
         if let Some(problem) = inputs::check_damage(&store, &ctx.root, day).or_else(|| {
             inputs::saved_block_damage(&store, &ctx.root, day, command == DayCommand::Plan)
@@ -2161,6 +2174,7 @@ fn home(
     day: Day,
     allow_tasks: bool,
     wide: bool,
+    reader: Option<DayReader>,
     extra: &dyn Fn(&str) -> bool,
     uses: SavedPlan,
     replan: bool,
@@ -2181,7 +2195,15 @@ fn home(
     }
     let mut files = Vec::new();
     let skip_plugins = extra("plugins.lock.json") && root.join("plugins.lock.json").is_file();
-    walk(root, root, &mut files, skip_plugins, replan, linked_folders)?;
+    walk(
+        root,
+        root,
+        &mut files,
+        skip_plugins,
+        replan,
+        linked_folders,
+        reader,
+    )?;
     python_reads(root, &files)?;
     let mut kept = false;
     let mut tasks = false;
@@ -2226,7 +2248,10 @@ fn home(
         if day_file(&rel).is_some() {
             continue;
         }
-        if super::rust15::day_input(&rel) && !extra(&rel) {
+        if super::rust15::day_input(&rel)
+            && !reader.is_some_and(|r| r.handled(&rel))
+            && !extra(&rel)
+        {
             return None;
         }
     }
@@ -2398,10 +2423,13 @@ fn hidden_view(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()? && !ctx.team_defaults_present())
 }
 
-/// A lock with no `plugins/` folder. Reading the plugins would create it
-/// and set the data root to 0700, so hand over before any read.
+/// A lock with no entries needs no installed plugin directory. Keep the
+/// refusal for a missing installation, unreadable lock or blocked path.
 pub(super) fn plugin_folder_missing(ctx: &Ctx) -> bool {
-    ctx.plugins_present() && !ctx.root.join("plugins").is_dir()
+    let folder = ctx.root.join("plugins");
+    ctx.plugins_present()
+        && !folder.is_dir()
+        && (folder.symlink_metadata().is_ok() || ctx.incomplete_feed_plugins())
 }
 
 fn ladder_replaced() -> Option<bool> {
@@ -2591,6 +2619,7 @@ fn build_task_plan(
         clock.day,
         true,
         true,
+        (!matches!(usage, PlanUse::Replan)).then_some(DayReader::Plan),
         &|rel| {
             rel == ".plaintext"
                 || rel == PROJECTS
@@ -2876,6 +2905,7 @@ pub(super) fn next_step(
             today.day,
             true,
             true,
+            Some(DayReader::Next),
             &|rel| {
                 rel == ".plaintext"
                     || rel == PROJECTS
@@ -3439,9 +3469,14 @@ fn walk(
     skip_plugins: bool,
     replan: bool,
     linked_folders: bool,
+    reader: Option<DayReader>,
 ) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
+        let rel = path.strip_prefix(root).ok()?.to_str()?;
+        if super::rust15::day_input(rel) && reader.is_some_and(|r| !r.reads(rel)) {
+            continue;
+        }
         // Another writer's temp file holds no data yet, and may be gone next.
         if path
             .file_name()
@@ -3483,7 +3518,15 @@ fn walk(
                 out.push(rel.to_string());
             }
             if super::rust15::day_folder(rel) && (!skip_plugins || rel != "plugins") {
-                walk(root, &path, out, skip_plugins, replan, linked_folders)?;
+                walk(
+                    root,
+                    &path,
+                    out,
+                    skip_plugins,
+                    replan,
+                    linked_folders,
+                    reader,
+                )?;
             }
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
@@ -4093,6 +4136,7 @@ pub(crate) fn prepare_save(
         day_plan.day,
         true,
         false,
+        watched.then_some(DayReader::Log),
         extra,
         SavedPlan::Read,
         false,

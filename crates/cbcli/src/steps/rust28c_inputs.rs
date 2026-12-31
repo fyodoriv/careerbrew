@@ -264,6 +264,11 @@ fn page_damage(
     if page == Some(Page::FocusAfterHours) {
         return None;
     }
+    if !watching && page == Some(Page::Focus) {
+        if let Some(message) = check_damage(store, root, today) {
+            return Some(message);
+        }
+    }
     if matches!(page, Some(Page::Grade | Page::Send)) {
         if let Some(message) = check_damage(store, root, today)
             .or_else(|| saved_block_damage(store, root, today, false))

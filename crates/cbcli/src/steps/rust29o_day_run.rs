@@ -803,6 +803,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ctx,
         Opts {
             started: true,
+            reader: Some(crate::steps::rust15::DayReader::Run),
             growth,
             extra_rows: true,
             team: true,
