@@ -247,7 +247,7 @@ fn exceptional_handover_needs_two_hours_or_proof_of_death() {
     fs::create_dir_all(log.parent().unwrap()).unwrap();
     let f = fs::File::create(log).unwrap();
     for (minutes, code) in [(119, 2), (120, 0)] {
-        let now = chrono::DateTime::parse_from_rfc3339("2026-12-01T12:00:00Z").unwrap();
+        let now = careerbrew_vault::clock::aware_at("2026-12-01T12:00:00Z").unwrap();
         f.set_modified((now - chrono::Duration::minutes(minutes)).into())
             .unwrap();
         output(&mut add(&h, "beta", "handover", TASK), code);

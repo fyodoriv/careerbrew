@@ -100,7 +100,7 @@ fn read(store: &Store<'_>, path: &Path) -> Result<Board> {
         if task(&r.task).as_ref() != Ok(&r.task)
             || !matches!(r.host.as_str(), "claude" | "codex")
             || !careerbrew_sessions::sessions::check_id(&r.chat).is_ok_and(|id| id == r.chat)
-            || chrono::DateTime::parse_from_rfc3339(&r.at).is_err()
+            || clock::aware_at(&r.at).is_none()
             || r.process
                 .as_ref()
                 .is_some_and(|p| p.pid <= 0 || p.started_at.is_empty())
