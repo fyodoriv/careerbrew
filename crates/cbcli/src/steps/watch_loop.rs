@@ -109,10 +109,6 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "agent_keep_days"
         | "work_step_timeout"
         | "work_slow_percent"
-        | "notify_min_priority"
-        | "notify_daily_cap"
-        | "notify_batch_minutes"
-        | "notify_snooze_minutes"
         | "questions_per_day"
         | "work_gate_seconds" => number,
         name if name.starts_with("time_baseline_") => number,
@@ -124,7 +120,6 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "standup_window"
         | "outlook_client_id"
         | "outlook_tenant"
-        | "notify_quiet_hours"
         | "work_signin_probe"
         | "work_gate_root"
         | "work_gate_status"
@@ -147,7 +142,6 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "review_all_prs"
         | "review_skip_unless_asked" => list(|i| matches!(i, Canon::Str(_))),
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
-        "notify_backend" => matches!(value, Canon::Str(_)),
         // Opt-in readers handle malformed values as off, even in interval turns.
         _ => true,
     }
@@ -432,7 +426,7 @@ fn native_turn(
         }
         // The interval bypasses the hours gate. Only the planner fails,
         // and the cycle still collects sources and regenerates the inbox.
-        unedited(&store, root, &examples, false, |_| {
+        unedited(&store, root, &examples, true, |_| {
             settings_for_turn(&store, true)
         })?;
         read_as_python(ctx, &store)?;
@@ -512,11 +506,7 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     } else {
         false
     };
-    if root.join("work/feed-rules.yaml").exists() {
-        careerbrew_feed::feed::rules(root).ok()?;
-    }
     crate::steps::rust19ops::watch_scan_readable(ctx, store).then_some(())?;
-    crate::steps::rust14::watch_notify_readable(root).then_some(())?;
     crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(promo_failed)
 }
 
@@ -535,7 +525,7 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, false, |_| turn_settings(&store))?;
+    unedited(&store, root, examples, true, |_| turn_settings(&store))?;
     let promo_failed = read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
@@ -550,6 +540,8 @@ fn work_turn(
     let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(&day));
     if workday
+        && careerbrew_web::watch_input::invalid_sources(&store, root).is_none()
+        && careerbrew_web::watch_input::invalid_outlook(&store, root).is_none()
         && crate::steps::rust28c::watch_source(&store, root, "calendar")?
             .failure()
             .is_none()
@@ -768,7 +760,7 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         // The sent updates the cycle learns from, and the drafts beside them.
         || rel.starts_with("day/pm-")
         // The daily scan keeps its own record and career-ops its own data.
-        || rel == "jobs/daily-scan.json"
+        || matches!(rel, "jobs/daily-scan.json" | "jobs/inbox.jsonl")
         || rel.starts_with("career-ops/")
         // The weekly numbers keep their machine id and review rows.
         || matches!(rel, "metrics-share.json" | "review.jsonl" | ".review.jsonl.lock")
@@ -815,6 +807,8 @@ fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     Some(
         holds_work(&ctx.root, &today)
+            || careerbrew_web::watch_input::invalid_sources(store, &ctx.root).is_some()
+            || careerbrew_web::watch_input::invalid_rules(store, &ctx.root)
             || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?
             // A calendar or mailbox can create the first result in an empty home.
             || matches!(watch_source(store, &ctx.root, "calendar"), Some(WatchSource::Linked | WatchSource::Local))
@@ -868,7 +862,11 @@ fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
     Some(Outcome {
         stdout: crate::steps::say_text(&line, &terms),
         stderr: crate::steps::rust23::watch_damage::loops_warning(&vault.store(), &ctx.root)
-            + &crate::steps::rust23::watch_damage::skipped_sources(&cycle.unread),
+            + &crate::steps::rust23::watch_damage::skipped_sources(
+                &vault.store(),
+                &ctx.root,
+                &cycle.unread,
+            ),
         code,
         emit_event: true,
     })
@@ -993,7 +991,7 @@ fn turn(
             return Some(Turn::Refused);
         }
     }
-    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, vault) {
+    if let Some(problem) = crate::steps::rust23::watch_damage::background(ctx, vault) {
         log(&problem);
         return Some(Turn::Refused);
     }
@@ -1008,7 +1006,10 @@ fn turn(
     let rows = cycle(ctx, vault, interval, notify, &mut unread);
     warn_once(store, &ctx.root, &unread, told);
     // A standup can open the day outside work hours.
-    *wake_in = standup_step::tick(ctx, vault, notify);
+    // The unreadable list may hold a moved Outlook standup.
+    if careerbrew_web::watch_input::invalid_sources(store, &ctx.root).is_none() {
+        *wake_in = standup_step::tick(ctx, vault, notify);
+    }
     rows
 }
 
@@ -1030,7 +1031,7 @@ fn warn_once(
     }
     for &file in unread {
         if !told.contains(&file) {
-            log(watch_damage::skipped_sources(&[file]).trim_end());
+            log(watch_damage::skipped_sources(store, root, &[file]).trim_end());
             told.push(file);
         }
     }
@@ -1083,12 +1084,6 @@ fn cycle(
             }
             None => return Some(refused_turn()),
         }
-    }
-    if let Some(error) = std::env::var_os("HOME").and_then(|home| {
-        careerbrew_day::meetings::damage::local_problem(store, &ctx.root, Path::new(&home))
-    }) {
-        log(&error);
-        return Some(Turn::Refused);
     }
     let rows = native_turn(ctx, interval.is_some(), &s, notify, unread);
     // The one scheduler also brings the daily lesson (#279); off by default.

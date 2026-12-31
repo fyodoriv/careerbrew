@@ -3,9 +3,9 @@
 //! message. An entry holds the source, the error class and the repair command:
 //! never a token, an address or a text of the source.
 //!
-//! Lifecycle: `work/feed/source-errors.json` in the owner's data folder. Each
-//! pull replaces it; a pull with no fault empties it. It is not created
-//! before the first fault.
+//! Lifecycle: `work/feed/source-errors.json` in the owner's data folder.
+//! A full pull replaces it. A partial pull keeps errors for unseen sources.
+//! The first fault creates the file.
 
 use crate::{now_utc_iso, read_json, write_json, write_json_if_changed, Result};
 use chrono::Utc;
@@ -75,9 +75,22 @@ pub(crate) fn fix(cfg: &Value, class: &str, message: &str) -> String {
     }
 }
 
-/// Replaces the saved entries with what this pull found. A source that still
-/// fails keeps its first time.
-pub(crate) fn record(root: &Path, pull: Pull) -> Result<()> {
+/// User sources precede user connectors in the full pull.
+#[derive(Clone, Copy)]
+pub enum MissingList {
+    Sources,
+    Connectors,
+}
+
+type Counts<'a> = BTreeMap<(String, &'a str), usize>;
+
+/// A full pull replaces all entries. On a partial pull, the last full
+/// group size tells us how many places belong to the missing list.
+pub(crate) fn record(
+    root: &Path,
+    pull: Pull,
+    partial: Option<(MissingList, &Counts<'_>)>,
+) -> Result<()> {
     if pull.is_empty() && !root.join(FILE).exists() {
         return Ok(());
     }
@@ -86,7 +99,34 @@ pub(crate) fn record(root: &Path, pull: Pull) -> Result<()> {
         .ok()
         .filter(Value::is_object);
     let mut next = Map::new();
-    for ((origin, kind, place, of), fault) in pull {
+    let mut positions = BTreeMap::new();
+    if let (Some((missing, counts)), Some(Value::Object(previous))) = (partial, &old) {
+        for (key, row) in previous {
+            let Some(saved) = entry(row) else { continue };
+            let seen = counts
+                .get(&(saved.origin.clone(), saved.kind.as_str()))
+                .copied()
+                .unwrap_or(0);
+            if saved.origin != "user" || saved.of <= seen {
+                continue;
+            }
+            let offset = match missing {
+                MissingList::Sources => saved.of - seen,
+                MissingList::Connectors => 0,
+            };
+            positions.insert(saved.kind, (offset, saved.of));
+            if saved.place <= offset || saved.place > offset + seen {
+                next.insert(key.clone(), row.clone());
+            }
+        }
+    }
+    for ((origin, kind, mut place, mut of), fault) in pull {
+        if origin == "user" {
+            if let Some(&(offset, total)) = positions.get(&kind) {
+                place += offset;
+                of = total;
+            }
+        }
         let key = match place {
             1 => format!("{origin}/{kind}"),
             _ => format!("{origin}/{kind}#{place}"),
@@ -123,7 +163,7 @@ pub(crate) fn record(root: &Path, pull: Pull) -> Result<()> {
 
 /// No feed source is left, so no message is left.
 pub fn clear(root: &Path) -> Result<()> {
-    record(root, Pull::new())
+    record(root, Pull::new(), None)
 }
 
 /// One saved entry, ready to show.

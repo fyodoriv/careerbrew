@@ -701,10 +701,9 @@ fn a_turn_with_a_source_and_no_work_is_like_python() {
     same_turn(&h, "rust29f-nowork-git");
 }
 
-/// A refused calendar starts neither Python nor Git. The first turn, with
-/// no such calendar, shows that the stand-in sees the calls.
+/// Even a fresh calendar cursor leaves the planner reading the calendar.
 #[test]
-fn a_refused_turn_starts_neither_git_nor_python() {
+fn an_unknown_calendar_with_a_fresh_cursor_still_runs_git() {
     strict(NOW);
     let mut h = started(Setup {
         id: "rust29f-nowork-handed",
@@ -734,9 +733,7 @@ fn a_refused_turn_starts_neither_git_nor_python() {
     let served = one_turn(&h, &Side::Native);
     let calls = std::fs::read_to_string(&log).unwrap_or_default();
     assert!(!calls.is_empty(), "{:?}", served.events);
-    // This calendar kind is unsupported. The cursor is new, so the cycle
-    // does not read it: the check of the day's plan does. The first turn's
-    // writes go first: its Git calls, its plan and its evidence cursor.
+    // Keep Git due while the calendar poll is still fresh.
     restore(&h);
     std::fs::create_dir_all(h.data.join("day")).unwrap();
     std::fs::write(
@@ -745,19 +742,9 @@ fn a_refused_turn_starts_neither_git_nor_python() {
     )
     .unwrap();
     fresh_calendar_cursor(&h);
-    let mut cmd = std::process::Command::new(BIN);
-    base(&mut cmd, &h);
-    let refused = cmd
-        .args(["__day-watch", "--interval=1", "--turns=1"])
-        .output()
-        .unwrap();
-    assert!(refused.status.success(), "{refused:?}");
-    assert!(
-        String::from_utf8_lossy(&refused.stdout).contains("refused: this input is not supported."),
-        "{refused:?}"
-    );
-    assert!(!marker.exists());
-    assert_eq!(std::fs::read_to_string(&log).unwrap_or_default(), "");
+    let isolated = one_turn(&h, &Side::Native);
+    assert!(!marker.is_file(), "{:?}", isolated.events);
+    assert!(!std::fs::read_to_string(&log).unwrap().is_empty());
 }
 
 /// The calendar source ran just now, in the saved state and its copy.

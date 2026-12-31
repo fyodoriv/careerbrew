@@ -9,6 +9,19 @@ use std::process::Command;
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 
+/// The signed replay inputs include the ladder's source comment (#3474).
+/// Restore that one comment before constructing test plugins and their locks.
+/// Every other byte still participates in the original checks.
+pub fn recorded_ladder() -> String {
+    std::fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml"))
+        .unwrap()
+        .replacen(
+            "#     migrat/latency -> impact, review -> collaboration (source: crates/career/src/evidence.rs).",
+            "#     migrat/latency -> impact, review -> collaboration (source: src/careerbrew/work/evidence.py).",
+            1,
+        )
+}
+
 pub fn repo() -> PathBuf {
     // The recorder runs today's Rust binary against a frozen Python tree.
     if let Some(root) = std::env::var_os("CAREERBREW_STEP_RECORD_ROOT") {

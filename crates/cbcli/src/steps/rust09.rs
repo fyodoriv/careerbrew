@@ -1725,13 +1725,16 @@ pub(super) mod populated {
     }
 
     /// The configured sources with a feed reader, in Python's order.
-    fn feed_sources(ctx: &Ctx, turn: bool) -> Option<Vec<Value>> {
+    fn feed_sources(ctx: &Ctx, turn: bool, unread: Option<&str>) -> Option<Vec<Value>> {
         let root = &ctx.root;
         let mut configs = Vec::new();
         for (file, key) in [
             ("work/sources.yaml", "sources"),
             ("work/connectors.yaml", "connectors"),
         ] {
+            if unread == Some(file) {
+                continue;
+            }
             let map = rust18::peek_map_yaml(&root.join(file))?;
             // Python iterates an empty mapping as no rows (#2892).
             let empty = |rows: &&Value| rows.as_object().is_some_and(|map| map.is_empty());
@@ -1740,6 +1743,12 @@ pub(super) mod populated {
                     // The evidence step owns malformed kinds in a turn.
                     match row.get("kind").and_then(Value::as_str) {
                         None if !turn => return None,
+                        Some("outlook")
+                            if turn
+                                && matches!(careerbrew_setup::value::to_canon(row), Canon::Map(fields) if careerbrew_day::loader::invalid_outlook(&fields)) =>
+                        {
+                            continue
+                        }
                         Some("slack" | "pagerduty" | "outlook") => {
                             let mut cfg = row.clone();
                             cfg["origin"] = Value::from("user");
@@ -1778,8 +1787,8 @@ pub(super) mod populated {
 
     /// The feed sources of a watcher turn, checked before its first write.
     /// The turn's own `memory` step matches the project priorities.
-    pub(crate) fn turn_sources(ctx: &Ctx) -> Option<Vec<Value>> {
-        let configs = feed_sources(ctx, true)?;
+    pub(crate) fn turn_sources(ctx: &Ctx, unread: Option<&str>) -> Option<Vec<Value>> {
+        let configs = feed_sources(ctx, true, unread)?;
         if !configs.is_empty() {
             // Each reader reports its own field errors. Transport is shared.
             if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
@@ -1795,15 +1804,16 @@ pub(super) mod populated {
     pub(crate) fn pull_turn(
         root: &Path,
         configs: &[Value],
+        partial: Option<careerbrew_feed::unread::MissingList>,
     ) -> std::result::Result<Option<String>, &'static str> {
-        sources::pull_with_page_note(root, configs, &Ingest(root))
+        sources::pull_with_page_note(root, configs, &Ingest(root), partial)
             .map(|(_, note)| note)
             .map_err(|error| error.class)
     }
 
     pub(super) fn pull(ctx: &Ctx) -> Option<Outcome> {
         let root = &ctx.root;
-        let configs = feed_sources(ctx, false)?;
+        let configs = feed_sources(ctx, false, None)?;
         // Python reads only the kinds with a feed reader: a git or a command
         // source beside them does not matter (#1995).
         if configs.is_empty() {
