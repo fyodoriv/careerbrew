@@ -92,15 +92,40 @@ pub struct Report {
     incomplete: usize,
     cut_starts: BTreeSet<NaiveDate>,
     starts: Vec<(NaiveDate, u64)>,
-    missing_session: bool,
+    registered: usize,
+    missing: usize,
+    strict_incomplete: bool,
 }
 
 impl Report {
     /// Initial input context of each work chat, counting cached input once.
     pub fn median_start(&self, through: NaiveDate) -> Option<u64> {
-        if self.missing_session || self.cut_starts.range(..=through).next().is_some() {
+        if self.strict_incomplete || self.cut_starts.range(..=through).next().is_some() {
             return None;
         }
+        self.start_value(through)
+    }
+
+    /// Only work measure accepts gaps in the dated session register.
+    pub fn measured_start(&self, through: NaiveDate) -> (usize, Result<u64, &'static str>) {
+        let missing = self.missing;
+        if missing * 10 > self.registered {
+            return (
+                missing,
+                Err("more than 10% of registered chats are missing or unreadable"),
+            );
+        }
+        if self.cut_starts.range(..=through).next().is_some() {
+            return (missing, Err("incomplete first call"));
+        }
+        (
+            missing,
+            self.start_value(through)
+                .ok_or("no readable work starts in this period"),
+        )
+    }
+
+    fn start_value(&self, through: NaiveDate) -> Option<u64> {
         median(
             self.starts
                 .iter()
@@ -182,6 +207,7 @@ struct Call {
 #[derive(Default)]
 struct Chat {
     id: String,
+    nontext: bool,
     incomplete: bool,
     cut_starts: BTreeSet<NaiveDate>,
     /// The chat that started this one, for a subagent.
@@ -423,6 +449,7 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
         total: 0,
     };
     let mut lines = BufReader::new(file);
+    let mut has_text = false;
     let mut bytes = Vec::new();
     loop {
         bytes.clear();
@@ -441,6 +468,7 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
         if text.trim().is_empty() {
             continue;
         }
+        has_text = true;
         if !MARKS.iter().any(|mark| text.contains(mark)) {
             if !text.trim_end().ends_with('}')
                 && serde_json::from_str::<serde::de::IgnoredAny>(text).is_err()
@@ -459,7 +487,20 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
             reader.claude(&line);
         }
     }
+    reader.chat.nontext = reader.chat.incomplete && !has_text;
     Some(reader.chat)
+}
+
+// An unreadable registered log already contributes through its absent chat ID.
+fn registered_log(input: &Input, path: &Path, codex: bool) -> bool {
+    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    if codex {
+        input.sessions.iter().any(|id| stem.ends_with(id.as_str()))
+    } else {
+        input.sessions.contains(stem)
+    }
 }
 
 /// Every `.jsonl` file under `dir` written on or after `since`, sorted.
@@ -544,10 +585,21 @@ pub fn report(input: &Input) -> Report {
         });
     let mut chats = Vec::new();
     let mut paths = Vec::new();
-    let mut unreadable = files(&input.claude, since, 5, &mut paths);
+    let mut scan_errors = files(&input.claude, since, 5, &mut paths);
+    let mut open_errors = 0;
+    let mut unmatched = 0;
+    let mut read = |path: &Path, codex| {
+        let chat = read_chat(input, path, codex);
+        if chat.is_none() {
+            open_errors += 1;
+        }
+        if chat.as_ref().is_none_or(|c| c.nontext) && !registered_log(input, path, codex) {
+            unmatched += 1;
+        }
+        chat
+    };
     for path in paths {
-        let Some(mut chat) = read_chat(input, &path, false) else {
-            unreadable += 1;
+        let Some(mut chat) = read(&path, false) else {
             continue;
         };
         if let Some(parent) = claude_parent(&path) {
@@ -564,17 +616,16 @@ pub fn report(input: &Input) -> Report {
         chats.push(chat);
     }
     let mut paths = Vec::new();
-    unreadable += files(&input.codex, since, 4, &mut paths);
+    scan_errors += files(&input.codex, since, 4, &mut paths);
     for path in paths {
-        if let Some(chat) = read_chat(input, &path, true) {
+        if let Some(chat) = read(&path, true) {
             chats.push(chat);
-        } else {
-            unreadable += 1;
         }
     }
     let mut report = count(input, chats);
-    report.incomplete += unreadable;
-    report.missing_session |= unreadable > 0;
+    report.incomplete += scan_errors + open_errors;
+    report.strict_incomplete |= scan_errors + open_errors > 0;
+    report.missing += scan_errors + unmatched;
     report
 }
 
@@ -599,10 +650,17 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
     let mut starts = Vec::new();
     let mut incomplete = 0;
     let mut cut_starts = BTreeSet::new();
-    let missing_session = input
-        .sessions
-        .iter()
-        .any(|id| !chats.iter().any(|chat| &chat.id == id));
+    // Keep damaged rows in work tokens. Measurement needs a readable log per ID.
+    let mut missing = input.sessions.iter().collect::<BTreeSet<_>>();
+    let mut absent = missing.clone();
+    for chat in &chats {
+        absent.remove(&chat.id);
+        if !chat.nontext {
+            missing.remove(&chat.id);
+        }
+    }
+    let strict_incomplete = !absent.is_empty();
+    let missing = missing.len();
     // A resumed or forked chat copies its history: count each call once.
     let mut counted: HashSet<&str> = HashSet::new();
     let mut numbers: HashMap<(NaiveDate, &str), usize> = HashMap::new();
@@ -674,7 +732,9 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
         incomplete,
         cut_starts,
         starts,
-        missing_session,
+        registered: input.sessions.len(),
+        missing,
+        strict_incomplete,
     }
 }
 
@@ -1043,6 +1103,87 @@ mod tests {
         );
         assert_eq!(first_day(today, 14, Some(day("2026-09-25"))), None);
         assert_eq!(first_day(today, 14, Some(day("2026-12-25"))), None);
+    }
+
+    #[test]
+    fn measured_losses_count_each_registered_log_once() {
+        let date = day("2026-05-04");
+        for (registered, absent, broken, extra) in [
+            (10, 0, 1, 0),
+            (20, 0, 1, 0),
+            (20, 1, 1, 0),
+            (20, 0, 0, 1),
+            (20, 0, 3, 0),
+            (20, 1, 2, 0),
+        ] {
+            for codex in [false, true] {
+                let temp = tempfile::tempdir().unwrap();
+                let mut source = input(temp.path());
+                let at = "2026-05-04T09:00:00Z";
+                write(
+                    &source.claude.join("main.jsonl"),
+                    &[
+                        user(at, "<command-name>/work</command-name>"),
+                        said_by_model(at, "start", 10, 2, command()),
+                    ],
+                );
+                source.sessions = (0..registered).map(|i| format!("chat-{i}")).collect();
+                let dir = if codex { &source.codex } else { &source.claude };
+                std::fs::create_dir_all(dir).unwrap();
+                for i in absent..registered {
+                    let id = format!("chat-{i}");
+                    if i < absent + broken {
+                        let prefix = if codex { "rollout-" } else { "" };
+                        std::fs::write(dir.join(format!("{prefix}{id}.jsonl")), [0xff]).unwrap();
+                    } else {
+                        write(
+                            &source.claude.join(format!("{id}.jsonl")),
+                            &[user(at, SECRET)],
+                        );
+                    }
+                }
+                if extra == 1 {
+                    std::fs::write(dir.join("unregistered.jsonl"), [0xff]).unwrap();
+                }
+                let got = report(&source);
+                let (lost, median) = got.measured_start(date);
+                assert_eq!(lost, absent + broken + extra);
+                if lost <= registered / 10 {
+                    assert_eq!(median, Ok(1011));
+                } else {
+                    assert!(median.unwrap_err().contains("10%"));
+                }
+                // A damaged Claude row still belongs to its registered chat.
+                assert_eq!(got.incomplete, if codex { 0 } else { broken });
+                assert_eq!(
+                    got.median_start(date),
+                    if absent > 0 || (codex && broken > 0) {
+                        None
+                    } else {
+                        Some(1011)
+                    }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ten_percent_missing_allows_only_the_measurement_median() {
+        let date = day("2026-05-04");
+        let mut counts = Report {
+            starts: vec![(date, 12), (date, 16)],
+            registered: 10,
+            missing: 1,
+            strict_incomplete: true,
+            ..Report::default()
+        };
+        assert_eq!(counts.median_start(date), None);
+        assert_eq!(counts.measured_start(date), (1, Ok(14)));
+        counts.registered = 9;
+        assert!(counts.measured_start(date).1.unwrap_err().contains("10%"));
+        counts.registered = 10;
+        counts.cut_starts.insert(date);
+        assert!(counts.measured_start(date).1.is_err());
     }
 
     #[test]
