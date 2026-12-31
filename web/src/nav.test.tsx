@@ -58,6 +58,29 @@ describe("a decision block", () => {
   });
 });
 
+describe("a decision block in the desktop panel", () => {
+  const preview = { count: 25, items: [{ key: "1", text: "Synthetic ask" }] };
+  const block = (props: { alert?: boolean }) => (
+    <Decision label="Open asks" empty={false} preview={preview} lists={["open-asks"]} {...props}><input aria-label="Answer" /></Decision>
+  );
+
+  it("folds to a count and the first items, and opens for an error", () => {
+    const { container, rerender } = render(block({}));
+    const details = container.querySelector("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(screen.getByText("Open asks (25)")).toBeInTheDocument();
+    expect(screen.getByText("Synthetic ask")).toBeInTheDocument();
+    rerender(block({ alert: true }));
+    expect(details).toHaveAttribute("open");
+  });
+
+  it("opens for a link to a page of its list", () => {
+    window.location.hash = "#/today?open-asks=2";
+    const { container } = render(block({}));
+    expect(container.querySelector("details")).toHaveAttribute("open");
+  });
+});
+
 describe("Today's sections", () => {
   beforeEach(() => localStorage.removeItem("careerbrew-open"));
   it("read nothing until opened, stay open for the next visit, and keep what was typed", async () => {

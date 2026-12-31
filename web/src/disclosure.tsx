@@ -19,11 +19,16 @@ function remember(id: string, open: boolean) {
   } catch { /* A blocked store only forgets the choice. */ }
 }
 
+// A link to a page of one of these paged lists (`#/today?questions=2`) opens the section that holds it.
+function useLinked(lists: readonly string[]) {
+  const [state] = useHashState();
+  return Object.keys(state).some((k) => lists.some((l) => k === l || k.startsWith(`${l}-`)));
+}
+
 // A closed section reads nothing. Once opened it stays mounted, so closing it keeps a typed draft.
 // `lists` names the paged lists inside: a link to one of their pages opens the section.
 export function Disclosure({ id, title, lists = [], children }: { id: string; title: string; lists?: readonly string[]; children: ReactNode }) {
-  const [state] = useHashState();
-  const linked = Object.keys(state).some((k) => lists.some((l) => k === l || k.startsWith(`${l}-`)));
+  const linked = useLinked(lists);
   const [open, setOpen] = useState(() => linked || stored().includes(id));
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
@@ -45,13 +50,30 @@ export function Disclosure({ id, title, lists = [], children }: { id: string; ti
   );
 }
 
-// A decision block with nothing waiting folds to one line. The tree stays the same, so the block keeps its state
-// when it fills or empties.
-export function Decision({ label, empty, children }: { label: string; empty: boolean; children: ReactNode }) {
+// The short form of a decision block in the desktop panel (US-124): how many wait, and the first of them.
+export interface Preview { count?: number; items: readonly { key: string; text: string }[] }
+
+// A decision block with nothing waiting folds to one line. With a `preview` a block that has something waiting folds
+// to it, until a tap, an error (`alert`), or a link to one of its pages opens it. The tree stays the same, so the
+// block keeps its state and typed drafts while folded.
+export function Decision({ label, empty, preview, alert, lists = [], children }: {
+  label: string; empty: boolean; preview?: Preview; alert?: boolean; lists?: readonly string[]; children: ReactNode;
+}) {
   const [shown, setShown] = useState(false);
+  const linked = useLinked(lists);
+  const folds = empty || !!preview;
+  const forced = !!preview && !empty && (!!alert || linked);
   return (
-    <details className="decision" data-empty={empty || undefined} open={!empty || shown} onToggle={(e) => { if (empty) setShown(e.currentTarget.open); }}>
-      <summary>{label}: nothing waiting</summary>
+    <details className="decision" data-empty={empty || undefined} data-preview={(!empty && preview) ? true : undefined}
+      open={!folds || shown || forced} onToggle={(e) => { if (folds) setShown(e.currentTarget.open); }}>
+      <summary>
+        {empty || !preview ? `${label}: nothing waiting` : (
+          <>
+            <span className="decision-title">{label} ({preview.count ?? "…"})</span>
+            {preview.items.map((i) => <span key={i.key} className="decision-first">{i.text}</span>)}
+          </>
+        )}
+      </summary>
       {children}
     </details>
   );

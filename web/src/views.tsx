@@ -500,7 +500,7 @@ const MARKED_WHY: Partial<Record<Mark, string>> = {
   done: "It leaves your open asks.",
 };
 
-function OpenAsks() {
+function OpenAsks({ compact }: { compact: boolean }) {
   // Component scope: how many asks Show all asked the server for; null is the server's default (the 50 newest).
   const [upTo, setUpTo] = useState<number | null>(null);
   const q = useData(() => api.feedAsksUpTo(upTo), [upTo], { live: true, key: upTo ? `/api/feed/asks?limit=${upTo}` : api.feedAsks.key });
@@ -514,7 +514,9 @@ function OpenAsks() {
     }
   };
   return (
-    <Decision label="Open asks" empty={!!q.data && !q.data.total && !!q.data.events && !q.error && !marked}>
+    <Decision label="Open asks" empty={!!q.data && !q.data.total && !!q.data.events && !q.error && !marked} lists={["open-asks"]}
+      alert={!!q.error || !!act.error}
+      preview={compact ? { count: q.data?.total, items: (q.data?.asks ?? []).slice(0, 2).map((a) => ({ key: a.id, text: a.title })) } : undefined}>
     <Section title={q.data ? `Open asks (${q.data.total})` : "Open asks"} block="open-asks" action={<span className="muted small">newest first; answered, personal, and marked ones are left out</span>}>
       <State q={q} label="open asks">
         {(d) => (
@@ -643,12 +645,15 @@ export function TodayView() {
   const health = useFeedHealth();
   const q = useData(api.today, [], { live: true });
   const day = useDayLog();
+  // The desktop panel (US-124) folds the decisions to previews, so the workers show on its first screen.
+  const panel = !!capturePanel();
   return (
     <div className="stack">
       <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
-      <OpenAsks />
-      <InboxBlock type="question" items={day.items} onDone={day.onDone} />
-      <InboxBlock type="proposal" items={day.items} onDone={day.onDone} />
+      <OpenAsks compact={panel} />
+      <InboxBlock type="question" items={day.items} onDone={day.onDone} compact={panel} />
+      <InboxBlock type="proposal" items={day.items} onDone={day.onDone} compact={panel} />
+      {panel && <WorkSessions />}
       <Section title="Next step" className="hero" block="next-step">
         <State q={q} label="the next step">
           {(d) => (
@@ -662,7 +667,6 @@ export function TodayView() {
           )}
         </State>
       </Section>
-      {capturePanel() && <WorkSessions />}
       <FirstRun />
       <Disclosure id="plan" title="Plan for today" lists={["results"]}>
       {q.data?.lesson_error ? (

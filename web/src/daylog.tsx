@@ -562,7 +562,7 @@ const SORTS: Sort<Entry>[] = [
 
 // careerbrew's questions or its suggestions, one page at a time, best first (what you accept, then oldest). Suggestions: what the inbox is, groups
 // of alike rows, filters by kind, project, and priority, a sort, and the ones done elsewhere (issue #147).
-export function InboxBlock({ type, items, onDone }: { type: "question" | "proposal"; items: Loadable<InboxView>; onDone: (v: DayLogView) => void }) {
+export function InboxBlock({ type, items, onDone, compact }: { type: "question" | "proposal"; items: Loadable<InboxView>; onDone: (v: DayLogView) => void; compact?: boolean }) {
   const b = INBOX[type];
   const rows = items.data?.inbox.filter((i) => i.type === type) ?? [];
   useOpened("inbox", type === "proposal" && rows.length > 0);
@@ -579,7 +579,9 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
   const kept = items.data ? Object.entries(drafts).filter(([id, d]) => !d.sending && d.text.trim() && !rows.some((r) => r.id === id)) : [];
   const empty = !!items.data && !items.error && !rows.length && !kept.length && !items.data.expired?.length && !Object.values(outcomes).some(Boolean);
   return (
-    <Decision label={b.title} empty={empty}>
+    <Decision label={b.title} empty={empty} lists={type === "proposal" ? [b.block, "done-elsewhere"] : [b.block]}
+      alert={!!items.error || kept.length > 0 || Object.values(outcomes).some((o) => !!o?.result.failed.length)}
+      preview={compact ? { count: items.data ? rows.length : undefined, items: rows.slice(0, 2).map((i) => ({ key: i.id, text: i.what ?? i.text })) } : undefined}>
     <Section title={items.data ? `${b.title} (${rows.length})` : b.title} block={b.block}>
       {type === "proposal" && <p className="explainer">{EXPLAINER}</p>}
       <State q={items} label={b.label}>

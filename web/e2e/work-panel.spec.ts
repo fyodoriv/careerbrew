@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { TOKEN } from "../playwright.config";
+import { NOW, TOKEN } from "../playwright.config";
 
 // A new panel has no disclosure preferences. Use the real signed-in app and
 // replace only the native window operations with a synthetic desktop.
@@ -46,3 +46,65 @@ for (const role of ["personal", "corporate"]) {
     }
   });
 }
+
+test("US-124 work_page_needs_you_first: many decisions fold to previews and a waiting worker stays on the first screen", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", req => {
+    const path = new URL(req.url()).pathname;
+    if (req.method() !== "GET" && path !== "/api/desktop/sessions" && /^\/api\/(inbox|inbox-group|actions|desktop)(\/|-|$)/.test(path)) sent.push(path);
+  });
+  const long = "with a long synthetic title that cannot fit on one line of a narrow panel";
+  const asks = Array.from({ length: 25 }, (_, i) => ({
+    id: `ask-${i + 1}`, source: "slack", kind: "ask", at: `${NOW.slice(0, 10)}T08:00`, title: `Synthetic ask ${i + 1} ${long}`,
+    url: "", waiting_minutes: 60, work_minutes: 60, overdue: false,
+  }));
+  const inbox = ["question", "proposal"].flatMap(type => Array.from({ length: 6 }, (_, i) => ({
+    id: `${type}-${i + 1}`, type, kind: type === "question" ? "question" : "task", text: `Synthetic ${type} ${i + 1} ${long}`, status: "open",
+  })));
+  await page.route(/\/api\/feed\/asks(\?|$)/, route => route.fulfill({ json: { asks, total: 25, limit: 200, events: 25, overdue_hours: 24 } }));
+  await page.route(/\/api\/inbox$/, route => route.fulfill({ json: { inbox } }));
+  await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [
+    { key: project, label: "Plan release", attention: "working" },
+    { key: worker, parent: project, label: "Check release", attention: "now", host: "orca" },
+  ] } }));
+  await page.goto(`/?panel=${windowKey}#/today&token=${TOKEN}`);
+
+  const block = (title: string) => page.locator("details.decision").filter({ has: page.locator("summary", { hasText: title }) });
+  const asked = block("Open asks (25)");
+  const questions = block("Questions for you (6)");
+  const suggestions = block("careerbrew suggests (6)");
+  for (const b of [asked, questions, suggestions]) {
+    await expect(b).toHaveJSProperty("open", false);
+    await expect(b.locator("summary").first()).toBeInViewport({ ratio: 1 });
+  }
+  await expect(asked.getByText(/^Synthetic ask 1 /).first()).toHaveCSS("text-overflow", "ellipsis");
+  const sessions = page.getByRole("region", { name: "Work sessions" });
+  await expect(sessions.getByRole("listitem").filter({ hasText: "Needs you" })).toBeInViewport({ ratio: 1 });
+  const next = page.locator('[data-block="next-step"]').first();
+  expect((await sessions.boundingBox())!.y).toBeLessThan((await next.boundingBox())!.y);
+
+  // One tap opens the same controls in place; a second tap folds them again.
+  const done = asked.getByRole("button", { name: /^Done: Synthetic ask 1 / });
+  await expect(done).toBeHidden();
+  await asked.locator("summary").first().click();
+  await expect(done).toBeVisible();
+  await asked.locator("summary").first().click();
+  await expect(done).toBeHidden();
+
+  // The keyboard does the same, and a typed draft stays.
+  const summary = questions.locator("summary").first();
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  const answer = questions.getByRole("textbox", { name: /^Answer: Synthetic question 1 / });
+  await answer.fill("A synthetic draft");
+  await summary.focus();
+  await page.keyboard.press("Space");
+  await expect(answer).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(answer).toHaveValue("A synthetic draft");
+
+  // A link to a page of a list opens its block.
+  await page.evaluate(() => { window.location.hash = "#/today?suggestions=2"; });
+  await expect(suggestions).toHaveJSProperty("open", true);
+  expect(sent).toEqual([]);
+});

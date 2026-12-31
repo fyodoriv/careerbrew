@@ -606,7 +606,18 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 @media (prefers-reduced-motion: reduce) { .workday details[open] > :not(summary) { animation: none; } }
 /* a low desktop window: less space between the side bar groups, so every link stays in view with compact rows */
 .decision > summary { display: flex; align-items: center; min-height: 44px; color: var(--muted); cursor: pointer; }
-.decision:not([data-empty]) > summary { display: none; }
+.decision:not([data-empty], [data-preview]) > summary { display: none; }
+/* desktop panel: a waiting block is a card with its count and first items, one line each */
+.decision[data-preview] > summary { flex-direction: column; align-items: stretch; justify-content: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.decision[data-preview][open] > summary { margin-bottom: var(--space-2); }
+.decision-title { font-weight: 600; color: var(--ink); }
+.decision-title::before { content: "▸"; margin-right: var(--space-2); }
+.decision[open] .decision-title::before { content: "▾"; }
+.decision-first { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.decision[open] .decision-first { display: none; }
+/* desktop panel: one work session per row, a worker indented under its project */
+section[aria-labelledby="work-sessions-title"] ul { list-style: none; margin: 0; padding: 0; }
+section[aria-labelledby="work-sessions-title"] li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-half) 0; overflow-wrap: anywhere; }
 .decision > summary:hover { color: var(--ink); }
 .decision > summary:active { opacity: .8; }
 .decision > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
