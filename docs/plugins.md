@@ -503,7 +503,7 @@ With careerbrew's `/careerbrew` first, that day runs in 4 stages: `/careerbrew`;
 
 ### Questions
 
-A step never asks the user itself (issue #261). It saves each question as a record and goes on: `careerbrew day question add <step> "<the ask>" --option <a> --pick <a> --recheck <check>`. After the last step, `careerbrew day question recheck` runs every recheck, drops the closed items, and lists the rest with their age for one batched ask.
+A step never asks the user itself (issue #261). It saves each question as a record and goes on: `careerbrew day question add <step> "<the ask>" --option <a> --pick <a> --recheck <check>`. Show only what `careerbrew day question due --json` lists at 09:00 and 16:00. It rechecks the questions and drops closed items. A leak is due now and a broken main is due after an hour if still broken.
 
 - A record is `{id, step, text, options, pick, createdAt, recheck}`, kept in the day's status file (encrypted). Open records carry over to the next morning. A blocked row's `--needs-you` and the sign-in ask are records too.
 - `recheck`: a command whose exit 0 means still open (no shell, output never read), or an `http(s)://` link. careerbrew reads only a pull request link on the configured GitHub connector (see below). For any other link, an agent checks it and runs `careerbrew day question close <id>`. Empty means it stays open until closed.

@@ -3973,3 +3973,9 @@ fn the_work_day_refuses_a_folder_in_place_of_a_file() {
     }
     assert!(!assert_same(&home, &["day", "check"], false, "used-folder"));
 }
+
+#[test]
+fn replay_keeps_an_unrelated_due_command() {
+    let text = "careerbrew day question due";
+    assert_eq!(common::before_question_hours(text), text);
+}
