@@ -7,7 +7,7 @@ use std::net::{TcpListener, TcpStream};
 
 // One test owns this binary's environment.
 #[test]
-fn planner_links_are_shortened_only_for_display() {
+fn web_inputs_without_a_python_handler() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join("records");
     std::fs::create_dir_all(root.join("work")).unwrap();
@@ -22,6 +22,42 @@ fn planner_links_are_shortened_only_for_display() {
     std::env::set_var("TZ", "UTC");
     std::fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let state = || {
+        State::new(
+            Context::from_env().unwrap(),
+            4173,
+            Some("synthetic".into()),
+            home.path().to_owned(),
+        )
+    };
+    let ask = |server: &State, method: &str, target: &str, status: u16| {
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let body = if method == "POST" { "{}" } else { "" };
+        write!(
+            client,
+            "{method} {target} HTTP/1.1\r\nHost: 127.0.0.1:4173\r\n\
+            X-Careerbrew-Token: synthetic\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        serve_one(server, listener.accept().unwrap().0);
+        let mut answer = String::new();
+        client.read_to_string(&mut answer).unwrap();
+        assert!(
+            answer.starts_with(&format!("HTTP/1.0 {status} ")),
+            "{target}: {answer}"
+        );
+        answer.split_once("\r\n\r\n").unwrap().1.to_owned()
+    };
+    std::fs::write(home.path().join("index.html"), "Synthetic page").unwrap();
+    assert_eq!(ask(&state(), "GET", "/", 200), "Synthetic page");
+    for method in ["GET", "POST"] {
+        assert!(ask(&state(), method, "/api/not-a-route", 404).contains("no such endpoint"));
+    }
+    let refused: Value = serde_json::from_str(&ask(&state(), "POST", "/api/goals", 502)).unwrap();
+    assert_eq!(refused["error"],"this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew data show <file> --keys` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)");
+    assert!(!root.join("goals.yaml").exists());
+
     let tasks = root.join("work/tasks.yaml");
     let label = "é".repeat(80);
     let url = format!("https://example.com/{}", "a".repeat(280));
@@ -32,12 +68,7 @@ fn planner_links_are_shortened_only_for_display() {
     ] {
         let original = json!({"tasks":[task]}).to_string();
         std::fs::write(&tasks, &original).unwrap();
-        let state = State::new(
-            Context::from_env().unwrap(),
-            4173,
-            Some("synthetic".into()),
-            home.path().to_owned(),
-        );
+        let server = state();
         for target in [
             "/api/week",
             "/api/focus/today",
@@ -48,15 +79,9 @@ fn planner_links_are_shortened_only_for_display() {
             "/api/focus",
             "/api/today",
         ] {
-            let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-            write!(client,"GET {target} HTTP/1.1\r\nHost: 127.0.0.1:4173\r\nX-Careerbrew-Token: synthetic\r\nConnection: close\r\n\r\n").unwrap();
-            serve_one(&state, listener.accept().unwrap().0);
-            let mut answer = String::new();
-            client.read_to_string(&mut answer).unwrap();
-            assert!(answer.starts_with("HTTP/1.0 200"), "{target}: {answer}");
+            let answer = ask(&server, "GET", target, 200);
             if target == "/api/week" && task["id"] == "t001" {
-                let body: Value =
-                    serde_json::from_str(answer.split_once("\r\n\r\n").unwrap().1).unwrap();
+                let body: Value = serde_json::from_str(&answer).unwrap();
                 let block = &body["days"][0]["schedule"][0];
                 assert_eq!(block["title"], "Synthetic task");
                 assert_eq!(block["links"], json!([{"label":label,"url":url}]));
@@ -64,4 +89,21 @@ fn planner_links_are_shortened_only_for_display() {
         }
         assert_eq!(std::fs::read_to_string(&tasks).unwrap(), original);
     }
+
+    std::fs::create_dir_all(root.join("indie")).unwrap();
+    std::fs::write(
+        root.join("indie/bets.yaml"),
+        "bets:\n  sample: {path: '', state: proposed}\n",
+    )
+    .unwrap();
+    let server = state();
+    let previous = std::env::current_dir().unwrap();
+    let checkout = home.path().join("checkout");
+    std::fs::create_dir(&checkout).unwrap();
+    std::env::set_current_dir(checkout).unwrap();
+    let board = ask(&server, "GET", "/api/indie", 200);
+    std::env::set_current_dir(previous).unwrap();
+    let board: Value = serde_json::from_str(&board).unwrap();
+    assert_eq!(board["projects"][0]["id"], "sample");
+    assert_eq!(board["projects"][0]["path_exists"], true);
 }
