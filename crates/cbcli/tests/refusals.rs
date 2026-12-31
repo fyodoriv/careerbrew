@@ -607,6 +607,7 @@ fn each_blamed_part_names_one_ledger_row() {
     // can reject the same input, including the four cursor checks.
     let watcher = [
         ("data folder is unavailable", 1),
+        ("redaction rules or error text", 1),
         ("cannot read the bundled examples", 1),
         ("cannot determine the local date", 3),
         ("cannot list evidence sources", 1),
@@ -641,6 +642,19 @@ fn each_blamed_part_names_one_ledger_row() {
     for part in parts {
         let found = rows.iter().filter(|row| row.contains(part)).count();
         assert_eq!(found, 1, "{part}");
+    }
+}
+
+#[test]
+fn a_manual_turn_prints_only_the_general_check_that_failed() {
+    for (reason, part, advice) in [
+        ("home", "data folder is unavailable", "The data folder is unavailable, so set CAREERBREW_HOME to an accessible data folder and try again."),
+        ("redaction", "redaction rules or error text", "The redaction rules or error text cannot be read safely, so check the configured rules and use a supported text format."),
+    ] {
+        assert_eq!(
+            careerbrew_web::refusal::lines("day.watch", reason, Some(part)),
+            format!("refused: this input is not supported.\nrefused: - {advice}\n")
+        );
     }
 }
 

@@ -862,10 +862,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
             ..crate::steps::rust23::watch_damage::stop(problem)
         });
     }
-    debug_assert!(
-        handover::blamed() || ctx.reason.get().is_some(),
-        "unnamed day watch once refusal"
-    );
+    debug_assert!(handover::blamed(), "unnamed day watch once refusal");
     None
 }
 
@@ -877,7 +874,9 @@ fn work_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
 
 /// The turn of `watch_once` after its input checks. None refuses.
 fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
-    let terms = ctx.say_terms()?;
+    let terms = ctx
+        .say_terms()
+        .or_else(|| handover::blame("redaction rules or error text"))?;
     let examples =
         super::examples().or_else(|| handover::blame("cannot read the bundled examples"))?;
     // The work turn also serves the kept records `read_as_python` checked.
