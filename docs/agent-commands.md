@@ -161,7 +161,10 @@ Extra goals may fill an unused upkeep place. Never fill missing goal places with
 A preview records nothing. Before a launch, run the same snapshot with `--reserve PROJECT#N` and keep the `handle`.
 A `HANDOVER #N` continues the same task. Verify the old worker stopped and reserve the existing place with its previous handle before starting the next chat.
 After the worker is live, run `careerbrew work rank --started PROJECT#N --handle HANDLE`. After a failed launch, use `--release` with the same handle.
-The preview lists active work under `places`, with handles, apart from the new `tasks`. Active work takes no preview slot.
+The preview lists unfinished places under `places`, with handles, apart from the new `tasks`. They take no preview slot.
+Their `state` is `reserved` or `started`. `started` records a past launch and does not show that a worker is live.
+A refused reservation says when it knows the task is blocked, assigned, closed, finished or has an open PR.
+A failed rescreen keeps a saved local match while the title, body, visibility and goal stay the same.
 Read the issues again before each reservation. Check the launch options with `careerbrew actions work.rank --json`.
 A repeat records nothing, urgent work takes no place, and an unavailable task or a second upkeep start beyond the allowance is refused.
 Run `careerbrew work rank --finished PROJECT#N` only once the issue is closed or the task is otherwise complete. A merge alone is not completion.

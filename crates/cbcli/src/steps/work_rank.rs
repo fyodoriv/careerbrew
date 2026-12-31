@@ -48,16 +48,17 @@ fn nonempty(value: &Value) -> bool {
     value.as_str().is_some_and(|s| !s.trim().is_empty())
 }
 
-fn eligible(task: &Value) -> Result<bool, &'static str> {
+/// `None` when the task is free, else why it is not.
+fn eligible(task: &Value) -> Result<Option<&'static str>, &'static str> {
     // A malformed availability flag is not evidence that a task is free.
-    let mut free = true;
+    let (mut blocked, mut assigned, mut closed, mut open_pr) = (false, false, false, false);
     if let Some(labels) = task.get("labels") {
         for label in labels.as_array().ok_or("labels")? {
             let name = label
                 .as_str()
                 .or_else(|| label["name"].as_str())
                 .ok_or("labels")?;
-            free &= !name.eq_ignore_ascii_case("blocked");
+            blocked |= name.eq_ignore_ascii_case("blocked");
         }
     }
     for key in ["assigned", "blocked", "open_pr", "assignees", "state"] {
@@ -75,9 +76,23 @@ fn eligible(task: &Value) -> Result<bool, &'static str> {
             }),
             _ => value.as_bool().map(|taken| !taken),
         };
-        free &= available.ok_or(key)?;
+        if !available.ok_or(key)? {
+            match key {
+                "blocked" => blocked = true,
+                "assigned" | "assignees" => assigned = true,
+                "state" => closed = true,
+                _ => open_pr = true,
+            }
+        }
     }
-    Ok(free)
+    Ok([
+        (blocked, "is blocked"),
+        (assigned, "is assigned"),
+        (closed, "is closed"),
+        (open_pr, "has an open PR"),
+    ]
+    .into_iter()
+    .find_map(|(taken, cause)| taken.then_some(cause)))
 }
 
 /// Ordinary places used this ISO week. Previews never add to it.
@@ -424,7 +439,7 @@ fn places(rows: &serde_json::Map<String, Value>) -> Vec<Value> {
             let state = if row.get("reserved").is_some() {
                 "reserved"
             } else {
-                "working"
+                "started"
             };
             json!({"task":task,"state":state,"handle":row["handle"],
                 "since":row.get("reserved").unwrap_or(&row["started"])})
@@ -585,7 +600,7 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     let mut queue: Vec<Candidate<'_>> = Vec::new();
     let mut failed = Vec::new();
     let mut positions = BTreeMap::new();
-    let mut unavailable = BTreeSet::new();
+    let mut unavailable = BTreeMap::new();
     for (index, batch) in batches.iter().enumerate() {
         let Some(name) = batch["project"].as_str().filter(|s| !s.trim().is_empty()) else {
             warnings.push(format!("batch {}: supply a project name", index + 1));
@@ -660,8 +675,12 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     incomplete.get_or_insert_with(||format!("{name} task #{number} could not be read. Check {key} and read it again."));
                 }
             }
-            if availability != Ok(true) {
-                unavailable.insert((name, number));
+            if availability != Ok(None) {
+                let cause = availability
+                    .ok()
+                    .flatten()
+                    .unwrap_or("has an unreadable availability value");
+                unavailable.entry((name, number)).or_insert(cause);
                 continue;
             }
             let position = *positions.entry((name, number)).or_insert_with(|| {
@@ -683,11 +702,12 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     nonempty(&task["goal_link"])
                 } else if label["fallback"] == true && label["owner"] != true {
                     let project = &config["projects"][name];
-                    let explicit = task["goal_link"] == project["goal"];
-                    if !explicit && nonempty(&task["goal_link"]) {
+                    let matched = task["goal_link"] == project["goal"]
+                        || super::work_label::screened_match(label, task, project);
+                    if !matched && nonempty(&task["goal_link"]) {
                         warnings.push(format!("{name}#{number}: goal link does not match. Screen the current task again."));
                     }
-                    explicit || super::work_label::screened_match(label, task, project)
+                    matched
                 } else {
                     super::work_label::linked(label, &config["projects"][name])
                 };
@@ -703,13 +723,30 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
         }
     }
     // A second copy must never undo a block or a failed project read.
-    queue.retain(|t| !failed.contains(&t.project) && !unavailable.contains(&(t.project, t.number)));
+    queue.retain(|t| {
+        !failed.contains(&t.project) && !unavailable.contains_key(&(t.project, t.number))
+    });
     let today = careerbrew_teacher::today(&ctx.root);
     if let Some((name, number)) = reserve {
         let task = queue
             .iter()
             .find(|t| t.project == name && t.number == number)
-            .ok_or("this task is not available in the snapshot. No place reserved.")?;
+            .ok_or_else(|| {
+                let finished = record
+                    .as_ref()
+                    .ok()
+                    .and_then(|rows| rows.get(&format!("{name}#{number}")))
+                    .is_some_and(|row| row.get("finished").is_some());
+                let cause = if finished {
+                    "is recorded as finished"
+                } else {
+                    unavailable
+                        .get(&(name, number))
+                        .copied()
+                        .unwrap_or("is not available in the snapshot")
+                };
+                format!("this task {cause}. No place reserved.")
+            })?;
         let key = format!("{name}#{number}");
         return change_starts(ctx, |rows| {
             let row = match rows.get(&key) {
@@ -720,6 +757,10 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                         && handle.is_some_and(|h| row["handle"] == h) =>
                 {
                     row.clone()
+                }
+                // Finished by another call after this one read the record.
+                Some(row) if row.get("finished").is_some() => {
+                    return Err("this task is recorded as finished. No place reserved.".into())
                 }
                 Some(_) => return Err("another launch holds this task. No place reserved.".into()),
                 None if ranked

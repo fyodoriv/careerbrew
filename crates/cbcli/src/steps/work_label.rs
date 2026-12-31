@@ -393,7 +393,12 @@ fn screen(ctx: &Ctx, config: &Value, members: &[Value]) -> Result<BTreeSet<Strin
                             notices.insert(reason.to_owned());
                             let mut row = decision("upkeep", "cheap", project);
                             row["fallback"] = json!(true);
-                            if screen_match {
+                            // A failed retry of the same input keeps its local match.
+                            if screen_match
+                                || (saved["fallback"] == true
+                                    && saved["screen_match"] == true
+                                    && saved["digest"] == digest)
+                            {
                                 row["screen_match"] = json!(true);
                             }
                             row
