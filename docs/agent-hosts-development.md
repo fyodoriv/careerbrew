@@ -447,3 +447,13 @@ Prediction recorded against 97555bc51, before the change.
 - **Success** — Zero HTTP errors across at least ten starts per zone. The original server, authorization and shutdown assertions must all pass.
 - **Pivot** — One failed response with the fixture zone pinned requires tracing a separate cause. Never relax the response checks.
 - **Anchor** — US-124 opens Today in the same panel after an update. The server check pins 10:00 UTC on 20 November.
+
+**Correction after the clock experiment.** The local reproduction inherited the host zone. The replay did not. Its `oracle::prepare_setup` sets `TZ=UTC` for the server. Both zones passed locally with the explicit fixture setting, but this does not explain the hosted HTTP 500. Keep the original clock setup and test concurrent first requests separately.
+
+### Concurrent first requests for Today (#3460)
+
+- **Hypothesis** — The first Today request can see a missing work directory, then reject the directory that a concurrent builder just created. Treating a concurrent directory creation as success will remove this refusal. The hosted response alone does not identify its cause.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/work-tabs-91dc -f part=native` for the shared directory helper and `gh workflow run ci.yml --ref feat/work-tabs-91dc -f part=native-cli -f suites=step_rust28a` for the server. Compare simultaneous creators of fresh directories with error cases.
+- **Success** — Zero refusals for successful concurrent creation, zero files or broken links accepted as directories, and HTTP 200 from Today and Week with no interpreter.
+- **Pivot** — One failure with valid input requires a separate trace. Do not retry failed HTTP responses to hide them.
+- **Anchor** — US-124 opens Today on first launch. The background day log and the foreground panel can both prepare the same workspace.
