@@ -1418,6 +1418,10 @@ pub fn native_command(home: &Home, args: &[&str]) -> Command {
     };
     cmd.args(args);
     base(&mut cmd, home);
+    if args.starts_with(&["work", "start"]) {
+        // A test that needs a server supplies its own PATH after this call.
+        cmd.env("PATH", home._dir.path().join("no-hosts"));
+    }
     cmd
 }
 
