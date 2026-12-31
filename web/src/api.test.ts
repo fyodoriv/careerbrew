@@ -1,6 +1,6 @@
 import { explain } from "./act";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, captureToken, duration, exercisePage, ExerciseStorageError, hhmm, keepSignIn, openSignedInTab, pct, pmCopyText, SIGNED_OUT_EVENT, signIn } from "./api";
+import { api, ApiError, captureToken, duration, exercisePage, ExerciseStorageError, hhmm, keepSignIn, openSignedInTab, pairDesktop, pct, pmCopyText, SIGNED_OUT_EVENT, signIn } from "./api";
 
 describe("token handling", () => {
   beforeEach(() => sessionStorage.clear());
@@ -164,6 +164,28 @@ describe("sign-in across restarts (issue #141)", () => {
     sessionStorage.setItem("careerbrew-token", "fresh");
     await pending;
     expect(sessionStorage.getItem("careerbrew-token") === "fresh").toBe(true);
+  });
+
+  it("a delayed panel pairing response keeps the newer signed link and browser proof", async () => {
+    let redeem!: (response: Response) => void;
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { redeem = resolve; }))
+      .mockResolvedValueOnce(new Response("{}", { headers: { "X-Careerbrew-Proof": "fresh-proof" } }))
+      .mockResolvedValueOnce(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = pairDesktop("a".repeat(64));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/desktop/pair");
+    captureToken("#token=fresh-token");
+    await keepSignIn();
+    redeem(new Response(JSON.stringify({ token: "old-token" }), {
+      headers: { "X-Careerbrew-Proof": "old-proof" },
+    }));
+    await pending;
+    await api.today();
+    expect({
+      token: fetchMock.mock.calls[2][1].headers["X-Careerbrew-Token"],
+      proof: localStorage.getItem("careerbrew-proof"),
+    }).toEqual({ token: "fresh-token", proof: "fresh-proof" });
   });
 
   it("a restore refusal cannot erase a new sign-in during the request", async () => {

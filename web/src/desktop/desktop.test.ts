@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { promisify } from "node:util";
 import { draftScope, exerciseFile, interviewProfile } from "./interview.ts";
 import { connect } from "node:net";
 import { claudeTarget, navigate } from "./host.ts";
@@ -455,6 +456,66 @@ async function upgrade(run: (at: {
     rmSync(home, { recursive:true, force:true });
   }
 }
+
+it("keeps one released panel and all its worker links on two upgrade starts", async () => {
+  await upgrade(async ({ home, to, children }) => {
+    // This revision still serves panel.html on a side origin and uses HTTP on panel.sock.
+    const release = "c06f1163c2de81d132a2cbc6f8518c74ce749aef";
+    const old = join(home, "old");
+    const bin = join(home, "bin");
+    mkdirSync(old);
+    writeFileSync(join(old, "package.json"), '{"type":"module"}');
+    for (const name of ["work.ts", "host.ts", "interview.ts", "server.ts", "sessions.ts", "panel.html"]) {
+      writeFileSync(join(old, name), execFileSync("git", ["show", release + ":web/src/desktop/" + name]));
+    }
+    writeFileSync(join(bin, "careerbrew"), '#!/bin/sh\n'
+      + 'if [ "$1" = open ]; then echo http://127.0.0.1:21987/; else echo \'{"sessions":[]}\'; fi\n', { mode:0o755 });
+    writeFileSync(join(bin, "orca"), '#!/bin/sh\necho "$*" >>"$HOME/orca.log"\n'
+      + 'case "$1 $2 $3" in\n'
+      + '  "agent show "*) result=\'{"places":[{"worktreeId":"tree"}]}\';;\n'
+      + '  "browser tab list") result=$(cat "$HOME/tabs.json");;\n'
+      + '  *) result=\'{"agents":[]}\';;\n'
+      + 'esac\nprintf \'{"ok":true,"result":%s}\\n\' "$result"\n', { mode:0o755 });
+    const env = { HOME:home, CAREERBREW_HOME:to.root, PATH:bin + ":/usr/bin:/bin" };
+    const node = (dir: string, args: string[], extra = {}) =>
+      promisify(execFile)(process.execPath, [join(dir, "work.ts"), ...args], { env:{ ...env, ...extra } });
+    const legacySocket = join(home, ".local/state/careerbrew/desktop/panel.sock");
+    children.push(spawn(process.execPath, [join(old, "work.ts"), "serve"], { env, stdio:"ignore" }));
+    await expect.poll(() => existsSync(legacySocket)).toBe(true);
+    const { stdout } = await node(old, ["start"]);
+    const url = stdout.trim().split(" ").at(-1)!;
+    const browser = { method:"POST", headers:{ Origin:new URL(url).origin, "X-Work-Browser":"a".repeat(32) } };
+    const list = () => fetch(url + "list", browser);
+    const { code } = await (await list()).json();
+    await node(old, ["pair", code]);
+    await node(old, ["track", a, "orca", a, "Coordinator", "working"]);
+    await node(old, ["track", b, "claude", "local_" + b, "Worker", "working", a]);
+    await node(old, ["track", c, "codex", c, "Nested worker", "working", b]);
+    const roster = (await (await list()).json()).rows;
+    expect(roster.map((row: { label:string }) => row.label)).toEqual(["Coordinator", "Worker", "Nested worker"]);
+    expect(roster[1].parent).toBe(roster[0].key);
+    expect(roster[2].parent).toBe(roster[1].key);
+    writeFileSync(join(home, "tabs.json"), JSON.stringify({ tabs:[
+      { url, title:"Work sessions", browserPageId:"released" },
+      { url:"http://127.0.0.1:21987/#/today", title:"Unrelated", browserPageId:"other" },
+    ] }));
+    try {
+      for (let n = 0; n < 2; n++) {
+        await node(__dirname, ["start"], { ORCA_AGENT_SESSION_ID:"orca_session_id:" + a });
+      }
+      const commands = readFileSync(join(home, "orca.log"), "utf8").split("\n");
+      expect(commands.filter(cmd => cmd.startsWith("browser tab create"))).toHaveLength(0);
+      expect(commands.filter(cmd => cmd.startsWith("browser tab switch"))).toEqual([
+        expect.stringContaining("--page released --focus"),
+        expect.stringContaining("--page released --focus"),
+      ]);
+      expect(existsSync(to.path)).toBe(false);
+      expect((await (await list()).json()).rows).toEqual(roster);
+    } finally {
+      if (existsSync(to.path)) await control(to, { op:"retire" });
+    }
+  });
+}, 30000);
 
 it("replaces a daemon that runs other code and keeps its links and windows, not its codes", async () => {
   await upgrade(async ({ home, to, children, spawnFrom, labels }) => {
