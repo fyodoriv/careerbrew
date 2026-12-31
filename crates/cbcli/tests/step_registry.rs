@@ -152,6 +152,20 @@ fn python_registry() -> &'static str {
                 "   \"day.loop\": {\n    \"archived\": \"append\"\n   },\n",
                 "",
             );
+        // #3170: the native flag precedes the required file, so remove
+        // its trailing comma instead of a preceding argument's comma.
+        for command in ["sync.export", "sync.import"] {
+            let row = text.find(&format!("\"name\": \"{command}\"")).unwrap();
+            let start = row
+                + text[row..]
+                    .find("    {\n     \"name\": \"scores\",")
+                    .unwrap();
+            let end = start + text[start..].find("\n    },\n").unwrap() + "\n    },\n".len();
+            assert!(
+                text[start..end].contains("transfer only public lesson scores in either direction")
+            );
+            text.replace_range(start..end, "");
+        }
         for help in [
             "ask now for a leak or after an hour for a broken main branch",
             // #3166: options of an existing command. NEW_COMMANDS counts rows only.

@@ -21,6 +21,583 @@ const NOW: &str = "2026-11-20T09:00:00+00:00";
 const SETTINGS: &str =
     "ladder: synthetic-ladder\ntarget_level: 4\ntheme: dark\nnote: synthetic text\n";
 
+fn score_home(role: &str) -> Home {
+    let h = prepare_step(
+        &Setup {
+            id: "scores",
+            cli: &[],
+            files: &[],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    std::fs::create_dir_all(h.data.join("teach")).unwrap();
+    std::fs::write(h.data.join("machine.yaml"), format!("role: {role}\n")).unwrap();
+    h
+}
+
+fn score_cli(h: &Home, args: &[&str], code: i32) -> String {
+    let out = native_command(h, args).output().unwrap();
+    assert_eq!(out.status.code(), Some(code), "{args:?} {out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    let mut words = args.to_vec();
+    if words.first() == Some(&"sync") {
+        *words.last_mut().unwrap() = "scores.enc";
+    }
+    println!("careerbrew {}\n{}", words.join(" "), text);
+    text
+}
+
+#[test]
+fn scores_requires_exact_spelling_and_never_echoes_attached_values() {
+    strict(NOW);
+    for role in ["personal", "corporate"] {
+        let h = score_home(role);
+        for action in ["export", "import"] {
+            let run = |flag: &str| {
+                native_command(&h, &["sync", action, flag, "scores.enc"])
+                    .output()
+                    .unwrap()
+            };
+            let short = run("--s");
+            let control = run("--z");
+            assert_eq!(short.status.code(), Some(2));
+            assert_eq!(short.stdout, control.stdout);
+            let legacy = String::from_utf8(control.stderr).unwrap();
+            assert!(legacy.ends_with("unrecognized arguments: --z\n"));
+            assert_eq!(
+                String::from_utf8(short.stderr).unwrap(),
+                legacy.replace("--z\n", "--s\n")
+            );
+            for attached in [
+                run("--scores=mockco"),
+                native_command(&h, &["sync", "--unknown", action, "--scores=mockco"])
+                    .output()
+                    .unwrap(),
+                native_command(&h, &["sync", action, "--scores=mockco"])
+                    .output()
+                    .unwrap(),
+            ] {
+                assert_eq!(attached.status.code(), Some(2));
+                assert!(attached.stdout.is_empty());
+                assert_eq!(
+                    String::from_utf8(attached.stderr).unwrap(),
+                    format!("usage: careerbrew sync {action} --scores <file>\n")
+                );
+            }
+        }
+    }
+}
+
+fn score_pair(a: &Home, b: &Home) -> String {
+    let key =
+        careerbrew_vault::sync::pair_init(&a.home.join(".config/careerbrew/pair.key"), &a.data)
+            .unwrap();
+    careerbrew_vault::sync::pair_join(&b.home.join(".config/careerbrew/pair.key"), &b.data, &key)
+        .unwrap();
+    key
+}
+
+#[test]
+fn score_transfer_is_closed_in_both_directions() {
+    strict(NOW);
+    let a = score_home("corporate");
+    let b = score_home("personal");
+    let path = bundle(&a);
+    let export = ["sync", "export", "--scores", &path];
+    let import = ["sync", "import", "--scores", &path];
+    assert!(score_cli(&a, &export, 2).contains("careerbrew pair init"));
+    let key = score_pair(&a, &b);
+    let inside = a.data.join("scores.enc");
+    score_cli(
+        &a,
+        &["sync", "export", "--scores", inside.to_str().unwrap()],
+        2,
+    );
+    assert!(!inside.exists());
+    std::fs::write(
+        a.data.join("teach/state.json"),
+        r#"{"confirmed_patterns":["mockco","prompts and context"],"project":"mockco"}"#,
+    )
+    .unwrap();
+    score_cli(&a, &["sync", "export", &path], 2);
+    score_cli(&a, &export, 0);
+    let raw = std::fs::read(&path).unwrap();
+    let private_copy = b.data.join("scores.enc");
+    std::fs::write(&private_copy, &raw).unwrap();
+    score_cli(
+        &b,
+        &["sync", "import", "--scores", private_copy.to_str().unwrap()],
+        2,
+    );
+    assert!(!b.data.join("teach/lesson-scores.json").exists());
+    score_cli(&a, &export, 2);
+    assert_eq!(std::fs::read(&path).unwrap(), raw);
+    let plain = open_bundle(&a, &path);
+    assert!(!std::str::from_utf8(&plain).unwrap().contains("mockco"));
+    let file: Value = serde_json::from_slice(&plain).unwrap();
+    assert_eq!(file.as_object().unwrap().len(), 5);
+    assert_eq!(file["kind"], "lesson-scores");
+    assert_eq!(file["version"], 1);
+    assert_eq!(file["id"].as_str().unwrap().len(), 16);
+    assert_eq!(file["made"], "2026-11-20");
+    let rows = file["rows"].as_array().unwrap();
+    let topics = careerbrew_vault::lesson_scores::topics().unwrap();
+    assert_eq!(rows.len(), topics.len());
+    for (row, t) in rows.iter().zip(topics) {
+        assert_eq!(
+            *row,
+            json!({"topic":t.id,"score":if t.id=="context"{100}else{0},"next":null})
+        );
+    }
+    score_cli(&b, &["sync", "import", &path], 2);
+    let record = b.data.join("teach/lesson-scores.json");
+    let put = |value: &Value, key: &str| {
+        let sealed = careerbrew_vault::seal(key, &serde_json::to_vec(value).unwrap()).unwrap();
+        std::fs::write(&path, &sealed[careerbrew_vault::MAGIC.len()..]).unwrap();
+    };
+    for (pointer, field, value) in [
+        ("", "note", json!("mockco")),
+        ("/rows/0", "note", json!("mockco")),
+        ("/rows/0", "topic", json!("mockco")),
+        ("/rows/0", "score", json!(101)),
+        ("/rows/0", "score", json!(-1)),
+        ("/rows/0", "score", json!("100")),
+        ("/rows/0", "next", json!(NOW)),
+        ("", "version", json!(2)),
+    ] {
+        let mut bad = file.clone();
+        bad.pointer_mut(pointer).unwrap()[field] = value;
+        put(&bad, &key);
+        score_cli(&b, &import, 2);
+        assert!(!record.exists());
+    }
+    std::fs::write(&path, &raw).unwrap();
+    score_cli(&b, &import, 0);
+    let saved = std::fs::read(&record).unwrap();
+    assert!(saved.starts_with(careerbrew_vault::MAGIC));
+    std::fs::write(&path, &raw[..raw.len() / 2]).unwrap();
+    assert_eq!(
+        score_cli(&b, &import, 2),
+        "error: Check the pairing key and copy the complete score file again.\n"
+    );
+    assert_eq!(std::fs::read(&record).unwrap(), saved);
+    let other = score_home("personal");
+    put(
+        &file,
+        &careerbrew_vault::sync::pair_init(&other.home.join("other.key"), &other.data).unwrap(),
+    );
+    score_cli(&b, &import, 2);
+    assert_eq!(std::fs::read(&record).unwrap(), saved);
+    put(&json!({"from":"personal","payload":{"settings":{}}}), &key);
+    score_cli(&a, &import, 2);
+    put(&json!({"from":"corporate","payload":{"settings":{}}}), &key);
+    assert!(score_cli(&b, &["sync", "import", &path], 2).contains("corporate data stays"));
+    let reverse = bundle(&b);
+    score_cli(&b, &["sync", "export", "--scores", &reverse], 0);
+    score_cli(&a, &["sync", "import", "--scores", &reverse], 0);
+}
+#[test]
+fn imported_mastery_skips_the_first_lesson_until_undo() {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("corporate");
+    score_pair(&a, &b);
+    std::fs::write(
+        b.data.join("settings.yaml"),
+        "timezone: UTC\ncards_new_per_day: 0\n",
+    )
+    .unwrap();
+    std::fs::write(b.data.join("goals.yaml"),"queue:\n- id: ai\n  kind: learn\n  title: Learn AI\n  topics: [ai engineering]\n  minutes_per_day: 60\n").unwrap();
+    let next = || -> Value {
+        let mut step: Value =
+            serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap();
+        // Each call starts a new wall-clock timer, even for the same lesson.
+        step.as_object_mut().unwrap().remove("started");
+        step
+    };
+    let measure = || -> Value {
+        let out = native_command(&b, &["work", "measure", "--step", "12", "--json"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let before = next();
+    assert_eq!(before["kind"], "lesson");
+    let pattern = before["pattern"].as_str().unwrap();
+    let state = a.data.join("teach/state.json");
+    std::fs::write(&state, json!({"confirmed_patterns":[pattern]}).to_string()).unwrap();
+    let path = bundle(&b);
+    let receive = || score_cli(&b, &["sync", "import", "--scores", &path], 0);
+    let send = || score_cli(&a, &["sync", "export", "--scores", &path], 0);
+    let missing = measure();
+    assert!(missing["score_files"].is_null() && missing["taught_twice"].is_null());
+    send();
+    receive();
+    let after = next();
+    assert_eq!(after["kind"], "lesson");
+    assert_ne!(after["pattern"], before["pattern"]);
+    let record = b.data.join("teach/lesson-scores.json");
+    std::fs::remove_file(&record).unwrap();
+    assert_eq!(next(), before);
+    receive();
+    let log = b.data.join("teach/steps.jsonl");
+    std::fs::write(
+        &log,
+        json!({"kind":"lesson","ref":pattern,"at":NOW,"outcome":"confirmed","seconds":10})
+            .to_string(),
+    )
+    .unwrap();
+    receive();
+    let report = measure();
+    assert_eq!(report["score_files"], 1);
+    assert_eq!(report["taught_twice"], 1);
+    strict("2026-12-17T09:00:00+00:00");
+    assert_eq!(measure()["taught_twice"], 1);
+    strict("2026-12-18T09:00:00+00:00");
+    let expired = measure();
+    assert_eq!(expired["score_files"], 0);
+    assert_eq!(expired["taught_twice"], 0);
+    strict(NOW);
+    std::fs::remove_file(&record).unwrap();
+    receive();
+    assert_eq!(measure()["taught_twice"], 0);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::write(&state, "{}").unwrap();
+    send();
+    receive();
+    assert_eq!(measure()["score_files"], 2);
+    assert_eq!(next()["pattern"], before["pattern"]);
+    std::fs::write(&log, "{}").unwrap();
+    let missing_kind = measure();
+    assert!(missing_kind["score_files"].is_null() && missing_kind["taught_twice"].is_null());
+    for outcome in [Value::Null, json!(false), json!("")] {
+        std::fs::write(
+            &log,
+            json!({"kind":"lesson","ref":pattern,"at":NOW,"outcome":outcome}).to_string(),
+        )
+        .unwrap();
+        let unknown = measure();
+        assert!(unknown["taught_twice"].is_null());
+        assert!(unknown["taught_twice_reason"]
+            .as_str()
+            .unwrap()
+            .contains("lesson record"));
+    }
+    std::fs::write(
+        &log,
+        json!({"kind":"lesson","ref":pattern,"at":NOW,"outcome":"confirmed"}).to_string(),
+    )
+    .unwrap();
+    assert_eq!(measure()["taught_twice"], 0);
+    std::fs::write(&record, "{").unwrap();
+    let broken = measure();
+    for key in ["taught_twice", "score_files"] {
+        assert!(broken[key].is_null());
+        assert!(broken[format!("{key}_reason")]
+            .as_str()
+            .unwrap()
+            .contains("record"));
+    }
+}
+
+#[test]
+fn daily_undo_takes_effect_on_the_next_day_and_damage_keeps_teaching() {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("corporate");
+    score_pair(&a, &b);
+    std::fs::write(
+        b.data.join("settings.yaml"),
+        "timezone: UTC\ncards_new_per_day: 0\ndaily_lesson: true\n",
+    )
+    .unwrap();
+    std::fs::write(b.data.join("goals.yaml"), "queue:\n- {id: ai, kind: learn, title: Learn AI, topics: [ai engineering], minutes_per_day: 60}\n").unwrap();
+    let daily = || -> Value {
+        serde_json::from_str(&score_cli(&b, &["teach", "next", "--daily", "--json"], 0)).unwrap()
+    };
+    let next = || -> Value {
+        serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap()
+    };
+    let first = next();
+    std::fs::write(
+        a.data.join("teach/state.json"),
+        json!({"confirmed_patterns":[first["pattern"]]}).to_string(),
+    )
+    .unwrap();
+    let path = bundle(&a);
+    score_cli(&a, &["sync", "export", "--scores", &path], 0);
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+    let kept = daily();
+    assert_eq!(kept["kind"], "lesson");
+    assert_ne!(kept["ref"], first["pattern"]);
+    let record = b.data.join("teach/lesson-scores.json");
+    std::fs::remove_file(&record).unwrap();
+    assert_eq!(next()["pattern"], first["pattern"]);
+    assert_eq!(daily(), kept);
+    strict("2026-11-21T09:00:00+00:00");
+    assert_eq!(daily()["ref"], first["pattern"]);
+    std::fs::write(&record, "{").unwrap();
+    for pick in [next(), daily()] {
+        assert_eq!(pick["kind"], "lesson");
+        assert_eq!(
+            pick.get("pattern").unwrap_or(&pick["ref"]),
+            &first["pattern"]
+        );
+        let why = pick["why"].as_str().unwrap();
+        assert_eq!(why.matches("teach/lesson-scores.json").count(), 1);
+        assert!(why.contains("careerbrew sync import --scores <file>"));
+        assert!(!why.contains(&b.home.display().to_string()));
+    }
+    std::fs::remove_file(&record).unwrap();
+    assert_eq!(daily()["why"], kept["why"]);
+}
+#[test]
+fn sealed_scores_without_a_key_leave_the_local_daily_pick_unsaved() {
+    let pick = daily_pick_without_key();
+    assert_unsaved(&pick);
+}
+
+fn assert_unsaved(pick: &Value) {
+    assert_eq!(pick["unsaved"], true, "missing unsaved marker");
+}
+
+#[test]
+#[should_panic(expected = "missing unsaved marker")]
+fn daily_pick_without_the_unsaved_marker_fails_the_contract() {
+    let mut pick = daily_pick_without_key();
+    pick.as_object_mut().unwrap().remove("unsaved");
+    assert_unsaved(&pick);
+}
+
+fn daily_pick_without_key() -> Value {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("corporate");
+    score_pair(&a, &b);
+    let path = bundle(&a);
+    score_cli(&a, &["sync", "export", "--scores", &path], 0);
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+    std::fs::write(
+        b.data.join("settings.yaml"),
+        "timezone: UTC\ncards_new_per_day: 0\ndaily_lesson: true\n",
+    )
+    .unwrap();
+    std::fs::write(b.data.join("goals.yaml"), "queue:\n- {id: ai, kind: learn, title: Learn AI, topics: [ai engineering], minutes_per_day: 60}\n").unwrap();
+    std::fs::remove_file(&b.key).unwrap();
+    let args = ["teach", "next", "--daily", "--json"];
+    let pick: Value = serde_json::from_str(&score_cli(&b, &args, 0)).unwrap();
+    assert_eq!(pick["kind"], "lesson");
+    let empty = tempfile::tempdir().unwrap();
+    let out = native_command(&b, &args)
+        .env("CAREERBREW_EXERCISES", empty.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let notice: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(notice["title"], "No lesson due today.");
+    for item in [&pick, &notice] {
+        assert!(item["why"].as_str().unwrap().contains(
+            "Delete teach/lesson-scores.json and repeat careerbrew sync import --scores <file>"
+        ));
+    }
+    assert!(!Path::new(&b.key).exists());
+    assert!(!b.data.join("teach/daily.json").exists());
+    pick
+}
+
+#[test]
+fn imported_zero_keeps_new_cards_for_a_locally_confirmed_lesson() {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("corporate");
+    score_pair(&a, &b);
+    std::fs::write(
+        b.data.join("settings.yaml"),
+        "timezone: UTC\ncards_new_per_day: 1\n",
+    )
+    .unwrap();
+    std::fs::write(b.data.join("goals.yaml"), "queue:\n- {id: ai, kind: grow, title: Learn AI, topics: [ai engineering], minutes_per_day: 60}\n").unwrap();
+    std::fs::write(
+        b.data.join("teach/state.json"),
+        r#"{"confirmed_patterns":["python for ai work"]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        b.data.join("teach/steps.jsonl"),
+        json!({"kind":"exercise","ref":"parse-jsonl-log","outcome":"pass","at":NOW,"seconds":10})
+            .to_string(),
+    )
+    .unwrap();
+    let next = || -> Value {
+        serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap()
+    };
+    let local = next();
+    assert_eq!(local["card"]["mode"], "new");
+    let path = bundle(&a);
+    score_cli(&a, &["sync", "export", "--scores", &path], 0);
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+    assert_eq!(next()["card"]["id"], local["card"]["id"]);
+}
+
+#[test]
+fn imported_scores_do_not_require_cards_for_goal_setup_or_approval() {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("personal");
+    score_pair(&a, &b);
+    let path = bundle(&a);
+    score_cli(&a, &["sync", "export", "--scores", &path], 0);
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+    std::fs::create_dir_all(b.data.join("tutor")).unwrap();
+    std::fs::write(b.data.join("tutor/card-state.json"), "{").unwrap();
+    std::fs::write(b.data.join("goals.yaml"), "queue: []\n").unwrap();
+    let next = || -> Value {
+        serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap()
+    };
+    assert_eq!(next()["kind"], "goal");
+    std::fs::write(b.data.join("approvals.json"), r#"[{"id":"a1","title":"Synthetic ask","detail":"","by":"agent","at":"2026-11-20T08:00:00+00:00","status":"pending","note":""}]"#).unwrap();
+    assert_eq!(next()["kind"], "approve");
+}
+
+#[test]
+fn imported_zero_keeps_the_local_retry_and_exercise_review_day() {
+    check_local_exercise_day(0);
+}
+
+#[test]
+fn imported_fifty_keeps_the_local_retry_and_exercise_review_day() {
+    check_local_exercise_day(50);
+}
+
+fn check_local_exercise_day(score: u8) {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("corporate");
+    let key = score_pair(&a, &b);
+    let path = bundle(&a);
+    let file = json!({
+        "kind":"lesson-scores", "version":1, "id":"0123456789abcdef", "made":"2026-11-20",
+        "rows":[{"topic":"python", "score":score, "next":"2026-11-21"}]
+    });
+    let sealed = careerbrew_vault::seal(&key, &serde_json::to_vec(&file).unwrap()).unwrap();
+    std::fs::write(&path, &sealed[careerbrew_vault::MAGIC.len()..]).unwrap();
+    std::fs::write(
+        b.data.join("settings.yaml"),
+        "timezone: UTC\ncards_new_per_day: 0\n",
+    )
+    .unwrap();
+    std::fs::write(b.data.join("goals.yaml"), "queue:\n- {id: ai, kind: grow, title: Learn AI, topics: [ai engineering], minutes_per_day: 60}\n").unwrap();
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+
+    let exercise = "parse-jsonl-log";
+    std::fs::create_dir_all(b.data.join("tutor")).unwrap();
+    for (passed, at) in [
+        (false, "2026-11-17T08:00:00+00:00"),
+        (true, "2026-07-01T09:00:00+00:00"),
+    ] {
+        let attempt = json!({"exercise":exercise,"at":at,"correct":passed});
+        std::fs::write(
+            b.data.join("tutor/exercise-attempts.jsonl"),
+            attempt.to_string(),
+        )
+        .unwrap();
+        let pending = if passed { vec![] } else { vec![exercise] };
+        std::fs::write(
+            b.data.join("teach/state.json"),
+            json!({"retry_later":pending}).to_string(),
+        )
+        .unwrap();
+        let step: Value =
+            serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap();
+        assert_eq!(
+            step["exercise"]["id"], exercise,
+            "score={score}, passed={passed}"
+        );
+        assert_eq!(step["retry"], true);
+    }
+}
+
+#[test]
+fn later_card_day_wins_and_a_due_card_is_a_review() {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("corporate");
+    score_pair(&a, &b);
+    let schedule = |h: &Home, day: &str| {
+        std::fs::create_dir_all(h.data.join("tutor")).unwrap();
+        let state = json!({"kb-8e311336a457":{"card_id":1,"difficulty":6.4133,"due":format!("{day}T06:30:00+00:00"),"last_review":"2026-11-17T06:29:00+00:00","stability":0.212,"state":1,"step":0}});
+        std::fs::write(h.data.join("tutor/card-state.json"), state.to_string()).unwrap();
+        std::fs::write(
+            h.data.join("settings.yaml"),
+            "timezone: UTC\ncards_new_per_day: 0\n",
+        )
+        .unwrap();
+    };
+    schedule(&a, "2026-11-21");
+    schedule(&b, "2026-11-19");
+    std::fs::write(b.data.join("goals.yaml"),"queue:\n- {id: ai, kind: grow, title: Learn AI, topics: [ai engineering], minutes_per_day: 60}\n").unwrap();
+    std::fs::write(
+        a.data.join("teach/state.json"),
+        r#"{"confirmed_patterns":["python for ai work"]}"#,
+    )
+    .unwrap();
+    let path = bundle(&a);
+    score_cli(&a, &["sync", "export", "--scores", &path], 0);
+    let file: Value = serde_json::from_slice(&open_bundle(&a, &path)).unwrap();
+    assert_eq!(file["rows"][0]["next"], "2026-11-21");
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+    let next = || -> Value {
+        serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap()
+    };
+    assert_ne!(next()["kind"], "card");
+    strict("2026-11-21T09:00:00+00:00");
+    assert_eq!(next()["card"]["mode"], "review");
+    schedule(&b, "2026-11-22");
+    assert_ne!(next()["kind"], "card");
+    let attempts = b.data.join("tutor/exercise-attempts.jsonl");
+    let exercise = "parse-jsonl-log";
+    for passed in [false, true] {
+        let row = json!({"exercise":exercise,"at":"2026-07-01T09:00:00+00:00","correct":passed});
+        std::fs::write(&attempts, row.to_string()).unwrap();
+        std::fs::write(
+            b.data.join("teach/state.json"),
+            json!({"retry_later":[exercise]}).to_string(),
+        )
+        .unwrap();
+        // The local card is due tomorrow, later than the imported day.
+        assert_ne!(next()["exercise"]["id"], exercise);
+        schedule(&b, "2026-11-19");
+        strict(NOW);
+        // The imported day now wins over the local card.
+        assert_ne!(next()["exercise"]["id"], exercise);
+        std::fs::remove_file(b.data.join("tutor/card-state.json")).unwrap();
+        strict("2026-11-21T09:00:00+00:00");
+        assert_eq!(next()["exercise"]["id"], exercise);
+        if !passed {
+            // A failed due retry leaves the timer but still needs its next hint.
+            let failed =
+                json!({"exercise":exercise,"at":"2026-11-21T08:00:00+00:00","correct":false});
+            std::fs::write(&attempts, format!("{row}\n{failed}\n")).unwrap();
+            std::fs::write(
+                b.data.join("teach/state.json"),
+                json!({"retry_later":[],"retry_since":{(exercise):row["at"]}}).to_string(),
+            )
+            .unwrap();
+            let retry = next();
+            assert_eq!(retry["exercise"]["id"], exercise);
+            assert_eq!(retry["attempts"], 2);
+        }
+        schedule(&b, "2026-11-22");
+    }
+    // A failed attempt today leaves this review open across an import.
+    std::fs::write(b.data.join("teach/state.json"), "{}").unwrap();
+    let passed = json!({"exercise":exercise,"at":"2026-07-01T09:00:00+00:00","correct":true});
+    let open = json!({"exercise":exercise,"at":"2026-11-21T08:00:00+00:00","correct":false});
+    std::fs::write(&attempts, format!("{passed}\n{open}\n")).unwrap();
+    assert_eq!(next()["exercise"]["id"], exercise);
+}
 /// An absolute bundle path outside the data root, inside the scenario's
 /// home (restored before every run).
 fn bundle(home: &Home) -> String {
