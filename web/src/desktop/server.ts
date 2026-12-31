@@ -5,7 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type Socket } from "node:net";
 import { command, locations, navigate } from "./host.ts";
-import { exercise, type Window } from "./interview.ts";
+import { exercise, validExercise, type Window } from "./interview.ts";
 import { rows, track, type Link, type Row } from "./sessions.ts";
 
 const random = () => randomBytes(16).toString("hex");
@@ -115,9 +115,11 @@ export function panel(open: typeof exercise = exercise, identity = "", reads = s
       if (!row) throw new Error("Unknown row.");
       return { message: await navigate(row) };
     } else if (input.op === "vim") {
+      const expected = input.expected;
+      if (expected !== undefined && !validExercise(expected)) throw new Error("Invalid exercise.");
       // Two clicks must not both see no practice terminal.
       const next = opening.catch(() => undefined)
-        .then(() => open(input.general ? "practice" : undefined, windows.get(String(input.window)) ?? {}));
+        .then(() => open(input.general ? "practice" : undefined, windows.get(String(input.window)) ?? {}, expected));
       opening = next;
       return await next;
     } else throw new Error("Unknown operation.");

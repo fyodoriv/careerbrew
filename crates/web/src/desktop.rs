@@ -33,7 +33,7 @@ fn user() -> u32 {
 /// Where the daemon of one data root listens. A home folder too long for a
 /// socket address uses a private folder under `/tmp`.
 fn location(home: &Path, id: &str) -> PathBuf {
-    let name = format!("p3-{}.sock", &id[..16]);
+    let name = format!("p4-{}.sock", &id[..16]);
     let path = home.join(".local/state/careerbrew/desktop").join(&name);
     if path.as_os_str().len() <= SOCKET_BYTES {
         return path;
@@ -75,6 +75,14 @@ fn hex(text: &str, length: usize) -> bool {
     text.len() == length && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// The shape of an exercise id.
+fn exercise_id(text: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    text.len() <= 96
+        && text.bytes().next().is_some_and(plain)
+        && text.bytes().all(|b| plain(b) || b == b'_' || b == b'-')
+}
+
 /// A tab's pairing secret: 32 random bytes in hex.
 pub(crate) fn tab_secret(text: &str) -> bool {
     hex(text, 64)
@@ -92,11 +100,19 @@ pub(crate) fn request(path: &str, body: &[u8], corporate: bool) -> Option<Value>
     match path {
         "/api/desktop/sessions" => Some(json!({"op": "list"})),
         "/api/desktop/focus" => Some(json!({"op": "focus", "key": field("key")?})),
-        "/api/desktop/vim" => Some(json!({
-            "op": "vim",
-            "window": field("window").unwrap_or(""),
-            "general": corporate,
-        })),
+        "/api/desktop/vim" => {
+            let mut request = json!({
+                "op": "vim",
+                "window": field("window").unwrap_or(""),
+                "general": corporate,
+            });
+            // The exercise the page shows. The daemon only compares it with
+            // the current one: it never chooses what to open.
+            if let Some(expected) = body.get("expected") {
+                request["expected"] = expected.as_str().filter(|id| exercise_id(id))?.into();
+            }
+            Some(request)
+        }
         _ => None,
     }
 }
@@ -126,6 +142,14 @@ mod tests {
             request("/api/desktop/vim", br#"{"general":false}"#, true),
             Some(json!({"op": "vim", "window": "", "general": true}))
         );
+        assert_eq!(
+            request("/api/desktop/vim", br#"{"expected":"two-sum"}"#, false),
+            Some(json!({"op": "vim", "window": "", "general": false, "expected": "two-sum"}))
+        );
+        for bad in [r#""../x""#, r#""-x""#, r#""""#, "1", "null"] {
+            let body = format!(r#"{{"expected":{bad}}}"#);
+            assert_eq!(request("/api/desktop/vim", body.as_bytes(), false), None);
+        }
         assert!(tab_secret(&"0f".repeat(32)));
         assert!(!tab_secret(&"0F".repeat(32)));
         assert!(!tab_secret("abc"));

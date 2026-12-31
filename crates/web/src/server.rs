@@ -2520,7 +2520,7 @@ mod tests {
             let real = std::fs::canonicalize(&root).unwrap();
             let mut id = format!("{:x}", Sha256::digest(real.as_os_str().as_bytes()));
             id.truncate(32);
-            let listener = UnixListener::bind(dir.join(format!("p3-{}.sock", &id[..16]))).unwrap();
+            let listener = UnixListener::bind(dir.join(format!("p4-{}.sock", &id[..16]))).unwrap();
             let daemon = std::thread::spawn(move || {
                 let mut seen = Vec::new();
                 for reply in ["{\"ok\":true}\n", "{\"ok\":true,\"code\":\"abc\"}\n"] {

@@ -1,6 +1,6 @@
 // This desktop adapter runs in Node. It calls the installed CLI for all
 // career data. Host-specific commands stay outside the browser.
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, realpathSync, rmdirSync, unlinkSync } from "node:fs";
 import { connect } from "node:net";
@@ -10,25 +10,18 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
-import { claudeTarget, orca, workspace } from "./host.ts";
-import { edit, exercise } from "./interview.ts";
+import { checkout, claudeTarget, dataRoot, orca, workspace } from "./host.ts";
+import { draftFile, draftScope, edit, exercise } from "./interview.ts";
 import { serve } from "./server.ts";
 
 const state = join(homedir(), ".local/state/careerbrew/desktop");
 
-// The data root the careerbrew CLI and its web server use here, as a real path.
-export function dataRoot(env: NodeJS.ProcessEnv, checkout: () => string) {
-  const set = env.CAREERBREW_HOME;
-  if (set !== undefined && (!set.trim() || /^~[^/]/.test(set))) throw new Error("Check CAREERBREW_HOME.");
-  const root = set === undefined ? join(checkout(), "private")
-    : set === "~" || set.startsWith("~/") ? join(env.HOME ?? homedir(), set.slice(1)) : set;
-  return realpathSync.native(root);
-}
+export { dataRoot };
 
 // One socket per data root. `location` in crates/web/src/desktop.rs agrees.
 export function target(root: string, home = homedir()) {
   const id = createHash("sha256").update(root).digest("hex").slice(0, 32);
-  const name = "p3-" + id.slice(0, 16) + ".sock";
+  const name = "p4-" + id.slice(0, 16) + ".sock";
   let dir = join(home, ".local/state/careerbrew/desktop");
   // macOS holds 103 bytes of a socket path.
   if (Buffer.byteLength(join(dir, name)) > 103) dir = "/tmp/careerbrew-desktop-" + process.getuid!();
@@ -45,11 +38,7 @@ export function privateDir(dir: string) {
 }
 
 function current() {
-  const found = target(dataRoot(process.env, () => {
-    const checkout = execFileSync("careerbrew", ["where"], { encoding: "utf8", timeout: 30000 }).trim();
-    if (!checkout.startsWith("/")) throw new Error("Update careerbrew first.");
-    return checkout;
-  }));
+  const found = target(dataRoot(process.env, checkout));
   privateDir(found.dir);
   return found;
 }
@@ -217,8 +206,23 @@ async function approve() {
   console.log("Approved. That browser is now signed in to careerbrew at http://127.0.0.1:" + port + "/.");
 }
 
+// Grades the saved draft of this data root, so the chat never builds its path.
+// Run it only when the owner asks.
+function grade(id: string, seconds: string) {
+  if (!/^\d{1,6}$/.test(seconds)) throw new Error("Give the seconds spent.");
+  const file = draftFile(homedir(), id, draftScope(process.env, checkout));
+  if (!lstatSync(file).isFile()) throw new Error("Unknown exercise.");
+  const result = spawnSync("careerbrew",
+    ["teach", "complete", "exercise:" + id, "--code-file", file, "--seconds", seconds], { stdio: "inherit" });
+  process.exitCode = result.status ?? 1;
+}
+
 async function main([op, ...args]: string[]) {
-  if (op === "edit") return edit(args[0]);
+  if (op === "edit" && args.length === 1) return edit(args[0]);
+  // A separate name: an older copy of this file refuses it instead of
+  // opening the default folder's draft.
+  if (op === "edit-in" && args.length === 2) return edit(args[1], args[0]);
+  if (op === "grade" && args.length === 2) return grade(args[0], args[1]);
   process.umask(0o077);
   if (op === "serve") {
     const to = current();

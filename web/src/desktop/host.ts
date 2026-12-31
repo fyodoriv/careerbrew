@@ -1,5 +1,6 @@
-import { execFile } from "node:child_process";
-import { globSync, lstatSync, readFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { globSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { destination, type Place, type Row } from "./sessions.ts";
@@ -11,6 +12,21 @@ export async function command(name: string, args: string[]) {
     ? { ...process.env, CAREERBREW_EVENTS: "off", DO_NOT_TRACK: "1" } : process.env;
   const reply = await run(name, args, { env, timeout: 5000, maxBuffer: 8 * 1024 * 1024 });
   return JSON.parse(reply.stdout);
+}
+
+export function checkout() {
+  const path = execFileSync("careerbrew", ["where"], { encoding: "utf8", timeout: 30000 }).trim();
+  if (!path.startsWith("/")) throw new Error("Update careerbrew first.");
+  return path;
+}
+
+// The data root the careerbrew CLI and its web server use here, as a real path.
+export function dataRoot(env: NodeJS.ProcessEnv, checkout: () => string) {
+  const set = env.CAREERBREW_HOME;
+  if (set !== undefined && (!set.trim() || /^~[^/]/.test(set))) throw new Error("Check CAREERBREW_HOME.");
+  const root = set === undefined ? join(checkout(), "private")
+    : set === "~" || set.startsWith("~/") ? join(env.HOME ?? homedir(), set.slice(1)) : set;
+  return realpathSync.native(root);
 }
 
 export async function orca(...args: string[]) {

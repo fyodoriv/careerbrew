@@ -396,7 +396,7 @@ describe("Teach me on a desktop panel writes code in Interview Vim", () => {
     open("#/teach");
   });
 
-  it("keeps the statement, has no code field, and sends only this window's key", async () => {
+  it("keeps the statement, has no code field, and sends this window's key with the shown exercise", async () => {
     open(`#/teach?panel=${key}`);
     const s = teacher("personal");
     render(<TeachView />);
@@ -406,7 +406,7 @@ describe("Teach me on a desktop panel writes code in Interview Vim", () => {
     expect(screen.queryByRole("textbox", { name: "Your solution" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Run and submit" })).toBeNull();
     expect(screen.getByText("Grade my saved exercise contains-duplicate")).toBeInTheDocument();
-    expect(s.posts).toEqual([{ path: "/api/desktop/vim", body: { window: key } }]);
+    expect(s.posts).toEqual([{ path: "/api/desktop/vim", body: { window: key, expected: "contains-duplicate" } }]);
   });
 
   it("loads a changed exercise, and drops the reply about the old one", async () => {

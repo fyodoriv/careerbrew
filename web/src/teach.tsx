@@ -115,7 +115,7 @@ function DesktopAnswer({ ex, onReload }: { ex: NonNullable<Step["exercise"]>; on
     <>
       {/* The panel button opens this exercise on a personal machine only. Elsewhere it opens general practice. */}
       {role === "personal"
-        ? <InterviewVim />
+        ? <InterviewVim expected={ex.id} />
         : <p className="callout">To write your answer, type in your /work chat: <code>Open exercise {ex.id} in Interview Vim</code></p>}
       <p>When your answer is ready, save and close Vim with <code>:wq</code>. Then type in your /work chat: <code>Grade my saved exercise {ex.id}</code></p>
       <p className="muted small">Only you decide when to submit. Saving or closing Vim sends nothing.</p>

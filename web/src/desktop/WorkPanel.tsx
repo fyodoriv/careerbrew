@@ -93,14 +93,15 @@ export function WorkSessions() {
   );
 }
 
-export function InterviewVim() {
+export function InterviewVim({ expected }: { expected?: string }) {
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<{ message: string; command?: string } | null>(null);
   const open = async () => {
     setBusy(true);
     setReply(null);
     try {
-      setReply(await api.desktopVim(capturePanel()));
+      const key = capturePanel();
+      setReply(await (expected ? api.desktopVim(key, expected) : api.desktopVim(key)));
     } catch (error) {
       setReply({ message: error instanceof ApiError && error.status === 404
         ? "Run /work in your desktop app, then try again."

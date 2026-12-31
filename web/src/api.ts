@@ -619,7 +619,8 @@ export const api = {
   runActionOrThrow,
   desktopSessions: () => call<{ rows: DesktopRow[] }>("/api/desktop/sessions", { method: "POST", body: "{}" }, true),
   desktopFocus: (key: string) => call<{ message: string }>("/api/desktop/focus", { method: "POST", body: JSON.stringify({ key }) }),
-  desktopVim: (window: string) => call<{ message: string; command?: string }>("/api/desktop/vim", { method: "POST", body: JSON.stringify({ window }) }),
+  // `expected`: the lesson exercise on screen. The desktop opens nothing if it is no longer current.
+  desktopVim: (window: string, expected?: string) => call<{ message: string; command?: string }>("/api/desktop/vim", { method: "POST", body: JSON.stringify({ window, expected }) }),
   notifications: view<Notifications>("/api/notifications"),
   notificationAct: (id: string, action: NotificationAction) => call<Notifications>(`/api/notifications/${encodeURIComponent(id)}/${action}`, { method: "POST", body: "{}" }),
   config: view<{ settings: Setting[] }>("/api/config"),

@@ -847,7 +847,7 @@ fn a_desktop_tab_signs_in_only_after_the_daemon_approves_it() {
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     let root = home.data.canonicalize().unwrap();
     let id = format!("{:x}", Sha256::digest(root.as_os_str().as_bytes()));
-    let listener = UnixListener::bind(dir.join(format!("p3-{}.sock", &id[..16]))).unwrap();
+    let listener = UnixListener::bind(dir.join(format!("p4-{}.sock", &id[..16]))).unwrap();
     let port = server.1;
     let daemon = std::thread::spawn(move || {
         for reply in [

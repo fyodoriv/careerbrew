@@ -50,8 +50,8 @@ In these examples `panel` means `node "$(careerbrew where)/web/src/desktop/work.
 
 Use this for **every coding exercise** in /work, including drills. Keep the problem in the chat and let the owner write the answer. Never open an outside terminal.
 
-- For a current `teach next --json` exercise run `panel exercise`. It uses only the exercise id and starter or saved draft. It never opens a reference solution.
+- For a current `teach next --json` exercise run `panel exercise`. It uses only the exercise id and starter or saved draft. It never opens a reference solution. The button on Teach me also sends the exercise on screen. If the lesson moved on, nothing opens: press **Load the current step**.
 - For another coding drill, run `panel practice SHORT-NAME` with a safe, stable lowercase name such as `practice-log`. Use only general exercises on a work Mac. Respect the job-search gate.
 - Use the native split or terminal tab. Orca requests it automatically. If a command comes back, run it with an in-app terminal action when supported. Otherwise show that one command to run in the app's integrated terminal. Never open Vim in a hidden agent shell. Reuse the active exercise tab.
-- Use the dotfiles Interview Vim profile. F5 runs the file. Save and close with `:wq`. Local answers stay in `~/interview-practice/NAME.py`. Opening the same exercise preserves edits. A missing profile leaves the exercise pending.
-- Wait for the owner to submit. Only then pass the saved file to the normal grading step, such as `careerbrew teach complete exercise:NAME --code-file ~/interview-practice/NAME.py --seconds N` with the measured time. Never auto-submit on save or exit.
+- Use the dotfiles Interview Vim profile. F5 runs the file. Save and close with `:wq`. Local answers stay in `~/interview-practice/NAME.py` for the checkout's own `private` data folder. Each other data folder has its own subfolder and terminal title, both named by a short hash of the folder's real path. Opening the same exercise preserves edits. A missing profile leaves the exercise pending.
+- Wait for the owner to submit. Only then run `panel grade NAME SECONDS` with the measured time, and the same `CAREERBREW_HOME` as the window. It passes that data folder's draft to `careerbrew teach complete`. Do not build the file path yourself. Never auto-submit on save or exit.

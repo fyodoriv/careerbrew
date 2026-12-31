@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { exerciseFile, interviewProfile } from "./interview.ts";
+import { draftScope, exerciseFile, interviewProfile } from "./interview.ts";
 import { connect } from "node:net";
 import { claudeTarget } from "./host.ts";
 import { listen, panel, pairing } from "./server.ts";
@@ -188,7 +188,7 @@ it("names one socket per real data root, within the macOS limit", () => {
     expect(dataRoot({}, () => { mkdirSync(join(base, "private")); return base; })).toBe(join(base, "private"));
     for (const bad of ["", " ", "~other/a", join(base, "missing")]) expect(() => root(bad)).toThrow();
     expect(target(a, base).path).not.toBe(target(b, base).path);
-    expect(target(a, base).path.startsWith(base + "/.local/state/careerbrew/desktop/p3-")).toBe(true);
+    expect(target(a, base).path.startsWith(base + "/.local/state/careerbrew/desktop/p4-")).toBe(true);
     // The Rust server computes this same digest (crates/web/src/desktop.rs).
     expect(target("/data/a").id).toBe("46d2cd93b6563c6305b5e8c071660b73");
     const long = target(a, "/h/" + "a".repeat(100));
@@ -292,4 +292,97 @@ it("answers one fixed request per connection and refuses the rest", async () => 
     server.close();
     rmSync(dir, { recursive:true, force:true });
   }
+});
+
+// A real daemon with a stand-in CLI whose current lesson is exercise "bee".
+// Each data root gets its own daemon under one home, and an Orca stand-in
+// records every terminal request.
+async function lessons(names: string[], run: (at: {
+  home: string; log: () => string;
+  open: (name: string, extra: object) => Promise<{ message: string; command?: string }>;
+}) => Promise<void>) {
+  const home = realpathSync(mkdtempSync("/tmp/drafts-"));
+  const children: ChildProcess[] = [];
+  try {
+    const bin = join(home, "bin"), checkout = join(home, "checkout");
+    mkdirSync(bin);
+    mkdirSync(join(checkout, "private"), { recursive:true });
+    // The CLI can name its checkout through a link.
+    symlinkSync(checkout, join(home, "current"));
+    writeFileSync(join(home, ".vimrc-interview"), "set number");
+    writeFileSync(join(bin, "careerbrew"), '#!/bin/sh\nif [ "$1" = where ]; then echo "$HOME/current"; exit; fi\n'
+      + 'printf \'{"kind":"exercise","id":"exercise:bee","exercise":{"id":"bee","starter":"%s"}}\' '
+      + '"$(basename "$CAREERBREW_HOME")"\n', { mode:0o755 });
+    writeFileSync(join(bin, "orca"), '#!/bin/sh\necho "$*" >>"$HOME/orca.log"\n'
+      + 'echo \'{"ok":true,"result":{"terminals":[],"terminal":{"handle":"t"}}}\'\n', { mode:0o755 });
+    const daemons = new Map<string, ReturnType<typeof target>>();
+    for (const name of names) {
+      const root = name === "private" ? join(checkout, "private") : join(home, name);
+      mkdirSync(root, { recursive:true });
+      const to = target(root, home);
+      privateDir(to.dir);
+      await daemon(to, at => {
+        children.push(spawn(process.execPath, [join(__dirname, "work.ts"), "serve"], {
+          stdio:"ignore", env:{ HOME:home, CAREERBREW_HOME:at.root, PATH:bin + ":/usr/bin:/bin" },
+        }));
+      });
+      await control(to, { op:"window", key:"a".repeat(32), host:"orca", tree:"id:tree" });
+      daemons.set(name, to);
+    }
+    await run({
+      home,
+      log: () => existsSync(join(home, "orca.log")) ? readFileSync(join(home, "orca.log"), "utf8") : "",
+      open: async (name, extra) => await control(daemons.get(name)!, { op:"vim", window:"a".repeat(32), ...extra }) as
+        unknown as { message:string; command?:string },
+    });
+  } finally {
+    for (const child of children) child.kill("SIGKILL");
+    rmSync(home, { recursive:true, force:true });
+  }
+}
+
+it("opens no editor when the displayed exercise is no longer current", async () => {
+  await lessons(["private"], async ({ home, log, open }) => {
+    expect((await open("private", { expected:"ay" })).message).toContain("Load the current step");
+    expect(existsSync(join(home, "interview-practice"))).toBe(false);
+    expect(log()).toBe("");
+    for (const expected of ["../bee", "", 1]) await expect(open("private", { expected })).rejects.toThrow();
+    expect((await open("private", { expected:"bee" })).message).toBe("Requested Interview Vim in Orca.");
+    expect(readFileSync(join(home, "interview-practice/bee.py"), "utf8")).toBe("private");
+  });
+}, 30000);
+
+it("keeps the drafts and terminals of two data roots apart", async () => {
+  await lessons(["private", "work", "other"], async ({ home, log, open }) => {
+    for (const name of ["private", "work", "other"]) await open(name, {});
+    const scopes = ["work", "other"].map(name => target(join(home, name), home).id.slice(0, 16));
+    const read = (dir: string) => readFileSync(join(home, "interview-practice", dir, "bee.py"), "utf8");
+    expect([read(""), read(scopes[0]), read(scopes[1])]).toEqual(["private", "work", "other"]);
+    const created = log().split("\n").filter(line => line.startsWith("terminal create"));
+    expect(created[0]).toContain("--title Interview Vim · bee --command");
+    expect(created[0]).toMatch(/work\.ts" edit bee /);
+    for (const n of [0, 1]) {
+      expect(created[n + 1]).toContain("--title Interview Vim · bee · " + scopes[n] + " --command");
+      expect(created[n + 1]).toContain('work.ts" edit-in ' + scopes[n] + " bee ");
+    }
+    expect(log()).not.toContain(home);
+  });
+}, 30000);
+
+it("treats a link to the checkout's own data folder as the default", () => {
+  const base = realpathSync(mkdtempSync("/tmp/scope-"));
+  try {
+    mkdirSync(join(base, "checkout/private"), { recursive:true });
+    mkdirSync(join(base, "other"));
+    symlinkSync(join(base, "checkout"), join(base, "current"));
+    const scope = (set: string | undefined, checkout = "current") =>
+      draftScope({ CAREERBREW_HOME:set }, () => join(base, checkout));
+    expect(scope(undefined)).toBe("");
+    expect(scope(join(base, "checkout/private"))).toBe("");
+    expect(scope(join(base, "current/private"), "checkout")).toBe("");
+    expect(scope(join(base, "other"))).toBe(target(join(base, "other")).id.slice(0, 16));
+    // A checkout without its own data folder never claims another one.
+    expect(scope(join(base, "other"), "missing")).not.toBe("");
+    expect(() => exerciseFile(base, "bee", "", "../x")).toThrow();
+  } finally { rmSync(base, { recursive:true, force:true }); }
 });
