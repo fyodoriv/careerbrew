@@ -423,3 +423,11 @@ Prediction against 0546e2aef before changing selection.
 - **Success** — Zero lost matches for unchanged inputs, zero stale matches after a change or negative decision and zero false warnings for a matched task. Every tested refusal explains what to check. No worker activity claim from a saved start.
 - **Pivot** — One wrong admission or lost match calls for separate evidence storage. One misleading message calls for tracking the cause closer to the decision.
 - **Anchor** — US-3163 limits weekly upkeep starts. An unreliable retry can stop the next goal task.
+
+### Protect a newer match during an overlapping retry (#3163)
+
+- **Hypothesis** — A failed check that started before a successful local match can overwrite it because the write lock protects only a full model answer. Checking the saved row again under the same lock will keep the newer evidence.
+- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-queue-91dc -f part=native-cli -f suites='step_work_label step_work_rank step_work_measure'`. Save a match during an in-flight check, then fail that check. Include a changed task, an owner decision and a full model decision as controls.
+- **Success** — Zero matches lost to a failed concurrent write, zero stale matches applied to a changed task and zero lost owner decisions.
+- **Pivot** — One lost decision or stale match calls for revision tracking per task.
+- **Anchor** — US-3163 and the local match retry prediction above. A failed check cannot disprove a concurrent successful check.
