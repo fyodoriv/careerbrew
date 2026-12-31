@@ -12,6 +12,7 @@ pub mod stages;
 pub mod status;
 pub mod steps;
 pub mod synthetic;
+pub mod task_board;
 pub mod work_session;
 
 use careerbrew_projects::{ProjectError, Result};

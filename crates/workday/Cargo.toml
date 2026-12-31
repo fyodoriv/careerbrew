@@ -11,6 +11,7 @@ careerbrew-setup = { path = "../setup" }
 careerbrew-policy = { path = "../policy" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-sessions = { path = "../sessions" }
+serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
 regex = "=1.13.2"

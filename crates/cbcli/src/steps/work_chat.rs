@@ -26,7 +26,7 @@ const MAX: usize = 2000;
 const KEEP: &str = "Keep the handover text in the temporary file.";
 type Result<T> = std::result::Result<T, String>;
 
-fn save_error(action: &str, error: StoreError) -> String {
+pub(super) fn save_error(action: &str, error: StoreError) -> String {
     let reason = match error {
         StoreError::Io(e) => match e.kind() {
             ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
@@ -143,10 +143,7 @@ struct Chat {
     tokens: u64,
 }
 
-fn current() -> Result<Chat> {
-    let id = careerbrew_sessions::app::calling()
-        .pop()
-        .ok_or("no unambiguous chat id")?;
+pub(super) fn log(id: &str, name: &str) -> Option<PathBuf> {
     let claude = || {
         locate(
             &host("CLAUDE_CONFIG_DIR", ".claude", "projects"),
@@ -163,13 +160,28 @@ fn current() -> Result<Chat> {
             3,
         )
     };
-    let (name, path) = if std::env::var("CLAUDE_CODE_SESSION_ID").ok().as_ref() == Some(&id) {
+    if name == "claude" {
+        claude()
+    } else {
+        codex()
+    }
+}
+pub(super) fn identity(id: &str) -> (&'static str, Option<PathBuf>) {
+    let claude = || log(id, "claude");
+    let codex = || log(id, "codex");
+    if std::env::var("CLAUDE_CODE_SESSION_ID").ok().as_deref() == Some(id) {
         ("claude", claude())
     } else if let Some(path) = codex() {
         ("codex", Some(path))
     } else {
         ("claude", claude())
-    };
+    }
+}
+fn current() -> Result<Chat> {
+    let id = careerbrew_sessions::app::calling()
+        .pop()
+        .ok_or("no unambiguous chat id")?;
+    let (name, path) = identity(&id);
     let path = path.ok_or("no file for this chat")?;
     let file = regular(&path).ok_or("cannot read the current chat file")?;
     let tokens = newest(file, name == "claude")
@@ -217,10 +229,10 @@ fn repository() -> Option<String> {
     slug(name).then(|| name.to_ascii_lowercase())
 }
 
-fn note(file: &str) -> Result<String> {
+pub(super) fn note(file: &str, option: &str) -> Result<String> {
     let mut text = String::new();
     regular(Path::new(file))
-        .ok_or("Use a regular file for --handover.")?
+        .ok_or_else(|| format!("Use a regular file for {option}."))?
         .read_to_string(&mut text)
         .map_err(|_| "Use a readable UTF-8 file.")?;
     if text.trim().is_empty() {
@@ -357,7 +369,7 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
         ctx,
         chat.as_ref().ok(),
         issue,
-        file.map(note).transpose()?,
+        file.map(|file| note(file, "--handover")).transpose()?,
         limit,
     )?;
     let number = issue.map_or_else(|| "N".into(), |n| n.to_string());
