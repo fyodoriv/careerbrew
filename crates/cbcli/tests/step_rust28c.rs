@@ -413,6 +413,12 @@ fn damaged_records_of_the_focus_family_are_refused() {
                 "note-title" => ("title", "line 1"),
                 "note-tags" => ("tags", "line 1"),
                 "plan-folder" if args[0] == "work" => ("schedule", "item 1, key schedule"),
+                "work-folder" if args[0] == "work" => {
+                    // Only the PM commands read the saved question window.
+                    let focus = observe_current(&home, args, &Side::Native);
+                    assert_eq!(focus.code, Some(0), "{focus:?}");
+                    continue;
+                }
                 "work-folder" if args[0] == "day" => ("work", "item 1, key work"),
                 "plan-step" => ("title", "item 1, key title"),
                 "tasks-folder" => ("tasks", "item 1, key tasks"),

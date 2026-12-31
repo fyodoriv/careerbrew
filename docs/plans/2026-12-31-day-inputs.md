@@ -69,6 +69,9 @@ A lock or output written without reading its contents does not count.
 The agent wildcard excludes the events file listed above it.
 A watcher turn also rebuilds the inbox from suggestions and signal resets.
 It ranks open questions after dismissals and checks the PM edit and reset paths even before a sent update exists.
+The manual turn also checks the board path for links and folders without reading board rows.
+Workday plans validate loops, sessions, agent events and project promises.
+The PM commands check the dated work files for carried questions. Focus skips that window.
 Log and end rank saved questions with signal resets. They do not regenerate suggestions.
 History reads the saved history after building its plan.
 Only render checks the previous update stamp for stale output.

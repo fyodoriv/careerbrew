@@ -1637,12 +1637,9 @@ impl DayReader {
             "work/team.yaml" => self == Run,
             "goals.yaml" | "work/projects.yaml" => true,
             "jobs/search.json" => !unread_search(rel),
-            _ if BOARD_FILES.contains(&rel)
-                || rel.starts_with("work/live/")
-                || rel.starts_with("work/agents/") =>
-            {
-                false
-            }
+            // Manual turns list the board and refuse a folder in its place.
+            _ if BOARD_FILES.contains(&rel) => watch,
+            _ if rel.starts_with("work/live/") || rel.starts_with("work/agents/") => false,
             _ if rel.starts_with("ladders/") => !workday && rel.ends_with(".yaml"),
             _ if rel.starts_with("out/reports/job-switch-") => !workday,
             _ if rel.starts_with("day/pm-sending-") => self == Send,
@@ -1651,14 +1648,9 @@ impl DayReader {
             _ if rel.starts_with("day/log-") => report,
             _ if rel.starts_with("day/handoff-") => self == End,
             _ if dated_day_file(rel, "", ".jsonl") => self != Plan && !workday,
-            _ if matches!(
-                rel,
-                ".plaintext"
-                    | "settings.yaml"
-                    | "machine.yaml"
-                    | "profile.yaml"
-                    | "sensitive-terms.txt"
-            ) || plugin_file(rel) =>
+            _ if matches!(rel, ".plaintext" | "settings.yaml" | "machine.yaml")
+                || super::rust28c::output_terms_file(rel)
+                || plugin_file(rel) =>
             {
                 true
             }
@@ -2572,13 +2564,12 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     }
     if opts.records {
         super::rust28b::day::machine_ok(root).at(Stage::MACHINE)?;
-        if reader.is_none_or(|r| r == DayReader::End) && !stores_ok(root) {
+        if !stores_ok(root) {
             return None.at(Stage::RECORDS);
         }
     }
     let installed = plan_plugins(ctx).at(Stage::PLUGINS)?;
-    if opts.used && !opts.started && !matches!(reader, Some(DayReader::Workday | DayReader::Render))
-    {
+    if opts.used && !opts.started {
         super::rust28b::day::projects_ok(root).at(Stage::PROJECTS)?;
     }
     let mut settings = pin_clock(root).at(Stage::CLOCK)?;
