@@ -1642,6 +1642,32 @@ fn native_turn_with_job_target() {
     native_turn_beside(TARGET);
 }
 
+fn quiet_turn_with_damaged_live_sources(args: &[&str]) {
+    let home = Home::new();
+    let first = home.run(&["day", "watch", "once"]);
+    assert!(first.status.success(), "{first:?}");
+    assert!(home.data().join("day/log-2026-12-03.md").is_file());
+    home.write(LIVE.0, "sources: [\n");
+    let out = home.run(args);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(home.cycles(), 2);
+    assert!(home.python_starts().is_empty());
+    for stream in [out.stdout, out.stderr] {
+        let text = String::from_utf8(stream).unwrap();
+        assert!(!text.contains(LIVE.0), "{text}");
+    }
+}
+
+#[test]
+fn manual_turn_ignores_damaged_live_sources_until_feed_is_due() {
+    quiet_turn_with_damaged_live_sources(&["day", "watch", "once"]);
+}
+
+#[test]
+fn loop_ignores_damaged_live_sources_until_feed_is_due() {
+    quiet_turn_with_damaged_live_sources(&["__day-watch", "--interval=1", "--turns=1"]);
+}
+
 #[test]
 fn manual_turn_names_damaged_live_sources() {
     let home = Home::new();
