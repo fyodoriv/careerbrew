@@ -165,6 +165,7 @@ The preview lists unfinished places under `places`, with handles, apart from the
 Their `state` is `reserved` or `started`. `started` records a past launch and does not show that a worker is live.
 A refused reservation says when it knows the task is blocked, assigned, closed, finished or has an open PR.
 A failed rescreen keeps a saved local match while the title, body, visibility and goal stay the same.
+A failed screen also leaves a match or full answer that another screen saved while it ran.
 Read the issues again before each reservation. Check the launch options with `careerbrew actions work.rank --json`.
 A repeat records nothing, urgent work takes no place, and an unavailable task or a second upkeep start beyond the allowance is refused.
 Run `careerbrew work rank --finished PROJECT#N` only once the issue is closed or the task is otherwise complete. A merge alone is not completion.

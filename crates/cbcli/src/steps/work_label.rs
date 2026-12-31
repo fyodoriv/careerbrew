@@ -430,11 +430,13 @@ fn save(ctx: &Ctx, updates: Updates, snapshot: &Value) -> Result<(), String> {
         let mut labels = load(ctx)?;
         for ((name, number), row) in updates {
             let current = &labels[&name][&number];
-            let concurrent_model = row["fallback"] == true
+            // A failed screen disproves nothing another screen saved meanwhile:
+            // a full answer or a local match. The digest still limits a match.
+            let newer_evidence = row["fallback"] == true
                 && current["digest"].is_string()
-                && current["fallback"] != true
+                && (current["fallback"] != true || current["screen_match"] == true)
                 && current != &snapshot[&name][&number];
-            if row["owner"] == true || (current["owner"] != true && !concurrent_model) {
+            if row["owner"] == true || (current["owner"] != true && !newer_evidence) {
                 labels[&name][&number] = row;
             }
         }
