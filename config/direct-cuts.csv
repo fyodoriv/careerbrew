@@ -41,6 +41,7 @@ crates/cbcli/src/steps/rust29b_connectors.rs,2,timestamp and normalized inputs f
 crates/cbcli/src/steps/rust29f_refresh.rs,1,popup text is hidden before this cut
 crates/cbcli/src/steps/rust29o_day_run.rs,2,cuts a commit hash and a list of promises
 crates/cbcli/src/steps/unowned.rs,2,text is hidden before this cut
+crates/cbcli/src/steps/work_chat.rs,1,cuts a list or number, not text
 crates/day/src/focus.rs,1,cuts a list or number, not text
 crates/day/src/inbox.rs,2,hex ids and a rule name used as id
 crates/day/src/log_detail.rs,1,cuts a list or number, not text

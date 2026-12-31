@@ -162,6 +162,7 @@ work.check.done native
 work.check.list native
 work.brief native
 work.start native
+work.chat native
 work.measure native
 work.rank native
 work.label native

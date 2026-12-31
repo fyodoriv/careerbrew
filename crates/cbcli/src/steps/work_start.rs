@@ -68,6 +68,7 @@ pub fn checked(host: &str, line: &str) -> bool {
 
 const GUIDE: &str = "Read skills/careerbrew-work-plan/SKILL.md steps 3 and 4 under the directory from careerbrew where before review or merge.";
 const RULES: &[&str] = &[
+    "Run careerbrew work chat --issue {issue} first, after each finished part and before each wait, and follow what it says.",
     "Read the issue and comments, check open PRs, claim it if eligible and make one draft PR. Include Hypothesis, Measurement, Success, Pivot and Anchor.",
     "Keep hooks, approvals, sandbox and leak checks. Leave hosted tests on CI. Comment any blocker and stop.",
     "Put Author session: <id> on its own PR line using the review gate. Only in careerbrew with worker merging enabled, use the step 4 draft check to mark your own PR ready.",
@@ -78,11 +79,12 @@ const RULES: &[&str] = &[
 fn message(issue: i64, rules: &[&str]) -> String {
     let mut text = format!("Work only on issue #{issue} in this checkout. {GUIDE}");
     for rule in rules {
+        let rule = rule.replace("{issue}", &issue.to_string());
         if text.chars().count() + rule.chars().count() + 2 > 4000 {
             break;
         }
         text.push(' ');
-        text.push_str(rule);
+        text.push_str(&rule);
     }
     text
 }
@@ -137,7 +139,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let complete = format!(
         "Work only on issue #{issue} in this checkout. {GUIDE} {}",
-        RULES.join(" ")
+        RULES.join(" ").replace("{issue}", &issue.to_string())
     );
     if careerbrew_policy::outputs::redact(&complete, &terms) != complete {
         return Some(refuse(

@@ -3186,6 +3186,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **As** an employee, **I want** a short start brief as the top of Today, **so that** I know the day in a few seconds.
 - **Acceptance criteria**:
   - Given a check still running, when I open the Today tab of the panel, then the brief already shows with that check named as pending.
+  - Given a worker without a saved handover, when `work chat` reads 149,999 input tokens, then it exits 0. At 150,001 it exits 1 and asks for a handover of at most 2,000 characters.
   - Given one eligible issue and no known pending approvals, when the agent runs `work start` for Codex or Claude, then it gets a launch line and a complete first message of at most 4,000 characters. No worker starts.
   - Given enabled Codex hooks awaiting approval in the worker checkout, when the agent runs `work start`, then it exits 2 with empty stdout and gives the count and the `/hooks` instruction on stderr.
   - Given a bare launch or a switch that weakens safety, when `work start` validates the finished command, then it refuses to print it.
