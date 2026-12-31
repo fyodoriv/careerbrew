@@ -3219,7 +3219,11 @@ fn handover_days_follow_claim_order_even_when_the_clock_moves_back() {
         old["handover_on_board_reason"],
         "handover_on_board: no board handover receipt"
     );
-    seed(&h,"day/chat-notes.json",&json!([{"repository":"sample/one","issue":42,"host":"codex","chat":"f","tokens":100,"saved":"2026-12-12T12:00:00Z","text":"offline"}]).to_string());
+    // The clock is December 30. No chat save has pruned the store.
+    let offline = |date| json!({"repository":"sample/one","issue":42,"host":"codex","chat":"f","tokens":100,"saved":format!("2026-12-{date}T12:00:00Z"),"text":"offline"});
+    seed(&h, "day/chat-notes.json", &json!([offline(15)]).to_string());
+    assert_eq!(read()["handover_on_board"], 2);
+    seed(&h, "day/chat-notes.json", &json!([offline(17)]).to_string());
     assert_eq!(read()["handover_on_board"], 0);
     seed(&h, "work/board.jsonl", &format!("{rows}broken\n"));
     let damaged = read();

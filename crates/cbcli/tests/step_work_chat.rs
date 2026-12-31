@@ -614,7 +614,7 @@ fn missing_key_keeps_both_ciphertexts() {
 fn interruption_after_first_rename_keeps_claim_until_retry() {
     use std::os::unix::process::ExitStatusExt;
     let h = home();
-    chat(&h, CODEX, "alpha", 500);
+    chat(&h, CODEX, "alpha", 150001);
     output(native_command(&h, TAKE).env(CODEX, "alpha"), 0);
     let before = fs::read(h.data.join(BOARD)).unwrap();
     // Suppress the second rename and kill the writer before it can roll back.
@@ -643,10 +643,39 @@ fn interruption_after_first_rename_keeps_claim_until_retry() {
     );
     assert_eq!(fs::read(h.data.join(BOARD)).unwrap(), before);
     assert!(output(native_command(&h, TAKE).env(CODEX, "beta"), 1).contains("held by"));
-    let read = report(cmd(&h, CODEX, "alpha").args(["--issue", "42"]), 0);
+    let issue = ["--issue", "42"];
+    let read = report(cmd(&h, CODEX, "alpha").args(issue), 1);
+    assert_eq!(read["state"], "hand_over");
     assert_eq!(read["handover"]["text"], "synthetic checkpoint");
+    let retry = output(cmd(&h, CODEX, "alpha").args(issue), 1);
+    assert!(retry
+        .lines()
+        .next()
+        .unwrap()
+        .contains("Run the same careerbrew work chat --issue 42 --handover FILE command again."));
+    assert!(!retry.contains("Stop here"));
+    assert_eq!(
+        report(&mut cmd(&h, CODEX, "alpha"), 0)["state"],
+        "handed_over"
+    );
+    assert_eq!(
+        report(
+            cmd(&h, CODEX, "alpha")
+                .args(issue)
+                .env("CAREERBREW_WORK_LEGACY", "1"),
+            0
+        )["state"],
+        "handed_over"
+    );
     for _ in 0..2 {
-        output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+        assert_eq!(
+            report(cmd(&h, CODEX, "alpha").args(SAVE), 0)["state"],
+            "handed_over"
+        );
+        assert_eq!(
+            report(cmd(&h, CODEX, "alpha").args(issue), 0)["state"],
+            "handed_over"
+        );
     }
     assert_eq!(next(&h)["id"], "b2");
     let key =
@@ -716,4 +745,32 @@ fn start_warns_only_for_unreadable_board() {
     );
     git(&h, &["remote", "remove", "origin"]);
     assert_eq!(output(&mut start(), 0).lines().count(), 2);
+}
+
+#[test]
+fn private_task_is_skipped_without_reporting_board_damage() {
+    let h = home();
+    git(
+        &h,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "git@github.com:sample/canaryword.git",
+        ],
+    );
+    chat(&h, CODEX, "alpha", 500);
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    fs::write(h.data.join("sensitive-terms.txt"), "canaryword\n").unwrap();
+    let start = output(&mut launch(&h, "42"), 0);
+    assert_eq!(
+        start.lines().nth(2),
+        Some("The task name holds a private term, so the board was not read.")
+    );
+    let board = next(&h);
+    assert_eq!(board["notice"], "Skipped tasks with private names.");
+    assert_eq!(board["waiting"], 0);
+    for text in [start, board.to_string()] {
+        assert!(!text.contains("canaryword") && !text.contains("Could not read"));
+    }
 }
