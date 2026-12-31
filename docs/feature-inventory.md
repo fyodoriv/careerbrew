@@ -607,6 +607,7 @@ Set `operator_sends_drafts` to `true` to skip send-only questions.
 
 **Work and Indie · Rank 36.** [Desktop sessions and Interview Vim](work-desktop.md). `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
 The claim list marks ended issue holders and shows how another chat can return their tasks.
+The #3164 watcher test ends five of sixteen workers and requires one finish per task.
 
 **Setup (3/5)** — Agent host controls or sequential fallback and tracked projects.
 
