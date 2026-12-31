@@ -280,9 +280,7 @@ fn start_checks_the_other_saved_inputs_with_a_chosen_team() {
         "selected_team: example\nladder: local-example\n",
         Some(HOURS),
     );
-    let ladder = std::fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml"))
-        .unwrap()
-        .replacen("id: generic-swe", "id: local-example", 1);
+    let ladder = common::recorded_ladder().replacen("id: generic-swe", "id: local-example", 1);
     std::fs::create_dir_all(h.data.join("ladders")).unwrap();
     std::fs::write(h.data.join("ladders/local-example.yaml"), ladder).unwrap();
     std::fs::write(

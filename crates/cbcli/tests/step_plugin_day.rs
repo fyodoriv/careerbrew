@@ -691,8 +691,7 @@ fn grading_with_inherited_project_priorities_matches_pythons_grade_events() {
 
 #[test]
 fn a_replaced_ladder_plans_and_grades_as_python_does() {
-    let base =
-        fs::read_to_string(common::repo().join("knowledge/ladders/generic-swe.yaml")).unwrap();
+    let base = common::recorded_ladder();
     let h = task_home(
         "provides:\n  ladders: ladders\n",
         &[("ladders/generic-swe.yaml", base.as_str())],
