@@ -1664,7 +1664,13 @@ fn attempt_ok(row: &Canon) -> bool {
 fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
     let goal_ok = |goal: &Canon| {
         matches!(goal, Canon::Map(_))
-            && entry(goal, "date").is_none_or(|date| matches!(date, Canon::Str(_)) || falsy(date))
+            && entry(goal, "date").is_none_or(|date| {
+                if matches!(date, Canon::Str(_)) || falsy(date) {
+                    return true;
+                }
+                let _ = crate::handover::watch_blame::<()>(crate::handover::WATCH_GOAL_DATE);
+                false
+            })
     };
     match goals {
         Canon::Null => true,

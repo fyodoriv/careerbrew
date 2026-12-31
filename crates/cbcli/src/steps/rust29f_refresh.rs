@@ -172,13 +172,12 @@ pub(super) const GAP_KEYS: &[&str] = &[
 /// and the ladders, less the example evidence sources. `day inbox` reads more
 /// of them. The source preflight already checked the connector list.
 /// `{day}` is today.
-const INBOX_ABSENT: [&str; 9] = [
+const INBOX_ABSENT: [&str; 8] = [
     "day/{day}.jsonl",
     "work/tasks.yaml",
     "work/feed/events.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
-    WATCH_SUGGESTIONS,
     "work/projects.yaml",
     "goals.yaml",
     "work/evidence.jsonl",
@@ -593,7 +592,8 @@ fn regenerate(
 /// The kept work records a watcher turn serves: each one absent, or in the
 /// shape Python writes. `watch_loop::read_as_python` checks them; a caller of
 /// `plan_work` without that check hands over with `keeps_work_records`.
-pub(super) const WORK_RECORDS: [&str; 6] = [
+pub(super) const WORK_RECORDS: [&str; 7] = [
+    WATCH_SUGGESTIONS,
     careerbrew_feed::unread::FILE,
     "work/evidence.jsonl",
     "work/feed/events.jsonl",
@@ -813,17 +813,20 @@ fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<V
     if read {
         for row in store
             .read_jsonl(&root.join(pm_learn::HISTORY), false)
-            .ok()?
+            .ok()
+            .or_else(|| watch_blame(pm_learn::HISTORY))?
         {
-            text_fields(&row, &["day", "from", "draft", "shown", "body", "saved"])?;
+            text_fields(&row, &["day", "from", "draft", "shown", "body", "saved"])
+                .or_else(|| watch_blame(pm_learn::HISTORY))?;
         }
         let resets = store
             .read_json(&root.join(pm_learn::RESETS), Canon::Null, false)
-            .ok()?;
+            .ok()
+            .or_else(|| watch_blame(pm_learn::RESETS))?;
         match &resets {
             Canon::Null => {}
             Canon::Map(pairs) if pairs.iter().all(|(_, at)| matches!(at, Canon::Str(_))) => {}
-            _ => return None,
+            _ => return watch_blame(pm_learn::RESETS),
         }
     }
     Some(days.into_iter().collect())
