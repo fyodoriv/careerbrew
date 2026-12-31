@@ -140,6 +140,8 @@ fn death_and_pid_reuse_but_never_age_allow_takeover() {
         let mut child = c
             .current_dir(&h.home)
             .env("CLAUDE_CODE_SESSION_ID", "a")
+            .env("TZ", "UTC")
+            .env("LC_ALL", "C")
             .args(["-c", r#""$@" && read -r done"#, "worker"])
             .arg(native_command(&h, TAKE).get_program())
             .args(TAKE)
@@ -156,10 +158,13 @@ fn death_and_pid_reuse_but_never_age_allow_takeover() {
         let mut row: Value = serde_json::from_str(&records(&h)).unwrap();
         assert_eq!(row["process"]["pid"], child.id());
         assert!(output(
-            cmd(&h, "b", TAKE).env("CAREERBREW_NOW", "2026-12-10T12:00:00+00:00"),
+            cmd(&h, "b", TAKE)
+                .env("TZ", "America/New_York")
+                .env("LC_ALL", "fr_FR.UTF-8")
+                .env("CAREERBREW_NOW", "2026-12-10T12:00:00+00:00"),
             1
         )
-        .contains("alive"));
+        .contains("(process alive)"));
         let takeover = if reuse {
             row["process"]["started_at"] = "earlier".into();
             let key = careerbrew_vault::synthetic::key_for_data(
@@ -368,4 +373,22 @@ fn next_needs_no_writer_lock_or_token_count() {
     fs::remove_file(&lock).unwrap();
     fs::create_dir(lock).unwrap();
     assert!(output(&mut cmd(&h, "alpha", NEXT), 0).contains("synthetic checkpoint"));
+}
+
+#[test]
+fn terminal_lists_claims_without_a_chat_and_refuses_damage() {
+    let h = home();
+    output(&mut cmd(&h, "alpha", TAKE), 0);
+    let list = || {
+        let mut c = native_command(&h, &["work", "claim", "list"]);
+        c.env("CAREERBREW_NATIVE_STDOUT_TTY", "1");
+        c
+    };
+    assert!(output(&mut list(), 0).contains(FIRST));
+    let v: Value = serde_json::from_str(&output(list().arg("--json"), 0)).unwrap();
+    assert_eq!(v["claims"][0]["resource"], FIRST);
+    assert_eq!(v["claims"][0]["session"], "alpha");
+    fs::write(h.data.join(FILE), b"broken").unwrap();
+    assert!(output(&mut list(), 2).contains("damaged"));
+    assert!(output(list().arg("--json"), 2).contains("damaged"));
 }

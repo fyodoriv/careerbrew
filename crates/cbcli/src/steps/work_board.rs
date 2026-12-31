@@ -235,7 +235,6 @@ pub(super) fn list(ctx: &Ctx, show: bool, json: bool) -> Result<Vec<String>> {
     if !path.try_exists().map_err(|e| error(e.into()))? {
         return Ok(vec![]);
     }
-    caller()?;
     let vault = Context::from_env().map_err(|_| DAMAGED)?;
     let board = read(&vault.store(), &path)?;
     let mut lines = Vec::new();
