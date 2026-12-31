@@ -462,3 +462,63 @@ fn next_skips_newly_private_tasks_in_both_formats() {
     assert_eq!(v["waiting"], 0);
     assert!(v["notice"].as_str().unwrap().contains("Skipped"));
 }
+
+#[test]
+fn unknown_restart_replaces_a_proven_dead_holder() {
+    let h = home();
+    std::os::unix::fs::symlink("/bin/bash", h.home.join("claude")).unwrap();
+    let mut holder = start_holder(&h);
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    let reply = output(&mut cmd(&h, "a", TAKE), 0);
+    assert_eq!(reply.lines().next(), Some(FIRST));
+    let saved = records(&h);
+    assert_eq!(saved.lines().count(), 2);
+    let row: Value = serde_json::from_str(saved.lines().next_back().unwrap()).unwrap();
+    assert_eq!(row["number"], 1);
+    assert_eq!(row.get("process"), Some(&Value::Null));
+    assert!(output(&mut cmd(&h, "b", TAKE), 1).contains("(process unknown)"));
+}
+
+#[test]
+fn private_task_names_are_refused_before_take_or_post() {
+    let h = home();
+    let task = "issue:canaryword/one#1";
+    fs::write(h.data.join("sensitive-terms.txt"), "canaryword\n").unwrap();
+    let mut take = cmd(&h, "alpha", &TAKE[..5]);
+    take.arg(task);
+    let mut json = add(&h, "alpha", "question", task);
+    json.arg("--json");
+    for mut c in [take, add(&h, "alpha", "question", task), json] {
+        let out = c.output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        let message = String::from_utf8(out.stderr).unwrap();
+        assert!(message.contains("issue number without the private name"));
+        assert!(!message.to_lowercase().contains("canaryword"));
+        assert!(!h.data.join(FILE).exists());
+    }
+}
+
+#[test]
+fn web_click_cannot_write_as_the_server_chat() {
+    let h = home();
+    let via = "CAREERBREW_NATIVE_VIA";
+    let refusal = "Run this in the chat that does the work.\n";
+    assert_eq!(output(cmd(&h, "alpha", TAKE).env(via, "ui"), 2), refusal);
+    assert!(!h.data.join(FILE).exists());
+    output(&mut cmd(&h, "alpha", TAKE), 0);
+    output(&mut add(&h, "beta", "question", TASK), 0);
+    let before = fs::read(h.data.join(FILE)).unwrap();
+    let mut answer = add(&h, "alpha", "fact", FIRST);
+    answer.args(["--answers", "b2"]);
+    for mut c in [
+        cmd(&h, "alpha", RELEASE),
+        add(&h, "alpha", "fact", FIRST),
+        answer,
+    ] {
+        assert_eq!(output(c.env(via, "ui"), 2), refusal);
+    }
+    assert!(output(cmd(&h, "alpha", NEXT).env(via, "ui"), 0).contains("b2 question"));
+    assert_eq!(fs::read(h.data.join(FILE)).unwrap(), before);
+}
