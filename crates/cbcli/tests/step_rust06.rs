@@ -355,6 +355,23 @@ fn daily_undo_takes_effect_on_the_next_day_and_damage_keeps_teaching() {
 }
 #[test]
 fn sealed_scores_without_a_key_leave_the_local_daily_pick_unsaved() {
+    let pick = daily_pick_without_key();
+    assert_unsaved(&pick);
+}
+
+fn assert_unsaved(pick: &Value) {
+    assert_eq!(pick["unsaved"], true, "missing unsaved marker");
+}
+
+#[test]
+#[should_panic(expected = "missing unsaved marker")]
+fn daily_pick_without_the_unsaved_marker_fails_the_contract() {
+    let mut pick = daily_pick_without_key();
+    pick.as_object_mut().unwrap().remove("unsaved");
+    assert_unsaved(&pick);
+}
+
+fn daily_pick_without_key() -> Value {
     strict(NOW);
     let a = score_home("personal");
     let b = score_home("corporate");
@@ -380,13 +397,48 @@ fn sealed_scores_without_a_key_leave_the_local_daily_pick_unsaved() {
     assert!(out.status.success());
     let notice: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(notice["title"], "No lesson due today.");
-    for item in [pick, notice] {
+    for item in [&pick, &notice] {
         assert!(item["why"].as_str().unwrap().contains(
             "Delete teach/lesson-scores.json and repeat careerbrew sync import --scores <file>"
         ));
     }
     assert!(!Path::new(&b.key).exists());
     assert!(!b.data.join("teach/daily.json").exists());
+    pick
+}
+
+#[test]
+fn imported_zero_keeps_new_cards_for_a_locally_confirmed_lesson() {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("corporate");
+    score_pair(&a, &b);
+    std::fs::write(
+        b.data.join("settings.yaml"),
+        "timezone: UTC\ncards_new_per_day: 1\n",
+    )
+    .unwrap();
+    std::fs::write(b.data.join("goals.yaml"), "queue:\n- {id: ai, kind: grow, title: Learn AI, topics: [ai engineering], minutes_per_day: 60}\n").unwrap();
+    std::fs::write(
+        b.data.join("teach/state.json"),
+        r#"{"confirmed_patterns":["python for ai work"]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        b.data.join("teach/steps.jsonl"),
+        json!({"kind":"exercise","ref":"parse-jsonl-log","outcome":"pass","at":NOW,"seconds":10})
+            .to_string(),
+    )
+    .unwrap();
+    let next = || -> Value {
+        serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap()
+    };
+    let local = next();
+    assert_eq!(local["card"]["mode"], "new");
+    let path = bundle(&a);
+    score_cli(&a, &["sync", "export", "--scores", &path], 0);
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+    assert_eq!(next()["card"]["id"], local["card"]["id"]);
 }
 
 #[test]

@@ -166,7 +166,9 @@ impl SharedLessons {
                 if deferred {
                     self.deferred.insert(tag.clone());
                 }
-                if own.score.max(remote.score) == 100 {
+                // Local confirmation opens practice cards. An imported zero
+                // must leave that practice available.
+                if remote.score == 100 {
                     self.new_tags.insert(tag);
                 }
             }
