@@ -620,6 +620,7 @@ fn each_blamed_part_names_one_ledger_row() {
         ("Cannot use the source cursors", 4),
         ("Cannot build today's log", 2),
         ("Cannot build today's inbox", 2),
+        ("A secret calendar subscription cannot use a proxy", 1),
         ("Unset CAREERBREW_EXTRA_KNOWLEDGE", 2),
         ("data file or folder is a link", 3),
     ];
