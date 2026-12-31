@@ -4,7 +4,7 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_OS:-} == Linux ]] || { echo "Expected hosted Linux, got another environment" >&2; exit 2; }
 
 fail() {
-  printf 'December upgrade (%s): %s\n' "${scenario:-setup}" "$1" >&2
+  printf 'December upgrade (%s): %s\n' "${scenario:-setup}" "$1" >&3
   exit 1
 }
 
@@ -35,9 +35,11 @@ matches() {
 
 # Only these two synthetic logs may be excerpted. Strip paths before truncating.
 excerpt() {
-  sed -E 's@/[^[:space:]]+@<path>@g' "$1" | tail -n 5 | cut -c1-240 >&2
+  sed -E 's@/[^[:space:]]+@<path>@g' "$1" | tail -n 5 | cut -c1-240 >&3
 }
 
+# Keep diagnostics separate from fixture output, even when errexit stops a scenario.
+exec 3>&2
 old=38daf0192ea9c92badce8c5c823f1fd853245f03
 head=$(git rev-parse HEAD)
 check "December ancestry" git merge-base --is-ancestor "$old" "$head"
@@ -114,12 +116,13 @@ rollback() (
   # An empty data folder also reports personal. The launcher must find the original record.
   env -u CAREERBREW_HOME careerbrew machine show | grep -Fx 'role: personal label: rollback-fixture' ||
     fail "restored personal role and label: expected exit 0, got $?"
-  echo "GREEN: pinned rollback reads encrypted roles and respects download approval"
+  echo "GREEN: pinned rollback reads encrypted roles and respects download approval" >&3
 )
 
 upgrade() (
   target=$1
   scenario=$2
+  trap 'fail "line $LINENO: expected exit 0, got $?"' ERR
   export HOME="$scratch/$scenario"
   export CAREERBREW_KEY_FILE="$HOME/fixture.key" CAREERBREW_ENCRYPT=on
   unset CAREERBREW_MACHINE_ROLE
@@ -139,7 +142,7 @@ upgrade() (
   matches "initial uv launcher" 'exec uv run' "$launcher"
   check "old console executable" test -x .venv/bin/careerbrew
   if [[ $scenario == missing-agentbrew ]]; then
-    if command -v agentbrew >/dev/null; then echo "Expected a runner without agentbrew"; exit 1; fi
+    if command -v agentbrew >/dev/null; then fail "expected agentbrew absent, got present"; fi
     mkdir -p "$HOME/.claude"
   elif [[ $scenario == sealed || $scenario == sealed-personal ]]; then
     careerbrew machine set personal
@@ -158,7 +161,7 @@ SH
   bare update-ref refs/heads/main "$target"
   status=0
   careerbrew day start --update-only >"$HOME/old.log" 2>&1 || status=$?
-  echo "December updater exit $status"
+  echo "December updater exit $status" >&3
   expect "fast-forward commit" "$target" "$(git rev-parse HEAD)"
   if [[ $target == "$control" || $scenario == missing-agentbrew ]]; then
     [[ $status != 0 ]] || fail "old updater: expected nonzero exit, got 0"
@@ -187,15 +190,16 @@ SH
       excerpt "$HOME/repair.log"
       fail "published repair: expected exit 0, got $rc"
     }
+    exec 2>&3
     check "repaired launcher mode=native" grep -qx 'mode=native' "$launcher"
     rc=0
-    actual=$(timeout 60 "$launcher" --version) || rc=$?
+    actual=$(timeout 60 "$launcher" --version 2>/dev/null) || rc=$?
     if [[ $rc != 0 || $actual != "$expected" ]]; then
       if [[ $actual == */* || $actual == *$'\n'* ]]; then actual='<unexpected output>'; fi
       echo "December upgrade ($scenario): repaired launcher version check failed: expected exit 0 '$expected', got $rc '${actual:0:120}'" >&2
       exit 1
     fi
-    echo "GREEN ($scenario): recovered the December launcher"
+    echo "GREEN ($scenario): recovered the December launcher" >&3
     exit 0
   fi
   # Late imports in the retired process can fail after a successful install.
@@ -248,17 +252,14 @@ SH
   expect "installed release" "$tag" "$(cat target/release/careerbrew-native.release)"
   check "native daily update" careerbrew day start --update-only
   absent "uv invocation" "$HOME/uv-attempt"
-  echo "GREEN ($scenario): native version and daily update succeeded"
+  echo "GREEN ($scenario): native version and daily update succeeded" >&3
   if [[ $scenario == normal ]]; then rollback; fi
 )
 
-# Keep fixture paths out of the job log without piping the scenario through
-# another command, which would disable errexit inside upgrade.
-run_scenario() (
-  log="$scratch/$2.log"
-  trap 'sed -E "s@/[^[:space:]]+@<path>@g" "$log"' EXIT
-  upgrade "$@" >"$log" 2>&1
-)
+run_scenario() {
+  echo "December scenario: $2" >&3
+  upgrade "$@" >"$scratch/$2.log" 2>&1
+}
 run_scenario "$control" control
 run_scenario "$head" normal
 run_scenario "$head" sealed
