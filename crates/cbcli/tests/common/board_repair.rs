@@ -43,14 +43,13 @@ fn replace(h: &Home, rows: &[Value]) {
 
 #[test]
 fn three_live_claims_change_no_work_file_or_data_version() {
-    use careerbrew_web::version::{files_version, CHANGE_DIRS};
+    use careerbrew_web::version::files_version;
     let h = setup();
     let mut children: Vec<_> = (1..=3)
         .map(|i| worker(&h, &format!("a{i}"), &format!("issue:sample/one#{i}")))
         .collect();
-    // Let the loop create its own bookkeeping before measuring a quiet turn.
-    output(&mut watch(&h), 0);
-    let version = || files_version(&h.data, CHANGE_DIRS);
+    // The loop writes day state even without repairs. Check its work inputs here.
+    let version = || files_version(&h.data, &["work"]);
     let before = version();
     let log = output(&mut watch(&h), 0);
     assert!(!log.contains("tasks returned"));
@@ -195,7 +194,7 @@ fn damaged_board_warns_once() {
     assert_eq!(fs::read(h.data.join(FILE)).unwrap(), b"broken");
 }
 
-// Observe the open file descriptor while the watcher waits for our lock.
+// Observe the kernel's wait queue without reading another process's files.
 // No delay decides which writer wins.
 #[cfg(target_os = "linux")]
 #[test]
@@ -218,12 +217,15 @@ fn refresh_handover_and_finish_before_lock_cancel_the_return() {
         lock.lock().unwrap();
         let mut child = watch(&h).spawn().unwrap();
         let end = std::time::Instant::now() + Duration::from_secs(10);
-        let descriptors = format!("/proc/{}/fd", child.id());
+        let waiter = child.id().to_string();
         loop {
-            if fs::read_dir(&descriptors)
+            if fs::read_to_string("/proc/locks")
                 .unwrap()
-                .flatten()
-                .any(|f| fs::read_link(f.path()).ok().as_ref() == Some(&path))
+                .lines()
+                .any(|line| {
+                    let mut fields = line.split_whitespace();
+                    fields.nth(1) == Some("->") && fields.nth(3) == Some(waiter.as_str())
+                })
             {
                 break;
             }

@@ -1039,6 +1039,7 @@ fn turn(
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
     }
+    crate::steps::work_repair::turn(ctx, store, log);
     if interval.is_some() {
         if let Some(problem) = interval_problem(ctx, store) {
             log(&problem);
