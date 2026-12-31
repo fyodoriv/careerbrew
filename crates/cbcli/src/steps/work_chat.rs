@@ -143,7 +143,7 @@ struct Chat {
     tokens: u64,
 }
 
-pub(super) fn identity(id: &str) -> (&'static str, Option<PathBuf>) {
+pub(super) fn log(id: &str, name: &str) -> Option<PathBuf> {
     let claude = || {
         locate(
             &host("CLAUDE_CONFIG_DIR", ".claude", "projects"),
@@ -160,6 +160,15 @@ pub(super) fn identity(id: &str) -> (&'static str, Option<PathBuf>) {
             3,
         )
     };
+    if name == "claude" {
+        claude()
+    } else {
+        codex()
+    }
+}
+pub(super) fn identity(id: &str) -> (&'static str, Option<PathBuf>) {
+    let claude = || log(id, "claude");
+    let codex = || log(id, "codex");
     if std::env::var("CLAUDE_CODE_SESSION_ID").ok().as_deref() == Some(id) {
         ("claude", claude())
     } else if let Some(path) = codex() {
@@ -220,10 +229,10 @@ fn repository() -> Option<String> {
     slug(name).then(|| name.to_ascii_lowercase())
 }
 
-fn note(file: &str) -> Result<String> {
+pub(super) fn note(file: &str, option: &str) -> Result<String> {
     let mut text = String::new();
     regular(Path::new(file))
-        .ok_or("Use a regular file for --handover.")?
+        .ok_or_else(|| format!("Use a regular file for {option}."))?
         .read_to_string(&mut text)
         .map_err(|_| "Use a readable UTF-8 file.")?;
     if text.trim().is_empty() {
@@ -360,7 +369,7 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
         ctx,
         chat.as_ref().ok(),
         issue,
-        file.map(note).transpose()?,
+        file.map(|file| note(file, "--handover")).transpose()?,
         limit,
     )?;
     let number = issue.map_or_else(|| "N".into(), |n| n.to_string());

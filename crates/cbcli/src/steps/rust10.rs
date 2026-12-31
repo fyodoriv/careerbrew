@@ -55,10 +55,11 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let issue = args
-        .text("resource")
-        .is_some_and(|r| r.starts_with("issue:"));
-    if issue && matches!(name, "work.claim.take" | "work.claim.release") {
+    if matches!(name, "work.claim.take" | "work.claim.release")
+        && args
+            .text("resource")
+            .is_some_and(|r| r.starts_with("issue:"))
+    {
         return Some(super::work_board::outcome(super::work_board::claim(
             args,
             ctx,
