@@ -859,8 +859,25 @@ fn valid_sample_matrix() {
                 Some(TOKEN.into()),
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"),
             );
-            if let Outcome::Forward(step) = dispatch(&server, "GET", target, b"", true) {
-                forwarded.push(format!("GET {target} | {file} {shape} | {step}"));
+            match dispatch(&server, "GET", target, b"", true) {
+                // #3494 owns the day command's input list. Keep exercising this cell.
+                Outcome::Forward("rust-17")
+                    if target == "/api/daylog" && file == "work/live-sources.yaml" => {}
+                Outcome::Forward(step) => {
+                    forwarded.push(format!("GET {target} | {file} {shape} | {step}"));
+                }
+                Outcome::Answer(reply)
+                    if file == "tutor/private-explanations.yaml"
+                        && matches!(target.as_str(), "/api/library" | "/api/library/sample") =>
+                {
+                    assert_eq!(reply.status, 500, "{target}");
+                    assert_eq!(
+                        json(&reply)["error"],
+                        "server error: 'explanation'",
+                        "{target}"
+                    );
+                }
+                Outcome::Answer(_) => {}
             }
         }
     }

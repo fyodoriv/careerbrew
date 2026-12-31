@@ -8,7 +8,7 @@
 
 ## Results
 
-29 native, 31 decided, 5 missing and 6 old text sections. All five missing rows have repairs in #3491.
+29 native, 31 decided, 8 missing and 6 old text sections. Seven missing rows belong to #3491 and one to #3494.
 Each row groups related inputs with the same outcome. Counts describe the server before the repairs.
 An error from a native handler counts as native unless it implements a recorded refusal.
 A no-Python reply alone does not prove a valid request.
@@ -105,8 +105,18 @@ and two versions of `work/tasks.yaml` with the Priority links above.
 It expands the 48 GET entries in `server::ROUTES` to 56 targets by visiting all nine Focus blocks.
 The session read brings the total to 57 targets and 2,052 cells.
 Each cell starts with a fresh plaintext test home and server cache. A read can write a plan.
-The test reports every `Outcome::Forward` with route, file, link form and step before it fails.
-The first hosted run is pending. The counts above describe the inventory before that run.
+Hosted run 53030373330, job 164205038515, reported these three handovers on 83229f621.
+The other 2,049 cells answered in Rust. The test fails on any new handover and reports its route, file, link form and step.
+
+| Step | Method and route | Input | Result | Proof |
+| --- | --- | --- | --- | --- |
+| rust-20 | `GET /api/library` | `tutor/private-explanations.yaml` | missing | The card lacks `explanation`. Python returns 500 before it builds the index. |
+| rust-20 | `GET /api/library/sample` | `tutor/private-explanations.yaml` | missing | Python builds all cards before looking up a page. The same field stops the lookup. |
+| rust-17 | `GET /api/daylog` | `work/live-sources.yaml` | missing | #3494 owns the file list. `rust28c::home` rejects this unread input through `day_input` and `extra`. |
+
+The Library sample is valid YAML for the file tests. It lacks a field required by `tutor/public.py::_page`.
+The matrix checks the exact Python 500 reply on both routes (L665).
+It allows only the recorded Day Log handover pending #3494. Remove this exception when that repair lands.
 
 ## Server branches without their own sentence
 
