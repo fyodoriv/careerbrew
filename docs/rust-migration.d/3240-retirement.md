@@ -3,6 +3,8 @@
 Standup accepts unquoted YAML meeting times and applies the same window check as for quoted times.
 The installer checks that the native program starts before replacing a native launcher.
 December launchers run the checkout console through uv. The last sync removes that console.
+If the manifest is missing or the updater stops for missing agentbrew before sync, the old console still imports the removed module.
+If sync finishes but the launcher is still old, uv finds the launcher again on PATH. The December proof checks the published repair in both states.
 If the download fails, the installer replaces the stranded Python launcher with a recovery launcher that retries on the next call.
 A failed watcher turn resets the wait to the configured interval. Only successful quiet turns increase the wait.
 Signed-in web requests ignore retired Python overrides for actions and the watcher.
