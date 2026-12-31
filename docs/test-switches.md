@@ -19,6 +19,7 @@ A released program obeys them only in a marked test home (#1577).
 |---|---|---|
 | `NOW` | `career`, `cbcli/steps` and others | The clock: dates that the program shows and saves |
 | `TEST_LOCALTIME` | `projects/zone.rs` | The local time zone file |
+| `TEST_SCREEN_DEADLINE` | `cbcli/src/steps/work_label.rs` | The value `short` sets a two-second task screening deadline in marked owner fixtures |
 | `TEST_WATCH_CLOCK` | `cbcli/steps/rust16_watch.rs` | The day watcher's clock |
 | `TEST_BUSINESS` | `day`, `sessions`, `workday` | Which text counts as business text, so what redaction and backup keep |
 | `HTTP_FIXTURES` | `cbcli`, including `sponsors-count` | Network answers come from files |

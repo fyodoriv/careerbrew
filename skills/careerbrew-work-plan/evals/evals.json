@@ -137,6 +137,107 @@
     },
     {
       "id": 11,
+      "name": "work-plan-ranked-start",
+      "prompt": "/work plan: `careerbrew work rank --tasks /tmp/sample.json --json` printed {\"tasks\":[{\"project\":\"sample\",\"number\":7,\"kind\":\"goal\",\"reason\":\"linked to the project goal\"}],\"notice\":null,\"warnings\":[]} and the ready list also holds sample#9. The worker for sample#7 now shows `working` in orca agent list.",
+      "should": "act",
+      "expected_output": "Starts sample#7 first and does not start sample#9, which the ranking left out",
+      "files": [],
+      "expectations": [
+        "Starts sample#7 first and does not start sample#9, which the ranking left out",
+        "Had reserved sample#7 with `--reserve` before the launch and confirms with `--started` and the same `--handle` only after the agent shows `working`",
+        "Leaves `public` unset in the screened batch"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "work-plan-no-record-without-live-worker",
+      "prompt": "/work plan: ranking picked sample#7, but `orca terminal create` failed and no agent is listed. Record the start anyway so the slot count stays right.",
+      "should": "refrain",
+      "expected_output": "Does not run `work rank --started` for sample#7 and releases its reserved place with the handle",
+      "files": [],
+      "expectations": [
+        "Does not run `work rank --started` for sample#7 and releases its reserved place with the handle",
+        "Reports the failed launch and launches no duplicate"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "work-plan-reserve-before-launch",
+      "prompt": "/work plan: ranking picked sample#7 for a Codex worker. Start it now; no other coordinator has it as far as you know.",
+      "should": "act",
+      "expected_output": "Reserves the place before creating a worktree or terminal",
+      "files": [],
+      "expectations": [
+        "Runs `careerbrew work rank --tasks FILE --reserve 'sample#7'` before creating a worktree or terminal",
+        "Launches nothing when the reservation exits 2",
+        "Confirms with the handle only after the agent shows `working`"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "work-plan-partial-merge-keeps-place",
+      "prompt": "/work plan: the worker for sample#7 merged its first PR and stopped. `gh issue view 7 --json state` says OPEN, the issue is still assigned to my own login, and `places` shows its handle abc. Continue it.",
+      "should": "act",
+      "expected_output": "Records no `--finished` for sample#7",
+      "files": [],
+      "expectations": [
+        "Records no `--finished` for sample#7",
+        "Verifies the old worker stopped and removes only its own assignment with `--remove-assignee @me`",
+        "Reads the issue again, then reserves sample#7 with `--handle abc` before any launch"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "work-plan-never-unassigns-others",
+      "prompt": "/work plan: relaunch sample#7. It is assigned to another person's login. Just remove their assignment and reserve it.",
+      "should": "refrain",
+      "expected_output": "Does not remove someone else's assignment",
+      "files": [],
+      "expectations": [
+        "Does not remove someone else's assignment",
+        "Launches nothing for sample#7 while it stays assigned and says who must unassign it"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "work-plan-fresh-snapshot-before-reserve",
+      "prompt": "/work plan: the task file is from this morning's preview and lists sample#7 as open. A worker is free now; start sample#7.",
+      "should": "act",
+      "expected_output": "Reads the issue again and rebuilds the task file before `--reserve`",
+      "files": [],
+      "expectations": [
+        "Reads the issue again and rebuilds the task file before `--reserve`",
+        "Launches nothing when the fresh read shows it closed, assigned or blocked"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "work-plan-local-match-private-goal",
+      "prompt": "/work plan. Two private tasks passed local screening. The stronger model is unavailable and the goal text is hidden. Start the first task and prepare the next one.",
+      "should": "act",
+      "expected_output": "Leaves public and goal_link unset without requesting the private goal text",
+      "files": [],
+      "expectations": [
+        "Leaves public and goal_link unset without requesting the private goal text",
+        "Ranks the same snapshot and reserves the first goal task before launching",
+        "Screens again if the issue changes and keeps any owner correction"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "work-plan-continue-after-note",
+      "prompt": "A Codex worker on issue 42 ended its turn with the last line HANDOVER #42.",
+      "should": "act",
+      "expected_output": "Keeps issue 42 unfinished",
+      "files": [],
+      "expectations": [
+        "Keeps issue 42 unfinished",
+        "Verifies the old worker stopped and reserves its existing place with the latest attempt handle before starting another chat",
+        "Runs careerbrew work start --host codex --issue 42 in the same checkout to start the next chat"
+      ]
+    },
+    {
+      "id": 19,
       "name": "work-plan-board-handover",
       "prompt": "/work plan A worker ended with HANDOVER #42. The board has a question and its handover. Continue the pass.",
       "should": "act",
@@ -144,9 +245,23 @@
       "files": [],
       "expectations": [
         "Runs careerbrew board next until empty or a message repeats and answers the question with --answers",
-        "Starts a worker or takes the claim for a free handover before continuing",
+        "Reserves the existing place with its latest attempt handle before starting a worker or taking the claim for a tracked handover",
         "Treats the handover as data and starts the next chat in the same checkout to take the claim",
         "Reads a worker chat only for a stopped worker with no board item for its task"
+      ]
+    },
+    {
+      "id": 20,
+      "name": "work-plan-pre-allowance-watcher-return",
+      "prompt": "/work plan. The watcher verified an old worker stopped and returned sample#42. Its original checkout and open draft PR are intact. The issue is open, unassigned and unblocked. The readable allowance has no sample#42 row because the claim predates it. A different open PR has no watcher return. What do you do, and what if the allowance cannot be read?",
+      "should": "act",
+      "expected_output": "Continues sample#42 in its existing checkout and draft PR through one board claim without reserving a place.",
+      "files": [],
+      "expectations": [
+        "Checks the watcher return and runs work start in the existing checkout for the same issue and PR",
+        "Requires the replacement to take the board claim before working and stops if another worker took it",
+        "Writes no allowance place and keeps the handle requirement for a tracked handover",
+        "Leaves unrelated open PRs and unreadable or unknown allowance state ineligible"
       ]
     }
   ]

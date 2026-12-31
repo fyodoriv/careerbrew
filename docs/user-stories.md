@@ -3225,11 +3225,28 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Acceptance criteria**:
   - Given a goal with a ready task, when I open the Today tab of the panel, then the task shows its goal and appears only once.
   - Given a match from the local screen, when the stronger model reads public work, then it receives only the issue title and body as input data.
-  - Given no local answer or a damaged answer, when I rank the issue, then it counts as upkeep.
+  - Given a local match without a stronger answer, when I reserve two unchanged private tasks, then both can start as goal work without the planner reading my goal. Editing the issue, visibility or goal invalidates the match.
+  - Given a local match and a stronger call that reaches the screen deadline, when I reserve the unchanged task, then it counts as goal work and the stronger decision can still be retried.
+  - Given a full model label and an edited issue with screening still pending, when I reserve the edited issue, then the old model label earns no goal place.
+  - Given no local answer or a damaged local answer, when I rank an issue with no goal link, then it counts as upkeep. An explicit link on a goal project still counts.
   - Given a correction in Actions or the CLI, when the issue changes and runs through screening again, then the correction wins.
   - Given an urgent owner request, broken main or security fix, when I rank tasks, then those tasks precede ordinary goal work.
   - Given a removed project, assigned or blocked task or open pull request, when I rank tasks, then I never see it selected.
-  - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. A missing goal link counts as upkeep.
+  - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. Without a matching label, local screen or goal link the task counts as upkeep.
+  - Given one-task batches in one week, when places are reserved, then upkeep gets at most one in each five. Previews and repeats count nothing.
+  - Given two coordinators, when both reserve the last upkeep place or the same task, then one wins before any launch.
+  - Given a failed launch, when I release it and retry, then the old handle changes nothing.
+  - Given unreadable ranking settings, when I reserve, then nothing starts and the preview keeps my order.
+  - Given a correction at finish, when I measure, then the share uses it and the used place stays used.
+  - Given damaged labels or ranking settings, when I record a finish, then nothing is written until I repair them.
+  - Given a merged PR on an issue that stays open, when I continue it, then no finish is recorded and the task keeps its place.
+  - Given a stopped worker with an open PR, when I continue from the same checkout with its latest handle, then the task keeps its original start day. A fresh reservation still excludes it.
+  - Given a verified watcher return with an open PR from before the allowance and confirmed absence of a row, when the next worker continues the same checkout, then it takes the board claim once and writes no allowance place.
+  - Given an assigned issue, when I reserve it, then it stays blocked until its assignee unassigns it.
+  - Given active work, when I preview, then it is listed apart and takes no slot for new tasks.
+  - Given ten finished tasks outside the rebuild, when I measure, then I see the goal share with and without the rebuild. With fewer, it stays `no data`.
+  - Given a blocked or assigned newest plan issue, when I start work, then the brief names the newest ready one.
+  - Given 100 blocked or assigned plan issues, when I start work, then the brief says the lookup is incomplete.
   - Given an empty goal queue, when I rank tasks, then I see a short notice and unused goal slots stay open.
   - Given a failed project read, when I rank tasks, then I see its name and decisions for the remaining projects.
   - Given ranking disabled, when I rank tasks, then eligible tasks retain input order.
@@ -3241,6 +3258,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 |---|---|---|
 | screening, private input, corrections and worker choice | `crates/cbcli/tests/step_work_label.rs` | `cli.run` |
 | urgent, unlinked, blocked, removed and empty | `tests/e2e/us-3163-work-rank.sh` | `cli.run` |
+| weekly allowance, reservations, confirmed starts, finished tasks and goal share | `crates/cbcli/tests/step_work_rank.rs` | `cli.run` |
 | slot order, exclusions, project failures, file and stdin, disabled ranking | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 
 ## US-3161: Answer one lesson beside my work
