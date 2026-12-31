@@ -170,14 +170,24 @@ SH
     fi
     matches "uv launcher after failed upgrade" 'exec uv run' "$launcher"
     absent "native binary before repair" target/release/careerbrew-native
-    # With the installed launcher on PATH, uv resolves the launcher again.
+    # Without a manifest, sync leaves the console that imports the removed
+    # package. With the manifest, uv run syncs first and finds the launcher again.
     rc=0
     timeout 60 "$launcher" --version >"$HOME/version.log" 2>&1 || rc=$?
     if [[ $rc == 0 || $rc == 124 ]]; then
       excerpt "$HOME/version.log"
       fail "old launcher: expected nonzero exit other than 124, got $rc"
     fi
-    if ! grep -Fq 'recursively invoked' "$HOME/version.log"; then
+    if [[ $target == "$control" ]]; then
+      absent "control manifest" pyproject.toml
+      check "stranded console executable" test -x .venv/bin/careerbrew
+      matches "stranded console import" 'from careerbrew.cli import main' .venv/bin/careerbrew
+      expect "stranded console exit" 1 "$rc"
+      if ! grep -Fq "ModuleNotFoundError: No module named 'careerbrew.cli'" "$HOME/version.log"; then
+        excerpt "$HOME/version.log"
+        fail "missing careerbrew.cli: expected at least one matching line, got 0"
+      fi
+    elif ! grep -Fq 'recursively invoked' "$HOME/version.log"; then
       excerpt "$HOME/version.log"
       fail "uv recursion: expected at least one matching line, got 0 (exit $rc)"
     fi
