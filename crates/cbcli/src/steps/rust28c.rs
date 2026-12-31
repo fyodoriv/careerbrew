@@ -4069,8 +4069,11 @@ pub(crate) fn prepare_save(
     // `daylog.save` reads no terminal. A terminal matters only when a plugin
     // may hold business text to show there.
     let shown = ctx.terminal() && ctx.plugins_present();
-    if shown || super::unowned::knowledge_changed() {
+    if shown {
         return None;
+    }
+    if super::unowned::knowledge_changed() {
+        return crate::handover::watch_blame("knowledge files have changed");
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();

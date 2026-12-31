@@ -10,6 +10,9 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 
 thread_local! {
+    /// Only the manual watcher preflight on this thread can name a watcher
+    /// row. Start, web actions and the loop share its checks.
+    static WATCH_PREFLIGHT: Cell<bool> = const { Cell::new(false) };
     /// The ledger row of the next refusal, by a part of its sentence. Owner:
     /// this module. Scope: one thread of one CLI run. `steps::run` clears it
     /// before a handler, and `refuse` takes it.
@@ -42,6 +45,21 @@ pub(crate) fn blame<T>(part: &'static str) -> Option<T> {
 /// True when the refusal site already named its row.
 pub(crate) fn blamed() -> bool {
     ROW.get().is_some()
+}
+
+pub(crate) fn watch_preflight<T>(check: impl FnOnce() -> Option<T>) -> Option<T> {
+    let previous = WATCH_PREFLIGHT.replace(true);
+    let result = check();
+    WATCH_PREFLIGHT.set(previous);
+    result
+}
+
+/// Keep the first failed check when its caller also names the outer check.
+pub(crate) fn watch_blame<T>(part: &'static str) -> Option<T> {
+    if WATCH_PREFLIGHT.get() && !blamed() {
+        return blame(part);
+    }
+    None
 }
 
 /// Forget a row named before this run.
