@@ -1,12 +1,12 @@
 //! US-3160. Read the caller's last input count, never the viewer archive.
 use super::{rust31::host, Ctx};
 use crate::{args::Parsed, Outcome};
-use careerbrew_vault::{clock, lock, transfer::Context};
+use careerbrew_vault::{atomic::StoreError, clock, lock, transfer::Context};
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{Read, Seek, SeekFrom},
+    io::{ErrorKind, Read, Seek, SeekFrom},
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::Command,
@@ -23,8 +23,25 @@ const FILE: &str = "day/chat-notes.json";
 const DAMAGED: &str =
     "The chat notes file is damaged or unreadable. Check day/chat-notes.json before retrying.";
 const MAX: usize = 2000;
-const WRITE: &str = "Cannot write to the data folder. Run this command outside the sandbox.";
+const KEEP: &str = "Keep the handover text in the temporary file.";
 type Result<T> = std::result::Result<T, String>;
+
+fn save_error(action: &str, error: StoreError) -> String {
+    let reason = match error {
+        StoreError::Io(e) => match e.kind() {
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
+                return "Cannot write to the data folder. Run this command outside the sandbox."
+                    .into();
+            }
+            ErrorKind::StorageFull => "the disk is full".to_owned(),
+            kind => kind.to_string(),
+        },
+        StoreError::NoKey => "the encryption key is missing".to_owned(),
+        StoreError::Vault => "encryption failed. Check the encryption key".to_owned(),
+        StoreError::Utf8 | StoreError::Codec(_) => "the note could not be encoded".to_owned(),
+    };
+    format!("Cannot {action}: {reason}. {KEEP}")
+}
 
 fn regular(path: &Path) -> Option<File> {
     if !path.symlink_metadata().ok()?.is_file() {
@@ -153,9 +170,8 @@ fn current() -> Result<Chat> {
     } else {
         ("claude", claude())
     };
-    let file = path
-        .and_then(|p| regular(&p))
-        .ok_or("no readable file for this chat")?;
+    let path = path.ok_or("no file for this chat")?;
+    let file = regular(&path).ok_or("cannot read the current chat file")?;
     let tokens = newest(file, name == "claude")
         .map_err(|_| "cannot read the current chat file")?
         .ok_or("no size in the last 16 MB of this chat")?;
@@ -285,10 +301,13 @@ fn notes(
             );
             rows.truncate(50);
             if !store.encryption_enabled() || !store.sealable(&path) {
-                return Err("Enable encryption to save chat notes.".into());
+                return Err(format!("Enable encryption to save chat notes. {KEEP}"));
             }
-            let encoded = serde_json::to_string(&rows).map_err(|_| DAMAGED)?;
-            store.write_text(&path, &encoded).map_err(|_| WRITE)?;
+            let encoded = serde_json::to_string(&rows)
+                .map_err(|_| format!("Cannot encode chat notes. {KEEP}"))?;
+            store
+                .write_text(&path, &encoded)
+                .map_err(|e| save_error("save chat notes", e))?;
         }
         let done = chat.is_some_and(|c| {
             rows.iter().any(|r| {
@@ -309,8 +328,9 @@ fn notes(
     if !writing {
         return access();
     }
-    fs::create_dir_all(ctx.root.join("day")).map_err(|_| WRITE)?;
-    lock::with_lock(&path, access).map_err(|_| WRITE)?
+    fs::create_dir_all(ctx.root.join("day"))
+        .map_err(|e| save_error("create the day folder", e.into()))?;
+    lock::with_lock(&path, access).map_err(|e| save_error("lock chat notes", e.into()))?
 }
 
 fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {

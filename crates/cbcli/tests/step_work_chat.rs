@@ -319,9 +319,26 @@ fn unreadable_chat_is_distinct_from_an_empty_tail() {
     fs::set_permissions(path, fs::Permissions::from_mode(0)).unwrap();
     let v = report(&mut cmd(&h, CODEX, "first"), 0);
     assert_unknown(&v);
-    assert!(v["reason"].as_str().unwrap().contains("read"));
+    assert_eq!(v["reason"], "cannot read the current chat file");
     let err = output(cmd(&h, CODEX, "first").args(SAVE), 2);
-    assert!(err.contains("read") && err.contains("Run careerbrew work chat"));
+    assert!(
+        err.contains("cannot read the current chat file")
+            && err.contains("Run careerbrew work chat")
+    );
+}
+
+#[test]
+fn a_broken_lock_is_not_a_sandbox_error() {
+    let h = home();
+    chat(&h, CODEX, "first", 150001);
+    let lock = careerbrew_vault::lock::lock_path(&h.data.join(NOTES));
+    fs::create_dir_all(lock).unwrap();
+    let err = output(cmd(&h, CODEX, "first").args(SAVE), 2);
+    assert!(
+        err.contains("Cannot lock") && err.contains("temporary file"),
+        "{err}"
+    );
+    assert!(!err.contains("sandbox"), "{err}");
 }
 
 #[test]
