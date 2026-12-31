@@ -894,7 +894,7 @@ fn scheduled_job_check_only_shows_launch_fields_for_matching_jobs() {
         .unwrap();
     let jobs = fixture.repo.parent().unwrap().join("Library/LaunchAgents");
     std::fs::create_dir_all(&jobs).unwrap();
-    for job in ["one.plist", "two.plist"] {
+    for job in ["one.plist", "two.plist", "other.plist"] {
         std::fs::write(jobs.join(job), "").unwrap();
     }
     script(
@@ -902,17 +902,19 @@ fn scheduled_job_check_only_shows_launch_fields_for_matching_jobs() {
         r#"case "$2:$6" in
 Label:*/one.plist) echo first ;;
 Program:*/one.plist) echo /bin/python3 ;;
-ProgramArguments:*/one.plist) echo '["task"]' ;;
+ProgramArguments:*/one.plist) echo '["uv","--token","PLANTED-VALUE"]' ;;
+*:*/two.plist) exit 1 ;;
 Label:*) echo unrelated ;;
 Program:*) echo /bin/other ;;
-ProgramArguments:*) exit 1 ;;
+ProgramArguments:*) echo '["other"]' ;;
 *) echo hidden ;;
 esac"#,
     );
     let out = ok(fixture.command("bash").args(["-c", scan]));
+    assert!(!out.contains("PLANTED-VALUE"));
     assert_eq!(
         out.trim(),
-        "Label first\nProgram /bin/python3\nProgramArguments [\"task\"]"
+        "one.plist first python uv\ntwo.plist unreadable"
     );
 }
 

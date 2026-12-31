@@ -24,15 +24,25 @@ The December program lacks this check. On that version or if the inventory is in
 ```bash
 for job in "$HOME"/Library/LaunchAgents/*.plist; do
   [ -f "$job" ] || continue
-  label=$(plutil -extract Label raw -o - "$job" 2>/dev/null) || label=
-  program=$(plutil -extract Program raw -o - "$job" 2>/dev/null) || program=
-  args=$(plutil -extract ProgramArguments json -o - "$job" 2>/dev/null) || args=
-  if printf '%s\n' "$label" "$program" "$args" | grep -Eiq 'python|careerbrew|(^|[^[:alnum:]_])uv([^[:alnum:]_]|$)'; then
-    printf 'Label %s\nProgram %s\nProgramArguments %s\n' "$label" "$program" "$args"
+  label=$(plutil -extract Label raw -o - "$job" 2>/dev/null) || label=unreadable
+  status=
+  program=$(plutil -extract Program raw -o - "$job" 2>/dev/null) || { program=; status=" unreadable"; }
+  args=$(plutil -extract ProgramArguments json -o - "$job" 2>/dev/null) || { args=; status=" unreadable"; }
+  matches=$(printf '%s\n' "$program" "$args" | awk '
+    { line = tolower($0)
+      if (line ~ /python/) py = 1
+      if (line ~ /(^|[^[:alnum:]_])uv([^[:alnum:]_]|$)/) uv = 1
+      if (line ~ /careerbrew/) cb = 1 }
+    END { if (py) printf " python"; if (uv) printf " uv"; if (cb) printf " careerbrew" }')
+  if [ -z "$label" ] || [ "$label" = unreadable ]; then
+    printf '%s unreadable%s\n' "${job##*/}" "$matches"
+  elif [ -n "$matches$status" ]; then
+    printf '%s %s%s%s\n' "${job##*/}" "$label" "$matches" "$status"
   fi
 done
 ```
 
+Open each listed file locally to check it, including files with unreadable or missing keys. Keep argument and environment values on the Mac.
 For each affected careerbrew job, replace the old program and its Python arguments in `ProgramArguments` with the absolute launcher path from `command -v careerbrew`. Keep the careerbrew arguments.
 If the job also has a `Program` key pointing to Python or uv, change it to the same launcher path.
 Replace `FILE` with that job's filename stem. The loaded job uses the plist's `Label`, which can differ from the filename.
@@ -344,9 +354,10 @@ If a helper copy fails, free disk space and retry `scripts/build-native.sh`. The
 The [rollback pin](config/rollback-commit.txt) selects the revision that checks saved command approvals and accepts older proof IDs.
 Without Rust, that exact commit needs a release tag and a program for your platform. If either is missing, install the pinned Rust tools to build locally.
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
+Run `careerbrew config` alone first. If it fails, stop. An empty result cannot tell you the setting in that case.
 Before switching, record the value and source shown by `careerbrew config | awk '$1 == "day_branch_return" {print $2, $3}'`.
+If the filter prints nothing after a successful config read, the setting is off.
 If enabled, run `careerbrew config set day_branch_return false` so the updater cannot switch to main before reading the pin.
-If the program cannot start, disable this setting with the rollback launcher before running any day update.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
 On a work machine, get approval **before starting the block** for all downloads, including uv, Cargo, npm and the native program. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
