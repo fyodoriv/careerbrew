@@ -967,6 +967,76 @@ fn indie_measure_matches_python() {
 }
 
 #[test]
+fn indie_measure_names_the_gain_rows_and_repair() {
+    strict(NOW);
+    let home = proposed_home(
+        "measure-gain-rows",
+        true,
+        &format!("'{} career gains --confirmed'", common::BIN),
+    );
+    plant(&home, "sensitive-terms.txt", "CANARY-GAIN-7Q\n");
+    let row = json!({"id":"CANARY-GAIN-7Q","stage":"reply","tool":"careerbrew",
+        "day":"2026-11-01","evidence_kind":"event","state":"pending"});
+    plant(&home, "career/gains.jsonl", &format!("{row}\n{row}\n"));
+    let reason = "career/gains.jsonl uses one gain id more than once, in rows 1 and 2, so give each gain a unique id with `careerbrew data edit career/gains.jsonl`.";
+    for (args, prefix) in [
+        (&["indie", "measure", "alpha"][..], ""),
+        (
+            &["indie", "decide", "alpha", "activate", "--yes"][..],
+            "bet alpha cannot be active yet: its baseline reading failed: ",
+        ),
+    ] {
+        let out = common::native_command(&home, args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(out.stderr.is_empty());
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("error: {prefix}the measure command of alpha failed (exit 1): no reading recorded. The command said: {reason} (breaks US-112)\n"));
+        assert!(!home.data.join("indie/measures.jsonl").exists());
+    }
+}
+
+#[test]
+fn only_gains_forwards_a_redacted_error_line() {
+    strict(NOW);
+    for (id, command, stderr, suffix) in [
+        ("measure-other", "other", true, ""),
+        ("measure-impostor", "other career gains", true, ""),
+        ("measure-subcommand", "careerbrew career gain", true, ""),
+        (
+            "measure-stderr",
+            "careerbrew career gains",
+            true,
+            ". The command said: first [REDACTED]",
+        ),
+        (
+            "measure-stdout",
+            "careerbrew career gains",
+            false,
+            ". The command said: fallback [REDACTED]",
+        ),
+    ] {
+        let mut home = proposed_home(id, true, command);
+        if !suffix.is_empty() {
+            plant(&home, "sensitive-terms.txt", "CANARY-GAIN-7Q\n");
+        }
+        let mut script = String::from("echo 'error: fallback CANARY-GAIN-7Q'\necho 'notice' >&2\n");
+        if stderr {
+            script.push_str("echo 'error: first CANARY-GAIN-7Q' >&2\necho 'error: second' >&2\n");
+        }
+        script.push_str("exit 3");
+        common::fake_tools(&mut home, &[("careerbrew", &script), ("other", &script)]);
+        let out = common::native_command(&home, &["indie", "measure", "alpha", "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(out.stderr.is_empty());
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("error: the measure command of alpha failed (exit 3): no reading recorded{suffix} (breaks US-112)\n"));
+        assert!(!home.data.join("indie/measures.jsonl").exists());
+        let events = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+        assert!(!events.contains("CANARY") && !events.contains("no reading recorded"));
+    }
+}
+
+#[test]
 fn indie_measure_saves_as_python_does() {
     strict(NOW);
     for (id, plain, command) in [
