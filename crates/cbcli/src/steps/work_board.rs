@@ -186,6 +186,27 @@ fn record(b: &Board, chat: &str, task: &str, kind: Kind, number: u64) -> Record 
         answers: None,
     }
 }
+// A finish only counts if it follows this chat's latest claim or handover.
+// Append order matters even when records have identical timestamps.
+pub(super) fn delivery_record<'a>(
+    board: &'a Board,
+    task: &str,
+    chat: &str,
+    host: &str,
+) -> Option<&'a Record> {
+    let mut finished = None;
+    for r in board.records().iter().rev().filter(|r| r.task == task) {
+        if r.chat == chat && r.host == host {
+            if matches!(r.kind, Kind::Claim | Kind::Handover) {
+                return finished.or(Some(r));
+            }
+        } else if r.kind == Kind::Finished {
+            finished = Some(r);
+        }
+    }
+    None
+}
+
 // The caller holds the notes lock. Always take the board lock second.
 pub(super) fn handover(
     ctx: &Ctx,
@@ -193,14 +214,20 @@ pub(super) fn handover(
     name: &str,
     notes: &Path,
     rows: &mut [Value],
-) -> Result<()> {
+    repeated: bool,
+) -> Result<Option<&'static str>> {
     let chat = writer()?;
     let task = task(name)?;
     let task = task.as_str();
     check_task_name(ctx, task)?;
     let path = ctx.root.join(FILE);
-    lock::with_lock(&path, || -> Result<()> {
+    lock::with_lock(&path, || -> Result<Option<&'static str>> {
         let (mut board, mut raw) = snapshot(store, &path)?;
+        if repeated && delivery_record(&board, task, &chat, rows[0]["host"].as_str().ok_or(DAMAGED)?)
+            .is_some_and(|r| r.kind == Kind::Finished)
+        {
+            return Ok(Some("Another chat finished this task after you saved this note. Nothing was posted again. To offer the task again, save a new text."));
+        }
         let text = rows[0]["text"].as_str().ok_or(DAMAGED)?.to_owned();
         let holder = board.holder(task);
         let take = board.take(task, &chat, holder.is_some_and(|r| status(r) == "gone"));
@@ -215,6 +242,7 @@ pub(super) fn handover(
             rows[0]["saved"] = json!(r.at);
             return store
                 .write_text(notes, &json!(rows).to_string())
+                .map(|()| None)
                 .map_err(|_| "Board record saved. Could not save the chat note.".into());
         }
         let number = match take {
@@ -256,7 +284,7 @@ pub(super) fn handover(
                 saved(notes, &encoded)
             ));
         }
-        Ok(())
+        Ok(None)
     })
     .map_err(|e| error("write", e.into()))?
 }
