@@ -343,10 +343,11 @@ pub(super) fn add(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     }
     let gain_day = gain_day.format("%Y-%m-%d").to_string();
     let added = Ledger::change(ctx, |mut ledger| {
-        let ids: Vec<&str> = ledger
+        // Keep one place per record so row numbers agree with judge.
+        let ids: Vec<_> = ledger
             .rows
             .iter()
-            .filter_map(|row| match row {
+            .map(|row| match row {
                 Canon::Map(pairs) => word(pairs, "id"),
                 _ => None,
             })
@@ -357,7 +358,7 @@ pub(super) fn add(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
         // A deleted row leaves the row count plus one in use (#3445).
         let id = (ledger.rows.len() + 1..)
             .map(|n| format!("g{n:03}"))
-            .find(|id| !ids.contains(&id.as_str()))?;
+            .find(|id| !ids.contains(&Some(id.as_str())))?;
         ledger.rows.push(Canon::Map(
             [
                 ("id", text(&id)),

@@ -639,11 +639,19 @@ pub(super) fn gain_of(row: &Canon) -> Option<Gain> {
 
 /// The sentence to stop with when two ledger rows share an id. The owner
 /// repairs the file.
-pub(super) fn repeated_id(ids: &[&str]) -> Option<String> {
+pub(super) fn repeated_id(ids: &[Option<&str>]) -> Option<String> {
     let mut seen = std::collections::BTreeSet::new();
-    let id = ids.iter().find(|id| !seen.insert(**id))?;
+    let id = ids.iter().flatten().copied().find(|id| !seen.insert(*id))?;
+    let rows: Vec<_> = ids
+        .iter()
+        .enumerate()
+        .filter(|(_, value)| **value == Some(id))
+        .map(|(at, _)| (at + 1).to_string())
+        .collect();
+    let (last, earlier) = rows.split_last()?;
+    let first = earlier.join(", ");
     Some(format!(
-        "career/gains.jsonl uses the gain id {id} more than once, so give each gain a unique id with `careerbrew data edit career/gains.jsonl`."
+        "career/gains.jsonl uses one gain id more than once, in rows {first} and {last}, so give each gain a unique id with `careerbrew data edit career/gains.jsonl`."
     ))
 }
 
@@ -669,7 +677,7 @@ fn gains(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let Some(all) = ledger(ctx) else {
         return stopped(BAD_GAINS);
     };
-    let ids: Vec<&str> = all.iter().map(|g| g.id.as_str()).collect();
+    let ids: Vec<_> = all.iter().map(|g| Some(g.id.as_str())).collect();
     if let Some(why) = repeated_id(&ids) {
         return stopped(&why);
     }
