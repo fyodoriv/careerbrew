@@ -31,25 +31,32 @@ The December program lacks this check. On that version or if the inventory is in
 ```bash
 for job in "$HOME"/Library/LaunchAgents/*.plist; do
   [ -f "$job" ] || continue
-  label=$(plutil -extract Label raw -o - "$job" 2>/dev/null) || label=unreadable
-  status=
-  program=$(plutil -extract Program raw -o - "$job" 2>/dev/null) || { program=; status=" unreadable"; }
-  args=$(plutil -extract ProgramArguments json -o - "$job" 2>/dev/null) || { args=; status=" unreadable"; }
+  if ! plutil -lint "$job" >/dev/null 2>&1; then
+    printf '%s unreadable\n' "${job##*/}"
+    continue
+  fi
+  label=$(plutil -extract Label raw -o - "$job" 2>/dev/null) || label=
+  present=no
+  if program=$(plutil -extract Program raw -o - "$job" 2>/dev/null); then present=yes; else program=; fi
+  if args=$(plutil -extract ProgramArguments json -o - "$job" 2>/dev/null); then present=yes; else args=; fi
+  if [ "$present" = no ]; then
+    printf '%s unreadable\n' "${job##*/}"
+    continue
+  fi
   matches=$(printf '%s\n' "$program" "$args" | awk '
     { line = tolower($0)
       if (line ~ /python/) py = 1
       if (line ~ /(^|[^[:alnum:]_])uv([^[:alnum:]_]|$)/) uv = 1
       if (line ~ /careerbrew/) cb = 1 }
     END { if (py) printf " python"; if (uv) printf " uv"; if (cb) printf " careerbrew" }')
-  if [ -z "$label" ] || [ "$label" = unreadable ]; then
-    printf '%s unreadable%s\n' "${job##*/}" "$matches"
-  elif [ -n "$matches$status" ]; then
-    printf '%s %s%s%s\n' "${job##*/}" "$label" "$matches" "$status"
+  if [ -n "$matches" ]; then
+    printf '%s %s%s\n' "${job##*/}" "${label:-unlabeled}" "$matches"
   fi
 done
 ```
 
-Open each listed file locally to check it, including files with unreadable or missing keys. Keep argument and environment values on the Mac.
+A job can use `Program`, `ProgramArguments` or both. The check marks a damaged file or a job with neither key as unreadable.
+Open each listed file locally to check it. Keep argument and environment values on the Mac.
 For each affected careerbrew job, replace the old program and its Python arguments in `ProgramArguments` with the absolute launcher path you verified above. Keep the careerbrew arguments.
 If the job also has a `Program` key pointing to Python or uv, change it to the same launcher path.
 Replace `FILE` with that job's filename stem. The loaded job uses the plist's `Label`, which can differ from the filename.
@@ -405,9 +412,11 @@ If a helper copy fails, free disk space and retry `scripts/build-native.sh`. The
 
 The [rollback pin](config/rollback-commit.txt) selects the revision that checks saved command approvals and accepts older proof IDs.
 Without Rust, that exact commit needs a release tag and a program for your platform. If either is missing, install the pinned Rust tools to build locally.
-Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
-Run `careerbrew config` alone first. If it fails, stop. An empty result cannot tell you the setting in that case.
-Before switching, record the value and source shown by `careerbrew config | awk '$1 == "day_branch_return" {print $2, $3}'`.
+Stop the web server. Quit agents that run careerbrew.
+If the program starts, run `careerbrew day watch off` and then `careerbrew config` alone. If the config command fails, stop and repair it first.
+If the program cannot start at all, stop any running watcher and continue with the rollback block. Do the following settings check with the rollback launcher immediately after the block instead.
+
+Record the value and source shown by `careerbrew config | awk '$1 == "day_branch_return" {print $2, $3}'`.
 If the filter prints nothing after a successful config read, the setting is off.
 If enabled, run `careerbrew config set day_branch_return false` so the updater cannot switch to main before reading the pin.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
@@ -530,6 +539,8 @@ The old server needs its own web pages. Build them in the rollback checkout and 
 ```
 
 If a build or launcher write fails, correct the error and repeat the block from the original checkout. The last command switches launchers.
+If the original program could not start, run `careerbrew config` with the rollback launcher now. Stop if it fails.
+Record the setting as described above and turn off `day_branch_return` with `careerbrew config set day_branch_return false` if enabled. Do this before any day update or watcher restart.
 Keep both local branches and the worktree. The old updater fetches from the local pin so it can still refresh other sources and plugins. After the commands succeed, run `careerbrew open` and check that the homepage loads. Restart the watcher through the installed `careerbrew` command.
 Restart agents with that same launcher on PATH. For a scheduled job, service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it. Unset `CAREERBREW_WEB_BIN` and `CAREERBREW_NATIVE_BIN` there too. The rollback launcher clears both overrides. LinkedIn uses the native program installed in the rollback checkout.
 Check that the web app shows your existing records before writing anything.
