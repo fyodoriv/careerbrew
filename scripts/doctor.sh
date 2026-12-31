@@ -73,7 +73,7 @@ fi
 # Direct native dependencies are checked offline by offline-doctor. Cargo compiles it on the first run.
 if [ -f Cargo.toml ] && [ "$rust_ready" = 1 ]; then
   # offline-doctor repeats the toolchain line this run already printed; only its dependency lines count.
-  out="$(PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin offline-doctor 2>/dev/null)"
+  out="$(PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin offline-doctor 2>&1)"
   code=$?
   lines="$(grep -E '^(ok|FAIL) ' <<< "$out" | grep -vE '^ok +Rust ')"
   if [ "$code" -le 1 ] && [ -n "$lines" ] && { [ "$code" = 0 ] || grep -q '^FAIL ' <<< "$lines"; }; then
@@ -85,6 +85,7 @@ if [ -f Cargo.toml ] && [ "$rust_ready" = 1 ]; then
     done <<< "$lines"
   else
     fail "native dependency check crashed (exit $code)" "cargo fetch --locked && cargo run --locked --offline -p careerbrew-xtask --bin offline-doctor"
+    tail -n 20 <<< "$out" >&2
   fi
 fi
 

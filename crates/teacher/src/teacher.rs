@@ -140,7 +140,7 @@ pub fn score_counts(
         return Err(BAD);
     }
     for (i, row) in rows.iter().enumerate() {
-        if row["kind"].as_str().ok_or(BAD) != "lesson" || row["outcome"] == "skipped" {
+        if row["kind"].as_str().ok_or(BAD)? != "lesson" || row["outcome"] == "skipped" {
             continue;
         }
         let pattern = row["ref"].as_str().ok_or(BAD)?;

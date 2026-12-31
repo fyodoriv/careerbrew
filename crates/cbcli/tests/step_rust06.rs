@@ -221,6 +221,9 @@ fn imported_mastery_skips_the_first_lesson_until_undo() {
     receive();
     assert_eq!(measure()["score_files"], 2);
     assert_eq!(next()["pattern"], before["pattern"]);
+    std::fs::write(&log, "{}").unwrap();
+    let missing_kind = measure();
+    assert!(missing_kind["score_files"].is_null() && missing_kind["taught_twice"].is_null());
     std::fs::write(&record, "{").unwrap();
     let broken = measure();
     for key in ["taught_twice", "score_files"] {
