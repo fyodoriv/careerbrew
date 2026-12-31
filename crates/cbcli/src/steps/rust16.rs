@@ -867,7 +867,7 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let count = if include_closed { "total" } else { "open" };
     stdout.push_str(&format!("questions: {} {count}", rows.len()));
     if !include_closed && !rows.is_empty() {
-        stdout.push_str("; before the batched ask: careerbrew day question recheck");
+        stdout.push_str("; asked at 09:00 and 16:00: careerbrew day question due");
     }
     stdout.push('\n');
     Some(out(stdout, 0))
@@ -4249,7 +4249,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
         stdout.push_str(&format!("earlier handoffs cannot be found: {note}\n"));
     }
     if open_q > 0 {
-        stdout.push_str(&format!("questions: {open_q} open from the work day; recheck them before you ask: careerbrew day question recheck\n"));
+        stdout.push_str(&format!("questions: {open_q} open from the work day; asked at 09:00 and 16:00: careerbrew day question due\n"));
     }
     if items.is_empty() && unlisted.is_none() {
         stdout.push_str(if to_day {
