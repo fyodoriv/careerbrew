@@ -1,3 +1,4 @@
 crates/cbcli/src/steps/work_board.rs,keep-native,rust-00,Encrypted issue claims and worker messages (US-107)
 crates/cbcli/tests/step_work_board.rs,keep-native,rust-00,Concurrent claims and worker message cases (US-107)
+crates/workday/src/repair.rs,keep-native,rust-00,Identify ended worker claims for handover (US-107)
 crates/workday/src/task_board.rs,keep-native,rust-00,Replay numbered issue claims and prioritize messages (US-107)
