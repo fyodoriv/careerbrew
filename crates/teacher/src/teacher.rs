@@ -112,6 +112,65 @@ pub fn log(ctx: &Ctx) -> Result<Vec<Value>> {
     crate::read_jsonl(&ctx.root, LOG)
 }
 
+/// Count each public pattern's first non-skipped lesson once, even across
+/// replacement imports. A local receipt breaks ties in the log's time stamps.
+pub fn score_counts(
+    root: &std::path::Path,
+    today: chrono::NaiveDate,
+) -> std::result::Result<(usize, usize), &'static str> {
+    use careerbrew_vault::lesson_scores::{read, topics};
+    const BAD: &str = "Cannot read the lesson record, check teach/steps.jsonl.";
+    let record = read(root)?;
+    if record.files.is_empty() {
+        return Err("No lesson score file has been made or read yet.");
+    }
+    let since = today - Duration::days(27);
+    let range = since.to_string()..=today.to_string();
+    let files = record
+        .files
+        .values()
+        .filter(|days| days.range(range.clone()).next().is_some())
+        .count();
+    let catalog = topics()?;
+    let tz = careerbrew_tutor::local_zone(root);
+    let mut seen = BTreeSet::new();
+    let mut repeated = 0;
+    let rows = crate::read_jsonl(root, LOG).map_err(|_| BAD)?;
+    if record.mastered.values().any(|(_, pos)| *pos > rows.len()) {
+        return Err(BAD);
+    }
+    for (i, row) in rows.iter().enumerate() {
+        if row["kind"].as_str().ok_or(BAD)? != "lesson" {
+            continue;
+        }
+        match row["outcome"].as_str() {
+            Some("skipped") => continue,
+            Some("confirmed" | "not-yet") => {}
+            _ => return Err(BAD),
+        }
+        let pattern = row["ref"].as_str().ok_or(BAD)?;
+        if !seen.insert(pattern) {
+            continue;
+        }
+        let Some(topic) = catalog
+            .iter()
+            .find(|t| t.pattern.as_deref() == Some(pattern))
+        else {
+            continue;
+        };
+        let Some((at, pos)) = record.mastered.get(&topic.id) else {
+            continue;
+        };
+        let when = row_instant(row["at"].as_str().ok_or(BAD)?).ok_or(BAD)?;
+        let imported = row_instant(at).ok_or(BAD)?;
+        if (when > imported || (when == imported && i >= *pos))
+            && (since..=today).contains(&when.with_timezone(&tz).date_naive())
+        {
+            repeated += 1
+        }
+    }
+    Ok((files, repeated))
+}
 pub(crate) fn zone(ctx: &Ctx) -> chrono_tz::Tz {
     // Planted defect for the negative control: count days in UTC. Only the
     // synthetic driver turns it on, through its seams (issue #349).
@@ -396,10 +455,12 @@ pub fn mistake_step(rep: &Value) -> Value {
 
 /// `next_step`: the single most useful thing to do now, worded for this machine.
 pub fn next_step(ctx: &Ctx) -> Result<Value> {
-    study::for_machine(ctx, next_any(ctx)?)
+    let mut shared = study::SharedLessons::read(ctx);
+    let pick = next_any(ctx, &mut shared)?;
+    study::for_machine(ctx, shared.explain(pick))
 }
 
-fn next_any(ctx: &Ctx) -> Result<Value> {
+fn next_any(ctx: &Ctx, shared: &mut study::SharedLessons) -> Result<Value> {
     let goal = goals::study_goal(ctx, None)?.unwrap_or(Value::Null);
     let has_goal = truthy(Some(&goal));
     let focus = goals::focus(ctx, if has_goal { Some(&goal) } else { None })?;
@@ -461,15 +522,17 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let drill = study::week_drill(ctx, &goal, None)?;
     let tags = study::work_tags(ctx)?;
     let topics = list_of(&focus, "card_topics");
-    let due = careerbrew_tutor::cards::queue_tagged(
+    shared.merge_local(ctx)?;
+    let mut due = careerbrew_tutor::cards::queue_tagged(
         &ctx.root,
         &ctx.public,
         careerbrew_tutor::now(),
         None,
-        1,
+        shared.limit(),
         &topics,
         tags.as_ref(),
     )?;
+    due.retain(|card| shared.allows(card));
     let low = low_rated_kinds(ctx)?;
     // At work an AI goal stays on AI: its drills and cards follow the last
     // exercise, never interview puzzles.
@@ -478,7 +541,9 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         |ex: &Value| !only_ai || seams::AI_PATTERNS.contains(&text(field(ex, "pattern")).as_str());
     let history = seams::attempts(ctx, None)?;
     let mut retry_later = pending_retries(&s, &history);
-    if let Some(back) = retry_due(ctx, &retry_later, &history, allowed)? {
+    if let Some(back) = retry_due(ctx, &retry_later, &history, |ex| {
+        allowed(ex) && shared.review_allowed(ex)
+    })? {
         return Ok(back);
     }
     let review_first = due
@@ -494,7 +559,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         ));
     }
     if !(low.contains("card") && !low.contains("exercise")) {
-        if let Some(card) = study::new_area_card(ctx, &list_of(&focus, "patterns"))? {
+        if let Some(card) = study::new_area_card(ctx, &list_of(&focus, "patterns"), shared)? {
             return Ok(step(
                 "card",
                 text(field(&card, "question")),
@@ -520,7 +585,11 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     );
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
         let patterns = list_of(&focus, "patterns");
-        if let Some(back) = seams::review_due(ctx, &history, &patterns, &retry_later, allowed)? {
+        if let Some(back) =
+            seams::review_due(ctx, &history, &patterns, &retry_later, |ex, active| {
+                allowed(ex) && (active || shared.review_allowed(ex))
+            })?
+        {
             let (tries, hints, review) = exercise_progress(&history, &back);
             let mut public = public_exercise(ctx, &back)?;
             // Unfinished work of this review survives a reload.
@@ -540,6 +609,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
                 json!({"exercise":public, "attempts":tries, "retry":review}),
             ));
         }
+        retry_later.extend(shared.skip(ctx, &history)?);
         seams::next_exercise(ctx, &patterns, &retry_later)?
     } else {
         None
@@ -561,7 +631,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     }
     if let Some(ex) = ex.as_ref() {
         let pattern = text(field(ex, "pattern"));
-        if !confirmed.contains(&pattern) {
+        if !confirmed.contains(&pattern) && !shared.mastered(&pattern) {
             // The course question is about the area's first lesson.
             let opens = seams::load(ctx)?
                 .iter()
@@ -723,7 +793,7 @@ fn exercise_progress(history: &[Value], ex: &Value) -> (usize, Vec<Value>, bool)
     (tries, hints, review)
 }
 
-fn last_try<'a>(history: &'a [Value], id: &str) -> Option<&'a Value> {
+pub(crate) fn last_try<'a>(history: &'a [Value], id: &str) -> Option<&'a Value> {
     history.iter().rev().find(|row| row["exercise"] == id)
 }
 

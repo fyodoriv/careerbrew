@@ -561,6 +561,22 @@ pub(crate) fn run(
     reg: &Registry,
 ) -> Option<Outcome> {
     let outcome = selected(name, rest, env, reg);
+    if matches!(name, "sync.export" | "sync.import")
+        && rest
+            .iter()
+            .take_while(|word| word.as_str() != "--")
+            .any(|word| word == "--scores")
+        && outcome
+            .as_ref()
+            .is_none_or(|out| out.code == crate::UNSUPPORTED)
+    {
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: "Check the data folder and use careerbrew sync export or import with --scores <file>.\n".into(),
+            code: 2,
+            emit_event: false,
+        });
+    }
     if name == "work.session.handoff"
         && rest.iter().any(|word| word == "template")
         && outcome

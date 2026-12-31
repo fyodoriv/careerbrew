@@ -115,6 +115,13 @@ fn session(ctx: &Ctx, args: &Parsed) -> Reply {
         let Some(pick) = daily::pick(&teacher, &job_talk).map_err(|_| PICK)? else {
             return Ok("No lesson due today.".into());
         };
+        if pick["unsaved"] == true {
+            return Ok(format!(
+                "{}\n{}",
+                pick["title"].as_str().unwrap_or_default(),
+                pick["why"].as_str().unwrap_or_default()
+            ));
+        }
         if session_id.is_none()
             && request.is_none()
             && pick["session"].is_null()

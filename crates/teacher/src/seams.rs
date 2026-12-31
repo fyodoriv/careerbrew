@@ -303,12 +303,13 @@ pub fn numbered_prompt(dir: &Path, number: &str) -> Option<String> {
 
 /// Replay successful attempts through the card scheduler without random
 /// jitter. A full solve graduates immediately, with a four-week first gap.
+/// The second argument to `allowed` marks a review already attempted today.
 pub fn review_due(
     ctx: &Ctx,
     history: &[Value],
     focus: &[String],
     skip: &[String],
-    allowed: impl Fn(&Value) -> bool,
+    allowed: impl Fn(&Value, bool) -> bool,
 ) -> Result<Option<Value>> {
     use careerbrew_tutor::fsrs;
     use chrono::Duration;
@@ -369,7 +370,7 @@ pub fn review_due(
     Ok(load(ctx)?
         .into_iter()
         .filter(|ex| {
-            allowed(ex)
+            allowed(ex, active.is_some())
                 && is_ai(ex) == ai
                 && focus.contains(&text(field(ex, "pattern")))
                 && states.contains_key(&text(field(ex, "id")))

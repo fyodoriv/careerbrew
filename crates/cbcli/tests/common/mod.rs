@@ -2210,6 +2210,10 @@ pub fn still(body: &str) -> String {
 /// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
 /// recorded text.
 const NEWER_OPTIONS: &[(&str, &str)] = &[
+    // #3170: the recorded settings-only parser predates score transfer.
+    ("sync export [-h] [--scores] file", "sync export [-h] file"),
+    ("sync import [-h] [--scores] file", "sync import [-h] file"),
+    ("  --scores    transfer only public lesson scores in either direction\n", ""),
     (" [--review REVIEW]", ""),
     ("  --review REVIEW  eight-character code from the group preview\n", ""),
     (" --review <preview code>", ""),
