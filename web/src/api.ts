@@ -304,7 +304,20 @@ function rememberProof(res: Response): void {
     try { localStorage.setItem(PROOF_KEY, proof); } catch { /* storage disabled */ }
   }
 }
-export async function keepSignIn(): Promise<void> {
+// Browser-page scope (this module). The browser stores a cookie when its response
+// arrives, so requests that can set the sign-in cookie run one at a time, in call order.
+let cookieTurn: Promise<unknown> = Promise.resolve();
+function inCookieTurn<T>(run: () => Promise<T>): Promise<T> {
+  const next = cookieTurn.then(run);
+  cookieTurn = next.catch(() => undefined);
+  return next;
+}
+
+export function keepSignIn(): Promise<void> {
+  return inCookieTurn(saveSignIn);
+}
+
+async function saveSignIn(): Promise<void> {
   const token = sessionStorage.getItem(TOKEN_KEY);
   if (!token) return;
   const revision = signInRevision;
@@ -330,11 +343,14 @@ function knownRepair(body: unknown): string | undefined {
 // Restore from both halves, or upgrade a pre-#3064 cookie on first use.
 export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): Promise<SignIn> {
   let proof: string | null = null;
-  try { proof = localStorage.getItem(PROOF_KEY); } catch { /* storage disabled */ }
   let answer;
   try {
-    answer = await request("/api/session", {
-      mode: "same-origin", redirect: "error", headers: proof ? { [PROOF_HEADER]: proof } : {},
+    // A restore can replace an older cookie, so it takes its turn too.
+    answer = await inCookieTurn(() => {
+      try { proof = localStorage.getItem(PROOF_KEY); } catch { /* storage disabled */ }
+      return request("/api/session", {
+        mode: "same-origin", redirect: "error", headers: proof ? { [PROOF_HEADER]: proof } : {},
+      });
     });
   } catch (error) {
     if (error instanceof ApiError) return { error: error.message, status: error.status };

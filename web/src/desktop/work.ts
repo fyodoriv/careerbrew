@@ -2,7 +2,7 @@
 // career data. Host-specific commands stay outside the browser.
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, realpathSync, rmdirSync, unlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { connect } from "node:net";
 import { homedir } from "node:os";
@@ -47,6 +47,7 @@ function current() {
 // What a daemon hands to the next one: daemon-process state, held here in memory.
 type Handover = { links?: unknown; windows?: unknown };
 type Reply = Handover & { port?: number; build?: string };
+type Host = "claude" | "codex" | "orca";
 
 class ControlTimeout extends Error {}
 
@@ -169,15 +170,17 @@ async function webOrigin() {
 type Tab = { url: string; browserPageId: string; title?: string };
 
 // The released socket belongs to the home directory, with no data-root id.
-// Its start operation returns the panel address but cannot export worker links.
-async function releasedOrigin() {
-  const socketPath = join(state, "panel.sock");
-  const stat = lstatSync(socketPath, { throwIfNoEntry: false });
+// It returns the panel address and takes changes, but cannot export worker links.
+const releasedSocket = join(state, "panel.sock");
+
+// Undefined when no released bridge listens.
+async function released(input: object = { op: "start" }) {
+  const stat = lstatSync(releasedSocket, { throwIfNoEntry: false });
   if (!stat) return;
   if (!stat.isSocket() || stat.uid !== process.getuid?.()) throw new Error("Invalid released panel socket.");
   try {
     return await new Promise<string>((resolve, reject) => {
-      const req = request({ socketPath, method: "POST", agent: false, signal: AbortSignal.timeout(2000) }, res => {
+      const req = request({ socketPath: releasedSocket, method: "POST", agent: false, signal: AbortSignal.timeout(2000) }, res => {
         let body = "";
         res.setEncoding("utf8");
         res.on("data", chunk => {
@@ -193,7 +196,7 @@ async function releasedOrigin() {
         });
       });
       req.on("error", reject);
-      req.end(JSON.stringify({ op: "start" }));
+      req.end(JSON.stringify(input));
     });
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
@@ -201,7 +204,20 @@ async function releasedOrigin() {
   }
 }
 
-async function keepReleasedPanel(origin: string, tree?: string) {
+// The owner's answer that one released bridge belongs to one data folder.
+// It names that socket file, so a later bridge needs a new answer.
+const answerFile = join(state, "released-root.json");
+
+function answerFor(to: Target) {
+  const socket = lstatSync(releasedSocket);
+  return JSON.stringify({ root: to.id, inode: socket.ino, born: socket.birthtimeMs });
+}
+
+function answered(to: Target) {
+  return existsSync(answerFile) && readFileSync(answerFile, "utf8") === answerFor(to);
+}
+
+async function keepReleasedPanel(origin: string, host: Host, id?: string, tree?: string) {
   if (tree) {
     try {
       const { tabs } = await orca("browser", "tab", "list", "--worktree", tree) as { tabs: Tab[] };
@@ -210,7 +226,13 @@ async function keepReleasedPanel(origin: string, tree?: string) {
       if (tab) await orca("browser", "tab", "switch", "--worktree", tree, "--page", tab.browserPageId, "--focus");
     } catch { /* Leave the existing panel available in its host. */ }
   }
-  console.log("The released work panel is still running. Keep using its existing tab for active workers. "
+  if (id && existsSync(answerFile) && answered(current())) {
+    await released({ op: "track", link: coordinator(host, id) })
+      .catch(() => console.error("Add the coordinator with its desktop session id."));
+  }
+  console.log("The released work panel is still running at " + origin + ". Keep using its tab. "
+    + "If no tab shows it, open that address once in this app’s browser pane. If it shows a sign-in code, the owner runs "
+    + 'node "$(careerbrew where)/web/src/desktop/work.ts" approve in this app’s terminal. '
     + "When finished, close that tab and let the bridge idle for 12 hours before running /work again to update it.");
 }
 
@@ -272,14 +294,19 @@ function caller() {
   const host = inOrca ? "orca" : env.CODEX_THREAD_ID ? "codex" : "claude";
   const id = env.ORCA_AGENT_SESSION_ID || (inOrca ? undefined : env.CODEX_THREAD_ID || env.CLAUDE_CODE_SESSION_ID);
   const ambiguous = !inOrca && !!env.CODEX_THREAD_ID && !!env.CLAUDE_CODE_SESSION_ID;
-  return { host: host as "orca" | "codex" | "claude", id: ambiguous ? undefined : id };
+  return { host: host as Host, id: ambiguous ? undefined : id };
+}
+
+function coordinator(host: Host, id: string) {
+  const target = host === "claude" ? claudeTarget(homedir(), id) : id;
+  return { host, id, target, label: "Work coordinator", attention: "working" };
 }
 
 async function start() {
   const { host, id } = caller();
   const tree = host === "orca" ? await workspace().catch(() => undefined) : undefined;
-  const released = await releasedOrigin();
-  if (released) return keepReleasedPanel(released, tree);
+  const old = await released();
+  if (old) return keepReleasedPanel(old, host, id, tree);
   // Opening the web app first also creates a new data root.
   const origin = await webOrigin();
   const to = current();
@@ -289,9 +316,7 @@ async function start() {
     await daemon(to);
     await control(to, { op: "window", key, host, tree: tree?.startsWith("id:") ? tree : undefined });
     if (id) {
-      const target = host === "claude" ? claudeTarget(homedir(), id) : id;
-      const link = { host, id, target, label: "Work coordinator", attention: "working" };
-      await control(to, { op: "track", link }).catch(() => {
+      await control(to, { op: "track", link: coordinator(host, id) }).catch(() => {
         console.error("Add the coordinator with its desktop session id.");
       });
     }
@@ -301,16 +326,41 @@ async function start() {
     + 'node "$(careerbrew where)/web/src/desktop/work.ts" approve');
 }
 
-async function approve() {
+async function ownerAnswer(question: string) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error("Only the owner approves, in an interactive terminal.");
   }
   const ask = createInterface({ input: process.stdin, output: process.stdout });
-  const code = await ask.question("Code shown in your own work panel (Enter to cancel): ");
+  const answer = await ask.question(question);
   ask.close();
-  if (!code.trim()) return;
-  const { port } = await control(current(), { op: "approve", code: code.trim() });
+  return answer.trim();
+}
+
+async function approve() {
+  const code = await ownerAnswer("Code shown in your own work panel (Enter to cancel): ");
+  if (!code) return;
+  // The owner read this code on a panel. It carries no data-folder detail.
+  if (await released()) {
+    try {
+      await released({ op: "pair", code });
+      console.log("Approved. Return to the released panel.");
+      return;
+    } catch { /* Not a code of the released panel. */ }
+  }
+  const { port } = await control(current(), { op: "approve", code });
   console.log("Approved for port " + port + ". Return to this panel within two minutes to finish signing in.");
+}
+
+// The released bridge cannot prove its data folder, so only the owner can say it.
+async function claimReleased() {
+  if (!await released()) return console.log("No released panel is running.");
+  const to = current();
+  const answer = await ownerAnswer("The released panel does not name its data folder.\n"
+    + "Did you open it for " + to.root + "? Type yes: ");
+  if (answer !== "yes") return console.log("Nothing changed.");
+  privateDir(state);
+  writeFileSync(answerFile, answerFor(to), { mode: 0o600 });
+  console.log("Worker changes from this data folder now go to the released panel.");
 }
 
 // Grades the saved draft of this data root, so the chat never builds its path.
@@ -344,11 +394,24 @@ async function main([op, ...args]: string[]) {
   }
   if (op === "start") return launch("panel", start);
   if (op === "approve" && !args.length) return approve();
+  if (op === "released" && !args.length) return claimReleased();
   if (op !== "end" && op !== "track") throw new Error();
   const to = current();
   return launch("roster-" + to.id, async () => {
     const [id, host, target, label, attention = "working", parent] = args;
-    await control(to, op === "end" ? { op, id } : { op, link: { id, host, target, label, attention, parent } });
+    const input = op === "end" ? { op, id } : { op, link: { id, host, target, label, attention, parent } };
+    try { await control(to, input); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if ((code !== "ENOENT" && code !== "ECONNREFUSED") || !await released()) throw error;
+      if (!answered(to)) {
+        console.error("Not sent. The released panel does not name its data folder, so its list stays frozen. "
+          + "If you opened it for this folder, run node \"$(careerbrew where)/web/src/desktop/work.ts\" released once in a terminal, then retry.");
+        process.exitCode = 1;
+        return;
+      }
+      await released(input);
+    }
   });
 }
 
