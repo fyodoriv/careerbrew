@@ -829,6 +829,10 @@ fn watcher_and_start_collect_the_configured_readers() {
             ),
             ("api.pagerduty.com/users_me", r#"{"user":{"id":"sample"}}"#),
             (
+                "api.pagerduty.com/incidents",
+                r#"{"incidents":[],"more":false}"#,
+            ),
+            (
                 "api.pagerduty.com/users_sample_log_entries",
                 r#"{"log_entries":[],"more":false}"#,
             ),

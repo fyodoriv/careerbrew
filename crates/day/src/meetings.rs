@@ -742,11 +742,6 @@ pub fn missing_secret_store() -> &'static str {
     MISSING_STORE.lock().map_or("env", |store| *store)
 }
 
-/// Check the endpoint before the watcher replaces a saved schedule.
-pub fn graph_api_valid(row: &Canon) -> bool {
-    matches!(row, Canon::Map(fields) if graph_api(fields).is_some())
-}
-
 fn graph_api(row: &Fields) -> Option<(String, String)> {
     let api = match field(row, "api") {
         None => GRAPH_API,
