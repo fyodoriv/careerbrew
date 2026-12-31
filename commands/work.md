@@ -1,13 +1,13 @@
 ---
 description: careerbrew's one main command - it reads this machine and your settings and runs the right tracks - corporate setup and the plugin work day, a job-switch study session while you look for a job, your indie projects, or learning a project (careerbrew-work-day, careerbrew-indie, careerbrew-corporate-setup, careerbrew-study-plan, careerbrew-learn-project skills)
-allowed-tools: Bash(careerbrew:*)
+allowed-tools: Bash(careerbrew:*), Bash(scripts/checkup.sh:*), Bash(NO_CACHE=1 scripts/checkup.sh:*), Bash(scripts/native.sh report:*), Bash(scripts/native.sh config), Bash(scripts/native.sh config set checkup_artifact_url:*), Bash(scripts/native.sh open:*), Bash(scripts/native.sh privacy scan:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(gh repo view:*)
 ---
 
-`/work` (US-124) chooses tracks. `/careerbrew` starts the app. `/careerbrew-checkup` and `/careerbrew-grind` maintain it.
+`/work` (US-124) chooses tracks. For `/work app`, `/work checkup [full]` or `/work grind`, open the matching part in tracks.md.
 
 Only on request run `careerbrew day start --go-back` for “go back” or `careerbrew day start --take-next-version` for “take the next version”. Show the result, reread this file and track skills, then stop.
 
-Before work run `careerbrew day start --update-only --json --loaded-stamp f557a60115d7f3ff:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+Before work run `careerbrew day start --update-only --json --loaded-stamp 16e4edf02befb714:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
 If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry the stamped call, then if still unknown say so, skip the brief and use the `Legacy` start below.
 Otherwise start nothing without `start_tasks: true`. If `start_tasks` is false, stop. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `hold`, `kept` parts on their last version, `warning`, `fault` and `next_step`. On `updated: true`, reread `commands/work.md` and track skills from `careerbrew where` in this chat. Stop on missing files. Continue at the brief without another refresh.
 
@@ -19,19 +19,19 @@ For the `Legacy` start, read all of tracks.md, run `CAREERBREW_WORK_ARGS="$ARGUM
 
 ## Both starts
 
-In both modes, never pick tracks yourself. Follow the ordered tracks through `done_when`. Explain `mode.skipped` when asked. Pass remaining words unchanged to an explicit track. The words in `mode.pass_through` ("end of day", "review") go to each track that runs.
+In both modes, never pick tracks yourself. Follow each in order through `done_when`. Explain `mode.skipped` when asked. Pass remaining words unchanged to an explicit track. The words in `mode.pass_through` ("end of day", "review") go to each track that runs.
 
-Read `growth` from the same plan each run (US-133). `error`: say it. No `goal`: offer its `suggest` command once a day, in one line. With a goal, open the morning summary with three lines: `share.now` against `share.target`, the first of `tasks`, today's idea. A task or idea with no `title` is hidden from you: say its `id` and `area`. Empty `tasks`: say no AI task is open. For the idea, run `careerbrew work growth --json` after `careerbrew day start` and read `idea.state`: `proposed today`, `already proposed today`, `three are waiting` or `none`. Work the open tasks in `order`, first one first. Only the owner sets a goal or accepts a proposal.
+Read the plan's `growth` each run (US-133). `error`: say it. No `goal`: offer its `suggest` command once a day, in one line. With a goal, start the morning summary in three lines: `share.now` against `share.target`, the first of `tasks`, today's idea. For hidden tasks or ideas (no `title`), say `id` and `area`. Empty `tasks`: say no AI task is open. For the idea, run `careerbrew work growth --json` after `careerbrew day start` and read `idea.state`: `proposed today`, `already proposed today`, `three are waiting` or `none`. Work open tasks in `order`. Only the owner sets a goal or accepts a proposal.
 
-**Lanes.** A lane is a standing session beside the day's work. The only one is `growth.lane`, the day's AI lesson. Only this paragraph says how to launch it.
+**Lanes.** Launch the only standing session, `growth.lane` (today's AI lesson), as follows.
 
-- When `state` is `open`, run `careerbrew work teacher` after the day plan. Use the same command for `teach` or `lesson`. It handles the one daily chat. Relay any manual start command or failure in one line and continue work. Never start a second chat, answer inline or watch for replies.
-- `lane` is `null`: there is no lesson. For `teach` or `lesson`, say so in one line.
-- `state` is `done for today`: the minutes are used up, so stop. The person can raise them with their own `careerbrew goals set` command.
-- It never blocks a step or a deadline. A deadline within 2 hours is one the person or the calendar step names: open the lane after that work. When nothing names one, open it now.
+- When `state` is `open`, run `careerbrew work teacher` after the day plan. It handles one daily chat. Use it for `teach` or `lesson` too. Relay manual start commands or failures in one line and continue. Never start a second chat, answer inline or watch for replies.
+- `lane` is `null`: no lesson. Say so briefly for `teach` or `lesson`.
+- `state` is `done for today`: open no lane. Only the owner can raise the minutes: `careerbrew goals set`.
+- Never block steps or deadlines. If the person or calendar names a deadline within 2 hours, open the lane after that work. Otherwise open it now.
 - `moves` or `tasks` is empty: say there is none. `order` holds only the first five open tasks.
 
-Run the tracks one after another. Report each track's result in one line before the next starts.
+Report each track's result in one line before starting the next.
 
 Record one result with `careerbrew work measure --record-start RESULT`. Use `opened` after a full work-day start opens the day, `failed` if it cannot open, and `other` for a plan or another track without a work-day start. A successful `day run --json` alone does not open the day.
 

@@ -610,7 +610,14 @@ fn check(got: &Value, want: &[&str], corporate: bool, case: &str) {
     all.extend(names(&got["skipped"], "track"));
     all.sort_unstable();
     {
-        let mut every = vec!["corporate-setup", "work-day", "learn"];
+        let mut every = vec![
+            "corporate-setup",
+            "work-day",
+            "learn",
+            "app",
+            "checkup",
+            "grind",
+        ];
         if !corporate {
             every.extend(["job-switch", "indie", "plan"]);
         }
@@ -878,7 +885,7 @@ fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
         assert_eq!(names(&got["tracks"], "id"), ["indie"], "{word}");
         assert_eq!(got["refused"], json!(""), "{word}");
     }
-    let every = "work-day, job-switch, indie, learn, plan";
+    let every = "work-day, job-switch, indie, learn, plan, app, checkup, grind";
     for (word, named) in [
         ("indei", "indei"),
         ("End the day", "end"),
@@ -899,7 +906,7 @@ fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
     assert_eq!(got["tracks"], json!([]));
     assert_eq!(
         got["refused"],
-        json!("I do not know `indei`; tracks: work-day, learn")
+        json!("I do not know `indei`; tracks: work-day, learn, app, checkup, grind")
     );
     let got = mode(&home, "job-switch");
     check(&got, &["corporate-setup", "work-day"], true, "job-switch");
@@ -913,26 +920,43 @@ fn each_track_names_files_that_exist_and_work_is_the_one_command() {
     let tracks = text(&repo().join("skills/careerbrew-work-day/tracks.md"));
     let mut arguments: Vec<String> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    for argument in ["work", "study", "indie", "learn", "plan"] {
+    for argument in [
+        "work", "study", "indie", "learn", "plan", "app", "checkup", "grind",
+    ] {
         let got = mode(&home, argument);
         let track = &got["tracks"][0];
         let id = track["id"].as_str().unwrap().to_owned();
         assert!(!track["skills"].as_array().unwrap().is_empty());
+        let part = matches!(id.as_str(), "app" | "checkup" | "grind");
         for skill in track["skills"].as_array().unwrap() {
             let skill = skill.as_str().unwrap();
             let file = skill.replace("$(careerbrew where)/", "");
-            assert!(file.ends_with("/SKILL.md"), "{id}: {skill}");
+
             assert!(repo().join(&file).is_file(), "{id}: {skill} is missing");
+            if part {
+                assert_eq!(file, format!("skills/careerbrew-work-day/parts/{id}.md"));
+                assert!(tracks.contains(&file));
+                continue;
+            }
+            assert!(file.ends_with("/SKILL.md"), "{id}: {skill}");
             let short = file.rsplit("skills/").next().unwrap();
             assert!(work.contains(short), "/work loads {file} for {id}");
         }
-        assert!(track["start"].as_str().unwrap().starts_with("careerbrew "));
-        assert!(!track["done_when"].as_str().unwrap().is_empty(), "{id}");
-        assert!(work.contains(&format!("`{id}`")), "/work names {id}");
-        assert!(
-            tracks.contains(&format!("## `{id}`")),
-            "tracks.md explains {id}"
+        assert_eq!(
+            track["start"].as_str().unwrap().split_whitespace().next(),
+            Some("careerbrew")
         );
+        assert!(!track["done_when"].as_str().unwrap().is_empty(), "{id}");
+        if part {
+            assert!(work.contains(&format!("/work {id}")));
+            assert!(tracks.contains(&format!("| `{id}` |")));
+        } else {
+            assert!(work.contains(&format!("`{id}`")), "/work names {id}");
+            assert!(
+                tracks.contains(&format!("## `{id}`")),
+                "tracks.md explains {id}"
+            );
+        }
         for (_, value) in got["arguments"].as_object().unwrap() {
             arguments.push(value.as_str().unwrap().to_owned());
         }

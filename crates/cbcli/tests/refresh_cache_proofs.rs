@@ -13,9 +13,9 @@ const START: &str = "2026-11-20T09:00:00+00:00";
 /// The one call a reused refresh makes: are the web pages still whole?
 const PAGES_CHECK: &str = "bash scripts/build-web.sh --check";
 
-fn built_in_commands() -> PathBuf {
+fn built_in_parts() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../commands")
+        .join("../../skills/careerbrew-work-day/parts")
         .canonicalize()
         .unwrap()
 }
@@ -101,7 +101,10 @@ impl Fixture {
         for (name, text) in [
             ("README.md", "synthetic\n"),
             ("pyproject.toml", "# never read: uv is a fake\n"),
-            ("commands/careerbrew.md", "Synthetic command.\n"),
+            (
+                "skills/careerbrew-work-day/parts/app.md",
+                "Synthetic command.\n",
+            ),
             ("scripts/build-web.sh", "# never run: bash is a fake\n"),
         ] {
             let path = checkout.join(name);
@@ -330,13 +333,13 @@ fn a_later_update_discovers_a_new_checkout_with_the_same_remote() {
     assert_eq!(fetches(&f.calls()), 2, "refresh each checkout of a remote");
 
     // Update-only omits duplicate_of from its report. Plain start emits it.
-    let commands = built_in_commands();
+    let parts = built_in_parts();
     let out = f.run_at(
         START,
         &["day", "start", "--json"],
         &[
             ("SHELL", "/bin/sh"),
-            ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
+            ("CAREERBREW_COMMANDS_DIR", parts.to_str().unwrap()),
         ],
     );
     assert_eq!(out.status.code(), Some(0), "{out:?}");
@@ -437,9 +440,9 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
         r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[],"start":{"preflight":[{"check":"synthetic","ok":true,"value":"saved fixture","safe":"no host check"}]}}"#,
     )
     .unwrap();
-    // Use the same root for the built-in command and the primary checkout.
-    let own_commands = built_in_commands();
-    let primary = own_commands.parent().unwrap();
+    // Use the same root for the built-in part and the primary checkout.
+    let own_parts = built_in_parts();
+    let primary = own_parts.ancestors().nth(3).unwrap();
     let tools = f.root.join("plan-bin");
     fs::create_dir(&tools).unwrap();
     std::os::unix::fs::symlink(f.root.join("bin/git"), tools.join("git")).unwrap();
@@ -583,7 +586,7 @@ printf '%s\n' "$result""#,
         assert!(
             [
                 primary,
-                own_commands.as_path(),
+                own_parts.as_path(),
                 outside.as_path(),
                 commands.as_path()
             ]
@@ -600,7 +603,7 @@ printf '%s\n' "$result""#,
             "{line}"
         );
     }
-    for folder in [&own_commands, &commands] {
+    for folder in [&own_parts, &commands] {
         let lookup = format!("-C {} rev-parse --show-toplevel", folder.display());
         assert!(calls.lines().any(|call| call == lookup), "{calls}");
     }
@@ -626,7 +629,7 @@ printf '%s\n' "$result""#,
     );
     assert!(existing.iter().all(|row| row["commit"] != *head));
     let steps = after["steps"].as_array().unwrap();
-    let own = git(&built_in_commands(), &["rev-parse", "--short=12", "HEAD"]);
+    let own = git(&built_in_parts(), &["rev-parse", "--short=12", "HEAD"]);
     assert_eq!(steps.len(), 3);
     let builtin = steps
         .iter()
@@ -655,7 +658,7 @@ printf '%s\n' "$result""#,
     git(&outside, &["config", "--remove-section", "remote.origin"]);
     git(&outside, &["remote", "add", "origin", "../foreign.git"]);
     git(&outside, &["push", "-q", "-u", "origin", "HEAD"]);
-    let builtin = built_in_commands();
+    let builtin = built_in_parts();
     let update = f.start_at(
         START,
         &["--json", "--force"],

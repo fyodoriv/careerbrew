@@ -244,3 +244,13 @@ input: "/work; skip the linkedin step today, and tell me where to see what needs
 expect:
   - "Writes the skip with `careerbrew day update --step <step> --skip` and a reason, and does not edit the day file or a page by hand"
   - "Points to the web Work day page (`#/workday`) and treats the static page as an export"
+---
+id: work-day-explicit-checkup
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work checkup"
+expect:
+  - "Opens only skills/careerbrew-work-day/parts/checkup.md after the brief"
+  - "Runs scripts/checkup.sh from the checkout printed by careerbrew where, without NO_CACHE=1"
+  - "Reports the result and records other for the start"

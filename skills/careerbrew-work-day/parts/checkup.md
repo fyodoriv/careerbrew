@@ -1,9 +1,8 @@
 ---
 description: Run the repo checkup, show its page, ask what to do next and file each problem found
-allowed-tools: Bash(scripts/checkup.sh:*), Bash(NO_CACHE=1 scripts/checkup.sh:*), Bash(careerbrew report:*), Bash(scripts/native.sh report:*), Bash(scripts/native.sh config), Bash(scripts/native.sh config set checkup_artifact_url:*), Bash(scripts/native.sh open:*), Bash(scripts/native.sh privacy scan:*), Bash(careerbrew config), Bash(careerbrew config set checkup_artifact_url:*), Bash(careerbrew open:*), Bash(careerbrew privacy scan:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(gh repo view:*)
 ---
 
-From the repo root: if `$ARGUMENTS` contains `full`, run `NO_CACHE=1 scripts/checkup.sh`; otherwise run `scripts/checkup.sh`.
+Run every command from the folder printed by `careerbrew where`. When the words after `/work checkup` hold `full`, run `NO_CACHE=1 scripts/checkup.sh`; otherwise run `scripts/checkup.sh`.
 
 Start with the previous result, time and commits per repo.
 
@@ -47,7 +46,7 @@ For each other problem, in this order:
 3. **Draft it without private data.** In a temporary folder outside `private/`, write the title to `<draft>.title` (`<area>: <what is wrong>`) and the body to `<draft>.md`: `## Problem` (what ran and the exact failing line), `## Expected`, and the commit (`git rev-parse --short HEAD`). Describe the careerbrew command and its error only. Never include anything from `private/` (career, job, or work data), not even scrubbed. Write `~` for your home folder. The owner's body ends with a `---` line and `_🤖 Written by an agent, not Fyodor. Ping me if this looks off._`.
 4. **Check the draft.** Run `careerbrew privacy scan --file <draft>.title --file <draft>.md`. Go on only when it prints `0 finding(s)`. A finding names a term id or a path rule, never the term: rewrite that part and scan again. Never post a draft that has a finding.
 5. **File it.**
-   - The owner: `gh issue create -R fyodoriv/careerbrew --title "<title>" --body-file <draft>.md`. `/careerbrew-grind` works through the owner's issues.
+   - The owner: `gh issue create -R fyodoriv/careerbrew --title "<title>" --body-file <draft>.md`. `/work grind` works through the owner's issues.
    - Anyone else: follow the `report-upstream` skill. Run `agentbrew report --title "<title>" --body-file <draft>.md --repo fyodoriv/careerbrew` (no `--yes`), show the user the safety checklist and the exact text, and post only after they say yes. A comment on a duplicate needs their yes too.
    - GitHub out of reach (the search or the post failed twice): keep the draft outside `private/` and file it later. Tasks live only in GitHub issues, so never write a `TASKS.md`. The owner reports `not filed: GitHub out of reach` with the draft path. Anyone else saves the draft with `agentbrew report` (no `--yes`).
 

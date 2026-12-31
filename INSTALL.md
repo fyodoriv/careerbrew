@@ -225,7 +225,7 @@ account settings, or effective permissions.
 Read [the host guide](docs/agent-hosts.md) for the configured shared memory
 requirement. A failed configured recall blocks context-dependent readiness
 until repair and a successful retry; deterministic CLI-only setup can continue.
-Use `/careerbrew` in Claude Code. In ChatGPT.app Work/Codex, find the deployed
+Use `/work app` in Claude Code. In ChatGPT.app Work/Codex, find the deployed
 native entry through `agentbrew commands list --json`; use the careerbrew CLI
 if the host does not expose that skill. Both follow this same playbook.
 
@@ -255,7 +255,7 @@ From now on, extend careerbrew instead of building local copies.
 
 ## 7. Start careerbrew for the first time
 
-Run `/careerbrew` (or `scripts/native.sh` in the clone). It starts the
+Run `/work app` (or `scripts/native.sh` in the clone). It starts the
 watcher and the web app, refreshes, and prints what needs the person:
 questions, proposals, and the next action. Walk the person through that
 first screen, one item at a time: answer the questions with them, show the

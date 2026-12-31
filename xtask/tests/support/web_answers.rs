@@ -40,6 +40,18 @@ const NAIVE_CASES: &[&str] = &[
 
 type Rows = BTreeMap<String, String>;
 
+// #3160 changed the settings hint. Compare every other byte, including
+// the length the server would have sent with the recorded command name.
+fn recorded_checkup(line: &str, row: &Value) -> String {
+    let hint = "repo health Dashboard on claude.ai: /work checkup refreshes it from";
+    let old = hint.replace("/work checkup", "/careerbrew-checkup");
+    let count = row["body"].to_string().matches(hint).count();
+    assert!(count > 0, "missing checkup hint in {}", row["case"]);
+    assert_eq!(line.matches(hint).count(), count);
+    let extra = count * (old.len() - hint.len());
+    adjust_length(row, line.replace(hint, &old), |length| length + extra)
+}
+
 // An answer can hold the scratch path, and the length of that path differs
 // per host. Count the body as if the path were the text "<root>".
 fn portable_length(line: &str, portable: String, roots: [&str; 2]) -> String {
@@ -52,6 +64,10 @@ fn portable_length(line: &str, portable: String, roots: [&str; 2]) -> String {
     if extra == 0 {
         return portable;
     }
+    adjust_length(&row, portable, |length| length - extra)
+}
+
+fn adjust_length(row: &Value, portable: String, adjust: impl FnOnce(usize) -> usize) -> String {
     let headers = row["headers"].as_array().unwrap();
     let length = headers
         .iter()
@@ -61,7 +77,7 @@ fn portable_length(line: &str, portable: String, roots: [&str; 2]) -> String {
         .unwrap();
     let field = |value: &str| format!(r#"["content-length","{value}"]"#);
     assert_eq!(portable.matches(&field(length)).count(), 1);
-    let fixed = length.parse::<usize>().unwrap() - extra;
+    let fixed = adjust(length.parse().unwrap());
     portable.replace(&field(length), &field(&fixed.to_string()))
 }
 
@@ -289,7 +305,18 @@ fn action_rows(
         if mode == "naive" && !NAIVE_CASES.contains(&id) {
             continue;
         }
-        let line = if reference.is_none() && id.starts_with("goals-") {
+        let line = if reference.is_none()
+            && matches!(
+                id,
+                "actions-run-config-show"
+                    | "actions-run-values-falsy"
+                    | "config-get"
+                    | "config-get-stored"
+                    | "config-post-bool"
+                    | "config-post-ok"
+            ) {
+            recorded_checkup(line, &row)
+        } else if reference.is_none() && id.starts_with("goals-") {
             // Intentional difference #3203: check the local day, then compare
             // every other field and the original wire length with Python.
             let mut answer = row.clone();

@@ -44,6 +44,7 @@ fn runtime_group_table_matches_the_feature_inventory() {
     }
     let report = measure(&fixture());
     let surface = &report["surface"];
+    assert_eq!(surface["commands"], 1);
     assert_eq!(surface["groups"].as_u64(), Some(groups.len() as u64));
     assert!(surface["actions"].as_u64().unwrap() > surface["commands"].as_u64().unwrap());
 }
@@ -1581,6 +1582,94 @@ fn brief(home: &common::Home, words: &str, legacy: bool) -> String {
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(text.chars().count() <= 4000);
     text
+}
+
+#[test]
+fn an_extra_command_is_counted() {
+    use std::fs;
+    let home = fixture();
+    let repo = home.home.join("copy");
+    for dir in ["commands", "skills/sample", "web/src"] {
+        fs::create_dir_all(repo.join(dir)).unwrap();
+    }
+    for file in [
+        "Cargo.toml",
+        "Agentfile.yaml",
+        "commands/work.md",
+        "web/src/router.ts",
+    ] {
+        fs::copy(common::repo().join(file), repo.join(file)).unwrap();
+    }
+    fs::write(repo.join("skills/sample/SKILL.md"), "Sample").unwrap();
+    fs::write(repo.join("commands/extra.md"), "Extra").unwrap();
+    let output = common::native_command(&home, &["work", "measure", "--step", "2", "--json"])
+        .env("CAREERBREW_NATIVE_REPO", repo)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["surface"]["commands"], 2);
+}
+
+#[test]
+fn work_parts_are_explicit_on_both_roles() {
+    let home = brief_home();
+    // Keep the host's live preflight warnings out of the byte comparison.
+    seed(
+        &home,
+        "day/work-2026-11-20.json",
+        r#"{"day":"2026-11-20","start":{"preflight":[{"check":"synthetic","ok":true}]}}"#,
+    );
+    let plain = common::native_command(&home, &["work", "brief"])
+        .env("CAREERBREW_WORK_PLAN", "")
+        .output()
+        .unwrap();
+    assert!(plain.status.success());
+    // Plain personal brief on main before the command moves.
+    assert_eq!(
+        careerbrew_policy::canary::sha256_hex(&String::from_utf8(plain.stdout).unwrap()),
+        "8eb64327404f217e6878c4eb82c4fcf6f4ce119fe27f8906d664fa3e18b3aa95"
+    );
+    for role in ["personal", "corporate"] {
+        seed(&home, "machine.yaml", &format!("role: {role}\n"));
+        for words in ["", "app", "checkup full", "grind", "careerbrew"] {
+            let result = common::native_command(&home, &["day", "run", "--json"])
+                .env("CAREERBREW_WORK_ARGS", words)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+            let plan: Value = serde_json::from_slice(&result.stdout).unwrap();
+            let mode = &plan["mode"];
+            let tracks = mode["tracks"].as_array().unwrap();
+            if words == "careerbrew" {
+                assert!(tracks.is_empty());
+                assert!(mode["refused"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with(", app, checkup, grind"));
+            } else if words.is_empty() {
+                for id in ["app", "checkup", "grind"] {
+                    assert!(!tracks.iter().any(|t| t["id"] == id));
+                    assert!(mode["skipped"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|t| t["track"] == id));
+                }
+            } else {
+                let id = words.split_whitespace().next().unwrap();
+                assert_eq!(mode["argument"], words);
+                assert_eq!(tracks.len(), 1);
+                assert_eq!(tracks[0]["id"], id);
+                let path = format!("skills/careerbrew-work-day/parts/{id}.md");
+                assert_eq!(
+                    tracks[0]["skills"],
+                    json!([format!("$(careerbrew where)/{path}")])
+                );
+                assert!(brief(&home, words, false).contains(&path));
+            }
+        }
+    }
 }
 
 #[test]
