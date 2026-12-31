@@ -310,7 +310,7 @@ fn notes(
         })
         .transpose()?;
     let path = ctx.root.join(FILE);
-    if text.is_none() && !path.try_exists().map_err(|_| DAMAGED)? {
+    if text.is_none() && task.is_none() && !path.try_exists().map_err(|_| DAMAGED)? {
         return Ok((false, Value::Null));
     }
     let writing = text.is_some();
@@ -339,8 +339,8 @@ fn notes(
             if !store.encryption_enabled() || !store.sealable(&path) {
                 return Err(format!("Enable encryption to save chat notes. {KEEP}"));
             }
-            if let Some(task) = task {
-                work_board::handover(ctx, &store, &task, &path, &mut rows)
+            if let Some(ref task) = task {
+                work_board::handover(ctx, &store, task, &path, &mut rows)
                     .map_err(|e| format!("{e} {KEEP}"))?;
             } else {
                 let encoded = serde_json::to_string(&rows)
@@ -368,6 +368,15 @@ fn notes(
             Value::Null,
             |r| json!({"text":r["text"],"saved":r["saved"]}),
         );
+        if !writing && previous.is_null() {
+            if let Some(task) = task {
+                let board = work_board::history(ctx, &store)?;
+                if let Some(r) = board.open_handover(&task) {
+                    *notice = Some("Handover text from the board.");
+                    return Ok((done, json!({"text":r.text,"saved":r.at})));
+                }
+            }
+        }
         Ok((done, previous))
     };
     if !writing {
@@ -435,11 +444,12 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
         line.push(' ');
         line.push_str(&action);
     }
+    if let Some(message) = notice {
+        report["notice"] = json!(message);
+        line.push(if file.is_some() { ' ' } else { '\n' });
+        line.push_str(message);
+    }
     if file.is_some() {
-        if let Some(message) = notice {
-            report["notice"] = json!(message);
-            line.push_str(&format!(" {message}"));
-        }
         let host = chat?.host;
         let next = format!("careerbrew work start --host {host} --issue {number}");
         report["next"] = json!(next);

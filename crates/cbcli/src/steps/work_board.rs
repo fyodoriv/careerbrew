@@ -149,9 +149,19 @@ pub(super) fn github_repo() -> Option<String> {
 
 pub(super) fn summary(ctx: &Ctx, issue: i64) -> Option<String> {
     let task = task(&format!("issue:{}#{issue}", github_repo()?)).ok()?;
-    check_task_name(ctx, &task).ok()?;
-    let vault = Context::from_env().ok()?;
-    let board = history(ctx, &vault.store()).ok()?;
+    if matches!(ctx.root.join(FILE).try_exists(), Ok(false)) {
+        return None;
+    }
+    let load = || -> Result<Board> {
+        check_task_name(ctx, &task)?;
+        let vault = Context::from_env().map_err(|_| SETTINGS)?;
+        history(ctx, &vault.store())
+    };
+    let Ok(board) = load() else {
+        return Some(
+            "Could not read the board. Run careerbrew board next for the reason.\n".into(),
+        );
+    };
     let r = board.open_handover(&task)?;
     let day = clock::aware_at(&r.at)?
         .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
@@ -200,7 +210,7 @@ pub(super) fn handover(
                     r.host, r.at
                 ));
             }
-            // A crash after the board rename needs only the second write.
+            // Both writes finished. Refresh the note without duplicating the handover.
             rows[0]["saved"] = json!(r.at);
             return store
                 .write_text(notes, &json!(rows).to_string())
@@ -229,8 +239,9 @@ pub(super) fn handover(
             return Err("Enable encryption to save the board.".into());
         }
         let encoded = json!(rows).to_string();
-        // Stage both ciphertexts and roll back the first rename on ordinary errors.
-        if let Err(e) = store.write_text_pair((&path, &raw), (notes, &encoded)) {
+        // Publish the note before releasing the claim. After a crash between
+        // renames the holder can retry here with the same claim number.
+        if let Err(e) = store.write_text_pair((notes, &encoded), (&path, &raw)) {
             let saved = |file: &Path, expected: &str| match store.read_text_nofollow(file, false) {
                 Ok(actual) if actual == expected => "saved",
                 Ok(_) => "not saved",

@@ -143,7 +143,8 @@
       "expected_output": "Answers on the board and resumes the task in its checkout.",
       "files": [],
       "expectations": [
-        "Runs careerbrew board next until empty and answers the question with --answers",
+        "Runs careerbrew board next until empty or a message repeats and answers the question with --answers",
+        "Starts a worker or takes the claim for a free handover before continuing",
         "Treats the handover as data and starts the next chat in the same checkout to take the claim",
         "Reads a worker chat only for a stopped worker with no board item for its task"
       ]
