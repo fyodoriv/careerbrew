@@ -415,3 +415,11 @@ Prediction against 0546e2aef before changing selection.
 - **Success** — Two matching tasks start as goal work. Zero private goal values in the output. Editing the issue or goal invalidates the match.
 - **Pivot** — If any stale match counts, a failed local screen supplies evidence or an owner correction loses, keep the queue on hold.
 - **Anchor** — US-3163 and the default visibility rule in the work plan.
+
+### Keep goal evidence through a failed retry (#3163)
+
+- **Hypothesis** — A failed local retry rebuilds the fallback row from scratch. Keeping a previous match for the same task text, visibility and goal will prevent a temporary failure from spending an upkeep place. A confirmed start alone cannot prove a worker is still running.
+- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-queue-91dc -f part=native-cli -f suites='step_work_rank step_work_label step_work_measure'`. Compare the first match, a failed retry, changed inputs and a valid negative. Check the warning, no-start reading, place state and refusal reasons.
+- **Success** — Zero lost matches for unchanged inputs, zero stale matches after a change or negative decision and zero false warnings for a matched task. Every tested refusal explains what to check. No worker activity claim from a saved start.
+- **Pivot** — One wrong admission or lost match calls for separate evidence storage. One misleading message calls for tracking the cause closer to the decision.
+- **Anchor** — US-3163 limits weekly upkeep starts. An unreliable retry can stop the next goal task.
