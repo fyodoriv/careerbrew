@@ -3109,6 +3109,112 @@ fn day_watch_on_reads_a_long_version_text_like_python() {
     }
 }
 
+const ONCE: &[&str] = &["day", "watch", "once"];
+
+fn one_cause(out: Output, expected: &str) {
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    let text = String::from_utf8(out.stderr).unwrap();
+    let causes: Vec<_> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("refused: - "))
+        .collect();
+    assert_eq!(causes, [expected], "{text}");
+    assert!(!text.contains("possible causes"), "{text}");
+}
+
+fn repaired(home: &Home) {
+    let out = home.run(ONCE);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+}
+
+#[test]
+fn once_names_another_checkout() {
+    let home = Home::new();
+    one_cause(
+        home.command(ONCE)
+            .env("CAREERBREW_NATIVE_REPO", home.dir.path())
+            .output()
+            .unwrap(),
+        "The watcher was built from another checkout. Rebuild it in this checkout.",
+    );
+    repaired(&home);
+}
+
+#[test]
+fn once_names_an_incomplete_clock() {
+    let home = Home::new();
+    one_cause(
+        home.command(ONCE)
+            .env("CAREERBREW_NOW", "2026-12-03T09:30")
+            .output()
+            .unwrap(),
+        "The watcher clock override is incomplete. Include the date and time through seconds.",
+    );
+    repaired(&home);
+}
+
+#[test]
+fn once_names_a_changed_knowledge_file() {
+    let home = Home::new();
+    one_cause(
+        home.command(ONCE)
+            .env("CAREERBREW_EXTRA_KNOWLEDGE", "1")
+            .output()
+            .unwrap(),
+        "The knowledge files have changed. Restore the bundled knowledge files.",
+    );
+    repaired(&home);
+}
+
+#[test]
+fn once_names_a_setting_with_the_wrong_type() {
+    let home = Home::new();
+    home.write("settings.yaml", "serve_port: [8000]\n");
+    one_cause(
+        home.run(ONCE),
+        "A watcher setting has the wrong type. Restore settings.yaml from a backup.",
+    );
+    home.write("settings.yaml", "serve_port: 8000\n");
+    repaired(&home);
+}
+
+#[test]
+fn once_names_the_enabled_daily_scan() {
+    let home = Home::new();
+    home.write("settings.yaml", "jobs_scan_daily: true\n");
+    home.write("jobs/daily-scan.json", r#"{"runs":3}"#);
+    one_cause(
+        home.run(ONCE),
+        "The watcher cannot read jobs/daily-scan.json. Restore it from a backup.",
+    );
+    home.write("jobs/daily-scan.json", r#"{"runs":[]}"#);
+    repaired(&home);
+}
+
+#[test]
+fn once_names_cpu_history() {
+    let home = Home::new();
+    home.write("day/watch.json", r#"{"state":"on","cpu_history":1}"#);
+    one_cause(
+        home.run(ONCE),
+        "The cpu_history field in day/watch.json must be a list. Restore the list from a backup.",
+    );
+    home.write("day/watch.json", r#"{"state":"on","cpu_history":[]}"#);
+    repaired(&home);
+}
+
+#[test]
+fn once_names_a_bad_cursor_time() {
+    let home = Home::new();
+    home.write("day/cursors.json", r#"{"feed":{"at":"invalid"}}"#);
+    one_cause(
+        home.run(ONCE),
+        "A source time in day/cursors.json is invalid. Restore the record from a backup.",
+    );
+    home.write("day/cursors.json", "{}");
+    repaired(&home);
+}
+
 #[test]
 fn a_refused_watch_once_creates_no_day_folder_or_results_lock() {
     let home = Home::new();
@@ -3124,6 +3230,12 @@ fn a_refused_watch_once_creates_no_day_folder_or_results_lock() {
     let out = home.run(&["day", "watch", "once"]);
     assert_eq!(out.status.code(), Some(64), "{out:?}");
     assert!(!day.exists(), "a refused watch must leave no day folder");
+    one_cause(
+        out,
+        "The day log cannot use its inputs. Restore the day log inputs from a backup.",
+    );
+    fs::remove_file(home.data().join("work/feed/events.jsonl")).unwrap();
+    repaired(&home);
 }
 
 /// A home with no work that keeps one row takes the work turn (#1835).

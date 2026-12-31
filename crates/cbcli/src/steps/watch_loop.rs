@@ -1670,6 +1670,42 @@ fn every_day_input_has_a_watch_decision() {
 }
 
 #[cfg(test)]
+#[test]
+fn a_refused_background_turn_leaves_no_cause_for_the_next_refusal() {
+    // Isolate the loop's environment and signal handlers in a child.
+    if std::env::var_os("WATCH_REFUSAL_CHILD").is_some() {
+        assert_eq!(run_watcher(&["--interval=1".into(), "--turns=1".into()]), 0);
+        assert!(!crate::handover::blamed());
+        let next = crate::handover::refuse("day.watch", "redaction");
+        assert!(next.stderr.contains("redaction rules or error text"));
+        assert!(!next.stderr.contains("cpu_history"));
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = careerbrew_vault::test_home::marked(dir.path().join("sample"));
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::write(root.join(".plaintext"), "").unwrap();
+    std::fs::write(
+        root.join("day/watch.json"),
+        r#"{"state":"on","cpu_history":1}"#,
+    )
+    .unwrap();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .arg("a_refused_background_turn_leaves_no_cause")
+        .env_clear()
+        .env("WATCH_REFUSAL_CHILD", "1")
+        .env("HOME", dir.path())
+        .env("CAREERBREW_HOME", &root)
+        .env("CAREERBREW_NOW", "2026-12-03T10:00:00")
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+        .env("TZ", "UTC")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(!root.join("day/cursors.json").exists());
+}
+
+#[cfg(test)]
 mod popup_tests {
     use super::super::refresh::pop_up_through;
 

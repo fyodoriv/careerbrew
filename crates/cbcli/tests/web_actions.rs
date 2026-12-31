@@ -228,6 +228,15 @@ fn a_failed_ladder_write_reports_only_the_safe_error_to_the_ui() {
 }
 
 #[test]
+fn web_start_keeps_its_other_checkout_answer() {
+    let home = home(FRESH);
+    let server = serve(&home, NOW);
+    let (exit, text) = ran(&server, "start", json!({"values": {}}));
+    assert_eq!(exit, 2);
+    assert_eq!(text.trim_end(), "error: This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.");
+}
+
+#[test]
 fn failed_actions_hide_usage_and_arguments() {
     // Intentional difference from Python (#3275). Keep the reason without the usage or argv.
     let home = action_home("");
