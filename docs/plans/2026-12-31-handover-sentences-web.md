@@ -8,7 +8,7 @@
 
 ## Results
 
-30 native, 32 decided, 8 missing and 6 old text sections. Seven missing rows belong to #3491 and one to #3494.
+The 78 entries include 31 native, 33 decided, 8 missing before repair and 6 old text sections. Seven missing rows belong to #3491 and one to #3494.
 Each row groups related inputs with the same outcome. Counts describe the server before the repairs.
 An error from a native handler counts as native unless it implements a recorded refusal.
 A no-Python reply alone does not prove a valid request.
@@ -39,7 +39,7 @@ Migration notes and initial probes use 8bc11a3f2. Server and ledger lines use dd
 | 9659,9668 | `POST /api/goals` | Interview company, staff target, plugin projects or calendar settings | native | `goal_saves_match_the_python_handler` |
 | 9668 | `POST /api/goals` | Empty object | decided | Probe 502, Web, L60 |
 | 9670 | `POST /api/goals` | Extra knowledge folder enabled | decided | `goal_saves_match_the_python_handler`, L672 |
-| 12679 | `POST /api/watch/on` | Idle watcher with old version and PID | native | `a_cold_watch_on_takes_an_odd_version_and_pid` |
+| 12679 | `POST /api/watch/on` | Idle watcher with version stored as text and a PID that is not a number | native | `a_cold_watch_on_takes_an_odd_version_and_pid` sends `"2"` and `"x"`. Version 2 is current (`watch_acts.rs:78–96`). |
 | 12680 | `POST /api/watch/pause` | Broken watcher JSON | decided | Probe 502, L74 |
 | 12691 | `GET /api/setup` | Malformed settings YAML | native | Probe 200, Web |
 | 12691 | `GET /api/setup` | Invalid machine YAML | native | Probe 500, invalid YAML for role |
@@ -52,7 +52,8 @@ Migration notes and initial probes use 8bc11a3f2. Server and ledger lines use dd
 | 12849 | `GET /api/review` | Malformed goals YAML | decided | Probe 500, Web, L638 |
 | 12977 | `GET /api/focus/*` | Team plugin, selected team, replacement ladder and ticket links | native | Focus |
 | 12981 | `GET /api/focus/*` | Unexpected team or evidence types and non-text project task IDs | decided | Focus for team and evidence. `focus_views.rs::joined_projects` for task IDs, L29/523 |
-| 12982–83 | `GET /api/focus/stale, /api/focus` | Task and ladder ID collision or uppercase HTTP link | native | Focus |
+| 12982 | `GET /api/focus/quarter, /api/focus/year, /api/focus/company` | A task and a ladder item share an ID | native | Focus, `step_web_focus.rs:939–953` |
+| 12983 | `GET /api/focus/stale` | Uppercase HTTPS link | native | Focus, `step_web_focus.rs:965–974` |
 | 12983 | `GET /api/focus/stale` | Source check timestamp without offset | decided | Probe 500, Web, L29 |
 | 12984,13027,13052,13070,13106 | `GET planner` | Local clock changes, skipped or repeated blocks and repeated pins | native | Week, Focus |
 | 13026 | `GET /api/week, /api/focus/week, /api/focus` | Missing calendar or Outlook connection with an error note | native | Week |
@@ -60,7 +61,7 @@ Migration notes and initial probes use 8bc11a3f2. Server and ledger lines use dd
 | 13026 | `GET planner` | Recorded remote and recurring calendar events | native | Week |
 | 13026 | `GET /api/today` | Proxy prevents Outlook refresh | decided | `outlook_proxy_hands_over_before_refresh`, L536 |
 | server.rs 1278–86 | `GET planner` | Build fails after a calendar link was read | decided | Server returns 500 to prevent another fetch, L29 |
-| 13028 | `GET planner` | Selected team, plugin hours, missing or replacement ladder | native | Week |
+| 13028 | `GET planner` | Selected team, plugin hours, missing or replacement ladder | native | Week covers team and ladder selection. `check_team_schedule` checks plugin hours on `GET /api/week?days=2` (`step_web_focus.rs:332–383`). |
 | 13029 | `GET planner` | Broken task links, plan or metric rows | decided | Week, L29 |
 | read_task_context | `GET /api/today, /api/focus/*` | Short links with unreadable terms or an unreadable or malformed profile | native | Today and eight Focus blocks returned 200 on main. The regression test covers all 27 requests. |
 | read_task_context | `GET /api/today, /api/focus/*` | A label over 80 characters or address over 300 needs unreadable privacy terms | decided | Today and eight Focus blocks return 500. See the task link refusal in the ledger. |
@@ -72,7 +73,8 @@ Migration notes and initial probes use 8bc11a3f2. Server and ledger lines use dd
 | 13033 | `GET planner` | Dangling day folder symlink | decided | Week, L522 |
 | 13052,13123 | `GET /api/focus/tomorrow, /api/focus` | Empty workday list gives no next workday | decided | Week, probe tomorrow 500, L29 |
 | 13071–72,13108 | `GET /api/today, /api/focus/now` | Task outside plan, free slot with open ask or results without a fitting task | native | Week, `an_open_ask_stays_native` |
-| 13073 | `GET /api/today` | Invalid result row | decided | `today_hand_overs_write_nothing`, L29 |
+| step_week_view.rs 939,971 | `GET /api/today` | Invalid daily result row `[1]` | decided | `today_hand_overs_write_nothing` checks refusal without writes. Today reads results before feed health (`today_view.rs:407,420`), L29. |
+| 13073 | `GET /api/today` | With no live configuration, a numeric `status` in `work/feed/direct-cycle.json` | decided | `GET /api/feed/health` refuses the invalid field (`views.rs:851–866,885–895`, L24). Today stops when the same reader fails (`today_view.rs:420`, L29). No Today test covers this input. |
 | 13107,13123 | `GET /api/focus/now, /api/focus` | Saved schedule contains a number instead of a block | decided | Week, L29 |
 | 13300 | `GET /api/work` | Legacy link, plugin teams or ladder selection | native | `work_answers_as_python_on_every_home` |
 | 13300 | `GET /api/work` | Damaged work file | decided | `work_answers_as_python_on_every_home`, L45 |
