@@ -166,8 +166,11 @@ The controls also check inherited colors and require transparent, filtered, and
 gradient-filled glyphs to produce unknown records. The adapter reads authored
 colors before hiding glyphs, so nested labels keep their place in the scan and
 `currentColor` backgrounds keep their paint. Each report identifies the disabled
-Send button and text with a gradient on its element or an ancestor. The desktop
-scan requires at least seven such text records besides disabled Send.
+Send button, all visible panel tabs and text with a gradient on its element or an ancestor.
+The panel has solid backgrounds. Fixed gradient examples must include both a pass and a failure.
+The scan hides glyphs, shadows and underlines while it samples the background.
+An underlined black label on white must still measure 21:1.
+The layout cases close the seeded plan by clicking its summary and reopen it with Space.
 Unknown results and measured ratios below 4.5:1 fail the proof. Captures and
 temporary styles have browser-page scope. The original DOM and synthetic data
 are restored before assertions. US-59 runs these checks

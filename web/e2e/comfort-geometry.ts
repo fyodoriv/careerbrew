@@ -196,11 +196,12 @@ export async function geometry(page: Page) {
 }
 
 export async function preserveFold(page: Page) {
-  const summary = page.locator("main summary").first();
-  const details = summary.locator("..");
-  await expect(details).not.toHaveAttribute("open");
-  await summary.click();
+  // The seed keeps the plan open. A decision above it can have a hidden summary.
+  const details = page.locator('main details[data-section="plan"]');
+  const summary = details.locator(":scope > summary");
   await expect(details).toHaveAttribute("open", "");
-  await summary.press("Space");
+  await summary.click();
   await expect(details).not.toHaveAttribute("open");
+  await summary.press("Space");
+  await expect(details).toHaveAttribute("open", "");
 }
