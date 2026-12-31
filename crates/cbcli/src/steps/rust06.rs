@@ -39,6 +39,9 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.flag("scores") {
+        return Some(scores(name, args.text("file"), ctx));
+    }
     match name {
         "sync.export" => export(args.text("file")?, ctx),
         "sync.import" => import(args.text("file")?, ctx),
@@ -46,6 +49,70 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
 }
 
+fn scores(name: &str, file: Option<&str>, ctx: &Ctx) -> Outcome {
+    use careerbrew_vault::lesson_scores as scores;
+    let Some(terms) = ctx.say_terms() else {
+        return super::rust14::cli_error(
+            ctx,
+            name,
+            "syncerror",
+            "Check output settings and retry.",
+        );
+    };
+    let result = (|| -> scores::Result<&str> {
+        let vault = careerbrew_vault::transfer::Context::from_env()
+            .map_err(|_| "Check the data folder and retry.")?;
+        if vault.root != ctx.root {
+            return Err("Check the data folder and retry.");
+        }
+        let home = std::env::var("HOME").map_err(|_| scores::PAIR)?;
+        let pair = pair_key_path(&home).ok_or(scores::PAIR)?;
+        careerbrew_vault::keyfile::require_outside_data_root(&pair, &ctx.root)
+            .map_err(|_| "Keep the pairing key outside the data folder.")?;
+        let key = read_pairing_key(&pair).ok_or(scores::PAIR)?;
+        let path = careerbrew_vault::keyfile::expand_user(
+            file.ok_or("Give a score file name.")?,
+            &vault.home,
+        )
+        .map_err(|_| "Choose a file outside the data folder.")?;
+        let path = std::env::current_dir()
+            .map_err(|_| "Choose a readable working folder.")?
+            .join(path);
+        let today = careerbrew_teacher::today(&ctx.root).to_string();
+        if name == "sync.export" {
+            let public = super::rust21::repo()
+                .and_then(|r| super::rust21::public_cards(&r))
+                .ok_or("Check the public card folder and retry.")?;
+            let rows = careerbrew_teacher::study::local_scores(&ctx.root, &public)
+                .map_err(|_| "Check the local lesson and card records and retry.")?;
+            scores::export(&vault, &path, &key, &today, rows)?;
+            Ok("Exported lesson scores.")
+        } else {
+            scores::import(
+                &vault,
+                &path,
+                &key,
+                &today,
+                &careerbrew_teacher::stamp(&ctx.root),
+            )?;
+            Ok("Imported lesson scores.")
+        }
+    })();
+    match result {
+        Ok(message) => Outcome {
+            stdout: say_text(message, &terms),
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        },
+        Err(message) => super::rust14::cli_error(
+            ctx,
+            name,
+            "syncerror",
+            &careerbrew_policy::outputs::redact(message, &terms),
+        ),
+    }
+}
 /// `sync.SETTINGS_KEYS`, in Python's order.
 const SETTINGS_KEYS: &[&str] = &["ladder", "target_level"];
 
@@ -426,6 +493,13 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let text = String::from_utf8(plain).ok()?;
     let bundle = careerbrew_vault::json_yaml::json_read(&text).ok()?;
     let bundle = strict_map(&bundle)?;
+    if matches!(field(&bundle,"kind"),Some(Canon::Str(kind)) if kind=="lesson-scores") {
+        return ctx.python_error(
+            "sync.import",
+            "syncerror",
+            "Use careerbrew sync import --scores <file> for lesson scores.",
+        );
+    }
     let Some(Canon::Str(from)) = field(&bundle, "from") else {
         return None;
     };

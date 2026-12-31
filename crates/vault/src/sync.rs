@@ -215,6 +215,11 @@ pub fn import_bundle(
     })?;
     let bundle: Value = serde_json::from_slice(&decrypted)
         .map_err(|_| SyncError::value("bundle payload is not JSON"))?;
+    if bundle["kind"] == "lesson-scores" {
+        return Err(SyncError::sync(
+            "Use careerbrew sync import --scores <file> for lesson scores.",
+        ));
+    }
     let from = bundle
         .get("from")
         .and_then(Value::as_str)

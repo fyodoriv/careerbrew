@@ -21,6 +21,121 @@ const NOW: &str = "2026-11-20T09:00:00+00:00";
 const SETTINGS: &str =
     "ladder: synthetic-ladder\ntarget_level: 4\ntheme: dark\nnote: synthetic text\n";
 
+fn score_home(role: &str) -> Home {
+    let h = prepare_step(
+        &Setup {
+            id: "scores",
+            cli: &[],
+            files: &[],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    std::fs::create_dir_all(h.data.join("teach")).unwrap();
+    std::fs::write(h.data.join("machine.yaml"), format!("role: {role}\n")).unwrap();
+    h
+}
+
+fn score_cli(h: &Home, args: &[&str], code: i32) -> String {
+    let out = native_command(h, args).output().unwrap();
+    assert_eq!(out.status.code(), Some(code), "{args:?} {out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    println!(
+        "careerbrew {}\n{}",
+        args.join(" ").replace(h.home.to_str().unwrap(), "<home>"),
+        text
+    );
+    text
+}
+
+fn score_pair(a: &Home, b: &Home) -> String {
+    let key =
+        careerbrew_vault::sync::pair_init(&a.home.join(".config/careerbrew/pair.key"), &a.data)
+            .unwrap();
+    careerbrew_vault::sync::pair_join(&b.home.join(".config/careerbrew/pair.key"), &b.data, &key)
+        .unwrap();
+    key
+}
+
+#[test]
+fn score_transfer_is_closed_in_both_directions() {
+    strict(NOW);
+    let a = score_home("corporate");
+    let b = score_home("personal");
+    let path = bundle(&a);
+    let export = ["sync", "export", "--scores", &path];
+    let import = ["sync", "import", "--scores", &path];
+    assert!(score_cli(&a, &export, 2).contains("careerbrew pair init"));
+    let key = score_pair(&a, &b);
+    std::fs::write(
+        a.data.join("teach/state.json"),
+        r#"{"confirmed_patterns":["mockco","prompts and context"],"project":"mockco"}"#,
+    )
+    .unwrap();
+    score_cli(&a, &["sync", "export", &path], 2);
+    score_cli(&a, &export, 0);
+    let raw = std::fs::read(&path).unwrap();
+    score_cli(&a, &export, 2);
+    assert_eq!(std::fs::read(&path).unwrap(), raw);
+    let plain = open_bundle(&a, &path);
+    assert!(!std::str::from_utf8(&plain).unwrap().contains("mockco"));
+    let file: Value = serde_json::from_slice(&plain).unwrap();
+    assert_eq!(file.as_object().unwrap().len(), 5);
+    assert_eq!(file["kind"], "lesson-scores");
+    assert_eq!(file["version"], 1);
+    assert_eq!(file["id"].as_str().unwrap().len(), 16);
+    assert_eq!(file["made"], "2026-11-20");
+    let rows = file["rows"].as_array().unwrap();
+    let topics = careerbrew_vault::lesson_scores::topics().unwrap();
+    assert_eq!(rows.len(), topics.len());
+    for (row, t) in rows.iter().zip(topics) {
+        assert_eq!(
+            *row,
+            json!({"topic":t.id,"score":if t.id=="context"{100}else{0},"next":null})
+        );
+    }
+    score_cli(&b, &["sync", "import", &path], 2);
+    let record = b.data.join("teach/lesson-scores.json");
+    let put = |value: &Value, key: &str| {
+        let sealed = careerbrew_vault::seal(key, &serde_json::to_vec(value).unwrap()).unwrap();
+        std::fs::write(&path, &sealed[careerbrew_vault::MAGIC.len()..]).unwrap();
+    };
+    for (pointer, field, value) in [
+        ("", "note", json!("mockco")),
+        ("/rows/0", "note", json!("mockco")),
+        ("/rows/0", "topic", json!("mockco")),
+        ("/rows/0", "score", json!(101)),
+        ("/rows/0", "score", json!(-1)),
+        ("/rows/0", "score", json!("100")),
+        ("/rows/0", "next", json!(NOW)),
+        ("", "version", json!(2)),
+    ] {
+        let mut bad = file.clone();
+        bad.pointer_mut(pointer).unwrap()[field] = value;
+        put(&bad, &key);
+        score_cli(&b, &import, 2);
+        assert!(!record.exists());
+    }
+    std::fs::write(&path, &raw).unwrap();
+    score_cli(&b, &import, 0);
+    let saved = std::fs::read(&record).unwrap();
+    assert!(saved.starts_with(careerbrew_vault::MAGIC));
+    std::fs::write(&path, &raw[..raw.len() / 2]).unwrap();
+    score_cli(&b, &import, 2);
+    assert_eq!(std::fs::read(&record).unwrap(), saved);
+    let other = score_home("personal");
+    put(
+        &file,
+        &careerbrew_vault::sync::pair_init(&other.home.join("other.key"), &other.data).unwrap(),
+    );
+    score_cli(&b, &import, 2);
+    assert_eq!(std::fs::read(&record).unwrap(), saved);
+    put(&json!({"from":"personal","payload":{"settings":{}}}), &key);
+    score_cli(&a, &import, 2);
+    let reverse = bundle(&b);
+    score_cli(&b, &["sync", "export", "--scores", &reverse], 0);
+    score_cli(&a, &["sync", "import", "--scores", &reverse], 0);
+}
 /// An absolute bundle path outside the data root, inside the scenario's
 /// home (restored before every run).
 fn bundle(home: &Home) -> String {

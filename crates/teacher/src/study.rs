@@ -84,6 +84,44 @@ pub fn work_tags(ctx: &Ctx) -> Result<Option<BTreeSet<String>>> {
     })
 }
 
+/// Project local progress onto the compiled public curriculum only.
+pub fn local_scores(
+    root: &std::path::Path,
+    public: &std::path::Path,
+) -> Result<Vec<careerbrew_vault::lesson_scores::Row>> {
+    use careerbrew_vault::lesson_scores::{topics, Row};
+    let state = crate::read_json(root, "teach/state.json", json!({}))?;
+    let known = list_of(&state, "confirmed_patterns");
+    let states = careerbrew_tutor::cards::states(root)?;
+    let zone = careerbrew_tutor::local_zone(root);
+    let mut due = BTreeMap::new();
+    if !states.is_empty() {
+        for (id, card) in careerbrew_tutor::cards::all_cards(root, public)? {
+            if let Some(state) = states.get(&id) {
+                let day = state.due.with_timezone(&zone).date_naive();
+                for tag in list_of(&card, "tags") {
+                    let earliest = due.entry(tag).or_insert(day);
+                    *earliest = day.min(*earliest);
+                }
+            }
+        }
+    }
+    Ok(topics()
+        .map_err(|e| err("ValueError", e))?
+        .into_iter()
+        .map(|area| {
+            let confirmed = area.pattern.is_some_and(|p| known.contains(&p));
+            let next = area
+                .card_tag
+                .and_then(|tag| due.get(&tag).map(ToString::to_string));
+            Row {
+                topic: area.id,
+                score: if confirmed { 100 } else { 0 },
+                next,
+            }
+        })
+        .collect())
+}
 fn confirmed(ctx: &Ctx) -> Result<BTreeSet<String>> {
     Ok(list_of(&teacher::state(ctx)?, "confirmed_patterns")
         .into_iter()
