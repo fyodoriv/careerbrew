@@ -2909,9 +2909,14 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given an urgent owner request, broken main or security fix, when I rank tasks, then those tasks precede ordinary goal work.
   - Given a removed project, assigned or blocked task or open pull request, when I rank tasks, then I never see it selected.
   - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. A missing goal link counts as upkeep.
-  - Given one-task batches in one week, when starts are confirmed, then upkeep gets at most one in each five. Previews and repeats count nothing.
+  - Given one-task batches in one week, when places are reserved, then upkeep gets at most one in each five. Previews and repeats count nothing.
+  - Given two coordinators, when both reserve the last upkeep place or the same task, then one wins before any launch.
+  - Given a failed launch, when I release it and retry, then the old handle changes nothing.
+  - Given unreadable ranking settings, when I reserve, then nothing starts and the preview keeps my order.
+  - Given a correction at finish, when I measure, then the share uses it and the used place stays used.
   - Given ten finished tasks outside the rebuild, when I measure, then I see the goal share with and without the rebuild. With fewer, it stays `no data`.
   - Given a blocked or assigned newest plan issue, when I start work, then the brief names the newest ready one.
+  - Given 100 blocked or assigned plan issues, when I start work, then the brief says the lookup is incomplete.
   - Given an empty goal queue, when I rank tasks, then I see a short notice and unused goal slots stay open.
   - Given a failed project read, when I rank tasks, then I see its name and decisions for the remaining projects.
   - Given ranking disabled, when I rank tasks, then eligible tasks retain input order.
@@ -2923,7 +2928,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 |---|---|---|
 | screening, private input, corrections and worker choice | `crates/cbcli/tests/step_work_label.rs` | `cli.run` |
 | urgent, unlinked, blocked, removed and empty | `tests/e2e/us-3163-work-rank.sh` | `cli.run` |
-| weekly allowance, confirmed starts, finished tasks and goal share | `crates/cbcli/tests/step_work_rank.rs` | `cli.run` |
+| weekly allowance, reservations, confirmed starts, finished tasks and goal share | `crates/cbcli/tests/step_work_rank.rs` | `cli.run` |
 | slot order, exclusions, project failures, file and stdin, disabled ranking | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 
 ## US-3161: Answer one lesson beside my work

@@ -72,18 +72,28 @@ fn queue() -> Value {
     json!([{"project":"alpha","tasks":goals},{"project":"gamma","tasks":upkeep}])
 }
 
+/// Reserve one task and return its attempt handle.
+fn reserve(home: &common::Home, task: &str, tasks: &Value) -> String {
+    let held = report(home, &["--reserve", task], tasks);
+    held["handle"].as_str().unwrap().to_owned()
+}
+
+fn launch(home: &common::Home, task: &str, tasks: &Value) -> String {
+    let handle = reserve(home, task, tasks);
+    let done = report(home, &["--started", task, "--handle", &handle], tasks);
+    assert_eq!(done["recorded"], true);
+    handle
+}
+
 /// Start the first proposed task, then drop it from the queue as taken.
 fn start_next(home: &common::Home, tasks: &mut Value) -> u64 {
     let number = picked(home, "1", tasks)[0];
     let batch = usize::from(number > 20);
     let project = ["alpha", "gamma"][batch];
     let task = format!("{project}#{number}");
-    let first = report(home, &["--started", &task], tasks);
-    assert_eq!(first["recorded"], true);
-    assert_eq!(
-        report(home, &["--started", &task], tasks)["recorded"],
-        false
-    );
+    let handle = launch(home, &task, tasks);
+    let repeat = report(home, &["--started", &task, "--handle", &handle], tasks);
+    assert_eq!(repeat["recorded"], false);
     tasks[batch]["tasks"]
         .as_array_mut()
         .unwrap()
@@ -108,14 +118,14 @@ fn urgent_work_takes_no_slot_and_upkeep_alone_gets_one() {
     let tasks = json!([{"project":"gamma","tasks":[
         {"number":21},{"number":22},{"number":23,"urgent":true}]}]);
     assert_eq!(picked(&home, "5", &tasks), [23, 21]);
-    report(&home, &["--started", "gamma#23"], &tasks);
+    launch(&home, "gamma#23", &tasks);
     assert_eq!(picked(&home, "5", &tasks), [23, 21]);
-    report(&home, &["--started", "gamma#21"], &tasks);
+    launch(&home, "gamma#21", &tasks);
     // 21 keeps its own slot. No second ordinary upkeep task joins it.
     assert_eq!(picked(&home, "5", &tasks), [23, 21]);
     let rest = json!([{"project":"gamma","tasks":[{"number":22}]}]);
     assert!(picked(&home, "5", &rest).is_empty());
-    let refused = command(&home, &["--started", "gamma#22"], &rest);
+    let refused = command(&home, &["--reserve", "gamma#22"], &rest);
     assert_eq!(refused.status.code(), Some(2), "{refused:?}");
     common::strict("2027-01-04T12:00:00");
     assert_eq!(picked(&home, "5", &rest), [22]);
@@ -129,7 +139,7 @@ fn removed_projects_and_unknown_tasks_are_not_recorded() {
         {"project":"alpha","tasks":[{"number":2,"blocked":true}]}
     ]);
     for task in ["beta#1", "alpha#2", "alpha#3", "alpha"] {
-        let output = command(&home, &["--started", task], &tasks);
+        let output = command(&home, &["--reserve", task], &tasks);
         assert_eq!(output.status.code(), Some(2), "{task}: {output:?}");
     }
     let output = command(&home, &["--finished", "alpha#2"], &tasks);
@@ -152,7 +162,7 @@ fn a_damaged_record_stops_upkeep_and_stays_unchanged() {
     assert!(found["warnings"]
         .to_string()
         .contains("work/allowance.yaml"));
-    let output = command(&home, &["--started", "alpha#2"], &queue());
+    let output = command(&home, &["--reserve", "alpha#2"], &queue());
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert_eq!(
         std::fs::read_to_string(file).unwrap(),
@@ -200,7 +210,7 @@ fn finished_tasks_give_the_goal_share_after_ten_outside_the_rebuild() {
 fn stale_snapshot_never_reopens_a_finished_task() {
     let home = home();
     let tasks = queue();
-    report(&home, &["--started", "alpha#1"], &tasks);
+    launch(&home, "alpha#1", &tasks);
     report(&home, &["--finished", "alpha#1"], &tasks);
     assert_eq!(picked(&home, "1", &tasks), [2]);
 }
@@ -214,4 +224,118 @@ fn blocked_labels_keep_tasks_out_even_without_a_separate_flag() {
         {"number":3,"labels":["ready"],"goal_link":"example"}
     ]}]);
     assert_eq!(picked(&home, "5", &tasks), [3]);
+}
+
+fn upkeep_pair() -> Value {
+    json!([{"project":"gamma","tasks":[{"number":21},{"number":22}]}])
+}
+
+fn refused(home: &common::Home, args: &[&str], tasks: &Value) {
+    let output = command(home, args, tasks);
+    assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+}
+
+#[test]
+fn competing_processes_win_one_upkeep_place() {
+    let home = home();
+    let input = home.home.join("tasks.json");
+    std::fs::write(&input, upkeep_pair().to_string()).unwrap();
+    let racers: Vec<_> = ["gamma#21", "gamma#22"]
+        .map(|task| {
+            common::native_command(&home, &["work", "rank", "--json", "--tasks"])
+                .arg(&input)
+                .args(["--reserve", task])
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .into_iter()
+        .map(|child| child.wait_with_output().unwrap().status.code())
+        .collect();
+    assert_eq!(racers.iter().filter(|code| **code == Some(0)).count(), 1);
+    assert_eq!(racers.iter().filter(|code| **code == Some(2)).count(), 1);
+}
+
+#[test]
+fn a_failed_launch_is_retried_and_a_stale_handle_changes_nothing() {
+    let home = home();
+    let tasks = upkeep_pair();
+    let old = reserve(&home, "gamma#21", &tasks);
+    refused(&home, &["--reserve", "gamma#21"], &tasks);
+    refused(&home, &["--finished", "gamma#21"], &tasks);
+    let preview = report(&home, &[], &tasks);
+    assert!(preview["tasks"].as_array().unwrap().is_empty(), "{preview}");
+    assert_eq!(preview["places"][0]["handle"], old.as_str());
+    let free = report(&home, &["--release", "gamma#21", "--handle", &old], &tasks);
+    assert_eq!(free["released"], true);
+    let new = reserve(&home, "gamma#21", &tasks);
+    for option in ["--release", "--started"] {
+        refused(&home, &[option, "gamma#21", "--handle", &old], &tasks);
+    }
+    report(&home, &["--started", "gamma#21", "--handle", &new], &tasks);
+    refused(&home, &["--release", "gamma#21", "--handle", &new], &tasks);
+    refused(&home, &["--reserve", "gamma#21"], &tasks);
+    // The holder relaunches a stopped worker in the same place.
+    let again = report(&home, &["--reserve", "gamma#21", "--handle", &new], &tasks);
+    let again = again["handle"].as_str().unwrap();
+    report(&home, &["--release", "gamma#21", "--handle", again], &tasks);
+    refused(&home, &["--reserve", "gamma#22"], &tasks);
+}
+
+#[test]
+fn unconfirmed_goals_earn_no_upkeep_place() {
+    let home = home();
+    let tasks = queue();
+    launch(&home, "gamma#21", &tasks);
+    for number in 1..=4 {
+        reserve(&home, &format!("alpha#{number}"), &tasks);
+    }
+    refused(&home, &["--reserve", "gamma#22"], &tasks);
+}
+
+#[test]
+fn unreadable_settings_reserve_nothing_after_a_spent_week() {
+    let home = home();
+    let tasks = upkeep_pair();
+    launch(&home, "gamma#21", &tasks);
+    let config = home.data.join("work/ranking.yaml");
+    std::fs::write(&config, "projects: [broken\n").unwrap();
+    refused(&home, &["--reserve", "gamma#22"], &tasks);
+    assert_eq!(picked(&home, "5", &tasks), [21, 22]);
+    std::fs::write(&config, "enabled: false\n").unwrap();
+    reserve(&home, "gamma#22", &tasks);
+}
+
+#[test]
+fn a_correction_at_finish_changes_the_share_and_keeps_the_place_used() {
+    let home = home();
+    let mut tasks = queue();
+    tasks[0]["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"number":31}));
+    launch(&home, "alpha#31", &tasks);
+    let label = ["work", "label", "--project", "alpha", "--number", "31"];
+    let output = common::native_command(&home, &label)
+        .args(["--kind", "goal", "--worker", "cheap"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let done = report(&home, &["--finished", "alpha#31"], &tasks);
+    assert_eq!(
+        (&done["kind"], &done["finish_kind"]),
+        (&json!("upkeep"), &json!("goal"))
+    );
+    refused(&home, &["--reserve", "gamma#21"], &tasks);
+    for number in 1..=9 {
+        let task = format!("alpha#{number}");
+        launch(&home, &task, &tasks);
+        report(&home, &["--finished", &task], &tasks);
+    }
+    let output = common::native_command(&home, &["work", "measure", "--json"])
+        .output()
+        .unwrap();
+    let measure: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(measure["goal_percent"], 100.0, "{measure}");
 }

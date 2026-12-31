@@ -38,6 +38,20 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 
 ## 3. Launch and check each worker
 
+### Reserve the place first
+
+This applies to every host (Claude, Codex, Kimi) and to both launch paths, the legacy one too.
+Before you create a worktree or a terminal for a task, run `careerbrew work rank --tasks "$tasks" --reserve 'sample#7' --json` with the file of step 1.
+Keep the `handle` it prints: it names this one attempt.
+Exit 2 means no launch: another coordinator holds the task, the upkeep place is taken, or the settings are unreadable.
+
+- The agent shows `working`: confirm with `careerbrew work rank --started 'sample#7' --handle <handle>`.
+- The launch failed and no worker runs: run `careerbrew work rank --release 'sample#7' --handle <handle>`, then reserve again to retry.
+- You cannot tell whether a worker runs: keep the place and report it. Never release on a guess.
+- Lost handle or session: the preview lists unfinished tasks under `places` with their handles. Check `orca agent list --json` first. Confirm a live worker, or release a `reserved` place that has none.
+- A stopped worker whose start was confirmed: relaunch it with `--reserve 'sample#7' --handle <handle>`. A new handle replaces the old one.
+- A continued open PR needs no new place.
+
 Run each Bash block in its own call (US-3160).
 Replace the examples with the assigned values. Set unset choices to an empty string.
 
@@ -88,7 +102,7 @@ The prompt names: the tasks in order; claim each issue; one PR per issue with th
 
 Before launch, check that every file the prompt names exists on the base branch (`git ls-tree origin/main <path>`): a worker told to read a missing file stops and waits.
 
-A launch is live only when `orca agent list --json` shows that agent `working` in that worktree. Quote the line. A created worktree alone is not proof. Then write a `working` row to the worker receipt (step 3a), and record the start with the file of step 1: `careerbrew work rank --tasks "$tasks" --started 'sample#7'`. A repeat records nothing. Never record a refused or absent launch. Delete the file after the last start.
+A launch is live only when `orca agent list --json` shows that agent `working` in that worktree. Quote the line. A created worktree alone is not proof. Then write a `working` row to the worker receipt (step 3a), and confirm the reserved place: `careerbrew work rank --started 'sample#7' --handle <handle>`. A repeat records nothing. Never confirm a refused or absent launch; release it. Delete the task file after the last reservation.
 
 For each worker, follow `docs/work-desktop.md` in the Careerbrew checkout. Track the actual Orca session id under its project, update the row on checks and remove it on closure.
 

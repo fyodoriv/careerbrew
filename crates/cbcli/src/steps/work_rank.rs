@@ -1,4 +1,5 @@
-//! Read-only selection for the plan caller. All queues live for one invocation.
+//! Selection for the plan caller. A preview is read only. A launch first
+//! reserves its place under the data folder lock, then confirms or releases it.
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
 use careerbrew_projects::project_priority;
@@ -81,7 +82,7 @@ fn eligible(task: &Value) -> Result<bool, &'static str> {
     Ok(free)
 }
 
-/// Ordinary starts this ISO week. Previews never add to it.
+/// Ordinary places used this ISO week. Previews never add to it.
 #[derive(Clone, Copy)]
 struct Week {
     goal: usize,
@@ -215,7 +216,8 @@ pub(super) fn ranking(ctx: &Ctx) -> Result<Value, &'static str> {
     Ok(config)
 }
 
-/// One encrypted row per confirmed start, keyed `project#number`.
+/// One encrypted row per task, keyed `project#number`. `reserved` marks a
+/// launch in progress and `started` a proven one. `handle` names the attempt.
 const STARTS: &str = "work/allowance.yaml";
 const BAD_STARTS: &str =
     "Check work/allowance.yaml with careerbrew data show work/allowance.yaml --keys before retrying.";
@@ -226,7 +228,7 @@ fn date(value: &Value) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(value.as_str()?, "%Y-%m-%d").ok()
 }
 
-/// A damaged row fails the whole read: a lost start would free a slot twice.
+/// A damaged row fails the whole read: a lost row would free a slot twice.
 fn starts(ctx: &Ctx) -> Result<serde_json::Map<String, Value>, &'static str> {
     let saved = read_config(ctx, STARTS).ok_or(BAD_STARTS)?;
     if saved.is_null() && !ctx.root.join(STARTS).exists() {
@@ -236,10 +238,16 @@ fn starts(ctx: &Ctx) -> Result<serde_json::Map<String, Value>, &'static str> {
     rows.values()
         .all(|row| {
             matches!(row["kind"].as_str(), Some("goal" | "upkeep"))
-                && date(&row["started"]).is_some()
+                && (row.get("started").is_some() || row.get("reserved").is_some())
+                && ["started", "reserved", "finished"]
+                    .iter()
+                    .all(|key| row.get(key).is_none_or(|day| date(day).is_some()))
+                && (row.get("reserved").is_none() || row["handle"].is_string())
+                && row
+                    .get("finish_kind")
+                    .is_none_or(|kind| matches!(kind.as_str(), Some("goal" | "upkeep")))
                 && row["emergency"].is_boolean()
                 && row["rebuild"].is_boolean()
-                && row.get("finished").is_none_or(|day| date(day).is_some())
         })
         .then(|| rows.clone())
         .ok_or(BAD_STARTS)
@@ -248,15 +256,16 @@ fn starts(ctx: &Ctx) -> Result<serde_json::Map<String, Value>, &'static str> {
 fn week(rows: &serde_json::Map<String, Value>, today: NaiveDate) -> Week {
     let mut week = Week { goal: 0, upkeep: 0 };
     for row in rows.values() {
-        if row["emergency"] == true
-            || date(&row["started"]).is_none_or(|day| day.iso_week() != today.iso_week())
-        {
+        if row["emergency"] == true {
             continue;
         }
+        let now = date(&row["started"]).is_some_and(|day| day.iso_week() == today.iso_week());
         if row["kind"] == "goal" {
-            week.goal += 1;
+            // Only a proven goal start earns a further upkeep place.
+            week.goal += usize::from(now);
         } else {
-            week.upkeep += 1;
+            // A reserved upkeep place counts until it is released.
+            week.upkeep += usize::from(now || row.get("started").is_none());
         }
     }
     week
@@ -279,7 +288,7 @@ pub(super) fn goal_share(
             if date(&row["finished"]).is_none_or(|day| !(since..=today).contains(&day)) {
                 continue;
             }
-            let goal = u32::from(row["kind"] == "goal");
+            let goal = u32::from(row.get("finish_kind").unwrap_or(&row["kind"]) == "goal");
             all = (all.0 + goal, all.1 + 1);
             if row["rebuild"] == false {
                 other = (other.0 + goal, other.1 + 1);
@@ -294,7 +303,7 @@ pub(super) fn goal_share(
     Some(share())
 }
 
-/// `project#number` as given to `--started` and `--finished`.
+/// `project#number` as given to the record options.
 fn task_key(value: &str) -> Result<(&str, u64), String> {
     value
         .rsplit_once('#')
@@ -330,8 +339,54 @@ fn change_starts(
 }
 
 fn receipt(key: &str, row: &Value, recorded: bool) -> Value {
-    json!({"task":key,"kind":row["kind"],"started":row["started"],
-        "finished":row["finished"],"recorded":recorded})
+    let mut report = json!({"task":key,"kind":row["kind"],"started":row["started"],
+        "finished":row["finished"],"recorded":recorded});
+    if let Some(kind) = row.get("finish_kind") {
+        report["finish_kind"] = kind.clone();
+    }
+    report
+}
+
+const STALE: &str = "this handle does not hold the task's place. Nothing changed.";
+
+/// The launch was proven `working`. A repeat with the same handle adds nothing.
+fn confirm(ctx: &Ctx, task: &str, handle: &str) -> Result<Value, String> {
+    let (name, number) = task_key(task)?;
+    let key = format!("{name}#{number}");
+    let today = careerbrew_teacher::today(&ctx.root);
+    change_starts(ctx, |rows| {
+        let row = rows
+            .get_mut(&key)
+            .filter(|row| row["handle"] == handle)
+            .and_then(Value::as_object_mut)
+            .ok_or(STALE)?;
+        let new = row.remove("reserved").is_some();
+        row.entry("started")
+            .or_insert_with(|| json!(today.to_string()));
+        Ok(receipt(&key, &rows[&key], new))
+    })
+}
+
+/// The launch failed. A proven earlier start keeps its used place.
+fn release(ctx: &Ctx, task: &str, handle: &str) -> Result<Value, String> {
+    let (name, number) = task_key(task)?;
+    let key = format!("{name}#{number}");
+    change_starts(ctx, |rows| {
+        let Some(row) = rows.get_mut(&key) else {
+            return Ok(json!({"task":key,"released":false}));
+        };
+        if row["handle"] != handle {
+            return Err(STALE.into());
+        }
+        let row = row.as_object_mut().ok_or(STALE)?;
+        if row.remove("reserved").is_none() {
+            return Err("this launch is already confirmed. Nothing released.".into());
+        }
+        if !row.contains_key("started") {
+            rows.remove(&key);
+        }
+        Ok(json!({"task":key,"released":true}))
+    })
 }
 
 fn finish(ctx: &Ctx, task: &str) -> Result<Value, String> {
@@ -354,16 +409,36 @@ fn finish(ctx: &Ctx, task: &str) -> Result<Value, String> {
     change_starts(ctx, |rows| {
         let row = rows
             .get_mut(&key)
+            .filter(|row| row.get("started").is_some())
+            .and_then(Value::as_object_mut)
             .ok_or("this task has no confirmed start. Nothing recorded.")?;
-        let new = row.get("finished").is_none();
+        let new = !row.contains_key("finished");
         if new {
-            row["finished"] = json!(today.to_string());
+            row.remove("reserved");
+            row.insert("finished".into(), json!(today.to_string()));
             if let Some(kind) = owner {
-                row["kind"] = json!(kind);
+                // The start kind stays: it records which weekly place was used.
+                row.insert("finish_kind".into(), json!(kind));
             }
         }
-        Ok(receipt(&key, row, new))
+        Ok(receipt(&key, &rows[&key], new))
     })
+}
+
+/// Unfinished places with their handles, so a lost session can recover one.
+fn places(rows: &serde_json::Map<String, Value>) -> Vec<Value> {
+    rows.iter()
+        .filter(|(_, row)| row.get("finished").is_none() && row["handle"].is_string())
+        .map(|(task, row)| {
+            let state = if row.get("reserved").is_some() {
+                "reserved"
+            } else {
+                "working"
+            };
+            json!({"task":task,"state":state,"handle":row["handle"],
+                "since":row.get("reserved").unwrap_or(&row["started"])})
+        })
+        .collect()
 }
 
 fn rebuild(project: &str, number: u64, task: &Value) -> bool {
@@ -436,22 +511,31 @@ fn flag(task: &Value, key: &str, location: &str, warnings: &mut Vec<String>) -> 
 }
 
 fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
-    // A receipt retry accepts the original arguments, even if the caller
-    // already removed the snapshot. Only a new start reads the file.
-    let path = args.text("tasks");
     let limit = args.int("limit").unwrap_or(5);
-    let confirmed = match (args.text("started"), args.text("finished")) {
-        (Some(_), Some(_)) => return Err("use --started or --finished, not both".into()),
-        (_, Some(task)) => return finish(ctx, task),
-        (task, _) => task.map(task_key).transpose()?,
-    };
-    // A retry spends nothing and needs no task snapshot.
-    if let Some((name, number)) = confirmed {
-        let key = format!("{name}#{number}");
-        if let Some(row) = starts(ctx)?.get(&key) {
-            return Ok(receipt(&key, row, false));
-        }
+    // A receipt retry can include the old path even after the file is gone.
+    let path = args.text("tasks");
+    let handle = args.text("handle");
+    let options = ["reserve", "started", "release", "finished"];
+    if options
+        .iter()
+        .filter(|key| args.text(key).is_some())
+        .count()
+        > 1
+    {
+        return Err("use one of --reserve, --started, --release or --finished".into());
     }
+    // These read the record only. They need no task snapshot.
+    let needs_handle = || handle.ok_or("add the --handle that --reserve printed");
+    if let Some(task) = args.text("started") {
+        return confirm(ctx, task, needs_handle()?);
+    }
+    if let Some(task) = args.text("release") {
+        return release(ctx, task, needs_handle()?);
+    }
+    if let Some(task) = args.text("finished") {
+        return finish(ctx, task);
+    }
+    let reserve = args.text("reserve").map(task_key).transpose()?;
     let limit = usize::try_from(limit)
         .ok()
         .filter(|n| *n > 0)
@@ -461,12 +545,9 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     let projects = membership(ctx)
         .map_err(|message| warnings.push(message.to_owned()))
         .ok();
-    if confirmed.is_some() && projects.is_none() {
-        return Err("project_priority could not be read. No start recorded.".into());
-    }
     if projects.as_ref().is_some_and(Vec::is_empty) {
-        if confirmed.is_some() {
-            return Err("project_priority is empty. No start recorded.".into());
+        if reserve.is_some() {
+            return Err("project_priority is empty. No place reserved.".into());
         }
         return Ok(json!({
             "tasks": [], "warnings": [], "failed_projects": [],
@@ -474,6 +555,12 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
         }));
     }
     let settings = ranking(ctx);
+    // An explicit `enabled: false` turns the allowance off even beside a bad goal.
+    let off = settings
+        .is_err()
+        .then(|| read_config(ctx, FILE))
+        .flatten()
+        .filter(|config| config["enabled"] == false);
     if let Err(message) = &settings {
         warnings.push(message.to_string());
     }
@@ -487,7 +574,11 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     if let Err(message) = &record {
         warnings.push(format!("No ordinary upkeep until repaired. {message}"));
     }
-    let config = settings.unwrap_or_default();
+    // A new place needs readable settings: the allowance depends on them.
+    if reserve.is_some() && (projects.is_none() || (settings.is_err() && off.is_none())) {
+        return Err(format!("No place reserved. {}", warnings.join(" ")));
+    }
+    let config = off.or_else(|| settings.ok()).unwrap_or_default();
     check_names(&config, projects.as_deref(), &mut warnings);
     let ranked = repair.is_none() && config["enabled"] != false;
     // A goal project needs a successful batch, even if its task list is empty.
@@ -550,7 +641,11 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                 .as_ref()
                 .ok()
                 .and_then(|rows| rows.get(&format!("{name}#{number}")));
-            if receipt.is_some_and(|row| row.get("finished").is_some()) {
+            // Finished, or another launch holds it now.
+            if receipt.is_some_and(|row| {
+                row.get("finished").is_some()
+                    || (reserve.is_none() && row.get("reserved").is_some())
+            }) {
                 continue;
             }
             let label = &labels[name][number.to_string()];
@@ -602,33 +697,46 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     // A second copy must never undo a block or a failed project read.
     queue.retain(|t| !failed.contains(&t.project) && !unavailable.contains(&(t.project, t.number)));
     let today = careerbrew_teacher::today(&ctx.root);
-    if let Some((name, number)) = confirmed {
+    if let Some((name, number)) = reserve {
         let task = queue
             .iter()
             .find(|t| t.project == name && t.number == number)
-            .ok_or("this task is not available in the snapshot. No start recorded.")?;
+            .ok_or("this task is not available in the snapshot. No place reserved.")?;
         let key = format!("{name}#{number}");
         return change_starts(ctx, |rows| {
-            let new = !rows.contains_key(&key);
-            if new
-                && ranked
-                && !task.goal
-                && task.emergency.is_none()
-                && !week(rows, today).upkeep_allowed()
-            {
-                return Err(
-                    "The weekly upkeep place is taken. Rank again before starting another worker."
-                        .into(),
-                );
-            }
-            let row = rows.entry(key.clone()).or_insert_with(|| {
-                json!({"kind":if task.goal {"goal"} else {"upkeep"},
-                    "emergency":task.emergency.is_some(),"rebuild":task.rebuild,
-                    "started":today.to_string()})
-            });
-            Ok(receipt(&key, row, new))
+            let row = match rows.get(&key) {
+                // A proven worker stopped: its holder may launch again in the same place.
+                Some(row)
+                    if row.get("reserved").is_none()
+                        && row.get("finished").is_none()
+                        && handle.is_some_and(|h| row["handle"] == h) =>
+                {
+                    row.clone()
+                }
+                Some(_) => return Err("another launch holds this task. No place reserved.".into()),
+                None if ranked
+                    && !task.goal
+                    && task.emergency.is_none()
+                    && !week(rows, today).upkeep_allowed() =>
+                {
+                    return Err(
+                        "the weekly upkeep place is taken. Rank again before starting a worker."
+                            .into(),
+                    )
+                }
+                None => json!({"kind":if task.goal {"goal"} else {"upkeep"},
+                    "emergency":task.emergency.is_some(),"rebuild":task.rebuild}),
+            };
+            let mut row = row;
+            let attempt = uuid::Uuid::new_v4().simple().to_string();
+            row["reserved"] = json!(today.to_string());
+            row["handle"] = json!(attempt);
+            let report = json!({"task":key,"kind":row["kind"],"handle":attempt,"recorded":true});
+            rows.insert(key.clone(), row);
+            Ok(report)
         });
     }
+    let held = record.as_ref().map(places).unwrap_or_default();
     let week = record.ok().map(|rows| week(&rows, today));
     let (tasks, empty) = select(queue, limit, ranked, week);
     let notice = match (repair, empty) {
@@ -644,7 +752,12 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
         (_, None) => None,
         (_, Some(message)) => Some(message.to_owned()),
     };
-    Ok(json!({"tasks":tasks,"notice":notice,"failed_projects":failed,"warnings":warnings}))
+    let mut report =
+        json!({"tasks":tasks,"notice":notice,"failed_projects":failed,"warnings":warnings});
+    if !held.is_empty() {
+        report["places"] = json!(held);
+    }
+    Ok(report)
 }
 
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

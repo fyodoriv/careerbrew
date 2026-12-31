@@ -1428,10 +1428,12 @@ fn brief_suggests_only_a_ready_plan_issue() {
         {"number":8,"labels":[],"assignees":[{"login":"example"}]}"#;
     let ready = r#"{"number":7,"labels":[{"name":"tasks.md"}],"assignees":[]},
         {"number":6,"labels":[],"assignees":[]}"#;
+    let full = vec![r#"{"number":8,"labels":[{"name":"blocked"}],"assignees":[]}"#; 100].join(",");
     for (answer, expected) in [
         (format!("echo '[{taken},{ready}]'"), Some("open issue #7 ")),
         (format!("echo '[{taken}]'"), None),
         ("echo '[]'".into(), None),
+        (format!("echo '[{full}]'"), Some("Plan lookup incomplete")),
         (r#"echo '[{"number":5}]'"#.into(), Some(FAILED)),
         (
             r#"echo '[{"number":4,"labels":[{}],"assignees":[]}]'"#.into(),

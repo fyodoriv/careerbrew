@@ -17,7 +17,10 @@ cb work rank --json < "$SCRATCH/tasks" | jq -e '.tasks == [] and .notice == "pro
 printf 'project_priority: [sample]\n' > "$CAREERBREW_HOME/settings.yaml"
 printf '[{"project":"sample","tasks":[]}]\n' | cb work rank --json | jq -e '.tasks == [] and (.notice | contains("empty"))' >/dev/null
 printf '%s\n' '[{"project":"sample","tasks":[{"number":6,"goal_link":"example"}]}]' > "$SCRATCH/next"
-cb work rank --tasks "$SCRATCH/next" --started 'sample#6' --json | jq -e '.recorded and .kind == "goal"' >/dev/null
-cb work rank --tasks "$SCRATCH/next" --started 'sample#6' --json | jq -e '.recorded == false' >/dev/null
+failed=$(cb work rank --tasks "$SCRATCH/next" --reserve 'sample#6' --json | jq -r .handle)
+cb work rank --release 'sample#6' --handle "$failed" --json | jq -e '.released' >/dev/null
+handle=$(cb work rank --tasks "$SCRATCH/next" --reserve 'sample#6' --json | jq -r .handle)
+cb work rank --started 'sample#6' --handle "$handle" --json | jq -e '.recorded and .kind == "goal"' >/dev/null
+cb work rank --started 'sample#6' --handle "$handle" --json | jq -e '.recorded == false' >/dev/null
 cb work rank --finished 'sample#6' --json | jq -e '.recorded and .finished != null' >/dev/null
 echo "PASS us-3163"

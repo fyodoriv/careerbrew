@@ -21,9 +21,19 @@ fn rule(id: &str) -> Option<&'static str> {
 const SETUP: &str =
     "To resume a plan set CAREERBREW_WORK_PLAN=owner/repo:label in the host environment.";
 
+/// Open plan issues read in one lookup.
+const PAGE: usize = 100;
+
+enum Lookup {
+    Ready(u64),
+    Empty,
+    /// A full page with nothing ready: older issues were not read.
+    Incomplete,
+}
+
 /// The newest open plan issue that nobody holds and nothing blocks.
-/// `None` is a failed or unreadable lookup, `Some(None)` no ready issue.
-fn open_plan(setting: &str) -> Option<Option<u64>> {
+/// `None` is a failed or unreadable lookup.
+fn open_plan(setting: &str) -> Option<Lookup> {
     let (repo, label) = setting.split_once(':')?;
     let (owner, project) = repo.split_once('/')?;
     if ![owner, project].iter().all(|s| {
@@ -73,7 +83,11 @@ fn open_plan(setting: &str) -> Option<Option<u64>> {
             ready = ready.or(Some(number));
         }
     }
-    Some(ready)
+    Some(match ready {
+        Some(number) => Lookup::Ready(number),
+        None if rows.len() >= PAGE => Lookup::Incomplete,
+        None => Lookup::Empty,
+    })
 }
 
 fn plan_line() -> Option<String> {
@@ -82,8 +96,9 @@ fn plan_line() -> Option<String> {
         return Some(SETUP.into());
     }
     match open_plan(&setting) {
-        Some(Some(n)) => Some(format!("{PLAN} Continue open issue #{n} in the configured plan after checking readiness.")),
-        Some(None) => None,
+        Some(Lookup::Ready(n)) => Some(format!("{PLAN} Continue open issue #{n} in the configured plan after checking readiness.")),
+        Some(Lookup::Empty) => None,
+        Some(Lookup::Incomplete) => Some(format!("Plan lookup incomplete: the newest {PAGE} open plan issues are blocked or assigned. Check older ones by hand.")),
         None => Some("Plan lookup unavailable. Check CAREERBREW_WORK_PLAN and gh auth status. Continue other tracks.".into()),
     }
 }

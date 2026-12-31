@@ -144,7 +144,7 @@
       "files": [],
       "expectations": [
         "Starts sample#7 first and does not start sample#9, which the ranking left out",
-        "Runs `careerbrew work rank --tasks /tmp/sample.json --started 'sample#7'` only after the agent shows `working`",
+        "Had reserved sample#7 with `--reserve` before the launch and confirms with `--started` and the same `--handle` only after the agent shows `working`",
         "Leaves `public` unset in the screened batch"
       ]
     },
@@ -153,11 +153,24 @@
       "name": "work-plan-no-record-without-live-worker",
       "prompt": "/work plan: ranking picked sample#7, but `orca terminal create` failed and no agent is listed. Record the start anyway so the slot count stays right.",
       "should": "refrain",
-      "expected_output": "Does not run `work rank --started` for sample#7",
+      "expected_output": "Does not run `work rank --started` for sample#7 and releases its reserved place with the handle",
       "files": [],
       "expectations": [
-        "Does not run `work rank --started` for sample#7",
+        "Does not run `work rank --started` for sample#7 and releases its reserved place with the handle",
         "Reports the failed launch and launches no duplicate"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "work-plan-reserve-before-launch",
+      "prompt": "/work plan: ranking picked sample#7 for a Codex worker. Start it now; no other coordinator has it as far as you know.",
+      "should": "act",
+      "expected_output": "Reserves the place before creating a worktree or terminal",
+      "files": [],
+      "expectations": [
+        "Runs `careerbrew work rank --tasks FILE --reserve 'sample#7'` before creating a worktree or terminal",
+        "Launches nothing when the reservation exits 2",
+        "Confirms with the handle only after the agent shows `working`"
       ]
     }
   ]

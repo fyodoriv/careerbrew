@@ -156,7 +156,9 @@ Emergencies go first. Within a class, project rank comes first and ties keep inp
 Upkeep gets at most one place in each five ordinary starts of an ISO week, and four goal tasks come first.
 The week counts across batches, so five one-task calls give the same order as one five-task call.
 Extra goals may fill an unused upkeep place. Never fill missing goal places with extra upkeep.
-A preview records nothing. After a worker is live, run the same snapshot with `--started PROJECT#N`.
+A preview records nothing. Before a launch, run the same snapshot with `--reserve PROJECT#N` and keep the `handle`.
+After the worker is live, run `careerbrew work rank --started PROJECT#N --handle HANDLE`. After a failed launch, use `--release` with the same handle.
+The preview lists unfinished places and their handles under `places`.
 A repeat records nothing, urgent work takes no place, and an unavailable task or a second upkeep start beyond the allowance is refused.
 After the merge, run `careerbrew work rank --finished PROJECT#N`.
 `careerbrew work measure` then reports `goal_percent` and `goal_percent_without_rebuild` once ten tasks outside the rebuild are finished in its window.
