@@ -1319,7 +1319,13 @@ fn plan_as(
         source_errors.push(("feed", "ValueError"));
         Vec::new()
     } else if runs.contains(&"feed") {
-        crate::steps::rust09::populated::turn_sources(ctx, missing)?
+        if careerbrew_web::watch_input::live_sources_problem(store, root).is_some() {
+            unread.push(careerbrew_web::watch_input::LIVE_SOURCES);
+            source_errors.push(("feed", "ValueError"));
+            Vec::new()
+        } else {
+            crate::steps::rust09::populated::turn_sources(ctx, missing)?
+        }
     } else {
         Vec::new()
     };

@@ -416,6 +416,23 @@ pub fn invalid_rules(store: &Store, root: &Path) -> bool {
     watch_rules(store, root).is_none()
 }
 
+pub const LIVE_SOURCES: &str = "work/live-sources.yaml";
+
+/// Validate the local feed declaration separately from plugin sources so a
+/// damaged plugin cannot cause a warning about the user's file.
+pub fn live_sources_problem(store: &Store, root: &Path) -> Option<String> {
+    use careerbrew_live::live;
+    let file = Record::read(store, root, LIVE_SOURCES)?;
+    let valid = file.yaml().is_some_and(|mut config| {
+        if !matches!(config, Canon::Null | Canon::Map(_)) {
+            return false;
+        }
+        live::keep_non_finite_pulls(&mut config);
+        live::read_sources(&careerbrew_setup::value::from_canon(&config), LIVE_SOURCES).is_ok()
+    });
+    (!valid).then(|| file.invalid(&["sources"], 0, "sources", "invalid live sources", RESTORE))
+}
+
 /// Reject malformed lists before the feed reader can treat them as empty.
 pub fn watch_rules(store: &Store, root: &Path) -> Option<Vec<serde_json::Value>> {
     if list(store, root, "work/feed-rules.yaml", "rules").is_some() {

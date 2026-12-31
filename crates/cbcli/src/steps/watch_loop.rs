@@ -536,11 +536,7 @@ fn work_turn(
     unedited(&store, root, examples, true, |_| turn_settings(&store))?;
     let promo_failed = read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
-    let extra = |rel: &str| {
-        watch_extra(root, examples, rel)
-            || refresh::WORK_RECORDS.contains(&rel)
-            || rel == "work/feed/originals.jsonl"
-    };
+    let extra = |rel: &str| work_extra(root, examples, rel);
     // An unreadable term list hands over before any write.
     ctx.say_terms()?;
     // Every refusal of the plan and the next step comes before the first
@@ -692,6 +688,9 @@ fn suggestion_message(kind: &str, title: &str, text: &str) -> String {
 /// Python writes the same files with each one whole or cut. A machine record
 /// or team file that Python cannot read stays with it (`python_reads`).
 pub(super) fn daily_record(root: &Path, rel: &str) -> bool {
+    if crate::steps::rust15::BOARD_FILES.contains(&rel) {
+        return true;
+    }
     match rel {
         "work/sessions.json"
         | "work/agents/events.jsonl"
@@ -746,7 +745,8 @@ fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
 
 fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
-        || rel == "work/connectors.yaml"
+        // Feed preflight checks the live declaration before a pull.
+        || matches!(rel, "work/connectors.yaml" | careerbrew_web::watch_input::LIVE_SOURCES)
         || daily_record(root, rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
@@ -761,8 +761,10 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
         || rel.starts_with("day/pm-")
-        // The daily scan keeps its own record and career-ops its own data.
-        || matches!(rel, "jobs/daily-scan.json" | "jobs/inbox.jsonl")
+        // Only the updater reads its stamp. The watcher uses search.json,
+        // never the career center's target or weekly plan.
+        || rel == "work/update-success.json"
+        || matches!(rel, "jobs/daily-scan.json" | "jobs/inbox.jsonl" | "jobs/target.yaml" | "jobs/search-plan.json")
         || rel.starts_with("career-ops/")
         // The weekly numbers keep their machine id and review rows.
         || matches!(rel, "metrics-share.json" | "review.jsonl" | ".review.jsonl.lock")
@@ -835,6 +837,12 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
+fn work_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
+    watch_extra(root, examples, rel)
+        || refresh::WORK_RECORDS.contains(&rel)
+        || rel == "work/feed/originals.jsonl"
+}
+
 /// The turn of `watch_once` after its input checks. None refuses.
 fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
@@ -842,9 +850,11 @@ fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
     // The work turn also serves the kept records `read_as_python` checked.
     let work = work_home(ctx, &vault.store())?;
     let extra = |rel: &str| {
-        watch_extra(&ctx.root, &examples, rel)
-            || (work
-                && (refresh::WORK_RECORDS.contains(&rel) || rel == "work/feed/originals.jsonl"))
+        if work {
+            work_extra(&ctx.root, &examples, rel)
+        } else {
+            watch_extra(&ctx.root, &examples, rel)
+        }
     };
     let cycle = prepare_cycle(ctx, vault, &examples, &extra)?;
     // The loop says this in `turn`; a manual turn does not pass through it.
@@ -1594,6 +1604,69 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
         root,
         "careerbrew update failed its check; the watcher keeps running the previous version",
     );
+}
+
+#[test]
+fn every_day_input_has_a_watch_decision() {
+    use crate::steps::{rust15, rust28c::daylog};
+    use std::fs;
+
+    // The store reads its root from the environment. Isolate it from other tests.
+    if std::env::var_os("CB_WATCH_INPUT_TEST").is_none() {
+        let home = tempfile::tempdir().unwrap();
+        let result = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env_clear()
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path().join("records"))
+            .env("CB_WATCH_INPUT_TEST", "1")
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        return;
+    }
+    let root = PathBuf::from(std::env::var_os("CAREERBREW_HOME").unwrap());
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    let samples = [
+        "plugins/sample.yaml",
+        "ladders/sample.yaml",
+        "work/agents/events.jsonl",
+        "work/live/state.json",
+        "day/handoff-2026-12-02.json",
+        "day/log-2026-12-02.md",
+        "day/plan-2026-12-02.json",
+        "day/pm-2026-12-02.md",
+        "day/work-2026-12-02.json",
+        "day/2026-12-02.jsonl",
+        "out/reports/job-switch-sample.json",
+    ];
+    // Without a lock the watcher cannot verify plugin inputs.
+    let refused = ["plugins/sample.yaml"];
+    let extra = |rel: &str| work_extra(&root, &[], rel);
+    for rel in rust15::DAY_INPUTS
+        .iter()
+        .flat_map(|names| names.iter().copied())
+        .chain(samples)
+    {
+        assert!(rust15::day_input(rel), "{rel}");
+        let path = root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // Use a nonempty lock so the general empty-lock rule cannot mask a gap.
+        fs::write(&path, if rel.ends_with(".lock") { "held" } else { "" }).unwrap();
+        assert_eq!(
+            daylog::accepts_watch_inputs(&root, &extra),
+            !refused.contains(&rel),
+            "{rel}"
+        );
+        if rel != ".plaintext" {
+            fs::remove_file(path).unwrap();
+        }
+    }
 }
 
 #[cfg(test)]

@@ -1542,6 +1542,196 @@ fn a_manual_cycle_runs_while_the_watcher_is_off() {
     }
 }
 
+const BOARD: [(&str, &str); 2] = [
+    (
+        "work/board.jsonl",
+        concat!(
+            r#"{"id":"b1","kind":"fact","task":"issue:sample/one#42","number":0,"chat":"fixture","#,
+            r#""host":"test","process":null,"at":"2026-12-03T09:00:00Z","text":"synthetic","answers":null}"#,
+            "\n"
+        ),
+    ),
+    ("work/.board.jsonl.lock", ""),
+];
+const STAMP: (&str, &str) = (
+    "work/update-success.json",
+    r#"{"at":1796288400,"clients":{},"heads":{},"root":"sample"}"#,
+);
+const TARGET: (&str, &str) = ("jobs/target.yaml", "notice_weeks: 3\n");
+const SEARCH_PLAN: (&str, &str) = ("jobs/search-plan.json", r#"{"weeks":[]}"#);
+const LIVE: (&str, &str) = ("work/live-sources.yaml", "sources: []\n");
+
+fn rebuild_beside(files: &[(&str, &str)]) {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "tasks: []\n");
+    for &(name, contents) in files {
+        home.write(name, contents);
+    }
+    let log = home.data().join("day/log-2026-12-03.md");
+    assert!(!log.exists());
+    let out = home.run(&["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(log.is_file());
+    assert_eq!(home.cycles(), 1);
+    let status = home.run(&["day", "watch", "status"]);
+    assert!(status.status.success(), "{status:?}");
+    let state = home.state();
+    let at = state["last_cycle"]["at"].as_str().unwrap();
+    assert!(String::from_utf8(status.stdout)
+        .unwrap()
+        .contains(&format!("last cycle: {at}  added ")));
+    for &(name, contents) in files {
+        assert_eq!(
+            fs::read(home.data().join(name)).unwrap(),
+            contents.as_bytes(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_manual_work_cycle_rebuilds_the_log_beside_the_board() {
+    rebuild_beside(&BOARD);
+}
+
+#[test]
+fn rebuild_after_update() {
+    rebuild_beside(&[STAMP]);
+}
+
+#[test]
+fn rebuild_with_job_target() {
+    rebuild_beside(&[TARGET]);
+}
+
+#[test]
+fn rebuild_with_search_plan() {
+    rebuild_beside(&[SEARCH_PLAN]);
+}
+
+#[test]
+fn rebuild_with_live_sources() {
+    rebuild_beside(&[LIVE]);
+}
+
+#[test]
+fn rebuild_with_board_and_all_settings() {
+    rebuild_beside(&[BOARD[0], BOARD[1], STAMP, TARGET, SEARCH_PLAN, LIVE]);
+}
+
+#[test]
+fn damage_outside_the_turn_does_not_block_the_log() {
+    rebuild_beside(&[(STAMP.0, "{"), (TARGET.0, "["), (SEARCH_PLAN.0, "{")]);
+}
+
+fn native_turn_beside((name, contents): (&str, &str)) {
+    let home = Home::new();
+    home.write(name, contents);
+    home.turn();
+    assert!(home.python_starts().is_empty(), "{name}");
+    assert_eq!(home.cycles(), 1);
+}
+
+#[test]
+fn native_turn_after_update() {
+    native_turn_beside(STAMP);
+}
+
+#[test]
+fn native_turn_with_job_target() {
+    native_turn_beside(TARGET);
+}
+
+fn quiet_turn_with_damaged_live_sources(args: &[&str]) {
+    let home = Home::new();
+    let first = home.run(&["day", "watch", "once"]);
+    assert!(first.status.success(), "{first:?}");
+    assert!(home.data().join("day/log-2026-12-03.md").is_file());
+    home.write(LIVE.0, "sources: [\n");
+    let out = home.run(args);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(home.cycles(), 2);
+    assert!(home.python_starts().is_empty());
+    for stream in [out.stdout, out.stderr] {
+        let text = String::from_utf8(stream).unwrap();
+        assert!(!text.contains(LIVE.0), "{text}");
+    }
+}
+
+#[test]
+fn manual_turn_ignores_damaged_live_sources_until_feed_is_due() {
+    quiet_turn_with_damaged_live_sources(&["day", "watch", "once"]);
+}
+
+#[test]
+fn loop_ignores_damaged_live_sources_until_feed_is_due() {
+    quiet_turn_with_damaged_live_sources(&["__day-watch", "--interval=1", "--turns=1"]);
+}
+
+#[test]
+fn manual_turn_skips_only_the_due_feed_for_damaged_live_sources() {
+    let home = Home::new();
+    home.write(LIVE.0, "sources: [\n");
+    let out = home.run(&["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains(LIVE.0) && error.contains("fix:"), "{error}");
+    assert_eq!(home.cycles(), 1);
+    let cursors: Value =
+        serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["feed"]["ok"], false);
+    assert_eq!(cursors["calendar"]["ok"], true);
+}
+
+#[test]
+fn a_missing_key_for_live_sources_fails_only_the_due_feed() {
+    let home = Home::new();
+    let data = home.data();
+    let key = home.dir.path().join("other.key");
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
+    let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+    fs::remove_file(data.join(".plaintext")).unwrap();
+    store.write_text(&data.join(LIVE.0), LIVE.1).unwrap();
+    home.write(".plaintext", "");
+    fs::rename(&key, home.dir.path().join("backup")).unwrap();
+    assert!(careerbrew_web::watch_input::live_sources_problem(&store, &data).is_some());
+    let out = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("CAREERBREW_KEY_FILE", &key)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success() && home.python_starts().is_empty(),
+        "{out:?}"
+    );
+    assert_eq!(home.cycles(), 1);
+    assert!(String::from_utf8(out.stdout).unwrap().contains(LIVE.0));
+    let cursors: Value =
+        serde_json::from_slice(&fs::read(data.join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["feed"]["ok"], false);
+    assert_eq!(cursors["calendar"]["ok"], true);
+}
+
+#[test]
+fn damaged_live_sources_skip_only_the_feed() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("work/connectors.yaml", &format!("connectors:\n{CHAT}"));
+    home.write(LIVE.0, "sources: 3\n");
+    let out = watcher_replies(&home).output().unwrap();
+    assert!(
+        out.status.success() && home.python_starts().is_empty(),
+        "{out:?}"
+    );
+    assert_eq!(home.cycles(), 1);
+    let log = String::from_utf8(out.stdout).unwrap();
+    assert!(log.contains(LIVE.0) && log.contains("fix:"), "{log}");
+    let cursors: Value =
+        serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["feed"]["ok"], false);
+    assert_eq!(cursors["calendar"]["ok"], true);
+}
+
 #[test]
 fn bare_start_launches_the_native_watcher() {
     let home = Home::new();
@@ -1836,8 +2026,21 @@ fn day_watch_off_then_on_during_a_turn_keeps_the_watcher() {
 
 #[test]
 fn day_watch_on_starts_the_native_loop_once() {
+    starts_once("off");
+}
+
+#[test]
+fn day_watch_on_starts_an_enabled_but_idle_watcher() {
+    starts_once("on");
+}
+
+fn starts_once(state: &str) {
     let home = Home::new();
-    home.write("day/watch.json", "{\"state\": \"off\"}");
+    home.write("day/watch.json", &format!(r#"{{"state":"{state}"}}"#));
+    let before = home.run(&["day", "watch", "status"]);
+    assert!(before.status.success(), "{before:?}");
+    let before = String::from_utf8(before.stdout).unwrap();
+    assert!(before.contains(&format!("state: {state}  running: False")));
     let on = || {
         let out = home.run(&["day", "watch", "on"]);
         assert!(out.status.success(), "{out:?}");
@@ -1860,11 +2063,23 @@ fn day_watch_on_starts_the_native_loop_once() {
         .filter(|name| name.to_string_lossy().starts_with("watch.loop."))
         .collect();
     let again = on();
+    let running = home.run(&["day", "watch", "status"]);
     // The loop is not this test's child: stop it before the asserts.
     home.set_off();
     let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
     assert!(stopped.unwrap().success());
     until("the loop stops", || home.state()["pid"].is_null());
+    assert!(running.status.success(), "{running:?}");
+    let running = String::from_utf8(running.stdout).unwrap();
+    assert!(running.contains("state: on  running: True"));
+    let hint =
+        "The watcher is on, but no process runs it. Run `careerbrew day watch on` to start it.";
+    if state == "on" {
+        assert_eq!(before.lines().nth(1), Some(hint));
+    } else {
+        assert!(!before.contains(hint));
+    }
+    assert!(!running.contains(hint));
     assert!(locked, "the advertised PID was visible without a held lock");
     assert_eq!(loop_files, [std::ffi::OsString::from("watch.loop.lock")]);
     let pause = "Pause any time: careerbrew day watch pause\n";
@@ -2077,7 +2292,9 @@ fn status_explains_a_watcher_lost_while_paused() {
         assert!(out.status.success(), "{out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
-    assert!(status().contains("state: paused  running: True"));
+    let paused = status();
+    assert!(paused.contains("state: paused  running: True"));
+    assert!(!paused.contains("The watcher is on"));
     watcher.0.kill().unwrap();
     watcher.0.wait().unwrap();
     let stopped = status();
@@ -2086,6 +2303,7 @@ fn status_explains_a_watcher_lost_while_paused() {
         "{stopped}"
     );
     assert!(stopped.contains("watcher lock"), "{stopped}");
+    assert!(!stopped.contains("The watcher is on"));
     assert!(stopped.contains("careerbrew day watch on"), "{stopped}");
     home.write("sensitive-terms.txt", "watcher lock\n");
     let hidden = status();
