@@ -665,7 +665,8 @@ fn explain_missing(report: &mut Value, frozen: bool) {
             "items_lost" | "extra_taps" | "draft_sources" | "facts_lost" => {
                 "no review counts recorded"
             }
-            "taught_twice" | "score_files" | "met" | "decided" => "no evaluation receipt",
+            "taught_twice" | "score_files" => "run work measure --step 12 for lesson scores",
+            "met" | "decided" => "no evaluation receipt",
             _ => "no reading recorded for this period",
         };
         fields
@@ -1409,6 +1410,20 @@ fn report(
         report["cost_guard_reason"] = json!("saved cost uses a different or unknown source. Compare the frozen and current dates manually in AgentsView");
     }
     guards(&mut report, &comparable);
+    if read_shared && step == Some(12) {
+        match careerbrew_teacher::teacher::score_counts(&ctx.root, today) {
+            Ok((files, repeated)) => {
+                report["score_files"] = json!(files);
+                report["taught_twice"] = json!(repeated);
+            }
+            Err(reason) => {
+                for key in ["score_files", "taught_twice"] {
+                    report[key] = Value::Null;
+                    report[format!("{key}_reason")] = json!(reason);
+                }
+            }
+        }
+    }
     if let Some(number @ (3 | 5 | 7 | 12)) = step.filter(|_| read_shared) {
         super::work_measure_success::check(number, &mut report);
     }

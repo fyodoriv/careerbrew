@@ -20,6 +20,7 @@ program=target/release/careerbrew-native
 # What the program is made of: the crates, plus each file outside them that a crate embeds
 # (include_str!; crates/cbcli/tests/map_native_build.rs keeps this list complete).
 sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml config/native-routes.txt
+  knowledge/curricula/ai-engineering/areas.yaml
   config/handover-ledger.csv Agentfile.yaml
   config/job-sample.yaml config/models.yaml config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
   tests/fixtures/web tests/fixtures/pm-promise-outcomes tests/fixtures/job-switch/sample-plan.json)
@@ -30,6 +31,7 @@ scan_key() {
   # A Mac's bash 3.2 keeps only one word of braces after `local name=(`.
   local inputs
   inputs=(Cargo.toml Cargo.lock rust-toolchain.toml
+    knowledge/curricula/ai-engineering/areas.yaml
     crates/{setup,vault,policy,purevec}/{Cargo.toml,src})
   local path
   for path in rust-toolchain .cargo/config .cargo/config.toml; do
