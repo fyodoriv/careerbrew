@@ -413,6 +413,35 @@ fn partial_drills_cannot_decide_but_complete_work_days_can() {
 }
 
 #[test]
+fn step_seven_calendar_days_survive_unreadable_starts() {
+    let home = fixture();
+    seed(&home, "work/measure/starts.jsonl", "{broken\n");
+    for (day, days, expected, reasons) in [
+        (16, 14, json!(0), &[][..]),
+        (17, 13, json!(1), &["days 13, needs 14 or more"]),
+    ] {
+        let merge = json!([{
+            "step":7, "day":format!("2026-12-{day}"), "inside":true,
+            "commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "merged_at":1796126400 + (day - 1) * 86400
+        }]);
+        seed(&home, "work/measure/merges.json", &merge.to_string());
+        let report = step_report(&home, "7", None);
+        assert_eq!(report["days"], days);
+        assert_eq!(report["days_reason"], "could not read work starts");
+        check_line(
+            7,
+            json!({
+                "days":report["days"], "days_reason":report["days_reason"],
+                "cost_per_merge":4.50, "bad_merge_percent":18.2
+            }),
+            expected,
+            reasons,
+        );
+    }
+}
+
+#[test]
 fn step_seven_ignores_an_incomplete_repair_share() {
     check_line(
         7,

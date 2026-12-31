@@ -30,9 +30,12 @@ pub fn check(step: i64, report: &mut Value) {
         if number != step {
             continue;
         }
-        if let Some(reason) = report[format!("{field}_reason")].as_str() {
-            missing.push(format!("{field} ({reason})"));
-            continue;
+        // A start log error does not invalidate elapsed calendar days.
+        if field != "days" {
+            if let Some(reason) = report[format!("{field}_reason")].as_str() {
+                missing.push(format!("{field} ({reason})"));
+                continue;
+            }
         }
         let Some(value) = report[field]
             .as_f64()

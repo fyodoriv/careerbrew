@@ -609,13 +609,14 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
         "could not read work starts"
     );
     fs::remove_file(h.1.join("teach/steps.jsonl")).unwrap();
+    h.write("work/measure/starts.jsonl", "");
     let broken = measure();
     for key in ["study_days", "repeat_right_percent"] {
         assert_eq!(broken[key], "no data");
-        assert!(broken[format!("{key}_reason")]
-            .as_str()
-            .unwrap()
-            .contains("read"));
+        assert_eq!(
+            broken[format!("{key}_reason")],
+            "could not read drill attempts"
+        );
     }
 }
 
