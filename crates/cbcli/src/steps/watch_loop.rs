@@ -844,7 +844,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok();
     ctx.guard(vault.is_none(), "home");
     let vault = vault.or_else(|| handover::blame("data folder is unavailable"))?;
-    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault) {
+    if let Some(problem) = crate::steps::rust23::watch_damage::manual_turn(ctx, &vault) {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {

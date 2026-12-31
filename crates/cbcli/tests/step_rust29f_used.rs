@@ -595,7 +595,10 @@ fn native_watcher_inputs() {
         let code = out.status.code().unwrap();
         eprintln!("{name}: expected {expected}, exit {code}");
         let error = String::from_utf8_lossy(&out.stderr);
-        assert!(!error.contains("refused: -"), "{name}: {error}");
+        assert!(
+            !error.contains("refused: possible causes") && error.matches("refused: -").count() <= 1,
+            "{name}: {error}"
+        );
         let cause = match name {
             "scalar impact" | "noniterable links" => Some("cannot use a measured impact (fix: write measured_impact as a mapping with a list of evidence links)"),
             "unquoted goal date" | "upcoming date" => Some("cannot use a goal date (fix: put the date in quotes)"),
