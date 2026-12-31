@@ -496,6 +496,89 @@ fn a_later_start_beside_a_project_file_is_like_python() {
 
 const ONCE: &[&str] = &["day", "watch", "once"];
 
+#[test]
+fn manual_turn_reader_contract() {
+    strict(NOW);
+    const FEED: &str = "work/feed/events.jsonl";
+    let mut failures = Vec::new();
+    let mut check = |file: &str, value: &str, connector: bool, expected: i32, line: &str| {
+        let mut h = prepare_setup(&Setup {
+            id: "manual-watch-records",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        native_checkout(&mut h);
+        for (name, text) in [USED_TASKS, (file, value)] {
+            let path = h.data.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        if connector {
+            std::fs::write(
+                h.data.join("work/connectors.yaml"),
+                "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n",
+            )
+            .unwrap();
+        }
+        let out = native_command(&h, ONCE)
+            .env_remove("CB_SYNTH_ITEM")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let found = if expected == 0 {
+            stdout
+                .lines()
+                .any(|s| s.starts_with(line) && s.contains(" new result(s)"))
+        } else {
+            stderr.lines().any(|s| s.starts_with(line))
+        };
+        if out.status.code() != Some(expected) || !found {
+            failures.push(format!("{file} {value:?} connector={connector}: expected {expected} {line}, got {} {stdout} {stderr}", out.status));
+        }
+        if connector {
+            assert_eq!(std::fs::read_to_string(h.data.join(FEED)).unwrap(), value);
+        }
+    };
+    for file in [
+        "day/cursors.json",
+        "day/watch.json",
+        "day/signal-resets.json",
+        "day/inbox.json",
+        "profile.yaml",
+        "machine.yaml",
+        "work/team.yaml",
+    ] {
+        check(file, "[]", false, 0, "cycle: ");
+    }
+    for file in ["day/cursors.json", "day/watch.json"] {
+        for empty in [r#""""#, "false", "0"] {
+            check(file, empty, false, 0, "cycle: ");
+        }
+    }
+    check("settings.yaml", "[]", false, 1, "error: settings.yaml");
+    check(
+        FEED,
+        r#"{"evidence":true,"kind":"review","title":"Sample","source":"chat","at":"2026-11-29T08:00:00Z"}"#,
+        false,
+        1,
+        "error: work/feed/events.jsonl, line 1: id must be text",
+    );
+    for connector in [false, true] {
+        check(
+            FEED,
+            r#"{"kind":"review","title":"Sample","source":"chat","at":"2026-11-29T08:00:00Z"}"#,
+            connector,
+            0,
+            "cycle: ",
+        );
+    }
+    for value in ["{", "", "[]"] {
+        check("day/work-today.json", value, false, 1, "error: day/work-today.json, item 1, key record: cannot parse the file (fix: restore it from a backup). Nothing was changed.");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// #3488. Exercise the manual turn directly, with no console fallback.
 #[test]
 fn native_watcher_inputs() {
