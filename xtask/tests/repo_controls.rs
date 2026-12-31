@@ -99,7 +99,7 @@ fn install_prompt_and_steps() {
     contains_all(
         prompt,
         &[
-            "contents/INSTALL.md",
+            "blob/HEAD/INSTALL.md",
             "updates an existing clone",
             "only use careerbrew or also contribute",
             "scripts/doctor.sh",

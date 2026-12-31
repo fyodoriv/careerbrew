@@ -2,9 +2,9 @@
 description: Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next
 ---
 
-For desktop worker navigation or Interview Vim, follow `docs/work-desktop.md` under `careerbrew where`.
+Run every command and resolve all relative paths from the folder printed by `careerbrew where`. For desktop worker navigation or Interview Vim, follow `docs/work-desktop.md`.
 
-Run `careerbrew` anywhere to start the day watcher, local web app and one refresh.
+Run `careerbrew` to start the day watcher, local web app and one refresh.
 
 When the owner supplies a name or employer for setup, use `careerbrew data set profile.yaml --name "<name>" --employer "<employer>"` without an editor. Leave out an option that was not supplied. Process listings and shell history can show the values: never use this action for secrets.
 

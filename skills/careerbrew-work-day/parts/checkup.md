@@ -2,7 +2,7 @@
 description: Run the repo checkup, show its page, ask what to do next and file each problem found
 ---
 
-From the folder printed by `careerbrew where`, when the words after `/work checkup` hold `full`, run `NO_CACHE=1 scripts/checkup.sh`; otherwise run `scripts/checkup.sh`.
+Run every command from the folder printed by `careerbrew where`. When the words after `/work checkup` hold `full`, run `NO_CACHE=1 scripts/checkup.sh`; otherwise run `scripts/checkup.sh`.
 
 Start with the previous result, time and commits per repo.
 

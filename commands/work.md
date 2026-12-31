@@ -7,7 +7,7 @@ allowed-tools: Bash(careerbrew:*), Bash(scripts/checkup.sh:*), Bash(NO_CACHE=1 s
 
 Only on request run `careerbrew day start --go-back` for “go back” or `careerbrew day start --take-next-version` for “take the next version”. Show the result, reread this file and track skills, then stop.
 
-Before work run `careerbrew day start --update-only --json --loaded-stamp 9b68f28441190b0a:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+Before work run `careerbrew day start --update-only --json --loaded-stamp 16e4edf02befb714:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
 If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry the stamped call, then if still unknown say so, skip the brief and use the `Legacy` start below.
 Otherwise start nothing without `start_tasks: true`. If `start_tasks` is false, stop. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `hold`, `kept` parts on their last version, `warning`, `fault` and `next_step`. On `updated: true`, reread `commands/work.md` and track skills from `careerbrew where` in this chat. Stop on missing files. Continue at the brief without another refresh.
 
@@ -25,10 +25,10 @@ Read the plan's `growth` each run (US-133). `error`: say it. No `goal`: offer it
 
 **Lanes.** Launch the only standing session, `growth.lane` (today's AI lesson), as follows.
 
-- When `state` is `open`, run `careerbrew work teacher` after the day plan. It handles one daily chat. Use it for `teach` or `lesson` too. Relay any manual start command or failure in one line and continue work. Never start a second chat, answer inline or watch for replies.
+- When `state` is `open`, run `careerbrew work teacher` after the day plan. It handles one daily chat. Use it for `teach` or `lesson` too. Relay manual start commands or failures in one line and continue. Never start a second chat, answer inline or watch for replies.
 - `lane` is `null`: no lesson. Say so briefly for `teach` or `lesson`.
 - `state` is `done for today`: open no lane. Only the owner can raise the minutes: `careerbrew goals set`.
-- Never block steps. If the person or calendar names a deadline within 2 hours, open the lane after that work. Otherwise open it now.
+- Never block steps or deadlines. If the person or calendar names a deadline within 2 hours, open the lane after that work. Otherwise open it now.
 - `moves` or `tasks` is empty: say there is none. `order` holds only the first five open tasks.
 
 Report each track's result in one line before starting the next.
