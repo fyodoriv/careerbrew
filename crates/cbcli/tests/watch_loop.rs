@@ -3963,6 +3963,8 @@ fn bad_outlook_keeps_direct_calendar_and_git() {
             "work/connectors.yaml",
             &format!("connectors:\n- {{kind: outlook, {fields}}}\n"),
         );
+        // The 01:00 UTC event falls on the previous day in the default test zone.
+        home.write("settings.yaml", "timezone: Etc/UTC\n");
         let path = working_calendar_and_git(&home);
         let out = watcher_replies(&home).env("PATH", path).output().unwrap();
         assert!(
@@ -3974,9 +3976,19 @@ fn bad_outlook_keeps_direct_calendar_and_git() {
         assert!(fs::read_to_string(home.data().join("work/evidence.jsonl"))
             .unwrap()
             .contains("Fresh change"));
-        assert!(fs::read_to_string(home.data().join("day/2026-12-03.jsonl"))
-            .unwrap()
-            .contains("Dentist"));
+        let results = fs::read_to_string(home.data().join("day/2026-12-03.jsonl")).unwrap();
+        assert!(
+            results.lines().any(|line| {
+                let row: Value = serde_json::from_str(line).unwrap();
+                row["kind"] == "meeting"
+                    && row["title"] == "Dentist"
+                    && row["source"] == "calendar"
+                    && row["id"]
+                        .as_str()
+                        .is_some_and(|id| id.starts_with("meeting:2026-12-03T01:00:00"))
+            }),
+            "{fields}: {results}"
+        );
     }
 }
 
