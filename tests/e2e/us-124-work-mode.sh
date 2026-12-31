@@ -43,4 +43,24 @@ refute "$(ls "$ROOT/commands")" "careerbrew-corporate.md" "/careerbrew-corporate
 refute "$(ls "$ROOT/commands")" "careerbrew-learn.md" "/careerbrew-learn is a track of /work now"
 expect "$(cat "$ROOT/commands/work.md")" "read its \`mode\` field" "/work reads the mode before any track"
 
+# 5. A desktop start shows one panel: one launch instruction, and no page opens on its own.
+startup_problems() {  # $1 = a checkout
+  local dir="$1" n
+  local files=("$dir"/commands/*.md "$dir"/skills/*/SKILL.md "$dir"/skills/*/track*.md)
+  n="$(awk '/desktop\/work\.ts" start/ { count++ } END { print count+0 }' "${files[@]}")" || {
+    echo "cannot read the startup instructions"
+    return
+  }
+  [ "$n" = 1 ] || echo "panel launch instructions: $n, want 1"
+  grep -hE 'open -a "?Google Chrome|run, show these local pages|also open each one as a tab|Otherwise open it locally' "${files[@]}" || true
+}
+[ -z "$(startup_problems "$ROOT")" ] || fail "startup text opens more than the panel: $(startup_problems "$ROOT")"
+copy="$SCRATCH/startup-copy"
+mkdir -p "$copy"
+cp -R "$ROOT/commands" "$ROOT/skills" "$copy/"
+printf '%s\n' 'node "$(careerbrew where)/web/src/desktop/work.ts" start' >>"$copy/commands/careerbrew.md"
+expect "$(startup_problems "$copy")" "panel launch instructions: 2" "a second launch instruction is found"
+printf '%s\n' 'Otherwise open it locally (`open -a "Google Chrome" <page>`).' >>"$copy/skills/careerbrew-indie/SKILL.md"
+expect "$(startup_problems "$copy")" "Google Chrome" "an automatic outside browser is found"
+
 echo "ok US-124"
