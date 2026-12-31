@@ -89,6 +89,43 @@ fn day_run_start_and_end_run_natively_in_a_seeded_home() {
     assert_eq!(end_result(&h, &Side::Native), want, "day end");
 }
 
+/// Intentional difference from the Python recording (#2767, #23).
+/// Read raw output before the comparison maps the advisory to the old row.
+#[test]
+fn a_day_without_python_needs_no_interpreter_repair() {
+    strict(NOW);
+    let h = tools_home();
+    for action in ["start", "run"] {
+        let out = common::native_command(&h, &["day", action, "--json"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let start = if action == "run" {
+            &report["start_of_day"]
+        } else {
+            &report
+        };
+        let row = start["preflight"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["check"] == "python3")
+            .unwrap();
+        assert_eq!(row["value"], "missing");
+        assert_eq!(row["ok"], true);
+        assert_eq!(row["status"], "warn");
+        assert_eq!(row["safe"], "Only Python practice exercises need Python 3.");
+    }
+    let out = common::native_command(&h, &["day", "start"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("warn  python3 missing: Only Python practice exercises need Python 3."));
+    assert!(!text.contains("restore it on PATH"));
+}
+
 fn tools_home() -> Home {
     let mut home = day_tools(prepare_setup(&HOME));
     with_env(&mut home, "CAREERBREW_EXTRA_KNOWLEDGE", "0");

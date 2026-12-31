@@ -3,6 +3,7 @@
 #
 #   scripts/native-program.sh           build or download
 #   scripts/native-program.sh --check   exit 0 when the next call has nothing to do
+#   scripts/native-program.sh --recover-launcher   allow a working release if the download is unavailable
 #
 # Exit 0: the program is current. 1: no current program (a wrong checksum is here: nothing is installed).
 # 3: no pinned Rust and no released program for this machine.
@@ -11,6 +12,11 @@
 # CAREERBREW_RELEASE_URL names another download folder; a file:// one needs CAREERBREW_TEST_RELEASE=1.
 # rust-tooling: calls the build and ships nothing itself (xtask/tests/rust_layout.rs).
 set -euo pipefail
+# Resolve a relative machine record before changing to the checkout.
+case "${CAREERBREW_HOME:-}" in
+  ""|/*|"~/"*) ;;
+  *) export CAREERBREW_HOME="$PWD/$CAREERBREW_HOME" ;;
+esac
 cd "$(dirname "$0")/.."
 source scripts/checksum.sh
 
@@ -101,12 +107,18 @@ fi
 role=0
 if [ -n "$name" ] && [ -n "$releases" ]; then personal || role=$?; fi
 if [ "$role" != 0 ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
-  allow="git -C $PWD config careerbrew.allowDownload true"
-  if [ "$role" = 1 ]; then
-    echo "native program not downloaded: a corporate machine takes a released program only after you run: $allow" >&2
-  else
-    echo "native program not downloaded: the role in $data/machine.yaml cannot be read here (a sealed file needs a program that opens it). On a personal machine run: scripts/install.sh --role personal. On a corporate machine run: $allow, then scripts/native-program.sh" >&2
-  fi
+  {
+    if [ "$role" = 1 ]; then
+      echo "native program not downloaded: this corporate machine needs approval."
+    else
+      echo "native program not downloaded: the role in $data/machine.yaml cannot be read here."
+      echo "On a personal machine, run this command:"
+      printf 'CAREERBREW_HOME=%q %q --role personal\n' "$data" "$PWD/scripts/install.sh"
+    fi
+    echo "On a work machine, run these commands only after approval:"
+    printf 'git -C %q config careerbrew.allowDownload true\n' "$PWD"
+    printf 'CAREERBREW_HOME=%q %q\n' "$data" "$PWD/scripts/native-program.sh"
+  } >&2
   if downloaded; then exit 1; fi
   exec bash scripts/build-native.sh
 fi
@@ -116,7 +128,12 @@ repo="$(sed -n 's/^repo: *//p' Agentfile.yaml 2>/dev/null || true)"
 base="${CAREERBREW_RELEASE_URL:-https://github.com/$repo/releases/download}"
 proto='=https'
 case "$base" in file://*) [ "${CAREERBREW_TEST_RELEASE:-}" != 1 ] || proto='=file' ;; esac
-get() { curl -fsSL --retry 3 --proto "$proto" --proto-redir "$proto" -o "$1" "$2"; }
+get() {
+  # Only show individual transfer errors when there is no working release.
+  local flags=-fsSL
+  if [ -n "$installed" ]; then flags=-fsL; fi
+  curl "$flags" --retry 3 --proto "$proto" --proto-redir "$proto" -o "$1" "$2"
+}
 work=""
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
@@ -157,6 +174,8 @@ for tag in $releases; do
     [ -z "$retry" ] || interrupted
     if [ -n "$installed" ]; then
       echo "native program: no newer download; the program of $installed stays" >&2
+      # Restore the command offline. A regular update must still retry later.
+      if [ "${1:-}" = --recover-launcher ] && downloaded; then exit 0; fi
       echo "Could not download $tag. Retry scripts/native-program.sh when the release is available." >&2
       exit 1
     fi

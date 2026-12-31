@@ -1264,6 +1264,48 @@ fn script(path: &Path, body: &str) {
 }
 
 #[test]
+fn an_existing_uvx_install_keeps_the_pinned_server() {
+    let home = Home::new();
+    let bin = home.path("bin");
+    std::fs::create_dir(&bin).unwrap();
+    script(&bin.join("uvx"), r#"exec /bin/sh "$FAKE_SCRIPT" "$@""#);
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let upstream = home.path("upstream.sh");
+    let env = [
+        ("CAREERBREW_LINKEDIN_UPSTREAM", ""),
+        ("PATH", path.as_str()),
+        ("FAKE_SCRIPT", upstream.to_str().unwrap()),
+    ];
+    for mode in ["login", "status"] {
+        let out = home.command(mode, &env).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    let out = home.serve(&[request(1, "ping"), call(2, "search_jobs")], &env);
+    assert!(out.status.success(), "{out:?}");
+    let answers = replies(&out);
+    assert_eq!(by_id(&answers, 1)["result"], json!({}));
+    assert_eq!(by_id(&answers, 2)["result"], json!({"done":true}));
+    let log = home.read("fake.log");
+    let calls: Vec<_> = log
+        .lines()
+        .filter(|line| line.starts_with("argv "))
+        .collect();
+    assert_eq!(calls.len(), 3, "{log}");
+    for (call, mode) in calls
+        .iter()
+        .zip(["--login", "--status", "--transport stdio"])
+    {
+        assert!(
+            call.starts_with(
+                "argv mcp-server-linkedin@4.31.0 --no-auto-import --no-daemon --user-data-dir "
+            ),
+            "{call}"
+        );
+        assert!(call.contains(mode), "{call}");
+    }
+}
+
+#[test]
 fn the_installed_server_starts_directly() {
     let home = Home::new();
     let bin = home.path("bin");

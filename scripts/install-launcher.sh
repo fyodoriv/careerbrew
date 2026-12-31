@@ -33,6 +33,8 @@ if [ -e "$launcher" ] && ! grep -qF "$marker" "$launcher"; then
   exit 0
 fi
 
+legacy=no
+if [ -d "$root/.venv" ] || { [ -f "$launcher" ] && ! grep -qx 'mode=native' "$launcher"; }; then legacy=yes; fi
 was=python
 if [ -e "$launcher" ] && grep -qx 'mode=native' "$launcher"; then was=native; fi
 # Whether a person asked for this mode: a new default must not move a chosen one. A native launcher
@@ -43,8 +45,13 @@ if [ -n "$asked" ] || { [ -e "$launcher" ] && grep -qx 'chosen=yes' "$launcher";
   chosen=yes
 fi
 mode="$default"
-# Older updaters still run this repair after a failed download or build.
-if ! "$root/target/release/careerbrew-native" --version </dev/null >/dev/null 2>&1; then
+ready() { "$root/target/release/careerbrew-native" --version </dev/null >/dev/null 2>&1; }
+# The December sync removed the package. Publish a way back in before
+# starting a build or download, even if the updater dies during that step.
+if [ -f "$launcher" ] && [ "$was" = python ] && ! grep -qx 'mode=recovery' "$launcher" &&
+  { ! grep -q '^mode=' "$launcher" || ! ready; }; then
+  mode=recovery
+elif ! ready; then
   echo "not installed: the native program is missing or did not start. Run scripts/native-program.sh first. The launcher is unchanged." >&2
   exit 1
 fi
@@ -69,6 +76,31 @@ root='$quoted'
 mode=$mode
 chosen=$chosen
 EOF
+if [ "$mode" = recovery ]; then
+  cat >>"$tmp" <<'EOF'
+if bash "$root/scripts/native-program.sh" --recover-launcher >&2 &&
+  CAREERBREW_BIN_DIR="$(dirname "$0")" bash "$root/scripts/install-launcher.sh" --native >&2 &&
+  grep -qx 'mode=native' "$0"; then
+  exec "$0" "$@"
+else
+  status=$?
+  data=${CAREERBREW_HOME:-$root/private}
+  case "$data" in
+    /*) ;;
+    "~/"*) data="$HOME/${data#??}" ;;
+    *) data="$PWD/$data" ;;
+  esac
+  case "$0" in /*) launcher=$0 ;; *) launcher=$PWD/$0 ;; esac
+  escape() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+  echo 'After fixing the problem above, retry with:' >&2
+  printf "CAREERBREW_HOME='%s' '%s' --version\n" "$(escape "$data")" "$(escape "$launcher")" >&2
+  exit "$status"
+fi
+EOF
+  chmod 755 "$tmp"
+  mv "$tmp" "$launcher"
+  exec "$launcher" --version
+fi
 # Quoted: nothing below is expanded at install time.
 cat >>"$tmp" <<'EOF'
 if [ "${1:-}" = where ]; then printf '%s\n' "$root"; exit 0; fi
@@ -98,5 +130,9 @@ chmod 755 "$tmp"
 mv "$tmp" "$launcher"
 # A switch of the mode is counted too: a row with status python is one switch back.
 if [ "$mode" != "$was" ]; then record cli.launcher "$mode"; fi
-echo "installed: $launcher -> $root"
+if [ "$legacy" = yes ]; then
+  echo "Installed the native launcher. Leave any active Python environment and run $launcher --version."
+else
+  echo "installed: $launcher -> $root"
+fi
 case ":$PATH:" in *":$bin_dir:"*) ;; *) echo "note: add $bin_dir to PATH so agents and shells find \`careerbrew\`" ;; esac

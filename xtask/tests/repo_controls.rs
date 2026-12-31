@@ -494,7 +494,7 @@ fn hosted_ci_and_browser_pins() {
     assert_eq!(versions.len(), 1);
     let pinned: Vec<_> = Regex::new(r#"python-version: "([^"]+)""#)
         .unwrap()
-        .captures_iter(&workflow)
+        .captures_iter(&text(".github/workflows/ci.yml"))
         .map(|c| c[1].to_owned())
         .collect();
     assert!(pinned.into_iter().eq(versions));

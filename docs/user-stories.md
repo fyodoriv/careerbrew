@@ -466,7 +466,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a clean clone, when I run `scripts/install.sh --role corporate --plugin <company> --plugin <team>`, then both plugins install, the team ladder becomes my default, and the strictest policy applies.
   - Given a team plugin that `extends` the company plugin, when the company plugin is missing, then install refuses, and the company plugin cannot be removed while the team plugin needs it.
   - Given two people, when both use careerbrew, then neither data root contains the other's data.
-  - Given Apple Silicon and an x86_64 `.venv`, or a CLI that does not start, when I run install, then it rebuilds an arm64 venv or exits non-zero with the fix, never a silent exit 0.
+  - Given an old `.venv` on Apple Silicon, when I run install, then it leaves that environment alone and checks the native program with `--version`. If the program cannot start, install exits non-zero and names the repair.
 - **Metric**: failed `plugin.add` events during installs. **Target**: 0.
 - **Skill**: `skills/careerbrew-corporate-setup`
 - **Web views**: none
@@ -1832,7 +1832,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a repair that locks the data folder (`plugin refresh`), when an update runs, then it finishes: updates lock their own `.update.lock` file in the data folder (issue #1949; tests: `day_start_update_only_lets_a_repair_child_lock_the_data_folder`, `two_updates_do_not_run_at_once` and `crates/cbcli/tests/step_map_update.rs`).
   - Given an old installed /work, a broken path outside a code block, a legacy Agentfile step absent from the plan, or a missing planned step file, then the start preflight names the failed check and its safe repair without removing owner edits (issue #305; tests: `workflow_rows_check_the_selected_command_and_installed_copies`).
   - Given an instruction path with a placeholder (`~/.cache/<plugin>/fixes-<day>.json`) or a path named only as a fallback ("when no such skill is installed, read ~/.claude/commands/<name>.md"), then `command-paths` does not block the day: the placeholder path is skipped and the fallback path adds "N optional path(s) not found" to its value (issue #933; tests: `command_paths_in_the_default_work_source`).
-  - Given the preflight, then nonblocking shell, sed, available `python3`, and push-guard advice is a warning; missing `python3` and failed MCP or workflow checks remain failures. It names the shell, the sed flavor, the bash version, `python3`, and the push guard, each with its safe form, and every step loads one shared traps reference (`skills/careerbrew-work-day/shell-traps.md`); a step `verify` that starts with bare `python3` is refused (tests: `test_the_preflight_names_each_trap_and_its_safe_form`, `test_a_verify_with_a_bare_python_is_refused`).
+  - Given the preflight, then shell, sed, push guard and `python3` advice are warnings. A missing `python3` only affects Python practice exercises. Failed MCP or workflow checks still block the day. It names the shell, the sed flavor, the bash version, `python3`, and the push guard, each with its safe form, and every step loads one shared traps reference (`skills/careerbrew-work-day/shell-traps.md`); a step `verify` that starts with bare `python3` is refused (tests: `test_the_preflight_names_each_trap_and_its_safe_form`, `test_a_verify_with_a_bare_python_is_refused`).
   - Given a browser step and a blank `work_signin_probe`, native `day start` reports `no probe` and asks no sign-in question (#710).
   - Given steps that use a `browser:<name>` and a `work_signin_probe` that fails, when the day starts, then the day has one question record, operator-turn browser dispatchers stay blocked until sign-in succeeds, other browser steps (and steps `after` them) run after independent work, and the page asks it first; once the probe passes, the plan is as declared (tests: `test_a_failed_signin_probe_yields_one_question_and_moves_signin_steps_later`, `test_no_probe_and_no_signin_steps_ask_nothing`).
   - Given recorded session cron jobs, then the preflight warns when the host reports an active goal hook, and reports the hook state as unknown when the host supplies no fact (#339).
@@ -2126,23 +2126,23 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 |---|---|---|
 | owner decision and refusals | `tests/e2e/us-110-pm-promise-outcomes.sh` | `work.promise` |
 
-## US-111: Switch one action to the native CLI, and roll it back with one line or one variable
+## US-111: Keep the installed action catalog available after an upgrade
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a careerbrew user, **I want** to switch an action between Python and `careerbrew-native` without editing code, **so that** I can roll back one action and keep the same rows.
+- **As** a careerbrew user, **I want** the installed launcher to keep the same actions with older settings, **so that** my tools can continue to read the catalog.
 - **Acceptance criteria**:
   - Given the committed `config/native-routes.txt` with `actions native`, when I run `careerbrew actions --json`, then `careerbrew-native` answers.
   - Given `actions` routed native (the route line, or `CAREERBREW_ROUTE_ACTIONS=native`), when I run `careerbrew actions --json`, then `careerbrew-native` returns the recorded row bytes under `.actions` (#57).
-  - Given a rollback (`CAREERBREW_NATIVE=off`, `CAREERBREW_ROUTE_ACTIONS=python`, or a missing binary), when I run the same command, then Python prints a bare array of the same rows. A missing binary logs `cli.native_fallback`.
-  - Given the native binary refuses the argv (exit 64), when the command runs, then Python runs it and `cli.native_unsupported` is logged.
-- **Metric**: byte differences between the array under native `.actions` and the bare Python rollback array. **Target**: 0 in the US-111 runs.
+  - Given old environment switches, when I run the command, then the same native catalog appears. The installer refuses `--python` without changing the launcher.
+  - Given a missing program, when I run the launcher, then it exits 1 with the repair command. A native refusal keeps exit 64.
+- **Metric**: byte differences between the array under native `.actions` and the recorded array. **Target**: 0 in the US-111 runs.
 - **Skill**: `skills/careerbrew-best-practices`
 - **Web views**: none
 
 | Case | Test | Log event |
 |---|---|---|
-| python, native and rollback routes print the same bytes; a refusal falls back | `tests/e2e/us-111-native-actions.sh` | `cli.native_fallback`, `cli.native_unsupported` |
+| installed actions, retired switches and failures | `tests/e2e/us-111-native-actions.sh` | `cli.start` |
 
 ## US-112: Run my personal projects as income bets, with agent time on the ones that pay back
 

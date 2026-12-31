@@ -118,6 +118,21 @@ const REPAIR_KEYS: &[(&str, &str, &str)] = &[
     ("connect;mail.scan;work.collect;work.feed.pull;work.review-ask",
       "The machine has proxy settings this reader cannot use, so select a supported HTTPS proxy or use the Python command.",
       "The machine has proxy settings this reader cannot use, so select a supported HTTPS proxy."),
+    ("open;notify.open;serve",
+      "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.",
+      "No web server can start here, so run `scripts/build-native.sh`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again."),
+    ("start",
+      "This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.",
+      "This `careerbrew` program was built from another checkout, so run `scripts/build-native.sh` and `scripts/install-launcher.sh` in this checkout and run `careerbrew start` again."),
+    ("POST /api/drill/voice;POST /api/teach/complete;POST /api/teach/draft;POST /api/teach/feedback",
+      "The coaching step cannot run code with this install or exercise folder setting, so run uv sync in the careerbrew folder and start the web app again.",
+      "The coaching step cannot run code here, so check the exercise folder and install python3 on PATH (on macOS run `brew install python`) before restarting the web app."),
+    ("exercises.check;exercises.submit;exercises.sync",
+      "Running solutions needs the checkout Python environment, so run uv sync in the careerbrew folder and run the command again.",
+      "Running solutions needs python3 on PATH, so install Python (on macOS run `brew install python`) and try again."),
+    ("teach.next;teach.complete;teach.feedback;teach.improvements",
+      "An exercise step needs the Python in the checkout, so run uv sync and try again.",
+      "An exercise step needs python3 on PATH, so install Python (on macOS run `brew install python`) and try again."),
 ];
 
 fn compare(rows: &[Row], base: &[Row]) -> Result<usize, String> {

@@ -29,7 +29,7 @@ Native commands that use the generated argument parser accept both
 | One test (hosted CI only; the `block-local-tests` hook blocks it here) | `cargo test --locked -p careerbrew-cli --test step_registry` |
 | Check that the exercise tests refuse a nearly right answer | `cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]`; controls: `xtask/tests/mutate_exercises.rs` |
 | Several related test files (hosted CI only) | `scripts/native-suites.sh run step_registry step_report_html` |
-| Lint and format | `rustfmt --edition 2021 --check <changed Rust files>`. Hosted CI runs `cargo clippy` |
+| Lint and format | `rustfmt --edition 2021 --check <changed Rust files>` or `cargo fmt --all --check`. After web setup, run `cd web && npm run typecheck`. Hosted CI runs `cargo clippy` |
 | Type check | `cargo check --locked -p careerbrew-cli` |
 | Fast gate (hosted CI only) | `scripts/check.sh fast` |
 | Full gate with e2e (optional on your machine: the hosted checks run it for every pull request, [`docs/ci.md`](ci.md); eligible steps cache by their inputs; leak scan, format, lint, `types`, unit, exercises, `web-types`, e2e and Rust steps do not reuse cache entries) | `scripts/check.sh` (`NO_CACHE=1` for a full rerun) |
@@ -50,7 +50,7 @@ Native commands that use the generated argument parser accept both
 | Run the built program from a script or hook (the leak check does) | `scripts/native.sh <args>`; it needs the pinned Rust, and the first run in a fresh checkout compiles the program, which can take minutes |
 | Update CLI commands, arguments, help or notes | Edit `crates/cbcli/registry/registry.json`, then run `cargo xtask gen-registry` to refresh routes. Use `--from <registry.json>` to import a reviewed snapshot. The importer checks every action and its command before writing either file. Add `--check` to compare without writing. |
 | Seed browser tests and measure API timing | Run `scripts/build-native.sh` first. Both `web-seed` and `api-timing` use the release CLI for watcher turns. A seed stops on any failed step. |
-| Regenerate the policy Unicode tables after a Python upgrade | `cargo xtask gen-policy-tables --python .venv/bin/python crates/policy/src/tables.rs` |
+| Regenerate the policy Unicode tables after a Python upgrade | `cargo xtask gen-policy-tables --python python3 crates/policy/src/tables.rs`. Review the mapping changes before updating the SHA-256 in `xtask/tests/gen_registry.rs`. The test checks the complete file without Python. |
 | Resolve registry and route conflicts | Reconcile both sets of action rows, help and notes in the registry and preserve existing route choices. Run `cargo xtask gen-registry` followed by `cargo xtask gen-registry --check`. |
 | Speed report | `scripts/metrics.sh` |
 | README Proof numbers from hosted CI ([`metrics.md`](metrics.md), "README proof") | `gh workflow run ci.yml --ref <branch> -f part=proof`, then `scripts/metrics.sh proof <run-id>` |

@@ -77,7 +77,7 @@ impl Gate {
     fn key(&mut self, name: &str) -> Option<String> {
         let all = self.all.as_ref()?;
         match name {
-            "python-growth" | "crate-layers" | "unit-test-map" | "format" | "lint" | "types"
+            "python-retired" | "crate-layers" | "unit-test-map" | "format" | "lint" | "types"
             | "registry" | "unit" | "exercises" | "web-types" | "e2e" | "merges" | "leaks"
             | "rust-fmt" | "rust-clippy" | "rust-test" | "rust-inventory" | "gate-tests"
             | "evals" | "native-evals" => None,
@@ -135,8 +135,8 @@ impl Gate {
         self.step("docs", || {
             crate::check_docs_command(&["--repo".into(), ".".into()]) == ExitCode::SUCCESS
         })?;
-        self.step("python-growth", || {
-            crate::python_growth::command() == ExitCode::SUCCESS
+        self.step("python-retired", || {
+            careerbrew_xtask::project::python_retired(Path::new("."))
         })?;
         self.step("unit-test-map", || {
             crate::check_unit_test_map::command() == ExitCode::SUCCESS
@@ -200,33 +200,6 @@ impl Gate {
             self.cmd("types", pm, &["run", "--if-present", "typecheck"])?;
             self.cmd("unit", pm, &["test"])?;
         }
-        if Path::new("pyproject.toml").is_file() {
-            self.cmd("format", "uv", &["run", "ruff", "format", "--check", "."])?;
-            self.cmd("lint", "uv", &["run", "ruff", "check", "."])?;
-            if self.requested.iter().any(|v| v == "types")
-                && text("uv", &["run", "--quiet", "pyright", "--version"]).is_some()
-            {
-                self.cmd("types", "uv", &["run", "pyright"])?;
-            }
-        }
-        // #304 removed the Python code; the workflows still ask for these names.
-        if !Path::new("pyproject.toml").is_file() && Path::new("crates/cbcli/registry").is_dir() {
-            let retired = careerbrew_xtask::project::python_retired(Path::new("."));
-            for name in ["format", "lint", "types"] {
-                self.step(name, || {
-                    println!(
-                        "{}",
-                        if retired {
-                            "retired: #304 removed the Python code"
-                        } else {
-                            "pyproject.toml is gone, but the Python code is not fully removed (xtask/src/project.rs)"
-                        }
-                    );
-                    retired
-                })?;
-            }
-        }
-        // These two read no Python, so they stay when pyproject.toml goes (#2462).
         if Path::new("crates/cbcli/Cargo.toml").is_file()
             || Path::new("crates/cbcli/registry").is_dir()
         {
@@ -263,7 +236,21 @@ impl Gate {
                 ],
             )?;
             if Path::new("xtask/tests/gate_parts.rs").is_file() {
-                self.step("gate-tests", gate_tests)?;
+                self.cmd(
+                    "gate-tests",
+                    "cargo",
+                    &[
+                        "test",
+                        "--quiet",
+                        "--locked",
+                        "-p",
+                        "careerbrew-xtask",
+                        "--test",
+                        "gate_inputs",
+                        "--test",
+                        "gate_parts",
+                    ],
+                )?;
             }
             self.cmd("rust-fmt", "cargo", &["fmt", "--all", "--check"])?;
             self.cmd(
@@ -390,52 +377,6 @@ fn native_evals() -> io::Result<ExitCode> {
         .env_remove("RUST_TEST_GROUP")
         .status()?;
     Ok(ExitCode::from(status.code().unwrap_or(1) as u8))
-}
-
-// Python program still ships, goes with step 12. Mirror scripts/check.sh.
-const PACKAGE_TESTS: &[(&str, &str)] = &[
-    (
-        "browser_fixtures",
-        "server_is_ready_only_when_listening_even_if_web_build_is_missing",
-    ),
-    (
-        "browser_fixtures",
-        "occupied_port_never_announces_readiness",
-    ),
-    ("gen_registry", "the_policy_tables_keep_the_recorded_bytes"),
-    (
-        "repo_controls",
-        "feedback_destination_matches_the_live_package_and_author",
-    ),
-    (
-        "rust_layout",
-        "the_console_script_prints_its_checkout_from_another_directory",
-    ),
-];
-
-fn gate_tests() -> bool {
-    let mut args = vec!["test", "--locked", "-p", "careerbrew-xtask"];
-    for &(suite, _) in PACKAGE_TESTS {
-        if !args.contains(&suite) {
-            args.extend(["--test", suite]);
-        }
-    }
-    args.extend(["--", "--exact"]);
-    args.extend(PACKAGE_TESTS.iter().map(|&(_, name)| name));
-    run(
-        "cargo",
-        &[
-            "test",
-            "--quiet",
-            "--locked",
-            "-p",
-            "careerbrew-xtask",
-            "--test",
-            "gate_inputs",
-            "--test",
-            "gate_parts",
-        ],
-    ) && run("cargo", &args)
 }
 
 // The workspace build can relink the same filenames with other dependency
@@ -570,25 +511,13 @@ fn rust_group(group: &str) -> bool {
                 && run("cargo", &["test", "--doc", "-p", "careerbrew-cli"])
         }
         "xtask" => {
-            let mut args = vec![
-                "test",
-                "-p",
-                "careerbrew-xtask",
-                "--no-fail-fast",
-                "--",
-                "--exact",
-            ];
-            for &(_, name) in PACKAGE_TESTS {
-                args.extend(["--skip", name]);
-            }
-            run("cargo", &["build", "--workspace", "--bins"]) && run("cargo", &args)
+            run("cargo", &["build", "--workspace", "--bins"])
+                && run(
+                    "cargo",
+                    &["test", "-p", "careerbrew-xtask", "--no-fail-fast"],
+                )
         }
         "xtask-nextest" => {
-            let excluded = PACKAGE_TESTS
-                .iter()
-                .map(|(suite, name)| format!("(binary(={suite}) and test(={name}))"))
-                .collect::<Vec<_>>()
-                .join(" or ");
             let mut nextest = Command::new("cargo");
             nextest
                 .env_remove("CHECK_STEPS")
@@ -606,15 +535,7 @@ fn rust_group(group: &str) -> bool {
             }
             run("cargo", &["build", "--locked", "--workspace", "--bins"])
                 && nextest
-                    .args([
-                        "nextest",
-                        "run",
-                        "-p",
-                        "careerbrew-xtask",
-                        "--no-fail-fast",
-                        "-E",
-                        &format!("not ({excluded})"),
-                    ])
+                    .args(["nextest", "run", "-p", "careerbrew-xtask", "--no-fail-fast"])
                     .status()
                     .is_ok_and(|s| s.success())
                 && run("cargo", &["test", "--doc", "-p", "careerbrew-xtask"])

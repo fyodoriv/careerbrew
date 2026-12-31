@@ -1,5 +1,5 @@
 //! `linkedin-mcp serve|login|status|tools`: the read-only LinkedIn MCP proxy
-//! (US-128, `docs/decisions/0011`; `linkedin_mcp.py`). One pinned upstream
+//! (US-128, `docs/decisions/0011`). One pinned upstream
 //! runs on a browser profile of its own. Deny by default: only allowlisted
 //! read tools pass, and only the listed JSON-RPC methods.
 
@@ -163,7 +163,7 @@ fn start_failed(failure: Option<&std::io::Error>) -> String {
         &[status("failed"), ("error", Canon::Str(kind.into()))],
     );
     if failure.is_none() {
-        format!("LinkedIn needs {PACKAGE} {VERSION} on PATH (fix: pipx install --force {PACKAGE}=={VERSION}).")
+        format!("LinkedIn needs uvx or {PACKAGE} {VERSION} on PATH (fix: pipx install --force {PACKAGE}=={VERSION}).")
     } else {
         format!("could not start the LinkedIn server ({kind})")
     }
@@ -186,19 +186,21 @@ fn catch_interrupt() {
     }
 }
 
-// The entry point can prefetch tools even for a probe. Read the installed
-// wheel metadata beside the resolved pipx launcher without executing it.
-fn pinned_launcher() -> Option<PathBuf> {
+fn executable(name: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let path = std::env::var_os("PATH")?;
-    let exe = std::env::split_paths(&path)
-        .map(|dir| dir.join(PACKAGE))
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
         .find(|p| {
             p.metadata()
                 .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        })?
-        .canonicalize()
-        .ok()?;
+        })
+}
+
+// The entry point can prefetch tools even for a probe. Read the installed
+// wheel metadata beside the resolved pipx launcher without executing it.
+fn pinned_launcher() -> Option<PathBuf> {
+    let exe = executable(PACKAGE)?.canonicalize().ok()?;
     let lib = exe.parent()?.parent()?.join("lib");
     let mut versions = Vec::new();
     for dir in std::fs::read_dir(lib).ok()? {
@@ -234,7 +236,13 @@ fn pinned_launcher() -> Option<PathBuf> {
 fn upstream(mode: &str) -> Option<Command> {
     let launcher = match env("CAREERBREW_LINKEDIN_UPSTREAM") {
         Some(text) if !text.trim().is_empty() => shlex::split(text.trim())?,
-        _ => vec![pinned_launcher()?.to_str()?.to_owned()],
+        _ => match pinned_launcher() {
+            Some(path) => vec![path.to_str()?.to_owned()],
+            None => vec![
+                executable("uvx")?.to_str()?.to_owned(),
+                format!("{PACKAGE}@{VERSION}"),
+            ],
+        },
     };
     let mut command = Command::new(launcher.first()?);
     command

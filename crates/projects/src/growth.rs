@@ -1,5 +1,4 @@
 //! The growth report, ideas and evening counts of a `grow` goal (US-133).
-//! `work/growth.py` keeps only the ranking bonus.
 //!
 //! The report is `Canon`, so its keys stay in Python's order. [`Push`] is the
 //! ranking bonus every Rust ranking adds. The promotion bonus lives in the

@@ -8,10 +8,7 @@ Use `careerbrew actions --json` for arguments and terminal-only reasons.
 Find each repo-owned command and skill by workflow in the [feature inventory](feature-inventory.md).
 
 Run `careerbrew where` to locate workflow sources from any working directory.
-Both the shell launcher and the checkout’s virtual-environment executable print
-the absolute checkout path on one line.
-The executable answers `where` and `--version` before it loads the command
-modules (`src/careerbrew/console.py`), so both stay fast right after a `git pull`.
+The shell launcher and the native executable both print the absolute checkout path on one line.
 
 A running session needs only this page. Deployment, source lookup, adapters and
 test history are in [agent host development](agent-hosts-development.md).

@@ -27,6 +27,43 @@ fn native(home: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+#[test]
+fn project_set_rejects_ambiguous_group_and_goal_prefixes() {
+    let home = tempfile::tempdir().unwrap();
+    for args in ["--g team", "--g=team"] {
+        let mut words = vec!["work", "project", "set", "billing"];
+        words.extend(args.split_whitespace());
+        let out = native(home.path(), &words);
+        let error = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{error}");
+        assert!(
+            error.contains("ambiguous option: --g") && error.contains("--group, --goal"),
+            "{error}"
+        );
+    }
+    let registry = careerbrew_cli::registry::Registry::load().unwrap();
+    let project = |options: &str| {
+        let args = options
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        careerbrew_cli::args::parse(&registry, "work.project.set", &args).unwrap()
+    };
+    let both = project("billing --group team --goal delivery");
+    assert_eq!(both.text("group"), Some("team"));
+    assert_eq!(both.text("goal"), Some("delivery"));
+    for short in ["--go", "--goa"] {
+        assert_eq!(
+            project(&format!("billing --group team {short} delivery")),
+            both
+        );
+        assert_eq!(
+            project(&format!("billing --group=team {short}=delivery")),
+            both
+        );
+    }
+}
+
 fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap()
 }

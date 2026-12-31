@@ -61,6 +61,7 @@ embedded,scripts/batch-gate.sh,"(cd ""$wt"" && ${solo_heavy[@]+""${solo_heavy[@]
 embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent build >/dev/null""",rust-27
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
+embedded,scripts/december-upgrade.sh,"bash -e ""$HOME/repair.sh""",rust-27
 embedded,scripts/e2e.sh,"xargs -0 -n 1 -P ""$jobs"" bash -c 'run_file ""$1""' _ || true",rust-27
 embedded,scripts/no-python.sh,E2E_STORY=us-46-exercises /usr/bin/python3 -I -c '' || status=$?,rust-27
 embedded,scripts/replay-source-guard.sh,"""$python"" -I - ""$vectors"" > ""$tools/template"" <<'PY'",rust-27
@@ -69,21 +70,6 @@ embedded,scripts/step-oracle.sh,"without_live_cli control bash -c '""$1"" || :; 
 embedded,skills/careerbrew-work-day/SKILL.md,"8. `questions`: a step never asks the user itself. It returns each question as a record and goes on: `careerbrew day question add <step> ""<the ask>"" --option <a> --option <b> --pick <your pick> --recheck <check>`. The recheck is a command that exits 0 while the item is still open (the draft still exists, the PR is still open), or a link. A plain pull request link on the configured GitHub connector closes by itself when the PR is merged or closed, or when the ask says review or approve (not merge) and your review is posted. You check any other link yourself. A command must fail once the item is done, and only then: `sh -c 's=$(gh pr view 12 --json state -q .state) || exit 0; case ""$s"" in MERGED|CLOSED) exit 1 ;; esac'`. Not `gh pr view 12` (it exits 0 after a merge too), and not `grep -qx OPEN` (a gh that is offline or signed out would close the item). Tell every step's subagent this rule. Add `--urgent leak` for leaks or `--urgent main-broken` for red main. Each pass, show only `careerbrew day question due --json` results (09:00 and 16:00). On request, run `careerbrew day question recheck --json`. For both `due` and `recheck`, fill missing picks, check each `agent` item's link and close a done one with `careerbrew day question close <id>`. For an HTTPS item you verified open, run `careerbrew day question stamp <id> --evidence <https-link>`. Before presenting each ask, run `careerbrew day question check-text ""<ask>""`. A nonzero exit blocks the ask. Refresh live evidence after 15 minutes. Use `day question list --all --json` to inspect closed records. Then present the verified items in one batched ask: what each item is, its age, what each option does, and your pick. Close each item the user answers. Open records carry over to the next morning. `day start` and `day end` run each recheck too and close what has its answer. A recheck command that another machine saved does not run. A step loop (`day loop add --kind session --id <id>`) asks with `careerbrew work session ask <id> ...`, as a project session does.",rust-27
 embedded,skills/careerbrew-work-day/shell-traps.md,"| GNU sed first on PATH | `sed -i ''` fails (""can't read ''"") | edit files with the Edit tool, or `perl -pi -e 's/a/b/' file` (works with both seds) |",rust-27
 embedded,skills/careerbrew-work-day/shell-traps.md,"| zsh does not split words | `for f in $F` loops once, over the whole string | loop over an array (`for f in ""${files[@]}""`), use `${=F}` in zsh, or run the line with `bash -c` |",rust-27
-embedded,src/careerbrew/day/watch.py,"args = cmd.split() if cmd else [sys.executable, ""-c"", check, str(code_dir())]",rust-17
-embedded,src/careerbrew/day/watch.py,"script = [""-e"", ""on run argv"", ""-e"", 'display notification (item 1 of argv) with title ""careerbrew""', ""-e"", ""end run""]",rust-17
-embedded,src/careerbrew/plugins.py,"git(""-c"", ""protocol.allow=never"", ""-c"", ""protocol.file.allow=always"", ""-c"", ""protocol.https.allow=always"", ""-c"", ""protocol.ssh.allow=always"", ""fetch"", ""--depth=1"", ""--no-tags"", ""--"", source, f""{ref}:{ref}"")",rust-07
-embedded,src/careerbrew/plugins.py,"verified = git(""-c"", f""gpg.ssh.allowedSignersFile={signer_path}"", ""-c"", ""gpg.openpgp.program=false"", ""-c"", ""gpg.x509.program=false"", ""-c"", ""gpg.ssh.program=ssh-keygen"", ""verify-tag"", oid)",rust-07
-embedded,src/careerbrew/tutor/exercises.py,"[sys.executable, ""-I"", ""-c"", HARNESS],",rust-22
-embedded,src/careerbrew/workday/end.py,"found[(m[1].lower(), m[2])] = {""text"": f""PR {m[1]}#{m[2]} from {step}"", ""link"": """", ""recheck"": shlex.join([""sh"", ""-c"", OPEN_PR_IN, m[2], m[1]])}",rust-16
-embedded,src/careerbrew/workday/end.py,"found[key] = {""text"": f""PR {m[1]}#{m[2]} from {row['step']}"", ""link"": row[""link""], ""recheck"": shlex.join([""sh"", ""-c"", OPEN_PR, row[""link""]])}",rust-16
-embedded,src/careerbrew/workday/gate.py,argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`,rust-16
-embedded,src/careerbrew/workday/start.py,"""safe"": ""zsh does not split $F into words: loop over an array, or `${=F}`, or run the line with bash -c"" if shell == ""zsh"" else 'quote every ""$var""; loop over arrays, not split strings',",rust-16
-embedded,src/careerbrew/workday/start.py,"rc, text = runner([""bash"", ""-c"", ""echo ${BASH_VERSINFO[0]}""])",rust-16
-embedded,src/careerbrew/workday/start.py,"rc, text = runner([""sh"", ""-c"", ""command -v python3""])",rust-16
-embedded,src/careerbrew/workday/start.py,"sed_rc, sed_path = runner([""sh"", ""-c"", ""command -v sed""]) if not gnu else (0, ""sed"")",rust-16
-embedded,src/careerbrew/workday/steps.py,"head = (head[head.index(""-c"") + 1 :] or [""""])[0].split()  # the first word of `sh -c '...'`",rust-15
-embedded,src/careerbrew/workday/steps.py,"if head and Path(head[0]).name in (""sh"", ""bash"", ""zsh"") and ""-c"" in head[1:]:",rust-15
-embedded,src/careerbrew/workday/watch.py,argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`,rust-16
 embedded,tests/e2e/us-100-work-day-truth.sh,"- {step: /feed-proof, scope: feed, verify: ""sh -c 'echo synthetic-verify-output; exit 3'""}",rust-27
 embedded,tests/e2e/us-102-work-day-start.sh,"sh -c ""$helper"" | jq -e '. == {""Authorization"": ""Bearer synthetic-header-canary-7""}' >/dev/null || fail ""the helper gives the token""",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
@@ -108,8 +94,6 @@ npm-script,web/package.json,visual,rust-27
 npm-script,web/package.json,visual:update,rust-27
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 embedded,tests/e2e/us-127-work-plan.sh,"cat > ""$SCRATCH/merge-bin/node"" <<'NODE'",rust-27
-pyproject-script,pyproject.toml,careerbrew,rust-26
-pyproject-script,pyproject.toml,careerbrew-sponsors-count,rust-26
 workflow-run,.github/workflows/career-ops-drift.yml,run: |,rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,run: | #2,rust-27
 workflow-run,.github/workflows/ci.yml,run: scripts/step-oracle.sh hosted,rust-27
@@ -141,6 +125,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: scripts/e2e.sh check ""$STORI
 workflow-run,.github/workflows/gate-part.yml,run: scripts/component-oracle.sh replay,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/web-oracle.sh replay,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/replay-source-guard.sh,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: bash scripts/december-upgrade.sh,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/yaml-oracle.sh replay,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: npm ci --ignore-scripts --no-audit --no-fund && npm run build,rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: cat .github/browser-cargo.toml >> ""${CARGO_HOME:-$HOME/.cargo}/config.toml""",rust-27
@@ -175,7 +160,6 @@ workflow-run,.github/workflows/macos-nightly.yml,run: scripts/transport-repeat.s
 workflow-run,.github/workflows/macos-nightly.yml,run: |,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: cargo build --quiet --locked -p careerbrew-xtask --bin release-tree,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: scripts/public-readiness.sh --released,rust-27
-workflow-run,.github/workflows/public-readiness.yml,run: uv sync --locked --no-install-project --no-dev --no-build,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: |,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: | #2,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: | #3,rust-27
@@ -184,7 +168,6 @@ workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-ch
 workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks programs --repo ""$REPO""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: gh workflow run release-program.yml --repo ""$GITHUB_REPOSITORY"" --ref main -f tag=""$TAG""",rust-27
-workflow-run,.github/workflows/release-on-need.yml,run: uv sync --locked --no-install-project --no-dev --no-build,rust-27
 workflow-run,.github/workflows/release-on-need.yml,run: |,rust-27
 workflow-run,.github/workflows/release-on-need.yml,run: | #2,rust-27
 workflow-run,.github/workflows/release-on-need.yml,run: | #3,rust-27
@@ -198,7 +181,6 @@ workflow-run,.github/workflows/visual-pictures.yml,run: npx playwright install -
 workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures.sh draw ""$UPDATE"" ""$GREP""",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 310s target/debug/wait-for-apt,rust-27
 workflow-run,.github/workflows/visual-pictures.yml,run: |,rust-27
-workflow-run,.github/workflows/visual-pictures.yml,run: uv sync --locked,rust-27
 workflow-run,.github/workflows/visual-pictures.yml,run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture,rust-27
 workflow-run,.github/workflows/visual-pictures.yml,run: bash scripts/build-native.sh && cargo build --locked -p careerbrew-xtask --bin web-seed,rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright test live-source-health.spec.ts --grep ""both views expire"" --reporter=list",rust-27

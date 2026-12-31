@@ -99,9 +99,11 @@ impl Fixture {
             "#!/bin/sh\ntouch \"$FIXTURE/uv-called\"\nexit 97\n",
         );
         tool(&root.join("bin/careerbrew-stub"), "#!/bin/sh\nexit 0\n");
+        // This updater already installed the program. The earlier modeless
+        // launcher needs the December installer, which this fixture omits.
         tool(
             &root.join("bin/careerbrew"),
-            "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n",
+            "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=native\n",
         );
         let fixture = Self {
             _dir: dir,
@@ -285,6 +287,7 @@ fn native_refresh_rebuilds_missing_pages_inside_the_fresh_window() {
     assert_eq!(report["ok"], true, "{report}");
     let launcher = fs::read_to_string(f.root.join("bin/careerbrew")).unwrap();
     assert!(launcher.lines().any(|line| line == "mode=native"));
+    assert!(launcher.contains(r#"exec "$program" "$@""#));
     assert!(f.stamp().exists());
     assert!(f.refresh(false)["skipped_minutes_ago"].is_number());
     fs::remove_dir_all(f.checkout.join("web/dist")).unwrap();

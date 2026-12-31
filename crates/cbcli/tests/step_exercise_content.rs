@@ -49,7 +49,18 @@ fn outcomes(language: &runner::Language, exercise: &Value, answers: &[String]) -
 
 #[test]
 fn ai_exercises_accept_the_reference_and_reject_vacuous_answers() {
-    let exercises = catalog::load(&common::repo().join("knowledge/exercises")).unwrap();
+    // The pin supplies the interpreter and harness. Both runs grade this checkout's inputs.
+    let catalog_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../knowledge/exercises")
+        .canonicalize()
+        .unwrap();
+    if oracle::recording() {
+        assert!(
+            !catalog_dir.starts_with(common::repo()),
+            "the recorder must read the edited exercise catalog"
+        );
+    }
+    let exercises = catalog::load(&catalog_dir).unwrap();
     let mut orders = Vec::new();
     let mut functions = 0;
     for ex in exercises.into_iter().filter(|ex| {

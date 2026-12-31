@@ -176,117 +176,6 @@ scripts/open-work.sh,port,rust-27,Port each assertion/helper with its domain sli
 scripts/report-html.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/rust-readiness.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/setup.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-src/careerbrew/__init__.py,port,rust-02,Runtime capability; tests port with the capability
-src/careerbrew/__main__.py,port,rust-26,Runtime capability; tests port with the capability
-src/careerbrew/actions.py,port,rust-03,Runtime capability; tests port with the capability
-src/careerbrew/agent_workflows.py,port,rust-03,Runtime capability; tests port with the capability
-src/careerbrew/approvals.py,port,rust-04,Runtime capability; tests port with the capability
-src/careerbrew/calendar.py,port,rust-08,Runtime capability; tests port with the capability; pure clock helpers extracted in rust-02
-src/careerbrew/changes.py,port,rust-24,Full changes orchestration here; pure hash provider extracted in rust-02
-src/careerbrew/charts.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/checklist.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/checkup.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/cli.py,port,rust-26,Runtime capability; tests port with the capability
-src/careerbrew/config.py,port,rust-02,Pure schema rust-02; encrypted IO and event primitive rust-05
-src/careerbrew/config_io.py,port,rust-05,Settings file read and write extracted rust-05a for the native storage port
-src/careerbrew/connectors.py,port,rust-08,Runtime capability; tests port with the capability
-src/careerbrew/day/__init__.py,port,rust-17,Runtime capability; tests port with the capability
-src/careerbrew/day/done_elsewhere.py,port,rust-17,Runtime capability; tests port with the capability
-src/careerbrew/day/handoff.py,port,rust-17,Runtime capability; tests port with the capability
-src/careerbrew/day/inbox.py,port,rust-17,Runtime capability; tests port with the capability
-src/careerbrew/day/log.py,port,rust-17,Runtime capability; tests port with the capability
-src/careerbrew/day/planner.py,port,rust-17,Runtime capability; tests port with the capability
-src/careerbrew/day/pm_learn.py,port,rust-17,Runtime capability; tests port with the capability
-src/careerbrew/day/pm_promises.py,port,rust-17,PM promise detection and source-day identity
-src/careerbrew/day/results.py,port,rust-17,Runtime capability; tests port with the capability
-src/careerbrew/day/watch.py,port,rust-17,Runtime capability; tests port with the capability
-src/careerbrew/events.py,port,rust-24,Content-free emit primitive rust-05; remaining metrics/orchestration rust-24
-src/careerbrew/field.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/goals.py,port,rust-21,Runtime capability; tests port with the capability
-src/careerbrew/interview.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/jobs/__init__.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/jobs/strategy.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/learn/__init__.py,port,rust-12,Runtime capability; tests port with the capability
-src/careerbrew/learn/project.py,port,rust-12,Runtime capability; tests port with the capability
-src/careerbrew/learn/replay.py,port,rust-12,Runtime capability; tests port with the capability
-src/careerbrew/learn/tour.py,port,rust-12,Runtime capability; tests port with the capability
-src/careerbrew/keyfile.py,port,rust-05,Data key path and load provider extracted rust-05a from backup
-src/careerbrew/machine.py,port,rust-07,Runtime capability; tests port with the capability
-src/careerbrew/mail.py,port,rust-08,Runtime capability; tests port with the capability
-src/careerbrew/metrics_share.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/models.py,port,rust-23,Runtime capability; tests port with the capability
-src/careerbrew/msauth.py,port,rust-07,Runtime capability; tests port with the capability
-src/careerbrew/notify.py,port,rust-14,Runtime capability; tests port with the capability
-src/careerbrew/notion_import.py,port,rust-20,Runtime capability; tests port with the capability
-src/careerbrew/paths.py,port,rust-02,Runtime capability; tests port with the capability
-src/careerbrew/plugins.py,port,rust-07,Runtime capability; tests port with the capability
-src/careerbrew/prep.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/privacy.py,port,rust-04,Runtime capability; tests port with the capability
-src/careerbrew/repo_health.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/report.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/research.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/review.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/runs.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/secrets.py,port,rust-05,Runtime capability; tests port with the capability
-src/careerbrew/server.py,port,rust-25,Runtime capability; tests port with the capability
-src/careerbrew/signals.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/store.py,port,rust-05,Runtime capability; tests port with the capability
-src/careerbrew/sync.py,port,rust-06,Runtime capability; tests port with the capability
-src/careerbrew/teacher.py,port,rust-21,Runtime capability; tests port with the capability
-src/careerbrew/telemetry.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/time_saved.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/tutor/__init__.py,port,rust-21,Runtime capability; tests port with the capability
-src/careerbrew/tutor/cards.py,port,rust-20,Runtime capability; tests port with the capability
-src/careerbrew/tutor/engine.py,port,rust-21,Shared queue/scheduler/record providers extracted rust-20; remaining teacher behavior rust-21
-src/careerbrew/tutor/exercises.py,port,rust-22,Runtime capability; tests port with the capability
-src/careerbrew/tutor/mistakes.py,port,rust-21,Shared queue/scheduler/record providers extracted rust-20; remaining teacher behavior rust-21
-src/careerbrew/tutor/public.py,port,rust-20,Runtime capability; tests port with the capability
-src/careerbrew/tutor/voice.py,port,rust-23,Runtime capability; tests port with the capability
-src/careerbrew/vault.py,port,rust-05,Runtime capability; tests port with the capability
-src/careerbrew/wizard.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/work/__init__.py,port,rust-09,Runtime capability; tests port with the capability
-src/careerbrew/work/access.py,port,rust-04,Runtime capability; tests port with the capability
-src/careerbrew/work/agents.py,port,rust-10,Runtime capability; tests port with the capability
-src/careerbrew/work/drafts.py,port,rust-10,Runtime capability; tests port with the capability
-src/careerbrew/work/evidence.py,port,rust-18,Runtime capability; tests port with the capability
-src/careerbrew/work/explain.py,port,rust-12,Runtime capability; tests port with the capability
-src/careerbrew/work/feed.py,port,rust-13,Runtime capability; tests port with the capability
-src/careerbrew/work/focus.py,port,rust-09,Runtime capability; tests port with the capability
-src/careerbrew/work/ladder_grade.py,port,rust-18,Runtime capability; tests port with the capability
-src/careerbrew/work/linkedin.py,port,rust-18,Runtime capability; tests port with the capability
-src/careerbrew/work/listen.py,port,rust-14,Runtime capability; tests port with the capability
-src/careerbrew/work/live.py,port,rust-14,Runtime capability; tests port with the capability
-src/careerbrew/work/memory_sync.py,port,rust-11,Runtime capability; tests port with the capability
-src/careerbrew/work/prd.py,port,rust-12,Runtime capability; tests port with the capability
-src/careerbrew/work/priorities.py,port,rust-09,Runtime capability; tests port with the capability
-src/careerbrew/work/project_import.py,port,rust-11,Runtime capability; tests port with the capability
-src/careerbrew/work/project_priority.py,port,rust-09,Runtime capability; tests port with the capability
-src/careerbrew/work/projects.py,port,rust-09,Runtime capability; tests port with the capability
-src/careerbrew/work/promises.py,port,rust-09,Runtime capability; tests port with the capability
-src/careerbrew/work/promo.py,port,rust-18,Runtime capability; tests port with the capability
-src/careerbrew/work/research.py,port,rust-11,Runtime capability; tests port with the capability
-src/careerbrew/work/review_ask.py,port,rust-14,Runtime capability; tests port with the capability
-src/careerbrew/work/sessions.py,port,rust-10,Runtime capability; tests port with the capability
-src/careerbrew/work/standup.py,port,rust-18,Runtime capability; tests port with the capability
-src/careerbrew/work/team.py,port,rust-09,Runtime capability; tests port with the capability
-src/careerbrew/work/transcript.py,port,rust-13,Runtime capability; tests port with the capability
-src/careerbrew/workday/__init__.py,port,rust-15,Runtime capability; tests port with the capability
-src/careerbrew/workday/cron_check.py,port,rust-16,Content-free work-day scheduling check
-src/careerbrew/workday/end.py,port,rust-16,Runtime capability; tests port with the capability
-src/careerbrew/workday/gate.py,port,rust-16,Runtime capability; tests port with the capability
-src/careerbrew/workday/mcp_check.py,port,rust-07,Runtime capability; tests port with the capability
-src/careerbrew/workday/plan.py,port,rust-16,Runtime capability; tests port with the capability
-src/careerbrew/workday/questions.py,port,rust-15,Runtime capability; tests port with the capability
-src/careerbrew/workday/self_update.py,port,rust-07,Runtime capability; tests port with the capability
-src/careerbrew/workday/stages.py,port,rust-15,Runtime capability; tests port with the capability
-src/careerbrew/workday/start.py,port,rust-16,Runtime capability; tests port with the capability
-src/careerbrew/workday/status.py,port,rust-15,Runtime capability; tests port with the capability
-src/careerbrew/workday/steps.py,port,rust-15,Runtime capability; tests port with the capability
-src/careerbrew/workday/timing.py,port,rust-16,Runtime capability; tests port with the capability
-src/careerbrew/indie.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/peers.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/workday/watch.py,port,rust-16,Runtime capability; tests port with the capability
-src/careerbrew/workday/workflow_check.py,port,rust-07,Runtime capability; tests port with the capability
 tests/e2e/lib.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-01-setup.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-04-strategy.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -555,7 +444,6 @@ docs/plans/2026-11-05-rust-data-fault-schema.json,keep-native,rust-00,Intent-bou
 web/e2e/comfort-fixtures.ts,keep-ui,,Keep test-scoped Playwright screen fixture in TypeScript
 web/e2e/comfort-screen.ts,keep-ui,,Keep per-test browser-context ownership and cleanup in TypeScript
 web/src/comfort-screen.test.ts,keep-ui,,Keep actual browser-context ownership helper unit controls in TypeScript
-src/careerbrew/work/health.py,port,rust-14,Read-only acquisition health and direct receipt completion owned with live feed
 web/e2e/live-source-health.spec.ts,keep-ui,,Shared source notice expiry and direct intake browser assertions
 web/src/feedHealth.tsx,keep-ui,,Shared Today and Standup source acquisition notice
 web/src/feedHealth.test.tsx,keep-ui,,Source notice and visible timer boundary assertions

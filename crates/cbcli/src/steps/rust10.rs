@@ -2652,7 +2652,7 @@ pub(super) mod hunt {
             accounts.retain(|cfg| matches!(cfg["machine"].as_str(), Some("corporate" | "any")));
         }
 
-        // mail.py converts the port with int() before connecting. Keep
+        // Convert the port to an integer before connecting. Keep
         // invalid values for the per-account failure check below.
         for cfg in &mut accounts {
             if cfg["kind"] == "imap" {

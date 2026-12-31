@@ -423,30 +423,24 @@ fn validate_with_scale_wall(
 }
 
 /// Only explicit Python practice selects this adapter. The normal curriculum
-/// gate has no interpreter dependency. Use the same isolated interpreter
-/// program as the teaching examples while the old CLI is still supported.
+/// gate has no interpreter dependency. The learner chooses an interpreter on PATH.
 pub struct PythonPractice {
     pub interpreter: PathBuf,
 }
 
 /// What a person without Python 3 reads instead of a practice run.
 pub const NO_PRACTICE_PYTHON: &str =
-    "practice exercises need Python 3: install python3 so it is on PATH, then run the command again.";
+    "practice exercises need Python 3 on PATH, so install it (on macOS, run brew install python) and try again.";
+
+const READABILITY_SKIPPED: &str = "Readability check skipped because Ruff could not run. Install Ruff in the practice environment with python3 -m pip install ruff.";
 
 impl PythonPractice {
-    /// The checkout's `.venv` (it also has ruff), else `python3` from `PATH`.
+    /// Use the learner's `python3` from `PATH`, independent of the checkout.
     /// The runner starts from an empty folder, so the path is absolute.
-    pub fn find(repo: &Path) -> Option<Self> {
+    pub fn find(_repo: &Path) -> Option<Self> {
         let path = std::env::var_os("PATH").unwrap_or_default();
-        // Skip only the story's direct-call guard. Keep the hosted interpreter
-        // checks and the learner process's original PATH in place.
-        let blocker = std::env::var_os("E2E_PRACTICE_BLOCKER");
-        std::iter::once(repo.join(".venv/bin/python"))
-            .chain(
-                std::env::split_paths(&path)
-                    .map(|folder| folder.join("python3"))
-                    .filter(|file| Some(file.as_os_str()) != blocker.as_deref()),
-            )
+        std::env::split_paths(&path)
+            .map(|folder| folder.join("python3"))
             .filter(|file| {
                 file.metadata()
                     .is_ok_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0)
@@ -493,6 +487,9 @@ impl PythonPractice {
         else {
             return None;
         };
+        if !matches!(done.returncode, 0 | 1) {
+            return None;
+        }
         let rows: Vec<Value> = serde_json::from_str(&done.stdout).ok()?;
         let mut codes: Vec<_> = rows
             .iter()
@@ -512,10 +509,13 @@ impl PythonPractice {
     }
 
     pub fn grade(&self, exercise: &Value, code: &str, outcome: &Value) -> Value {
-        let grade = decide::grade(exercise, outcome, &[]);
+        let mut grade = decide::grade(exercise, outcome, &[]);
         if grade["correct"] == true {
             let style = self.readability(code);
-            return decide::grade_with_style(exercise, outcome, style.as_deref());
+            grade = decide::grade_with_style(exercise, outcome, style.as_deref());
+            if style.is_none() {
+                grade["readability_warning"] = Value::from(READABILITY_SKIPPED);
+            }
         }
         grade
     }
@@ -524,6 +524,19 @@ impl PythonPractice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_checker_cannot_claim_clean_code() {
+        let practice = PythonPractice {
+            interpreter: "/nonexistent/practice-python".into(),
+        };
+        let grade = practice.grade(
+            &serde_json::json!({"tests":[{}]}),
+            "",
+            &serde_json::json!({"results":[{"ok":true}]}),
+        );
+        assert_eq!(grade["readability_warning"], READABILITY_SKIPPED);
+    }
 
     #[test]
     fn a_scaling_timeout_keeps_the_diagnostic_and_fails_validation_once() {

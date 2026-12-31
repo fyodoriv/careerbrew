@@ -7,7 +7,7 @@ import { useData } from "./useData";
 import { DataTable, Empty, Section, Stat, State } from "./views";
 
 // US-117: the job-search command center. One page that answers "where is my search, and what do I do next?",
-// built from what careerbrew already keeps (careerbrew.jobs.center). Every block always shows, so the page keeps
+// built from what careerbrew already keeps (crates/career/src/center.rs). Every block always shows, so the page keeps
 // one shape: an empty block says which command fills it. It only reads: no control here changes data.
 
 const STAGE_NAMES: Record<string, string> = { applied: "Applied", screen: "Screen", onsite: "Onsite", offer: "Offer" };
@@ -30,7 +30,7 @@ export function TargetProblem({ problem }: { problem: string }) {
   return <p className="callout callout-warn">{line}. Fix it with <code>careerbrew data edit {file}</code>.</p>;
 }
 
-// The job switch (careerbrew.jobs.center.switch): companies ranked by goal fit, the Canada gate, and the study plan.
+// The job switch (crates/career/src/center_switch.rs): companies ranked by goal fit, the Canada gate, and the study plan.
 const CANADA_WORD: Record<CanadaWord, string> = { yes: "Yes", region: "Region", ask: "Ask", no: "No" };
 const CANADA_BADGE: Record<CanadaWord, string> = { yes: "badge badge-yes", region: "badge badge-keep", ask: "badge", no: "badge" };
 // Each goal-fit part by a name a newcomer reads without the rule; "How goal fit is scored" holds the rule.

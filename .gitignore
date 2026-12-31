@@ -25,7 +25,6 @@
 !/RECURRING.md
 !/lefthook.yml
 !/pyproject.toml
-!/uv.lock
 !/config/
 !/docs/
 !/evals/

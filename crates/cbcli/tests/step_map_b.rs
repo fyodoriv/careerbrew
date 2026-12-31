@@ -1698,6 +1698,24 @@ fn metrics(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
 }
 
 #[test]
+fn machine_ids_can_be_all_digits_or_all_letters() {
+    let home = made_up_home();
+    let mut seen = map_ids::Ids::default();
+    for id in ["1234567890123456", "abcdefabcdefabcd", "1234567890123456"] {
+        let text = format!(r#""machine_id": "{id}", "value": 1234567890123456"#);
+        let token = if id.starts_with('a') {
+            "<id1>"
+        } else {
+            "<id0>"
+        };
+        assert_eq!(
+            mask(&text, &home, &mut seen),
+            format!(r#""machine_id": "{token}", "value": 1234567890123456"#)
+        );
+    }
+}
+
+#[test]
 fn numeric_ids_keep_their_slots_without_hiding_dates() {
     let home = oracle::prepare_setup(&Setup {
         id: "numeric-ids",

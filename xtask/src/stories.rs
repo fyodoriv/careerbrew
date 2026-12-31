@@ -258,7 +258,7 @@ pub fn check() -> io::Result<ExitCode> {
         {
             if goals["metrics"].get(&name[1]).is_none() {
                 errors.push(format!(
-                    "{sid}: metric {} is not computed (add it to config/goals.yaml and review.py)",
+                    "{sid}: metric {} is not computed (add it to config/goals.yaml and crates/reports/src/review.rs)",
                     &name[1]
                 ))
             }

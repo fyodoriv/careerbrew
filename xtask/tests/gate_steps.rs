@@ -362,12 +362,6 @@ impl Runners {
                     "{out:?}"
                 );
             }
-            // check.sh probes Pyright even when other steps are selected.
-            let trace = if step == "types" {
-                trace
-            } else {
-                trace.replace("uv run --quiet pyright --version\n", "")
-            };
             (out, trace)
         };
         let reference = run(false);
@@ -379,9 +373,6 @@ impl Runners {
 #[test]
 fn external_failures_override_legacy_passes() {
     for (step, command) in [
-        ("format", "uv run ruff format --check ."),
-        ("lint", "uv run ruff check ."),
-        ("types", "uv run pyright"),
         ("web-types", "npm run --silent typecheck"),
         ("rust-fmt", "cargo fmt --all --check"),
         ("rust-clippy", "cargo clippy --all-targets -- -D warnings"),
@@ -391,7 +382,7 @@ fn external_failures_override_legacy_passes() {
         ),
         ("rust-inventory", "cargo xtask migration inventory --check"),
     ] {
-        let tools = Runners::new(&["pyproject.toml"]);
+        let tools = Runners::new(&[]);
         tools.compare(step, "", "", false, true);
         assert!(!tools.cache(true, step).exists());
         let key = tools.seed(step);
@@ -406,8 +397,6 @@ fn external_failures_override_legacy_passes() {
 #[test]
 fn replacing_a_tool_outside_git_cannot_keep_a_pass() {
     for (step, tool) in [
-        ("format", "uv"),
-        ("lint", "uv"),
         ("rust-test", "cargo"),
         ("rust-clippy", "cargo"),
         ("rust-fmt", "cargo"),
@@ -417,7 +406,7 @@ fn replacing_a_tool_outside_git_cannot_keep_a_pass() {
         let inputs: &[&str] = if tool == "npm" {
             &["package.json"]
         } else {
-            &["pyproject.toml"]
+            &[]
         };
         let tools = Runners::new(inputs);
         tools.compare(step, "", "", false, true);
@@ -474,23 +463,18 @@ fn changed_story_input_fails_with_a_matching_legacy_key() {
 
 #[test]
 fn type_checks_do_not_mask_each_other() {
-    let tools = Runners::new(&["package.json", "pyproject.toml"]);
+    let tools = Runners::new(&["package.json"]);
     let js = "npm run --if-present typecheck";
-    let probe = "uv run --quiet pyright --version";
-    let py = "uv run pyright";
-    let both = format!("{js}\n{probe}\n{py}\n");
-    assert_eq!(tools.compare("types", "", "", false, true), both);
+    assert_eq!(
+        tools.compare("types", "", "", false, true),
+        format!("{js}\n")
+    );
     assert!(!tools.cache(true, "types").exists());
     let key = tools.seed("types");
     for fresh in [false, true] {
-        assert_eq!(tools.compare("types", "", py, fresh, false), both);
         assert_eq!(
             tools.compare("types", "", js, fresh, false),
             format!("{js}\n")
-        );
-        assert_eq!(
-            tools.compare("types", "", probe, fresh, true),
-            format!("{js}\n{probe}\n")
         );
     }
     tools.unchanged("types", &key);
@@ -499,35 +483,6 @@ fn type_checks_do_not_mask_each_other() {
         js_only.compare("types", "", "", false, true),
         "pnpm run --if-present typecheck\n"
     );
-}
-
-#[test]
-fn package_checks_run_by_exact_name_and_propagate_failure() {
-    let tools = Runners::new(&[]);
-    let dir = tools.repo.path().join("xtask/tests");
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("gate_parts.rs"), "").unwrap();
-    let trace = tools.compare("gate-tests", "", "", true, true);
-    let package = trace
-        .lines()
-        .find(|line| line.contains(" -- --exact "))
-        .unwrap();
-    assert_eq!(
-        package
-            .split_once(" -- --exact ")
-            .unwrap()
-            .1
-            .split_whitespace()
-            .collect::<Vec<_>>(),
-        [
-            "server_is_ready_only_when_listening_even_if_web_build_is_missing",
-            "occupied_port_never_announces_readiness",
-            "the_policy_tables_keep_the_recorded_bytes",
-            "feedback_destination_matches_the_live_package_and_author",
-            "the_console_script_prints_its_checkout_from_another_directory",
-        ]
-    );
-    tools.compare("gate-tests", "", package, true, false);
 }
 
 #[test]
@@ -1018,10 +973,10 @@ fn a_python_file_left_without_pyproject_fails_the_gate() {
     let left = root.join("src/careerbrew/left.py");
     for native in [false, true] {
         fs::write(&left, "").unwrap();
-        let (out, _) = invoke(root, native, "format", &[], "");
+        let (out, _) = invoke(root, native, "python-retired", &[], "");
         assert!(!out.status.success(), "native={native}: {out:?}");
         fs::remove_file(&left).unwrap();
-        let (out, _) = invoke(root, native, "format", &[], "");
+        let (out, _) = invoke(root, native, "python-retired", &[], "");
         assert!(out.status.success(), "native={native}: {out:?}");
     }
 }

@@ -1,6 +1,5 @@
-//! The two generators keep the bytes their Python scripts wrote. The committed
-//! files are that recorded output (`scripts/gen-registry.py` and
-//! `crates/policy/gen_tables.py`, run once more before their removal).
+//! Check the registry against the recorded output and the complete Unicode
+//! tables against their approved digest, including the native generator header.
 
 use std::{
     fs,
@@ -23,10 +22,6 @@ fn xtask(args: &[&str]) -> Output {
         .env("COLUMNS", "200")
         .output()
         .unwrap()
-}
-
-fn python() -> String {
-    repo().join(".venv/bin/python").to_str().unwrap().to_owned()
 }
 
 fn gen_registry(root: &Path, more: &[&str]) -> Output {
@@ -187,23 +182,14 @@ fn a_bad_route_line_stops_the_write() {
 
 #[test]
 fn the_policy_tables_keep_the_recorded_bytes() {
-    // Retired with Python (#304): the export reads the Python command parser.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
-    let dir = tempfile::tempdir().unwrap();
-    let out_file = dir.path().join("tables.rs");
-    let python = python();
-    let out = xtask(&[
-        "gen-policy-tables",
-        "--python",
-        &python,
-        out_file.to_str().unwrap(),
-    ]);
-    assert!(out.status.success(), "{out:?}");
-    assert!(
-        read(&out_file) == read(repo().join("crates/policy/src/tables.rs")),
-        "run: cargo xtask gen-policy-tables --python .venv/bin/python crates/policy/src/tables.rs"
+    use sha2::{Digest, Sha256};
+
+    // The approved generator output includes every mapping, even those outside the sample cases.
+    let tables = fs::read(repo().join("crates/policy/src/tables.rs")).unwrap();
+    assert_eq!(
+        format!("{:x}", Sha256::digest(tables)),
+        "0a8daf7db142eab5e4788efdce49c70b321ad158a7c52bdf62d273c362e101aa",
+        "Generated policy tables differ from the approved tables."
     );
 }
 

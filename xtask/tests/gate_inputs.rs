@@ -95,6 +95,8 @@ const WALKS: &[&str] = &[
     "crates/cbcli/tests/common/oracle/cli.json",
     // Archives a pinned commit and excludes private and data folders.
     "scripts/record-driver-fixtures.sh",
+    // A separate uncached workflow step clones committed history for the old updater.
+    "scripts/december-upgrade.sh",
     // Archive only pinned packages and synthetic inputs, without private data.
     "scripts/setup-oracle.sh",
     "scripts/replay-source-guard.sh",

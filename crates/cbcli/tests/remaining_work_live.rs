@@ -94,13 +94,7 @@ fn linkedin_uses_the_policy_approved_remote_route_and_matches_its_unavailability
     facts::portable_home(&mut home);
     let checkout = home._dir.path().join("model-checkout");
     fs::create_dir_all(checkout.join("config")).unwrap();
-    fs::create_dir_all(checkout.join("src")).unwrap();
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    common::copy_tree(
-        &repo.join("src/careerbrew"),
-        &checkout.join("src/careerbrew"),
-    );
-    fs::copy(repo.join("pyproject.toml"), checkout.join("pyproject.toml")).unwrap();
     for folder in ["crates", "knowledge"] {
         std::os::unix::fs::symlink(repo.join(folder), checkout.join(folder)).unwrap();
     }
@@ -119,11 +113,6 @@ fn linkedin_uses_the_policy_approved_remote_route_and_matches_its_unavailability
         &mut home,
         "CAREERBREW_NATIVE_REPO",
         checkout.to_str().unwrap(),
-    );
-    common::with_env(
-        &mut home,
-        "PYTHONPATH",
-        checkout.join("src").to_str().unwrap(),
     );
     common::with_env(&mut home, "CAREERBREW_MODEL_SERVERS", "");
     common::with_env(&mut home, "CAREERBREW_LLM", "on");

@@ -941,7 +941,7 @@ fn day_render_redacts_the_summary_and_keeps_details_on_the_owner_page() {
         assert_eq!(out.stdout.contains("next action"), !hidden);
         assert_eq!(out.stdout.contains("[REDACTED]"), hidden);
         let page = fs::read_to_string(h.data.join("out/reports/latest.html")).unwrap();
-        // report.py keeps details on the local HTML page only.
+        // Keep details on the local HTML report only.
         assert!(page.contains("synthetic mintglow note"));
         let summary = fs::read_to_string(h.data.join("out/reports/latest.json")).unwrap();
         assert!(!summary.contains("mintglow"));

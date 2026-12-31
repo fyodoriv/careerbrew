@@ -424,7 +424,7 @@ fn the_wrong_rust_is_one_line_with_both_versions_and_its_own_exit() {
     shell(
         r#"
         build; cp "$P" "$HOME/installed"; old_rust; pull; says 3 "pins Rust $pin, found 1.0.0"
-        [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF scripts/build-native.sh <<<"$out"; cmp "$P" "$HOME/installed""#,
+        [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF "then run '$PWD/scripts/build-native.sh'" <<<"$out"; cmp "$P" "$HOME/installed""#,
     );
 }
 

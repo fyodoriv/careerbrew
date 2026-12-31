@@ -154,7 +154,7 @@ const fn post_prefix(path: &'static str, owner: Owner) -> Route {
 
 use Owner::{Native, Ported, Python};
 
-/// Every API route of `server.py`, with its owner. `/api/session*` and the
+/// API routes and their owners. `/api/session*` and the
 /// static files are handled before this table, natively.
 pub const ROUTES: &[Route] = &[
     get("/api/changes", Native),

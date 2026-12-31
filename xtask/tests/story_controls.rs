@@ -326,23 +326,79 @@ done"#,
 }
 
 #[test]
-fn the_exercise_story_still_blocks_a_direct_python_call() {
+fn only_exercise_stories_can_run_the_exact_isolated_grader() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
+    fs::create_dir_all(dir.join("tests/e2e")).unwrap();
+    fs::copy(
+        root().join("tests/e2e/lib.sh"),
+        dir.join("tests/e2e/lib.sh"),
+    )
+    .unwrap();
     fs::write(dir.join(".e2e-runner"), "").unwrap();
-    let mut cmd = library(
+    fs::create_dir_all(dir.join("crates/exercises/src")).unwrap();
+    fs::write(dir.join("crates/exercises/src/harness.txt"), "fixture\n").unwrap();
+    // A fresh checkout has no interpreter. Give the same repair for
+    // standalone stories and scripts/e2e.sh before any story work starts.
+    let setup = "python3 -m venv --copies .venv && .venv/bin/python -I -m pip install --isolated --only-binary=:all: --no-deps --require-hashes -r config/exercise-grader.txt";
+    for story in [
+        "us-45-teacher.sh",
+        "us-46-exercises.sh",
+        "us-49-mistakes.sh",
+        "us-72-every-control.sh",
+    ] {
+        for runner in [false, true] {
+            let mut cmd = library(dir, "echo started");
+            cmd.current_dir(dir).arg(story);
+            if runner {
+                cmd.env("E2E_LOGS", dir);
+            }
+            let (out, err) = run(&mut cmd, 10, 1);
+            assert!(out.is_empty());
+            assert!(err.lines().any(|line| line == setup), "{story}: {err}");
+        }
+    }
+    run(
+        library(dir, ":")
+            .current_dir(dir)
+            .arg("us-00-other.sh")
+            .env("E2E_LOGS", dir),
+        10,
+        0,
+    );
+    stub(&dir.join(".venv/bin/python"), "echo graded");
+    let mut direct = library(
         dir,
-        r#"[ "$E2E_PRACTICE_BLOCKER" = "$SCRATCH/bin/python3" ]
-[ "$(command -v python3)" = "$E2E_PRACTICE_BLOCKER" ]
+        r#"env -i PATH="$PATH" python3 -I -c $'fixture\n'
+[ "$(command -v python3)" = "$SCRATCH/bin/python3" ]
 code=0
 python3 -I -c '' || code=$?
 [ "$code" = 127 ]"#,
     );
-    run(cmd.arg("us-46-exercises.sh").env("E2E_LOGS", dir), 10, 0);
-    assert_eq!(
-        fs::read_to_string(dir.join("us-46-exercises.handovers")).unwrap(),
-        "python3\tdirect start\n"
-    );
+    let (out, _) = run(direct.current_dir(dir).arg("us-46-exercises.sh"), 10, 0);
+    assert_eq!(out, "graded\n");
+    for (story, allowed) in [("us-46-exercises", true), ("us-00-other", false)] {
+        let mut cmd = library(
+            dir,
+            r#"env -i PATH="$PATH" python3 -I -c $'fixture\n' || :
+env -i PATH="$PATH" python3 -I -m ruff check --no-cache --select E,F,B,SIM,C4 --ignore E501 --output-format json - || :
+python3 -I -c fixture || :
+python3 -I -m ruff check - || :"#,
+        );
+        let (out, _) = run(
+            cmd.current_dir(dir)
+                .arg(format!("{story}.sh"))
+                .env("E2E_LOGS", dir),
+            10,
+            0,
+        );
+        assert_eq!(out, if allowed { "graded\ngraded\n" } else { "" });
+        let log = fs::read_to_string(dir.join(format!("{story}.handovers"))).unwrap();
+        assert_eq!(
+            log,
+            "python3\tdirect start\n".repeat(if allowed { 2 } else { 4 })
+        );
+    }
 }
 
 #[test]
@@ -571,6 +627,10 @@ echo "total=$total""#,
 fn fixture(dir: &Path, name: &str) -> Command {
     let story = dir.join("story-source");
     let scripts = story.join("tests/e2e");
+    stub(
+        &story.join("target/release/careerbrew-native"),
+        "echo synthetic",
+    );
     for path in [".venv/bin", "scripts", "evals", "tests/e2e"] {
         fs::create_dir_all(story.join(path)).unwrap();
     }
@@ -594,23 +654,52 @@ fn cold_setup_can_read_the_build_key_in_a_fresh_checkout() {
     let dir = tmp.path();
     let mut cmd = fixture(dir, "us-01-setup.sh");
     let source = dir.join("story-source");
-    for file in ["scripts/input-key.sh", "scripts/checksum.sh"] {
+    let receipt = dir.join("version-receipt");
+    for file in [
+        "scripts/setup.sh",
+        "scripts/install-launcher.sh",
+        "scripts/telemetry-install.sh",
+        "scripts/input-key.sh",
+        "scripts/checksum.sh",
+    ] {
         fs::copy(root().join(file), source.join(file)).unwrap();
     }
+    // Run setup and the launcher installer from the clone. Stand in for the
+    // toolchain and doctor so this control needs no network or real build.
+    fs::write(source.join("Cargo.toml"), "[workspace]\n").unwrap();
     stub(
-        &source.join("scripts/setup.sh"),
+        &source.join("scripts/rust-readiness.sh"),
+        r#"rust_readiness() { RUST_READY_BIN="$PWD/scripts"; }"#,
+    );
+    stub(&source.join("scripts/cargo"), r#"[ "$1" = fetch ]"#);
+    stub(
+        &source.join("scripts/build-native.sh"),
         r#"[ "$SETUP_SKIP_DEPS" = 0 ]
 [ ! -e local-only ]
 [ -d .git ]
+[ ! -e .venv ]
+[ ! -e "$HOME/.local/bin/careerbrew" ]
 git rev-parse --verify HEAD
 key=$(bash scripts/input-key.sh scripts/setup.sh)
 [ "${#key}" = 16 ]
-mkdir .metrics
+mkdir -p target/release
+cp scripts/native-fixture target/release/careerbrew-native"#,
+    );
+    stub(
+        &source.join("scripts/native-fixture"),
+        r#"if [ "$1" = --version ]; then
+  [ "$HOME" -ef "$CAREERBREW_NATIVE_REPO/client-home" ]
+  echo native > "$SETUP_RECEIPT"
+fi"#,
+    );
+    stub(
+        &source.join("scripts/doctor.sh"),
+        r#"[ "$(command -v careerbrew)" = "$HOME/.local/bin/careerbrew" ]
 echo 'doctor: all checks passed'"#,
     );
     for args in [
         &["init", "-q", "--template="][..],
-        &["add", "scripts", "tests"],
+        &["add", "Cargo.toml", "scripts", "tests"],
         &["commit", "-qm", "fixture"],
     ] {
         run(
@@ -629,10 +718,13 @@ echo 'doctor: all checks passed'"#,
     }
     fs::write(source.join("local-only"), "").unwrap();
     run(
-        cmd.arg("tests/e2e/us-01-setup.sh").env("E2E_COLD", "1"),
+        cmd.arg("tests/e2e/us-01-setup.sh")
+            .env("E2E_COLD", "1")
+            .env("SETUP_RECEIPT", &receipt),
         20,
         0,
     );
+    assert_eq!(fs::read_to_string(receipt).unwrap(), "native\n");
 }
 
 #[test]

@@ -125,8 +125,4 @@ fn an_unmarked_home_lists_the_checks_due_on_the_requested_day() {
     assert!(!today.contains("metrics read"), "{today}");
     let later = run(&due, "2099-01-01");
     assert!(later.contains("metrics read"), "{later}");
-    let python = repo().join("src/careerbrew/work/growth.py");
-    if let Ok(source) = std::fs::read_to_string(python) {
-        assert!(source.contains("\"CAREERBREW_CHECK_DAY\": on"));
-    }
 }
