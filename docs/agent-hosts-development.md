@@ -439,3 +439,11 @@ Prediction recorded against 97555bc51, before the change.
 - **Success** — Exactly two pings after a timeout, one after a prompt response, zero extra launches and zero repeated approvals. The message says to return within two minutes.
 - **Pivot** — Any repeated write, extra process or false sign-in claim blocks the change.
 - **Anchor** — US-124 keeps one panel on a repeat launch. The service gives the tab two minutes after approval.
+
+### Run the native Today check in its fixture time zone (#3460)
+
+- **Hypothesis** — The no-Python server fixture pins a UTC clock but inherits the machine zone. The planner rejects mismatched offsets before it can build Today or Week. Naming the zone in this fixture should make both responses independent of the host.
+- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-tabs-91dc -f part=native-cli -f suites=step_rust28a`. Open the synthetic native server twice per home with UTC and non-UTC system zones. Check Today and Week on both starts.
+- **Success** — Zero HTTP errors across at least ten starts per zone. The original server, authorization and shutdown assertions must all pass.
+- **Pivot** — One failed response with the fixture zone pinned requires tracing a separate cause. Never relax the response checks.
+- **Anchor** — US-124 opens Today in the same panel after an update. The server check pins 10:00 UTC on 20 November.
