@@ -806,10 +806,10 @@ fn prepare_cycle(
     read_as_python(ctx, &store).or_else(|| watch_blame("A kept work record"))?;
     if work_home(ctx, &store)? {
         return refresh::plan_work(ctx, &store, vault, false, extra, None)
-            .or_else(|| watch_blame("cannot plan the source refresh"));
+            .or_else(|| watch_blame("A kept work record"));
     }
-    let cycle = refresh::plan(ctx, &store, vault, false)
-        .or_else(|| watch_blame("cannot plan the source refresh"))?;
+    let cycle =
+        refresh::plan(ctx, &store, vault, false).or_else(|| watch_blame("A kept work record"))?;
     if cycle.calendar_error.is_none() {
         crate::steps::rust28c::prepare_save(ctx, true, extra)
             .or_else(|| watch_blame("day log cannot use its inputs"))?;
@@ -841,7 +841,7 @@ fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
 pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok();
     ctx.guard(vault.is_none(), "home");
-    let vault = vault?;
+    let vault = vault.or_else(|| handover::blame("data folder is unavailable"))?;
     if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault) {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
@@ -855,6 +855,12 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     if let Some(problem) = crate::steps::rust23::watch_damage::refused(&vault.store(), &ctx.root) {
         handover::clear_blame();
         return Some(crate::steps::rust23::watch_damage::stop(problem));
+    }
+    if let Some(problem) = handover::watch_record_error() {
+        return Some(Outcome {
+            code: crate::UNSUPPORTED,
+            ..crate::steps::rust23::watch_damage::stop(problem)
+        });
     }
     debug_assert!(
         handover::blamed() || ctx.reason.get().is_some(),

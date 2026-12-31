@@ -172,7 +172,7 @@ day.watch,"The day log cannot use its inputs. Restore the day log inputs from a 
 day.watch,"The day changed while the watcher planned the turn. Run careerbrew day watch once again.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,state,refuse,
 day.watch,"The watcher cannot plan the inbox. Restore day/inbox.json from a backup.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,state,refuse,
 day.watch,"The knowledge files have changed. Restore the bundled knowledge files.",crates/cbcli/src/steps/rust28c.rs::prepare_save,state,refuse,
-day.watch,"The watcher cannot plan the source refresh. Check the source settings with careerbrew checkup.",crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,refuse,
+day.watch,"A data file is a link or a folder. Put the real file back.",crates/cbcli/src/steps/rust28c.rs::walk,state,refuse,
 day.watch,"Check day/watch.json for an invalid version or one outside the native numeric range. A version written as text must use ASCII digits and fit a signed 64-bit integer.",crates/day/src/watch.rs::state;crates/cbcli/src/steps/rust23.rs::day_watch,rare,refuse,
 day.watch;POST /api/watch/on,Watcher startup preflight or a turn outside native dispatch,crates/cbcli/src/steps/rust23.rs::run;crates/cbcli/src/steps/watch_loop.rs::start;crates/cbcli/src/steps/watch_loop.rs::run_watcher;crates/web/src/watch_acts.rs::post,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a machine whose company plugin sets team settings,crates/cbcli/src/steps/watch_loop.rs::settings,normal,done,#1835

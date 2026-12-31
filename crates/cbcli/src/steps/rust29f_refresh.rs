@@ -561,6 +561,9 @@ fn regenerate(
     for rel in INBOX_ABSENT {
         let rel = rel.replace("{day}", &today);
         if !absent(&root.join(&rel)) && !pivot_results(root, &rel) {
+            if rel == "day/suggestions.jsonl" {
+                return watch_blame("day/suggestions.jsonl");
+            }
             return None;
         }
     }

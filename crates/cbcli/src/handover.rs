@@ -62,6 +62,23 @@ pub(crate) fn watch_blame<T>(part: &'static str) -> Option<T> {
     None
 }
 
+/// The inbox knows the damaged record at the read. Only these fixed names
+/// use the file diagnostic instead of a ledger sentence.
+pub(crate) fn watch_record_error() -> Option<String> {
+    let file = ROW.get()?;
+    let problem = match file {
+        "day/suggestions.jsonl" => "cannot read the suggestions",
+        "work/tasks.yaml" => "cannot read the task list",
+        _ => return None,
+    };
+    clear_blame();
+    Some(careerbrew_vault::damaged::file_message(
+        file,
+        problem,
+        "restore it from a backup",
+    ))
+}
+
 /// Forget a row named before this run.
 pub(crate) fn clear_blame() {
     ROW.set(None);

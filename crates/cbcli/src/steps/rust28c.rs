@@ -3478,7 +3478,7 @@ fn walk(
                 // A folder as the loop record is judged like a cut one: the
                 // caller's filter takes it or refuses it.
                 if rel != "day/loops.json" {
-                    return None;
+                    return crate::handover::watch_blame("data file is a link or a folder");
                 }
                 out.push(rel.to_string());
             }
@@ -3487,6 +3487,8 @@ fn walk(
             }
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
+        } else if meta.is_symlink() {
+            return crate::handover::watch_blame("data file is a link or a folder");
         } else {
             return None;
         }
