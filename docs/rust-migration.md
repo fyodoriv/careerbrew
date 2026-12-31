@@ -9818,8 +9818,9 @@ count), tracks an upstream and holds no commit that is on no remote; any other
 branch stays and is named. It deletes, resets and stashes nothing.
 An ignored file that the default branch tracks keeps the branch too. The switch
 counts in `updated` and `changed_files`. If a nonlocal plugin lacks a tree digest
-in `plugins.lock.json`, `day start --update-only --force` names the problem before
-any switch. Plain startup and a release of a held version still run natively.
+in `plugins.lock.json`, `day start --update-only`, with or without `--force`, names
+the problem before any branch switch, unless a recent successful update can be reused.
+Plain startup and a release of a held version still run natively.
 `day_recommended_items "program=install command,…"` names each program that is
 not installed, with its command. It installs nothing while
 `day_install_recommended` is off (the default). When it is on, each command of
@@ -15498,7 +15499,7 @@ A checked tracker, chat, doc or repo source saved as a URL is served too (see [f
 `day send` with a task that holds an impact builds the saved day's update, which prints the impact.
 An `expected_impact` or `measured_impact` that is not a map of text, lists of text and nulls went to Python, before anything is written.
 `day send` accepts both `0` and `1` for `CAREERBREW_EXTRA_KNOWLEDGE`.
-The web day plan reads that variable the same way.
+The web day plan accepts `0` and stops for `1` or a named extra knowledge file.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers and files.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_handover_2171"`.
@@ -15617,7 +15618,7 @@ The nightly run also counts the story files that pass with no `python3` and no `
 ## A watcher turn learns the sent updates (#1835)
 
 A watcher turn with a sent PM update handed over, because `watch._learn_sent` learns from it.
-Startup accepts dated PM drafts, sent updates and send markers without changing them.
+Startup accepts dated PM drafts, sent updates and send markers.
 The native cycle now learns too: from yesterday, today and the days of the own Slack messages the feed keeps.
 It serves the `pm_slack` setting, which says where to find the sent message.
 A promise in a message that the turn finds can make `work/projects.yaml`. The same turn then plans beside it.
@@ -16051,6 +16052,7 @@ A row that is not a map still goes to Python.
 `GET /api/week`, `GET /api/today` and the planner blocks keep an older task whose `due` text is no date.
 The text is printed and adds no urgency, as in Python.
 A due date that is not text, or a date written without dashes or as an ISO week, went to Python.
+The day commands, day logs and web plan now accept both date forms (#3490).
 
 The ladder blocks of one minute and data version share one promotion assessment.
 

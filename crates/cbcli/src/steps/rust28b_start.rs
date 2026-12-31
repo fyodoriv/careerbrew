@@ -912,31 +912,6 @@ fn update_inner(
         _ => return None,
     };
     let wants_self = wanted.contains(&"careerbrew");
-    *reason = "Cannot locate the checkout or agent configuration.";
-    let repo = crate::steps::unowned::repo_root()?;
-    let installation = work_hold::lock(&repo);
-    let local_refresh = !plugins.is_empty()
-        && plugins.iter().all(|plugin| {
-            !crate::steps::rust15::local_path(plugin).is_empty() && plugin.entry["tag"].is_null()
-        });
-    let hands_over = !local_refresh
-        && plugins.iter().any(|plugin| {
-            !plugin.entry["tree_sha256"]
-                .as_str()
-                .is_some_and(|digest| !digest.is_empty())
-        });
-    // #3490: refuse before creating the update lock. A pending release
-    // must still reach Version::open, even on a forced update.
-    if hands_over
-        && args.flag("force")
-        && loaded.is_none()
-        && !back
-        && !next
-        && !consent
-        && work_hold::idle(&repo)
-    {
-        return crate::handover::blame("plugin entry in plugins.lock.json");
-    }
     *reason = "Cannot read work_steps in settings.yaml.";
     let has_steps = get(&settings, "work_steps")
         .is_some_and(|value| !matches!(value, Canon::List(steps) if steps.is_empty()))
@@ -975,6 +950,9 @@ fn update_inner(
     } else {
         Vec::new()
     };
+    *reason = "Cannot locate the checkout or agent configuration.";
+    let repo = crate::steps::unowned::repo_root()?;
+    let installation = work_hold::lock(&repo);
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     if !home.is_absolute() {
         return None;
@@ -1130,6 +1108,16 @@ fn update_inner(
     let check = ["bash".to_owned(), "scripts/build-web.sh".to_owned()];
     // Python runs this check before it looks at the declaration.
     let whole = chat.is_some() || force || !pages.is_file() || script_current(&check, &repo);
+    let local_refresh = !plugins.is_empty()
+        && plugins.iter().all(|plugin| {
+            !crate::steps::rust15::local_path(plugin).is_empty() && plugin.entry["tag"].is_null()
+        });
+    let hands_over = !local_refresh
+        && plugins.iter().any(|plugin| {
+            !plugin.entry["tree_sha256"]
+                .as_str()
+                .is_some_and(|digest| !digest.is_empty())
+        });
     let returning = matches!(get(&settings, "day_branch_return"), Some(Canon::Bool(true)));
     let recent = || {
         (!force && discovery_ok && whole)
@@ -1137,12 +1125,11 @@ fn update_inner(
             .flatten()
             .filter(|_| chat.is_none() || !pages.is_file() || script_current(&check, &repo))
     };
-    // Python takes over only before a checkout changes: each hand-over check
-    // runs before the branch return. The answer that decides it is kept, so no
-    // installer runs before a hand-over.
+    // Reuse a recent success if possible. Otherwise name the missing digest
+    // before switching branches or running an installer.
     let before = (hands_over && !returning).then(recent).flatten();
     if hands_over && before.is_none() && chat.is_none() && !version.releasing {
-        return None;
+        return crate::handover::blame("plugin entry in plugins.lock.json");
     }
     *reason = "Cannot prepare plugin copies or locate the program.";
     if step_file.is_some() {

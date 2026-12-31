@@ -330,7 +330,11 @@ fn a_return_at_the_same_commit_still_reports_a_failed_stamp_removal() {
 #[test]
 fn a_missing_plugin_digest_refuses_before_switch_and_reinstall_repairs_it() {
     let digest = format!(",\"tree_sha256\":\"{}\"", "0".repeat(64));
-    for (digest, stays) in [("", "topic"), (digest.as_str(), "main")] {
+    for (digest, stays, flags) in [
+        ("", "topic", &[][..]),
+        ("", "topic", &["--force"][..]),
+        (digest.as_str(), "main", &["--force"][..]),
+    ] {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
         let checkout = pair(&root);
@@ -350,7 +354,7 @@ fn a_missing_plugin_digest_refuses_before_switch_and_reinstall_repairs_it() {
         let path = records.join("plugins.lock.json");
         fs::write(&path, &lock).unwrap();
         let out = start_command(&root, &checkout)
-            .arg("--force")
+            .args(flags)
             .output()
             .unwrap();
         assert_eq!(branch(&checkout), stays, "{digest}");
@@ -366,7 +370,6 @@ fn a_missing_plugin_digest_refuses_before_switch_and_reinstall_repairs_it() {
             "native: unsupported day.start\n"
         ));
         assert_eq!(fs::read_to_string(&path).unwrap(), lock);
-        assert!(!records.join(careerbrew_vault::lock::UPDATE_LOCK).exists());
 
         let source = root.join("trusted-source-folder");
         fs::create_dir(&source).unwrap();

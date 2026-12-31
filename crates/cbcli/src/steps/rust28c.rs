@@ -229,6 +229,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         local_now(&ctx.root)?
     };
     let mut day_plan = DayPlan::new(wall);
+    day_plan.python_due = true;
     let today = day_plan.day.to_string();
     let after_hours = name == "work.focus" && after_work_hours(ctx) == Some(true);
     let saved_focus = name == "work.focus"
@@ -4105,7 +4106,8 @@ pub(crate) fn prepare_save(
     } else {
         return None;
     };
-    let day_plan = DayPlan::new(local_now(&ctx.root)?);
+    let mut day_plan = DayPlan::new(local_now(&ctx.root)?);
+    day_plan.python_due = true;
     let home = home(
         &ctx.root,
         day_plan.day,

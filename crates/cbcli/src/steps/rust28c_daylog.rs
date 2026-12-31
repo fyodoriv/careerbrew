@@ -681,6 +681,7 @@ fn save<T>(
         Some(day) => {
             let at = day.and_hms_micro_opt(23, 59, 59, 999_999)?;
             let mut clock = DayPlan::new(at.and_utc().timestamp_micros());
+            clock.python_due = true;
             clock.remote_calendars = remote;
             clock.refresh_outlook = calendars;
             clock.outlook_refresh_started = refresh_started;

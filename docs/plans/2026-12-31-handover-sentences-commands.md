@@ -100,7 +100,7 @@ Startup returns 0 beside each dated PM file.
 | 9321 | `work project check --since` | Saved link with a line break | native | `check_since_reads_a_link_with_a_tab_and_refuses_a_line_break` |
 | 9354, 9368, 14258 | `open` | Token and running server | native | `open_renews_an_expired_token` |
 | 9393, 9412, 9414, 9764 | `checkup` | Readiness and update check | native | `checkup_with_an_installed_plugin_matches_python`, `checkup_on_a_corporate_machine_matches_python` |
-| 9823 | `day start --update-only --force` | Missing digest for a nonlocal plugin stops the update before a branch switch | decided | ledger 1195, `a_missing_plugin_digest_refuses_before_switch_and_reinstall_repairs_it` |
+| 9823 | `day start --update-only` with or without `--force` | Missing digest for a nonlocal plugin stops the update before a branch switch unless a recent success can be reused | decided | ledger 1195, `a_missing_plugin_digest_refuses_before_switch_and_reinstall_repairs_it` |
 | 9847, 9959, 9980, 9983, 9997, 10023, 15112 | `start` | Existing setup, refresh and background options | native | `a_start_with_run_pages_off_is_like_python`, `a_start_on_a_terminal_after_a_yes_is_served`, `a_start_with_daily_settings_is_like_python` |
 | 9879–9880, 9896, 9915–9917 | `day plan, day next, day log, day check, day end, day history, day render, work focus` | After `day end` and `day pm-sent`, the saved PM records stop these commands on the same day and the next day | missing | #3494, native tries with synthetic records returned 64 |
 | 10071, 15128 | `work collect` | Configured sources | native | `work_collect_reads_command_sources_and_connectors`, `work_collect_reads_plugin_evidence_sources`, `work_collect_handles_odd_git_logs` |

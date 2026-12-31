@@ -350,3 +350,39 @@ fn saved_due_dates_keep_the_python_log_on_start_and_day_log() {
         }
     }
 }
+
+#[test]
+fn saved_due_dates_work_for_unsaved_historical_logs_and_planner_commands() {
+    strict("2026-12-04T09:00:00");
+    for due in ["20261203", "2026-W49-4"] {
+        for (command, code) in [
+            ("day log --date 2026-12-03", 0),
+            ("work focus", 0),
+            ("day pm-grade", 0),
+            ("day send", 2),
+            ("day watch once", 0),
+            ("start --no-web --no-watch", 0),
+        ] {
+            let mut home = prepare_setup(&Setup {
+                id: "dated-due-log",
+                cli: &[],
+                files: &[
+                    (".plaintext", ""),
+                    (
+                        "settings.yaml",
+                        "timezone: UTC\nrun_pages: false\nquestions_per_day: 0\n",
+                    ),
+                    ("work/tasks.yaml", ""),
+                ],
+            });
+            native_checkout(&mut home);
+            let tasks =
+                serde_json::json!({"tasks": [{"id": "t001", "title": "Draft notes", "due": due}]});
+            std::fs::write(home.data.join("work/tasks.yaml"), tasks.to_string()).unwrap();
+            assert!(!home.data.join("day/log-2026-12-03.md").exists());
+            let args = command.split_whitespace().collect::<Vec<_>>();
+            let out = native_command(&home, &args).output().unwrap();
+            assert_eq!(out.status.code(), Some(code), "{due} {command}: {out:?}");
+        }
+    }
+}
