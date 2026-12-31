@@ -1015,6 +1015,7 @@ fn has_float(value: &Canon) -> bool {
 fn jsonl_rows(
     store: &careerbrew_vault::store::Store<'_>,
     path: &Path,
+    turn_feed: bool,
 ) -> Option<Vec<(String, Canon)>> {
     match std::fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
@@ -1034,10 +1035,12 @@ fn jsonl_rows(
         if !matches!(row, Canon::Map(_)) {
             return None;
         }
-        let Some(Canon::Str(id)) = get(&row, "id") else {
-            return None;
-        };
-        rows.push((id.clone(), row));
+        match get(&row, "id") {
+            Some(Canon::Str(id)) => rows.push((id.clone(), row)),
+            // An unmarked event needs no evidence key. Leave the feed intact.
+            None if turn_feed && !canon_truthy(get(&row, "evidence")) => continue,
+            _ => return None,
+        }
     }
     Some(rows)
 }
@@ -1867,8 +1870,9 @@ fn collect(
     let allowed = ctx.terminal() || careerbrew_setup::redaction::agent_may_read_business(&plugins)?;
 
     let path = root.join("work").join("evidence.jsonl");
-    let have = jsonl_rows(&store, &path)?;
+    let have = jsonl_rows(&store, &path, false)?;
     let feed_path = root.join("work/feed/events.jsonl");
+    let turn_feed = matches!(run, Run::TurnChecks | Run::Turn(_));
     // Each row keeps the moment its source read began (#3297). When two
     // collects overlap, the stored row stays only when its source was read
     // after this collect's read of that source had ended.
@@ -1876,7 +1880,7 @@ fn collect(
     // from the caller each read takes the real one.
     let stamp = read_stamp;
     let feed_read_at = stamp();
-    let feed = jsonl_rows(&store, &feed_path)?;
+    let feed = jsonl_rows(&store, &feed_path, turn_feed)?;
     let feed_read_to = stamp();
     if !feed_rows_ok(&feed) {
         return None;
@@ -2162,7 +2166,7 @@ fn collect(
     let mut seen = HashSet::new();
     let mut marked = HashSet::new();
     let save = store.upsert_jsonl_with(&path, VERSION_FIELDS, |stored| {
-        let now = jsonl_rows(&store, &feed_path)
+        let now = jsonl_rows(&store, &feed_path, turn_feed)
             .ok_or(careerbrew_vault::atomic::StoreError::Codec("feed"))?;
         // Only the events that became personal during this run.
         let mut gone = HashSet::new();

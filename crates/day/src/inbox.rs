@@ -458,6 +458,22 @@ pub fn assigned_ticket_item(
 
 /// `inbox._agent_task_item` for a task an agent added: its id and fields.
 pub fn agent_task_item(tid: &str, title: &str, why: &str, terms: &[String]) -> R<(String, Pairs)> {
+    proposed_task_item(tid, title, "agent", why, terms)
+}
+
+/// A saved plan proposal keeps the source that added it.
+pub fn proposed_task_item(
+    tid: &str,
+    title: &str,
+    source: &str,
+    why: &str,
+    terms: &[String],
+) -> R<(String, Pairs)> {
+    let who = if source == "agent" {
+        "an agent"
+    } else {
+        source
+    };
     let full = |text: &str| cut(&join_words(text), TEXT_MAX, terms);
     let why_full = match full(why) {
         why if why.is_empty() => "no reason given".to_owned(),
@@ -471,20 +487,17 @@ pub fn agent_task_item(tid: &str, title: &str, why: &str, terms: &[String]) -> R
         (
             ctext("text"),
             ctext(format!(
-                "Plan {tid}: {} (added by agent: {why_full})",
+                "Plan {tid}: {} (added by {source}: {why_full})",
                 full(title)
             )),
         ),
-        (
-            ctext("why"),
-            ctext(format!("an agent added it: {why_full}")),
-        ),
+        (ctext("why"), ctext(format!("{who} added it: {why_full}"))),
         (
             ctext("data"),
             map(vec![
                 ("task", ctext(tid)),
                 ("title", ctext(full(title))),
-                ("source", ctext("agent")),
+                ("source", ctext(source)),
                 ("why", ctext(&why_full)),
             ]),
         ),
