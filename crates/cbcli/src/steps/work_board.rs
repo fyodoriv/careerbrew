@@ -147,17 +147,18 @@ pub(super) fn github_repo() -> Option<String> {
     super::work_measure_changes::origin(root).map(|name| name.to_ascii_lowercase())
 }
 
-pub(super) fn summary(ctx: &Ctx, issue: i64) -> Option<String> {
+pub(super) fn summary(ctx: &Ctx, issue: i64, terms: &[String]) -> Option<String> {
     let task = task(&format!("issue:{}#{issue}", github_repo()?)).ok()?;
     if matches!(ctx.root.join(FILE).try_exists(), Ok(false)) {
         return None;
     }
-    let load = || -> Result<Board> {
-        check_task_name(ctx, &task)?;
-        let vault = Context::from_env().map_err(|_| SETTINGS)?;
-        history(ctx, &vault.store())
-    };
-    let Ok(board) = load() else {
+    if careerbrew_policy::outputs::redact(&task, terms) != task {
+        return Some("The task name holds a private term, so the board was not read.\n".into());
+    }
+    let board = Context::from_env()
+        .map_err(|_| SETTINGS.to_owned())
+        .and_then(|vault| history(ctx, &vault.store()));
+    let Ok(board) = board else {
         return Some(
             "Could not read the board. Run careerbrew board next for the reason.\n".into(),
         );

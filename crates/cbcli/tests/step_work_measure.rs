@@ -3180,6 +3180,7 @@ echo '{"weeks":[{"start":"2026-12-21","complete":true,"owner_minutes_source":"me
 #[test]
 fn handover_days_follow_claim_order_even_when_the_clock_moves_back() {
     let h = fixture();
+    strict("2026-12-30T12:00:00+00:00");
     deploy(&h, 4);
     let read = || step_report(&h, "4", None);
     assert_eq!(read()["handover_on_board"], "no data");
@@ -3192,7 +3193,7 @@ fn handover_days_follow_claim_order_even_when_the_clock_moves_back() {
         (4, "claim", 3, "c", 5),
         (5, "handover", 3, "c", 8),
         (6, "claim", 4, "d", 7),
-        (7, "handover", 4, "d", 9),
+        (7, "handover", 4, "d", 16),
         (8, "claim", 5, "e", 10),
         (9, "finished", 5, "e", 10),
         (10, "claim", 6, "f", 11),
@@ -3204,7 +3205,7 @@ fn handover_days_follow_claim_order_even_when_the_clock_moves_back() {
     }
     seed(&h, "work/board.jsonl", &rows);
     assert_eq!(read()["handover_on_board"], 2);
-    let paired = json!([{"repository":"sample/one","issue":42,"host":"codex","chat":"d","tokens":100,"saved":"2026-12-09T12:00:00Z","text":"checkpoint"}]);
+    let paired = json!([{"repository":"sample/one","issue":42,"host":"codex","chat":"d","tokens":100,"saved":"2026-12-16T12:00:00Z","text":"checkpoint"}]);
     seed(&h, "day/chat-notes.json", &paired.to_string());
     assert_eq!(read()["handover_on_board"], 2);
     seed(&h, "day/chat-notes.json", "[broken");

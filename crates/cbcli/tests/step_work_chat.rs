@@ -692,6 +692,10 @@ fn interruption_after_first_rename_keeps_claim_until_retry() {
     let notes: Vec<Value> = serde_json::from_str(&read(NOTES)).unwrap();
     assert_eq!(notes.len(), 1);
     assert!(output(native_command(&h, TAKE).env(CODEX, "beta"), 0).contains("@2"));
+    assert_eq!(
+        report(cmd(&h, CODEX, "alpha").args(issue), 0)["state"],
+        "handed_over"
+    );
 }
 
 fn launch(h: &Home, n: &str) -> Command {

@@ -275,10 +275,21 @@ pub(super) fn saved_notes(
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => vec![],
         Err(_) => return Err(DAMAGED.into()),
     };
-    for row in &rows {
-        timestamp(row).ok_or(DAMAGED)?;
+    // Reads and measurement can run long after the last save pruned the file.
+    let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
+    let mut recent = Vec::new();
+    for row in rows {
+        if now - timestamp(&row).ok_or(DAMAGED)? <= chrono::Duration::days(14) {
+            recent.push(row);
+        }
     }
-    Ok(rows)
+    Ok(recent)
+}
+
+enum Delivery {
+    Pending,
+    Retry,
+    Complete,
 }
 
 // Saves replace the file atomically. A reader can use either complete version.
@@ -289,7 +300,7 @@ fn notes(
     text: Option<String>,
     limit: u64,
     notice: &mut Option<&'static str>,
-) -> Result<(bool, Value)> {
+) -> Result<(Delivery, Value)> {
     let github = issue
         .filter(|_| !work_brief::legacy())
         .and_then(|_| work_board::github_repo());
@@ -311,22 +322,21 @@ fn notes(
         .transpose()?;
     let path = ctx.root.join(FILE);
     if text.is_none() && task.is_none() && !path.try_exists().map_err(|_| DAMAGED)? {
-        return Ok((false, Value::Null));
+        return Ok((Delivery::Pending, Value::Null));
     }
     let writing = text.is_some();
-    let access = || -> Result<(bool, Value)> {
+    let access = || -> Result<(Delivery, Value)> {
         let vault = Context::from_env().map_err(|_| DAMAGED)?;
         if writing && task.is_some() && vault.missing_key_with_sealed_data() {
             return Err(format!("The encryption key is missing, so neither the note nor a new board record was saved. {KEEP}"));
         }
         let store = vault.store();
         let mut rows = saved_notes(ctx, &store)?;
-        let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
-        rows.retain(|r| timestamp(r).is_some_and(|at| now - at <= chrono::Duration::days(14)));
         let same =
             |r: &Value| repo.as_deref() == r["repository"].as_str() && issue == r["issue"].as_i64();
         if let Some(text) = text {
             let chat = chat.ok_or("Cannot save without a known chat size.")?;
+            let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
             rows.retain(|r| !same(r));
             rows.insert(
                 0,
@@ -354,7 +364,7 @@ fn notes(
                 }
             }
         }
-        let done = chat.is_some_and(|c| {
+        let sender = chat.filter(|c| {
             rows.iter().any(|r| {
                 r["chat"] == c.id
                     && r["host"] == c.host
@@ -368,16 +378,41 @@ fn notes(
             Value::Null,
             |r| json!({"text":r["text"],"saved":r["saved"]}),
         );
-        if !writing && previous.is_null() {
-            if let Some(task) = task {
-                let board = work_board::history(ctx, &store)?;
-                if let Some(r) = board.open_handover(&task) {
-                    *notice = Some("Handover text from the board.");
-                    return Ok((done, json!({"text":r.text,"saved":r.at})));
+        if let Some(task) = task.filter(|_| !writing && (sender.is_some() || previous.is_null())) {
+            use careerbrew_workday::task_board::Kind;
+            let board = work_board::history(ctx, &store)?;
+            if let Some(c) = sender {
+                // A successor may already have taken the task. Check this
+                // worker's most recent claim or handover in append order.
+                let delivered = board
+                    .records()
+                    .iter()
+                    .rev()
+                    .find(|r| {
+                        r.task == task
+                            && r.chat == c.id
+                            && r.host == c.host
+                            && matches!(r.kind, Kind::Claim | Kind::Handover)
+                    })
+                    .is_some_and(|r| {
+                        r.kind == Kind::Handover
+                            && previous["saved"] == r.at
+                            && previous["text"] == r.text
+                    });
+                if !delivered {
+                    return Ok((Delivery::Retry, previous));
                 }
+            } else if let Some(r) = board.open_handover(&task) {
+                *notice = Some("Handover text from the board.");
+                return Ok((Delivery::Pending, json!({"text":r.text,"saved":r.at})));
             }
         }
-        Ok((done, previous))
+        let delivery = if sender.is_some() {
+            Delivery::Complete
+        } else {
+            Delivery::Pending
+        };
+        Ok((delivery, previous))
     };
     if !writing {
         return access();
@@ -408,7 +443,7 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
         return Err(format!("Cannot save the note: {reason}. Run careerbrew work chat again in the active chat after the next call."));
     }
     let mut notice = None;
-    let (done, mut previous) = notes(
+    let (delivery, mut previous) = notes(
         ctx,
         chat.as_ref().ok(),
         issue,
@@ -420,7 +455,11 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
     let (state, action) = match &chat {
         Err(reason) => ("unknown", reason.clone()),
         Ok(c) if limit == 0 || c.tokens <= limit => ("ok", String::new()),
-        Ok(_) if done => ("handed_over", "Stop here, the next chat goes on.".into()),
+        Ok(_) if matches!(delivery, Delivery::Complete) => ("handed_over", "Stop here, the next chat goes on.".into()),
+        Ok(_) if matches!(delivery, Delivery::Retry) => (
+            "hand_over",
+            format!("The note is saved but its handover is missing. Run the same careerbrew work chat --issue {number} --handover FILE command again."),
+        ),
         Ok(_) => (
             "hand_over",
             format!(

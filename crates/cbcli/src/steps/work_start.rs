@@ -161,7 +161,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let mut output = checked_output(host, &text);
     if output.code == 0 && !legacy {
-        if let Some(line) = super::work_board::summary(ctx, issue) {
+        if let Some(line) = super::work_board::summary(ctx, issue, &terms) {
             output
                 .stdout
                 .push_str(&careerbrew_policy::outputs::redact(&line, &terms));
