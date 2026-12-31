@@ -61,7 +61,7 @@
   "terminal_only": {
    "work.brief": "the /work agent passes this chat's arguments through its process environment",
    "work.start": "only the plan agent can start a worker in its assigned terminal",
-   "work.rank": "the plan caller supplies a private task file or standard input",
+   "work.rank": "the planner supplies private tasks and records launches with local worker handles",
    "work.teacher": "it opens a teaching chat in a terminal next to the work",
    "jobs.levels-sign-in": "the sign-in opens your browser and waits for it on this computer",
    "peer.export": "redirect scanned lesson lines to a local transfer file",
@@ -6080,7 +6080,7 @@
     }
    ],
    "ui": false,
-   "terminal_only": "the plan caller supplies a private task file or standard input",
+   "terminal_only": "the planner supplies private tasks and records launches with local worker handles",
    "confirm": null,
    "agent_note": null
   },
