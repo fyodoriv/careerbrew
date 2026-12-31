@@ -1106,19 +1106,23 @@ fn rollback_builds_the_old_homepage_before_switching_launchers() {
 
 #[test]
 fn december_repair_rejects_a_failed_version_with_matching_output() {
-    let check = include_str!("../../../scripts/december-upgrade.sh")
+    let upgrade = include_str!("../../../scripts/december-upgrade.sh");
+    let helper = upgrade.split_once("check_version() {").unwrap().1;
+    let helper = helper.split_once("\n}").unwrap().0;
+    let check = upgrade
         .split_once(r#"grep -qx 'mode=native' "$launcher""#)
         .unwrap()
         .1
         .split_once("    exit 0")
         .unwrap()
         .0;
+    let check = format!("exec 3>&2\ncheck_version() {{{helper}\n}}\n{check}");
     let dir = tempfile::tempdir().unwrap();
     let launcher = dir.path().join("careerbrew");
     script(&launcher, "echo fixture-version\nexit 7");
     script(&dir.path().join("timeout"), r#"shift; exec "$@""#);
     let out = Command::new("/bin/bash")
-        .args(["-eu", "-c", check])
+        .args(["-eu", "-c", &check])
         .env_clear()
         .env("PATH", dir.path())
         .env("launcher", launcher)

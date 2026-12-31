@@ -89,11 +89,12 @@ The December updater needs uv for this last sync. It removes the old package and
 If the updater reports a missing Python module at exit, run `careerbrew --version`. If it prints the new version, repeat `careerbrew day start --update-only` with the new launcher.
 Use `careerbrew update` or the `--force` option only after upgrading.
 
-Repair the launcher if another checkout has local edits that stop the update or you see any of these messages.
+Repair the launcher if another checkout has local edits that stop the update or any of these symptoms occur.
 
 - “agent commands: install agentbrew”
 - `ModuleNotFoundError: No module named 'careerbrew.cli'` from `careerbrew --version` when the old console remains
 - “error: `uv run` was recursively invoked 101 times which exceeds the limit of 100”
+- `careerbrew --version` does not return within a minute. Stop it with Ctrl-C first.
 
 Repeating the old command cannot repair it. Work from the updated careerbrew checkout. Install agentbrew afterward to refresh your agent commands.
 
