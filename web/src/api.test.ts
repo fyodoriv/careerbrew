@@ -136,6 +136,14 @@ describe("sign-in across restarts (issue #141)", () => {
     expect(requests).toEqual(["/exercises", "/api/session", "/exercises"]);
   });
 
+  it("a late cookie response cannot replace a newer sign-in", async () => {
+    vi.stubGlobal("fetch", reply(200, { token: "old" }));
+    const pending = signIn();
+    sessionStorage.setItem("careerbrew-token", "fresh");
+    await pending;
+    expect(sessionStorage.getItem("careerbrew-token") === "fresh").toBe(true);
+  });
+
   it("a restore refusal cannot erase a new sign-in during the request", async () => {
     vi.stubGlobal("fetch", reply(401, {}));
     const pending = signIn();

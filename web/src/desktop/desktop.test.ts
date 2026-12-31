@@ -471,7 +471,11 @@ it("replaces a daemon that runs other code and keeps its links and windows, not 
     const pair = { op:"pair", tab:"a".repeat(64), port:8737 };
     const { code } = await control(to, pair) as unknown as { code:string };
 
-    await daemon(to, spawnFrom(__dirname));
+    // A busy desktop can take several seconds to bring up the replacement.
+    let launch: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await daemon(to, () => { launch = setTimeout(spawnFrom(__dirname), 3000); });
+    } finally { clearTimeout(launch); }
     expect(children).toHaveLength(2);
     await expect.poll(() => children[0].exitCode).toBe(0);
     expect(await labels()).toEqual(["Review", "Read"]);

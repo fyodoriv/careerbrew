@@ -392,6 +392,14 @@ Prediction recorded against 97555bc51, before the change.
 - **Pivot** — Any unapproved access, second window, skipped validation or overwritten answer stops rollout. Keep the original chat usable.
 - **Anchor** — US-124 requires one app. US-115 keeps sessions with their tasks.
 
+### Recover in the same panel (#3460)
+
+- **Hypothesis** — An early timeout loses links during a slow restart. A late cookie check can replace a newer sign-in. Offline recovery sends the owner outside the original app.
+- **Measurement** — Run `cd web && npm test -- desktop api.test` on hosted CI. Delay the replacement by three seconds. Complete a cookie check after a new link arrives.
+- **Success** — One coordinator and child after the delay, zero lost sign-ins, zero external browser instructions in an offline panel.
+- **Pivot** — Any missing row or stale session blocks release. Keep the nine-second worker lock wait bounded.
+- **Anchor** — US-30 and US-124 cover updates and one-app recovery.
+
 ### Keep work feed repairs in the current app (#3460)
 
 - **Hypothesis** — Two source warnings name one assistant even in another app. Referring to the current work chat lets the owner request either repair without switching apps.

@@ -147,6 +147,28 @@ describe("panel sign-in", () => {
     expect(screen.getByText("0123456789")).toBeVisible();
   });
 
+  it("recovers offline inside the same work chat", async () => {
+    vi.mocked(signIn).mockResolvedValue("offline");
+    await open();
+    expect(document.body).not.toHaveTextContent("careerbrew open");
+    expect(document.body).toHaveTextContent("/work");
+    expect(external()).toBeNull();
+  });
+
+  it("ignores a late refusal when a new link has already signed the panel in", async () => {
+    await open();
+    let refuse!: () => void;
+    vi.mocked(signIn).mockReturnValueOnce(new Promise(resolve => { refuse = () => resolve("signed-out"); }));
+    await act(async () => { screen.getByRole("button", { name: "Check again" }).click(); });
+    await act(async () => {
+      window.location.hash = "#/today&token=synthetic-link";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(gate()).toBeNull();
+    await act(async () => { refuse(); });
+    expect(gate()).toBeNull();
+  });
+
   it("opens from the cookie on a recheck, after another tab signed in", async () => {
     await open();
     vi.mocked(signIn).mockResolvedValue("ok");
