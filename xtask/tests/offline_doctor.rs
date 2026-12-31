@@ -210,7 +210,7 @@ fn installed() -> tempfile::TempDir {
     let bin = root.join("bin");
     for name in [
         "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date", "find",
-        "mv", "cp", "rm", "bash", "cat", "touch", "shasum", "ln", "rmdir", "sleep",
+        "mv", "cp", "rm", "bash", "cat", "touch", "shasum", "ln", "rmdir", "sleep", "mktemp",
     ] {
         let found = Command::new("/bin/sh")
             .env("PATH", "/usr/bin:/bin")
@@ -662,4 +662,99 @@ esac"#
             assert!(out.contains(pdf_message) && out.contains(&summary), "{out}");
         }
     }
+}
+
+#[test]
+fn doctor_reports_only_safe_build_reasons() {
+    let dir = installed();
+    let root = dir.path();
+    let tmp = root.join("scratch");
+    fs::create_dir(&tmp).unwrap();
+    fs::create_dir(root.join(".claude")).unwrap();
+    stub(
+        &root.join("bin/cargo"),
+        r#"case "$*" in
+  --version) echo 'cargo 1.100.1 (fixture)'; exit 0 ;;
+  *offline-doctor) probe=offline-doctor ;;
+  *deployment-doctor*) probe=deployment-doctor ;;
+  *) exit 99 ;;
+esac
+if [ -f /dev/fd/2 ]; then
+  mode=$(/usr/bin/stat -Lc %a /dev/fd/2 2>/dev/null || /usr/bin/stat -Lf %Lp /dev/fd/2)
+  echo "$mode" >> modes
+fi
+printf '%s\n' '/synthetic/PRIVATE_CANARY_path/src.rs' 'PRIVATE_CANARY_user' \
+  '42 | let key = "PRIVATE_CANARY_key";' "$DIAGNOSTIC" >&2
+if [ "$probe" = "$STOP" ]; then kill -TERM "$DOCTOR_PID"; exit 101; fi
+if [ "$probe" = "$FAIL_PROBE" ]; then exit 101; fi
+echo "ok    $probe""#,
+    );
+    let path = root.join(DOCTOR);
+    let source = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("export DOCTOR_PID=$$\n{source}")).unwrap();
+    let run = |probe: &str, diagnostic: &str, stop: &str, status| {
+        let (out, _) = run_script(
+            root,
+            DOCTOR,
+            &[
+                ("SETUP_SKIP_RELEASE", "1"),
+                ("TMPDIR", tmp.to_str().unwrap()),
+                ("FAIL_PROBE", probe),
+                ("STOP", stop),
+                ("DIAGNOSTIC", diagnostic),
+            ],
+            status,
+        );
+        assert!(fs::read_dir(&tmp).unwrap().next().is_none());
+        out
+    };
+
+    let good = run("", "", "", 0);
+    assert_eq!(
+        fs::read_to_string(root.join("modes")).unwrap(),
+        "600\n600\n"
+    );
+    assert!(good.contains("ok    offline-doctor\n") && good.contains("ok    deployment-doctor\n"));
+    assert_eq!(good, run("", "error[E0308]: ignored warning", "", 0));
+
+    for (probe, label, args) in [
+        ("offline-doctor", "native dependency", ""),
+        (
+            "deployment-doctor",
+            "deployed commands",
+            " -- check ~/.config/agentbrew/state.yaml ~/.config/agentbrew/manifest.json .",
+        ),
+    ] {
+        let command =
+            format!("cargo run --locked --offline -p careerbrew-xtask --bin {probe}{args}");
+        for (diagnostic, reason, fix) in [
+            ("error: linker duck not found\nerror[E0308]: mismatch\nerror[E0123]: second", "Rust error E0308", command.as_str()),
+            ("error: cannot update the lock file /synthetic/Cargo.lock because --locked was passed to prevent this", "lock file out of date", "cargo check --offline"),
+            ("error: failed to download PACKAGE_CANARY v1.0.0", "package missing locally", "cargo fetch --locked"),
+            ("error: no matching package named PACKAGE_CANARY found", "package missing locally", "cargo fetch --locked"),
+            ("error: linker duck not found", "linker missing", "install the system linker"),
+            ("thread 'main' (42) panicked at src/main.rs:2:3:", "program stopped after build", "RUST_BACKTRACE=1"),
+            ("error[E03080]: invalid\nerror[X]: invalid", "unknown failure", command.as_str()),
+        ] {
+            let out = run(probe, diagnostic, "", 1);
+            let expected = format!("FAIL  {label} check crashed (exit 101): {reason} -> fix: {fix}");
+            assert!(out.lines().any(|line| line.starts_with(&expected)), "{out}");
+            assert_eq!(out.matches("cargo fetch").count(), usize::from(fix == "cargo fetch --locked"));
+            assert!(!out.contains("PACKAGE_CANARY") && !out.contains("E03080") && !out.contains("error[X]"));
+        }
+        run("", "", probe, 143);
+    }
+
+    // Plant the old stderr discard in the fixture. The same diagnosis must disappear.
+    let (before, rest) = source.split_once("run_doctor() {").unwrap();
+    let (_, after) = rest.split_once("\n}\n").unwrap();
+    fs::write(&path, format!(r#"{before}run_doctor() {{
+  reason="unknown failure"
+  fix=""
+  out=$("$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin "$@" 2>/dev/null)
+  code=$?
+}}
+{after}"#)).unwrap();
+    assert_eq!(good, run("", "", "", 0));
+    assert!(!run("offline-doctor", "error[E0308]: mismatch", "", 1).contains("Rust error E0308"));
 }
