@@ -85,7 +85,7 @@ fn blocked(why: &str) -> Option<Outcome> {
     })
 }
 
-/// Check the architecture of the running program against the hardware.
+/// On a Mac, compare the running program with the hardware. Elsewhere use its own architecture.
 fn arch_row() -> Option<CheckRow> {
     let cpu = own_arch()?;
     if cfg!(target_os = "macos") {

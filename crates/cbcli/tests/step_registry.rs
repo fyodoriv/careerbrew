@@ -18,9 +18,49 @@ fn committed() -> Value {
     serde_json::from_str(REGISTRY).unwrap()
 }
 
+fn assert_exclusive(groups: &Value) {
+    let expected = json!({
+        "work.project.source": [{"flags": ["--undo-remove", "--remove"], "required": false}],
+        "work.project.rules-set": [{"flags": ["--text", "--clear"], "required": true}],
+        "work.project.list": [{"flags": ["--status", "--active", "--all"], "required": false}],
+        "work.project.explain": [{"flags": ["--short", "--deep"], "required": false}],
+        "day.wrap": [{"flags": ["--at", "--hold"], "required": false}],
+        "indie.measure": [{"flags": ["--value", "--remove-last"], "required": false}]
+    });
+    assert_eq!(groups, &expected, "exclusive registry drift");
+}
+
+#[test]
+#[should_panic(expected = "exclusive registry drift")]
+fn exclusive_groups_reject_a_removed_flag() {
+    let mut groups = committed()["exclusive"].take();
+    groups["work.project.list"][0]["flags"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert_exclusive(&groups);
+}
+
+#[test]
+#[should_panic(expected = "exclusive registry drift")]
+fn exclusive_groups_reject_a_flipped_requirement() {
+    let mut groups = committed()["exclusive"].take();
+    groups["work.project.rules-set"][0]["required"] = json!(false);
+    assert_exclusive(&groups);
+}
+
+#[test]
+#[should_panic(expected = "exclusive registry drift")]
+fn exclusive_groups_reject_an_empty_group() {
+    let mut groups = committed()["exclusive"].take();
+    groups["day.wrap"][0]["flags"] = json!([]);
+    assert_exclusive(&groups);
+}
+
 #[test]
 fn exclusive_group_members_require_one_long_flag() {
     let registry = committed();
+    assert_exclusive(&registry["exclusive"]);
     for (name, groups) in registry["exclusive"].as_object().unwrap() {
         let row = registry["rows"]
             .as_array()
@@ -30,7 +70,9 @@ fn exclusive_group_members_require_one_long_flag() {
             .unwrap();
         for group in groups.as_array().unwrap() {
             let mut seen = BTreeSet::new();
-            for flag in group["flags"].as_array().unwrap() {
+            let flags = group["flags"].as_array().unwrap();
+            assert!(flags.len() >= 2, "{name}: expected at least two flags");
+            for flag in flags {
                 let flag = flag.as_str().unwrap();
                 assert!(
                     flag.starts_with("--") && seen.insert(flag),
