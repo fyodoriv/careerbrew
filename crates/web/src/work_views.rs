@@ -1151,3 +1151,37 @@ fn priority_only_reads_evidence_for_ranked_projects() {
         assert_eq!(urls["1"], "link-2");
     }
 }
+
+#[test]
+fn make_dirs_accepts_a_folder_made_at_the_same_time() {
+    let home = tempfile::tempdir().unwrap();
+    let ctx = crate::views::tests::context_at(home.path());
+    let start = std::sync::Barrier::new(4);
+    // Count refusals, so no thread panics while the others wait at the barrier.
+    let refused: usize = std::thread::scope(|scope| {
+        let run = || {
+            (0..128)
+                .filter(|round| {
+                    let dirs = [format!("a{round}"), format!("b{round}")];
+                    start.wait();
+                    make_dirs(&ctx, &[&dirs[0], &dirs[1]]).is_none()
+                })
+                .count()
+        };
+        let workers: Vec<_> = (0..4).map(|_| scope.spawn(run)).collect();
+        workers.into_iter().map(|w| w.join().unwrap()).sum()
+    });
+    assert_eq!(refused, 0);
+
+    std::fs::write(home.path().join("file"), "kept").unwrap();
+    assert!(make_dirs(&ctx, &["file"]).is_none());
+    assert_eq!(std::fs::read(home.path().join("file")).unwrap(), b"kept");
+    #[cfg(unix)]
+    {
+        let link = home.path().join("link");
+        std::os::unix::fs::symlink("missing", &link).unwrap();
+        assert!(make_dirs(&ctx, &["link"]).is_none());
+        assert_eq!(std::fs::read_link(&link).unwrap(), Path::new("missing"));
+        assert!(!home.path().join("missing").exists());
+    }
+}
