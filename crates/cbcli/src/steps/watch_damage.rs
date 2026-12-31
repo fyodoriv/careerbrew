@@ -176,20 +176,67 @@ fn wrong_form(file: &str, text: &str) -> Option<&'static str> {
     }
 }
 
-/// A damaged calendar or mail list stops that source only, so the turn says
-/// which file it skipped. `unread` holds the files the cycle could not read.
-pub(in crate::steps) fn skipped_sources(unread: &[&str]) -> String {
-    unread
-        .iter()
-        .map(|file| {
-            format!("warning: {file} cannot be read, so this turn skipped it (fix: {RESTORE}).\n")
-        })
-        .collect()
+/// Only the line and schema diagnostic are safe to repeat. The original
+/// label may contain a private path and its advice assumes the turn stopped.
+fn calendar_warning(store: &Store, root: &Path, file: &str) -> Option<String> {
+    if unreadable(store, root, file).is_some() {
+        return None;
+    }
+    let problem = std::env::var_os("HOME").and_then(|home| {
+        careerbrew_day::meetings::damage::local_problem(store, root, Path::new(&home))
+    });
+    if let Some((place, reason)) = problem
+        .as_deref()
+        .and_then(|message| message.rsplit_once(" (fix: "))
+        .and_then(|(diagnosis, _)| diagnosis.rsplit_once(": "))
+    {
+        let line = place
+            .rsplit_once(", line ")
+            .and_then(|(_, n)| n.parse::<usize>().ok())
+            .map(|n| format!(", line {n}"))
+            .unwrap_or_default();
+        return Some(format!(
+            "warning: {file}{line}: {reason} (fix: check the local ICS entry).\n"
+        ));
+    }
+    Some(format!(
+        "warning: {file} has an invalid calendar entry (fix: check the kind and fields).\n"
+    ))
+}
+
+/// A source warning identifies the skipped input and one repair.
+pub(in crate::steps) fn skipped_sources(store: &Store, root: &Path, unread: &[&str]) -> String {
+    unread.iter().map(|&file| {
+        let label = match file {
+            "outlook" => {
+                let name = careerbrew_web::watch_input::invalid_outlook(store, root).unwrap_or("calendar");
+                return format!("warning: {name} has an invalid Outlook connector (fix: check the token and api fields).\n");
+            }
+            "day/calendars.yaml" => {
+                if let Some(note) = calendar_warning(store, root, file) {
+                    return note;
+                }
+                ""
+            }
+            "work/sources.yaml" | "work/connectors.yaml" => "Git work: ",
+            "settings.yaml" => "notifications: ",
+            "work/feed-rules.yaml" => "feed rules: ",
+            _ => "",
+        };
+        format!("warning: {label}{file} cannot be read, so this turn skipped it (fix: {RESTORE}).\n")
+    }).collect()
 }
 
 /// Whether a file that a turn warned about is still damaged.
 pub(in crate::steps) fn still_damaged(store: &Store, root: &Path, file: &str) -> bool {
     let source = match file {
+        "outlook" => return careerbrew_web::watch_input::invalid_outlook(store, root).is_some(),
+        "work/sources.yaml" | "work/connectors.yaml" => {
+            return careerbrew_web::watch_input::invalid_sources(store, root)
+                .is_some_and(|(name, _)| name == file)
+        }
+        "settings.yaml" => return crate::steps::rust14::watch_backend(root).is_none(),
+        "work/feed-rules.yaml" => return careerbrew_web::watch_input::invalid_rules(store, root),
         "mail.yaml" => "mail",
         "day/calendars.yaml" => "calendar",
         _ => return unreadable(store, root, file).is_some(),
@@ -206,6 +253,16 @@ pub(in crate::steps) fn loops_warning(store: &Store, root: &Path) -> String {
         ),
         None => String::new(),
     }
+}
+
+pub(in crate::steps) fn background(
+    ctx: &super::Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<String> {
+    let today = crate::steps::rust16::keeping_clock(|| crate::steps::rust18::py_now(ctx))?
+        .date_naive()
+        .to_string();
+    careerbrew_web::watch_input::background_turn(vault, &today)
 }
 
 pub(in crate::steps) fn turn(

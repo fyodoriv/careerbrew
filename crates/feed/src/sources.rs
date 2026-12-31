@@ -1215,7 +1215,7 @@ pub fn pull_configured(
     config: &[Value],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
-    Ok(pull_with_page_note(root, config, components)?.0)
+    Ok(pull_with_page_note(root, config, components, None)?.0)
 }
 
 /// Only the bounded page summary is safe for the watcher log. Other source
@@ -1224,6 +1224,7 @@ pub fn pull_with_page_note(
     root: &Path,
     config: &[Value],
     components: &dyn ComponentProvider,
+    partial: Option<crate::unread::MissingList>,
 ) -> Result<(Value, Option<String>)> {
     let lists = Arc::new(std::sync::Mutex::new(PageLists::default()));
     let collecting = lists.clone();
@@ -1231,7 +1232,15 @@ pub fn pull_with_page_note(
         validate_fields(cfg)?;
         read_with_pages(transport, cfg, notes, Some(&collecting))
     });
-    pull_reading(root, config, components, &read, PULL_TIMEOUT, &lists)
+    pull_reading(
+        root,
+        config,
+        components,
+        &read,
+        PULL_TIMEOUT,
+        &lists,
+        partial,
+    )
 }
 
 /// Check the fields before this connector can look up credentials or send a request.
@@ -1266,6 +1275,7 @@ fn pull_reading(
     read: &Reader,
     limit: Duration,
     lists: &std::sync::Mutex<PageLists>,
+    partial: Option<crate::unread::MissingList>,
 ) -> Result<(Value, Option<String>)> {
     let transport = Transport::from_env();
     let selected: Vec<_> = config
@@ -1399,7 +1409,7 @@ fn pull_reading(
             note
         });
     // The items are stored by now, so this list stops no pull (#3332).
-    if crate::unread::record(root, faults).is_err() {
+    if crate::unread::record(root, faults, partial.map(|missing| (missing, &counts))).is_err() {
         let note = json!(crate::unread::NOT_SAVED);
         match stats["notes"].as_array_mut() {
             Some(all) => all.push(note),
@@ -1495,6 +1505,7 @@ mod pull_tests {
             &read,
             limit,
             &Mutex::default(),
+            None,
         )
         .unwrap()
         .0
@@ -1579,6 +1590,7 @@ mod pull_tests {
             &read,
             STORE_MARGIN + Duration::from_millis(10),
             &lists,
+            None,
         )
         .unwrap();
         std::env::remove_var("SYNTH_PAGE_TOKEN");
