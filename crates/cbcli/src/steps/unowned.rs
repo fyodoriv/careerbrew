@@ -307,7 +307,7 @@ impl Summary {
 /// `report.all_summaries()`: every kept summary, newest first. None when
 /// Python could read, keep or order one differently.
 pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
-    summaries_with_seq(folder, |value| match value {
+    read_summaries(folder, false, |value| match value {
         Json::Number(text) => text.parse().ok(),
         _ => None,
     })
@@ -315,6 +315,16 @@ pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
 
 pub(super) fn summaries_with_seq(
     folder: &Path,
+    read_seq: impl Fn(&Json) -> Option<i64>,
+) -> Option<Vec<Summary>> {
+    // Collection must reject ambiguous names before a source can run.
+    // Start and checkup only inspect files with a recognized report ID.
+    read_summaries(folder, true, read_seq)
+}
+
+fn read_summaries(
+    folder: &Path,
+    collecting: bool,
     read_seq: impl Fn(&Json) -> Option<i64>,
 ) -> Option<Vec<Summary>> {
     let mut rows = Vec::new();
@@ -326,6 +336,14 @@ pub(super) fn summaries_with_seq(
     for entry in entries {
         let entry = entry.ok()?;
         let name = entry.file_name();
+        if collecting {
+            let text = name.to_str()?;
+            if text.to_ascii_lowercase().ends_with(".json")
+                && (!text.is_ascii() || !text.ends_with(".json") || text.bytes().any(|b| b < 0x20))
+            {
+                return None;
+            }
+        }
         let Some(stem) = name.to_str().and_then(|name| name.strip_suffix(".json")) else {
             continue;
         };
