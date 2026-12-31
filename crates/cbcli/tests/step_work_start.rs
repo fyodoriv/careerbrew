@@ -13,6 +13,7 @@ fn neither_checkout_needs_a_parent() {
     for command in commands {
         assert!(command.split_whitespace().any(|arg| arg == "--no-parent"));
     }
+    assert!(skill.contains(r#"recipe=$(cd "$folder" && careerbrew work start --host "$host""#));
 }
 
 const SERVER: &str = r#"
@@ -34,7 +35,11 @@ read -r ready && read -r list || exit 1
 echo "$ready" | jq -e '. == {"method":"initialized"}' >/dev/null || exit 1
 echo "$list" | jq -e '. == {"id":2,"method":"hooks/list","params":{"cwds":[env.PWD]}}' >/dev/null || exit 1
 echo '{"method":"notice"}'
-echo "$CASE"
+printf '%s\n' "$list" | jq -c --argjson reply "$CASE" '
+  .params.cwds[0] as $cwd | $reply |
+  if .result.data then
+    .result.data |= map(if .cwd == "request" then .cwd = $cwd else . end)
+  else . end'
 "#;
 
 fn launch(host: &str, case: &str) -> std::process::Output {
@@ -75,13 +80,13 @@ fn launch(host: &str, case: &str) -> std::process::Output {
     out
 }
 
-const CLEAR: &str = r#"{"id":2,"result":{"data":[{"hooks":[{"enabled":true,"trustStatus":"trusted","eventName":"a"},{"enabled":true,"trustStatus":"managed","eventName":"b"},{"enabled":false,"trustStatus":"untrusted","eventName":"c"}]}]}}"#;
+const CLEAR: &str = r#"{"id":2,"result":{"data":[{"cwd":"request","errors":[],"hooks":[{"enabled":true,"trustStatus":"trusted","eventName":"a"},{"enabled":true,"trustStatus":"managed","eventName":"b"},{"enabled":false,"trustStatus":"untrusted","eventName":"c"}]}]}}"#;
 
 #[test]
 fn pending_hooks_stop_launch() {
     let out = launch(
         "codex",
-        r#"{"id":2,"result":{"data":[{"hooks":[{"enabled":false,"trustStatus":"modified","eventName":"a"}]},{"hooks":[{"enabled":true,"trustStatus":"untrusted","eventName":"b","command":"private-canary"}]}]}}"#,
+        r#"{"id":2,"result":{"data":[{"cwd":"request","errors":[],"hooks":[{"enabled":false,"trustStatus":"modified","eventName":"a"},{"enabled":true,"trustStatus":"untrusted","eventName":"b","command":"private-canary"}]}]}}"#,
     );
     assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty());
@@ -91,10 +96,44 @@ fn pending_hooks_stop_launch() {
     println!("exit 2, stdout empty, stderr {msg}");
     let both = launch(
         "codex",
-        r#"{"id":2,"result":{"data":[{"hooks":[{"enabled":true,"trustStatus":"modified","eventName":"a"}]},{"hooks":[{"enabled":true,"trustStatus":"untrusted","eventName":"b"}]}]}}"#,
+        r#"{"id":2,"result":{"data":[{"cwd":"request","errors":[],"hooks":[{"enabled":true,"trustStatus":"modified","eventName":"a"},{"enabled":true,"trustStatus":"untrusted","eventName":"b"}]}]}}"#,
     );
     assert_eq!(both.status.code(), Some(2));
     assert!(String::from_utf8(both.stderr).unwrap().contains("2 hooks"));
+}
+
+#[test]
+fn unfamiliar_status_needs_review() {
+    let out = launch("codex", &CLEAR.replace("\"trusted\"", "\"new-status\""));
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8(out.stderr).unwrap().contains("1 hook"));
+}
+
+#[test]
+fn incomplete_or_unrelated_inventory_is_unknown() {
+    use serde_json::json;
+    let reference = launch("codex", CLEAR);
+    let entry = json!({"cwd":"request","errors":[],"hooks":[]});
+    for data in [
+        json!([]),
+        json!([entry, entry]),
+        json!([{"cwd":"other","errors":[],"hooks":[]}]),
+        json!([{"cwd":"request","hooks":[]}]),
+        json!([{"cwd":"request","errors":false,"hooks":[]}]),
+        json!([{"cwd":"request","errors":["private-canary"],"hooks":[]}]),
+        json!([{"cwd":"request","errors":[],"hooks":[{"enabled":true}]}]),
+        json!([{"cwd":"request","errors":[],"hooks":[{"trustStatus":"trusted"}]}]),
+    ] {
+        let reply = json!({"id":2,"result":{"data":data}}).to_string();
+        let out = launch("codex", &reply);
+        assert!(out.status.success(), "{reply}");
+        assert_eq!(out.stdout, reference.stdout);
+        assert_eq!(
+            out.stderr, b"Codex hook approval state is unknown.\n",
+            "{reply}"
+        );
+    }
 }
 
 #[test]

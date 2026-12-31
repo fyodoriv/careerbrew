@@ -239,16 +239,19 @@ fn query_hooks(
     writeln!(input, "{}", json!({"method":"initialized"})).ok()?;
     let list = json!({"id":2,"method":"hooks/list","params":{"cwds":[cwd]}});
     writeln!(input, "{list}").ok()?;
+    let result = reply(2)?;
+    let [group] = result["data"].as_array()?.as_slice() else {
+        return None;
+    };
+    if group["cwd"].as_str()? != cwd || !group["errors"].as_array()?.is_empty() {
+        return None;
+    }
     let mut count = 0;
-    for group in reply(2)?["data"].as_array()? {
-        for hook in group["hooks"].as_array()? {
-            if hook["enabled"].as_bool()? {
-                match hook["trustStatus"].as_str()? {
-                    "modified" | "untrusted" => count += 1,
-                    "trusted" | "managed" => {}
-                    _ => return None,
-                }
-            }
+    for hook in group["hooks"].as_array()? {
+        let enabled = hook["enabled"].as_bool()?;
+        let status = hook["trustStatus"].as_str()?;
+        if enabled && !matches!(status, "trusted" | "managed") {
+            count += 1;
         }
     }
     Some(count)

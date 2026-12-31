@@ -25,8 +25,8 @@ cat > "$SCRATCH/bin/codex" <<'STUB'
 if [ "$*" = app-server ]; then
   read -r _ || exit 1
   echo '{"id":1,"result":{}}'
-  read -r _ && read -r _ || exit 1
-  echo '{"id":2,"result":{"data":[{"hooks":[]}]}}'
+  read -r _ && read -r list || exit 1
+  printf '%s\n' "$list" | jq -c '{id:2,result:{data:[{cwd:.params.cwds[0],errors:[],hooks:[]}]}}'
 elif [ "$*" = "--disable apps mcp list --json" ]; then
   if [ "${BAD_TRANSPORT:-}" = 1 ]; then
     echo '[{"enabled":true,"name":"sample","transport":{"type":"unknown"}}]'

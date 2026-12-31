@@ -46,7 +46,8 @@ careerbrew work start --host "$host" --issue "$issue" \
 ```
 
 Check line 2 against step 4. Check the guide under `careerbrew where` and the target merge script when worker merging applies.
-On exit 2, stop and relay stderr unchanged, and on unknown approval status relay the warning and continue with line 1.
+On exit 2, stop and relay stderr unchanged. On any other nonzero exit, stop and report it.
+On success with unknown approval status, relay the warning and continue with line 1.
 Keep all flags. Create one checkout without an agent.
 
 ```bash
@@ -62,7 +63,7 @@ Report `done` as such. Never launch a duplicate.
 
 ```bash
 host=claude issue=42 model=sample-1 effort=low folder='/path/to/checkout'
-recipe=$(careerbrew work start --host "$host" --issue "$issue" \
+recipe=$(cd "$folder" && careerbrew work start --host "$host" --issue "$issue" \
   ${model:+--model="$model"} ${effort:+--effort="$effort"}) || exit "$?"
 line="${recipe%%$'\n'*}"
 [[ -n "$line" ]] || { echo "work start printed no launch line" >&2; exit 1; }
