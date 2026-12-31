@@ -10,6 +10,7 @@ Native commands that use the generated argument parser accept both
 
 | Task | Command |
 |---|---|
+| Check the current chat | `careerbrew work chat [--issue N] [--handover FILE] [--json]` shows the input size and latest issue note. Above `work_chat_limit` (150000, 0 disables it), write up to 2,000 characters to a temporary file outside the checkout, save it with both options and stop. |
 | Prepare a worker | Run `careerbrew work start --host codex --issue 42` or use `--host claude`. Pass `--model <id>` and `--effort <level>` independently when set. Both hosts accept low, medium, high, xhigh and max. Codex also accepts persistent and ultra. Inspect line 2. Only line 1 runs in the assigned checkout. Codex checks hook approvals without changing them. Exit 2 with no recipe means stop and relay the error. If the check fails or takes over five seconds, relay the unknown status and use line 1. Claude skips this check. Step 3 of the plan skill uses the original start with `CAREERBREW_WORK_LEGACY=1`. |
 | Start a work chat | `careerbrew work brief` reads `CAREERBREW_WORK_ARGS` and warns at 80% of `work_daily_budget` (USD at list prices, 0 disables it). To resume a plan on plain personal starts, set `CAREERBREW_WORK_PLAN=owner/repo:label` in the host environment. Unset it to skip GitHub. Set `CAREERBREW_WORK_LEGACY=1` in the host environment to restore the full start. Unset it to return to the brief. |
 | Start everything (watcher, web app, refresh) | `careerbrew` (agents: `/careerbrew`) |

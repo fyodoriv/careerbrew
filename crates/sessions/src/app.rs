@@ -19,12 +19,7 @@ pub fn archived() -> BTreeSet<String> {
     out
 }
 
-/// The variables that hold the calling agent's session id, best first.
-const CALLER: [&str; 3] = [
-    "CLAUDE_CODE_SESSION_ID",
-    "CODEX_THREAD_ID",
-    "ORCA_AGENT_SESSION_ID",
-];
+const TOOLS: [&str; 2] = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
 
 /// The ids of the calling session, the one to use first: the app's `local_`
 /// id when a record names this session, then the agent tool's own id.
@@ -32,11 +27,19 @@ const CALLER: [&str; 3] = [
 /// variables of its parent, and a wrong name is worse than none.
 pub fn calling() -> Vec<String> {
     let valid = |id: &str| crate::sessions::check_id(id).is_ok_and(|checked| checked == id);
-    let env: BTreeSet<String> = CALLER
-        .iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .filter(|id| !id.is_empty())
-        .collect();
+    // Orca names the wrapper, not the tool. Only use it as a fallback.
+    let mut env = BTreeSet::new();
+    for name in TOOLS.into_iter().chain(["ORCA_AGENT_SESSION_ID"]) {
+        if name == "ORCA_AGENT_SESSION_ID" && !env.is_empty() {
+            break;
+        }
+        if let Some(id) = std::env::var_os(name).filter(|id| !id.is_empty()) {
+            let Ok(id) = id.into_string() else {
+                return Vec::new();
+            };
+            env.insert(id);
+        }
+    }
     // A damaged id may be the caller's own: then the other one is a parent's.
     let Some(cli) = env
         .first()

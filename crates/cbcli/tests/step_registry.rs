@@ -22,13 +22,14 @@ const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
 /// Intentional difference #3160: omit the brief and start rows, help and policy note.
-const NEW_COMMANDS: [&str; 9] = [
+const NEW_COMMANDS: [&str; 10] = [
     "day.question.due",
     BUDGET,
     SIGN_IN,
     "work.measure",
     "work.brief",
     "work.start",
+    "work.chat",
     "work.rank",
     "work.label",
     "work.teacher",
@@ -44,6 +45,7 @@ fn without_work_measure(mut text: String) -> String {
         "work.measure",
         "work.brief",
         "work.start",
+        "work.chat",
         "work.label",
         "work.teacher",
     ] {

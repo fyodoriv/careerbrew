@@ -202,6 +202,17 @@ fn end_all_leaves_a_saved_empty_id_and_an_explicit_end_closes_it() {
 }
 
 #[test]
+fn tool_id_takes_priority_over_the_orca_wrapper() {
+    for tool in ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"] {
+        let temp = home();
+        let caller = [(tool, "cli-1"), ("ORCA_AGENT_SESSION_ID", "wrapper")];
+        let (code, _, err) = run_as(temp.path(), &caller, &open("alpha", "scratch-9"));
+        assert_eq!(code, 0);
+        assert!(err.contains("which is cli-1"), "{err}");
+    }
+}
+
+#[test]
 fn an_unclear_or_malformed_caller_id_is_never_named() {
     let temp = home();
     let two = [

@@ -2313,7 +2313,10 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
     (",label,teacher,tokens,", ",label,tokens,"),
     (", label, teacher, tokens,", ", label, tokens,"),
     ("    teacher             open today's teaching chat beside the work\n", ""),
-    // Intentional difference #3160: remove start and brief before replaying the measure change.
+    // Intentional difference #3160: remove chat, start and brief before replaying the measure change.
+    (",start,chat,measure,", ",start,measure,"),
+    (", start, chat, measure,", ", start, measure,"),
+    ("    chat                check the current chat and save a short handover\n", ""),
     (",brief,start,measure,", ",brief,measure,"),
     (", brief, start, measure,", ", brief, measure,"),
     ("    start               print one worker launch and first message\n", ""),
@@ -2340,6 +2343,7 @@ pub const NEWER_PAGES: &[&str] = &[
     "work measure",
     "work brief",
     "work start",
+    "work chat",
     "work rank",
     "work label",
     "work teacher",

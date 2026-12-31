@@ -36,6 +36,8 @@ mod step_rust33;
 mod step_task_links;
 #[path = "../step_work_budget.rs"]
 mod step_work_budget;
+#[path = "../step_work_chat.rs"]
+mod step_work_chat;
 #[path = "../step_work_label.rs"]
 mod step_work_label;
 #[path = "../step_work_measure.rs"]
