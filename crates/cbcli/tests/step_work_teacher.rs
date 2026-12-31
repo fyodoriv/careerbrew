@@ -592,18 +592,22 @@ fn owner_grades_share_the_day_and_repeat_scores_use_later_dates() {
     assert_eq!(report["study_days"], 2);
     assert_eq!(report["repeat_right_percent"], 50.0);
     h.write("tutor/attempts.jsonl", "{broken\n");
-    assert_eq!(measure()["study_days"], 2);
-    h.write("work/measure/starts.jsonl", "{broken\n");
     let partial = measure();
-    assert_eq!(partial["study_days"], "no data");
+    assert_eq!(partial["study_days"], 2);
     assert_eq!(partial["repeat_answers"], "no data");
     assert_eq!(
         partial["study_days_reason"],
         "could not read drill attempts"
     );
     assert_eq!(partial["repeat_right_percent"], 0.0);
-    assert_eq!(partial["days"], "no data");
-    assert!(partial["days_reason"].as_str().unwrap().contains("read"));
+    h.write("work/measure/starts.jsonl", "{broken\n");
+    let unreadable = measure();
+    assert_eq!(unreadable["days"], "no data");
+    assert_eq!(unreadable["repeat_right_percent"], "no data");
+    assert_eq!(
+        unreadable["study_days_reason"],
+        "could not read work starts"
+    );
     fs::remove_file(h.1.join("teach/steps.jsonl")).unwrap();
     let broken = measure();
     for key in ["study_days", "repeat_right_percent"] {

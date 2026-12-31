@@ -357,6 +357,72 @@ fn step_three_distinguishes_unreadable_records_from_zero_repeats() {
         .contains("repeat_answers"));
 }
 
+fn seed_drills(home: &common::Home) {
+    let rows = (1..=3)
+        .map(|day| {
+            let row = json!({
+                "at":format!("2026-12-{day:02}T16:00:00Z"), "item":"ai-debug-rag-1",
+                "topic":"ai debugging", "owner_grade":true, "graded_by":"self", "rating":"good"
+            });
+            format!("{row}\n")
+        })
+        .collect::<String>();
+    seed(home, "tutor/attempts.jsonl", &rows);
+}
+
+#[test]
+fn unreadable_starts_withhold_the_entire_study_window() {
+    let work = (1..=14).collect::<Vec<_>>();
+    let home = study_home(&work, &[1, 16, 17, 18, 19, 20], 0, 0);
+    seed_drills(&home);
+    assert_eq!(step_report(&home, "3", None)["repeat_answers"], 2);
+    seed(&home, "work/measure/starts.jsonl", "{broken\n");
+    let report = step_report(&home, "3", None);
+    assert_eq!(report["days_reason"], "could not read work starts");
+    for key in [
+        "days",
+        "study_days",
+        "repeat_answers",
+        "repeat_right_percent",
+    ] {
+        assert_eq!(report[key], "no data", "{key}");
+        assert_eq!(report[format!("{key}_reason")], report["days_reason"]);
+    }
+    assert_eq!(report["success_red"], "no data");
+}
+
+#[test]
+fn partial_drills_cannot_decide_but_complete_work_days_can() {
+    for days in [14, 13] {
+        let home = study_home(&(1..=days).collect::<Vec<_>>(), &[], 0, 0);
+        seed_drills(&home);
+        seed(&home, "teach/steps.jsonl", "{broken\n");
+        let report = step_report(&home, "3", None);
+        assert_eq!(report["study_days"], 3);
+        if days == 14 {
+            assert_eq!(report["success_red"], "no data");
+            assert!(report["success_red_reason"]
+                .as_str()
+                .unwrap()
+                .contains("study_days (could not read lesson steps)"));
+        } else {
+            assert_eq!(report["success_red"], 1);
+            assert_eq!(report["success_red_reason"], "days 13, needs 14 or more");
+        }
+    }
+}
+
+#[test]
+fn step_seven_ignores_an_incomplete_repair_share() {
+    check_line(
+        7,
+        json!({"days":14,"cost_per_merge":4.5,"bad_merge_percent":50,
+        "bad_merge_percent_reason":"incomplete history"}),
+        json!("no data"),
+        &["bad_merge_percent (incomplete history)"],
+    );
+}
+
 fn cost_per_merge(
     window: Window,
     count: u64,

@@ -1225,23 +1225,24 @@ fn report(
                 (today >= since).then(|| (today - since).num_days()),
             );
         }
-        let dates = opened.as_ref().filter(|_| study_step);
-        let study = work_study::read_window(&ctx.root, since, today, dates);
-        if study_step {
-            set(&mut report, "repeat_answers", study.repeat_answers);
-            if let Some(problem) = study.problem {
-                report["repeat_answers_reason"] = json!(problem);
-            }
-        }
         if study_step && opened.is_none() {
-            report["study_days_reason"] = report["days_reason"].clone();
+            for field in ["study_days", "repeat_answers", "repeat_right_percent"] {
+                report[format!("{field}_reason")] = report["days_reason"].clone();
+            }
         } else {
+            let dates = opened.as_ref().filter(|_| study_step);
+            let study = work_study::read_window(&ctx.root, since, today, dates);
             set(&mut report, "study_days", study.days);
-        }
-        set(&mut report, "repeat_right_percent", study.repeat_right);
-        if let Some(problem) = study.problem {
-            for field in ["study_days", "repeat_right_percent"] {
-                report[format!("{field}_reason")] = json!(problem);
+            set(&mut report, "repeat_right_percent", study.repeat_right);
+            if study_step {
+                set(&mut report, "repeat_answers", study.repeat_answers);
+            }
+            if let Some(problem) = study.problem {
+                for field in ["study_days", "repeat_right_percent", "repeat_answers"] {
+                    if report.get(field).is_some() {
+                        report[format!("{field}_reason")] = json!(problem);
+                    }
+                }
             }
         }
         set(

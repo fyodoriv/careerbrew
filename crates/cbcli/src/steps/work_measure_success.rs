@@ -30,11 +30,15 @@ pub fn check(step: i64, report: &mut Value) {
         if number != step {
             continue;
         }
+        if let Some(reason) = report[format!("{field}_reason")].as_str() {
+            missing.push(format!("{field} ({reason})"));
+            continue;
+        }
         let Some(value) = report[field]
             .as_f64()
             .filter(|v| v.is_finite() && *v >= 0.0)
         else {
-            missing.push(field);
+            missing.push(field.to_owned());
             continue;
         };
         match limit {
@@ -52,7 +56,8 @@ pub fn check(step: i64, report: &mut Value) {
         report["success_red_reason"] = json!(misses.join(". "));
     } else if !missing.is_empty() {
         report["success_red"] = json!("no data");
-        report["success_red_reason"] = json!(format!("No reading for {}", missing.join(", ")));
+        report["success_red_reason"] =
+            json!(format!("No complete reading for {}", missing.join(", ")));
     } else {
         report["success_red"] = json!(0);
         if let Some(fields) = report.as_object_mut() {
