@@ -787,6 +787,7 @@ __pycache__/
 !/xtask/src/replay/calendar_goal.rs
 !/xtask/src/replay/oracle.rs
 !/xtask/src/replay/promo_labels.rs
+!/xtask/src/replay/question_hours.rs
 !/xtask/src/replay/receipts.rs
 !/xtask/src/replay/run.rs
 !/xtask/src/replay/rust07.rs
