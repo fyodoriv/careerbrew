@@ -179,7 +179,9 @@ fn wrong_form(file: &str, text: &str) -> Option<&'static str> {
 /// Only the line and schema diagnostic are safe to repeat. The original
 /// label may contain a private path and its advice assumes the turn stopped.
 fn calendar_warning(store: &Store, root: &Path, file: &str) -> Option<String> {
-    Record::read(store, root, file)?.yaml()?;
+    if unreadable(store, root, file).is_some() {
+        return None;
+    }
     let problem = std::env::var_os("HOME").and_then(|home| {
         careerbrew_day::meetings::damage::local_problem(store, root, Path::new(&home))
     });
