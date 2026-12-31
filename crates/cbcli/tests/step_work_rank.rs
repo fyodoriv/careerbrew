@@ -186,6 +186,22 @@ fn finished_tasks_give_the_goal_share_after_ten_outside_the_rebuild() {
         serde_json::from_slice(&output.stdout).unwrap()
     };
     assert_eq!(measure()["goal_percent"], "no data");
+    let merges = home.data.join("work/measure/merges.json");
+    std::fs::create_dir_all(merges.parent().unwrap()).unwrap();
+    std::fs::write(
+        merges,
+        json!([{"step":5, "day":"2026-12-01", "inside":true,
+            "commit":"a".repeat(40), "merged_at":1796126400}])
+        .to_string(),
+    )
+    .unwrap();
+    let step_five = || -> Value {
+        let output = common::native_command(&home, &["work", "measure", "--step", "5", "--json"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
     let finish = |tasks: &mut Value| {
         let number = start_next(&home, tasks);
         let project = if number > 20 { "gamma" } else { "alpha" };
@@ -201,12 +217,31 @@ fn finished_tasks_give_the_goal_share_after_ten_outside_the_rebuild() {
     let early = measure();
     assert_eq!(early["goal_percent"], "no data");
     assert!(early["goal_percent_reason"].is_string(), "{early}");
+    let incomplete = step_five();
+    assert_eq!(incomplete["success_red"], "no data", "{incomplete}");
+    assert!(incomplete["success_red_reason"]
+        .as_str()
+        .unwrap()
+        .contains("fewer than 10"));
     finish(&mut tasks);
     let full = measure();
     // 11 finished: 9 goal and 2 upkeep. One goal task is the rebuild's own.
     assert_eq!(full["goal_percent_without_rebuild"], 80.0);
     let all = full["goal_percent"].as_f64().unwrap();
     assert!((all - 900.0 / 11.0).abs() < 0.001, "{all}");
+    let complete = step_five();
+    assert_eq!(complete["goal_percent_without_rebuild"], 80.0);
+    assert_eq!(complete["success_red"], 0, "{complete}");
+
+    // A damaged record cannot carry a previous pass into the next reading.
+    let file = home.data.join("work/allowance.yaml");
+    std::fs::write(&file, "alpha#1: {kind: goal}\n").unwrap();
+    let damaged = step_five();
+    assert_eq!(damaged["success_red"], "no data", "{damaged}");
+    assert!(damaged["success_red_reason"]
+        .as_str()
+        .unwrap()
+        .contains("work/allowance.yaml"));
 }
 
 #[test]

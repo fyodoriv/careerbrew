@@ -169,6 +169,7 @@ After a partial merge, verify the worker stopped. Then reserve again with `--han
 An assigned issue stays blocked until its assignee unassigns it.
 A damaged `work/allowance.yaml` refuses every reservation, urgent ones too. Damaged labels or ranking settings refuse a new finish until repaired.
 `careerbrew work measure` then reports `goal_percent` and `goal_percent_without_rebuild` once ten tasks outside the rebuild are finished in its window.
+After seven days, `careerbrew work measure --step 5 --json` needs at least 40% goal work outside the rebuild. Fewer than ten such completions in total or a damaged allowance record gives `no data`.
 A task is part of the rebuild when it sets `rebuild: true`, has the `work-revamp` label, or is careerbrew issue 3158 to 3171.
 Set `enabled: false` to keep caller order and the limit with all exclusions intact.
 

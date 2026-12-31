@@ -944,6 +944,10 @@ fn web_drill_credit(proved: bool) {
         "work/measure/merges.json",
         r#"[{"step":3,"day":"2027-01-03","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1798977600}]"#,
     );
+    home.write(
+        "work/measure/starts.jsonl",
+        "{\"day\":739985,\"result\":1}\n",
+    );
     let days =
         || home.json(MONDAY, &["work", "measure", "--step", "3", "--json"])["study_days"].clone();
     let (status, body) = post_as(&home, MONDAY, step.clone(), 60, false);

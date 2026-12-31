@@ -46,9 +46,24 @@ pub(super) struct Reading {
     pub days: Option<usize>,
     pub problem: Option<&'static str>,
     pub repeat_right: Option<f64>,
+    pub repeat_answers: Option<u32>,
 }
 
 pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Reading {
+    read_window(root, since, through, None)
+}
+
+pub(super) fn read_window(
+    root: &Path,
+    since: NaiveDate,
+    today: NaiveDate,
+    opened: Option<&BTreeSet<NaiveDate>>,
+) -> Reading {
+    // Repeats can fall between work days. Only study credit requires a start.
+    let through = opened
+        .and_then(|dates| dates.iter().nth(13))
+        .copied()
+        .unwrap_or(today);
     let path = "teach/steps.jsonl";
     let zone = data::local_zone(root);
     let mut days = BTreeSet::new();
@@ -89,7 +104,9 @@ pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Reading
             };
             let date = at.with_timezone(&zone).date_naive();
             if (since..=through).contains(&date) {
-                days.insert(date);
+                if opened.is_none_or(|dates| dates.contains(&date)) {
+                    days.insert(date);
+                }
                 if !subject.is_empty() {
                     answers
                         .entry((date, drill, subject.to_owned()))
@@ -108,6 +125,7 @@ pub(super) fn read(root: &Path, since: NaiveDate, through: NaiveDate) -> Reading
     }
     Reading {
         problem,
+        repeat_answers: (readable && problem.is_none()).then_some(repeats),
         days: (readable && (problem.is_none() || !days.is_empty())).then_some(days.len()),
         repeat_right: (repeats > 0).then(|| 100.0 * f64::from(correct) / f64::from(repeats)),
     }
