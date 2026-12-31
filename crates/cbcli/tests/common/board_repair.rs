@@ -50,6 +50,8 @@ fn three_live_claims_change_no_work_file_or_data_version() {
         .collect();
     // Stop ordinary collection after repair so its writes cannot mask a quiet turn.
     fs::write(h.data.join("day/plan-2026-12-02.json"), "{}").unwrap();
+    // A running watcher already has this lock. Its first creation changes the live version.
+    fs::File::create(h.data.join("day/watch.state.lock")).unwrap();
     let version = || files_version(&h.data, CHANGE_DIRS);
     let before = version();
     let work = common::data_tree(&h.data.join("work"));
