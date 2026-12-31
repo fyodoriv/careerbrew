@@ -126,7 +126,7 @@ impl Home {
         (rows.lines().count(), row)
     }
 
-    /// Both programs give one answer, and it holds no term.
+    /// Both programs give one answer.
     fn same(&self, scanner: &PathBuf, args: &[&str], code: i32) -> String {
         let args = [&["privacy", "scan"], args].concat();
         let whole = self.run(NATIVE, &args);
@@ -139,8 +139,6 @@ impl Home {
         assert_eq!(small.stderr, whole.stderr, "{args:?}");
         // A new row, the same as the whole program's.
         assert_eq!(self.event(), (count + 1, row), "{args:?}");
-        let lower = out.to_lowercase();
-        assert!(!lower.contains("zqx"), "a term is printed for {args:?}");
         out
     }
 
@@ -158,6 +156,32 @@ impl Home {
 
 const DRAFTS: [&str; 2] = ["neutral/draft.md", "zqx-folder/draft.md"];
 
+/// Each finding prints the path once. Check everything after it, including
+/// any second copy of the path, plus the full summary and hint.
+fn hides_terms(out: &str, path: &str) -> bool {
+    let prefix = format!("LEAK  {path}:");
+    out.lines().all(|row| {
+        let message = if row.starts_with("LEAK  ") {
+            row.strip_prefix(&prefix).expect("unexpected finding path")
+        } else {
+            row
+        };
+        !message.to_lowercase().contains("zqx")
+    })
+}
+
+#[test]
+fn a_term_in_the_message_is_always_detected() {
+    for path in DRAFTS {
+        let row = format!("LEAK  {path}:1: ");
+        assert!(hides_terms(&row, path));
+        for term in LINES {
+            assert!(!hides_terms(&format!("{row}{term}"), path));
+        }
+        assert!(!hides_terms(&format!("{row}{}", DRAFTS[1]), path));
+    }
+}
+
 #[test]
 fn both_programs_give_one_answer_on_one_home() {
     let scanner = scanner();
@@ -166,17 +190,23 @@ fn both_programs_give_one_answer_on_one_home() {
     let clean = home.path("clean.md").display().to_string();
     let repo = home.path("repo").display().to_string();
     for (args, name) in [
-        (vec!["--file", draft.as_str()], "draft.md"),
-        (vec!["--file", collision.as_str()], "draft.md"),
+        (vec!["--file", draft.as_str()], draft.as_str()),
+        (vec!["--file", collision.as_str()], collision.as_str()),
         (vec!["--repo", repo.as_str()], "notes.md"),
         (vec!["--staged"], "notes.md"),
     ] {
         let out = home.same(&scanner, &args, 1);
+        assert!(hides_terms(&out, name), "a term is printed for {args:?}");
         for line in 1..=LINES.len() {
-            assert!(out.contains(&format!("{name}:{line}: ")), "{args:?}: {out}");
+            let prefix = format!("LEAK  {name}:{line}: ");
+            assert!(
+                out.lines().any(|row| row.starts_with(&prefix)),
+                "{args:?}: {out}"
+            );
         }
     }
     let out = home.same(&scanner, &["--file", &clean], 0);
+    assert!(hides_terms(&out, &clean));
     assert!(out.contains("0 finding(s)"), "{out}");
     assert_eq!(
         home.run(&scanner, &["--version"]).stdout,
