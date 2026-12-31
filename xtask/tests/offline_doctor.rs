@@ -681,7 +681,8 @@ fn doctor_reports_only_safe_build_reasons() {
 esac
 if [ -f /dev/fd/2 ]; then
   mode=$(/usr/bin/stat -Lc %a /dev/fd/3 3>&2 2>/dev/null || /usr/bin/stat -Lf %Lp /dev/fd/2)
-  echo "$mode" >> modes
+  folder=$(/usr/bin/stat -c %a "$TMPDIR"/doctor.* 2>/dev/null || /usr/bin/stat -f %Lp "$TMPDIR"/doctor.*)
+  echo "$folder/$mode" >> modes
 fi
 printf '%s\n' '/synthetic/PRIVATE_CANARY_path/src.rs' 'PRIVATE_CANARY_user' \
   '42 | let key = "PRIVATE_CANARY_key";' "$DIAGNOSTIC" >&2
@@ -712,7 +713,7 @@ echo "ok    $probe""#,
     let good = run("", "", "", 0);
     assert_eq!(
         fs::read_to_string(root.join("modes")).unwrap(),
-        "600\n600\n"
+        "700/600\n700/600\n"
     );
     assert!(good.contains("ok    offline-doctor\n") && good.contains("ok    deployment-doctor\n"));
     assert_eq!(good, run("", "error[E0308]: ignored warning", "", 0));
@@ -728,11 +729,11 @@ echo "ok    $probe""#,
         let command =
             format!("cargo run --locked --offline -p careerbrew-xtask --bin {probe}{args}");
         for (diagnostic, reason, fix) in [
-            ("error: linker duck not found\nerror[E0308]: mismatch\nerror[E0123]: second", "Rust error E0308", command.as_str()),
+            ("error: linker `cc` not found\nerror[E0308]: mismatched types\nerror[E0123]: second", "Rust error E0308", command.as_str()),
             ("error: cannot update the lock file /synthetic/Cargo.lock because --locked was passed to prevent this", "lock file out of date", "cargo check --offline"),
-            ("error: failed to download PACKAGE_CANARY v1.0.0", "package missing locally", "cargo fetch --locked"),
-            ("error: no matching package named PACKAGE_CANARY found", "package missing locally", "cargo fetch --locked"),
-            ("error: linker duck not found", "linker missing", "install the system linker"),
+            ("error: failed to download `PACKAGE_CANARY v1.0.0`\n\nCaused by:\n  attempting to make an HTTP request, but --offline was specified", "package missing locally", "cargo fetch --locked"),
+            ("error: no matching package named `PACKAGE_CANARY` found\nlocation searched: crates.io index\nnote: offline mode (via `--offline`) can sometimes cause surprising resolution failures", "package missing locally", "cargo fetch --locked"),
+            ("error: linker `cc` not found", "linker missing", "install the system linker"),
             ("thread 'main' (42) panicked at src/main.rs:2:3:", "program stopped after build", "RUST_BACKTRACE=1"),
             ("error[E03080]: invalid\nerror[X]: invalid", "unknown failure", command.as_str()),
         ] {
@@ -757,4 +758,90 @@ echo "ok    $probe""#,
 {after}"#)).unwrap();
     assert_eq!(good, run("", "", "", 0));
     assert!(!run("offline-doctor", "error[E0308]: mismatch", "", 1).contains("Rust error E0308"));
+}
+
+#[test]
+fn doctor_handles_storage_and_resolution_failures() {
+    // Replay the reviewed script when its commit is available (full CI checkout).
+    // Source archives and shallow clones still exercise every case on the current script.
+    let previous = Command::new("git")
+        .args([
+            "show",
+            "e1566091093888578be9bc97a4ea12abadfa9ea2:scripts/doctor.sh",
+        ])
+        .output()
+        .ok()
+        .filter(|output| output.status.success());
+    let current = include_bytes!("../../scripts/doctor.sh").as_slice();
+    for (script, fixed) in previous
+        .iter()
+        .map(|p| (p.stdout.as_slice(), false))
+        .chain([(current, true)])
+    {
+        for (fault, diagnostic, expected) in [
+            ("disk", "error: failed to download `PACKAGE_CANARY v1.0.0`\n\nCaused by:\n  failed to unpack package `PACKAGE_CANARY v1.0.0`\n\nCaused by:\n  No space left on device (os error 28)", "unknown failure"),
+            ("lock", "error: cannot create the lock file /synthetic/Cargo.lock because --locked was passed to prevent this\nhelp: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.", "lock file missing -> fix: cargo generate-lockfile --offline"),
+            ("removed", "error[E0308]: mismatched types", "unknown failure"),
+            ("link", "error[E0308]: mismatched types", "unknown failure"),
+            ("mktemp", "error[E0308]: mismatched types", "unknown failure"),
+        ] {
+            let dir = installed();
+            let root = dir.path();
+            let tmp = root.join("scratch");
+            fs::create_dir(&tmp).unwrap();
+            fs::create_dir(root.join(".claude")).unwrap();
+            fs::write(root.join(DOCTOR), [b"exec 2>errors\n".as_slice(), script].concat()).unwrap();
+            if fault == "mktemp" {
+                fs::remove_file(root.join("bin/mktemp")).unwrap();
+                stub(&root.join("bin/mktemp"), "echo attempt >> calls; echo PRIVATE_CANARY >&2; exit 1");
+            }
+            stub(&root.join("bin/cargo"), r#"case "$*" in
+  --version) echo 'cargo 1.100.1 (fixture)'; exit 0 ;;
+  *offline-doctor)
+    if [ "$FAULT" = removed ]; then
+      for item in "$TMPDIR"/doctor.*; do
+        if [ -d "$item" ]; then rm -f "$item"/*; rmdir "$item"; else rm -f "$item"; fi
+      done
+      rmdir "$TMPDIR"
+    elif [ "$FAULT" = link ]; then
+      for item in "$TMPDIR"/doctor.*; do
+        if [ -d "$item" ]; then item="$item/deployment-doctor"; else rm -f "$item"; fi
+        ln -s "$PWD/sentinel" "$item"
+      done
+    fi
+    echo 'ok    offline-doctor'; exit 0 ;;
+  *deployment-doctor*) echo ran >> calls ;;
+  *) exit 99 ;;
+esac
+printf '%s\n' "$DIAGNOSTIC" '/synthetic/PRIVATE_CANARY/src.rs' 'PRIVATE_CANARY_user' \
+  '42 | let key = "PRIVATE_CANARY_key";' >&2
+exit 101"#);
+            let (out, calls) = run_script(root, DOCTOR, &[
+                ("SETUP_SKIP_RELEASE", "1"),
+                ("TMPDIR", tmp.to_str().unwrap()),
+                ("FAULT", fault),
+                ("DIAGNOSTIC", diagnostic),
+            ], 1);
+            let errors = fs::read_to_string(root.join("errors")).unwrap();
+            assert!(!errors.contains("PRIVATE_CANARY"));
+            if !fixed {
+                match fault {
+                    "disk" => assert!(out.contains("package missing locally")),
+                    "lock" => assert!(out.contains("lock file out of date")),
+                    "removed" => assert!(!calls.contains("ran") && errors.contains(tmp.to_str().unwrap())),
+                    "mktemp" => assert_eq!(calls.matches("attempt").count(), 2),
+                    "link" => assert!(root.join("sentinel").exists()),
+                    _ => unreachable!(),
+                }
+            }
+            let safe = out.contains("ok    offline-doctor")
+                && calls.contains("ran")
+                && !root.join("sentinel").exists()
+                && calls.matches("attempt").count() <= 1
+                && !errors.contains(tmp.to_str().unwrap())
+                && !out.contains(tmp.to_str().unwrap())
+                && out.contains(&format!("deployed commands check crashed (exit 101): {expected}"));
+            assert_eq!(safe, fixed, "{fault}");
+        }
+    }
 }

@@ -71,26 +71,40 @@ if [ -f Cargo.toml ]; then
 fi
 
 # Begin Cargo probe.
-# Both probes share one private file for this script invocation. Each run truncates it.
-doctor_errors=
+# This script invocation owns one private directory. Each probe opens a fresh file.
+doctor_dir=
+doctor_storage_pending=1
 run_doctor() {
-  local line lock=0 package=0 linker=0 stopped=0
+  local line lock='' package=0 offline=0 linker=0 stopped=0 file='' mask
   local compiler='^error\[(E[0123456789]{4})\]:'
-  if [ -z "$doctor_errors" ]; then
-    trap '[ -z "$doctor_errors" ] || rm -f -- "$doctor_errors" 2>/dev/null' EXIT
+  if [ "$doctor_storage_pending" = 1 ]; then
+    doctor_storage_pending=0
+    trap 'if [ -n "$doctor_dir" ] && [ ! -L "$doctor_dir" ]; then
+      rm -f -- "$doctor_dir/offline-doctor" "$doctor_dir/deployment-doctor" 2>/dev/null
+      rmdir -- "$doctor_dir" 2>/dev/null
+    fi' EXIT
     trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    doctor_errors=$(mktemp "${TMPDIR:-/tmp}/doctor.XXXXXXXX" 2>/dev/null) || doctor_errors=
+    doctor_dir=$(mktemp -d "${TMPDIR:-/tmp}/doctor.XXXXXXXX" 2>/dev/null) || doctor_dir=
   fi
-  out=$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin "$@" 2>"${doctor_errors:-/dev/null}")
-  code=$?
+  # Keep fd 3 on /dev/null if opening fails. Silence Bash's own redirection errors too.
+  {
+    if [ -n "$doctor_dir" ] && [ ! -L "$doctor_dir" ] && [ ! -L "$doctor_dir/$1" ]; then
+      mask=$(umask)
+      umask 077
+      if exec 3>"$doctor_dir/$1"; then file="$doctor_dir/$1"; fi
+      umask "$mask"
+    fi
+    out=$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin "$@" 2>&3 3>&-)
+    code=$?
+  } 2>/dev/null 3>/dev/null
   reason="unknown failure"
   fix="cargo run --locked --offline -p careerbrew-xtask --bin $1"
   if [ "$1" = deployment-doctor ]; then
     fix="$fix -- check ~/.config/agentbrew/state.yaml ~/.config/agentbrew/manifest.json ."
   fi
-  if [ "$code" = 0 ] || [ -z "$doctor_errors" ]; then return 0; fi
+  if [ "$code" = 0 ] || [ -z "$file" ]; then return 0; fi
 
   # Only the first exact rustc code can leave stderr. Cargo and panics both use 101.
   while IFS= read -r line || [ -n "$line" ]; do
@@ -99,14 +113,17 @@ run_doctor() {
       return
     fi
     case "$line" in
-      "error: cannot update the lock file "*|"error: cannot create the lock file "*|"error: the lock file "*" needs to be updated"*) lock=1 ;;
+      "error: cannot create the lock file "*) lock=missing ;;
+      "error: cannot update the lock file "*|"error: the lock file "*" needs to be updated"*) lock=stale ;;
       "error: failed to download "*|"error: no matching package named "*) package=1 ;;
+      *"--offline was specified"*|*"offline mode ("*"--offline"*) offline=1 ;;
       "error: linker "*" not found"*) linker=1 ;;
       "thread 'main' "*"panicked at "*|"error: process didn't exit successfully: "*"-doctor"*) stopped=1 ;;
     esac
-  done < "$doctor_errors"
-  if [ "$lock" = 1 ]; then reason="lock file out of date"; fix="cargo check --offline"
-  elif [ "$package" = 1 ]; then reason="package missing locally"; fix="cargo fetch --locked"
+  done 2>/dev/null < "$file"
+  if [ "$lock" = missing ]; then reason="lock file missing"; fix="cargo generate-lockfile --offline"
+  elif [ "$lock" = stale ]; then reason="lock file out of date"; fix="cargo check --offline"
+  elif [ "$package" = 1 ] && [ "$offline" = 1 ]; then reason="package missing locally"; fix="cargo fetch --locked"
   elif [ "$linker" = 1 ]; then reason="linker missing"; fix="install the system linker"
   elif [ "$stopped" = 1 ]; then reason="program stopped after build"; fix="RUST_BACKTRACE=1 $fix"
   fi
