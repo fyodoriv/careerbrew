@@ -97,19 +97,32 @@ fn short(url: &str) -> String {
 }
 
 pub fn links(task: &Value) -> Vec<Value> {
+    read_links(task, None)
+}
+
+/// Planner labels have a display limit. Addresses must still open the saved page.
+pub fn display_links(task: &Value, terms: &[String]) -> Vec<Value> {
+    read_links(task, Some(terms))
+}
+
+fn read_links(task: &Value, display: Option<&[String]>) -> Vec<Value> {
+    use careerbrew_policy::outputs::{cut, uncut};
     let mut out = Vec::new();
     for raw in task["links"].as_array().into_iter().flatten() {
         let link = if raw.is_string() {
-            parse_link(&text(Some(raw)))
+            parse_link_with_terms(&text(Some(raw)), display.unwrap_or_default())
         } else {
             raw.clone()
         };
         let url = text(field(&link, "url"));
         if !url.trim().is_empty() {
             let label = text(field(&link, "label"));
-            out.push(
-                json!({"label": if label.is_empty() { short(&url) } else { label }, "url": url}),
-            );
+            let label = if label.is_empty() { short(&url) } else { label };
+            if let Some(terms) = display {
+                out.push(json!({"label":cut(&label, 80, terms), "url":uncut(&url, 300, terms)}));
+            } else {
+                out.push(json!({"label":label, "url":url}));
+            }
         }
     }
     out
