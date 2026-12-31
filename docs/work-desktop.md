@@ -44,7 +44,7 @@ Each data folder has its own socket and daemon, so two `CAREERBREW_HOME` values 
 
 The released work panel uses a separate address and one bridge for the whole home folder. Its private socket supplies the panel address. Worker links and their hierarchy live only in that bridge's memory, and its browser list provides only temporary row keys and display labels. While the bridge is reachable, `/work` keeps it and skips starting the signed panel. This applies to every data folder under this account. In Orca, it brings the existing tab forward if it finds it in the calling workspace. Otherwise open the printed address once.
 
-The old socket does not name its data folder. So `track` and `end` send nothing by default, and the old list stays frozen. If you opened that panel for this data folder, run `panel released` once in a terminal and type `yes`. Then `track`, `end` and the coordinator registration go to the old panel, from this data folder only. The answer ends with that bridge. Another data folder is refused. If you are not sure, do not answer yes.
+The old socket does not name its data folder. So `track` and `end` send nothing by default, and the old list stays frozen. If you opened that panel for this data folder, run `panel released` once in a terminal and type `yes`. Then `track`, `end` and the coordinator registration go to the old panel, from this data folder only. The answer ends with that bridge. If the bridge is replaced while you answer, nothing is saved: run the command again. Another data folder is refused. If you are not sure, do not answer yes.
 
 For a sign-in code on the old panel, run `panel approve` as usual.
 

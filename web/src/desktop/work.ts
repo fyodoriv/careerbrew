@@ -173,8 +173,14 @@ type Tab = { url: string; browserPageId: string; title?: string };
 // It returns the panel address and takes changes, but cannot export worker links.
 const releasedSocket = join(state, "panel.sock");
 
-// Undefined when no released bridge listens.
-async function released(input: object = { op: "start" }) {
+// One socket file is one released bridge process.
+function bridge() {
+  const socket = lstatSync(releasedSocket, { throwIfNoEntry: false });
+  return socket && socket.ino + ":" + socket.birthtimeMs;
+}
+
+// Undefined when no released bridge listens. With `only`, nothing is sent unless that bridge is reached.
+async function released(input: object = { op: "start" }, only?: string) {
   const stat = lstatSync(releasedSocket, { throwIfNoEntry: false });
   if (!stat) return;
   if (!stat.isSocket() || stat.uid !== process.getuid?.()) throw new Error("Invalid released panel socket.");
@@ -196,7 +202,11 @@ async function released(input: object = { op: "start" }) {
         });
       });
       req.on("error", reject);
-      req.end(JSON.stringify(input));
+      req.on("socket", socket => socket.once("connect", () => {
+        // The path still names that bridge after the connection, so the connection reached it.
+        if (only && bridge() !== only) req.destroy(new Error("The released panel changed."));
+        else req.end(JSON.stringify(input));
+      }));
     });
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
@@ -205,16 +215,13 @@ async function released(input: object = { op: "start" }) {
 }
 
 // The owner's answer that one released bridge belongs to one data folder.
-// It names that socket file, so a later bridge needs a new answer.
 const answerFile = join(state, "released-root.json");
+const answerFor = (to: Target, seen: string) => to.id + " " + seen;
 
-function answerFor(to: Target) {
-  const socket = lstatSync(releasedSocket);
-  return JSON.stringify({ root: to.id, inode: socket.ino, born: socket.birthtimeMs });
-}
-
-function answered(to: Target) {
-  return existsSync(answerFile) && readFileSync(answerFile, "utf8") === answerFor(to);
+// The bridge the owner confirmed for this data folder, while it still listens.
+function confirmed(to: Target) {
+  const now = bridge();
+  return now && existsSync(answerFile) && readFileSync(answerFile, "utf8") === answerFor(to, now) ? now : undefined;
 }
 
 async function keepReleasedPanel(origin: string, host: Host, id?: string, tree?: string) {
@@ -226,8 +233,10 @@ async function keepReleasedPanel(origin: string, host: Host, id?: string, tree?:
       if (tab) await orca("browser", "tab", "switch", "--worktree", tree, "--page", tab.browserPageId, "--focus");
     } catch { /* Leave the existing panel available in its host. */ }
   }
-  if (id && existsSync(answerFile) && answered(current())) {
-    await released({ op: "track", link: coordinator(host, id) })
+  const only = id && existsSync(answerFile) ? confirmed(current()) : undefined;
+  if (id && only) {
+    // The old list names an Orca chat by its bare id.
+    await released({ op: "track", link: coordinator(host, id.replace(/^orca_session_id:/, "")) }, only)
       .catch(() => console.error("Add the coordinator with its desktop session id."));
   }
   console.log("The released work panel is still running at " + origin + ". Keep using its tab. "
@@ -353,13 +362,19 @@ async function approve() {
 
 // The released bridge cannot prove its data folder, so only the owner can say it.
 async function claimReleased() {
-  if (!await released()) return console.log("No released panel is running.");
+  const seen = bridge();
+  if (!seen || !await released()) return console.log("No released panel is running.");
   const to = current();
   const answer = await ownerAnswer("The released panel does not name its data folder.\n"
     + "Did you open it for " + to.root + "? Type yes: ");
   if (answer !== "yes") return console.log("Nothing changed.");
+  if (bridge() !== seen) {
+    console.error("The released panel changed while you answered. Nothing changed. Run this again.");
+    process.exitCode = 1;
+    return;
+  }
   privateDir(state);
-  writeFileSync(answerFile, answerFor(to), { mode: 0o600 });
+  writeFileSync(answerFile, answerFor(to, seen), { mode: 0o600 });
   console.log("Worker changes from this data folder now go to the released panel.");
 }
 
@@ -404,13 +419,14 @@ async function main([op, ...args]: string[]) {
     catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if ((code !== "ENOENT" && code !== "ECONNREFUSED") || !await released()) throw error;
-      if (!answered(to)) {
+      const only = confirmed(to);
+      if (!only) {
         console.error("Not sent. The released panel does not name its data folder, so its list stays frozen. "
           + "If you opened it for this folder, run node \"$(careerbrew where)/web/src/desktop/work.ts\" released once in a terminal, then retry.");
         process.exitCode = 1;
         return;
       }
-      await released(input);
+      await released(input, only);
     }
   });
 }
