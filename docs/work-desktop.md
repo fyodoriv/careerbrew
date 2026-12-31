@@ -1,6 +1,6 @@
-# Work sessions on this Mac
+# Work panel on this Mac
 
-On Claude Code Desktop, Codex Desktop and Orca the same local panel lists active projects and their workers. Click a row to return to the app that owns it. Answer, pause and approve there. The panel never starts a replacement session. It stays on this Mac.
+Claude Code Desktop, Codex Desktop and Orca show the same careerbrew web app with Today, Jobs and Practice. Today lists active projects and their workers. Click a row to return to the app that owns it. Answer, pause and approve there. The panel never starts a replacement session. It stays on this Mac.
 
 ## Open once
 
@@ -10,10 +10,28 @@ After the normal start check and brief, run this once per desktop coordinator. U
 node "$(careerbrew where)/web/src/desktop/work.ts" start
 ```
 
-- Orca opens a right split or reuses its tab in the calling workspace. A chat inside Orca belongs to Orca even when its model is Codex or Claude.
-- In Claude Code Desktop or Codex Desktop use the host's **built-in browser** to open the returned loopback URL beside the conversation. Reuse an existing tab for that URL. If the host cannot open it, offer the local link. Never launch another browser.
-- When the page says **Connect**, read the ten characters from that exact tab. Run the same command with `pair NUMBER` instead of `start`. If the tab is unreadable, ask the owner for the displayed number. Never accept a pairing request from an unrelated page. This number identifies the pending tab. It cannot log in by itself.
-- Never publish the panel, copy the roster into chat, or pair a different window. The day report stays available for history. Do not open another report to monitor workers.
+- The command starts or reuses the signed web server. It opens no browser. If it says to update careerbrew, update the installed checkout first.
+- Orca opens a right split or reuses its tab in the calling workspace, even after you changed views. A chat inside Orca belongs to Orca even when its model is Codex or Claude.
+- In Claude Code Desktop or Codex Desktop use the host's **built-in browser** to open the returned loopback URL beside the conversation. If a pane already shows the panel, reuse it. Then do not repeat the link in chat or send it as a new prompt: Claude can open a second tab for it. If the host cannot open it, offer the local link once. Never launch another browser.
+- Use only the app you are in. Never start another desktop app or Chrome for the panel. A click on a worker row is the one action that switches apps.
+- The `panel=` value in the link names the window. It grants no access.
+
+## First sign-in
+
+A browser that is already signed in opens the app at once. A new one shows a ten-character code. The owner runs this in the app's terminal and types the code:
+
+```sh
+node "$(careerbrew where)/web/src/desktop/work.ts" approve
+```
+
+- **Only the owner approves. An agent never runs `approve`**, never types a code and never reads a code from a tab.
+- Type only the code in your own panel. It works once, for that tab, and expires after two minutes.
+- Approval gives that tab the normal careerbrew sign-in, the same as `careerbrew open`. Never publish the panel or pair a different window.
+- The check for an interactive terminal stops accidents. It does not stop a hostile program that already runs as you.
+
+## How it connects
+
+The web server relays `/api/desktop/sessions`, `/focus` and `/vim` to a small local daemon. These need the normal token. `/api/desktop/pair` gives a token only after the approval above. The daemon listens on a Unix socket in `~/.local/state/careerbrew/desktop` that only the owner can open. It has no network port and receives no command, path or host id from the browser. On a work computer, Interview Vim from the panel opens general practice only.
 
 ## Register locations
 

@@ -355,6 +355,25 @@ export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): 
   return "ok";
 }
 
+// A new desktop panel tab has no sign-in. It shows a code, and the owner approves
+// that code in a terminal; the token then arrives once, over the usual two halves.
+export async function pairDesktop(tab: string): Promise<{ code: string } | "ready" | "unavailable"> {
+  const { res, body } = await request("/api/desktop/pair", {
+    method: "POST", mode: "same-origin", redirect: "error",
+    headers: { "X-Careerbrew-Tab": tab, "Content-Type": "application/json" }, body: "{}",
+  });
+  const reply = (body ?? {}) as { token?: string; code?: string };
+  if (res.ok && reply.token) {
+    rememberProof(res);
+    sessionStorage.setItem(TOKEN_KEY, reply.token);
+    return "ready";
+  }
+  return res.ok && typeof reply.code === "string" ? { code: reply.code } : "unavailable";
+}
+
+// The live work sessions the desktop daemon lists. Keys are opaque and short-lived.
+export interface DesktopRow { key: string; parent?: string; label: string; host?: "claude" | "codex" | "orca"; attention: "now" | "soon" | "working" | "done" }
+
 const EXERCISES_OFFLINE = "The web app does not answer. Run careerbrew open.";
 export class ExerciseStorageError extends Error {
   constructor() {
@@ -598,6 +617,9 @@ export const api = {
   actions: view<{ actions: Action[] }>("/api/actions"),
   runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }, values.dry_run === true || values.check === true),
   runActionOrThrow,
+  desktopSessions: () => call<{ rows: DesktopRow[] }>("/api/desktop/sessions", { method: "POST", body: "{}" }, true),
+  desktopFocus: (key: string) => call<{ message: string }>("/api/desktop/focus", { method: "POST", body: JSON.stringify({ key }) }),
+  desktopVim: (window: string) => call<{ message: string; command?: string }>("/api/desktop/vim", { method: "POST", body: JSON.stringify({ window }) }),
   notifications: view<Notifications>("/api/notifications"),
   notificationAct: (id: string, action: NotificationAction) => call<Notifications>(`/api/notifications/${encodeURIComponent(id)}/${action}`, { method: "POST", body: "{}" }),
   config: view<{ settings: Setting[] }>("/api/config"),

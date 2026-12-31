@@ -6,7 +6,7 @@ Anything an agent reads with its own tools (work chat, tickets, mail, links, int
 
 ## Desktop sessions
 
-The [desktop panel](work-desktop.md) reads the existing CLI listing and local Orca locations. It keeps labels, parent links, opaque window ids and browser access in the panel process only. Never send transcripts or answer code to the panel. The owner-only control socket is under `~/.local/state/careerbrew/desktop`. A paired tab stores its own random key in session storage. The server binds only to IPv4 loopback, checks host and origin and exits after 12 idle hours. A click can request focus on a known local session only.
+The [desktop panel](work-desktop.md) is the careerbrew web app. A small daemon reads the existing CLI listing and local Orca locations. It keeps labels, parent links and opaque window ids in its process only. Never send transcripts or answer code to the panel. The daemon has no network port: it listens on a Unix socket under `~/.local/state/careerbrew/desktop` that only the owner can open, and exits after 12 idle hours. The web server relays list, focus and Interview Vim requests to it for a signed-in tab. A new tab gets the normal web sign-in only after the owner types its one-time code in a terminal. A click can request focus on a known local session only.
 
 Interview Vim writes owner-only plaintext Python practice files under `~/interview-practice/` using the existing dotfiles workflow. Use general exercises only. Never put business data there. Grading remains a separate owner decision.
 

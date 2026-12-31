@@ -2,7 +2,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { command, orca, workspace } from "./host.ts";
+import { command, orca } from "./host.ts";
+
+// The calling desktop window. Only Orca can open a terminal from here.
+export type Window = { host?: "claude" | "codex" | "orca"; tree?: string };
 
 export function exerciseFile(home: string, id: string, starter: string) {
   if (!/^[a-z0-9][a-z0-9_-]{0,95}$/.test(id) || typeof starter !== "string") {
@@ -47,26 +50,28 @@ async function current() {
   return { id, starter: step.exercise.starter };
 }
 
-export async function exercise(practice?: string) {
+export async function exercise(practice: string | undefined, window: Window) {
   const { id, starter } = practice === undefined ? await current() : { id: practice, starter: "" };
   if (!interviewProfile(homedir())) throw new Error("Install the dotfiles Interview Vim profile first.");
   exerciseFile(homedir(), id, starter);
   // No prompt, starter, answer, home path or user-provided shell expression.
   const line = 'node "$(careerbrew where)/web/src/desktop/work.ts" edit ' + id;
-  if (process.env.ORCA_AGENT_SESSION_ID || process.env.ORCA_TERMINAL_HANDLE) {
+  const tree = window.host === "orca" ? window.tree : undefined;
+  if (tree) {
     try {
-      const tree = await workspace();
       const title = "Interview Vim · " + id.replaceAll("-", " ");
       const list = await orca("terminal", "list", "--worktree", tree);
       const previous = list.terminals.find((t: {title: string}) => t.title === title);
       if (previous) {
         const reply = await orca("terminal", "switch", "--terminal", previous.handle);
-        if (reply.focus?.navigated) return "Selected the existing practice terminal. If Vim has closed, run " + line;
+        if (reply.focus?.navigated) {
+          return { message: "Selected the existing practice terminal. If Vim has closed, run " + line, command: line };
+        }
       } else if (!list.truncated) {
         const reply = await orca("terminal", "create", "--worktree", tree, "--title", title, "--command", "exec " + line, "--focus");
-        if (reply.terminal?.handle) return "Requested Interview Vim in Orca.";
+        if (reply.terminal?.handle) return { message: "Requested Interview Vim in Orca." };
       }
     } catch { /* Stay in the same app if the terminal cannot be confirmed. */ }
   }
-  return "In this app’s terminal, run " + line;
+  return { message: "In this app’s terminal, run " + line, command: line };
 }

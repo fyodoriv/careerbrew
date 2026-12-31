@@ -276,6 +276,10 @@ fn api_error(status: u16, message: impl Into<String>) -> ApiError {
 
 const INFINITE_AGE: &str = "web_token_max_days is infinity, so set it to a number of days";
 
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
 /// The token cannot be read or saved, or its age is infinity: Python answers
 /// 500 on a view (#840).
 fn token_fault(name: &'static str) -> ApiError {
@@ -1288,6 +1292,66 @@ impl State {
         }
     }
 
+    /// First sign-in of a desktop tab. It answers only while the owner's
+    /// desktop daemon runs, only to this app's own page, and gives the token
+    /// only after the owner typed this tab's code in a terminal.
+    fn desktop_pair(&self, req: &Request) -> Response {
+        let refuse = |status, message: &str| send_json(status, &json::error(message), &[]);
+        if !self.host_ok(req) {
+            return refuse(403, "bad host");
+        }
+        if !Self::own_page(req, true) {
+            return refuse(403, "only careerbrew's own pages may sign in");
+        }
+        let tab = req.header("X-Careerbrew-Tab").unwrap_or("");
+        if !crate::desktop::tab_secret(tab) {
+            return refuse(400, "bad tab");
+        }
+        let ask = serde_json::json!({"op": "pair", "tab": tab});
+        let Some(reply) = home().and_then(|home| crate::desktop::ask(&home, &ask)) else {
+            return refuse(404, "no desktop panel");
+        };
+        if let Some(code) = reply["code"].as_str() {
+            return send_json(200, &json::obj(vec![("code", json::s(code))]), &[]);
+        }
+        if reply["approved"] != true {
+            return refuse(429, "pairing refused");
+        }
+        let token = if self.tokens.pinned.is_empty() {
+            let (token, failed) = self.web_token_at(token::now(&self.ctx));
+            if let Some(name) = failed {
+                let error = token_fault(name);
+                return refuse(error.status, &error.message);
+            }
+            token
+        } else {
+            self.tokens.pinned.clone()
+        };
+        match self.check_token(Credential::Token(&token)) {
+            Ok((token, expires)) => {
+                let (_, headers) = self.set_cookie(req, &token, expires);
+                send_json(200, &json::obj(vec![("token", json::s(&token))]), &headers)
+            }
+            Err(error) => refuse(error.status, &error.message),
+        }
+    }
+
+    /// The signed-in desktop routes. The token guard ran first.
+    fn desktop(&self, path: &str, body: &[u8]) -> Response {
+        let corporate = !matches!(self.machine_role(), Role::Other);
+        let refuse = |status, message: &str| send_json(status, &json::error(message), &[]);
+        let Some(request) = crate::desktop::request(path, body, corporate) else {
+            return refuse(400, "bad desktop request");
+        };
+        match home().and_then(|home| crate::desktop::ask(&home, &request)) {
+            Some(reply) if reply["ok"] == true => {
+                send(200, reply.to_string().into_bytes(), "application/json", &[])
+            }
+            Some(_) => refuse(409, "the desktop panel could not do that"),
+            None => refuse(404, "no desktop panel"),
+        }
+    }
+
     fn exercise_page(&self, target: &str) -> Response {
         let mut html = String::from(
             r#"<!doctype html><html lang="en"><meta charset="utf-8">
@@ -1430,6 +1494,15 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
             }
             "POST" if path.starts_with("/api/session") => {
                 Outcome::Answer(self.session("POST", &path, req, body))
+            }
+            // Pairing is how a desktop tab gets its first token, so it runs
+            // before the token guard, with its own checks.
+            "POST" if path == "/api/desktop/pair" => Outcome::Answer(self.desktop_pair(req)),
+            "POST" if path.starts_with("/api/desktop/") => {
+                if let Err(outcome) = self.guard(req, &path) {
+                    return outcome;
+                }
+                Outcome::Answer(self.desktop(&path, body))
             }
             "POST" => {
                 if let Err(outcome) = self.guard(req, &path) {
