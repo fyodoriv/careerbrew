@@ -1542,22 +1542,29 @@ fn a_manual_cycle_runs_while_the_watcher_is_off() {
     }
 }
 
-#[test]
-fn a_manual_work_cycle_rebuilds_the_log_beside_the_board() {
+const BOARD: [(&str, &str); 2] = [
+    (
+        "work/board.jsonl",
+        concat!(
+            r#"{"id":"b1","kind":"fact","task":"issue:sample/one#42","number":0,"chat":"fixture","#,
+            r#""host":"test","process":null,"at":"2026-12-03T09:00:00Z","text":"synthetic","answers":null}"#,
+            "\n"
+        ),
+    ),
+    ("work/.board.jsonl.lock", ""),
+];
+const STAMP: (&str, &str) = (
+    "work/update-success.json",
+    r#"{"at":1796288400,"clients":{},"heads":{},"root":"sample"}"#,
+);
+const TARGET: (&str, &str) = ("jobs/target.yaml", "notice_weeks: 3\n");
+const SEARCH_PLAN: (&str, &str) = ("jobs/search-plan.json", r#"{"weeks":[]}"#);
+const LIVE: (&str, &str) = ("work/live-sources.yaml", "sources: []\n");
+
+fn rebuild_beside(files: &[(&str, &str)]) {
     let home = Home::new();
     home.write("work/tasks.yaml", "tasks: []\n");
-    let files = [
-        (
-            "work/board.jsonl",
-            concat!(
-                r#"{"id":"b1","kind":"fact","task":"issue:sample/one#42","number":0,"chat":"fixture","#,
-                r#""host":"test","process":null,"at":"2026-12-03T09:00:00Z","text":"synthetic","answers":null}"#,
-                "\n"
-            ),
-        ),
-        ("work/.board.jsonl.lock", ""),
-    ];
-    for (name, contents) in files {
+    for &(name, contents) in files {
         home.write(name, contents);
     }
     let log = home.data().join("day/log-2026-12-03.md");
@@ -1573,13 +1580,97 @@ fn a_manual_work_cycle_rebuilds_the_log_beside_the_board() {
     assert!(String::from_utf8(status.stdout)
         .unwrap()
         .contains(&format!("last cycle: {at}  added ")));
-    for (name, contents) in files {
+    for &(name, contents) in files {
         assert_eq!(
             fs::read(home.data().join(name)).unwrap(),
             contents.as_bytes(),
             "{name}"
         );
     }
+}
+
+#[test]
+fn a_manual_work_cycle_rebuilds_the_log_beside_the_board() {
+    rebuild_beside(&BOARD);
+}
+
+#[test]
+fn rebuild_after_update() {
+    rebuild_beside(&[STAMP]);
+}
+
+#[test]
+fn rebuild_with_job_target() {
+    rebuild_beside(&[TARGET]);
+}
+
+#[test]
+fn rebuild_with_search_plan() {
+    rebuild_beside(&[SEARCH_PLAN]);
+}
+
+#[test]
+fn rebuild_with_live_sources() {
+    rebuild_beside(&[LIVE]);
+}
+
+#[test]
+fn rebuild_with_board_and_all_settings() {
+    rebuild_beside(&[BOARD[0], BOARD[1], STAMP, TARGET, SEARCH_PLAN, LIVE]);
+}
+
+#[test]
+fn damage_outside_the_turn_does_not_block_the_log() {
+    rebuild_beside(&[(STAMP.0, "{"), (TARGET.0, "["), (SEARCH_PLAN.0, "{")]);
+}
+
+fn native_turn_beside((name, contents): (&str, &str)) {
+    let home = Home::new();
+    home.write(name, contents);
+    home.turn();
+    assert!(home.python_starts().is_empty(), "{name}");
+    assert_eq!(home.cycles(), 1);
+}
+
+#[test]
+fn native_turn_after_update() {
+    native_turn_beside(STAMP);
+}
+
+#[test]
+fn native_turn_with_job_target() {
+    native_turn_beside(TARGET);
+}
+
+#[test]
+fn manual_turn_names_damaged_live_sources() {
+    let home = Home::new();
+    home.write(LIVE.0, "sources: [\n");
+    let out = home.run(&["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains(LIVE.0) && error.contains("fix:"), "{error}");
+    assert_eq!(home.cycles(), 0);
+}
+
+#[test]
+fn damaged_live_sources_skip_only_the_feed() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("work/connectors.yaml", &format!("connectors:\n{CHAT}"));
+    home.write(LIVE.0, "sources: 3\n");
+    let out = watcher_replies(&home).output().unwrap();
+    assert!(
+        out.status.success() && home.python_starts().is_empty(),
+        "{out:?}"
+    );
+    assert_eq!(home.cycles(), 1);
+    let log = String::from_utf8(out.stdout).unwrap();
+    assert!(log.contains(LIVE.0) && log.contains("fix:"), "{log}");
+    let cursors: Value =
+        serde_json::from_slice(&fs::read(home.data().join("day/cursors.json")).unwrap()).unwrap();
+    assert_eq!(cursors["feed"]["ok"], false);
+    assert_eq!(cursors["calendar"]["ok"], true);
 }
 
 #[test]

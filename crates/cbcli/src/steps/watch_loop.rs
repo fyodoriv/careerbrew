@@ -1642,16 +1642,8 @@ fn every_day_input_has_a_watch_decision() {
         "day/2026-12-02.jsonl",
         "out/reports/job-switch-sample.json",
     ];
-    let refused = [
-        // Without a lock the watcher cannot verify plugin inputs.
-        "plugins/sample.yaml",
-        // Live source configuration and update tracking need their own readers.
-        "work/live-sources.yaml",
-        "work/update-success.json",
-        // The watcher reads search.json, not the planning and target settings.
-        "jobs/search-plan.json",
-        "jobs/target.yaml",
-    ];
+    // Without a lock the watcher cannot verify plugin inputs.
+    let refused = ["plugins/sample.yaml"];
     let extra = |rel: &str| work_extra(&root, &[], rel);
     for rel in rust15::DAY_INPUTS
         .iter()
