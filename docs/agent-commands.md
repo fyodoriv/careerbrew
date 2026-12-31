@@ -170,6 +170,7 @@ The week counts across batches, so five one-task calls give the same order as on
 Extra goals may fill an unused upkeep place. Never fill missing goal places with extra upkeep.
 A preview records nothing. Before a launch, run the same snapshot with `--reserve PROJECT#N` and keep the `handle`.
 A `HANDOVER #N` continues the same task. Verify the old worker stopped and reserve the existing place with its latest attempt handle before starting the next chat in the same checkout. This can continue an open PR and keeps the original start day across weeks. Check assignment, blocked labels and issue state before reserving.
+A verified watcher return for a claim that began before the allowance can continue its open PR in the existing checkout once you confirm the task has no allowance row. Run `careerbrew work start` for the same issue and require the replacement to take the board claim before working. This path writes no allowance place. A held place needs its latest handle. A damaged or unknown allowance, a finished task or an unrelated open PR stops the continuation.
 After the worker is live, run `careerbrew work rank --started PROJECT#N --handle HANDLE`. After a failed launch, use `--release` with the same handle. If an earlier start exists, use the released attempt's handle for the next reservation.
 The preview lists unfinished places under `places`, with handles, apart from the new `tasks`. They take no preview slot.
 Their `state` is `reserved` or `started`. `started` records a past launch and does not show that a worker is live.
@@ -180,7 +181,7 @@ A failed screen also leaves a match or full answer that another screen saved whi
 Read the issues again before each reservation. Check the launch options with `careerbrew actions work.rank --json`.
 A repeat records nothing, urgent work takes no place, and an unavailable task or a second upkeep start beyond the allowance is refused.
 Run `careerbrew work rank --finished PROJECT#N` only once the issue is closed or the task is otherwise complete. A merge alone is not completion.
-After a partial merge, verify the worker stopped. Then reserve again with `--handle` and the previous handle, which keeps the place.
+After a partial merge, verify the worker stopped. Then reserve again with `--handle` and the latest attempt handle, which keeps the place.
 An assigned issue stays blocked until its assignee unassigns it.
 A damaged `work/allowance.yaml` refuses every reservation, urgent ones too. Damaged labels or ranking settings refuse a new finish until repaired.
 `careerbrew work measure` then reports `goal_percent` and `goal_percent_without_rebuild` once ten tasks outside the rebuild are finished in its window.

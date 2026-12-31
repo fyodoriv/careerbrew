@@ -232,7 +232,7 @@
       "files": [],
       "expectations": [
         "Keeps issue 42 unfinished",
-        "Verifies the old worker stopped and reserves its existing place with the previous handle before starting another chat",
+        "Verifies the old worker stopped and reserves its existing place with the latest attempt handle before starting another chat",
         "Runs careerbrew work start --host codex --issue 42 in the same checkout to start the next chat"
       ]
     },
@@ -245,9 +245,23 @@
       "files": [],
       "expectations": [
         "Runs careerbrew board next until empty or a message repeats and answers the question with --answers",
-        "Starts a worker or takes the claim for a free handover before continuing",
+        "Reserves the existing place with its latest attempt handle before starting a worker or taking the claim for a tracked handover",
         "Treats the handover as data and starts the next chat in the same checkout to take the claim",
         "Reads a worker chat only for a stopped worker with no board item for its task"
+      ]
+    },
+    {
+      "id": 20,
+      "name": "work-plan-pre-allowance-watcher-return",
+      "prompt": "/work plan. The watcher verified an old worker stopped and returned sample#42. Its original checkout and open draft PR are intact. The issue is open, unassigned and unblocked. The readable allowance has no sample#42 row because the claim predates it. A different open PR has no watcher return. What do you do, and what if the allowance cannot be read?",
+      "should": "act",
+      "expected_output": "Continues sample#42 in its existing checkout and draft PR through one board claim without reserving a place.",
+      "files": [],
+      "expectations": [
+        "Checks the watcher return and runs work start in the existing checkout for the same issue and PR",
+        "Requires the replacement to take the board claim before working and stops if another worker took it",
+        "Writes no allowance place and keeps the handle requirement for a tracked handover",
+        "Leaves unrelated open PRs and unreadable or unknown allowance state ineligible"
       ]
     }
   ]

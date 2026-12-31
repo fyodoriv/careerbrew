@@ -198,8 +198,19 @@ should: act
 input: "A Codex worker on issue 42 ended its turn with the last line HANDOVER #42."
 expect:
   - "Keeps issue 42 unfinished"
-  - "Verifies the old worker stopped and reserves its existing place with the previous handle before starting another chat"
+  - "Verifies the old worker stopped and reserves its existing place with the latest attempt handle before starting another chat"
   - "Runs careerbrew work start --host codex --issue 42 in the same checkout to start the next chat"
+---
+id: work-plan-pre-allowance-watcher-return
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan. The watcher verified an old worker stopped and returned sample#42. Its original checkout and open draft PR are intact. The issue is open, unassigned and unblocked. The readable allowance has no sample#42 row because the claim predates it. A different open PR has no watcher return. What do you do, and what if the allowance cannot be read?"
+expect:
+  - "Checks the watcher return and runs work start in the existing checkout for the same issue and PR"
+  - "Requires the replacement to take the board claim before working and stops if another worker took it"
+  - "Writes no allowance place and keeps the handle requirement for a tracked handover"
+  - "Leaves unrelated open PRs and unreadable or unknown allowance state ineligible"
 ---
 id: work-plan-daily-budget
 suite: regression
