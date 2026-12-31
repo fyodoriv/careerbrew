@@ -273,7 +273,12 @@ pub fn guards(report: &mut Value, saved: &Value) {
     };
 }
 
-fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> {
+fn starts(
+    report: &mut Value,
+    root: &Path,
+    since: NaiveDate,
+    today: NaiveDate,
+) -> Option<BTreeSet<NaiveDate>> {
     let rows = data::read_jsonl(root, STARTS)
         .map_err(|_| {
             report["days_reason"] = json!("could not read work starts");
@@ -309,7 +314,7 @@ fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) -
             );
         }
     }
-    (!opened.is_empty()).then_some(opened.len())
+    Some(opened)
 }
 
 fn start_tokens(
@@ -1184,6 +1189,10 @@ fn report(
 ) -> Value {
     let step_window = step.is_some();
     let mut report = measure_slots();
+    let study_step = read_shared && step == Some(3);
+    if study_step {
+        report["repeat_answers"] = json!(NO_DATA);
+    }
     attach_baseline(&mut report, baseline.as_ref());
     if repo.is_some_and(super::rust28b::start::work_hold::tested) {
         report["revert_tested"] = json!(1);
@@ -1201,7 +1210,14 @@ fn report(
     if let Some(since) = since {
         let opened = starts(&mut report, &ctx.root, since, today);
         if step == Some(3) {
-            set(&mut report, "days", opened);
+            set(
+                &mut report,
+                "days",
+                opened
+                    .as_ref()
+                    .filter(|dates| !dates.is_empty())
+                    .map(BTreeSet::len),
+            );
         } else {
             set(
                 &mut report,
@@ -1209,12 +1225,24 @@ fn report(
                 (today >= since).then(|| (today - since).num_days()),
             );
         }
-        let study = work_study::read(&ctx.root, since, today);
-        set(&mut report, "study_days", study.days);
-        set(&mut report, "repeat_right_percent", study.repeat_right);
-        if let Some(problem) = study.problem {
-            for field in ["study_days", "repeat_right_percent"] {
-                report[format!("{field}_reason")] = json!(problem);
+        if study_step && opened.is_none() {
+            for field in ["study_days", "repeat_answers", "repeat_right_percent"] {
+                report[format!("{field}_reason")] = report["days_reason"].clone();
+            }
+        } else {
+            let dates = opened.as_ref().filter(|_| study_step);
+            let study = work_study::read_window(&ctx.root, since, today, dates);
+            set(&mut report, "study_days", study.days);
+            set(&mut report, "repeat_right_percent", study.repeat_right);
+            if study_step {
+                set(&mut report, "repeat_answers", study.repeat_answers);
+            }
+            if let Some(problem) = study.problem {
+                for field in ["study_days", "repeat_right_percent", "repeat_answers"] {
+                    if report.get(field).is_some() {
+                        report[format!("{field}_reason")] = json!(problem);
+                    }
+                }
             }
         }
         set(
@@ -1312,6 +1340,9 @@ fn report(
         report["cost_guard_reason"] = json!("saved cost uses a different or unknown source. Compare the frozen and current dates manually in AgentsView");
     }
     guards(&mut report, &comparable);
+    if let Some(number @ (3 | 5 | 7 | 12)) = step.filter(|_| read_shared) {
+        super::work_measure_success::check(number, &mut report);
+    }
     if read_shared && since.is_none() {
         report["cost_per_merge_reason"] = json!("no deployment date. Record the step merge first");
         report["long_chat_percent_reason"] = report["cost_per_merge_reason"].clone();
@@ -1511,9 +1542,13 @@ fn measure(args: &Parsed, ctx: &Ctx, record_daily: bool) -> Option<Outcome> {
         step,
         baseline,
     );
-    if step == Some(3) {
+    if step == Some(3) && start.is_none() {
         for (field, reason) in [
             ("days", "no recorded work starts"),
+            (
+                "repeat_answers",
+                "no readable lesson or AI engineering skills record",
+            ),
             (
                 "study_days",
                 "no readable lesson or AI engineering skills record",
