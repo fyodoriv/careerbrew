@@ -833,9 +833,11 @@ fn save_baseline(
         });
         set(&mut report, "runner_minutes_per_merge", runner);
     }
-    // A retry may fill holes only, even when a reader refreshes related fields.
+    // A partial study count is provisional until the study reader clears its reason.
+    // Keep all completed values even when a reader refreshes related fields.
     for (key, value) in baseline["metrics"].as_object()? {
-        if value != NO_DATA {
+        let partial_study = key == "study_days" && !previous_problem.is_null();
+        if value != NO_DATA && !partial_study {
             report[key] = value.clone();
         }
     }
