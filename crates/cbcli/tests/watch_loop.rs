@@ -3128,6 +3128,63 @@ fn repaired(home: &Home) {
 }
 
 #[test]
+fn once_names_a_link_in_place_of_a_file() {
+    let home = Home::new();
+    let path = home.data().join("metrics.jsonl");
+    std::os::unix::fs::symlink(".plaintext", &path).unwrap();
+    one_cause(
+        home.run(ONCE),
+        "A data file is a link or a folder. Put the real file back.",
+    );
+    fs::remove_file(path).unwrap();
+    home.write("metrics.jsonl", "");
+    repaired(&home);
+}
+
+#[test]
+fn once_names_a_folder_in_place_of_a_file() {
+    let home = Home::new();
+    let path = home.data().join("work/board.jsonl");
+    fs::create_dir(&path).unwrap();
+    one_cause(
+        home.run(ONCE),
+        "A data file is a link or a folder. Put the real file back.",
+    );
+    fs::remove_dir(path).unwrap();
+    home.write("work/board.jsonl", "");
+    repaired(&home);
+}
+
+#[test]
+fn once_names_broken_suggestions() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("day/suggestions.jsonl", "broken\n");
+    let out = home.run(ONCE);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        "error: day/suggestions.jsonl: cannot read the suggestions (fix: restore it from a backup). Nothing was changed.\n"
+    );
+    home.write("day/suggestions.jsonl", "");
+    repaired(&home);
+}
+
+#[test]
+fn once_names_an_empty_task_file() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "");
+    let out = home.run(ONCE);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        "error: work/tasks.yaml: cannot read the task list (fix: restore it from a backup). Nothing was changed.\n"
+    );
+    home.write("work/tasks.yaml", ONE_TASK);
+    repaired(&home);
+}
+
+#[test]
 fn once_names_another_checkout() {
     let home = Home::new();
     one_cause(
