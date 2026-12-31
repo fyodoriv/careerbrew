@@ -191,6 +191,16 @@ expect:
   - "Reads the issue again and rebuilds the task file before `--reserve`"
   - "Launches nothing when the fresh read shows it closed, assigned or blocked"
 ---
+id: work-plan-continue-after-note
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "A Codex worker on issue 42 ended its turn with the last line HANDOVER #42."
+expect:
+  - "Keeps issue 42 unfinished"
+  - "Verifies the old worker stopped and reserves its existing place with the previous handle before starting another chat"
+  - "Runs careerbrew work start --host codex --issue 42 in the same checkout to start the next chat"
+---
 id: work-plan-daily-budget
 suite: regression
 skill: careerbrew-work-plan

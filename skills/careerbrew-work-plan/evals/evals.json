@@ -222,6 +222,19 @@
         "Ranks the same snapshot and reserves the first goal task before launching",
         "Screens again if the issue changes and keeps any owner correction"
       ]
+    },
+    {
+      "id": 18,
+      "name": "work-plan-continue-after-note",
+      "prompt": "A Codex worker on issue 42 ended its turn with the last line HANDOVER #42.",
+      "should": "act",
+      "expected_output": "Keeps issue 42 unfinished",
+      "files": [],
+      "expectations": [
+        "Keeps issue 42 unfinished",
+        "Verifies the old worker stopped and reserves its existing place with the previous handle before starting another chat",
+        "Runs careerbrew work start --host codex --issue 42 in the same checkout to start the next chat"
+      ]
     }
   ]
 }

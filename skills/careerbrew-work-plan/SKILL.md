@@ -200,6 +200,8 @@ Then rank again (step 1) and give the host its next ready task (step 2). Do this
 
 **Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker, write a `stopped` row (step 3a), and keep its place for a relaunch (step 3, **Relaunch in the same place**).
 
+A worker whose last line is `HANDOVER #N` has unfinished work. Follow **Relaunch in the same place** first. After the old worker stops, reserve its existing place with the previous handle. Start the next chat in the same checkout with `careerbrew work start` for that host and issue.
+
 **Review round cap.** A PR gets at most two failed judge or review rounds. A worker's answer to a finding, checked again by the same reviewer, is part of the same round. After the second failure, do one of these:
 
 - give the task to another host, or
@@ -215,7 +217,7 @@ The same worker never gets a third round on that PR.
 
 ## 5. Report
 
-Report at 9 am and 6 pm by default in one table of host, task, PR and state. Save questions as above. Use `--urgent leak` for leaks or `--urgent main-broken` when main fails. Run `careerbrew day question due --json` each pass (09:00 and 16:00, leaks now, main after an hour unless repaired). Write a suggested answer for each `needs_pick`, then show all its asks.
+Report at 9 am and 6 pm by default in one table of host, task, PR and state. Save questions as above. Put every ask on one list so the owner spends about 30 minutes a day on questions and reports. Use `--urgent leak` for leaks or `--urgent main-broken` when main fails. Run `careerbrew day question due --json` each pass (09:00 and 16:00, leaks now, main after an hour unless repaired). Write a suggested answer for each `needs_pick`, then show all its asks.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract

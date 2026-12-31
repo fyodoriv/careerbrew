@@ -4,3 +4,5 @@ crates/cbcli/src/steps/work_start.rs,keep-native,rust-00,Print one bounded worke
 crates/cbcli/tests/step_work_start.rs,keep-native,rust-00,Worker checkout and hook approval cases (#3454)
 crates/cbcli/tests/step_work_budget.rs,keep-native,rust-00,Daily cost and brief privacy cases (US-3160)
 crates/cbcli/src/steps/work_budget.rs,keep-native,rust-00,Offline daily cost warning in the brief (US-3160)
+crates/cbcli/src/steps/work_chat.rs,keep-native,rust-00,Check current chat size and save encrypted notes (US-3160)
+crates/cbcli/tests/step_work_chat.rs,keep-native,rust-00,Chat size and note retention cases (US-3160)

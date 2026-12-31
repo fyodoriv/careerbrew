@@ -1054,6 +1054,7 @@ fn separator_before_action_values_matches_python() {
             // outside the day prefix. It must already be absent before replay.
             assert!(!got.stdout.contains("careerbrew work brief"));
             assert!(!got.stdout.contains("careerbrew work start"));
+            assert!(!got.stdout.contains("careerbrew work chat"));
             // Intentional difference #3166: the native day.start consent note.
             got.stdout = common::before_loaded_stamp(&recorded_repair_help(&got.stdout))
                 // #1 intentional difference: the note names `day update --skip`.

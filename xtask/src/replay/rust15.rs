@@ -265,6 +265,11 @@ fn component_side(root: &Path, program: &Path, plant: Option<&str>) -> Result<Ve
         let after = observed_files(&owned, &owned)?;
         let counts = write_counts(&state, &after);
         let stdout = normalized_text(&stdout, &owned);
+        let stdout = if *id == "work-session" {
+            super::question_hours::recorded(&stdout)
+        } else {
+            stdout
+        };
         let operations = logs.appended(&owned, normalized_text)?;
         let leaked = PRIVATE_MARKERS
             .iter()

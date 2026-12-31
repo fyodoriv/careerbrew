@@ -1162,6 +1162,7 @@ const NEW_COMMANDS: &[&str] = &[
     // Intentional difference #3160: omit the native-only brief and start rows from replay.
     "work.brief",
     "work.start",
+    "work.chat",
     "work.rank",
     "work.label",
     "work.teacher",

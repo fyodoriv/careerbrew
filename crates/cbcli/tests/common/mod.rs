@@ -2313,7 +2313,10 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
     (",label,teacher,tokens,", ",label,tokens,"),
     (", label, teacher, tokens,", ", label, tokens,"),
     ("    teacher             open today's teaching chat beside the work\n", ""),
-    // Intentional difference #3160: remove start and brief before replaying the measure change.
+    // Intentional difference #3160: remove chat, start and brief before replaying the measure change.
+    (",start,chat,measure,", ",start,measure,"),
+    (", start, chat, measure,", ", start, measure,"),
+    ("    chat                check the current chat and save a short handover\n", ""),
     (",brief,start,measure,", ",brief,measure,"),
     (", brief, start, measure,", ", brief, measure,"),
     ("    start               print one worker launch and first message\n", ""),
@@ -2340,6 +2343,7 @@ pub const NEWER_PAGES: &[&str] = &[
     "work measure",
     "work brief",
     "work start",
+    "work chat",
     "work rank",
     "work label",
     "work teacher",
@@ -2404,7 +2408,8 @@ pub fn before_session_contract(text: &str) -> String {
     let key = format!(", \"goal_contract\": {}", serde_json::json!(goal));
     // #35 added the default work scope sentence.
     let scope = " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.";
-    text.replace(goal, "")
+    before_question_hours(&text).replace(goal, "")
+        .replace("the batched ask (`careerbrew day question due`) holds every session's questions.", "the batched ask (`careerbrew day question recheck`) holds every session's questions.")
         .replace(&key, "")
         .replace(scope, "")
         .replace(
@@ -2412,6 +2417,25 @@ pub fn before_session_contract(text: &str) -> String {
             "agent session `<emoji> <name>`",
         )
         .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+}
+
+/// #3160: restore only the prompts in the frozen answers. Day run and
+/// question list now share a summary but had different instructions.
+pub fn before_question_hours(text: &str) -> String {
+    let summary = if text.contains("why each step waits: careerbrew day run --json (steps[].why)") {
+        " open; ask them once after the last step: careerbrew day question recheck"
+    } else {
+        " open; before the batched ask: careerbrew day question recheck"
+    };
+    text.replace(" open; asked at 09:00 and 16:00: careerbrew day question due", summary)
+        .replace(" open from the work day; asked at 09:00 and 16:00: careerbrew day question due", " open from the work day; recheck them before you ask: careerbrew day question recheck")
+        .replace(" recheck); asked at 09:00 or 16:00: careerbrew day question due", " recheck); ask it after the last step: careerbrew day question recheck")
+        .replace("the main session asks it at 09:00 or 16:00 (careerbrew day question due)", "the main session asks it in the one batched ask (careerbrew day question recheck)")
+        // Sealed fixtures mask either "question" or "session" before replay.
+        .replace(" recheck); asked at 09:00 or 16:00: careerbrew day [REDACTED] due", " recheck); ask it after the last step: careerbrew day [REDACTED] recheck")
+        .replace("the main session asks it at 09:00 or 16:00 (careerbrew day [REDACTED] due)", "the main session asks it in the one batched ask (careerbrew day [REDACTED] recheck)")
+        .replace("the main [REDACTED] asks it at 09:00 or 16:00 (careerbrew day question due)", "the main [REDACTED] asks it in the one batched ask (careerbrew day question recheck)")
+        .replace("Show only what `careerbrew day question due --json` lists (09:00 and 16:00; at once a leak, or a broken main after an hour). It rechecks the due ones and drops closed items.", "Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age.")
 }
 
 /// Intentional difference (#3189): one new line counts the saved checks that

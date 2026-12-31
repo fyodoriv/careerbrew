@@ -1338,7 +1338,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     );
     let kind = careerbrew_workday::questions::kind(field("recheck"));
     let line = format!(
-        "question {} saved for {} ({kind} recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n",
+        "question {} saved for {} ({kind} recheck); the main session asks it at 09:00 or 16:00 (careerbrew day question due)\n",
         field("id"),
         field("step"),
     );
@@ -2875,7 +2875,7 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     if !open.is_empty() {
         text.push_str(&format!(
-            "questions: {} open; ask them once after the last step: careerbrew day question recheck\n",
+            "questions: {} open; asked at 09:00 and 16:00: careerbrew day question due\n",
             open.len()
         ));
     }
@@ -3530,8 +3530,13 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     careerbrew_workday::questions::trust(root, recheck);
     let field = |key: &str| q.get(key).and_then(Value::as_str).unwrap_or("");
     let line = if field("closed").is_empty() {
+        let when = match urgent {
+            Some("leak") => "now",
+            Some("main-broken") => "after an hour if still broken",
+            _ => "at 09:00 or 16:00",
+        };
         format!(
-            "question {} saved for {} ({} recheck); ask it after the last step: careerbrew day question recheck\n",
+            "question {} saved for {} ({} recheck); asked {when}: careerbrew day question due\n",
             field("id"),
             field("step"),
             careerbrew_workday::questions::kind(field("recheck"))

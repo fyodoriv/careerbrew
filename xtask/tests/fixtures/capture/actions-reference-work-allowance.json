@@ -5753,6 +5753,47 @@
   "agent_note": null
  },
  {
+  "name": "work.chat",
+  "command": "careerbrew work chat",
+  "help": "check the current chat and save a short handover",
+  "args": [
+   {
+    "name": "issue",
+    "flag": "--issue",
+    "kind": "int",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "positive issue number",
+    "default": null
+   },
+   {
+    "name": "handover",
+    "flag": "--handover",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "save notes from a temporary file outside the checkout",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "print the result as JSON",
+    "default": null
+   }
+  ],
+  "ui": false,
+  "terminal_only": "only the worker terminal knows the current chat and checkout",
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "work.measure",
   "command": "careerbrew work measure",
   "help": "measure the /work change plan from local evidence",

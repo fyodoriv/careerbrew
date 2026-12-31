@@ -366,3 +366,74 @@ fn stale_urgent_mark_does_not_follow_a_reused_id() {
         serde_json::json!([])
     );
 }
+
+#[test]
+fn ordinary_add_names_the_two_hours() {
+    let out = home().ok(
+        &at("08:50"),
+        &[
+            "day",
+            "question",
+            "add",
+            "plan",
+            "Choose a label?",
+            "--recheck",
+            "true",
+        ],
+    );
+    assert!(
+        out.contains("asked at 09:00 or 16:00: careerbrew day question due"),
+        "{out}"
+    );
+    assert!(!out.contains("day question recheck"), "{out}");
+}
+
+#[test]
+fn urgent_add_names_only_its_own_deadline() {
+    for (kind, when) in [
+        ("leak", "now"),
+        ("main-broken", "after an hour if still broken"),
+    ] {
+        let out = home().ok(
+            &at("08:50"),
+            &[
+                "day",
+                "question",
+                "add",
+                "plan",
+                "Pause?",
+                "--recheck",
+                "true",
+                "--urgent",
+                kind,
+            ],
+        );
+        assert!(
+            out.contains(&format!("asked {when}: careerbrew day question due")),
+            "{out}"
+        );
+        assert!(!out.contains("09:00") && !out.contains("16:00"), "{out}");
+    }
+}
+
+#[test]
+fn day_run_routes_both_instructions_to_due() {
+    let plan = home().json(&at("08:50"), &["day", "run", "--json"]);
+    for field in ["questions", "sessions"] {
+        let text = plan[field].as_str().unwrap();
+        assert!(
+            text.contains("careerbrew day question due"),
+            "{field}: {text}"
+        );
+        assert!(!text.contains("after the last step"), "{field}: {text}");
+    }
+}
+
+#[test]
+fn list_only_gives_a_command_for_open_questions() {
+    let h = home();
+    let list = || h.ok(&at("08:50"), &["day", "question", "list"]);
+    assert_eq!(list().trim(), "questions: 0 open");
+    add(&h, "08:50", "Choose a label?", "", "true");
+    assert!(list().contains("asked at 09:00 and 16:00: careerbrew day question due"));
+}

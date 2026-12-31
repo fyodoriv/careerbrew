@@ -4,6 +4,8 @@ source "$(dirname "$0")/lib.sh"
 export CAREERBREW_NOW=2026-12-09T10:00+00:00
 unset CAREERBREW_WORK_ARGS CAREERBREW_WORK_LEGACY CAREERBREW_WORK_PLAN
 cb init >/dev/null
+out="$(CLAUDE_CODE_SESSION_ID= CODEX_THREAD_ID= ORCA_AGENT_SESSION_ID= cb work chat --json)"
+expect "$out" '"unknown"' "no calling chat in the story fixture"
 cat > "$SCRATCH/bin/gh" <<'GH'
 #!/bin/sh
 echo '[{"number":42,"labels":[],"assignees":[]}]'
