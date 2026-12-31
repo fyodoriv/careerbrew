@@ -3218,6 +3218,20 @@ fn watcher_returns_need_a_later_finish_and_never_certify_a_worker_handover() {
     }
     seed(&h, "work/board.jsonl", &rows);
     assert_eq!(step_report(&h, "6", None)["repairs_ok"], 3);
+    // The fourth issue returns twice before one finish.
+    for (kind, number, chat, host, text) in [
+        ("claim", 2, "b", "codex", ""),
+        ("handover", 2, "@watcher", "watcher", "Worker stopped."),
+        ("claim", 3, "c", "codex", ""),
+        ("finished", 3, "c", "codex", ""),
+    ] {
+        id += 1;
+        let row = json!({"id":format!("b{id}"),"kind":kind,"task":"issue:sample/one#4",
+            "number":number,"chat":chat,"host":host,"process":null,"at":"2026-12-03T12:00:00Z","text":text,"answers":null});
+        rows.push_str(&format!("{row}\n"));
+    }
+    seed(&h, "work/board.jsonl", &rows);
+    assert_eq!(step_report(&h, "6", None)["repairs_ok"], 5);
     deploy(&h, 4);
     assert_eq!(step_report(&h, "4", None)["handover_on_board"], 0);
 }

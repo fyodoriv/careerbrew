@@ -140,6 +140,14 @@ pub(crate) fn mode(root: &Path, shared: bool) -> std::io::Result<Held> {
 }
 
 fn hold(path: &Path, shared: bool) -> std::io::Result<Held> {
+    hold_using(path, shared, File::lock)
+}
+
+fn hold_using(
+    path: &Path,
+    shared: bool,
+    exclusive: fn(&File) -> std::io::Result<()>,
+) -> std::io::Result<Held> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -168,7 +176,7 @@ fn hold(path: &Path, shared: bool) -> std::io::Result<Held> {
             if shared {
                 opened.lock_shared()?;
             } else {
-                opened.lock()?;
+                exclusive(&opened)?;
             }
             (Rc::new(opened), shared)
         }
@@ -217,6 +225,22 @@ pub fn with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result
 pub fn with_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<T> {
     let _locks = hold_rows(path)?;
     Ok(f())
+}
+
+/// Like [`with_lock`], including nested writes on this thread, but skip busy rows.
+pub fn try_with_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<Option<T>> {
+    let mut locks = Vec::new();
+    for name in event_folder_lock(path)
+        .into_iter()
+        .chain(std::iter::once(lock_path(path)))
+    {
+        match hold_using(&name, false, |file| file.try_lock().map_err(Into::into)) {
+            Ok(lock) => locks.push(lock),
+            Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(None),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(Some(f()))
 }
 
 /// `store.append_jsonl` for rows already encoded as JSON lines.

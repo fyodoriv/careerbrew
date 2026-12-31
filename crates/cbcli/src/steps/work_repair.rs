@@ -17,7 +17,6 @@ pub(super) fn watcher_row(row: &Record) -> bool {
         && row.chat == WATCHER
         && row.kind == Kind::Handover
         && row.process.is_none()
-        && row.text == Return::TEXT
 }
 
 fn hand_back(
@@ -55,7 +54,11 @@ fn hand_back(
         if newer && work_board::status(row) == "alive" {
             return Ok(None);
         }
-        if answers.is_none() && row.task == task && row.kind.message() {
+        if answers.is_none()
+            && row.task == task
+            && row.kind.message()
+            && !matches!(row.kind, Kind::Question | Kind::ReviewRequest)
+        {
             answers = Some(row.id.clone());
         }
         if !newer && answers.is_some() {
@@ -108,12 +111,16 @@ fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize) -> Result<(), ()> 
             return Err(());
         }
         let mut changed = false;
-        work_board::change(ctx, |locked| {
-            let row = hand_back(locked, original, &candidate)?;
-            changed = row.is_some();
-            Ok((row, String::new(), 0))
+        let result = careerbrew_vault::lock::try_with_lock(&path, || {
+            work_board::change(ctx, |locked| {
+                let row = hand_back(locked, original, &candidate)?;
+                changed = row.is_some();
+                Ok((row, String::new(), 0))
+            })
         })
         .map_err(|_| ())?;
+        let Some(write) = result else { break };
+        write.map_err(|_| ())?;
         *returned += usize::from(changed);
     }
     Ok(())
@@ -160,6 +167,38 @@ pub(super) fn measure(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate, rep
     match finished(ctx, since, today) {
         Ok(n) => report["repairs_ok"] = json!(n),
         Err(reason) => report["repairs_ok_reason"] = json!(reason),
+    }
+}
+
+#[test]
+fn changed_holder_before_lock_cancels_the_return() {
+    let claim = json!({"id":"b1","task":"issue:sample/one#42","number":1,
+        "kind":"claim","host":"codex","chat":"a","process":{"pid":42,"started_at":"earlier"},
+        "at":"2026-12-01T12:00:00Z","text":"","answers":null});
+    let original: Record = serde_json::from_value(claim.clone()).unwrap();
+    let candidate = Return {
+        task: &original.task,
+        number: 1,
+        chat: "a",
+        host: "codex",
+        latest: None,
+    };
+    for kind in ["claim", "handover", "finished"] {
+        let mut locked = Board::default();
+        locked
+            .push(serde_json::from_value(claim.clone()).unwrap())
+            .unwrap();
+        let mut changed = claim.clone();
+        changed["id"] = "b2".into();
+        changed["kind"] = kind.into();
+        changed["process"]["started_at"] = "later".into();
+        if kind == "handover" {
+            changed["text"] = "checkpoint".into();
+        }
+        locked
+            .push(serde_json::from_value(changed).unwrap())
+            .unwrap();
+        assert!(hand_back(&locked, &original, &candidate).unwrap().is_none());
     }
 }
 
