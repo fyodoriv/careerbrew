@@ -265,6 +265,27 @@ fn work_hours_and_waits_are_pythons() {
 }
 
 #[test]
+fn plaintext_board_warns_once_and_keeps_running() {
+    let home = Home::new();
+    home.write("work/board.jsonl",concat!(r#"{"id":"b1","kind":"claim","task":"issue:sample/one#42","number":1,"chat":"a","host":"codex","process":{"pid":2147483647,"started_at":"old"},"at":"2026-12-02T12:00:00Z","text":"","answers":null}"#,"\n"));
+    let before = fs::read(home.data().join("work/board.jsonl")).unwrap();
+    let out = home.run(&["__day-watch", "--interval=1", "--turns=2"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .matches("watcher: cannot return tasks")
+            .count(),
+        1
+    );
+    assert_eq!(
+        fs::read(home.data().join("work/board.jsonl")).unwrap(),
+        before
+    );
+    assert_eq!(home.state()["last_cycle"]["added"], 0);
+}
+
+#[test]
 fn two_quiet_turns_leave_what_python_leaves() {
     let home = Home::new();
     home.write("day/watch.loop.999999.lock", "999999");
@@ -1205,6 +1226,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             name,
             "a connector with no user and no token"
                 | "a github connector with days as text"
+                | "proposed task with no why"
                 | "a sparse notice with pop-ups on"
                 | "notices nested deeper than Rust reads"
                 | "an evidence time with no zone"
@@ -3298,13 +3320,29 @@ fn once_does_not_call_readable_suggestions_damaged() {
             home.write("work/tasks.yaml", ONE_TASK);
         }
         home.write("day/suggestions.jsonl", row);
+        if work {
+            home.write(
+                "plugins.lock.json",
+                r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+            );
+            home.write(
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\n",
+            );
+        }
         let out = home.run(ONCE);
         let text = String::from_utf8_lossy(&out.stderr);
         assert!(
             !text.contains("Restore") && !text.contains("damaged"),
             "{text}"
         );
-        one_cause(out, "Manual turn stopped. Cannot build today's inbox from the saved data. Run careerbrew day check.");
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let inbox = fs::read_to_string(home.data().join("day/inbox.json")).unwrap();
+        assert_eq!(
+            inbox.contains("Review (suggested by plugin demo)"),
+            work,
+            "{inbox}"
+        );
         fs::remove_file(home.data().join("day/suggestions.jsonl")).unwrap();
         repaired(&home);
     }
@@ -3317,7 +3355,12 @@ fn once_does_not_call_a_user_proposal_a_broken_inbox() {
         "work/tasks.yaml",
         &ONE_TASK.replace("status: open", "status: proposed"),
     );
-    one_cause(home.run(ONCE), "Manual turn stopped. Cannot build today's inbox from the saved data. Run careerbrew day check.");
+    repaired(&home);
+    let inbox = fs::read_to_string(home.data().join("day/inbox.json")).unwrap();
+    assert!(
+        inbox.contains("Plan t1: Ship the parser cleanup (added by user: no reason given)"),
+        "{inbox}"
+    );
     home.write("work/tasks.yaml", ONE_TASK);
     repaired(&home);
 }
@@ -3386,6 +3429,32 @@ fn once_names_cpu_history() {
     );
     home.write("day/watch.json", r#"{"state":"on","cpu_history":[]}"#);
     repaired(&home);
+}
+
+#[test]
+fn once_keeps_the_cursor_error_before_a_bad_impact() {
+    let home = Home::new();
+    home.write("day/cursors.json", r#"{"feed":{"at":"invalid"}}"#);
+    home.write(
+        "work/tasks.yaml",
+        "tasks: [{id: t1, title: First, status: done, measured_impact: saved}]",
+    );
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. Cannot use the source cursors in day/cursors.json. Check each source and its time.",
+    );
+}
+
+#[test]
+fn once_keeps_the_cursor_error_when_pm_edits_are_unused() {
+    let home = Home::new();
+    home.write("day/cursors.json", r#"{"feed":{"at":"invalid"}}"#);
+    // Without a saved update or a matching draft, this log is never needed.
+    home.write("day/pm-edits.jsonl", "{");
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. Cannot use the source cursors in day/cursors.json. Check each source and its time.",
+    );
 }
 
 #[test]

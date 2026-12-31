@@ -3365,7 +3365,9 @@ fn complete_proposals(
         let signal = if kind == "agent-task" {
             let id = cstr(item, "id")?;
             let (_, task) = proposed.iter().find(|(key, _)| key == id)?;
-            signals.completion(&from_canon(task), made, &now)?
+            let mut task = from_canon(task);
+            careerbrew_projects::priorities::migrate_link(&mut task);
+            signals.completion(&task, made, &now)?
         } else {
             let data = from_canon(super::rust14::get(item, "data")?);
             signals.item_completion(kind, &data, cstr(item, "why")?, made, &now)?
@@ -3582,8 +3584,41 @@ fn saved_summary(answer: &Canon, at: usize) -> Option<&Canon> {
     get(get(issues.get(at)?, "fields")?, "summary")
 }
 
-/// Refresh the promotion goal and ungrouped agent proposals.
-/// Leave unsupported sources, grouping and learned order to Python.
+fn plugin_items(store: &Store, root: &Path) -> Option<Vec<(String, Pairs)>> {
+    let rows = super::rust16::suggestion_rows(store, root)?;
+    let mut items = Vec::new();
+    if !rows.is_empty() {
+        let installed = careerbrew_setup::redaction::installed()?;
+        for row in rows {
+            let plugin = cstr(&row, "plugin")?;
+            if installed.iter().any(|item| item.name == plugin) {
+                items.push(inbox::stored_plugin_item(&row).ok()?);
+            }
+        }
+    }
+    Some(items)
+}
+
+fn proposed_task(task: &Canon, terms: &[String]) -> Option<(String, Pairs)> {
+    let tid = cstr(task, "id")?;
+    let title = cstr(task, "title")?;
+    let text = |key, default: &str| match super::rust14::get(task, key).filter(|v| inbox::truthy(v))
+    {
+        Some(value) => careerbrew_day::py_str_ordered(value),
+        None => Some(default.to_owned()),
+    };
+    inbox::proposed_task_item(
+        tid,
+        title,
+        &text("source", "agent")?,
+        &text("why", "")?,
+        terms,
+    )
+    .ok()
+}
+
+/// Refresh the promotion goal and ungrouped proposals.
+/// Leave grouping and learned order to Python.
 fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout()) || !super::rust18::same_repo() {
@@ -3719,20 +3754,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             }
             continue;
         }
-        let tid = cstr(&task, "id")?;
-        let title = cstr(&task, "title")?;
-        let why = cstr(&task, "why")?;
-        // A saved ID of any form is listed, as Python does; the view for an
-        // agent without a business grant shows only `t` and digits.
-        if cstr(&task, "source")? != "agent" || !ids.insert(tid.to_owned()) {
-            return None;
-        }
-        // The list cannot print an ID with a line break. With a Jira source,
-        // say so before Jira is asked, so Python asks it only once.
-        if show && jira.is_some() && tid.contains(['\n', '\r']) {
-            return None;
-        }
-        let (id, item) = inbox::agent_task_item(tid, title, why, &all_terms).ok()?;
+        let (id, item) = proposed_task(&task, &all_terms)?;
         proposed.push((id.clone(), task));
         fresh.push((id, item));
     }
@@ -3762,22 +3784,8 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if owner_rules.is_some() {
         fresh.extend(suggested);
     }
-    let plugin_items = || {
-        let rows = super::rust16::suggestion_rows(&store, root)?;
-        let mut items = Vec::new();
-        if !rows.is_empty() {
-            let installed = careerbrew_setup::redaction::installed()?;
-            for row in rows {
-                let plugin = cstr(&row, "plugin")?;
-                if installed.iter().any(|item| item.name == plugin) {
-                    items.push(inbox::stored_plugin_item(&row).ok()?);
-                }
-            }
-        }
-        Some(items)
-    };
     let start = fresh.len();
-    fresh.extend(plugin_items()?);
+    fresh.extend(plugin_items(&store, root)?);
     let plugin_range = start..fresh.len();
     let noted = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
@@ -3927,7 +3935,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     };
     // A plugin can be purged and reinstalled under the same name during
     // the request. Rebuild just its candidates under the Inbox lock.
-    let Some(current_plugins) = plugin_items() else {
+    let Some(current_plugins) = plugin_items(&store, root) else {
         return failed();
     };
     let plugins_changed = fresh[plugin_range.clone()] != current_plugins[..];

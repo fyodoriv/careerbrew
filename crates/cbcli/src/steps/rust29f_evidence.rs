@@ -44,6 +44,14 @@ fn rows(store: &Store<'_>, root: &Path, rel: &str) -> Option<Vec<Canon>> {
 fn found(ctx: &Ctx, store: &Store<'_>, git: Vec<Canon>) -> Option<Vec<Canon>> {
     let events = rows(store, &ctx.root, "work/feed/events.jsonl")?
         .into_iter()
+        // Older feed events can lack an ID. Only marked events need an
+        // evidence key. Keep rejecting malformed rows and non-text IDs.
+        .filter(|row| {
+            use crate::steps::rust14::get;
+            !matches!(row, Canon::Map(_))
+                || get(row, "id").is_some()
+                || get(row, "evidence").is_some_and(careerbrew_day::inbox::truthy)
+        })
         .map(|row| match crate::steps::rust14::get(&row, "id") {
             Some(Canon::Str(id)) => Some((id.clone(), row)),
             _ => None,
