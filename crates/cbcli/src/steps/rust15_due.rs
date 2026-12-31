@@ -27,7 +27,7 @@ fn valid_window(v: &Value) -> bool {
             .is_some_and(|t| window(t.and_utc().fixed_offset()) == t)
 }
 fn stamp(v: &Value) -> Option<Time> {
-    DateTime::parse_from_rfc3339(v.as_str()?).ok()
+    careerbrew_vault::clock::aware_at(v.as_str()?)
 }
 fn valid(v: &Value) -> bool {
     v.as_object().is_some_and(|obj| obj.len() == 3)
