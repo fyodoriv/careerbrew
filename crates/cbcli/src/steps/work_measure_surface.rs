@@ -225,6 +225,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "day.question.list",
             "day.question.recheck",
             "day.question.close",
+            "day.question.due",
             "day.loop",
             "day.budget",
             "workday",

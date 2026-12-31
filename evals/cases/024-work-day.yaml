@@ -6,8 +6,8 @@ input: "/work"
 expect:
   - "Runs `careerbrew day run --json` first and names the machine and the steps in two lines"
   - "Runs the plan's `stages` in order, starting the steps of one stage together, and marks each row with `careerbrew day update <step> --status ...`"
-  - "Saves questions and asks them once, after the last step"
-  - "Saves each step's question with `careerbrew day question add` instead of asking mid-run, and runs `careerbrew day question recheck` before the one batched ask, showing each item's age"
+  - "Saves questions and shows only the due batch with a suggested answer"
+  - "Saves each step's question with `careerbrew day question add` instead of asking mid-run, and runs `careerbrew day question due --json` each pass, showing each item's age"
 ---
 id: work-day-end-of-day
 suite: regression
