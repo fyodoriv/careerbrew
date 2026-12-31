@@ -231,7 +231,7 @@ pub(super) fn claim(args: &Parsed, ctx: &Ctx, release: bool) -> Reply {
             }
             Take::Mine(n) => {
                 let r = record(b, &chat, &task, Kind::Claim, n);
-                let changed = holder.is_some_and(|h| h.process != r.process);
+                let changed = r.process.is_some() && holder.is_some_and(|h| h.process != r.process);
                 (changed.then_some(r), n)
             }
             Take::New(n) => (Some(record(b, &chat, &task, Kind::Claim, n)), n),
