@@ -149,7 +149,7 @@ A saved label overrides the caller link and adds `worker` to the ranked task. An
 Each open task needs a positive integer `number`. Supply a nonblank `goal_link` string for linked work.
 Set the boolean flags `assigned`, `blocked`, `open_pr`, `broken_main`, `security` and `urgent` when true.
 The caller must check these facts first. Omission means false. Only the owner can request urgency.
-Nonempty `assignees` and a non-open `state` also exclude a task.
+Nonempty `assignees`, a blocked label, a previous finish receipt or a non-open `state` also exclude a task.
 
 The result gives ordered `tasks` with project, number, kind and reason, plus a nullable `notice`.
 Emergencies go first. Within a class, project rank comes first and ties keep input order.
@@ -157,7 +157,7 @@ Upkeep gets at most one place in each five ordinary starts of an ISO week, and f
 The week counts across batches, so five one-task calls give the same order as one five-task call.
 Extra goals may fill an unused upkeep place. Never fill missing goal places with extra upkeep.
 A preview records nothing. After a worker is live, run the same snapshot with `--started PROJECT#N`.
-A repeat records nothing, urgent work takes no place, and a task outside the ranked list is refused.
+A repeat records nothing, urgent work takes no place, and an unavailable task or a second upkeep start beyond the allowance is refused.
 After the merge, run `careerbrew work rank --finished PROJECT#N`.
 `careerbrew work measure` then reports `goal_percent` and `goal_percent_without_rebuild` once ten tasks outside the rebuild are finished in its window.
 A task is part of the rebuild when it sets `rebuild: true`, has the `work-revamp` label, or is careerbrew issue 3158 to 3171.

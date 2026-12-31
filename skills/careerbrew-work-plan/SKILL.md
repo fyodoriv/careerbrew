@@ -27,7 +27,7 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 3. Order them: careerbrew tasks first while a job search is near (`careerbrew jobs week` shows it), then by priority label.
 4. Run `scripts/open-work.sh` (or the repo's open-work check) in each repo first. A worker's open PR is continued, never started again.
 5. Rank the ready tasks. Write them to a new private file (`mktemp`), one batch per project in the order of line 3: `[{"project":"sample","tasks":[{"number":7,"title":"…","body":"…","labels":[],"assignees":[],"state":"open"}]}]`. Set `blocked`, `open_pr`, `urgent` (only when the owner asked), `security`, `broken_main` and `goal_link` when they apply. A failed read is `{"project":"sample","error":true}`. Leave `public` unset, so this step makes no hosted model call. Then run `careerbrew work label --screen < "$tasks"` and `careerbrew work rank --tasks "$tasks" --json`.
-6. Take tasks in the ranked order. A task the command leaves out does not start: its project was removed, it is taken, or the week's upkeep place is used. Read `notice` and `warnings`; on a failed command keep the order of line 3 and say so once. Ranking previews spend nothing.
+6. Take tasks in the ranked order. A task the command leaves out does not start: its project was removed, it is taken, or the week's upkeep place is used. Read `notice` and `warnings`; on a failed rank, pause new launches and say why once. Refresh the ranking before each launch. Previews spend nothing.
 
 ## 2. Pick one task per host
 

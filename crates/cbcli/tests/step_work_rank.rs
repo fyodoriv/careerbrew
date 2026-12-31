@@ -115,6 +115,8 @@ fn urgent_work_takes_no_slot_and_upkeep_alone_gets_one() {
     assert_eq!(picked(&home, "5", &tasks), [23, 21]);
     let rest = json!([{"project":"gamma","tasks":[{"number":22}]}]);
     assert!(picked(&home, "5", &rest).is_empty());
+    let refused = command(&home, &["--started", "gamma#22"], &rest);
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
     common::strict("2027-01-04T12:00:00");
     assert_eq!(picked(&home, "5", &rest), [22]);
 }

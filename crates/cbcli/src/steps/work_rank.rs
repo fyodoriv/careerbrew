@@ -52,6 +52,15 @@ fn nonempty(value: &Value) -> bool {
 fn eligible(task: &Value) -> Result<bool, &'static str> {
     // A malformed availability flag is not evidence that a task is free.
     let mut free = true;
+    if let Some(labels) = task.get("labels") {
+        for label in labels.as_array().ok_or("labels")? {
+            let name = label
+                .as_str()
+                .or_else(|| label["name"].as_str())
+                .ok_or("labels")?;
+            free &= !name.eq_ignore_ascii_case("blocked");
+        }
+    }
     for key in ["assigned", "blocked", "open_pr", "assignees", "state"] {
         let Some(value) = task.get(key) else { continue };
         let available = match key {
@@ -427,6 +436,10 @@ fn flag(task: &Value, key: &str, location: &str, warnings: &mut Vec<String>) -> 
 }
 
 fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
+    // A receipt retry accepts the original arguments, even if the caller
+    // already removed the snapshot. Only a new start reads the file.
+    let path = args.text("tasks");
+    let limit = args.int("limit").unwrap_or(5);
     let confirmed = match (args.text("started"), args.text("finished")) {
         (Some(_), Some(_)) => return Err("use --started or --finished, not both".into()),
         (_, Some(task)) => return finish(ctx, task),
@@ -439,11 +452,11 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
             return Ok(receipt(&key, row, false));
         }
     }
-    let limit = usize::try_from(args.int("limit").unwrap_or(5))
+    let limit = usize::try_from(limit)
         .ok()
         .filter(|n| *n > 0)
         .ok_or("set --limit to a positive integer")?;
-    let batches = snapshot(ctx, args.text("tasks"))?;
+    let batches = snapshot(ctx, path)?;
     let mut warnings = Vec::new();
     let projects = membership(ctx)
         .map_err(|message| warnings.push(message.to_owned()))
@@ -533,6 +546,13 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                 warnings.push(format!("{location}: supply a positive integer number"));
                 continue;
             };
+            let receipt = record
+                .as_ref()
+                .ok()
+                .and_then(|rows| rows.get(&format!("{name}#{number}")));
+            if receipt.is_some_and(|row| row.get("finished").is_some()) {
+                continue;
+            }
             let label = &labels[name][number.to_string()];
             let availability = eligible(task);
             if let Err(key) = availability {
@@ -556,9 +576,7 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     worker: label["worker"].as_str(),
                     emergency: None,
                     rebuild: false,
-                    started: record
-                        .as_ref()
-                        .is_ok_and(|rows| rows.contains_key(&format!("{name}#{number}"))),
+                    started: receipt.is_some(),
                 });
                 queue.len() - 1
             });
@@ -592,6 +610,17 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
         let key = format!("{name}#{number}");
         return change_starts(ctx, |rows| {
             let new = !rows.contains_key(&key);
+            if new
+                && ranked
+                && !task.goal
+                && task.emergency.is_none()
+                && !week(rows, today).upkeep_allowed()
+            {
+                return Err(
+                    "The weekly upkeep place is taken. Rank again before starting another worker."
+                        .into(),
+                );
+            }
             let row = rows.entry(key.clone()).or_insert_with(|| {
                 json!({"kind":if task.goal {"goal"} else {"upkeep"},
                     "emergency":task.emergency.is_some(),"rebuild":task.rebuild,

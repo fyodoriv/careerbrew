@@ -64,11 +64,11 @@ fn open_plan(setting: &str) -> Option<Option<u64>> {
     // gh lists newest first. One bad row makes the whole answer unreadable.
     let mut ready = None;
     for row in &rows {
-        let number = row["number"].as_u64()?;
-        let blocked = row["labels"]
-            .as_array()?
-            .iter()
-            .any(|label| label["name"] == "blocked");
+        let number = row["number"].as_u64().filter(|n| *n > 0)?;
+        let mut blocked = false;
+        for label in row["labels"].as_array()? {
+            blocked |= label["name"].as_str()?.eq_ignore_ascii_case("blocked");
+        }
         if row["assignees"].as_array()?.is_empty() && !blocked {
             ready = ready.or(Some(number));
         }

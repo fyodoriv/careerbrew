@@ -1443,7 +1443,7 @@ fn brief_suggests_only_a_ready_plan_issue() {
     ] {
         let mut home = brief_home();
         common::fake_tools(&mut home, &[("gh", &answer)]);
-        let text = brief(&home, "work", false);
+        let text = brief(&home, "", false);
         match expected {
             Some(part) => assert!(text.contains(part), "{answer}: {text}"),
             None => assert!(
