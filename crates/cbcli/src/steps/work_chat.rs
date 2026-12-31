@@ -23,6 +23,7 @@ const FILE: &str = "day/chat-notes.json";
 const DAMAGED: &str =
     "The chat notes file is damaged or unreadable. Check day/chat-notes.json before retrying.";
 const MAX: usize = 2000;
+const WRITE: &str = "Cannot write to the data folder. Run this command outside the sandbox.";
 type Result<T> = std::result::Result<T, String>;
 
 fn regular(path: &Path) -> Option<File> {
@@ -90,21 +91,21 @@ fn usage(bytes: &[u8], claude: bool) -> Option<u64> {
 
 // Carry just one reversed line across blocks. An incomplete record at
 // either edge of the window cannot supply a count.
-fn newest(mut file: File, claude: bool) -> Option<u64> {
-    let mut end = file.metadata().ok()?.len();
+fn newest(mut file: File, claude: bool) -> std::io::Result<Option<u64>> {
+    let mut end = file.metadata()?.len();
     let floor = end.saturating_sub(16 * 1024 * 1024);
     let mut block = vec![0; 64 * 1024];
     let mut line = Vec::new();
     while end > floor {
         let len = (end - floor).min(block.len() as u64) as usize;
         end -= len as u64;
-        file.seek(SeekFrom::Start(end)).ok()?;
-        file.read_exact(&mut block[..len]).ok()?;
+        file.seek(SeekFrom::Start(end))?;
+        file.read_exact(&mut block[..len])?;
         for &b in block[..len].iter().rev() {
             if b == b'\n' {
                 line.reverse();
                 if let Some(n) = usage(&line, claude) {
-                    return Some(n);
+                    return Ok(Some(n));
                 }
                 line.clear();
             } else {
@@ -113,10 +114,10 @@ fn newest(mut file: File, claude: bool) -> Option<u64> {
         }
     }
     if floor != 0 {
-        return None;
+        return Ok(None);
     }
     line.reverse();
-    usage(&line, claude)
+    Ok(usage(&line, claude))
 }
 
 struct Chat {
@@ -155,7 +156,12 @@ fn current() -> Result<Chat> {
     let file = path
         .and_then(|p| regular(&p))
         .ok_or("no readable file for this chat")?;
-    let tokens = newest(file, name == "claude").ok_or("no size in the last 16 MB of this chat")?;
+    let tokens = newest(file, name == "claude")
+        .map_err(|_| "cannot read the current chat file")?
+        .ok_or("no size in the last 16 MB of this chat")?;
+    if tokens == 0 {
+        return Err("the chat was just shortened, its next call shows the size".into());
+    }
     Ok(Chat {
         id,
         host: name,
@@ -225,14 +231,10 @@ fn timestamp(row: &Value) -> Option<DateTime<Utc>> {
     {
         return None;
     }
-    Some(
-        DateTime::parse_from_rfc3339(row["saved"].as_str()?)
-            .ok()?
-            .to_utc(),
-    )
+    Some(clock::aware_at(row["saved"].as_str()?)?.to_utc())
 }
 
-// The day record lock serializes expiry and replacement across checkouts.
+// Saves replace the file atomically. A reader can use either complete version.
 fn notes(
     ctx: &Ctx,
     chat: Option<&Chat>,
@@ -249,8 +251,8 @@ fn notes(
     if text.is_none() && !path.try_exists().map_err(|_| DAMAGED)? {
         return Ok((false, Value::Null));
     }
-    fs::create_dir_all(ctx.root.join("day")).map_err(|_| DAMAGED)?;
-    lock::with_lock(&path, || -> Result<(bool, Value)> {
+    let writing = text.is_some();
+    let access = || -> Result<(bool, Value)> {
         let vault = Context::from_env().map_err(|_| DAMAGED)?;
         let store = vault.store();
         if !super::regular_or_missing(&path) {
@@ -265,14 +267,12 @@ fn notes(
             vec![]
         };
         let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
-        let start = rows.len();
         for row in &rows {
             timestamp(row).ok_or(DAMAGED)?;
         }
         rows.retain(|r| timestamp(r).is_some_and(|at| now - at <= chrono::Duration::days(14)));
         let same =
             |r: &Value| repo.as_deref() == r["repository"].as_str() && issue == r["issue"].as_i64();
-        let writing = text.is_some();
         if let Some(text) = text {
             let chat = chat.ok_or("Cannot save without a known chat size.")?;
             rows.retain(|r| !same(r));
@@ -284,15 +284,11 @@ fn notes(
                 }),
             );
             rows.truncate(50);
-        }
-        if writing || start != rows.len() {
             if !store.encryption_enabled() || !store.sealable(&path) {
                 return Err("Enable encryption to save chat notes.".into());
             }
             let encoded = serde_json::to_string(&rows).map_err(|_| DAMAGED)?;
-            store
-                .write_text(&path, &encoded)
-                .map_err(|_| "Cannot save encrypted chat notes.")?;
+            store.write_text(&path, &encoded).map_err(|_| WRITE)?;
         }
         let done = chat.is_some_and(|c| {
             rows.iter().any(|r| {
@@ -309,8 +305,12 @@ fn notes(
             |r| json!({"text":r["text"],"saved":r["saved"]}),
         );
         Ok((done, previous))
-    })
-    .map_err(|_| DAMAGED)?
+    };
+    if !writing {
+        return access();
+    }
+    fs::create_dir_all(ctx.root.join("day")).map_err(|_| WRITE)?;
+    lock::with_lock(&path, access).map_err(|_| WRITE)?
 }
 
 fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
@@ -330,6 +330,9 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
             .ok_or("Set work_chat_limit to a whole number from 0 to 1000000.")?,
     };
     let chat = current();
+    if let (Some(_), Err(reason)) = (file, &chat) {
+        return Err(format!("Cannot save the note: {reason}. Run careerbrew work chat again in the active chat after the next call."));
+    }
     let (done, mut previous) = notes(
         ctx,
         chat.as_ref().ok(),
@@ -345,13 +348,15 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
         Ok(_) => (
             "hand_over",
             format!(
-            "Write at most 2,000 characters into a file, run careerbrew work chat --issue {number} \
-             --handover FILE, then end the turn with the last line HANDOVER #{number}"
-        ),
+                "Write at most 2,000 characters into a temporary file outside the checkout, \
+                 run careerbrew work chat --issue {number} --handover FILE, \
+                 then end the turn with the last line HANDOVER #{number}"
+            ),
         ),
     };
     let tokens = chat.as_ref().ok().map(|c| c.tokens);
-    let mut report = json!({"state":state,"tokens":tokens,"limit":limit});
+    let host = chat.as_ref().ok().map(|c| c.host);
+    let mut report = json!({"state":state,"tokens":tokens,"limit":limit,"host":host});
     let mut line = match tokens {
         Some(n) => format!("{state}: {n} tokens, limit {limit}."),
         None => {
@@ -367,6 +372,7 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
         let host = chat?.host;
         let next = format!("careerbrew work start --host {host} --issue {number}");
         report["next"] = json!(next);
+        report["instruction"] = json!("Run it in this same checkout.");
         line.push_str(&format!("\nRun it in this same checkout.\n{next}"));
     } else if issue.is_some() {
         if let (Some(saved), Some(text)) = (previous["saved"].as_str(), previous["text"].as_str()) {

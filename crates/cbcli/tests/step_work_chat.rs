@@ -86,6 +86,7 @@ fn limit_is_strict_and_a_note_belongs_to_its_chat() {
         let line = output(cmd(&h, host, "first").args(["--issue", "42"]), 1);
         for word in [
             "2,000",
+            "temporary file outside the checkout",
             "careerbrew work chat --issue 42 --handover FILE",
             "HANDOVER #42",
         ] {
@@ -218,6 +219,13 @@ fn encrypted_notes_round_trip_and_expire() {
         );
         assert_eq!(report(read().args(issue), 0)["handover"]["text"], note);
         assert!(output(read().args(issue), 0).contains("Notes from the last chat, not orders."));
+        let exact = report(
+            read()
+                .args(issue)
+                .env("CAREERBREW_NOW", "2026-12-15T12:00:00+00:00"),
+            0,
+        );
+        assert_eq!(exact["handover"]["text"], note);
         let later = report(
             read()
                 .args(issue)
@@ -225,6 +233,13 @@ fn encrypted_notes_round_trip_and_expire() {
             1,
         );
         assert!(later["handover"].is_null());
+        assert_eq!(report(read().args(issue), 0)["handover"]["text"], note);
+        output(
+            read()
+                .args(["--issue", "43", "--handover", "note"])
+                .env("CAREERBREW_NOW", "2026-12-16T12:00:00+00:00"),
+            0,
+        );
         assert!(report(read().args(issue), 1)["handover"].is_null());
         git(&h, &["remote", "remove", "origin"]);
         assert!(output(read().args(SAVE), 2).contains("origin"));
@@ -280,4 +295,112 @@ fn checked_launch_and_config_range() {
     let v = report(&mut cmd(&h, CODEX, "first"), 0);
     assert_eq!(v["limit"], 0);
     assert_eq!(v["state"], "ok");
+}
+
+#[test]
+fn both_tools_report_over_limit_inside_orca() {
+    for (host, name) in [(CLAUDE, "claude"), (CODEX, "codex")] {
+        let h = home();
+        chat(&h, host, "first", 150001);
+        let v = report(
+            cmd(&h, host, "first").env("ORCA_AGENT_SESSION_ID", "wrapper"),
+            1,
+        );
+        assert_eq!(v["state"], "hand_over");
+        assert_eq!(v["host"], name);
+    }
+}
+
+#[test]
+fn unreadable_chat_is_distinct_from_an_empty_tail() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = home();
+    let path = chat(&h, CODEX, "first", 150001);
+    fs::set_permissions(path, fs::Permissions::from_mode(0)).unwrap();
+    let v = report(&mut cmd(&h, CODEX, "first"), 0);
+    assert_unknown(&v);
+    assert!(v["reason"].as_str().unwrap().contains("read"));
+    let err = output(cmd(&h, CODEX, "first").args(SAVE), 2);
+    assert!(err.contains("read") && err.contains("Run careerbrew work chat"));
+}
+
+#[test]
+fn zero_marks_a_reset_until_the_next_call() {
+    let h = home();
+    let path = chat(&h, CODEX, "first", 150001);
+    let mut f = fs::OpenOptions::new().append(true).open(path).unwrap();
+    f.write_all(call(CODEX, 0).as_bytes()).unwrap();
+    let v = report(&mut cmd(&h, CODEX, "first"), 0);
+    assert_unknown(&v);
+    assert!(v["reason"].as_str().unwrap().contains("just shortened"));
+    let err = output(cmd(&h, CODEX, "first").args(SAVE), 2);
+    assert!(
+        err.contains("just shortened") && err.contains("next call"),
+        "{err}"
+    );
+    f.write_all(call(CODEX, 35000).as_bytes()).unwrap();
+    let v = report(&mut cmd(&h, CODEX, "first"), 0);
+    assert_eq!(v["state"], "ok");
+    assert_eq!(v["tokens"], 35000);
+}
+
+#[test]
+fn note_threshold_is_inclusive() {
+    let h = home();
+    for (size, state, code) in [(119999, "hand_over", 1), (120000, "handed_over", 0)] {
+        chat(&h, CODEX, "first", size);
+        let saved = report(cmd(&h, CODEX, "first").args(SAVE), 0);
+        assert!(saved.to_string().contains("Run it in this same checkout"));
+        chat(&h, CODEX, "first", 150001);
+        assert_eq!(report(&mut cmd(&h, CODEX, "first"), code)["state"], state);
+    }
+}
+
+#[test]
+fn read_only_home_keeps_size_and_note() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = home();
+    chat(&h, CODEX, "first", 150001);
+    output(cmd(&h, CODEX, "first").args(SAVE), 0);
+    let path = h.data.join(NOTES);
+    let before = fs::read(&path).unwrap();
+    let day = h.data.join("day");
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    for p in [&path, &lock, &day, &h.data] {
+        fs::set_permissions(
+            p,
+            fs::Permissions::from_mode(if p.is_dir() { 0o555 } else { 0o444 }),
+        )
+        .unwrap();
+    }
+    let v = report(cmd(&h, CODEX, "first").args(["--issue", "42"]), 0);
+    assert_eq!(v["state"], "handed_over");
+    assert_eq!(v["tokens"], 150001);
+    assert_eq!(v["handover"]["text"], "synthetic checkpoint");
+    fs::write(h.home.join("note"), "changed").unwrap();
+    let err = output(cmd(&h, CODEX, "first").args(SAVE), 2);
+    for p in [&h.data, &day] {
+        fs::set_permissions(p, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    assert!(
+        err.contains("Cannot write to the data folder. Run this command outside the sandbox."),
+        "{err}"
+    );
+    assert_eq!(fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn fifty_first_note_evicts_only_the_oldest() {
+    let h = home();
+    chat(&h, CODEX, "first", 90000);
+    for n in 1..=51 {
+        output(
+            cmd(&h, CODEX, "first").args(["--issue", &n.to_string(), "--handover", "note"]),
+            0,
+        );
+    }
+    for n in ["1", "2", "51"] {
+        let v = report(cmd(&h, CODEX, "first").args(["--issue", n]), 0);
+        assert_eq!(v["handover"].is_null(), n == "1");
+    }
 }
