@@ -1650,16 +1650,33 @@ fn run_measure_within(
         }
     };
     let left = || deadline.saturating_duration_since(std::time::Instant::now());
-    let (Ok(printed), Ok(_)) = (stdout.recv_timeout(left()), stderr.recv_timeout(left())) else {
+    let (Ok(printed), Ok(errors)) = (stdout.recv_timeout(left()), stderr.recv_timeout(left()))
+    else {
         return failed("TimeoutExpired");
     };
     if !status.success() {
         let code = status
             .code()
             .unwrap_or_else(|| -status.signal().unwrap_or(0));
-        return Some(Err(format!(
-            "the measure command of {ident} failed (exit {code}): no reading recorded"
-        )));
+        let mut message =
+            format!("the measure command of {ident} failed (exit {code}): no reading recorded");
+        // Other programs can print private paths or secrets. Only pass a
+        // gains error to indie_error, which serve redacts as one message.
+        if matches!(
+            Path::new(program).file_name().and_then(|s| s.to_str()),
+            Some("careerbrew" | "careerbrew-native")
+        ) && matches!(&argv[1..], [area, action, ..] if area == "career" && action == "gains")
+        {
+            for bytes in [&errors, &printed] {
+                let text = String::from_utf8_lossy(bytes);
+                if let Some(reason) = text.lines().find_map(|line| line.strip_prefix("error: ")) {
+                    message.push_str(". The command said: ");
+                    message.push_str(reason);
+                    break;
+                }
+            }
+        }
+        return Some(Err(message));
     }
     let printed = String::from_utf8_lossy(&printed).into_owned();
     let last = printed
