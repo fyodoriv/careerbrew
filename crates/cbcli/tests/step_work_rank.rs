@@ -119,10 +119,13 @@ fn urgent_work_takes_no_slot_and_upkeep_alone_gets_one() {
         {"number":21},{"number":22},{"number":23,"urgent":true}]}]);
     assert_eq!(picked(&home, "5", &tasks), [23, 21]);
     launch(&home, "gamma#23", &tasks);
-    assert_eq!(picked(&home, "5", &tasks), [23, 21]);
+    assert_eq!(picked(&home, "5", &tasks), [21]);
     launch(&home, "gamma#21", &tasks);
-    // 21 keeps its own slot. No second ordinary upkeep task joins it.
-    assert_eq!(picked(&home, "5", &tasks), [23, 21]);
+    // Active tasks are listed separately. No extra upkeep slot is offered.
+    assert!(picked(&home, "5", &tasks).is_empty());
+    let preview = report(&home, &[], &tasks);
+    assert_eq!(preview["places"].as_array().unwrap().len(), 2);
+    assert!(preview["warnings"].to_string().contains("weekly upkeep"));
     let rest = json!([{"project":"gamma","tasks":[{"number":22}]}]);
     assert!(picked(&home, "5", &rest).is_empty());
     let refused = command(&home, &["--reserve", "gamma#22"], &rest);
@@ -237,10 +240,19 @@ fn refused(home: &common::Home, args: &[&str], tasks: &Value) {
 
 #[test]
 fn competing_processes_win_one_upkeep_place() {
+    race(upkeep_pair(), ["gamma#21", "gamma#22"]);
+}
+
+#[test]
+fn competing_processes_win_one_goal_task() {
+    race(queue(), ["alpha#1", "alpha#1"]);
+}
+
+fn race(tasks: Value, keys: [&str; 2]) {
     let home = home();
     let input = home.home.join("tasks.json");
-    std::fs::write(&input, upkeep_pair().to_string()).unwrap();
-    let racers: Vec<_> = ["gamma#21", "gamma#22"]
+    std::fs::write(&input, tasks.to_string()).unwrap();
+    let racers: Vec<_> = keys
         .map(|task| {
             common::native_command(&home, &["work", "rank", "--json", "--tasks"])
                 .arg(&input)
@@ -302,7 +314,7 @@ fn unreadable_settings_reserve_nothing_after_a_spent_week() {
     let config = home.data.join("work/ranking.yaml");
     std::fs::write(&config, "projects: [broken\n").unwrap();
     refused(&home, &["--reserve", "gamma#22"], &tasks);
-    assert_eq!(picked(&home, "5", &tasks), [21, 22]);
+    assert_eq!(picked(&home, "5", &tasks), [22]);
     std::fs::write(&config, "enabled: false\n").unwrap();
     reserve(&home, "gamma#22", &tasks);
 }
@@ -380,4 +392,35 @@ fn unreadable_corrections_block_a_finish_until_repaired() {
     let finished = report(&home, &["--finished", "alpha#1"], &tasks);
     assert_eq!(finished["recorded"], true);
     assert_eq!(finished["finish_kind"], "upkeep");
+}
+
+#[test]
+fn reservation_crosses_the_week_without_spending_twice() {
+    let home = home();
+    let tasks = upkeep_pair();
+    let handle = reserve(&home, "gamma#21", &tasks);
+    common::strict("2027-01-04T12:00:00");
+    refused(&home, &["--reserve", "gamma#22"], &tasks);
+    let receipt = report(
+        &home,
+        &["--started", "gamma#21", "--handle", &handle],
+        &tasks,
+    );
+    assert_eq!(receipt["started"], "2027-01-04");
+    refused(&home, &["--reserve", "gamma#22"], &tasks);
+    common::strict("2027-01-11T12:00:00");
+    assert_eq!(picked(&home, "1", &tasks), [22]);
+}
+
+#[test]
+fn offline_screen_does_not_reuse_a_previous_goal() {
+    let home = home();
+    let mut tasks = queue();
+    tasks[0]["tasks"][0]["goal_link"] = json!("former goal");
+    std::fs::write(
+        home.data.join("work/labels.yaml"),
+        "alpha:\n  '1': {kind: upkeep, worker: cheap, fallback: true, digest: offline}\n",
+    )
+    .unwrap();
+    assert_eq!(picked(&home, "1", &tasks), [2]);
 }

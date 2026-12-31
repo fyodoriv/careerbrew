@@ -144,7 +144,8 @@ Ranking warns about damaged labels and uses the intact rows. If it cannot read p
 
 Correct a decision with `careerbrew work label --project sample --number 7 --kind goal --worker cheap` or use **Actions → work label** with Screen off and confirm.
 Choose `goal` for the project goal or `upkeep` for maintenance. Choose `cheap` for easy work or `strong` for complex work.
-A saved label overrides the caller link and adds `worker` to the ranked task. An owner decision survives edits and future screens. Changing the project goal invalidates the old link until corrected.
+A saved label decision overrides the caller link and adds `worker` to the ranked task.
+If screening fails, a `goal_link` counts only when it matches the current goal of a `goal` project. An owner decision survives edits and future screens. Changing the project goal invalidates the old link until corrected.
 
 Each open task needs a positive integer `number`. Supply a nonblank `goal_link` string for linked work.
 Set the boolean flags `assigned`, `blocked`, `open_pr`, `broken_main`, `security` and `urgent` when true.
@@ -158,9 +159,13 @@ The week counts across batches, so five one-task calls give the same order as on
 Extra goals may fill an unused upkeep place. Never fill missing goal places with extra upkeep.
 A preview records nothing. Before a launch, run the same snapshot with `--reserve PROJECT#N` and keep the `handle`.
 After the worker is live, run `careerbrew work rank --started PROJECT#N --handle HANDLE`. After a failed launch, use `--release` with the same handle.
-The preview lists unfinished places and their handles under `places`. Check the launch options with `careerbrew actions work.rank --json`.
+The preview lists active work under `places`, with handles, apart from the new `tasks`. Active work takes no preview slot.
+Read the issues again before each reservation. Check the launch options with `careerbrew actions work.rank --json`.
 A repeat records nothing, urgent work takes no place, and an unavailable task or a second upkeep start beyond the allowance is refused.
-After the merge, run `careerbrew work rank --finished PROJECT#N`.
+Run `careerbrew work rank --finished PROJECT#N` only once the issue is closed or the task is otherwise complete. A merge alone is not completion.
+After a partial merge, verify the worker stopped. Then reserve again with `--handle` and the previous handle, which keeps the place.
+An assigned issue stays blocked until its assignee unassigns it.
+A damaged `work/allowance.yaml` refuses every reservation, urgent ones too. Damaged labels or ranking settings refuse a new finish until repaired.
 `careerbrew work measure` then reports `goal_percent` and `goal_percent_without_rebuild` once ten tasks outside the rebuild are finished in its window.
 A task is part of the rebuild when it sets `rebuild: true`, has the `work-revamp` label, or is careerbrew issue 3158 to 3171.
 Set `enabled: false` to keep caller order and the limit with all exclusions intact.
@@ -175,6 +180,6 @@ Duplicates keep the first position and combine goal links and urgency. An exclus
 Include every goal project, even one with an empty tasks array. A failed or missing goal batch or an unreadable goal row can hide work.
 Read the item named in the notice again before concluding the queue is empty.
 Malformed availability fields exclude the task and add its number to the warnings.
-Without ranking metadata, only upkeep is available. Run `careerbrew data edit work/ranking.yaml` to add goals.
+Without ranking metadata, only upkeep is available, so one ordinary start a week. Run `careerbrew data edit work/ranking.yaml` to add goals.
 If every project read fails, check the warnings and retry before setting up ranking. This also applies when ranking is off.
 For YAML or decryption errors, run `careerbrew data show settings.yaml --keys` or `careerbrew data show work/ranking.yaml --keys` for the named file.

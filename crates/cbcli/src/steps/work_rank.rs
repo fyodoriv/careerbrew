@@ -22,8 +22,6 @@ struct Candidate<'a> {
     worker: Option<&'a str>,
     emergency: Option<&'static str>,
     rebuild: bool,
-    /// A confirmed start already used this task's weekly slot.
-    started: bool,
 }
 
 impl Candidate<'_> {
@@ -121,15 +119,10 @@ fn select(
         .take(limit)
         .map(|t| t.decision(true))
         .collect();
-    // A started task keeps the slot it already used.
-    let (started, ordinary): (Vec<_>, Vec<_>) = queue[first..].iter().partition(|t| t.started);
-    let room = limit - picked.len();
-    picked.extend(started.iter().take(room).map(|t| t.decision(true)));
-    let mut goals = ordinary.iter().filter(|t| t.goal).peekable();
-    let mut upkeep = ordinary.iter().filter(|t| !t.goal).peekable();
-    let notice =
-        (goals.peek().is_none() && !started.iter().any(|t| t.goal) && picked.len() < limit)
-            .then_some("Goal queue empty. Unused goal slots stay open.");
+    let mut goals = queue[first..].iter().filter(|t| t.goal).peekable();
+    let mut upkeep = queue[first..].iter().filter(|t| !t.goal).peekable();
+    let notice = (goals.peek().is_none() && picked.len() < limit)
+        .then_some("Goal queue empty. Unused goal slots stay open.");
     while picked.len() < limit {
         let allowed = week.is_some_and(Week::upkeep_allowed) && upkeep.peek().is_some();
         let turn = week.is_some_and(|w| w.goal >= 4 * (w.upkeep + 1));
@@ -393,19 +386,17 @@ fn finish(ctx: &Ctx, task: &str) -> Result<Value, String> {
     let (name, number) = task_key(task)?;
     let key = format!("{name}#{number}");
     let today = careerbrew_teacher::today(&ctx.root);
-    // An owner correction made after the start decides the kind.
-    let labels = super::work_label::for_rank(ctx, &mut Vec::new());
+    // A broken label file can hide an owner correction. Never freeze a guess.
+    let labels = super::work_label::load(ctx)?;
+    let config = ranking(ctx)?;
     let label = &labels[name][number.to_string()];
-    let owner = match ranking(ctx) {
-        Ok(config) if label["owner"] == true => Some(
-            if super::work_label::linked(label, &config["projects"][name]) {
-                "goal"
-            } else {
-                "upkeep"
-            },
-        ),
-        _ => None,
-    };
+    let owner = (label["owner"] == true).then(|| {
+        if super::work_label::linked(label, &config["projects"][name]) {
+            "goal"
+        } else {
+            "upkeep"
+        }
+    });
     change_starts(ctx, |rows| {
         let row = rows
             .get_mut(&key)
@@ -572,7 +563,9 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     };
     let record = starts(ctx);
     if let Err(message) = &record {
-        warnings.push(format!("No ordinary upkeep until repaired. {message}"));
+        warnings.push(format!(
+            "No launches can be reserved until repaired. {message}"
+        ));
     }
     // A new place needs readable settings: the allowance depends on them.
     if reserve.is_some() && (projects.is_none() || (settings.is_err() && off.is_none())) {
@@ -641,12 +634,21 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                 .as_ref()
                 .ok()
                 .and_then(|rows| rows.get(&format!("{name}#{number}")));
-            // Finished, or another launch holds it now.
-            if receipt.is_some_and(|row| {
-                row.get("finished").is_some()
-                    || (reserve.is_none() && row.get("reserved").is_some())
-            }) {
-                continue;
+            // An existing place never spends a preview slot. A relaunch
+            // must still pass availability and prove the previous handle.
+            if let Some(row) = receipt {
+                if row.get("finished").is_some() {
+                    if task["state"]
+                        .as_str()
+                        .is_some_and(|s| s.eq_ignore_ascii_case("open"))
+                    {
+                        warnings.push(format!("{name}#{number} was recorded as finished. Check the issue and use a new task for follow-up work."));
+                    }
+                    continue;
+                }
+                if reserve.is_none() {
+                    continue;
+                }
             }
             let label = &labels[name][number.to_string()];
             let availability = eligible(task);
@@ -671,7 +673,6 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     worker: label["worker"].as_str(),
                     emergency: None,
                     rebuild: false,
-                    started: receipt.is_some(),
                 });
                 queue.len() - 1
             });
@@ -680,6 +681,9 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
             candidate.goal |= goal
                 && if label.is_null() {
                     nonempty(&task["goal_link"])
+                } else if label["fallback"] == true && label["owner"] != true {
+                    // An offline screen cannot decide. Ignore stale links.
+                    task["goal_link"] == config["projects"][name]["goal"]
                 } else {
                     super::work_label::linked(label, &config["projects"][name])
                 };
@@ -720,7 +724,7 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                     && !week(rows, today).upkeep_allowed() =>
                 {
                     return Err(
-                        "the weekly upkeep place is taken. Rank again before starting a worker."
+                        "The weekly upkeep place is taken. Check goals in work/ranking.yaml or wait for the next weekly allowance."
                             .into(),
                     )
                 }
@@ -738,7 +742,13 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
     }
     let held = record.as_ref().map(places).unwrap_or_default();
     let week = record.ok().map(|rows| week(&rows, today));
+    let capped = ranked
+        && week.is_some_and(|w| !w.upkeep_allowed())
+        && queue.iter().any(|t| !t.goal && t.emergency.is_none());
     let (tasks, empty) = select(queue, limit, ranked, week);
+    if capped && tasks.is_empty() {
+        warnings.push("The weekly upkeep place is taken. Check goals in work/ranking.yaml or wait for the next weekly allowance.".into());
+    }
     let notice = match (repair, empty) {
         (Some(message), _) => Some(message),
         (_, Some(_)) if incomplete.is_some() => incomplete,

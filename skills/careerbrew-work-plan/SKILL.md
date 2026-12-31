@@ -26,8 +26,8 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 2. List the plan's ready tasks: open, unassigned, not labelled `blocked`, and whose stream or milestone the plan says can start. Read each repo's task backend (`AGENTS.md` names it); for GitHub issues: `gh issue list --label tasks.md --state open`.
 3. Order them: careerbrew tasks first while a job search is near (`careerbrew jobs week` shows it), then by priority label.
 4. Run `scripts/open-work.sh` (or the repo's open-work check) in each repo first. A worker's open PR is continued, never started again.
-5. Rank the ready tasks. Write them to a new private file (`mktemp`), one batch per project in the order of line 3: `[{"project":"sample","tasks":[{"number":7,"title":"…","body":"…","labels":[],"assignees":[],"state":"open"}]}]`. Set `blocked`, `open_pr`, `urgent` (only when the owner asked), `security`, `broken_main` and `goal_link` when they apply. A failed read is `{"project":"sample","error":true}`. Leave `public` unset, so this step makes no hosted model call. Then run `careerbrew work label --screen < "$tasks"` and `careerbrew work rank --tasks "$tasks" --json`.
-6. Take tasks in the ranked order. A task the command leaves out does not start: its project was removed, it is taken, or the week's upkeep place is used. Read `notice` and `warnings`; on a failed rank, pause new launches and say why once. Refresh the ranking before each launch. Previews spend nothing.
+5. Rank the ready tasks. Write them to a new private file (`mktemp`), one batch per project in the order of line 3: `[{"project":"sample","tasks":[{"number":7,"title":"…","body":"…","labels":[],"assignees":[],"state":"open"}]}]`. Set `blocked`, `open_pr`, `urgent` (only when the owner asked), `security`, `broken_main` and `goal_link` when they apply. A failed read is `{"project":"sample","error":true}`. Set `goal_link` only to the goal of a project whose ranking kind is `goal`: a failed screen then keeps your link, and a real label decision still wins. Leave `public` unset, so this step makes no hosted model call. Then run `careerbrew work label --screen < "$tasks"` and `careerbrew work rank --tasks "$tasks" --json`.
+6. Take tasks in the ranked order. A task the command leaves out does not start: its project was removed, it is taken, or the week's upkeep place is used. Read `notice` and `warnings`; on a failed rank, pause new launches and say why once. Previews spend nothing. `tasks` offers new work only; reserved and working tasks sit apart under `places` and take no preview slot.
 
 ## 2. Pick one task per host
 
@@ -41,16 +41,26 @@ Use the current `careerbrew work brief` or day plan. Without either, run `CAREER
 ### Reserve the place first
 
 This applies to every host (Claude, Codex, Kimi) and to both launch paths, the legacy one too.
-Before you create a worktree or a terminal for a task, run `careerbrew work rank --tasks "$tasks" --reserve 'sample#7' --json` with the file of step 1.
+Before you create a worktree or a terminal for a task, run `careerbrew work rank --tasks "$tasks" --reserve 'sample#7' --json` with a fresh task file.
+Before every reservation, read the issues again and rebuild the file (step 1): state, assignees, labels and open PRs.
 Keep the `handle` it prints: it names this one attempt.
-Exit 2 means no launch: another coordinator holds the task, the upkeep place is taken, or the settings are unreadable.
+Exit 2 means no launch: relay the message. Common causes: another coordinator holds the task, it is assigned, blocked or closed, the upkeep place is taken, or a settings file is unreadable.
+A damaged `work/allowance.yaml` refuses every reservation, urgent ones too.
+When the upkeep place is taken and no project has a goal, tell the owner to set one up: `careerbrew data edit work/ranking.yaml`.
 
 - The agent shows `working`: confirm with `careerbrew work rank --started 'sample#7' --handle <handle>`.
 - The launch failed and no worker runs: run `careerbrew work rank --release 'sample#7' --handle <handle>`, then reserve again to retry.
 - You cannot tell whether a worker runs: keep the place and report it. Never release on a guess.
 - Lost handle or session: the preview lists unfinished tasks under `places` with their handles. Check `orca agent list --json` first. Confirm a live worker, or release a `reserved` place that has none.
-- A stopped worker whose start was confirmed: relaunch it with `--reserve 'sample#7' --handle <handle>`. A new handle replaces the old one.
+- A stopped worker, or a merged PR that leaves work open: follow **Relaunch in the same place**.
 - A continued open PR needs no new place.
+
+#### Relaunch in the same place
+
+1. Verify the old worker stopped (`orca agent list --json` and its terminal). If you cannot, keep the place and launch nothing.
+2. An assigned issue stays blocked. The current assignee must unassign it first. You may remove only your own login, for your own stopped worker: `gh issue edit <N> --remove-assignee @me`. Never remove someone else's assignment; ask them.
+3. Read the issue again and rebuild the task file.
+4. Run `careerbrew work rank --tasks "$tasks" --reserve 'sample#7' --handle <previous handle> --json`. The task keeps its place; the new handle replaces the old one. Never `--finished` to free it.
 
 Run each Bash block in its own call (US-3160).
 Replace the examples with the assigned values. Set unset choices to an empty string.
@@ -162,7 +172,13 @@ In every other repo, and in careerbrew while `work_plan_merge` is `coordinator`:
 - For a direct merge, use the shared gate with `G` and `R` from above. Set `head` to the full commit ID you verified. Stop if the gate fails or returns a different commit. Leave the worker script to workers.
   `sha=$(node "$G" ready "$R" <PR>) && [ -n "$sha" ] && [ "$sha" = "$head" ] && gh pr merge <PR> --repo "$R" --merge --match-head-commit "$sha"`
 
-After any merge, write a `done` row for that host (step 3a), record the finished task once with `careerbrew work rank --finished 'sample#7'`, then rank again (step 1) and give the host its next ready task (step 2). Do this at the next pass for a PR a worker merged itself. `careerbrew work measure` reads the goal share from these records.
+After any merge, write a `done` row for that host (step 3a). Then check the task itself: `gh issue view <N> --json state` shows `CLOSED`, or its backend shows the equivalent.
+
+- Complete: record it once with `careerbrew work rank --finished 'sample#7'`. A merge alone is not completion.
+- Still open: record no finish. Keep the place and follow **Relaunch in the same place** (step 3) for the rest.
+- `--finished` refused because `work/labels.yaml` or `work/ranking.yaml` is damaged: repair the file, then run it again.
+
+Then rank again (step 1) and give the host its next ready task (step 2). Do this at the next pass for a PR a worker merged itself. `careerbrew work measure` reads the goal share from these records.
 
 ## Quota, stalls and disagreements
 
@@ -182,7 +198,7 @@ After any merge, write a `done` row for that host (step 3a), record the finished
 
 **Re-check cadence.** Check every worker and each host's quota at every pass, and write one receipt row per host (step 3a). Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
 
-**Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker, write a `stopped` row (step 3a), and put its task back as ready.
+**Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker, write a `stopped` row (step 3a), and keep its place for a relaunch (step 3, **Relaunch in the same place**).
 
 **Review round cap.** A PR gets at most two failed judge or review rounds. A worker's answer to a finding, checked again by the same reviewer, is part of the same round. After the second failure, do one of these:
 

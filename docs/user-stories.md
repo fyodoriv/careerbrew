@@ -2904,7 +2904,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **As** a programmer, **I want** to preview which tasks get the next slots, **so that** upkeep leaves time for my goals.
 - **Acceptance criteria**:
   - Given a match from the local screen, when the stronger model reads public work, then it receives only the issue title and body as input data.
-  - Given no local answer or a damaged answer, when I rank the issue, then it counts as upkeep.
+  - Given no local answer or a damaged answer, when I rank an issue with no goal link, then it counts as upkeep. An explicit link on a goal project still counts.
   - Given a correction in Actions or the CLI, when the issue changes and runs through screening again, then the correction wins.
   - Given an urgent owner request, broken main or security fix, when I rank tasks, then those tasks precede ordinary goal work.
   - Given a removed project, assigned or blocked task or open pull request, when I rank tasks, then I never see it selected.
@@ -2914,6 +2914,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given a failed launch, when I release it and retry, then the old handle changes nothing.
   - Given unreadable ranking settings, when I reserve, then nothing starts and the preview keeps my order.
   - Given a correction at finish, when I measure, then the share uses it and the used place stays used.
+  - Given damaged labels or ranking settings, when I record a finish, then nothing is written until I repair them.
+  - Given a merged PR on an issue that stays open, when I continue it, then no finish is recorded and the task keeps its place.
+  - Given an assigned issue, when I reserve it, then it stays blocked until its assignee unassigns it.
+  - Given active work, when I preview, then it is listed apart and takes no slot for new tasks.
   - Given ten finished tasks outside the rebuild, when I measure, then I see the goal share with and without the rebuild. With fewer, it stays `no data`.
   - Given a blocked or assigned newest plan issue, when I start work, then the brief names the newest ready one.
   - Given 100 blocked or assigned plan issues, when I start work, then the brief says the lookup is incomplete.

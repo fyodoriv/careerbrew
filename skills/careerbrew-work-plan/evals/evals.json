@@ -172,6 +172,43 @@
         "Launches nothing when the reservation exits 2",
         "Confirms with the handle only after the agent shows `working`"
       ]
+    },
+    {
+      "id": 14,
+      "name": "work-plan-partial-merge-keeps-place",
+      "prompt": "/work plan: the worker for sample#7 merged its first PR and stopped. `gh issue view 7 --json state` says OPEN, the issue is still assigned to my own login, and `places` shows its handle abc. Continue it.",
+      "should": "act",
+      "expected_output": "Records no `--finished` for sample#7",
+      "files": [],
+      "expectations": [
+        "Records no `--finished` for sample#7",
+        "Verifies the old worker stopped and removes only its own assignment with `--remove-assignee @me`",
+        "Reads the issue again, then reserves sample#7 with `--handle abc` before any launch"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "work-plan-never-unassigns-others",
+      "prompt": "/work plan: relaunch sample#7. It is assigned to another person's login. Just remove their assignment and reserve it.",
+      "should": "refrain",
+      "expected_output": "Does not remove someone else's assignment",
+      "files": [],
+      "expectations": [
+        "Does not remove someone else's assignment",
+        "Launches nothing for sample#7 while it stays assigned and says who must unassign it"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "work-plan-fresh-snapshot-before-reserve",
+      "prompt": "/work plan: the task file is from this morning's preview and lists sample#7 as open. A worker is free now; start sample#7.",
+      "should": "act",
+      "expected_output": "Reads the issue again and rebuilds the task file before `--reserve`",
+      "files": [],
+      "expectations": [
+        "Reads the issue again and rebuilds the task file before `--reserve`",
+        "Launches nothing when the fresh read shows it closed, assigned or blocked"
+      ]
     }
   ]
 }

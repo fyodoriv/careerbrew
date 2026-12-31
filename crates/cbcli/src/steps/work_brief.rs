@@ -26,6 +26,7 @@ const PAGE: usize = 100;
 
 enum Lookup {
     Ready(u64),
+    Taken,
     Empty,
     /// A full page with nothing ready: older issues were not read.
     Incomplete,
@@ -86,6 +87,7 @@ fn open_plan(setting: &str) -> Option<Lookup> {
     Some(match ready {
         Some(number) => Lookup::Ready(number),
         None if rows.len() >= PAGE => Lookup::Incomplete,
+        None if !rows.is_empty() => Lookup::Taken,
         None => Lookup::Empty,
     })
 }
@@ -98,6 +100,7 @@ fn plan_line() -> Option<String> {
     match open_plan(&setting) {
         Some(Lookup::Ready(n)) => Some(format!("{PLAN} Continue open issue #{n} in the configured plan after checking readiness.")),
         Some(Lookup::Empty) => None,
+        Some(Lookup::Taken) => Some("All open plan issues are blocked or assigned. Check current workers and open PRs.".into()),
         Some(Lookup::Incomplete) => Some(format!("Plan lookup incomplete: the newest {PAGE} open plan issues are blocked or assigned. Check older ones by hand.")),
         None => Some("Plan lookup unavailable. Check CAREERBREW_WORK_PLAN and gh auth status. Continue other tracks.".into()),
     }

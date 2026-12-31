@@ -62,7 +62,7 @@ pub(super) fn for_rank(ctx: &Ctx, warnings: &mut Vec<String>) -> Value {
     labels
 }
 
-fn load(ctx: &Ctx) -> Result<Value, &'static str> {
+pub(super) fn load(ctx: &Ctx) -> Result<Value, &'static str> {
     let (labels, damaged) = read_labels(ctx)?;
     if damaged {
         Err(BAD)

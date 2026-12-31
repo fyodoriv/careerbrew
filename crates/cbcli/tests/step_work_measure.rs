@@ -1431,7 +1431,7 @@ fn brief_suggests_only_a_ready_plan_issue() {
     let full = vec![r#"{"number":8,"labels":[{"name":"blocked"}],"assignees":[]}"#; 100].join(",");
     for (answer, expected) in [
         (format!("echo '[{taken},{ready}]'"), Some("open issue #7 ")),
-        (format!("echo '[{taken}]'"), None),
+        (format!("echo '[{taken}]'"), Some("Check current workers")),
         ("echo '[]'".into(), None),
         (format!("echo '[{full}]'"), Some("Plan lookup incomplete")),
         (r#"echo '[{"number":5}]'"#.into(), Some(FAILED)),
@@ -1444,6 +1444,10 @@ fn brief_suggests_only_a_ready_plan_issue() {
         ("exec sleep 30".into(), Some(FAILED)),
     ] {
         let mut home = brief_home();
+        let answer = format!(
+            r#"[ "$*" = "issue list --repo sample/project --state open --label roadmap --limit 100 --json number,labels,assignees" ] || exit 1
+{answer}"#
+        );
         common::fake_tools(&mut home, &[("gh", &answer)]);
         let text = brief(&home, "", false);
         match expected {
