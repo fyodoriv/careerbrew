@@ -330,6 +330,9 @@ export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): 
     if (error instanceof ApiError) return { error: error.message, status: error.status };
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
   }
+  // A newer link or pairing in this tab takes precedence over the cookie response.
+  const current = sessionStorage.getItem(TOKEN_KEY);
+  if (current && current !== refusedToken) return "ok";
   const { res } = answer;
   if (!res.ok && res.status !== 401) {
     const repair = knownRepair(answer.body);

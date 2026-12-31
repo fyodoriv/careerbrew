@@ -125,12 +125,15 @@ export async function daemon(to: Target, launchDaemon: (to: Target) => void = sp
     }
   }
   launchDaemon(to);
-  for (let n = 0; n < 25; n++) {
+  // Allow a slow replacement to start while worker updates wait for the lock.
+  const deadline = Date.now() + (handover ? 8000 : 2500);
+  while (Date.now() < deadline) {
     await sleep(100);
     try { await control(to, { op: "ping" }); } catch { continue; }
     if (handover) await restore(to, handover);
     return;
   }
+  if (handover) console.error("Panel restart timed out. Run /work again and register the active workers.");
   throw new Error("No panel listener.");
 }
 
@@ -218,19 +221,21 @@ async function start() {
   // Opening the web app first also creates a new data root.
   const origin = await webOrigin();
   const to = current();
-  await launch("roster-" + to.id, () => daemon(to));
   const { host, id } = caller();
   const tree = host === "orca" ? await workspace().catch(() => undefined) : undefined;
   // Names a window. It grants nothing: every request still needs sign-in.
   const key = createHash("sha256").update([host, tree ?? id ?? ""].join("\n")).digest("hex").slice(0, 32);
-  await control(to, { op: "window", key, host, tree: tree?.startsWith("id:") ? tree : undefined });
-  if (id) {
-    const target = host === "claude" ? claudeTarget(homedir(), id) : id;
-    const link = { host, id, target, label: "Work coordinator", attention: "working" };
-    await control(to, { op: "track", link }).catch(() => {
-      console.error("Add the coordinator with its desktop session id.");
-    });
-  }
+  await launch("roster-" + to.id, async () => {
+    await daemon(to);
+    await control(to, { op: "window", key, host, tree: tree?.startsWith("id:") ? tree : undefined });
+    if (id) {
+      const target = host === "claude" ? claudeTarget(homedir(), id) : id;
+      const link = { host, id, target, label: "Work coordinator", attention: "working" };
+      await control(to, { op: "track", link }).catch(() => {
+        console.error("Add the coordinator with its desktop session id.");
+      });
+    }
+  });
   console.log(await show(origin, key, tree));
   console.log("If the panel shows a sign-in code, the owner runs this in this app’s terminal and types the code: "
     + 'node "$(careerbrew where)/web/src/desktop/work.ts" approve');

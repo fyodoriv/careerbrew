@@ -34,6 +34,8 @@ node "$(careerbrew where)/web/src/desktop/work.ts" approve
 
 The web server relays `/api/desktop/sessions`, `/focus` and `/vim` to a small local daemon. These need the normal token. `/api/desktop/pair` gives a token only after the approval above. The daemon listens on a Unix socket in `~/.local/state/careerbrew/desktop` that only the owner can open. It has no network port and receives no command, path or host id from the browser. On a work computer, Interview Vim from the panel opens general practice only. The daemon asks Orca for sessions only after an Orca window or worker registered.
 
+If the panel goes offline, run `/work` in the same chat and retry in the existing panel. A late response from an earlier sign-in check cannot replace a new sign-in link.
+
 ### One daemon per data folder
 
 Each data folder has its own socket and daemon, so two `CAREERBREW_HOME` values under one account never share workers, lessons or sign-in codes. The socket name is a hash of the folder's real path: a link or a relative path to the same folder reaches the same daemon. The web server and the daemon name that folder in every request and refuse any other. If the socket path is too long for macOS, both use `/tmp/careerbrew-desktop-<user id>`, private to the owner. Run `start`, `track`, `end` and `approve` with the same `CAREERBREW_HOME` as the window.
@@ -46,7 +48,7 @@ An open panel keeps its daemon running, so each `start` checks the daemon's Node
 2. The new daemon checks every link and window again. A rejected one is dropped with a message: register that worker again.
 3. Sign-in codes, pending approvals and row keys are not handed over. A tab that waits for approval shows a new code.
 
-The `track` and `end` commands wait up to nine seconds for this data folder’s replacement lock. Retry a command that times out. If the replacement does not start, the links are gone: register the workers again. If a daemon cannot hand over, it keeps running and `start` says how to recover. Drafts are files, so no update changes them.
+The `track` and `end` commands wait up to nine seconds for this data folder’s replacement lock. Retry a command that times out. The replacement has eight seconds to start. If it does not start, the links are gone: register the workers again. If a daemon cannot hand over, it keeps running and `start` says how to recover. Drafts are files, so no update changes them.
 
 ## Register locations
 
@@ -66,5 +68,5 @@ Use this for **every coding exercise** in /work, including drills. Keep the prob
 - For a current `teach next --json` exercise run `panel exercise`. It uses only the exercise id and starter or saved draft. It never opens a reference solution. The button on Teach me also sends the exercise on screen. If the lesson moved on, nothing opens: press **Load the current step**.
 - For another coding drill, run `panel practice SHORT-NAME` with a safe, stable lowercase name such as `practice-log`. Use only general exercises on a work Mac. Respect the job-search gate.
 - Use the native split or terminal tab. Orca requests it automatically. If a command comes back, run it with an in-app terminal action when supported. Otherwise show that one command to run in the app's integrated terminal. Never open Vim in a hidden agent shell. Reuse the active exercise tab.
-- Use the dotfiles Interview Vim profile. F5 runs the file. Save and close with `:wq`. Local answers stay in `~/interview-practice/NAME.py` for the checkout's own `private` data folder. Each other data folder has its own subfolder and terminal title, both named by a short hash of the folder's real path. Opening the same exercise preserves edits. A missing profile leaves the exercise pending.
+- Use the dotfiles Interview Vim profile. F5 runs the file. Save and close with `:wq`. Local answers stay in `~/interview-practice/NAME.py` for the checkout's own `private` data folder. Each other data folder has its own subfolder and terminal title, both named by a short hash of the folder's real path. Opening the same exercise preserves edits. This includes a previous passing answer. For a fresh attempt, save that answer under another name before you start. An older file outside a data folder’s own subfolder stays in place. The panel never imports it across folders. A missing profile leaves the exercise pending.
 - Wait for the owner to submit. Only then run `panel grade NAME SECONDS` with the measured time, and the same `CAREERBREW_HOME` as the window. It passes that data folder's draft to `careerbrew teach complete`. Do not build the file path yourself. Never auto-submit on save or exit.

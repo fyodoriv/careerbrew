@@ -66,7 +66,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** a new user or agent, **I want** one command that sets careerbrew up and opens the panel, **so that** I see what to do first within minutes.
 - **Acceptance criteria**:
-  - Given a finished setup, when I first open the panel, then Today shows the first decision or says nothing needs me, and Menu > Settings holds any step still open.
+  - Given a finished setup, when I first open the panel, then Today shows the first decision or says nothing needs me, and Menu > Setup holds any step still open.
   - Given a fresh clone, when I run `scripts/setup.sh`, then it installs everything and ends with `doctor: all checks passed`.
   - Given a missing tool, when the doctor runs, then the failing line names the exact fix.
 - **Metric**: time from clone to a passing `scripts/doctor.sh`. **Target**: under 5 minutes.
@@ -84,7 +84,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** an employee, **I want** to add and remove my company's rules from panel settings, **so that** company content shapes my panel without entering the base repo.
 - **Acceptance criteria**:
-  - Given an installed or removed company plugin, when I open Menu > Settings in the panel, then it names what the plugin changed, and a tampered file shows as a Today decision without company terms.
+  - Given an installed or removed company plugin, when I open Menu > Setup in the panel, then it names what the plugin changed, and a tampered file shows as a Today decision without company terms.
   - Given a plugin folder or git URL, when I run `plugin add`, then its ladder and policy apply and `plugin verify` reports it intact.
   - Given two teams in a plugin, selecting either team applies its defaults. A saved personal setting wins until the owner unsets it.
   - Given a changed plugin file, when I run `plugin verify`, then it reports TAMPERED.
@@ -343,7 +343,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** an employee, **I want** backup state in settings and a warning only when it needs me, **so that** a lost laptop does not lose my case.
 - **Acceptance criteria**:
-  - Given a failed or damaged backup, when I open the panel, then Today asks me to fix it, and a good backup stays quiet in Menu > Settings.
+  - Given a failed or damaged backup, when I open the panel, then Today asks me to fix it, and a good backup stays quiet in Menu > Setup. (**Not shipped** on Today.)
   - Given my data, when I run `backup create`, then each configured repository gets an encrypted snapshot that verifies.
   - Given a damaged snapshot, when I verify it, then verification fails.
   - Given `backup_icloud` set to true, when I run `backup create`, then an encrypted snapshot also lands in iCloud Drive/careerbrew and restores (off by default; refused on a corporate machine).
@@ -398,7 +398,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** a user, **I want** outcome labels with their pivot action behind the menu, **so that** careerbrew changes course from real data.
 - **Acceptance criteria**:
-  - Given a metric past its pivot threshold, when I open the panel, then Today shows the pivot as one decision and Menu > History keeps the full review.
+  - Given a metric past its pivot threshold, when I open the panel, then Today shows the pivot as one decision and Menu > History keeps the full review. (**Not shipped** on Today.)
   - Given a metric past its pivot threshold, when I run `review`, then it shows PIVOT and the action.
   - Given no data, when I run `review`, then it shows no-data, never zero.
 - **Metric**: share of metrics in KEEP. **Target**: >= 75%.
@@ -416,7 +416,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** an employee, **I want** to connect my work tools from panel settings with tokens kept safely, **so that** evidence collects itself.
 - **Acceptance criteria**:
-  - Given a connector that is not working, when I open Menu > Settings in the panel, then it lists the steps and gives the terminal command for any secret.
+  - Given a connector that is not working, when I open Menu > Setup in the panel, then it lists the steps and gives the terminal command for any secret.
   - Given six connectors with secret references, when I run `work collect`, then each adds tagged evidence.
   - Given an Outlook connector and no `calendars.yaml`, when I plan the day, then its Microsoft Graph calendar events count as meetings.
   - Given a literal token in config or a piped token, when I connect, then careerbrew refuses.
@@ -518,7 +518,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** an employee, **I want** to import my company's real promotion criteria once, **so that** the gaps in my work record use the real bar.
 - **Acceptance criteria**:
-  - Given a ladder file with a missing expectation, when I import it from Menu > Settings or the terminal, then the panel keeps the previous ladder and names the competency.
+  - Given a ladder file with a missing expectation, when I import it from Menu > Setup or the terminal, then the panel keeps the previous ladder and names the competency.
   - Given a ladder YAML from my company's criteria, when I run `careerbrew ladder import <file>`, then it validates and appears in `ladder list`, and `work gaps --ladder <id>` uses it.
   - Given a ladder missing an expectation for a level, when I import it, then careerbrew refuses and names the competency.
 - **Metric**: share of promotion docs graded against a company ladder (not the generic one). **Target**: 100% at companies with published criteria.
@@ -1641,7 +1641,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** a teammate of the owner, **I want** an install path that leads to my own panel, **so that** I can trust what it reads before I use it.
 - **Acceptance criteria**:
-  - Given a teammate's first open, when the panel shows, then Menu > Settings says what is read and where it stays, with no one else's records.
+  - Given a teammate's first open, when the panel shows, then Menu > Setup says what is read and where it stays, with no one else's records.
   - Given `work team add <name> [--chat <id>] [--email <addr>] [--login <login>]`, when I add, fill in, or `remove` a teammate, then the roster (`work/team.yaml`, encrypted) changes, every kept event is triaged again, and `work team list` prints names only to my terminal (agents see which ids are set, never names) (test: `test_an_agent_sees_no_teammate_names_or_links`).
   - Given an event whose actor is a teammate (chat id, login, email, or name), or whose text names one (a whole-word name, `<@chat-id>`, or `@login`), when it is triaged, then its analysis carries `team` (the names) and it is `fyi` by rule `teammate` where another rule would make it noise; an owner rule that names `team` in its `when` wins (tests: `test_a_teammates_event_is_fyi_not_noise_and_names_the_teammate`, `test_an_owner_rule_that_names_team_wins_and_team_is_a_rule_key`).
   - Given a kept event (not noise, not personal) with links in its text (Slack's `<url|label>` or bare URLs), when I run `work feed links --pending`, then each link not yet researched is listed (to my terminal); `work feed research <id> <file>` stores a one-line summary per link, or `opened: false` with the reason, and is refused when a link is missing; research survives a retriage (test: `test_research_is_refused_unless_it_covers_every_link`).
@@ -1703,7 +1703,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** a user, **I want** Outlook sign-in from panel settings, **so that** my calendar and mail stay readable without a pasted token.
 - **Acceptance criteria**:
-  - Given an expired Outlook sign-in, when I open the panel, then Today shows one sign-in step that names the command and never asks for a password in the panel.
+  - Given an expired Outlook sign-in, when I open the panel, then Today shows one sign-in step that names the command and never asks for a password in the panel. (**Not shipped** on Today.)
   - Given an app registration's client ID (the `outlook_client_id` setting or a company plugin's `connector_defaults.outlook.client_id`), when I run `careerbrew connect outlook`, then it shows a link and a code, waits for my sign-in, and keeps only the refresh token, in the Keychain; no token reaches a file, stdout, or the event log (test: `test_connect_signs_in_with_a_device_code_and_keeps_only_the_refresh_token`).
   - Given no client ID, when I connect, then it names the setting, and says a manual token must be one your admin issued or allows, and that it expires after about an hour (test: `test_connect_without_a_client_id_names_the_setting_and_the_manual_token`).
   - Given a signed-in connector, when careerbrew reads the calendar, mail, or feed, then it refreshes the access token first, once per hour per process, and keeps the new refresh token (test: `test_each_read_refreshes_the_token_once_and_keeps_the_rotated_one`).
@@ -3068,7 +3068,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Panel**: Menu
 - **As** an employee, **I want** recurring checks managed in settings, **so that** repeated work runs without my memory.
 - **Acceptance criteria**:
-  - Given a failed recurring check, when I open the panel, then Today shows it once with its reason and Menu > Settings edits the schedule.
+  - Given a failed recurring check, when I open the panel, then Today shows it once with its reason and Menu > Setup edits the schedule. (**Not shipped** on Today.)
   - Given a check I defined, when I record a run, then the list shows the last day, the result, the pending items, the next due day and its state (`never`, `overdue`, `due`, `ok`), with overdue rows first (e2e below; test: `a_state_follows_the_next_due_day`).
   - Given a check with many runs, when I record one more, then the last 20 are kept, encrypted like my other work records, and two sessions that write at once lose nothing; a run older than all 20 is refused, not called recorded (test: `a_check_keeps_its_last_runs_and_every_writer_at_once`; e2e below).
   - Given a plugin that provides `checks`, when its entry has `last_known`, then that run counts only until my first `done` (test: `last_known_counts_only_until_the_first_done`).
@@ -3091,7 +3091,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Panel**: Menu
 - **As** an employee, **I want** my AI budget in settings with a warning only when it matters, **so that** I do not run out in the middle of work.
 - **Acceptance criteria**:
-  - Given usage near the limit, when I open the panel, then Today shows one short warning and Menu > Settings holds the detail.
+  - Given usage near the limit, when I open the panel, then Today shows one short warning and Menu > Setup holds the detail. (**Not shipped** on Today.)
   - Given the usage my agent's own tool reports, when it runs `day budget --spent --limit --currency`, then the reading is saved encrypted, and careerbrew signs in nowhere and reads no token (e2e below).
   - Given a saved reading, when the work day starts, then it shows spent, limit and the projected end of the calendar month; with nothing saved, the start says nothing about it (e2e below; test: `day_start_shows_the_budget_and_warns_twice_a_month`).
   - Given a projection over the limit, when the work day starts, then one warning names two cheaper choices: fewer worker sessions, and a cheaper model at low effort for small workers; it shows once a month and once more from the 15th (test: `day_start_shows_the_budget_and_warns_twice_a_month`).

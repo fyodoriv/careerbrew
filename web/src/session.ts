@@ -22,20 +22,24 @@ export function useSession(): { state: Session; epoch: number; retrying: boolean
   const [initial] = useState(initialSession);
   const [state, setState] = useState<Session>(initial);
   const [epoch, setEpoch] = useState(0);
-  const busy = useRef(false);
+  // Each App instance owns its current check. Adopting a new link invalidates it.
+  const busy = useRef<symbol | null>(null);
   const [retrying, setRetrying] = useState(false);
   const retry = useCallback(() => {
     if (busy.current) return;
-    busy.current = true;
+    const check = Symbol();
+    busy.current = check;
     setRetrying(true);
     signIn()
       .then((s) => {
+        if (busy.current !== check) return;
         setState(s);
         if (s === "ok") setEpoch((e) => e + 1);
       })
-      .catch(() => setState(storageError))
+      .catch(() => { if (busy.current === check) setState(storageError); })
       .finally(() => {
-        busy.current = false;
+        if (busy.current !== check) return;
+        busy.current = null;
         setRetrying(false);
       });
   }, []);
@@ -44,6 +48,8 @@ export function useSession(): { state: Session; epoch: number; retrying: boolean
     const next = initialSession();
     // The router reads the hash synchronously. Drop the prior role first.
     flushSync(() => {
+      busy.current = null;
+      setRetrying(false);
       setState(next);
       if (next === "ok") setEpoch((e) => e + 1);
     });
