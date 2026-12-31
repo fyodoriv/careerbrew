@@ -3487,7 +3487,7 @@ fn walk(
                 // A folder as the loop record is judged like a cut one: the
                 // caller's filter takes it or refuses it.
                 if rel != "day/loops.json" {
-                    return None;
+                    return crate::handover::watch_blame("data file or folder is a link");
                 }
                 out.push(rel.to_string());
             }
@@ -3496,6 +3496,8 @@ fn walk(
             }
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
+        } else if meta.is_symlink() {
+            return crate::handover::watch_blame("data file or folder is a link");
         } else {
             return None;
         }
@@ -4078,7 +4080,13 @@ pub(crate) fn prepare_save(
     // `daylog.save` reads no terminal. A terminal matters only when a plugin
     // may hold business text to show there.
     let shown = ctx.terminal() && ctx.plugins_present();
-    if shown || unsupported_knowledge_setting() {
+    if shown {
+        return None;
+    }
+    if watched && super::unowned::knowledge_changed() {
+        return crate::handover::watch_blame("Unset CAREERBREW_EXTRA_KNOWLEDGE");
+    }
+    if unsupported_knowledge_setting() {
         return None;
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;

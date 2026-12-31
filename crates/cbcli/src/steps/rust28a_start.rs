@@ -340,17 +340,22 @@ fn unedited(
     let mut own_terms = false;
     for (rel, text) in examples {
         let path = root.join(rel);
-        if std::fs::symlink_metadata(&path).is_err() {
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
             missing.push((rel.clone(), text.clone()));
             continue;
-        }
+        };
         // The cycle checks mail only when due. The planner checks its calendar.
         if matches!(rel.as_str(), "mail.yaml" | "day/calendars.yaml")
             || (skip_collection && rel == "work/sources.yaml")
         {
             continue;
         }
-        let held = store.read_text(&path, None, false).ok()?;
+        let held = store.read_text(&path, None, false).ok().or_else(|| {
+            if meta.is_symlink() || meta.is_dir() {
+                return crate::handover::watch_blame("data file or folder is a link");
+            }
+            None
+        })?;
         if held.as_deref() == Some(text.as_str()) {
             continue;
         }

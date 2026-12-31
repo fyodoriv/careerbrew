@@ -9,7 +9,7 @@
 ## Results
 
 The search at `8bc11a3f2` returned 358 lines. Line numbers below use that snapshot of `docs/rust-migration.md` unless the row names a migration note.
-Ledger numbers refer to the lines of `config/handover-ledger.csv` in this change.
+Ledger numbers refer to `config/handover-ledger.csv` at `bdc77a5f35ad`, before #3486 added 14 rows.
 Look up each test by function name in `crates/cbcli/tests`.
 The tests run the native side directly. A refusal with its own normal error code counts as native.
 
