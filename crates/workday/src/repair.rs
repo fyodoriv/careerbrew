@@ -60,8 +60,12 @@ pub fn inspect(board: &Board, mut lookup: impl FnMut(&Process) -> State) -> Plan
                 chat: &claim.chat,
                 host: &claim.host,
                 latest: board
-                    .latest_for(&claim.task, &claim.chat)
-                    .filter(|row| row.kind.message())
+                    .records()
+                    .iter()
+                    .rev()
+                    .find(|row| {
+                        row.task == claim.task && row.chat == claim.chat && row.kind.message()
+                    })
                     .map(|row| row.id.as_str()),
             });
         }
@@ -112,6 +116,21 @@ mod tests {
         });
         assert!(plan.returns.is_empty());
         assert_eq!(plan.unknown, 2);
+    }
+
+    #[test]
+    fn refreshed_claim_keeps_the_latest_message() {
+        let mut board = Board::default();
+        board.push(row(&board, 1, Kind::Claim, "a", 1)).unwrap();
+        let mut fact = row(&board, 1, Kind::Fact, "a", 1);
+        fact.text = "synthetic progress".into();
+        board.push(fact).unwrap();
+        let mut refresh = row(&board, 1, Kind::Claim, "a", 1);
+        refresh.process.as_mut().unwrap().pid = 2;
+        board.push(refresh).unwrap();
+        let plan = inspect(&board, |_| State::Gone);
+        assert_eq!(plan.returns.len(), 1);
+        assert_eq!(plan.returns[0].latest, Some("b2"));
     }
 
     fn planted(timer: bool) {
@@ -165,7 +184,8 @@ mod tests {
             repair.text = text.into();
             repairs.push(repair);
         }
-        for repair in repairs {
+        for mut repair in repairs {
+            repair.id = board.next_id();
             board.push(repair).unwrap();
         }
         for i in 1..=16 {

@@ -492,6 +492,17 @@ fn list_identifies_only_ended_claims_and_preserves_legacy_output() {
     let hint = "careerbrew board add --kind handover --task issue:sample/one#43 --file note";
     assert_eq!(current.matches("process ended").count(), 1);
     assert!(current.lines().nth(1).unwrap().ends_with(hint));
+    let hidden = output(list(false).env("CAREERBREW_NATIVE_STDOUT_TTY", "0"), 0);
+    assert!(!hidden.contains("sample/one"));
+    assert!(!hidden.contains("board add"));
+    for listing in [&current, &hidden] {
+        assert_eq!(listing.matches("  process not checked").count(), 1);
+        assert!(listing
+            .lines()
+            .nth(2)
+            .unwrap()
+            .ends_with("  process not checked"));
+    }
     assert_eq!(fs::read(h.data.join(FILE)).unwrap(), bytes);
     let args: Vec<_> = hint.split_whitespace().skip(1).collect();
     output(&mut cmd(&h, "b", &args), 0);

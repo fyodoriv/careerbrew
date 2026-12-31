@@ -436,18 +436,27 @@ fn listing_plan(board: &Board) -> repair::Plan<'_> {
 fn listing_from_ps<'a>(board: &'a Board, output: Option<&str>) -> repair::Plan<'a> {
     let mut starts = std::collections::HashMap::new();
     for line in output.unwrap_or_default().lines() {
-        if let Some((pid, start)) = line.trim().split_once(char::is_whitespace) {
-            if let Ok(pid) = pid.parse::<i32>() {
-                if start.split_whitespace().count() == 5 {
-                    starts.insert(pid, start.trim());
-                }
-            }
+        let (pid, start) = line
+            .trim()
+            .split_once(char::is_whitespace)
+            .unwrap_or((line.trim(), ""));
+        if let Ok(pid) = pid.parse::<i32>() {
+            let start = start.trim();
+            let format = "%a %b %e %T %Y";
+            let valid = start.len() == 24
+                && chrono::NaiveDateTime::parse_from_str(start, format)
+                    .is_ok_and(|time| time.format(format).to_string() == start);
+            // A malformed row is not the same as a missing PID.
+            starts.insert(pid, valid.then_some(start));
         }
     }
-    if !starts.contains_key(&(std::process::id() as i32)) {
+    if !matches!(starts.get(&(std::process::id() as i32)), Some(Some(_))) {
         return repair::inspect(board, |_| State::Unknown);
     }
-    repair::inspect(board, |p| process_state(p, starts.get(&p.pid).copied()))
+    repair::inspect(board, |p| match starts.get(&p.pid) {
+        Some(None) => State::Unknown,
+        start => process_state(p, start.copied().flatten()),
+    })
 }
 
 pub(super) fn list(ctx: &Ctx, show: bool, json: bool) -> Result<Vec<String>> {
@@ -483,6 +492,7 @@ pub(super) fn list(ctx: &Ctx, show: bool, json: bool) -> Result<Vec<String>> {
             let hint = match (state.is_some_and(State::should_return), show) {
                 (true, true) => format!("  process ended, give it back with careerbrew board add --kind handover --task {} --file note", r.task),
                 (true, false) => "  process ended".into(),
+                _ if state == Some(State::Unknown) => "  process not checked".into(),
                 _ => String::new(),
             };
             format!("  {resource}  session {}  since {}{hint}\n", r.chat, r.at)
@@ -636,7 +646,7 @@ fn listing_requires_readable_process_evidence() {
     let mut board = Board::default();
     let pid = std::process::id() as i32;
     let stamp = "Tue Dec  1 12:00:00 2026";
-    for (task, start) in [("one", stamp), ("two", "earlier")] {
+    let claim = |board: &mut Board, task: &str, pid, start: &str| {
         board
             .push(Record {
                 id: board.next_id(),
@@ -654,7 +664,9 @@ fn listing_requires_readable_process_evidence() {
                 answers: None,
             })
             .unwrap();
-    }
+    };
+    claim(&mut board, "one", pid, stamp);
+    claim(&mut board, "two", pid, "earlier");
     for output in [None, Some(""), Some(format!("{pid} -").as_str())] {
         let plan = listing_from_ps(&board, output);
         assert_eq!(plan.unknown, 2);
@@ -665,6 +677,15 @@ fn listing_requires_readable_process_evidence() {
     assert_eq!(plan.returns.len(), 1);
     assert_eq!(plan.returns[0].task, "two");
     assert_eq!(plan.returns[0].latest, None);
+    let cut = "Tue Dec  1 12:00:00 202";
+    let holder = i32::MAX;
+    claim(&mut board, "three", holder, stamp);
+    let plan = listing_from_ps(&board, Some(&format!("{pid} {cut}\n{holder} {stamp}")));
+    assert_eq!(plan.unknown, 3);
+    assert!(plan.returns.is_empty());
+    let plan = listing_from_ps(&board, Some(&format!("{pid} {stamp}\n{holder} {cut}")));
+    assert_eq!(plan.states, [State::Alive, State::Gone, State::Unknown]);
+    assert_eq!(plan.returns.len(), 1);
 }
 
 #[test]
