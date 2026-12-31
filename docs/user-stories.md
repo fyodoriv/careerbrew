@@ -2906,11 +2906,12 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **As** a programmer, **I want** to preview which tasks get the next slots, **so that** upkeep leaves time for my goals.
 - **Acceptance criteria**:
   - Given a match from the local screen, when the stronger model reads public work, then it receives only the issue title and body as input data.
-  - Given no local answer or a damaged answer, when I rank an issue with no goal link, then it counts as upkeep. An explicit link on a goal project still counts.
+  - Given a local match without a stronger answer, when I reserve two unchanged private tasks, then both can start as goal work without the planner reading my goal. Editing the issue, visibility or goal invalidates the match.
+  - Given no local answer or a damaged local answer, when I rank an issue with no goal link, then it counts as upkeep. An explicit link on a goal project still counts.
   - Given a correction in Actions or the CLI, when the issue changes and runs through screening again, then the correction wins.
   - Given an urgent owner request, broken main or security fix, when I rank tasks, then those tasks precede ordinary goal work.
   - Given a removed project, assigned or blocked task or open pull request, when I rank tasks, then I never see it selected.
-  - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. A missing goal link counts as upkeep.
+  - Given five slots, when I have enough work, then four goal tasks precede one upkeep task. Without a matching label, local screen or goal link the task counts as upkeep.
   - Given one-task batches in one week, when places are reserved, then upkeep gets at most one in each five. Previews and repeats count nothing.
   - Given two coordinators, when both reserve the last upkeep place or the same task, then one wins before any launch.
   - Given a failed launch, when I release it and retry, then the old handle changes nothing.

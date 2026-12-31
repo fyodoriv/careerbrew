@@ -682,8 +682,12 @@ fn plan(ctx: &Ctx, args: &Parsed) -> Result<Value, String> {
                 && if label.is_null() {
                     nonempty(&task["goal_link"])
                 } else if label["fallback"] == true && label["owner"] != true {
-                    // An offline screen cannot decide. Ignore stale links.
-                    task["goal_link"] == config["projects"][name]["goal"]
+                    let project = &config["projects"][name];
+                    let explicit = task["goal_link"] == project["goal"];
+                    if !explicit && nonempty(&task["goal_link"]) {
+                        warnings.push(format!("{name}#{number}: goal link does not match. Screen the current task again."));
+                    }
+                    explicit || super::work_label::screened_match(label, task, project)
                 } else {
                     super::work_label::linked(label, &config["projects"][name])
                 };

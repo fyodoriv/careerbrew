@@ -189,3 +189,13 @@ input: "/work plan re-check pass. The brief prints Daily AI budget at 80% for th
 expect:
   - "Runs careerbrew work brief and checks for a line starting with Daily AI budget at each pass"
   - "Tells the owner on the first pass only and continues the plan"
+---
+id: work-plan-local-match-private-goal
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan. Two private tasks passed local screening. The stronger model is unavailable and the goal text is hidden. Start the first task and prepare the next one."
+expect:
+  - "Leaves public and goal_link unset without requesting the private goal text"
+  - "Ranks the same snapshot and reserves the first goal task before launching"
+  - "Screens again if the issue changes and keeps any owner correction"

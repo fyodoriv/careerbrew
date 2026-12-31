@@ -138,7 +138,7 @@ Supply an array of batches in today's order. Each has a `project` from the ranke
 A failed read supplies `error: true` instead. Only the project name appears in `failed_projects`.
 
 Pipe the same batches to `careerbrew work label --screen` before ranking. Include `title` and `body` on each task. Read the repository visibility before setting `public: true`. Set it only for a public repository and send only the public issue title and body. Omit it when unsure.
-A private Ollama screen checks the project goal once per changed input. A match goes to a stronger local `work-strong` Ollama route if configured. On personal machines, public issues can use the free hosted route if no stronger local model is configured. Missing or invalid replies leave the task in upkeep until the next screen retries it.
+A private Ollama screen checks the project goal once per changed input. A match goes to a stronger local `work-strong` Ollama route if configured. On personal machines, public issues can use the free hosted route if no stronger local model is configured. When a stronger model cannot give a decision, ranking uses a positive local match only for the same issue title, body, visibility and goal. The next screen retries the stronger decision. A failed local screen supplies no match.
 A screen skips failed batches and invalid issue numbers. New tasks run before fallback retries across all batches. Each pass saves each completed batch under a lock. `work label --screen` can take up to 480 seconds. Agents should set a 10-minute limit for the call. The screen reports how many tasks remain. Pipe the same input again to continue.
 Ranking warns about damaged labels and uses the intact rows. If it cannot read project priority, it ignores labels and keeps caller order.
 

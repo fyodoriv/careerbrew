@@ -589,6 +589,6 @@ It holds the project, issue number, goal or upkeep (also a correction at finish)
 Delete the file to forget these records and the week's count.
 Only the local JSON result names projects and gives decisions. Keep it out of logs.
 
-`work/labels.yaml` in the encrypted data folder holds the project, issue number, goal link, worker tier and either an owner correction or a digest of the screening inputs and fallback status.
+`work/labels.yaml` in the encrypted data folder holds the project, issue number, goal link, worker tier and either an owner correction or a digest of the screening inputs and fallback status. When only the local screen succeeds, the same record stores that it matched. The planner can use the match without reading the goal text.
 It stores no issue text. Delete a row with `careerbrew data edit work/labels.yaml` to allow a new screen. Delete the file to forget all labels and corrections.
 The screen sends the goal only to a private loopback Ollama route. The screen trusts the caller’s `public: true` assertion. It does not verify repository visibility. On personal machines only, a matching public title and body can go to the hosted route after the private term check. Corporate machines use local models only. Never copy output to logs or GitHub.

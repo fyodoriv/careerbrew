@@ -467,6 +467,14 @@ fn private_screen_matches_start_without_copying_the_goal_into_the_snapshot() {
         .find(|task| task["number"] == 7)
         .unwrap();
     assert_eq!(first["kind"], "upkeep");
+    let mut visible = input.clone();
+    visible[0]["tasks"][0]["public"] = json!(true);
+    let public = check(&preview, &visible);
+    assert!(public["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["number"] == 7 && t["kind"] == "upkeep"));
     let config = h.data.join("work/ranking.yaml");
     let saved = std::fs::read(&config).unwrap();
     std::fs::write(
