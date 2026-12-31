@@ -658,7 +658,7 @@ fn answer(reply: Value) -> Outcome {
 fn a_panicking_repair_returns_its_own_failure() {
     let repo = tempfile::tempdir().unwrap();
     // Missing executable in the job trips script_current before it can spawn.
-    let rows = run(vec![("web pages", Vec::new())], repo.path(), true, false);
+    let rows = run(vec![("web pages", Vec::new())], repo.path(), true);
     assert_eq!(rows[0].0, "web pages");
     assert!(!rows[0].1);
     assert_eq!(rows[0].2.status, "repair panicked");
