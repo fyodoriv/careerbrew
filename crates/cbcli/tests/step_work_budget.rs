@@ -102,10 +102,12 @@ fn threshold_and_dates() {
     }
     for (rows, n) in [
         (row("80000000"), 80),
+        (row("104000000"), 104),
         (row("104999999"), 104),
         (format!("{},{}", row("40000000"), row("40000000")), 80),
     ] {
-        check(Some(&report(&rows)),&format!("Daily AI budget: ${n} of $100 used today ({n}%) at list prices. Tell the owner once today."));
+        let expected = format!("Daily AI budget: ${n} of $100 used today ({n}%) at list prices. Tell the owner once today.");
+        check(Some(&report(&rows)), &expected);
     }
 }
 
@@ -155,6 +157,9 @@ fn disabled_and_legacy_never_start_the_viewer() {
 #[test]
 fn long_plan_keeps_warning_before_alerts_and_hides_terms() {
     let mut h = setup();
+    let settings = h.data.join("settings.yaml");
+    fs::write(&settings, "{}\n").unwrap();
+    config(&h, &["config", "set", KEY, "2000"], true);
     let steps = (0..30)
         .map(|i| {
             format!(
@@ -163,11 +168,8 @@ fn long_plan_keeps_warning_before_alerts_and_hides_terms() {
             )
         })
         .collect::<String>();
-    fs::write(
-        h.data.join("settings.yaml"),
-        format!("work_steps:\n{steps}"),
-    )
-    .unwrap();
+    let saved = fs::read_to_string(&settings).unwrap();
+    fs::write(settings, format!("{saved}\nwork_steps:\n{steps}")).unwrap();
     fs::write(h.data.join("sensitive-terms.txt"), "Dashboards\n").unwrap();
     fs::create_dir_all(h.data.join("day")).unwrap();
     fs::write(
@@ -175,7 +177,6 @@ fn long_plan_keeps_warning_before_alerts_and_hides_terms() {
         r#"{"day":"2026-11-20","questions":[{"id":"q1","step":"/one","text":"Which choice?"}]}"#,
     )
     .unwrap();
-    config(&h, &["config", "set", KEY, "2000"], true);
     viewer(&mut h, &report(&row("1600000000")));
     let text = brief(&h, false);
     let warning = "Daily AI budget: $1,600 of $2,000 used today (80%) at list prices. Tell the owner once today.";

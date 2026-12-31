@@ -614,6 +614,8 @@ Use the session ID from the agent tool. The first character must be an
 ASCII letter or digit. The ID can also contain dots, underscores, colons
 and hyphens, up to 64 characters in total.
 
+With `work_daily_budget` above zero, `work brief` warns at 80% of the daily list-price cost limit for AI chats on this machine.
+
 The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the daily terminal, public change lessons, self-graded AI engineering skills, repeat scores and who can answer.
 
 - **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`, `work.measure`, `work.brief`, `work.start`, `work.rank`, `work.label`, `work.teacher`

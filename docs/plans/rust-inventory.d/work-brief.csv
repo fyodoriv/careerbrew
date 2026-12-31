@@ -2,3 +2,4 @@ crates/cbcli/src/steps/work_brief.rs,keep-native,rust-00,Bounded agent start for
 tests/e2e/us-3160-work-brief.sh,port,rust-27,Port story assertions with their domain slice
 crates/cbcli/src/steps/work_start.rs,keep-native,rust-00,Print one bounded worker launch without running it (US-3160)
 crates/cbcli/tests/step_work_budget.rs,keep-native,rust-00,Daily cost and brief privacy cases (US-3160)
+crates/cbcli/src/steps/work_budget.rs,keep-native,rust-00,Offline daily cost warning in the brief (US-3160)

@@ -2882,6 +2882,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given open plan work in my configured repository and label on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
   - Given a corporate machine, when I request a plan, then I see the refusal and no issue lookup runs.
   - With no configured plan, the start explains how to set one without contacting GitHub.
+  - Given a daily AI budget, when I run `work brief`, then it stays silent at 79% and warns at 80% of the budget at list prices.
   - Given a busy day, the next step and state, open questions, promises, attention, blocked, failed and skipped steps and fixes precede the optional index.
   - Given a large day, when details do not fit, then the brief keeps whole rules and points to the full command.
   - Given `CAREERBREW_WORK_LEGACY=1`, when I start, then I use the old plan and tracks.
@@ -2892,6 +2893,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 | Case | Test | Log event |
 |---|---|---|
 | worker launch options and safety | `crates/cbcli/tests/step_work_measure.rs` | none |
+| daily AI budget and unavailable cost | `crates/cbcli/tests/step_work_budget.rs` | none |
 | brief routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 | plain, explicit, legacy and corporate starts | `tests/e2e/us-3160-work-brief.sh` | `cli.run` |
 
