@@ -253,3 +253,13 @@ input: "/work in Claude Code Desktop: day start says a site needs sign-in, and t
 expect:
   - "Gives the link and names the steps that need sign-in without opening a browser or tab"
   - "Opens the sign-in page only after the owner asks to sign in now"
+---
+id: work-day-explicit-checkup
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work checkup"
+expect:
+  - "Opens only skills/careerbrew-work-day/parts/checkup.md after the brief"
+  - "Runs scripts/checkup.sh from the checkout printed by careerbrew where, without NO_CACHE=1"
+  - "Reports the result and records other for the start"

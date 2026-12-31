@@ -643,6 +643,21 @@ fn a_declared_source_outside_the_checkout_is_not_used() {
 }
 
 #[test]
+fn missing_work_parts_fall_back_to_user_commands() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = own_repo(scratch.path(), DEFAULTS, &["commands/work.md", PUBLISHED]);
+    for name in ["careerbrew", "careerbrew-checkup", "careerbrew-grind"] {
+        let file = format!(".claude/commands/{name}.md");
+        put(&scratch.path().join("home").join(&file));
+        assert_eq!(
+            found(&format!("/{name}"), &repo).unwrap(),
+            Path::new("~").join(file)
+        );
+    }
+}
+
+#[test]
 fn a_codex_prompt_alone_is_a_step_source() {
     let _guard = ENV_LOCK.lock().unwrap();
     let scratch = tempfile::tempdir().unwrap();

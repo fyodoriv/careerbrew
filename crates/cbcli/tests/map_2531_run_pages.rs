@@ -749,15 +749,18 @@ fn the_report_routes_need_the_token_and_serve_no_other_file() {
 
 #[test]
 fn the_agent_commands_end_by_showing_the_page_and_asking() {
-    let text = |name: &str| std::fs::read_to_string(repo().join("commands").join(name)).unwrap();
-    let start = text("careerbrew.md");
+    let text = |name: &str| {
+        std::fs::read_to_string(repo().join("skills/careerbrew-work-day/parts/").join(name))
+            .unwrap()
+    };
+    let start = text("app.md");
     let skill = include_str!("../../../skills/careerbrew-start-session/SKILL.md");
     for guide in [start.as_str(), skill] {
         let (before, _) = guide.split_once("careerbrew report latest").unwrap();
         assert!(before.contains("run_pages") && before.contains("current output"));
         assert!(before.contains("page:") && before.contains("skip the report"));
     }
-    let check = text("careerbrew-checkup.md");
+    let check = text("checkup.md");
     for command in [&start, &check] {
         assert!(command.contains("careerbrew report latest") && command.contains("--json"));
         assert!(command.contains("Next items as the options"));
@@ -765,7 +768,7 @@ fn the_agent_commands_end_by_showing_the_page_and_asking() {
     assert!(start.contains("careerbrew open --report start") && start.contains("Never publish it"));
     assert!(check.contains("may publish the page file as an Artifact"));
     assert!(check.contains("\"personal\": false"));
-    assert!(check.contains("Bash(careerbrew report:*)"));
+    assert!(include_str!("../../../commands/work.md").contains("Bash(careerbrew:*)"));
 }
 
 /// With run pages off too, a start whose watcher or web app cannot start is

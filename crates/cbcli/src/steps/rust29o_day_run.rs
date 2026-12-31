@@ -443,6 +443,9 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
     if !corporate {
         skipped.push(("plan", "runs only when asked: `/work plan <plan>`"));
     }
+    skipped.push(("app", "runs only when asked: `/work app`"));
+    skipped.push(("checkup", "runs only when asked: `/work checkup`"));
+    skipped.push(("grind", "runs only when asked: `/work grind`"));
     let argument = if crate::steps::work_visit::retired(argument) {
         ""
     } else {
@@ -616,7 +619,12 @@ pub fn public_about(step: &Value, root: &Path, repo: &Path, home: &Path) -> Stri
         .entries
         .iter()
         .any(|entry| careerbrew_setup::resolved(&entry.path) == target);
-    if inventory.problems.is_empty() && known {
+    // Only the three shipped part paths can supply a public description.
+    let part = ["app.md", "checkup.md", "grind.md"].iter().any(|file| {
+        let path = repo.join("skills/careerbrew-work-day/parts").join(file);
+        path == target && path.is_file()
+    });
+    if inventory.problems.is_empty() && (known || part) {
         text_of(step.get("about")).to_owned()
     } else {
         String::new()
@@ -1620,7 +1628,7 @@ type Track = (
     &'static str,
     &'static str,
 );
-const TRACKS: &[Track] = &[("corporate-setup", &["$(careerbrew where)/skills/careerbrew-corporate-setup/SKILL.md", "$(careerbrew where)/skills/careerbrew-corporate-plugin/SKILL.md"], "careerbrew machine ready", "the summary line of `careerbrew machine ready` says `corporate readiness: N/N`"), ("work-day", &["$(careerbrew where)/skills/careerbrew-work-day/SKILL.md"], "careerbrew day start", "`careerbrew day end` ran and `careerbrew day loop end` exits 0"), ("job-switch", &["$(careerbrew where)/skills/careerbrew-switch-strategy/SKILL.md", "$(careerbrew where)/skills/careerbrew-study-plan/SKILL.md", "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md"], "careerbrew jobs week", "one study block is taught and graded (a drill or card review, which careerbrew times itself); `careerbrew jobs hours <h>` logged only untimed work (reading, calls)"), ("indie", &["$(careerbrew where)/skills/careerbrew-indie/SKILL.md"], "careerbrew indie run --json", "`careerbrew indie end` ran and `careerbrew indie review` wrote its page"), ("learn", &["$(careerbrew where)/skills/careerbrew-learn-project/SKILL.md"], "careerbrew learn list", "`careerbrew learn status <project>` shows the session's known % and the next review"), ("plan", &["$(careerbrew where)/skills/careerbrew-work-plan/SKILL.md"], "careerbrew where", "each host has one worker on a ready task or a stated reason for none, and each green worker PR is merged or sent back with review notes")];
+const TRACKS: &[Track] = &[("corporate-setup", &["$(careerbrew where)/skills/careerbrew-corporate-setup/SKILL.md", "$(careerbrew where)/skills/careerbrew-corporate-plugin/SKILL.md"], "careerbrew machine ready", "the summary line of `careerbrew machine ready` says `corporate readiness: N/N`"), ("work-day", &["$(careerbrew where)/skills/careerbrew-work-day/SKILL.md"], "careerbrew day start", "`careerbrew day end` ran and `careerbrew day loop end` exits 0"), ("job-switch", &["$(careerbrew where)/skills/careerbrew-switch-strategy/SKILL.md", "$(careerbrew where)/skills/careerbrew-study-plan/SKILL.md", "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md"], "careerbrew jobs week", "one study block is taught and graded (a drill or card review, which careerbrew times itself); `careerbrew jobs hours <h>` logged only untimed work (reading, calls)"), ("indie", &["$(careerbrew where)/skills/careerbrew-indie/SKILL.md"], "careerbrew indie run --json", "`careerbrew indie end` ran and `careerbrew indie review` wrote its page"), ("learn", &["$(careerbrew where)/skills/careerbrew-learn-project/SKILL.md"], "careerbrew learn list", "`careerbrew learn status <project>` shows the session's known % and the next review"), ("plan", &["$(careerbrew where)/skills/careerbrew-work-plan/SKILL.md"], "careerbrew where", "each host has one worker on a ready task or a stated reason for none, and each green worker PR is merged or sent back with review notes"), ("app", &["$(careerbrew where)/skills/careerbrew-work-day/parts/app.md"], "careerbrew", "the app is running and the start page was shown"), ("checkup", &["$(careerbrew where)/skills/careerbrew-work-day/parts/checkup.md"], "careerbrew where", "the checkup result and next steps were reported"), ("grind", &["$(careerbrew where)/skills/careerbrew-work-day/parts/grind.md"], "careerbrew where", "the queue is empty and the issue watch is running")];
 const ARGUMENTS: &[(&str, &str)] = &[
     ("work", "work-day"),
     ("day", "work-day"),
@@ -1630,6 +1638,9 @@ const ARGUMENTS: &[(&str, &str)] = &[
     ("indie", "indie"),
     ("learn", "learn"),
     ("plan", "plan"),
+    ("app", "app"),
+    ("checkup", "checkup"),
+    ("grind", "grind"),
 ];
 /// Tracks a corporate machine never runs or names.
 const PERSONAL_ONLY: &[&str] = &["job-switch", "indie", "plan"];

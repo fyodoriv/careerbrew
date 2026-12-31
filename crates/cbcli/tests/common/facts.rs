@@ -130,7 +130,7 @@ pub fn check_run(
     let facts: Value = serde_json::from_str(include_str!("facts.json")).unwrap();
     // A mask can sort and compact the arguments. Keep the caller's answer intact.
     let mut replay = got.clone();
-    replay.stdout = common::restore_retired_work_aliases(&got.stdout);
+    replay.stdout = common::before_work_parts(&common::restore_retired_work_aliases(&got.stdout));
     let mut native = shown(home, replay, mask);
     if let Some(stdout) = native["stdout"].as_str() {
         let stdout = common::before_saved_checks_line(stdout);

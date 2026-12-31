@@ -28,7 +28,7 @@ mcp:
     command: sh
     args: ["-c", "if ! root=\"$(careerbrew where)\" || [ -z \"$root\" ]; then echo \"careerbrew launcher was not found. In the checkout run scripts/build-native.sh && scripts/install-launcher.sh --native\" >&2; exit 127; fi; export CAREERBREW_NATIVE_REPO=\"$root\"; program=\"$root/target/release/careerbrew-native\"; if [ -x \"$program\" ] && \"$program\" linkedin-mcp tools >/dev/null 2>&1; then exec \"$program\" linkedin-mcp serve; fi; echo \"careerbrew cannot start the LinkedIn server. Run scripts/build-native.sh in $root\" >&2; exit 127"]
 
-# Slash commands (/work, the one main command, plus /careerbrew, /careerbrew-checkup, /careerbrew-grind) deploy from here.
+# Deploy /work here. Its optional parts live in the work-day skill.
 commands:
   - ./commands
 

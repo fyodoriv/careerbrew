@@ -29,7 +29,7 @@ On Claude Code Desktop, Codex Desktop and Orca, read `docs/work-desktop.md` in t
 node "$(careerbrew where)/web/src/desktop/work.ts" start
 ```
 
-- The panel is one app with Today, Jobs and Practice. Show it in this app's own browser pane. `/careerbrew` uses the same panel: do not start it again.
+- The panel is one app with Today, Jobs and Practice. Show it in this app's own browser pane. The `/careerbrew` step and `/work app` use the same panel: do not start it again.
 - When its tab is open, reuse it and do not repeat its address in chat: a sent local address can open a second tab.
 - The owner uses one of these apps at a time. Never start another app or a browser for this. Keep controls and sign-in here. Switch apps only when the owner clicks an existing worker.
 - Follow the guide for sign-in. A panel failure never blocks work and never falls back to another browser: say so in one line.
@@ -122,3 +122,13 @@ Load `skills/careerbrew-learn-project/SKILL.md` and follow it. Start with `caree
 When: on a personal machine, the brief reports open issues for `CAREERBREW_WORK_PLAN=owner/repo:label` or the owner asks for `/work plan <plan page, plan file, or repo>`. The legacy start requires the explicit request.
 
 Load `skills/careerbrew-work-plan/SKILL.md` and follow it. This session is the coordinator: it picks ready tasks, and starts one Orca worker per agent host (Claude, Codex, Kimi). In careerbrew each worker merges its own PR after a fresh review and a green `local-gate`; `careerbrew config set work_plan_merge coordinator` gives that back to this session. In every other repo workers never merge: this session reviews and merges. careerbrew tasks come first while a job search is near. Report at the owner's report times (default 9 am and 6 pm).
+
+## On request on either machine
+
+Read the selected part under `careerbrew where`. Pass the original words. Record `other`.
+
+| Track | Runs when | Part |
+|---|---|---|
+| `app` | `/work app` | `skills/careerbrew-work-day/parts/app.md` |
+| `checkup` | `/work checkup [full]` | `skills/careerbrew-work-day/parts/checkup.md` |
+| `grind` | `/work grind` | `skills/careerbrew-work-day/parts/grind.md` |

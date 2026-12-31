@@ -108,7 +108,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given canary terms in my data, when every command runs, then no canary appears in output, logs, or backups.
   - Given a staged file with a sensitive term or under `private/`, when I commit, then the leak check blocks it without printing the term.
   - Given business content and a piped stdout, when I pass `--show`, then careerbrew refuses.
-  - Given a draft issue (from the `/careerbrew-checkup` last step) that names a sensitive term or a `private/` path, when the agent runs `privacy scan --file` on it, then the scan fails without printing the term, and the agent posts only a draft that passes.
+  - Given a draft issue (from the `/work checkup` last step) that names a sensitive term or a `private/` path, when the agent runs `privacy scan --file` on it, then the scan fails without printing the term, and the agent posts only a draft that passes.
 - **Metric**: leak findings from `careerbrew privacy scan` in the gate. **Target**: 0.
 - **Skill**: `skills/careerbrew-privacy-guard`
 - **Web views**: none
@@ -1044,7 +1044,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
 - **Panel**: Today
-- **As** an employee, **I want** one command that opens the panel with the day already prepared, **so that** I start work in one step.
+- **As** an employee, **I want** `careerbrew` or `/work app` to start the background watcher and open Today with the day already prepared, **so that** I start work in one step.
 - **Acceptance criteria**:
   - Given a second start, when I run `careerbrew`, then the same panel comes forward, no extra tab or watcher starts, and Today shows proposals and questions first.
   - Given no command, when I run `careerbrew`, then it starts the watcher and the web app with sane defaults, refreshes, and prints today's counts, proposals, and questions.
@@ -1666,9 +1666,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the gate's `check.step` events, when I run `careerbrew report public`, then it prints one summary line (gate runs, failed step runs, e2e passing, checkup status, open PRs) and the steps that fail most; `--json` prints the whole export and `--out <dir>` writes `summary.json`, `steps.json`, and `daily.json` as `{rows: [...]}` (test: `test_cli_prints_json_and_writes_the_dashboard_row_files`).
   - Given events that name a step `scripts/check.sh` does not define, e2e story names, or a checkup whose labels hold business text, when the export is built, then none of that text is in it: only fixed keys, numbers, gate step names, days, times, and statuses (tests: `test_the_export_counts_gate_steps_and_holds_no_text`, `test_the_checkup_gives_its_status_and_counts_never_its_words`, `test_the_allowlist_refuses_anything_it_does_not_know`).
   - Given one of my sensitive terms in the export, when it is built, then it is refused with exit 1 and nothing is written (test: `test_a_sensitive_term_refuses_the_whole_export`).
-  - Given `/careerbrew-checkup` on any machine, when it finishes, then it refreshes the Dashboard at `checkup_artifact_url`, or creates one from `config/repo-health-dashboard/` and saves its link with `careerbrew config set`; the page reads only columns the export writes (test: `test_the_tracked_dashboard_reads_only_what_the_export_writes`).
+  - Given `/work checkup` on any machine, when it finishes, then it refreshes the Dashboard at `checkup_artifact_url`, or creates one from `config/repo-health-dashboard/` and saves its link with `careerbrew config set`; the page reads only columns the export writes (test: `test_the_tracked_dashboard_reads_only_what_the_export_writes`).
 - **Metric**: the e2e gate step's failure rate over 28 days (`careerbrew report public --json`, `steps[e2e].failure_rate`). **Target**: 5% or less within 4 weeks (was 14.9% on 2026-10-25).
-- **Skill**: `skills/careerbrew-privacy-guard` (what may be published; the steps are in `commands/careerbrew-checkup.md`)
+- **Skill**: `skills/careerbrew-privacy-guard` (what may be published; the steps are in `skills/careerbrew-work-day/parts/checkup.md`)
 - **Web views**: none (a claude.ai Dashboard, not the local web app)
 
 | Case | Test | Log event |
@@ -2215,7 +2215,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given my own sent message "I'll look into the timeout" in the work feed, when it is stored, then a project of kind `promise` is tracked with the promised action, the message link (a reference: never read, never stale), who it was made to (the last other person in the thread, else the channel), and a due day when one is stated ("tomorrow", "by Friday", "next week", a date); a promise on a known project is a task under it; the feed's analysis still holds no message text (tests: `test_a_sent_message_i_ll_look_into_the_timeout_creates_a_tracked_promise_with_its_link`, `test_a_first_person_future_action_is_a_promise_with_its_due_day`, `test_a_promise_on_a_known_project_is_a_task_under_it`).
   - Given someone else's message, a personal one, or text that only sounds like a promise ("let me know", "I'll be out", "I can review it" with no deadline, a question), when it is stored, then nothing is tracked (tests: `test_other_text_is_not_a_promise`, `test_only_my_own_non_personal_sent_messages_hold_promises`).
   - Given an open promise, when the handoff (`day handoff show`) or Dashboard's Commitments block is shown, then it is listed, overdue first, with its link; when I close it (`work promise done`, `dropped`, `day handoff done <name>`, or Done and Not a promise in the web app), then it leaves both at once and the next pull never tracks it again (tests: `test_closing_a_promise_removes_it_from_commitments_and_the_handoff`, `test_a_promise_is_tracked_once_and_a_closed_one_never_comes_back`, `test_handoff_done_on_a_promise_closes_it`, `web/e2e/promises.spec.ts`).
-  - Given open promises, when the work-day cycle runs (`/careerbrew`), then `work promise list --json` names each one's next step (research, draft the follow-up, report status), an agent per promise works it in parallel, and `work promise step` records each step (test: `test_the_cycle_steps_research_draft_status_and_an_overdue_promise_comes_first`).
+  - Given open promises, when the work-day cycle runs (`/work`), then `work promise list --json` names each one's next step (research, draft the follow-up, report status), an agent per promise works it in parallel, and `work promise step` records each step (test: `test_the_cycle_steps_research_draft_status_and_an_overdue_promise_comes_first`).
   - Given an agent without the business-read policy, when it lists promises or the handoff, then it sees names, due days, links, and next steps, never the promised action or the person (test: `test_an_agent_sees_names_and_dates_but_no_text`).
   - Given a question I sent in chat, when I record it (`work promise add "<question>" --ask --to <who> --link <message link>`), then the brief lists it under "Waiting on others" with its age, the oldest five and a count of the rest; a draft to its thread names it first; a reply from someone else in that thread closes it on the next pull or scan, and `work promise done` or `dropped` closes it by hand (issue #119; test: `crates/cbcli/tests/step_asks.rs`).
 - **Metric**: open promises past their due day. **Target**: 0 on a typical work day.
@@ -3187,6 +3187,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **As** an employee, **I want** a short start brief as the top of Today, **so that** I know the day in a few seconds.
 - **Acceptance criteria**:
   - Given a check still running, when I open the Today tab of the panel, then the brief already shows with that check named as pending.
+  - Given either machine role, when I ask for `/work app`, `/work checkup [full]` or `/work grind`, then only that part runs. A plain start skips all three and saved day steps keep their original names.
   - Given a worker without a saved handover, when `work chat` reads 149,999 input tokens, then it exits 0. At 150,001 it exits 1 and asks for a handover of at most 2,000 characters.
   - Given one eligible issue and no known pending approvals, when the agent runs `work start` for Codex or Claude, then it gets a launch line and a complete first message of at most 4,000 characters. No worker starts.
   - Given enabled Codex hooks awaiting approval in the worker checkout, when the agent runs `work start`, then it exits 2 with empty stdout and gives the count and the `/hooks` instruction on stderr.

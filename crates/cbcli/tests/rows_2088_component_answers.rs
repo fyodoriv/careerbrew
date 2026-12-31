@@ -1211,6 +1211,9 @@ fn a_team_home_view_answers_as_python() {
     let mut wrong = Vec::new();
     for path in TEAM_GETS {
         let mut got = answered(&home, server.1, &signed("GET", path, ""));
+        if *path == "/api/config" {
+            got = serde_json::from_str(&common::before_work_parts(&got.to_string())).unwrap();
+        }
         if *path == "/api/actions" {
             // Intentional difference #27. The current confirmation covers stale headers.
             // #1 intentional difference: the note names `day update --skip`.
