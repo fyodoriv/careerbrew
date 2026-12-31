@@ -862,11 +862,6 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     if let Some(stop) = crate::steps::rust28c::watch_problem(&vault.store(), &ctx.root) {
         return Some(stop);
     }
-    if let Some(problem) =
-        crate::steps::rust23::watch_damage::manual_files(&vault.store(), &ctx.root)
-    {
-        return Some(crate::steps::rust23::watch_damage::stop(problem));
-    }
     if let Some(out) = run_once(ctx, &vault) {
         return Some(out);
     }
@@ -875,6 +870,12 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
             code,
             ..crate::steps::rust23::watch_damage::stop(problem)
         });
+    }
+    if let Some(problem) =
+        crate::steps::rust23::watch_damage::manual_files(&vault.store(), &ctx.root)
+    {
+        handover::clear_blame();
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     debug_assert!(handover::blamed(), "unnamed day watch once refusal");
     None

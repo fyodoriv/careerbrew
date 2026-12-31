@@ -115,8 +115,8 @@ pub(in crate::steps) fn web(store: &Store, root: &Path) -> Option<String> {
     None
 }
 
-/// Check common inputs before a manual turn. Only sent_days knows whether
-/// the turn needs the PM history and resets.
+/// After a manual turn refuses, look here only if the failed read did
+/// not name a record. A successful turn may skip these files entirely.
 /// The flag is true when the reader treats false values as an empty mapping.
 const TURN_FILES: &[(&str, bool)] = &[
     ("settings.yaml", false),
