@@ -54,10 +54,16 @@ pub fn pick(ctx: &Ctx, job_talk: &dyn Fn(&str) -> bool) -> Result<Option<Value>>
     let work = study::corporate(ctx)?;
     let today = crate::today(&ctx.root).to_string();
     let kept = crate::read_json(&ctx.root, STATE, json!({}))?;
-    if text(field(&kept, "date")) == today && field(&kept, "work") == Some(&Value::Bool(work)) {
+    let shared = study::SharedLessons::load(ctx)?;
+    if text(field(&kept, "date")) == today
+        && field(&kept, "work") == Some(&Value::Bool(work))
+        && !(kept["kind"] == "lesson"
+            && shared.mastered(&text(field(&kept, "ref")))
+            && kept["session"].is_null())
+    {
         return Ok(Some(kept));
     }
-    let mut found = candidates(ctx, work)?;
+    let mut found = candidates(ctx, work, &shared)?;
     if work {
         found.retain(|row| {
             !["ref", "title", "why"]
@@ -148,7 +154,7 @@ fn row(kind: &str, id: String, title: String, why: &str) -> Value {
 
 /// Every lesson that could be shown today, best first: a recent mistake, a
 /// due review card, the next idea for the goal, a new card for the goal.
-fn candidates(ctx: &Ctx, work: bool) -> Result<Vec<Value>> {
+fn candidates(ctx: &Ctx, work: bool, shared: &study::SharedLessons) -> Result<Vec<Value>> {
     let general =
         |pattern: &str| !work || seams::AI_PATTERNS.contains(&pattern) || TOPICS.contains(&pattern);
     let mut out = Vec::new();
@@ -207,6 +213,7 @@ fn candidates(ctx: &Ctx, work: bool) -> Result<Vec<Value>> {
     };
     let cards = cards
         .into_iter()
+        .filter(|card| shared.allows(card))
         .filter(|card| !work || published.iter().any(|public| same(card, public)))
         .collect::<Vec<_>>();
     let card = |mode: &str, why: &str| {
@@ -229,7 +236,7 @@ fn candidates(ctx: &Ctx, work: bool) -> Result<Vec<Value>> {
     if work && patterns.is_empty() {
         patterns = seams::AI_PATTERNS.iter().map(|p| (*p).to_owned()).collect();
     }
-    if let Some(exercise) = seams::next_exercise(ctx, &patterns, &[])? {
+    if let Some(exercise) = seams::next_exercise(ctx, &patterns, &shared.skip(ctx)?)? {
         let pattern = text(field(&exercise, "pattern"));
         if general(&pattern) {
             out.push(row(

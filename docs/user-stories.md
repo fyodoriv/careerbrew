@@ -92,7 +92,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an employee who job-hunts, **I want** corporate data to stay on the corporate machine, and job-hunt data never to reach it, **so that** both machines help me without risk.
 - **Acceptance criteria**:
   - Given a corporate-role machine, when I run a job-hunt command, then it refuses and points to the personal machine.
-  - Given paired machines, when I export from the corporate machine, then it refuses: careerbrew never copies corporate data to your personal machine, and a personal machine refuses a corporate bundle.
+  - Given paired machines, when I export settings from the corporate machine, it refuses. A personal machine also refuses corporate settings.
+  - Given a paired machine, when I move a score file with `--scores` in either direction, the next first lesson skips mastered topics. A note or unknown topic causes refusal without replacing the previous import. Deleting the imported record restores local choices.
   - Given a corporate machine, when the data folder or a backup target is in a cloud-synced folder, or a model route is hosted, then readiness fails or the exit refuses.
   - Given a bundle from the personal machine, when the corporate machine imports it, then only known settings apply.
 - **Metric**: job-hunt records found on corporate-role machines. **Target**: 0.

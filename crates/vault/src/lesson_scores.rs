@@ -44,7 +44,7 @@ pub struct Row {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Bundle {
+struct Bundle {
     kind: String,
     version: u8,
     id: String,
@@ -196,11 +196,12 @@ fn remember(
 pub fn export(ctx: &Context, path: &Path, key: &str, today: &str, rows: Vec<Row>) -> Result<()> {
     use std::io::Write;
     crate::keyfile::require_outside_data_root(path, &ctx.root).map_err(|_| DEST)?;
-    let random = uuid::Uuid::new_v4();
+    let random = uuid::Uuid::new_v4().as_u128();
     let bundle = Bundle {
         kind: "lesson-scores".into(),
         version: 1,
-        id: format!("{:016x}", random.as_u64_pair().0),
+        // The outer 32 bits at each end skip the UUID version and variant.
+        id: format!("{:08x}{:08x}", random >> 96, random & 0xffff_ffff),
         made: today.into(),
         rows,
     };
