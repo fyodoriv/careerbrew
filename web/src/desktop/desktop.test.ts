@@ -511,6 +511,42 @@ it("keeps one released panel and all its worker links on two upgrade starts", as
       ]);
       expect(existsSync(to.path)).toBe(false);
       expect((await (await list()).json()).rows).toEqual(roster);
+
+      // The old socket names no data folder, so nothing is sent until the owner says it is this one.
+      const late = "44444444-4444-4444-4444-444444444444";
+      const add = ["track", late, "codex", late, "Late worker", "working", b];
+      await expect(node(__dirname, add)).rejects.toMatchObject({ stderr:expect.stringContaining("released panel") });
+      expect((await (await list()).json()).rows).toEqual(roster);
+      // A stand-in for the owner's terminal.
+      const owner = (args: string[], answer: string) => new Promise<string>((resolve, reject) => {
+        const tty = "data:text/javascript,process.stdin.isTTY=true;process.stdout.isTTY=true";
+        execFile(process.execPath, ["--import", tty, join(__dirname, "work.ts"), ...args], { env },
+          (error, out) => error ? reject(error) : resolve(out)).stdin!.end(answer);
+      });
+      await owner(["released"], "yes\n");
+      await node(__dirname, add);
+      await node(__dirname, ["end", c]);
+      const labels = async () => (await (await list()).json()).rows.map((row: { label:string }) => row.label);
+      expect(await labels()).toEqual(["Coordinator", "Worker", "Late worker"]);
+
+      // Another data folder cannot change this list.
+      mkdirSync(join(home, "other"));
+      const other = { CAREERBREW_HOME:join(home, "other") };
+      const intruder = add.map(word => word === "Late worker" ? "Other folder" : word);
+      await expect(node(__dirname, intruder, other)).rejects.toThrow();
+      await expect(node(__dirname, ["end", late], other)).rejects.toThrow();
+      expect(await labels()).toEqual(["Coordinator", "Worker", "Late worker"]);
+
+      // A closed tab leaves the address, and the owner can still approve its code.
+      writeFileSync(join(home, "tabs.json"), JSON.stringify({ tabs:[] }));
+      const again = await node(__dirname, ["start"], { ORCA_AGENT_SESSION_ID:"orca_session_id:" + a });
+      expect(again.stdout).toContain(url);
+      expect(await labels()).toEqual(["Work coordinator", "Worker", "Late worker"]);
+      const fresh = () => fetch(url + "list", { ...browser, headers:{ ...browser.headers, "X-Work-Browser":"b".repeat(32) } });
+      const pending = await (await fresh()).json();
+      await owner(["approve"], pending.code + "\n");
+      expect((await fresh()).status).toBe(200);
+      expect(readFileSync(join(home, "orca.log"), "utf8")).not.toContain("browser tab create");
     } finally {
       if (existsSync(to.path)) await control(to, { op:"retire" });
     }

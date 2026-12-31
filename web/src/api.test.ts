@@ -189,6 +189,33 @@ describe("sign-in across restarts (issue #141)", () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ mode: "same-origin", redirect: "error", credentials: "omit" });
   });
 
+  it("a delayed old session save cannot replace the newer cookie", async () => {
+    // The browser stores a cookie when its response arrives. Deliver the newest first.
+    let cookie = "";
+    const waiting: (() => void)[] = [];
+    vi.stubGlobal("fetch", (path: string, init: RequestInit = {}) => {
+      const headers = new Headers(init.headers);
+      if (path === "/api/desktop/pair") return Promise.resolve(new Response(JSON.stringify({ token: "old-token" })));
+      if (init.method === "POST") return new Promise<Response>(resolve => waiting.push(() => {
+        cookie = headers.get("X-Careerbrew-Token")!;
+        resolve(new Response("{}", { headers: { "X-Careerbrew-Proof": "proof-" + cookie } }));
+      }));
+      const ok = headers.get("X-Careerbrew-Proof") === "proof-" + cookie;
+      return Promise.resolve(new Response(JSON.stringify(ok ? { token: cookie } : {}), { status: ok ? 200 : 401 }));
+    });
+    const tick = () => new Promise(done => setTimeout(done, 0));
+    await pairDesktop("a".repeat(64));
+    await tick();
+    captureToken("#token=fresh-token");
+    const saved = keepSignIn();
+    await tick();
+    while (waiting.length) { waiting.pop()!(); await tick(); }
+    await saved;
+    sessionStorage.clear(); // A new tab has only the cookie and the proof.
+    expect(await signIn()).toBe("ok");
+    expect(sessionStorage.getItem("careerbrew-token") === "fresh-token").toBe(true);
+  });
+
   it("a restore refusal cannot erase a new sign-in during the request", async () => {
     vi.stubGlobal("fetch", reply(401, {}));
     const pending = signIn();
