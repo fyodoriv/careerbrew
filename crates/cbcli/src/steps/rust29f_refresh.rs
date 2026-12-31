@@ -1859,11 +1859,11 @@ impl Refresh {
                 Ok(counts) => counts,
                 Err(class) => inbox_failed(root, store, class)?,
             };
-            // Only a plan refused for rules or sources carries ValueError here.
-            // Keep the log stale so needs_log retries even without new results.
-            let deferred = inbox
-                .and_then(|plan| plan.failed)
-                .filter(|class| *class == "ValueError");
+            // Broken notices can mask unreadable inbox inputs. Keep the log
+            // stale for those inputs so needs_log retries after repair.
+            let deferred = (partial_feed.is_some()
+                || self.unread.contains(&"work/feed-rules.yaml"))
+            .then_some("ValueError");
             if let Some(class) = self.calendar_error.or(deferred) {
                 step_failed(root, "log", class);
             } else if self.work.as_ref().is_some_and(|work| work.invalid_hour) {

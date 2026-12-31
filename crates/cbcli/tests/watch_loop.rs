@@ -3907,9 +3907,10 @@ fn damaged_rules_keep_one_calendar_read_and_one_plan_notice() {
 
 #[test]
 fn repaired_inputs_rebuild_the_inbox_without_another_result() {
-    for (file, repaired) in [
-        ("work/feed-rules.yaml", "rules: []\n"),
-        ("work/sources.yaml", "sources: []\n"),
+    for (file, repaired, broken_notices) in [
+        ("work/feed-rules.yaml", "rules: []\n", false),
+        ("work/sources.yaml", "sources: []\n", false),
+        ("work/feed-rules.yaml", "rules: []\n", true),
     ] {
         let home = Home::new();
         home.write("work/tasks.yaml", ONE_TASK);
@@ -3923,12 +3924,21 @@ fn repaired_inputs_rebuild_the_inbox_without_another_result() {
             + "\n";
         home.write("day/2026-12-03.jsonl", &result);
         home.write(file, "[\n");
+        if broken_notices {
+            home.write("day/notifications.json", "{");
+        }
         let log = home.data().join("day/log-2026-12-03.md");
         let inbox = home.data().join("day/inbox.json");
         home.turn();
-        assert!(!log.exists() && !inbox.exists(), "{file}");
+        assert!(
+            !log.exists() && !inbox.exists(),
+            "{file}, broken notices: {broken_notices}"
+        );
 
         home.write(file, repaired);
+        if broken_notices {
+            home.write("day/notifications.json", r#"{"items":[],"popups":[]}"#);
+        }
         home.turn();
         assert!(home.python_starts().is_empty(), "{file}");
         assert_eq!(
