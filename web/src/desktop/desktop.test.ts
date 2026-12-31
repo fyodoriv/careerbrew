@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { draftScope, exerciseFile, interviewProfile } from "./interview.ts";
+import { createServer } from "node:http";
 import { connect } from "node:net";
 import { claudeTarget, navigate } from "./host.ts";
 import { BUILD, listen, panel, pairing } from "./server.ts";
@@ -549,6 +550,60 @@ it("keeps one released panel and all its worker links on two upgrade starts", as
       expect(readFileSync(join(home, "orca.log"), "utf8")).not.toContain("browser tab create");
     } finally {
       if (existsSync(to.path)) await control(to, { op:"retire" });
+    }
+  });
+}, 30000);
+
+it("ends the owner’s answer when another released bridge takes the socket", async () => {
+  await upgrade(async ({ home, to }) => {
+    const socket = join(to.dir, "panel.sock");
+    const servers: ReturnType<typeof createServer>[] = [];
+    // A synthetic bridge that records what reaches it. A rename puts a later one on the same path.
+    const bridge = async () => {
+      const seen: string[] = [];
+      const server = createServer(async (req, res) => {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        seen.push(JSON.parse(body).op);
+        res.end(JSON.stringify({ url:"http://127.0.0.1:21988/" }));
+      });
+      servers.push(server);
+      const next = socket + "." + servers.length;
+      await new Promise<void>(done => server.listen(next, done));
+      renameSync(next, socket);
+      return seen;
+    };
+    const env = { HOME:home, CAREERBREW_HOME:to.root, PATH:join(home, "bin") + ":/usr/bin:/bin" };
+    const add = ["track", a, "codex", a, "Worker", "working"];
+    const run = (args: string[], prompted?: () => Promise<unknown>) => new Promise<void>((resolve, reject) => {
+      const tty = "data:text/javascript,process.stdin.isTTY=true;process.stdout.isTTY=true";
+      const child = execFile(process.execPath, ["--import", tty, join(__dirname, "work.ts"), ...args], { env },
+        error => error ? reject(error) : resolve());
+      let out = "";
+      let answering = false;
+      child.stdout!.on("data", async chunk => {
+        out += chunk;
+        if (answering || !prompted || !out.includes("Type yes")) return;
+        answering = true;
+        await prompted();
+        child.stdin!.end("yes\n");
+      });
+    });
+    try {
+      await bridge();
+      let replacement: string[] = [];
+      await expect(run(["released"], async () => { replacement = await bridge(); })).rejects.toThrow();
+      await expect(run(add)).rejects.toThrow();
+      expect(replacement).not.toContain("track");
+
+      await run(["released"], async () => {});
+      await run(add);
+      expect(replacement).toContain("track");
+      const later = await bridge();
+      await expect(run(add)).rejects.toThrow();
+      expect(later).not.toContain("track");
+    } finally {
+      for (const server of servers) { server.closeAllConnections(); server.close(); }
     }
   });
 }, 30000);
