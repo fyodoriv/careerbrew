@@ -58,4 +58,8 @@ expect "$(cb report latest --run work-day)" "Question from /synthetic-review" "t
 export CAREERBREW_NOW="2026-10-29T09:00+00:00"
 expect "$(cb day question list)" "24 h old" "an open question carries to the next morning"
 expect "$(cb day handoff show)" "questions: 1 open from the work day" "the handoff points at the open questions"
+cb day question due --json | jq -e '.ask | length == 1 and .[0].age == "24 h"' >/dev/null ||
+    fail "the morning batch must include yesterday's open question"
+cb day question due --json | jq -e '.ask == [] and .waiting == 1' >/dev/null ||
+    fail "a second call in the same window must leave the question waiting"
 echo "ok US-104 question records"

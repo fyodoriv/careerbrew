@@ -1902,6 +1902,7 @@ fn the_work_day_comparison_detects_a_planted_difference() {
 
 // ---------- wave 9: day question recheck, day render, day end ----------
 
+// "day.question.due" shares this handler. See step_question_due for native cases.
 const RECHECK: &str = "day.question.recheck";
 const RENDER: &str = "day.render";
 const END: &str = "day.end";

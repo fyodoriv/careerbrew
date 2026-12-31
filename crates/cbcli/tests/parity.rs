@@ -1063,7 +1063,10 @@ fn separator_before_action_values_matches_python() {
                     "careerbrew day budget  - the monthly AI budget: save what the agent's usage tool reports (spent, limit, currency, time), or show it with the month-end projection\n",
                     "",
                 )
-                .replace("36 action(s);", "35 action(s);");
+                .replace("37 action(s);", "35 action(s);")
+                .split_inclusive('\n')
+                .filter(|line| !line.starts_with("careerbrew day question due  - "))
+                .collect();
             oracle::compare(&case, &got, true, "positional separator");
             continue;
         }

@@ -63,6 +63,8 @@ use careerbrew_vault::canon::Canon;
 use std::path::Path;
 use std::time::Instant;
 
+#[path = "rust15_due.rs"]
+mod due;
 #[path = "rust15_review.rs"]
 mod reviews;
 
@@ -92,6 +94,7 @@ pub const COMMANDS: &[&str] = &[
     "day.update",
     "day.question.add",
     "day.question.recheck",
+    "day.question.due",
     "day.question.check-text",
     "day.question.stamp",
     "day.render",
@@ -114,7 +117,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(stop);
         }
     }
-    let recheck = name == "day.question.recheck";
+    let recheck = matches!(name, "day.question.recheck" | "day.question.due");
     let show_questions = recheck
         && if ctx.terminal() {
             ctx.terminal_write()?
@@ -129,7 +132,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     // A readable grant is served; a policy Rust cannot read hands over.
-    if !matches!(name, "work.session.open" | "day.question.recheck") {
+    if name != "work.session.open" && !recheck {
         ctx.business_visibility()?;
     }
     // Sessions, link evidence and the active-day check do not build the plan.
@@ -149,6 +152,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 | "day.render"
                 | "day.question.add"
                 | "day.question.recheck"
+                | "day.question.due"
         ) {
             // A plugin ladder changes the PM draft grading.
             let ladders = plugins
@@ -201,7 +205,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             done => Some(done),
         },
         "day.question.add" => one(question_add(args, ctx)?),
-        "day.question.recheck" => question_recheck(args, ctx, &terms, show_questions),
+        "day.question.recheck" | "day.question.due" => question_recheck(
+            args,
+            ctx,
+            &terms,
+            show_questions,
+            name == "day.question.due",
+        ),
         "day.question.check-text" => one(question_check_text(args, ctx)?),
         "day.question.stamp" => one(question_stamp(args, ctx)?),
         "day.render" => one(day_render(ctx)?),
@@ -3359,6 +3369,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let raw_step = args.text("step")?;
+    let urgent = args.text("urgent");
     let raw = args.text("text")?;
     let options = args.list("option");
     let pick = args.text("pick").unwrap_or("");
@@ -3389,7 +3400,13 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Some(workday_fail(&message, "US-104"))
     };
-    let Some(declared) = plan.steps.iter().find(|row| row["step"] == step) else {
+    let plan_track = serde_json::json!({"from":"agent"});
+    let Some(declared) = plan
+        .steps
+        .iter()
+        .find(|row| row["step"] == step)
+        .or_else(|| (raw_step == "plan").then_some(&plan_track))
+    else {
         return fail(format!(
             "step {step} is not in today's plan (steps: {}; see `careerbrew day run`)",
             plan.names.join(", ")
@@ -3472,6 +3489,16 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(_projects) = lock_beside(root, "work", "projects.yaml") else {
         return Some(day_write_recovery());
     };
+    // Only an urgent add must hold the day lock across two writes.
+    // Repeating an ordinary question must not create a lock file.
+    let _day = if urgent.is_some() {
+        let Some(day_lock) = due::lock(root) else {
+            return Some(day_write_recovery());
+        };
+        Some(day_lock)
+    } else {
+        None
+    };
     let Some(matches) = matching_asks(root, day, text, recheck, false) else {
         return Some(day_write_recovery());
     };
@@ -3516,7 +3543,11 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             field("closed")
         )
     };
-    Some(out(line, 0))
+    let mut result = out(line, 0);
+    if let Some(kind) = urgent {
+        result.stderr = due::mark(root, &q, kind);
+    }
+    Some(result)
 }
 
 // ---------- wave 9: day question recheck, day render, day end ----------
@@ -3726,7 +3757,13 @@ fn ask_provider(
 }
 
 /// Run local rechecks through the same provider as day start.
-fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> Option<Outcome> {
+fn question_recheck(
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    show: bool,
+    due: bool,
+) -> Option<Outcome> {
     use careerbrew_workday::questions;
     let root = ctx.root.as_path();
     if !plan_store_ok(root, false)? {
@@ -3742,7 +3779,17 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let json = args.flag("json");
-    let (open, owner_keys) = if show && json {
+    let limit = settings
+        .get("batched_ask_cap")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    let (open, owner_keys) = if due {
+        let open = due::candidates(root)?;
+        if open.is_empty() {
+            return due::claim(root, &[], limit, json, show, terms);
+        }
+        (open, None)
+    } else if show && json {
         let (open, keys) = owner_questions(day, |date| {
             read_json(root, &format!("day/work-{date}.json"))
         })?;
@@ -3783,7 +3830,12 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         None if has_reviews => return None,
         None => &super::rust28b::day::rest::StartRechecks,
     };
-    if show && !json && person_at_terminal(ctx) && ask_yes_for_checks(root, day, terms).is_err() {
+    if !due
+        && show
+        && !json
+        && person_at_terminal(ctx)
+        && ask_yes_for_checks(root, day, terms).is_err()
+    {
         let failed = "could not read your answer at the terminal, so no check was approved";
         return Some(workday_fail(failed, "US-104"));
     }
@@ -3791,9 +3843,10 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
     let Ok(mut got) = questions::recheck_records(root, day, provider, open) else {
         return Some(failed());
     };
-    // Off unless the owner sets it: `batched_ask_cap: <n>` in settings.yaml.
-    let limit = settings.get("batched_ask_cap").and_then(Value::as_u64);
-    questions::cap(&mut got, limit.unwrap_or(0) as usize);
+    if due {
+        return due::claim(root, got["ask"].as_array()?, limit, json, show, terms);
+    }
+    questions::cap(&mut got, limit);
     let mut outcome =
         render_question_recheck(got, json, show, owner_keys.as_ref(), terms).unwrap_or_else(failed);
     if let Some(line) = waiting_line(root, day).filter(|_| !json && outcome.code == 0) {
