@@ -3145,7 +3145,7 @@ fn once_names_an_incomplete_clock() {
     let home = Home::new();
     one_cause(
         home.command(ONCE)
-            .env("CAREERBREW_NOW", "2026-12-03T09:30")
+            .env("CAREERBREW_NOW", "2026-12-03")
             .output()
             .unwrap(),
         "The watcher clock override is incomplete. Include the date and time through seconds.",

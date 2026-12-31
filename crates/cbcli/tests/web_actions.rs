@@ -228,12 +228,15 @@ fn a_failed_ladder_write_reports_only_the_safe_error_to_the_ui() {
 }
 
 #[test]
-fn web_start_keeps_its_other_checkout_answer() {
+fn web_start_stays_terminal_only_even_in_another_checkout() {
     let home = home(FRESH);
     let server = serve(&home, NOW);
-    let (exit, text) = ran(&server, "start", json!({"values": {}}));
-    assert_eq!(exit, 2);
-    assert_eq!(text.trim_end(), "error: This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.");
+    let reply = run(&server, "start", json!({"values": {}}));
+    assert_eq!(reply.status, 400);
+    assert_eq!(
+        reply.json(),
+        json!({"error": "start runs in a terminal only: it starts the web app you are already using; run `careerbrew` in a terminal"})
+    );
 }
 
 #[test]
