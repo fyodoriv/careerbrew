@@ -271,7 +271,7 @@ const VISITS: Visit[] = [
   },
   { view: "Interviews", state: "a company page", hash: "interviews/Datadog", ready: heading("Interview loop: Datadog"), personal: true },
   {
-    view: "Practice", state: "the answer shown", hash: "practice", ready: heading("Progress"), personal: true,
+    view: "Practice", state: "the answer shown", hash: "practice", ready: heading("Progress"),
     after: async (page, snap) => { await snap(); await page.getByRole("button", { name: "Show answer (Space)" }).click(); },
   },
   { view: "Library", state: "a study card open", hash: "library", ready: heading(/Pages \(\d+\)/), personal: true,
@@ -336,11 +336,16 @@ const VISITS: Visit[] = [
     },
     after: async (page, snap) => {
       const corporate = (await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Jobs", exact: true }).count()) === 0;
-      for (const { label: name } of VIEWS.filter((v) => !corporate || !("personalOnly" in v))) {
-        await openView(page, name);
+      for (const { id, label: name } of VIEWS.filter((v) => !corporate || !("personalOnly" in v))) {
+        // When every request fails, Jobs cannot render its data-dependent detail link.
+        if (id === "search") await page.goto("/#/search");
+        else await openView(page, name);
         await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
         await expect(page.locator(".skeleton")).toHaveCount(0);
-        await retry(page);
+        if (corporate && id === "practice") {
+          await expect(page.getByRole("link", { name: "Continue your lesson" })).toBeVisible();
+          await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+        } else await retry(page);
         await snap();
       }
     },
@@ -427,7 +432,10 @@ for (const corporate of [false, true]) {
         await v.before?.(page, ctx);
         if (!v.signedOut) await page.goto("about:blank");
         await page.goto(`/#/${v.hash}`);
-        if (corporate && v.personal) {
+        if (corporate && v.hash === "practice") {
+          await expect(page.getByRole("link", { name: "Continue your lesson" })).toBeVisible();
+          await expect(page.getByRole("heading", { name: "Progress" })).toHaveCount(0);
+        } else if (corporate && v.personal) {
           await expect(page.getByRole("status").filter({ hasText: "job-hunt views are personal-only" })).toBeVisible();
         } else {
           await v.ready(page);

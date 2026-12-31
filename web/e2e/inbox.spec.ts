@@ -187,6 +187,20 @@ test("every view: each block says What is this?, and opens one or two sentences 
   }
 });
 
+test("Today: Hide checklist keeps setup out of the way on both views", async ({ page }) => {
+  await go(page, "Today");
+  const first = page.locator('main [data-block="first-run"]');
+  try {
+    await first.getByRole("button", { name: "Hide checklist" }).click();
+    await expect(first).toHaveCount(0);
+    await go(page, "Dashboard");
+    await expect(page.getByRole("heading", { name: "Right now" })).toBeVisible();
+    await expect(first).toHaveCount(0);
+  } finally {
+    await action(page, "config.unset", { key: "first_run_checklist" });
+  }
+});
+
 test("Dashboard: Getting started ticks each step from data, links to where to do it, and Hide checklist hides it", async ({ page }) => {
   const c = await get<{ steps: { id: string; title: string; view: string; done: boolean }[]; done: number; total: number; show: boolean }>(page, "/api/checklist");
   expect(c.show, "the seed is a new user: not every step is done").toBe(true);

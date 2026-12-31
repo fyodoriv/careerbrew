@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   page.on("console", (m) => m.type() === "error" && !TRACE_IN_SANDBOX.test(m.text()) && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
   (page as unknown as { __errors: string[] }).__errors = errors;
-  await page.goto(`/#token=${TOKEN}`);
+  await page.goto(`/#/dashboard&token=${TOKEN}`);
 });
 
 test.afterEach(async ({ page }) => {

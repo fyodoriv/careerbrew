@@ -116,6 +116,7 @@
     "Teach me: textbox Note for the agent": "inputs.spec.ts › Teach me: an agent's request is approved with a note, or rejected",
     "Teach me: textbox What is wrong": "inputs.spec.ts › Teach me: a card step: Show answer, report its explanation, grade Again and Good",
     "Teach me: textbox Your solution": "app.spec.ts › Teach me: confirm a lesson, then solve an exercise with tests, time, and a graded result",
+    "Today: button Hide checklist": "inbox.spec.ts › Today: Hide checklist keeps setup out of the way on both views",
     "Today: button Accept": "inputs.spec.ts › Today: answer or skip a question, accept or dismiss a suggestion",
     "Today: button Accept all": "inbox.spec.ts › Today: each suggestion shows its source, a link, and what Accept and Dismiss do; Accept all accepts a group at once",
     "Today: button Answer": "inputs.spec.ts › Today: answer or skip a question, accept or dismiss a suggestion",
