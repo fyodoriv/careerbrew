@@ -63,12 +63,16 @@ fn web_inputs_without_a_python_handler() {
     assert!(!root.join("goals.yaml").exists());
 
     let tasks = root.join("work/tasks.yaml");
+    std::fs::write(root.join("sensitive-terms.txt"), "ZorblattExample\n").unwrap();
     let label = "é".repeat(80);
     let url = format!("https://example.com/{}", "a".repeat(280));
+    let prefix = "x".repeat(69);
+    let path = format!("https://example.com/{}/", "b".repeat(269));
     for task in [
         json!({"id":"a","title":"A","links":[{"label":"x".repeat(81),"url":"https://example.com"}]}),
         json!({"id":"t001","title":"Synthetic task","impact":5,"urgency":5,"estimate_h":1,
-            "links":[{"label":format!("{label}!"),"url":format!("{url}!")}]}),
+            "links":[{"label":format!("{label}!"),"url":format!("{url}!")},
+                {"label":format!("{prefix} ZorblattExample"),"url":format!("{path}ZorblattExample")}]}),
     ] {
         let original = json!({"tasks":[task]}).to_string();
         std::fs::write(&tasks, &original).unwrap();
@@ -88,12 +92,17 @@ fn web_inputs_without_a_python_handler() {
                 let body: Value = serde_json::from_str(&answer).unwrap();
                 let block = &body["days"][0]["schedule"][0];
                 assert_eq!(block["title"], "Synthetic task");
-                assert_eq!(block["links"], json!([{"label":label,"url":url}]));
+                assert_eq!(
+                    block["links"],
+                    json!([{"label":label,"url":url},
+                    {"label":format!("{prefix} [REDACTED]"),"url":format!("{path}[REDACTED]")}])
+                );
             }
         }
         assert_eq!(std::fs::read_to_string(&tasks).unwrap(), original);
     }
 
+    std::fs::remove_file(root.join("sensitive-terms.txt")).unwrap();
     std::fs::create_dir_all(root.join("indie")).unwrap();
     std::fs::write(
         root.join("indie/bets.yaml"),

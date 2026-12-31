@@ -599,6 +599,7 @@ pub(crate) type TaskContext = BTreeMap<String, (Vec<Value>, String)>;
 pub(crate) fn read_task_context(root: &Path) -> Option<TaskContext> {
     let mut context = BTreeMap::new();
     let ctx = careerbrew_projects::context().ok()?;
+    let terms = std::cell::LazyCell::new(|| careerbrew_setup::redaction::terms_for_print(root));
     for mut task in planner::display_rows(&planner::saved_tasks(root, &ctx.store())?) {
         // Match priorities.links on the display copy, counting characters, not bytes.
         if let Some(links) = task.get_mut("links").filter(|v| !v.is_null()) {
@@ -612,8 +613,9 @@ pub(crate) fn read_task_context(root: &Path) -> Option<TaskContext> {
                         let Value::String(text) = value else {
                             return None;
                         };
-                        if let Some((end, _)) = text.char_indices().nth(max) {
-                            text.truncate(end);
+                        if text.chars().nth(max).is_some() {
+                            *text =
+                                careerbrew_policy::outputs::cut(text, max, terms.as_ref().ok()?);
                         }
                     }
                 }
