@@ -804,7 +804,7 @@ fn answering_pids(port: u16) -> Option<Vec<i64>> {
 }
 
 /// When the process `pid` started: with the pid, it names one process.
-fn started_at(pid: i64) -> Option<String> {
+pub(super) fn started_at(pid: i64) -> Option<String> {
     process_field(pid, "lstart=", || {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         // The name in brackets can hold spaces; the start is field 22.

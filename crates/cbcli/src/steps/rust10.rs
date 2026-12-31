@@ -55,6 +55,16 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let issue = args
+        .text("resource")
+        .is_some_and(|r| r.starts_with("issue:"));
+    if issue && matches!(name, "work.claim.take" | "work.claim.release") {
+        return Some(super::work_board::outcome(super::work_board::claim(
+            args,
+            ctx,
+            name == "work.claim.release",
+        )));
+    }
     // Read before any write: a refusal here leaves the home as it was.
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
@@ -1056,7 +1066,7 @@ pub(crate) mod work {
         let value = raw.trim_matches(is_space);
         let short = value.chars().count() <= 200;
         if let Some(rest) = value.strip_prefix("pr:") {
-            return pull_resource(rest)
+            return numbered_resource("pr", rest)
                 .filter(|_| raw == value && short)
                 .ok_or_else(|| {
                     "a PR claim is pr:owner/repo#number, with no whitespace or leading zeroes"
@@ -1078,7 +1088,7 @@ pub(crate) mod work {
     }
 
     /// `owner/repo#number` after `pr:`, with owner and repo in lower case.
-    fn pull_resource(rest: &str) -> Option<String> {
+    pub(in crate::steps) fn numbered_resource(kind: &str, rest: &str) -> Option<String> {
         let (owner, rest) = rest.split_once('/')?;
         let (repo, number) = rest.split_once('#')?;
         let part = |s: &str| {
@@ -1091,7 +1101,7 @@ pub(crate) mod work {
             && number.bytes().next().is_some_and(|b| b != b'0');
         (part(owner) && part(repo) && number_ok).then(|| {
             format!(
-                "pr:{}/{}#{number}",
+                "{kind}:{}/{}#{number}",
                 owner.to_ascii_lowercase(),
                 repo.to_ascii_lowercase()
             )
@@ -1769,6 +1779,10 @@ pub(crate) mod work {
     /// resources in full where business data shows and hidden elsewhere.
     pub(super) fn claim_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let show = show_work_records(ctx, args.flag("json"))?;
+        let issues = match super::super::work_board::list(ctx, show, args.flag("json")) {
+            Ok(rows) => rows,
+            Err(msg) => return Some(super::super::work_board::outcome(Err(msg))),
+        };
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
@@ -1800,6 +1814,7 @@ pub(crate) mod work {
         }
         let mut out = String::new();
         if args.flag("json") && show {
+            full.extend(issues);
             return served(format!("{{\"claims\": [{}]}}\n", full.join(", ")), 0);
         }
         if args.flag("json") {
@@ -1816,6 +1831,12 @@ pub(crate) mod work {
                     quote(kind)
                 ));
             }
+            for (i, issue) in issues.iter().enumerate() {
+                if i > 0 || !rows.is_empty() {
+                    out.push_str(", ");
+                }
+                out.push_str(issue);
+            }
             out.push_str("]}\n");
             return served(out, 0);
         }
@@ -1827,7 +1848,10 @@ pub(crate) mod work {
             };
             out.push_str(&format!("  {resource}  session {session}  until {hhmm}\n"));
         }
-        out.push_str(&format!("claims: {} held\n", rows.len()));
+        for issue in &issues {
+            out.push_str(issue);
+        }
+        out.push_str(&format!("claims: {} held\n", rows.len() + issues.len()));
         served(out, 0)
     }
 

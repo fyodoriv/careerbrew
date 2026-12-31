@@ -1,0 +1,186 @@
+//! US-107. Synthetic workers share a single marked home.
+mod common;
+use common::{native_command, Home, Setup};
+use serde_json::Value;
+use std::{fs, process::Command, sync::Barrier, thread};
+const TASK: &str = "issue:sample/one#42";
+const FIRST: &str = "issue:sample/one#42@1";
+const TAKE: &[&str] = &["work", "claim", "take", "--session", "chat", TASK];
+const RELEASE: &[&str] = &["work", "claim", "release", "--session", "chat", FIRST];
+const FILE: &str = "work/board.jsonl";
+fn home() -> Home {
+    common::strict("2026-12-01T12:00:00+00:00");
+    let h = common::prepare_setup(&Setup {
+        id: "work-board",
+        cli: &[],
+        files: &[("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    fs::write(h.home.join("note"), "synthetic checkpoint").unwrap();
+    h
+}
+fn cmd(h: &Home, id: &str, args: &[&str]) -> Command {
+    let mut c = native_command(h, args);
+    c.current_dir(&h.home).env(
+        if id.starts_with('a') {
+            "CLAUDE_CODE_SESSION_ID"
+        } else {
+            "CODEX_THREAD_ID"
+        },
+        id,
+    );
+    c
+}
+fn output(c: &mut Command, code: i32) -> String {
+    let out = c.output().unwrap();
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+    let text = String::from_utf8(if code == 2 { out.stderr } else { out.stdout }).unwrap();
+    println!("{}", text.trim_end());
+    text
+}
+#[test]
+fn forty_processes_one_claim() {
+    let h = home();
+    let barrier = Barrier::new(40);
+    let codes = thread::scope(|s| {
+        let threads: Vec<_> = (0..40)
+            .map(|i| {
+                let mut c = cmd(
+                    &h,
+                    &format!("{}-{i}", if i % 2 == 0 { "a" } else { "b" }),
+                    TAKE,
+                );
+                let start = &barrier;
+                s.spawn(move || {
+                    start.wait();
+                    c.output().unwrap().status.code().unwrap()
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .map(|t| t.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(codes.iter().filter(|&&c| c == 0).count(), 1, "{codes:?}");
+    assert_eq!(codes.iter().filter(|&&c| c == 1).count(), 39);
+    assert_eq!(records(&h).lines().count(), 1);
+    let list = output(&mut cmd(&h, "a", &["work", "claim", "list", "--json"]), 0);
+    let v: Value = serde_json::from_str(&list).unwrap();
+    assert_eq!(v["claims"].as_array().unwrap().len(), 1);
+    assert_eq!(v["claims"][0]["number"], 1);
+    // Same decision without a transaction. All readers see the empty snapshot.
+    let path = h.home.join("control");
+    fs::write(&path, "").unwrap();
+    thread::scope(|s| {
+        for _ in 0..40 {
+            s.spawn(|| {
+                use careerbrew_workday::task_board::{Board, Take};
+                use std::io::Write;
+                let mut board = Board::default();
+                for line in fs::read_to_string(&path).unwrap().lines() {
+                    board.push(serde_json::from_str(line).unwrap()).unwrap();
+                }
+                let win = board.take(TASK, "sample", false) == Take::New(1);
+                barrier.wait();
+                if win {
+                    fs::OpenOptions::new()
+                        .append(true)
+                        .open(&path)
+                        .unwrap()
+                        .write_all(b"claim\n")
+                        .unwrap();
+                }
+            });
+        }
+    });
+    assert!(fs::read_to_string(path).unwrap().lines().count() > 1);
+}
+#[test]
+fn only_this_chat_can_finish_once() {
+    let h = home();
+    output(&mut native_command(&h, TAKE), 2);
+    output(cmd(&h, "a", TAKE).args(["--minutes", "1"]), 2);
+    output(
+        &mut cmd(
+            &h,
+            "a",
+            &["work", "claim", "take", "--session", "other", TASK],
+        ),
+        2,
+    );
+    assert!(output(&mut cmd(&h, "a", TAKE), 0).contains(FIRST));
+    let bytes = fs::read(h.data.join(FILE)).unwrap();
+    output(&mut cmd(&h, "a", TAKE), 0);
+    assert!(output(&mut cmd(&h, "b", TAKE), 1).contains("unknown"));
+    output(&mut cmd(&h, "b", RELEASE), 2);
+    output(cmd(&h, "a", &RELEASE[..5]).arg(TASK), 2);
+    assert_eq!(bytes, fs::read(h.data.join(FILE)).unwrap());
+    output(&mut cmd(&h, "a", RELEASE), 0);
+    output(&mut cmd(&h, "a", RELEASE), 2);
+    assert!(output(&mut cmd(&h, "b", TAKE), 0).contains("@2"));
+}
+fn records(h: &Home) -> String {
+    let key =
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), false)
+            .unwrap();
+    String::from_utf8(
+        careerbrew_vault::open(Some(key.trim()), &fs::read(h.data.join(FILE)).unwrap()).unwrap(),
+    )
+    .unwrap()
+}
+#[test]
+fn death_and_pid_reuse_but_never_age_allow_takeover() {
+    for reuse in [false, true] {
+        let h = home();
+        let shell = h.home.join("claude");
+        std::os::unix::fs::symlink("/bin/bash", &shell).unwrap();
+        let mut c = Command::new(shell);
+        common::base(&mut c, &h);
+        let mut child = c
+            .current_dir(&h.home)
+            .env("CLAUDE_CODE_SESSION_ID", "a")
+            .args(["-c", r#""$@" && read -r done"#, "worker"])
+            .arg(native_command(&h, TAKE).get_program())
+            .args(TAKE)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        use std::io::BufRead;
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        assert!(line.contains(FIRST));
+        let mut row: Value = serde_json::from_str(&records(&h)).unwrap();
+        assert_eq!(row["process"]["pid"], child.id());
+        assert!(output(
+            cmd(&h, "b", TAKE).env("CAREERBREW_NOW", "2026-12-10T12:00:00+00:00"),
+            1
+        )
+        .contains("alive"));
+        if reuse {
+            row["process"]["started_at"] = "earlier".into();
+            let key = careerbrew_vault::synthetic::key_for_data(
+                &h.data,
+                std::path::Path::new(&h.key),
+                false,
+            )
+            .unwrap();
+            fs::write(
+                h.data.join(FILE),
+                careerbrew_vault::seal(key.trim(), format!("{row}\n").as_bytes()).unwrap(),
+            )
+            .unwrap();
+        } else {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
+        assert!(output(&mut cmd(&h, "b", TAKE), 0).contains("@2"));
+        if reuse {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
+        output(&mut cmd(&h, "a", RELEASE), 2);
+    }
+}
