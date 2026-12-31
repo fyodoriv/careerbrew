@@ -196,7 +196,7 @@ Then rank again (step 1) and give the host its next ready task (step 2). Do this
 - Resume at the reset time the host reported. Check the quota again at the next pass first.
 - Write each paused host and its reset time in the report.
 
-**Re-check cadence.** Check every worker and each host's quota at every pass, and write one receipt row per host (step 3a). Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
+**Re-check cadence.** Check every worker and each host's quota at every pass, and write one receipt row per host (step 3a). At each pass also run `careerbrew work brief | grep '^Daily AI budget'` and, if it prints a line, tell the owner once that day. Passes are at most 60 minutes apart. Check again for the 9 am and 6 pm reports.
 
 **Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker, write a `stopped` row (step 3a), and keep its place for a relaunch (step 3, **Relaunch in the same place**).
 

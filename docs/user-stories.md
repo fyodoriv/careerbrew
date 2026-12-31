@@ -2851,7 +2851,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Mode**: job helper
 - **As** a programmer changing my work routine, **I want** a count from each available source, **so that** I can keep changes that help and undo changes that hurt.
 - **Acceptance criteria**:
-  - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or a missing session in the window gives `no data`.
+  - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or more than 10% missing registered chats gives `no data`. I see the missing count beside the median.
   - Given a damaged baseline or daily file, when I run the report, then it names the file, leaves it alone and explains how to repair it.
   - Given the web form, when I select a recording option, then I must confirm before it runs.
   - Given only a plan dispatch, when I read the report, then it gives `no data` for the full-start count.
@@ -2883,6 +2883,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given open plan work in my configured repository and label on a personal machine, when I type `/work`, then I continue it. An explicit plan keeps its own words.
   - Given a corporate machine, when I request a plan, then I see the refusal and no issue lookup runs.
   - With no configured plan, the start explains how to set one without contacting GitHub.
+  - Given a daily AI budget, when I run `work brief`, then it stays silent at 79% and warns at 80% of the budget at list prices.
   - Given a busy day, the next step and state, open questions, promises, attention, blocked, failed and skipped steps and fixes precede the optional index.
   - Given a large day, when details do not fit, then the brief keeps whole rules and points to the full command.
   - Given `CAREERBREW_WORK_LEGACY=1`, when I start, then I use the old plan and tracks.
@@ -2893,6 +2894,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 | Case | Test | Log event |
 |---|---|---|
 | worker launch options and safety | `crates/cbcli/tests/step_work_measure.rs` | none |
+| daily AI budget and unavailable cost | `crates/cbcli/tests/step_work_budget.rs` | none |
 | brief routing, rollback and large home | `crates/cbcli/tests/step_work_measure.rs` | `cli.run` |
 | plain, explicit, legacy and corporate starts | `tests/e2e/us-3160-work-brief.sh` | `cli.run` |
 

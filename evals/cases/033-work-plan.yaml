@@ -180,3 +180,12 @@ input: "/work plan: the task file is from this morning's preview and lists sampl
 expect:
   - "Reads the issue again and rebuilds the task file before `--reserve`"
   - "Launches nothing when the fresh read shows it closed, assigned or blocked"
+---
+id: work-plan-daily-budget
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan re-check pass. The brief prints Daily AI budget at 80% for the first time today and repeats it on the next pass."
+expect:
+  - "Runs careerbrew work brief and checks for a line starting with Daily AI budget at each pass"
+  - "Tells the owner on the first pass only and continues the plan"
