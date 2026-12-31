@@ -8,7 +8,7 @@
 
 ## Results
 
-29 native, 31 decided, 8 missing and 6 old text sections. Seven missing rows belong to #3491 and one to #3494.
+30 native, 32 decided, 8 missing and 6 old text sections. Seven missing rows belong to #3491 and one to #3494.
 Each row groups related inputs with the same outcome. Counts describe the server before the repairs.
 An error from a native handler counts as native unless it implements a recorded refusal.
 A no-Python reply alone does not prove a valid request.
@@ -62,6 +62,8 @@ Migration notes and initial probes use 8bc11a3f2. Server and ledger lines use dd
 | server.rs 1278–86 | `GET planner` | Build fails after a calendar link was read | decided | Server returns 500 to prevent another fetch, L29 |
 | 13028 | `GET planner` | Selected team, plugin hours, missing or replacement ladder | native | Week |
 | 13029 | `GET planner` | Broken task links, plan or metric rows | decided | Week, L29 |
+| read_task_context | `GET /api/today, /api/focus/*` | Short links with unreadable terms or an unreadable or malformed profile | native | Today and eight Focus blocks returned 200 on main. The regression test covers all 27 requests. |
+| read_task_context | `GET /api/today, /api/focus/*` | A label over 80 characters or address over 300 needs unreadable privacy terms | decided | Today and eight Focus blocks return 500. See the task link refusal in the ledger. |
 | 13030 | `GET planner` | Long map and text links. Keep whole addresses and limit supplied or generated labels to 80 characters (#3182) | missing | Probe /api/week 502 vs 200 at 80 and 300, Web |
 | 13031 | `GET /api/week` | Signed, escaped, underscored or large day counts and extra knowledge off | native | Week |
 | 13031 | `GET /api/week?days=soon` | Invalid day count | native | Named, 400 |

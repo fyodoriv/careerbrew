@@ -613,7 +613,9 @@ pub(crate) fn read_task_context(root: &Path) -> Option<TaskContext> {
                 }
             }
             if !saved.is_empty() {
-                links = careerbrew_projects::priorities::display_links(&task, terms.as_ref().ok()?);
+                links = careerbrew_projects::priorities::display_links(&task, || {
+                    terms.as_deref().ok()
+                })?;
             }
         }
         let id = task.get("id")?.as_str()?.to_owned();
