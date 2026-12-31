@@ -1,5 +1,5 @@
 ---
-description: Start careerbrew (watcher, web app, refresh), summarize the run, and ask what to do next
+description: Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next
 ---
 
 Work from the folder printed by `careerbrew where`. Run `careerbrew` for the watcher, web app and refresh.
