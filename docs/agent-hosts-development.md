@@ -381,3 +381,13 @@ The launcher announced readiness before the child installed its worker check.
 - **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
 - **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
 - **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
+
+## One desktop work panel (US-115, US-124)
+
+Prediction recorded against 97555bc51, before the change.
+
+- **Hypothesis** — A single Today entry point keeps decisions and nested workers visible while each desktop app owns its conversations. The current startup instructions ask for three extra dashboards, and the standalone roster has no paths to the daily plan, job search or practice.
+- **Measurement** — Run `gh pr checks` for the story, browser and desktop checks. On each Mac app, start twice, count panels and extra tabs, follow a worker and reopen one saved draft in Interview Vim. Check the 139 existing stories and old links against the navigation map.
+- **Success** — One panel after two starts, zero extra dashboard tabs, zero duplicate sessions, zero overwritten drafts, all existing stories and links preserved. Jobs and Practice each take one tap on a personal machine. No personal requests run on a corporate machine.
+- **Pivot** — One lost workflow, duplicate, unsafe request or changed draft stops rollout. If a host lacks direct focus, keep its verified destination and explain the remaining action. A simulated host does not prove a live handoff.
+- **Anchor** — The [desktop guide](work-desktop.md), [user stories](user-stories.md) and [agent hosts](agent-hosts.md) define the checks.
