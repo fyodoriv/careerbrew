@@ -4071,8 +4071,10 @@ fn unsupported_mail_transport_is_not_file_damage() {
         .output()
         .unwrap();
     assert!(out.status.success());
-    assert!(!String::from_utf8(out.stdout).unwrap().contains("mail.yaml"));
-    assert_eq!(home.python_starts().len(), 1);
+    let log = String::from_utf8(out.stdout).unwrap();
+    assert!(!log.contains("mail.yaml"), "{log}");
+    assert_eq!(log.matches("refused: this input").count(), 1, "{log}");
+    assert!(home.python_starts().is_empty());
 }
 
 #[test]
