@@ -13,6 +13,7 @@ use std::{
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     process::Command,
+    time::{Duration, Instant},
 };
 
 const DRAFT: &str = "Synthetic original draft";
@@ -141,7 +142,14 @@ impl Case {
             before == snapshot(self.temp.path()),
             "audit changed the synthetic vault or keys"
         );
-        assert_eq!(out.status.code(), Some(status));
+        assert_eq!(
+            out.status.code(),
+            Some(status),
+            "status: {}\nstdout: {}\nstderr: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
         let stdout = String::from_utf8(out.stdout).unwrap();
         let stderr = String::from_utf8(out.stderr).unwrap();
         for canary in [
@@ -230,6 +238,22 @@ fn missing_root_or_denied_policy_never_creates_or_changes_records() {
 }
 
 #[test]
+fn brief_feed_lock_allows_a_stable_read() {
+    let c = Case::allowed();
+    let feed = c.root.join("work/feed");
+    fs::create_dir_all(&feed).unwrap();
+    let lock = File::create(feed.join(".lock")).unwrap();
+    lock.lock().unwrap();
+    let holder = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        lock.unlock().unwrap();
+    });
+    let report = c.check(0, 0);
+    holder.join().unwrap();
+    assert_eq!(report["status"], "insufficient_data");
+}
+
+#[test]
 fn contended_locks_return_no_counts() {
     let c = Case::allowed();
     c.shown(0);
@@ -243,7 +267,9 @@ fn contended_locks_return_no_counts() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let lock = File::create(path).unwrap();
         lock.lock().unwrap();
+        let started = Instant::now();
         c.check(0, 1);
+        assert!(started.elapsed() < Duration::from_secs(2), "{name}");
     }
 }
 
