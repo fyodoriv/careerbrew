@@ -275,6 +275,25 @@ test("the desktop top bar and its open menu show every link without a scroll", a
   expect(wrong, "top bar and menu links at 1280x800").toEqual([]);
 });
 
+test("comfort budget: the narrow Jobs menu covers the steps behind it", async ({ screen }) => {
+  const page = await screen({ viewport: { width: 752, height: 1090 } });
+  await page.goto(`/#/jobs&token=${TOKEN}`);
+  await expect(page.locator("main .phases li").first()).toBeVisible();
+  await page.getByRole("button", { name: MENU }).click();
+  const menu = page.locator(".side .menu");
+  await expect(menu).toBeVisible();
+  const exposed = await menu.evaluate(element => {
+    const { left, top, bottom, right } = element.getBoundingClientRect();
+    for (let y = top + 10; y < bottom - 10; y += 10) {
+      for (let x = left + 10; x < right - 10; x += 10) {
+        if (!element.contains(document.elementFromPoint(x, y))) return { x, y };
+      }
+    }
+    return null;
+  });
+  expect(exposed).toBeNull();
+});
+
 // The phone shell: the three tabs stay visible; one button opens the rest, and opening a page closes it.
 test("on a phone, the menu button opens the other pages, and opening one closes the menu", async ({ screen }) => {
   const page = await screen({ viewport: { width: 375, height: 812 }, hasTouch: true });

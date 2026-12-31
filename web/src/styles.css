@@ -386,7 +386,7 @@ input.filter { width: 100%; margin-bottom: var(--space-2); }
 @media (max-width: 760px) {
   /* The bar is not sticky on a phone (a full-page picture drew it over the content). The three tabs take their own row
      under the brand and the menu button, so each stays one tap away and nothing scrolls sideways (#67). */
-  .side { position: static; padding: var(--space-1) var(--space-4) var(--space-2); }
+  .side { position: relative; padding: var(--space-1) var(--space-4) var(--space-2); }
   .side nav { flex: 1 0 100%; }
   .tabs { flex: 1; }
   .tabs a { flex: 1; min-width: 0; }
