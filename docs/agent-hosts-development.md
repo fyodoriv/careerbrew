@@ -431,3 +431,11 @@ Prediction recorded against 97555bc51, before the change.
 - **Success** — All three panel recoveries direct the owner to the same app. No outside-browser instruction. Zero pairing requests while hidden and one fresh check on return.
 - **Pivot** — Any duplicate request on return, change to plain browser recovery or leaked server detail blocks this approach.
 - **Anchor** — US-124 keeps one panel per active app. Approval codes expire after two minutes.
+
+### Startup during a busy update (#3460)
+
+- **Hypothesis** — One delayed reply can stop startup even if the same daemon is ready immediately afterwards. A terminal confirmation can also report sign-in before the hidden panel collects it.
+- **Measurement** — Run hosted `cd web && npm test -- desktop.test`. Withhold the first ping on a live socket. Let a pending synthetic approval expire before the tab returns.
+- **Success** — Exactly two pings after a timeout, one after a prompt response, zero extra launches and zero repeated approvals. The message says to return within two minutes.
+- **Pivot** — Any repeated write, extra process or false sign-in claim blocks the change.
+- **Anchor** — US-124 keeps one panel on a repeat launch. The service gives the tab two minutes after approval.

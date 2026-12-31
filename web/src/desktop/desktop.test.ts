@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import { draftScope, exerciseFile, interviewProfile } from "./interview.ts";
 import { connect } from "node:net";
 import { claudeTarget, navigate } from "./host.ts";
-import { listen, panel, pairing } from "./server.ts";
+import { BUILD, listen, panel, pairing } from "./server.ts";
 import { control, daemon, daemonEnv, dataRoot, plainOrigin, privateDir, reusable, target } from "./work.ts";
 import { captureToken } from "../api";
 import { capturePanel } from "./panel.ts";
@@ -514,3 +514,42 @@ it("restores only valid state, and keeps a daemon that cannot hand over", async 
     expect(await labels()).toEqual(["Review"]);
   });
 }, 30000);
+
+it("retries only a timed-out startup ping and keeps the same service", async () => {
+  await upgrade(async ({ to, children, spawnFrom }) => {
+    const requests: string[] = [];
+    let release!: () => void;
+    const busy = new Promise<void>(resolve => { release = resolve; });
+    const server = listen(to.path, async input => {
+      requests.push(String(input.op));
+      if (requests.length === 1) await busy;
+      return { build: BUILD };
+    });
+    await new Promise(done => server.on("listening", done));
+    try {
+      await daemon(to, spawnFrom(__dirname));
+      expect(requests).toEqual(["ping", "ping"]);
+      await daemon(to, spawnFrom(__dirname));
+      expect(requests).toEqual(["ping", "ping", "ping"]);
+      expect(children).toHaveLength(0);
+    } finally {
+      release();
+      server.close();
+    }
+  });
+}, 10000);
+
+it("asks the owner to return before a hidden tab loses its approval", () => {
+  let now = 0;
+  const tabs = pairing(() => now);
+  const tab = "a".repeat(64);
+  const { code } = tabs.redeem(tab) as { code: string };
+  now = 110000;
+  tabs.approve(code);
+  now += 120001;
+  expect(tabs.redeem(tab)).toHaveProperty("code");
+  // The interactive command belongs to the owner. Check its copy without running it.
+  const command = readFileSync(join(__dirname, "work.ts"), "utf8");
+  expect(command).not.toContain("browser is now signed in");
+  expect(command).toContain("Return to this panel within two minutes");
+});
