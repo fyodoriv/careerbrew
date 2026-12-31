@@ -16,6 +16,7 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
     sync::LazyLock,
+    time::{Duration, Instant},
 };
 
 const EVENTS: &str = "work/feed/events.jsonl";
@@ -267,10 +268,21 @@ fn stable_read<T>(root: &Path, days: &[String], read: impl FnOnce() -> Option<T>
     }
     let before = signatures(&paths)?;
     let mut guards = Vec::new();
+    // Share one wait budget across the feed, edits and all requested days.
+    let deadline = Instant::now() + Duration::from_millis(250);
     for path in &paths[..lock_count] {
         match File::open(path) {
             Ok(file) => {
-                file.try_lock_shared().ok()?;
+                loop {
+                    match file.try_lock_shared() {
+                        Ok(()) => break,
+                        Err(fs::TryLockError::WouldBlock) => {
+                            let remaining = deadline.checked_duration_since(Instant::now())?;
+                            std::thread::sleep(remaining.min(Duration::from_millis(5)));
+                        }
+                        Err(_) => return None,
+                    }
+                }
                 guards.push(file);
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => (),
