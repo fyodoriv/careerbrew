@@ -46,8 +46,7 @@ fn plant_plugin_terms(h: &Home, manifest: &str, terms: &str) -> String {
         .join("snap")
         .join("home")
         .join("zyxquo-plugin");
-    let generic =
-        std::fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml")).unwrap();
+    let generic = common::recorded_ladder();
     for (rel, text) in [
         ("careerbrew-plugin.yaml", manifest.to_owned()),
         (

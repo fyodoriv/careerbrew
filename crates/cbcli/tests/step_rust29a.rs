@@ -60,8 +60,7 @@ fn name() -> String {
 /// terms file and `extra` manifest lines (checkup steps, a policy).
 fn plugin_files(evidence: &str, extra: &str) -> Vec<(String, String)> {
     let name = name();
-    let generic =
-        std::fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml")).unwrap();
+    let generic = common::recorded_ladder();
     let manifest = format!(
         "name: {name}\nversion: 0.1.0\ndescription: Synthetic plugin.\nprovides:\n  ladders: ladders/*.yaml\n  evidence_sources: evidence.yaml\nsensitive_terms: terms.txt\nsettings_defaults:\n  ladder: {name}-eng\n{extra}"
     );
