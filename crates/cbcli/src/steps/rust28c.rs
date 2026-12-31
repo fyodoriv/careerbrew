@@ -1784,7 +1784,11 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
     };
     let value = match pyyaml_read::read(&text) {
         Ok(value) => value,
-        Err(_) => return pyyaml_read::syntax_error_class(&text).map(Failed),
+        Err(_) => {
+            return Some(Failed(
+                pyyaml_read::syntax_error_class(&text).unwrap_or("ValueError"),
+            ))
+        }
     };
     // Python calls list((saved or {}).get(key, [])), then row.get("kind").
     let filled = |v: &Canon| careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(v)));
@@ -1812,22 +1816,25 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
     if source == "mail" {
         return Some(WatchSource::Mail);
     }
+    if std::env::var_os("HOME")
+        .and_then(|home| meetings::damage::local_problem(store, root, Path::new(&home)))
+        .is_some()
+    {
+        return Some(Failed("ValueError"));
+    }
     let mut calendar = Local;
     for row in rows {
         let text = |key| match super::rust14::get(row, key) {
             Some(Canon::Str(value)) => Some(value.as_str()),
             _ => None,
         };
-        if meetings::ignored_kind(super::rust14::get(row, "kind")) {
-            continue;
-        }
         match text("kind") {
             Some("ics") if text("path").is_some_and(|path| !path.is_empty()) => (),
             Some("ics") if text("url").is_some() => calendar = WatchSource::Linked,
             // With neither path nor URL the planner records an ICS KeyError.
             Some("ics") if super::rust14::get(row, "url").is_none() => (),
             Some("graph") if text("token").is_some() => calendar = WatchSource::Linked,
-            _ => return None,
+            _ => return Some(Failed("ValueError")),
         }
     }
     Some(calendar)

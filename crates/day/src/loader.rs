@@ -786,7 +786,19 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    let mut outlook = if plan.refresh_outlook && careerbrew_setup::plugins::lock_path(root).exists()
+    calendar_except(root, store, plan, None)
+}
+
+/// A watcher can still read direct subscriptions beside a failed source list.
+pub fn calendar_except(
+    root: &Path,
+    store: &Store,
+    plan: &DayPlan,
+    unread: Option<&str>,
+) -> Option<meetings::Calendar> {
+    let mut outlook = if unread.is_none()
+        && plan.refresh_outlook
+        && careerbrew_setup::plugins::lock_path(root).exists()
     {
         careerbrew_feed::sources::inventory(root)
             .ok()?
@@ -804,7 +816,9 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
             ("work/sources.yaml", "sources"),
             ("work/connectors.yaml", "connectors"),
         ] {
-            sources.extend(source_rows(store, &root.join(file), &[key])?);
+            if unread != Some(file) {
+                sources.extend(source_rows(store, &root.join(file), &[key])?);
+            }
         }
         if plan.remote_calendars {
             let plugins = careerbrew_setup::redaction::installed()?;

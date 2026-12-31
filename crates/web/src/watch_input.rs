@@ -389,6 +389,42 @@ pub fn plugin_problem(ctx: &Context) -> Option<String> {
 }
 
 pub fn turn(ctx: &Context, today: &str) -> Option<String> {
+    check_turn(ctx, today, false)
+}
+
+/// The running loop checkpoints damaged plain inputs at their source.
+pub fn background_turn(ctx: &Context, today: &str) -> Option<String> {
+    use careerbrew_vault::atomic::StoreError;
+    for name in [
+        "day/calendars.yaml",
+        "mail.yaml",
+        "work/feed-rules.yaml",
+        "work/sources.yaml",
+        "work/connectors.yaml",
+    ] {
+        if matches!(
+            ctx.store().read_record(&ctx.root.join(name), false),
+            Err(StoreError::Vault | StoreError::NoKey)
+        ) {
+            return Some(format!("error: {name} cannot be decrypted (fix: unlock or restore the store). Nothing was changed."));
+        }
+    }
+    check_turn(ctx, today, true)
+}
+
+pub fn invalid_rules(store: &Store, root: &Path) -> bool {
+    watch_rules(store, root).is_none()
+}
+
+/// Reject malformed lists before the feed reader can treat them as empty.
+pub fn watch_rules(store: &Store, root: &Path) -> Option<Vec<serde_json::Value>> {
+    if list(store, root, "work/feed-rules.yaml", "rules").is_some() {
+        return None;
+    }
+    careerbrew_feed::feed::rules(root).ok()
+}
+
+fn check_turn(ctx: &Context, today: &str, background: bool) -> Option<String> {
     use careerbrew_day::saved_inputs::{self, Reader};
     let store = &ctx.store();
     let root = ctx.root.as_path();
@@ -416,11 +452,19 @@ pub fn turn(ctx: &Context, today: &str) -> Option<String> {
         ("work/feed-rules.yaml", "rules"),
         ("day/notifications.json", "items"),
     ] {
+        if background && field == "rules" {
+            continue;
+        }
         if let Some(problem) = list(store, root, name, field) {
             return Some(problem);
         }
     }
-    if let Some(problem) = sources(store, root).or_else(|| mail(store, root)) {
+    if !background {
+        if let Some((_, problem)) = invalid_sources(store, root) {
+            return Some(problem);
+        }
+    }
+    if let Some(problem) = mail(store, root) {
         return Some(problem);
     }
     let name = format!("day/plan-{today}.json");
@@ -461,7 +505,7 @@ pub fn plugin_lock(store: &Store, root: &Path) -> Option<String> {
 }
 
 /// Only the user's source lists. Plugin configuration has its own loader.
-fn sources(store: &Store, root: &Path) -> Option<String> {
+pub fn invalid_sources(store: &Store, root: &Path) -> Option<(&'static str, String)> {
     for (name, field) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
@@ -470,12 +514,9 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
             continue;
         };
         let Some(saved) = file.yaml() else {
-            return Some(file.invalid(
-                &[field],
-                0,
-                field,
-                &format!("cannot read {field}"),
-                RESTORE,
+            return Some((
+                name,
+                file.invalid(&[field], 0, field, &format!("cannot read {field}"), RESTORE),
             ));
         };
         match get(&saved, field) {
@@ -484,12 +525,15 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
             // Python iterates an empty mapping as no rows (#2892).
             Some(Canon::Map(pairs)) if pairs.is_empty() => continue,
             _ => {
-                return Some(file.invalid(
-                    &[field],
-                    0,
-                    field,
-                    &format!("{field} must be a list"),
-                    RESTORE,
+                return Some((
+                    name,
+                    file.invalid(
+                        &[field],
+                        0,
+                        field,
+                        &format!("{field} must be a list"),
+                        RESTORE,
+                    ),
                 ))
             }
         };

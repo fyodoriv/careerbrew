@@ -2618,6 +2618,12 @@ pub(super) mod hunt {
                 ("work/sources.yaml", "sources"),
                 ("work/connectors.yaml", "connectors"),
             ] {
+                if watching
+                    && careerbrew_web::watch_input::invalid_sources(store, root)
+                        .is_some_and(|(name, _)| name == file)
+                {
+                    continue;
+                }
                 let data = read_map_yaml(store, &root.join(file))?;
                 match get(&data, key) {
                     None => {}

@@ -1222,6 +1222,14 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             }
             continue;
         }
+        if name.starts_with("a feed rule") {
+            assert_eq!(home.cycles(), 1, "{out:?}");
+            assert!(home.python_starts().is_empty());
+            assert!(String::from_utf8(out.stdout)
+                .unwrap()
+                .contains("work/feed-rules.yaml"));
+            continue;
+        }
         if name == "a work start that is not a time" {
             assert_eq!(home.cycles(), 1, "{out:?}");
             assert!(home.python_starts().is_empty());
@@ -1247,9 +1255,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 | "long-term goals that are a number"
                 | "a saved plan with no schedule"
                 | "an agent review that is no review"
-                | "a feed rule with a flag that is text"
                 | "a notice whose refs hold a number"
-                | "a feed rule with a number to match"
                 | "notices with no list"
         ) {
             assert!(home.python_starts().is_empty(), "{name}");
@@ -3605,6 +3611,9 @@ esac"#,
         source != "notify",
         "{events:?}"
     );
+    if source != "notify" {
+        assert!(home.data().join("day/notifications.json").is_file());
+    }
     if source == "notify" {
         assert!(events
             .iter()

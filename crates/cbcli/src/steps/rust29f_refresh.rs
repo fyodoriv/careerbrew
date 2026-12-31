@@ -232,7 +232,7 @@ pub(super) struct Refresh {
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
-    backend: String,
+    backend: Option<String>,
     /// The goal proposal the page lists after the cycle.
     goal: Option<Item>,
 }
@@ -625,9 +625,6 @@ pub(super) fn plan_work(
             return None;
         }
         let inbox = crate::steps::rust13::watch::plan(ctx, store)?;
-        if pops_up() && which("osascript").is_none() {
-            return None;
-        }
         Some(Work {
             inbox,
             wall,
@@ -665,9 +662,6 @@ pub(super) fn interval_cycle(
     vault: &careerbrew_vault::transfer::Context,
 ) -> Option<Refresh> {
     let inbox = crate::steps::rust13::watch::plan(ctx, store)?;
-    if pops_up() && which("osascript").is_none() {
-        return None;
-    }
     let wall = crate::steps::rust28c::wall_now(ctx)?;
     let day = chrono::DateTime::from_timestamp_micros(wall)?
         .date_naive()
@@ -887,7 +881,9 @@ fn calendar(
     plan.remote_calendars = true;
     plan.refresh_outlook = true;
     plan.calendar_read = mode;
-    careerbrew_day::loader::calendar(&ctx.root, store, &plan)
+    let unread =
+        careerbrew_web::watch_input::invalid_sources(store, &ctx.root).map(|(name, _)| name);
+    careerbrew_day::loader::calendar_except(&ctx.root, store, &plan, unread)
 }
 
 /// Today's busy meetings for the standup page step. A subscription is asked at most
@@ -999,7 +995,6 @@ pub(super) fn local_calendar(
     if checked.linked {
         // The feed classifier must be ready before any remote read.
         careerbrew_projects::team::load(&ctx.root).ok()?;
-        careerbrew_feed::feed::rules(&ctx.root).ok()?;
         careerbrew_day::results::load(&ctx.root, day).ok()?;
     }
     Some(checked)
@@ -1046,7 +1041,8 @@ fn meeting_rows(
     let (terms, _) = ctx.scan_terms()?;
     // A team roster adds its own matches to the feed rules.
     let roster = careerbrew_feed::feed::roster(root).ok()?;
-    let rules = careerbrew_feed::feed::rules(root).ok()?;
+    // Never publish an unclassified meeting as work.
+    let rules = careerbrew_web::watch_input::watch_rules(store, root);
     // The owner's marks on feed events, by event id.
     let marks: Vec<serde_json::Value> = store
         .read_jsonl(&root.join("work/feed/events.jsonl"), false)
@@ -1083,7 +1079,12 @@ fn meeting_rows(
             None => None,
         };
         let probe = careerbrew_feed::feed::clean_with_terms(&probe, "event", &terms).ok()?;
-        let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &roster);
+        let personal = match &rules {
+            Some(rules) => careerbrew_feed::feed::analyze(&probe, rules, "user", mark, &roster)
+                ["personal"]
+                .as_bool()?,
+            None => true,
+        };
         let mut row = serde_json::json!({
             "id": id, "at": end, "kind": "meeting",
             "title": event.title, "source": "calendar", "origin": "user",
@@ -1091,7 +1092,7 @@ fn meeting_rows(
         if !event.uid.is_empty() {
             row["ref"] = event.uid.clone().into();
         }
-        if event.personal || read["personal"].as_bool()? {
+        if event.personal || personal {
             row["personal"] = true.into();
         }
         if event.led {
@@ -1202,7 +1203,11 @@ fn plan_as(
                     unread.push("mail.yaml");
                 }
                 WatchSource::Mail => {
-                    mail = Some(crate::steps::rust10::hunt::plan_mail(root, store, true)?)
+                    mail = crate::steps::rust10::hunt::plan_mail(root, store, true);
+                    if mail.is_none() {
+                        source_errors.push(("mail", "ValueError"));
+                        unread.push("mail.yaml");
+                    }
                 }
                 _ => {}
             }
@@ -1280,7 +1285,6 @@ fn plan_as(
             added += usize::from(!held.iter().any(|have| have["id"] == row["id"]));
         }
         if pops_up() {
-            which("osascript")?;
             let text = format!(
                 "{} change(s) in ladders, plugins, or company data: careerbrew re-planned. Details: careerbrew day results",
                 pivots.len()
@@ -1296,21 +1300,26 @@ fn plan_as(
     } else if absent(&log) || added > 0 || mail.is_some() {
         let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
         let goal = open_goal(&items)?;
-        // A notice may pop up: `watch.notify` runs `osascript` from PATH.
-        let (p, q) = open_counts(&items);
-        if p + q > 0 && pops_up() && which("osascript").is_none() {
-            return None;
-        }
         (Some(inbox), goal)
     } else {
         (None, stored_goal(store, root)?)
     };
     let projects = projects_ready(ctx, store, root)?;
-    crate::steps::rust14::watch_notify_readable(root).then_some(())?;
-    // Resolve the same notifier as delivery before any source can start Git.
-    let (backend, _, _) = careerbrew_live::notify::backend(root).ok()?;
-    let feed = if runs.contains(&"feed") {
-        crate::steps::rust09::populated::turn_sources(ctx)?
+    let backend = crate::steps::rust14::watch_backend(root);
+    if backend.is_none() {
+        unread.push("settings.yaml");
+    }
+    let missing = careerbrew_web::watch_input::invalid_sources(store, root).map(|(name, _)| name);
+    if let Some(file) = missing {
+        unread.push(file);
+        source_errors.push(("evidence", "ValueError"));
+    }
+    let feed = if careerbrew_web::watch_input::invalid_rules(store, root) {
+        unread.push("work/feed-rules.yaml");
+        source_errors.push(("feed", "ValueError"));
+        Vec::new()
+    } else if runs.contains(&"feed") {
+        crate::steps::rust09::populated::turn_sources(ctx, missing)?
     } else {
         Vec::new()
     };
@@ -1318,7 +1327,9 @@ fn plan_as(
     if quiet && !feed.is_empty() {
         return None;
     }
-    let sourced = !quiet && runs.contains(&"evidence");
+    // A missing list could also hold Outlook. Keep the previous log and plan.
+    let calendar_error = calendar_error.or(missing.map(|_| "ValueError"));
+    let sourced = !quiet && missing.is_none() && runs.contains(&"evidence");
     if sourced && crate::steps::rust28b2_collect::any_source(root, store)? {
         // The evidence plan starts `git`: what can hand over comes first.
         early(&day.to_string(), calendar_error.is_none())?;
@@ -1410,7 +1421,12 @@ pub(super) fn pop_up(root: &Path, message: &str) -> Option<()> {
     if !pops_up() {
         return Some(());
     }
-    pop_up_through(root, message, &show)
+    pop_up_through(root, message, &|args| {
+        if show(args).is_none() {
+            step_failed(root, "notify", "OSError");
+        }
+        Some(())
+    })
 }
 
 /// `pop_up` without the platform gate, with `send` in place of `osascript`.
@@ -1598,6 +1614,7 @@ impl Refresh {
                 .find(|(source, _)| source == name)
                 .map(|(_, class)| (*class).to_owned());
             match *name {
+                _ if failed.is_some() => {}
                 // The pull logs its own rows.
                 "feed" if !self.feed.is_empty() => {
                     failed = match crate::steps::rust09::populated::pull_turn(root, &self.feed) {
@@ -1613,7 +1630,13 @@ impl Refresh {
                 "feed" => {
                     // A removed source takes its message with it (#3332). A
                     // list that cannot be written fails no turn.
-                    let _ = careerbrew_feed::unread::clear(root);
+                    if !self
+                        .unread
+                        .iter()
+                        .any(|f| matches!(*f, "work/sources.yaml" | "work/connectors.yaml"))
+                    {
+                        let _ = careerbrew_feed::unread::clear(root);
+                    }
                     emit_fields(
                         root,
                         "work.feed.pull",
@@ -1897,7 +1920,9 @@ impl Refresh {
             self.learn_sent(ctx);
         }
         // `watch._notify_events`: a failure never stops the cycle.
-        if !crate::steps::rust14::watch_notify_on(root) {
+        if self.backend.is_none() {
+            step_failed(root, "notify", "ValueError");
+        } else if !crate::steps::rust14::watch_notify_on(root) {
             emit_fields(
                 root,
                 "notify.check",
@@ -1907,7 +1932,10 @@ impl Refresh {
                     ("held", canon_int(0)),
                     ("new", canon_int(0)),
                     ("sent", canon_int(0)),
-                    ("source_kind", key(&self.backend)),
+                    (
+                        "source_kind",
+                        key(self.backend.as_deref().unwrap_or("none")),
+                    ),
                     ("status", key("off")),
                 ],
             );
