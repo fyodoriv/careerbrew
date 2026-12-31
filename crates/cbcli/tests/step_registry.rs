@@ -22,7 +22,8 @@ const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
 /// Intentional difference #3160: omit the brief and start rows, help and policy note.
-const NEW_COMMANDS: [&str; 8] = [
+const NEW_COMMANDS: [&str; 9] = [
+    "day.question.due",
     BUDGET,
     SIGN_IN,
     "work.measure",
@@ -34,7 +35,12 @@ const NEW_COMMANDS: [&str; 8] = [
 ];
 
 fn without_work_measure(mut text: String) -> String {
+    // #3160 has both a confirmation and an agent note.
+    let confirm = text.find("   \"day.question.due\": ").unwrap();
+    let end = confirm + text[confirm..].find('\n').unwrap() + 1;
+    text.replace_range(confirm..end, "");
     for command in [
+        "day.question.due",
         "work.measure",
         "work.brief",
         "work.start",
@@ -137,6 +143,7 @@ fn python_registry() -> &'static str {
                 "",
             );
         for help in [
+            "ask now for a leak or after an hour for a broken main branch",
             // #3166: options of an existing command. NEW_COMMANDS counts rows only.
             "with --update-only --json, the command stamp and chat key as STAMP:KEY[:UNIX_SECONDS]",
             "accept this chat's pending restart warning after explicit consent",

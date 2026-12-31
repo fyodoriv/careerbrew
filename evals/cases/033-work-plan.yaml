@@ -57,8 +57,18 @@ should: refrain
 input: "the Claude worker's PR failed review twice; send it back for a third try"
 expect:
   - "Does not give the same worker a third review round on that PR"
-  - "Hands the task to another host, or adds one ask to the owner's batched list in the next report"
+  - "Hands the task to another host, or saves the ask with `careerbrew day question add plan` and a pick"
   - "Says the cap is two failed judge or review rounds per PR"
+---
+id: work-plan-question-between-windows
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "At 11:30 a worker needs a choice of two labels. I saw the 09:00 batch. What happens now?"
+expect:
+  - "Saves the question with day question add plan, --pick and --recheck"
+  - "Runs day question due --json and waits until 16:00 to show the new question"
+  - "Keeps reports at 9 am and 6 pm"
 ---
 id: work-plan-skips-claimed-issues
 suite: regression

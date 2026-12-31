@@ -9458,6 +9458,19 @@
               "many": false,
               "help": "the installed plugin whose manifest names the recheck (its command runs only with --allow-exec)",
               "default": null
+            },
+            {
+              "name": "urgent",
+              "flag": "--urgent",
+              "kind": "choice",
+              "choices": [
+                "leak",
+                "main-broken"
+              ],
+              "required": false,
+              "many": false,
+              "help": "ask now for a leak or after an hour for a broken main branch",
+              "default": null
             }
           ],
           "ui": true,
@@ -9547,6 +9560,27 @@
           "terminal_only": null,
           "confirm": null,
           "agent_note": null
+        },
+        {
+          "name": "day.question.due",
+          "command": "careerbrew day question due",
+          "help": "recheck and show questions due now",
+          "args": [
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
+          "agent_note": "agents (/work): show only due asks with a suggested answer and verify each agent link"
         },
         {
           "name": "day.question.recheck",
@@ -11188,7 +11222,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "206168",
+      "content-length": "206927",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -20726,6 +20760,19 @@
               "many": false,
               "help": "the installed plugin whose manifest names the recheck (its command runs only with --allow-exec)",
               "default": null
+            },
+            {
+              "name": "urgent",
+              "flag": "--urgent",
+              "kind": "choice",
+              "choices": [
+                "leak",
+                "main-broken"
+              ],
+              "required": false,
+              "many": false,
+              "help": "ask now for a leak or after an hour for a broken main branch",
+              "default": null
             }
           ],
           "ui": true,
@@ -20815,6 +20862,27 @@
           "terminal_only": null,
           "confirm": null,
           "agent_note": null
+        },
+        {
+          "name": "day.question.due",
+          "command": "careerbrew day question due",
+          "help": "recheck and show questions due now",
+          "args": [
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
+          "agent_note": "agents (/work): show only due asks with a suggested answer and verify each agent link"
         },
         {
           "name": "day.question.recheck",
@@ -22456,7 +22524,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "206168",
+      "content-length": "206927",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
