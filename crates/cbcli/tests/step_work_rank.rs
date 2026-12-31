@@ -339,3 +339,45 @@ fn a_correction_at_finish_changes_the_share_and_keeps_the_place_used() {
     let measure: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(measure["goal_percent"], 100.0, "{measure}");
 }
+
+#[test]
+fn failed_screen_keeps_explicit_links_without_overriding_the_owner() {
+    let home = home();
+    let tasks = queue();
+    std::fs::write(home.data.join("work/labels.yaml"),
+        "alpha:\n  '1': {kind: upkeep, worker: cheap, fallback: true, digest: offline}\n  '2': {kind: upkeep, worker: cheap, fallback: true, digest: offline}\n  '3': {kind: upkeep, worker: cheap, owner: true}\n").unwrap();
+    assert_eq!(picked(&home, "2", &tasks), [1, 2]);
+    for key in ["alpha#1", "alpha#2"] {
+        launch(&home, key, &tasks);
+    }
+    let preview = report(&home, &[], &tasks);
+    assert_eq!(preview["tasks"][0]["number"], 4);
+    assert_eq!(preview["places"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn working_tasks_do_not_take_a_ready_place() {
+    let home = home();
+    let tasks = queue();
+    launch(&home, "alpha#1", &tasks);
+    assert_eq!(picked(&home, "1", &tasks), [2]);
+    refused(&home, &["--reserve", "alpha#1"], &tasks);
+}
+
+#[test]
+fn unreadable_corrections_block_a_finish_until_repaired() {
+    let home = home();
+    let tasks = queue();
+    launch(&home, "alpha#1", &tasks);
+    let file = home.data.join("work/labels.yaml");
+    std::fs::write(&file, "alpha: [broken\n").unwrap();
+    refused(&home, &["--finished", "alpha#1"], &tasks);
+    std::fs::write(
+        &file,
+        "alpha:\n  '1': {kind: upkeep, worker: cheap, owner: true}\n",
+    )
+    .unwrap();
+    let finished = report(&home, &["--finished", "alpha#1"], &tasks);
+    assert_eq!(finished["recorded"], true);
+    assert_eq!(finished["finish_kind"], "upkeep");
+}
