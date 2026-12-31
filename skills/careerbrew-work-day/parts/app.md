@@ -1,12 +1,10 @@
 ---
-description: Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next
+description: Start careerbrew (watcher, web app, refresh), summarize the run, and ask what to do next
 ---
 
-Run every command and resolve all relative paths from the folder printed by `careerbrew where`. For desktop worker navigation or Interview Vim, follow `docs/work-desktop.md`.
+Work from the folder printed by `careerbrew where`. Run `careerbrew` for the watcher, web app and refresh.
 
-Claude Code Desktop, Codex Desktop, Orca: follow Dashboards in `skills/careerbrew-work-day/tracks.md`. Reuse an open panel; never start a second one. Run `careerbrew open` there only when asked.
-
-Run `careerbrew` to start the day watcher, local web app and one refresh.
+In Claude Code Desktop, Codex Desktop and Orca, reuse the panel. Follow Dashboards in `skills/careerbrew-work-day/tracks.md` and `docs/work-desktop.md` for Interview Vim. Open pages only on request.
 
 For a supplied name or employer, use `careerbrew data set profile.yaml --name "<name>" --employer "<employer>"` without an editor. Omit what was not supplied. Process listings and shell history show values: never pass secrets.
 

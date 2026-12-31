@@ -89,14 +89,8 @@ pub(crate) fn work_projects(ctx: &Context) -> Option<J> {
 /// `paths.sub` makes each folder; a non-folder there goes to Python.
 pub(crate) fn make_dirs(ctx: &Context, dirs: &[&str]) -> Option<()> {
     for dir in dirs {
-        let path = ctx.root.join(dir);
-        if path.is_dir() {
-            continue;
-        }
-        if std::fs::symlink_metadata(&path).is_ok() {
-            return None;
-        }
-        std::fs::create_dir_all(&path).ok()?;
+        // It accepts a folder that exists, even one made this instant.
+        std::fs::create_dir_all(ctx.root.join(dir)).ok()?;
     }
     Some(())
 }
