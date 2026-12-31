@@ -12968,7 +12968,7 @@ Any other value of those keys stays with Python.
 The native web server now answers `GET /api/focus/quarter`, `year`, `company` and `stale` (`crates/web/src/focus_views.rs`).
 The bytes are Python's. The ladder maths is `careerbrew_career::promo`.
 
-At this step the following inputs still went to Python. See the [current web inventory](plans/2026-12-31-handover-sentences-web.md).
+At this step the following inputs still went to Python. See the [current web inventory](proof/2026-12-31-handover-sentences-web.md).
 
 - `GET /api/focus` and the blocks `now`, `today`, `week`, `month` and `tomorrow`: they need the day planner with its `why` texts;
 - a saved `selected_team`, or a plugin with `team_settings`;
@@ -13015,7 +13015,7 @@ The native web server now answers `GET /api/week` (`crates/web/src/plan_views.rs
 The plan is `Planner::plan_week` in `crates/day`, so the focus blocks can use it next.
 The planner loader now takes the number of days, 1 to 14.
 
-At this step the following inputs still went to Python. See the [current web inventory](plans/2026-12-31-handover-sentences-web.md).
+At this step the following inputs still went to Python. See the [current web inventory](proof/2026-12-31-handover-sentences-web.md).
 
 - a calendar that gives an error note, a remote calendar, or an Outlook source (the home's or a plugin's);
 - a clock change inside the working hours of a day the week covers;
