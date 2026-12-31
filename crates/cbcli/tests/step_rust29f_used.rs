@@ -496,6 +496,56 @@ fn a_later_start_beside_a_project_file_is_like_python() {
 
 const ONCE: &[&str] = &["day", "watch", "once"];
 
+/// #3488. Exercise the manual turn directly, with no console fallback.
+#[test]
+fn native_watcher_inputs() {
+    strict(NOW);
+    let skipped = (0..4)
+        .map(|n| {
+            serde_json::json!({
+                "id": format!("old-{n}"), "type":"question", "kind":"impact",
+                "status":"dismissed", "data":{"source":"pr"},
+                "decided_at":format!("2026-11-29T12:00:0{n}Z")
+            })
+        })
+        .collect::<Vec<_>>();
+    let inbox = serde_json::json!({"items":skipped}).to_string();
+    let rows = [
+        ("installed plugin", "turn", vec![
+            ("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#),
+            ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\n"),
+            ("day/suggestions.jsonl", r#"{"origin":"plugin:demo","plugin":"demo","ref":"one","what":"Review sample","why":"Check output","accept":"sample","task":"","link":"","at":"2026-11-29T13:00:00Z"}"#),
+        ]),
+        ("other source", "turn", vec![("work/tasks.yaml", "tasks: [{id: t1, title: Check output, status: proposed, source: user, why: Review}]")]),
+        ("missing reason", "turn", vec![("work/tasks.yaml", "tasks: [{id: t2, title: Check output, status: proposed, source: agent}]")]),
+        ("four skips", "turn", vec![SHIPPED_TODAY, ("day/inbox.json", inbox.as_str())]),
+    ];
+    let mut failures = Vec::new();
+    for (name, expected, files) in rows {
+        let mut h = prepare_setup(&Setup {
+            id: name,
+            cli: &[],
+            files: &[PLAIN],
+        });
+        native_checkout(&mut h);
+        for (file, text) in files {
+            let path = h.data.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let out = native_command(&h, ONCE).output().unwrap();
+        let code = out.status.code().unwrap();
+        eprintln!("{name}: expected {expected}, exit {code}");
+        if code != 0 {
+            failures.push(format!(
+                "{name}: expected {expected}, exit {code}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// The first cycle of a day builds the log, with and without tasks.
 #[test]
 fn a_first_watch_once_beside_a_project_file_is_like_python() {
