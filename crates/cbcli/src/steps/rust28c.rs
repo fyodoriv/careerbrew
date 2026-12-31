@@ -2663,9 +2663,9 @@ fn dated(rel: &str, prefix: &str) -> bool {
 /// saved job-switch plan reads `jobs/search.json`: `python_reads` hands over
 /// when one of these is damaged (#1995).
 fn unread_record(rel: &str) -> bool {
-    matches!(
+    super::rust15::BOARD_FILES.contains(&rel) || matches!(
         rel,
-        "work/board.jsonl" | "work/.board.jsonl.lock" | "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
+        "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
         // Python never opens a sync copy of a handoff file here.
         || super::rust15::handoff_copy(rel)

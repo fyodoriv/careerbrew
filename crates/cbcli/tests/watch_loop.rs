@@ -1922,6 +1922,14 @@ fn starts_once(state: &str) {
     assert!(running.status.success(), "{running:?}");
     let running = String::from_utf8(running.stdout).unwrap();
     assert!(running.contains("state: on  running: True"));
+    let hint =
+        "The watcher is on, but no process runs it. Run `careerbrew day watch on` to start it.";
+    if state == "on" {
+        assert_eq!(before.lines().nth(1), Some(hint));
+    } else {
+        assert!(!before.contains(hint));
+    }
+    assert!(!running.contains(hint));
     assert!(locked, "the advertised PID was visible without a held lock");
     assert_eq!(loop_files, [std::ffi::OsString::from("watch.loop.lock")]);
     let pause = "Pause any time: careerbrew day watch pause\n";
@@ -2134,7 +2142,9 @@ fn status_explains_a_watcher_lost_while_paused() {
         assert!(out.status.success(), "{out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
-    assert!(status().contains("state: paused  running: True"));
+    let paused = status();
+    assert!(paused.contains("state: paused  running: True"));
+    assert!(!paused.contains("The watcher is on"));
     watcher.0.kill().unwrap();
     watcher.0.wait().unwrap();
     let stopped = status();
@@ -2143,6 +2153,7 @@ fn status_explains_a_watcher_lost_while_paused() {
         "{stopped}"
     );
     assert!(stopped.contains("watcher lock"), "{stopped}");
+    assert!(!stopped.contains("The watcher is on"));
     assert!(stopped.contains("careerbrew day watch on"), "{stopped}");
     home.write("sensitive-terms.txt", "watcher lock\n");
     let hidden = status();

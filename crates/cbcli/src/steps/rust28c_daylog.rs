@@ -494,6 +494,66 @@ enum View<'a> {
     },
 }
 
+fn log_home_inputs(
+    root: &std::path::Path,
+    day: super::Day,
+    calendars: bool,
+    web: bool,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<super::Home> {
+    home(
+        root,
+        day,
+        true,
+        true,
+        &|rel| {
+            matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
+        || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
+        || output_terms_file(rel)
+        || data_file(rel)
+        // Python never opens a sync copy of a handoff file for a log.
+        || crate::steps::rust15::handoff_copy(rel)
+        // A goal can use both exercise records. home() has already
+        // checked them in python_reads before it asks about extra files.
+        || matches!(rel, "tutor/exercise-attempts.jsonl" | "tutor/synced-solved.json")
+        // The PM draft reads the learned edits and their resets.
+        || matches!(rel, careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)
+        || (web
+            && (cache_record(rel)
+                || matches!(
+                    rel,
+                    "approvals.json"
+                        | "indie/bets.yaml"
+                        | "indie/days.jsonl"
+                        | "indie/facts.jsonl"
+                        | "indie/goal.yaml"
+                        | "indie/income.jsonl"
+                        | "indie/measures.jsonl"
+                        | "jobs/applications.jsonl"
+                        | "jobs/chosen.json"
+                        | "jobs/strategy.json"
+                        | "out/strategy.md"
+                )
+                || unread_by_web_log(rel)))
+        || also(rel)
+        // The empty lists `careerbrew init` writes.
+        || crate::steps::rust15::initial_list_ok(root, rel)
+        },
+        SavedPlan::Rebuilt,
+        false,
+        web,
+    )
+}
+
+#[cfg(test)]
+pub(in crate::steps) fn accepts_watch_inputs(
+    root: &std::path::Path,
+    also: &dyn Fn(&str) -> bool,
+) -> bool {
+    let day = super::Day(NaiveDate::from_ymd_opt(2026, 12, 3).unwrap());
+    log_home_inputs(root, day, true, false, also).is_some()
+}
+
 fn save<T>(
     ctx: &Ctx,
     wall: i64,
@@ -604,51 +664,8 @@ fn save<T>(
     };
     let report_clock = other_clock.as_ref().unwrap_or(&today);
     let day = report_clock.day.0;
-    let load_home = |day| {
-        home(
-            root,
-            day,
-            true,
-            true,
-            &|rel| {
-                matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
-            || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
-            || output_terms_file(rel)
-            || data_file(rel)
-            // Python never opens a sync copy of a handoff file for a log.
-            || crate::steps::rust15::handoff_copy(rel)
-            // A goal can use both exercise records. home() has already
-            // checked them in python_reads before it asks about extra files.
-            || matches!(rel, "tutor/exercise-attempts.jsonl" | "tutor/synced-solved.json")
-            // The PM draft reads the learned edits and their resets.
-            || matches!(rel, careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)
-            || (web
-                && (cache_record(rel)
-                    || matches!(
-                        rel,
-                        "approvals.json"
-                            | "indie/bets.yaml"
-                            | "indie/days.jsonl"
-                            | "indie/facts.jsonl"
-                            | "indie/goal.yaml"
-                            | "indie/income.jsonl"
-                            | "indie/measures.jsonl"
-                            | "jobs/applications.jsonl"
-                            | "jobs/chosen.json"
-                            | "jobs/strategy.json"
-                            | "out/strategy.md"
-                    )
-                    || unread_by_web_log(rel)))
-            || (today.remote_calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
-            || also(rel)
-            // The empty lists `careerbrew init` writes.
-            || crate::steps::rust15::initial_list_ok(root, rel)
-            },
-            SavedPlan::Rebuilt,
-            false,
-            web,
-        )
-    };
+    let load_home =
+        |day| log_home_inputs(root, day, calendars || today.remote_calendars, web, also);
     let log_home = load_home(report_clock.day)?;
     // Both hand-overs come before the plan, which may fetch a calendar.
     let questions = log_home.questions.as_deref()?;
