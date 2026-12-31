@@ -460,7 +460,7 @@ fn check_turn(ctx: &Context, today: &str, background: bool) -> Option<String> {
         }
     }
     if !background {
-        if let Some((_, problem)) = invalid_sources(store, root) {
+        if let Some((_, problem)) = source_problem(store, root, false) {
             return Some(problem);
         }
     }
@@ -506,6 +506,10 @@ pub fn plugin_lock(store: &Store, root: &Path) -> Option<String> {
 
 /// Only the user's source lists. Plugin configuration has its own loader.
 pub fn invalid_sources(store: &Store, root: &Path) -> Option<(&'static str, String)> {
+    source_problem(store, root, true)
+}
+
+fn source_problem(store: &Store, root: &Path, watching: bool) -> Option<(&'static str, String)> {
     for (name, field) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
@@ -521,7 +525,11 @@ pub fn invalid_sources(store: &Store, root: &Path) -> Option<(&'static str, Stri
         };
         match get(&saved, field) {
             None if matches!(saved, Canon::Null | Canon::Map(_)) => continue,
-            Some(Canon::List(_)) => continue,
+            Some(Canon::List(rows))
+                if !watching || rows.iter().all(|row| matches!(row, Canon::Map(_))) =>
+            {
+                continue
+            }
             // Python iterates an empty mapping as no rows (#2892).
             Some(Canon::Map(pairs)) if pairs.is_empty() => continue,
             _ => {

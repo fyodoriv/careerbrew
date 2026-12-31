@@ -1833,7 +1833,9 @@ pub(super) fn watch_source(store: &Store, root: &Path, source: &str) -> Option<W
             Some("ics") if text("url").is_some() => calendar = WatchSource::Linked,
             // With neither path nor URL the planner records an ICS KeyError.
             Some("ics") if super::rust14::get(row, "url").is_none() => (),
-            Some("graph") if text("token").is_some() => calendar = WatchSource::Linked,
+            Some("graph") if text("token").is_some() && meetings::graph_api_valid(row) => {
+                calendar = WatchSource::Linked
+            }
             _ => return Some(Failed("ValueError")),
         }
     }

@@ -1798,8 +1798,9 @@ pub(super) mod populated {
     pub(crate) fn pull_turn(
         root: &Path,
         configs: &[Value],
+        partial: bool,
     ) -> std::result::Result<Option<String>, &'static str> {
-        sources::pull_with_page_note(root, configs, &Ingest(root))
+        sources::pull_with_page_note(root, configs, &Ingest(root), partial)
             .map(|(_, note)| note)
             .map_err(|error| error.class)
     }

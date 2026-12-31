@@ -3,9 +3,9 @@
 //! message. An entry holds the source, the error class and the repair command:
 //! never a token, an address or a text of the source.
 //!
-//! Lifecycle: `work/feed/source-errors.json` in the owner's data folder. Each
-//! pull replaces it; a pull with no fault empties it. It is not created
-//! before the first fault.
+//! Lifecycle: `work/feed/source-errors.json` in the owner's data folder.
+//! A full pull replaces it. A partial pull keeps errors for unseen sources.
+//! The first fault creates the file.
 
 use crate::{now_utc_iso, read_json, write_json, write_json_if_changed, Result};
 use chrono::Utc;
@@ -75,9 +75,13 @@ pub(crate) fn fix(cfg: &Value, class: &str, message: &str) -> String {
     }
 }
 
-/// Replaces the saved entries with what this pull found. A source that still
-/// fails keeps its first time.
-pub(crate) fn record(root: &Path, pull: Pull) -> Result<()> {
+/// A full pull replaces all entries. A partial pull can clear a group only
+/// when it saw all the connectors that determined their positions.
+pub(crate) fn record(
+    root: &Path,
+    pull: Pull,
+    partial: Option<&BTreeMap<(String, &str), usize>>,
+) -> Result<()> {
     if pull.is_empty() && !root.join(FILE).exists() {
         return Ok(());
     }
@@ -86,6 +90,15 @@ pub(crate) fn record(root: &Path, pull: Pull) -> Result<()> {
         .ok()
         .filter(Value::is_object);
     let mut next = Map::new();
+    if let (Some(counts), Some(Value::Object(previous))) = (partial, &old) {
+        for (key, row) in previous {
+            if let Some(saved) = entry(row) {
+                if counts.get(&(saved.origin, saved.kind.as_str())) != Some(&saved.of) {
+                    next.insert(key.clone(), row.clone());
+                }
+            }
+        }
+    }
     for ((origin, kind, place, of), fault) in pull {
         let key = match place {
             1 => format!("{origin}/{kind}"),
@@ -123,7 +136,7 @@ pub(crate) fn record(root: &Path, pull: Pull) -> Result<()> {
 
 /// No feed source is left, so no message is left.
 pub fn clear(root: &Path) -> Result<()> {
-    record(root, Pull::new())
+    record(root, Pull::new(), None)
 }
 
 /// One saved entry, ready to show.

@@ -2627,6 +2627,7 @@ pub(super) mod hunt {
                 let data = read_map_yaml(store, &root.join(file))?;
                 match get(&data, key) {
                     None => {}
+                    Some(Canon::Map(pairs)) if watching && pairs.is_empty() => {}
                     Some(Canon::List(rows)) => {
                         entries.extend(rows.iter().cloned().map(|row| ("user".to_owned(), row)));
                     }

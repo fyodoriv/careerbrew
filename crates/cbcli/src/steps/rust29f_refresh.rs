@@ -592,7 +592,8 @@ fn regenerate(
 /// The kept work records a watcher turn serves: each one absent, or in the
 /// shape Python writes. `watch_loop::read_as_python` checks them; a caller of
 /// `plan_work` without that check hands over with `keeps_work_records`.
-pub(super) const WORK_RECORDS: [&str; 5] = [
+pub(super) const WORK_RECORDS: [&str; 6] = [
+    careerbrew_feed::unread::FILE,
     "work/evidence.jsonl",
     "work/feed/events.jsonl",
     "work/feed-rules.yaml",
@@ -1203,11 +1204,7 @@ fn plan_as(
                     unread.push("mail.yaml");
                 }
                 WatchSource::Mail => {
-                    mail = crate::steps::rust10::hunt::plan_mail(root, store, true);
-                    if mail.is_none() {
-                        source_errors.push(("mail", "ValueError"));
-                        unread.push("mail.yaml");
-                    }
+                    mail = Some(crate::steps::rust10::hunt::plan_mail(root, store, true)?);
                 }
                 _ => {}
             }
@@ -1601,6 +1598,10 @@ impl Refresh {
         let results_lock = root.join(format!("day/.{}.jsonl.lock", self.day));
         let mut added = 0;
         let mut new_mail = 0;
+        let partial_feed = self
+            .unread
+            .iter()
+            .any(|f| matches!(*f, "work/sources.yaml" | "work/connectors.yaml"));
         for name in &self.runs {
             let state = read_state(store, root).ok_or("refresh")?;
             if get_pair(&state, "state") == Some(&key("paused")) {
@@ -1617,7 +1618,11 @@ impl Refresh {
                 _ if failed.is_some() => {}
                 // The pull logs its own rows.
                 "feed" if !self.feed.is_empty() => {
-                    failed = match crate::steps::rust09::populated::pull_turn(root, &self.feed) {
+                    failed = match crate::steps::rust09::populated::pull_turn(
+                        root,
+                        &self.feed,
+                        partial_feed,
+                    ) {
                         Ok(note) => {
                             if let Some(note) = note {
                                 log(&format!("note: {note}"));
@@ -1630,11 +1635,7 @@ impl Refresh {
                 "feed" => {
                     // A removed source takes its message with it (#3332). A
                     // list that cannot be written fails no turn.
-                    if !self
-                        .unread
-                        .iter()
-                        .any(|f| matches!(*f, "work/sources.yaml" | "work/connectors.yaml"))
-                    {
+                    if !partial_feed {
                         let _ = careerbrew_feed::unread::clear(root);
                     }
                     emit_fields(
