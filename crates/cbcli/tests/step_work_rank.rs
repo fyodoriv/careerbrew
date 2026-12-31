@@ -482,17 +482,21 @@ fn a_refused_reservation_says_why_the_task_is_unavailable() {
         {"number":22,"labels":["blocked"]},
         {"number":23,"assigned":true},
         {"number":24,"assignees":["owner"]},
-        {"number":25}
+        {"number":25},
+        {"number":26,"state":"closed"},
+        {"number":27,"open_pr":true}
     ]}]);
     launch(&home, "gamma#25", &tasks);
     report(&home, &["--finished", "gamma#25"], &tasks);
-    let causes = ["blocked", "assigned", "finished"];
+    let causes = ["blocked", "assigned", "finished", "closed", "open pr"];
     for (number, cause) in [
         (21, "blocked"),
         (22, "blocked"),
         (23, "assigned"),
         (24, "assigned"),
         (25, "finished"),
+        (26, "closed"),
+        (27, "open pr"),
     ] {
         let task = format!("gamma#{number}");
         let output = command(&home, &["--reserve", &task], &tasks);

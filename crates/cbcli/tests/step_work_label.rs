@@ -591,3 +591,47 @@ fn a_failed_screen_of_changed_input_does_not_inherit_the_match() {
     let result = preview(&h, &batch("same"));
     assert_eq!(result["tasks"][0]["kind"], "upkeep", "goal: {result}");
 }
+
+#[test]
+fn a_failed_screen_keeps_a_match_saved_while_it_was_in_flight() {
+    for (name, earlier_failure, screened) in [
+        ("first screen", false, "same"),
+        ("retry", true, "same"),
+        ("changed text", false, "other"),
+    ] {
+        let mut h = setup();
+        let file = h.data.join("work/labels.yaml");
+        // What the next request answers, and a row another screen saves meanwhile.
+        let next = std::sync::Arc::new(std::sync::Mutex::new(("true", None::<Vec<u8>>)));
+        let (held, target) = (next.clone(), file.clone());
+        let server = Fixture::respond(move |_| {
+            let (answer, saved) = held.lock().unwrap().clone();
+            if let Some(saved) = saved {
+                std::fs::write(&target, saved).unwrap();
+            }
+            reply(answer).into()
+        })
+        .unwrap();
+        model::model_repo(&mut h, server.port, false);
+
+        // Record a real match for the text, then take it back out.
+        run(&h, SCREEN, batch("same"));
+        assert_eq!(preview(&h, &batch("same"))["tasks"][0]["kind"], "goal");
+        let matched = std::fs::read(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        if earlier_failure {
+            *next.lock().unwrap() = ("{}", None);
+            run(&h, SCREEN, batch(screened));
+            assert_eq!(preview(&h, &batch(screened))["tasks"][0]["kind"], "upkeep");
+        }
+
+        *next.lock().unwrap() = ("{}", Some(matched));
+        let notice = run(&h, SCREEN, batch(screened));
+        assert!(notice.contains("Invalid local"), "{name}: {notice}");
+        let expected = if screened == "same" { "goal" } else { "upkeep" };
+        let result = preview(&h, &batch(screened));
+        assert_eq!(result["tasks"][0]["kind"], expected, "{name}: {result}");
+        let changed = preview(&h, &batch("edited later"));
+        assert_eq!(changed["tasks"][0]["kind"], "upkeep", "{name}: {changed}");
+    }
+}
