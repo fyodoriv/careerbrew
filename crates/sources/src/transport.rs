@@ -1792,12 +1792,36 @@ pub fn quiet_tool(command: Command, limit: Duration) -> Option<(std::process::Ex
     quiet.then_some((status, stdout))
 }
 
+/// Like quiet_tool, with a dedicated process group for counters that spawn helpers.
+pub fn quiet_group(
+    command: Command,
+    limit: Duration,
+) -> Option<(std::process::ExitStatus, String)> {
+    let (status, stdout, quiet) = run_command(command, None, limit, true, true).ok()?;
+    quiet.then_some((status, stdout))
+}
+
 fn run_with_status(
-    mut command: Command,
+    command: Command,
     input: Option<&str>,
     limit: Duration,
     check_stderr: bool,
 ) -> std::result::Result<(std::process::ExitStatus, String, bool), NoAnswer> {
+    run_command(command, input, limit, check_stderr, false)
+}
+
+fn run_command(
+    mut command: Command,
+    input: Option<&str>,
+    limit: Duration,
+    check_stderr: bool,
+    group: bool,
+) -> std::result::Result<(std::process::ExitStatus, String, bool), NoAnswer> {
+    #[cfg(unix)]
+    if group {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     command
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -1811,6 +1835,16 @@ fn run_with_status(
             Stdio::null()
         });
     let mut child = command.spawn().map_err(|_| NoAnswer::Start)?;
+    #[cfg(unix)]
+    let pid = child.id() as libc::pid_t;
+    let unfinished = || {
+        #[cfg(unix)]
+        if group && pid > 1 {
+            // SAFETY: this child started its own group, separate from the caller.
+            unsafe { libc::killpg(pid, libc::SIGKILL) };
+        }
+        NoAnswer::Unfinished
+    };
     // Drain both pipes concurrently. A descendant can keep either one open.
     let diagnostic = child.stderr.take().map(|mut stderr| {
         let (send, receive) = std::sync::mpsc::channel();
@@ -1841,21 +1875,22 @@ fn run_with_status(
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
             _ => {
+                let error = unfinished();
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(NoAnswer::Unfinished);
+                return Err(error);
             }
         }
     };
     let remaining = || end.saturating_duration_since(Instant::now());
     let text = receive
         .recv_timeout(remaining())
-        .map_err(|_| NoAnswer::Unfinished)?
+        .map_err(|_| unfinished())?
         .map_err(|_| NoAnswer::Unfinished)?;
     let quiet = diagnostic
         .map(|rx| rx.recv_timeout(remaining()))
         .transpose()
-        .map_err(|_| NoAnswer::Unfinished)?
+        .map_err(|_| unfinished())?
         .unwrap_or(true);
     Ok((status, String::from_utf8_lossy(&text).into_owned(), quiet))
 }
