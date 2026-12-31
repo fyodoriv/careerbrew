@@ -1626,6 +1626,9 @@ fn measure(args: &Parsed, ctx: &Ctx, record_daily: bool) -> Option<Outcome> {
         step,
         baseline,
     );
+    if step == Some(6) && start.is_none() && !super::work_brief::legacy() {
+        super::work_repair::measure(ctx, since, today, &mut report);
+    }
     if step == Some(4) && start.is_none() && !super::work_brief::legacy() {
         match handover_days(ctx, since, today) {
             Ok(days) => report["handover_on_board"] = json!(days),

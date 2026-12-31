@@ -25,15 +25,12 @@ pub struct Return<'a> {
 }
 
 impl<'a> Return<'a> {
+    pub const TEXT: &'static str = "The worker process ended. Return this task to the queue.";
+
     /// Recheck the holder and process under the writer lock before using this row.
     /// Authorize the other chat without a supplied number and compare the returned number.
     pub fn handover(&self) -> (Kind, &'a str, u64, &'static str) {
-        (
-            Kind::Handover,
-            self.task,
-            self.number,
-            "The worker process ended. Return this task to the queue.",
-        )
+        (Kind::Handover, self.task, self.number, Self::TEXT)
     }
 }
 

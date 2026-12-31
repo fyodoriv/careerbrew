@@ -1,4 +1,6 @@
 //! US-107. Synthetic workers share a single marked home.
+#[path = "common/board_repair.rs"]
+mod board_repair;
 mod common;
 use common::{native_command, Home, Setup};
 use serde_json::Value;
@@ -130,16 +132,20 @@ fn records(h: &Home) -> String {
     .unwrap()
 }
 fn start_holder(h: &Home) -> std::process::Child {
+    worker(h, "a", TASK)
+}
+fn worker(h: &Home, chat: &str, task: &str) -> std::process::Child {
     let mut c = Command::new(h.home.join("claude"));
     common::base(&mut c, h);
     let mut child = c
         .current_dir(&h.home)
-        .env("CLAUDE_CODE_SESSION_ID", "a")
+        .env("CLAUDE_CODE_SESSION_ID", chat)
         .env("TZ", "UTC")
         .env("LC_ALL", "C")
         .args(["-c", r#""$@" && read -r done"#, "worker"])
         .arg(native_command(h, TAKE).get_program())
-        .args(TAKE)
+        .args(&TAKE[..5])
+        .arg(task)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .spawn()
@@ -149,7 +155,7 @@ fn start_holder(h: &Home) -> std::process::Child {
     std::io::BufReader::new(child.stdout.take().unwrap())
         .read_line(&mut line)
         .unwrap();
-    assert!(line.contains(FIRST));
+    assert!(line.contains(&format!("{task}@1")), "{line}");
 
     child
 }

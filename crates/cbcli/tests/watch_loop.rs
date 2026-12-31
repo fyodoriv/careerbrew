@@ -265,6 +265,27 @@ fn work_hours_and_waits_are_pythons() {
 }
 
 #[test]
+fn plaintext_board_warns_once_and_keeps_running() {
+    let home = Home::new();
+    home.write("work/board.jsonl",concat!(r#"{"id":"b1","kind":"claim","task":"issue:sample/one#42","number":1,"chat":"a","host":"codex","process":{"pid":2147483647,"started_at":"old"},"at":"2026-12-02T12:00:00Z","text":"","answers":null}"#,"\n"));
+    let before = fs::read(home.data().join("work/board.jsonl")).unwrap();
+    let out = home.run(&["__day-watch", "--interval=1", "--turns=2"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .matches("watcher: cannot return tasks")
+            .count(),
+        1
+    );
+    assert_eq!(
+        fs::read(home.data().join("work/board.jsonl")).unwrap(),
+        before
+    );
+    assert_eq!(home.state()["last_cycle"]["added"], 0);
+}
+
+#[test]
 fn two_quiet_turns_leave_what_python_leaves() {
     let home = Home::new();
     home.write("day/watch.loop.999999.lock", "999999");
