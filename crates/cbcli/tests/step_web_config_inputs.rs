@@ -54,7 +54,10 @@ fn native(home: &Home, body: &Value) -> Value {
     std::env::set_var("CAREERBREW_EVENTS", "off");
     let ctx = Context::from_env().unwrap();
     match careerbrew_web::views::config_post(&ctx, body).expect("forwarded") {
-        Ok(answer) => json!([200, careerbrew_web::json::dumps(&answer)]),
+        Ok(answer) => {
+            let wire = careerbrew_web::json::dumps(&answer);
+            json!([200, common::recorded_config_help(&wire)])
+        }
         Err((status, message)) => json!([status, message]),
     }
 }
