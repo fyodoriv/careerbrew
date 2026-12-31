@@ -381,3 +381,13 @@ The launcher announced readiness before the child installed its worker check.
 - **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
 - **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
 - **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
+
+## A ready queue for /work (#3163, #3160)
+
+Prediction against 0546e2aef before changing selection.
+
+- **Hypothesis** — Reading readiness before proposing an issue and carrying the upkeep allowance across starts will leave more time for AI engineering work. The brief currently reads the first open issue. Every small ranking call grants another upkeep slot.
+- **Measurement** — Run `gh pr checks` for the planted blocked and assigned candidates, repeated small batches and emergency cases. Read `careerbrew work measure --step 5 --json` for the share after seven days. Check the share again without the rebuild itself.
+- **Success** — Zero blocked or assigned suggestions. At most one ordinary upkeep start per five weekly slots, including partial batches. Zero slots spent on a preview or repeated receipt. At least 40% goal work after seven days with at least ten completed non-rebuild tasks.
+- **Pivot** — One excluded project starting, one missed emergency or one extra upkeep start stops rollout. Under 20% goal work after seven days calls for reviewing the supply of ready tasks. Missing readings stay unknown.
+- **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163), #3163 and #3195. The owner controls the goals and can correct each label.
