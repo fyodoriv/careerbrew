@@ -1,5 +1,16 @@
 # Rust migration plan
 
+Step 11 retires the Python dispatcher. The launcher, installer, web server and daily update run the native program even in a checkout with Python project files.
+CLI refusals print the matching ledger text or a general repair step and exit 64. Unsupported watcher turns log the refusal and retry. The web server returns an error object.
+Learner-selected test runners and the pinned recording environment remain separate from app dispatch.
+
+`careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
+The update replay compares the remaining checks in order. The launcher now exercises failures that used to stop at dependency sync.
+An incomplete legacy source tree no longer prevents a reload. The binary probe still rejects a broken replacement.
+Intentional difference from Python (#2767). A refused cycle still builds a due standup page without handing the turn to another program.
+The repair tests install synthetic terms at launcher time and check that diagnostics hide them before cutting the text.
+Configured day cycles run in the native watch loop. On reload the watcher checks the replacement binary with `__day-watch --probe` and ignores the old Python compile command. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
+
 Intentional differences from Python (#3215). Rust keeps existing replay checkouts
 and explains how to restart. Recorded answers stay unchanged.
 Both import paths reject colliding document keys before consuming files.
@@ -192,8 +203,6 @@ The native card review queue indexes explanations once per call (#2966).
 For equal matches it keeps the first private match, then the last explicit public match, then the first matching public question.
 Cards with the same due time still enter each topic in ID order.
 
-In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
-Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 If `careerbrew day end` claims the day first, the clock pass accepts that end without writing a second report or event (#2661).
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
 
@@ -16885,6 +16894,8 @@ Startup-only cases use help in this table and start in controlled homes in `star
 Negative integers and decimals such as `day -1.5` are positional choices.
 The parser hides unknown option values for `data set` even before the last command word.
 The `day history` and `telemetry users` diagnostics also omit an invalid `--days` value.
+With the fallback retired, a usage error still exits 2 and counts as a native call.
+An unsupported input prints the repair and exits 64 without a Python launch or a hand-over row.
 
 ## Private terms are hidden before a cut or a split (#2895)
 

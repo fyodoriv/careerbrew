@@ -325,16 +325,11 @@ pub(super) fn summaries_with_seq(
     };
     for entry in entries {
         let entry = entry.ok()?;
-        let name = entry.file_name().into_string().ok()?;
-        let lower = name.to_ascii_lowercase();
-        if !lower.ends_with(".json") {
+        let name = entry.file_name();
+        let Some(stem) = name.to_str().and_then(|name| name.strip_suffix(".json")) else {
             continue;
-        }
-        if !name.is_ascii() || !name.ends_with(".json") || name.bytes().any(|b| b < 0x20) {
-            return None;
-        }
-        let stem = &name[..name.len() - ".json".len()];
-        if stem.is_empty() || !page_id(stem) {
+        };
+        if !page_id(stem) {
             continue;
         }
         let path = entry.path();

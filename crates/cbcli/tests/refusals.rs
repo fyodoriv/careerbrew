@@ -55,7 +55,7 @@ fn twenty_refused_commands_print_their_sentence() {
             let text = line.strip_prefix("refused: ").expect("a sentence line");
             let text = text.strip_prefix("- ").unwrap_or(text);
             assert!(
-                text == "this input is not supported."
+                text == "this input is not supported." || text == format!("could not understand the input for {name}. Check the arguments with `careerbrew --help` and retry. Nothing was changed.")
                     || text == "possible causes; it may be none of these:"
                     || ledger.contains(text)
                     || ledger.contains(&text.replace('"', "\"\"")),
@@ -644,54 +644,176 @@ fn a_dot_step_in_a_home_path_is_served() {
     }
 }
 
-#[cfg(unix)]
 #[test]
-fn default_launcher_names_the_rollback_and_counts_each_refusal_once() {
+fn an_unknown_shape_explains_how_to_retry() {
+    assert_eq!(careerbrew_web::refusal::lines("synthetic", "route", None),
+        "refused: could not understand the input for synthetic. Check the arguments with `careerbrew --help` and retry. Nothing was changed.\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn no_top_level_command_starts_the_rehearsal_shim() {
+    use std::fs;
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let release = root.join("target/release");
-    std::fs::create_dir_all(&release).unwrap();
-    std::os::unix::fs::symlink(
-        env!("CARGO_BIN_EXE_careerbrew-native"),
-        release.join("careerbrew-native"),
+    let data = careerbrew_vault::test_home::marked(root.join("data"));
+    fs::create_dir_all(data.join("work")).unwrap();
+    fs::write(data.join(".plaintext"), "").unwrap();
+    fs::write(data.join("settings.yaml"), "timezone: UTC\n").unwrap();
+    fs::write(
+        data.join("work/sources.yaml"),
+        "sources: [{kind: sample-unsupported}]\n",
     )
     .unwrap();
-    let command = |file: &std::path::Path| {
-        let mut cmd = Command::new(file);
-        cmd.env_clear()
+    fs::write(root.join("stories"), "").unwrap();
+    fs::write(root.join("step"), "runtime").unwrap();
+    let calls = root.join("calls");
+    let stub = format!(
+        "#!/bin/bash\nreport='{}'\ntarget='{}'\nrole=block\n{}",
+        root.display(),
+        root.join("target").display(),
+        include_str!("../../../scripts/no-python-call.sh")
+    );
+    for name in ["python", "python3", "uv", "uvx"] {
+        let path = root.join(name);
+        fs::write(&path, &stub).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let python = root.join("python3");
+    assert_eq!(
+        Command::new("/bin/bash")
+            .arg(&python)
+            .arg("--version")
+            .output()
+            .unwrap()
+            .status
+            .code(),
+        Some(127)
+    );
+    assert!(fs::read_to_string(&calls).unwrap().starts_with("runtime\t"));
+    fs::write(&calls, "").unwrap();
+    let run = |args: &[&str], input: &[u8]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .args(args)
+            .env_clear()
+            .current_dir(root)
+            .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
             .env("HOME", root)
-            .env("PATH", "/usr/bin:/bin")
-            .env("CAREERBREW_HOME", root.join("data"));
-        cmd
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", root.join("key"))
+            .env("CAREERBREW_NATIVE_PYTHON", &python)
+            .env(
+                "CAREERBREW_NOW",
+                if matches!(args, ["start", "--no-watch"] | ["checkup", "--offline"]) {
+                    "bad-clock"
+                } else {
+                    ""
+                },
+            )
+            .env("CAREERBREW_NATIVE_HANDOFF", "1")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let answer = child.wait_with_output().unwrap();
+        assert_eq!(fs::read_to_string(&calls).unwrap(), "", "{args:?}");
+        answer
     };
-    let run = |file: &std::path::Path, args: &[&str]| command(file).args(args).output().unwrap();
-    let script =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-launcher.sh");
-    assert!(run(&script, &[root.to_str().unwrap()]).status.success());
-    let launcher = root.join(".local/bin/careerbrew");
-    use std::os::unix::ffi::OsStrExt;
-    let invalid = std::ffi::OsStr::from_bytes(b"SYNTHCANARY\xff");
-    let out = command(&launcher).arg(invalid).output().unwrap();
-    assert!(out.stdout.is_empty());
-    assert!(!String::from_utf8_lossy(&out.stderr).contains("SYNTHCANARY"));
-    assert_eq!(out.status.code(), Some(64));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("scripts/install-launcher.sh --python"));
-    let report = run(&launcher, &["__handovers"]);
-    assert!(report.status.success());
-    assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 0% of 1 calls stayed native in the last 7 days; 1 went to Python.\n    1  other\n");
+    let names = include_str!("../../../config/native-routes.txt")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_whitespace().next()?.split('.').next())
+        .chain(["update", "start", "checkup", "serve"])
+        .collect::<std::collections::BTreeSet<_>>();
+    for name in names {
+        let out = run(&[name, "--help"], &[]);
+        assert!(
+            out.status.success() || !out.stderr.is_empty() || !out.stdout.is_empty(),
+            "{name}"
+        );
+    }
+    for (args, reason) in [
+        (
+            &["--no-web", "day", "--bogus", "status"][..],
+            "invalid choice",
+        ),
+        (&["day", "-1.5"][..], "invalid choice"),
+        (
+            &["data", "--name=syntheticprobe", "set", "profile.yaml"][..],
+            "invalid data set arguments",
+        ),
+    ] {
+        let out = run(args, &[]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        let message = String::from_utf8(out.stderr).unwrap();
+        assert!(message.contains(reason));
+        assert!(!message.contains("syntheticprobe") && !message.contains("--python"));
+    }
+    for (args, input, reason) in [
+        (&["start", "--no-watch"][..], &[][..], "refused: "),
+        (&["checkup", "--offline"][..], &[][..], "refused: "),
+        (
+            &["work", "standup", "--rows", "-"][..],
+            &[0xff][..],
+            "The --rows input cannot be used",
+        ),
+    ] {
+        let out = run(args, input);
+        assert_eq!(out.status.code(), Some(64), "{args:?} {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(reason),
+            "{args:?} {out:?}"
+        );
+    }
+}
 
-    let out = run(&launcher, &["backup", "create", "--unknown"]);
-    assert_eq!(out.status.code(), Some(64));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("scripts/install-launcher.sh --python"));
-    let report = run(&launcher, &["__handovers"]);
-    assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 0% of 2 calls stayed native in the last 7 days; 2 went to Python.\n    1  backup create\n    1  other\n");
-    let out = run(&launcher, &["SYNTHCANARY"]);
-    assert_eq!(out.status.code(), Some(2));
-    let usage = String::from_utf8_lossy(&out.stderr);
-    assert!(usage.contains("invalid choice"));
-    assert!(!usage.contains("--python"));
-    let report = run(&launcher, &["__handovers"]);
-    assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 33% of 3 calls stayed native in the last 7 days; 2 went to Python.\n    1  backup create\n    1  other\n");
+#[cfg(unix)]
+#[test]
+fn retired_launcher_refusals_offer_no_python_rollback() {
+    use std::os::unix::ffi::OsStrExt;
+    let home = tempfile::tempdir().unwrap();
+    let run = |args: &[&std::ffi::OsStr]| {
+        Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .env_clear()
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path().join("data"))
+            .env("CAREERBREW_FROM_LAUNCHER", "1")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let invalid = std::ffi::OsStr::from_bytes(b"SYNTHCANARY\xff");
+    let bad_arg = run(&[invalid]);
+    assert!(String::from_utf8_lossy(&bad_arg.stderr).contains("re-enter it using a UTF-8 terminal"));
+    let backup = run(&["backup".as_ref(), "create".as_ref(), "--unknown".as_ref()]);
+    for out in [bad_arg, backup] {
+        assert_eq!(out.status.code(), Some(64));
+        assert!(out.stdout.is_empty());
+        let error = String::from_utf8(out.stderr).unwrap();
+        assert!(error.contains("refused:"));
+        assert!(!error.contains("SYNTHCANARY"));
+        assert!(!error.contains("--python"));
+    }
+    assert_eq!(
+        run(&["__handovers".as_ref()]).stdout,
+        b"Hand-overs: no calls counted in the last 7 days.\n"
+    );
+    let usage = run(&["SYNTHCANARY".as_ref()]);
+    assert_eq!(usage.status.code(), Some(2));
+    let error = String::from_utf8(usage.stderr).unwrap();
+    assert!(error.contains("invalid choice") && !error.contains("--python"));
+    assert_eq!(
+        run(&["__handovers".as_ref()]).stdout,
+        b"Hand-overs: 100% of 1 calls stayed native in the last 7 days; 0 went to Python.\n"
+    );
 }
 
 /// #3158: an agent sandbox can read the data folder but not write to it. The

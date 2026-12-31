@@ -5,13 +5,12 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 fn usage() -> ExitCode {
-    eprintln!("usage: web-component --all | serve [--port N] [--python <python>] [--dist <dir>]");
+    eprintln!("usage: web-component --all | serve [--port N] [--dist <dir>]");
     ExitCode::from(2)
 }
 
 fn serve(args: &[String]) -> ExitCode {
     let mut port: u16 = 8765;
-    let mut python: Option<PathBuf> = None;
     let mut dist: Option<PathBuf> = None;
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -23,7 +22,6 @@ fn serve(args: &[String]) -> ExitCode {
                 Ok(p) => port = p,
                 Err(_) => return usage(),
             },
-            "--python" => python = Some(PathBuf::from(value)),
             "--dist" => dist = Some(PathBuf::from(value)),
             _ => return usage(),
         }
@@ -47,12 +45,6 @@ fn serve(args: &[String]) -> ExitCode {
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     let state = Arc::new(server::State::new(ctx, port, pinned, dist));
     server::exit_on_signals(&[libc::SIGTERM, libc::SIGINT, libc::SIGHUP]);
-    if let Some(python) = python {
-        state.handler_on_demand(python);
-        // This front starts it at once; early requests wait for it.
-        let state = Arc::clone(&state);
-        std::thread::spawn(move || state.backend_port());
-    }
     state.start_asks_warmer();
     println!(
         "careerbrew web app (native): http://127.0.0.1:{port}/ (sign in with `careerbrew open`; the token never prints)"

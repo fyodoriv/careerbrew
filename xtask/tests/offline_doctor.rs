@@ -509,7 +509,8 @@ fn setup_works_without_python_and_tells_mac_users_how_to_install_node() {
     let (out, calls) = run_script(root, "scripts/setup.sh", &[("SETUP_SKIP_RELEASE", "1")], 0);
     assert!(calls.contains("npm ci --no-audit --no-fund"), "{calls}");
     assert!(calls.contains("npm run build"), "{calls}");
-    assert!(out.contains("Ready."), "{out}");
+    assert!(!out.contains("Ready."), "{out}");
+    assert_eq!(out.lines().last(), Some("The careerbrew command is not installed yet. Run scripts/native-program.sh then scripts/install-launcher.sh."));
 }
 
 #[test]

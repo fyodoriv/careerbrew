@@ -75,9 +75,8 @@ impl Fixture {
         }
         if python_project {
             put(&upstream, "pyproject.toml", "[project]\nname = 'fixture'\n");
-        } else {
-            put(&upstream, ".gitignore", "/target/\n");
         }
+        put(&upstream, ".gitignore", "/target/\n");
         put(
             &upstream,
             "skills/careerbrew-work-day/parts/app.md",
@@ -95,9 +94,11 @@ impl Fixture {
         put(&root, "records/.plaintext", "");
         put(&root, "records/settings.yaml", "timezone: Etc/UTC\n");
         tool(&root.join("bin/npm"), NPM);
-        for name in ["uv", "careerbrew-stub"] {
-            tool(&root.join("bin").join(name), "#!/bin/sh\nexit 0\n");
-        }
+        tool(
+            &root.join("bin/uv"),
+            "#!/bin/sh\ntouch \"$FIXTURE/uv-called\"\nexit 97\n",
+        );
+        tool(&root.join("bin/careerbrew-stub"), "#!/bin/sh\nexit 0\n");
         tool(
             &root.join("bin/careerbrew"),
             "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n",
@@ -113,11 +114,10 @@ impl Fixture {
             &fixture.root,
             &["clone", "-q", "--template=", "upstream", "checkout"],
         );
-        if !python_project {
-            let release = fixture.checkout.join("target/release");
-            fs::create_dir_all(&release).unwrap();
-            tool(&release.join("careerbrew-native"), "#!/bin/sh\nexit 0\n");
-        }
+        // The launcher probes the installed program even with a legacy manifest.
+        let release = fixture.checkout.join("target/release");
+        fs::create_dir_all(&release).unwrap();
+        tool(&release.join("careerbrew-native"), "#!/bin/sh\nexit 0\n");
         fixture
     }
 
@@ -231,8 +231,14 @@ fn native_refresh_serves_the_new_line_and_builds_once() {
     let f = Fixture::new();
     let first = f.refresh(false);
     assert_eq!(pages_row(&first)["ok"], true);
-    assert_eq!(first["repairs"][0]["check"], "dependencies");
-    assert_eq!(first["repairs"][0]["ok"], true);
+    assert_eq!(
+        first["repairs"],
+        serde_json::json!([
+            {"check":"web pages","ok":true},
+            {"check":"launcher","ok":true},
+            {"check":"plugins","ok":true}
+        ])
+    );
     assert_eq!(f.page(), "first line\n");
     put(&f.root.join("upstream"), "web/src/App.tsx", "new line\n");
     f.commit_upstream();
@@ -242,6 +248,7 @@ fn native_refresh_serves_the_new_line_and_builds_once() {
     assert_eq!(f.builds(), 2);
     f.refresh(true);
     assert_eq!(f.builds(), 2, "the same content is not built twice");
+    assert!(!f.root.join("uv-called").exists());
 }
 
 /// A failed build is reported, keeps the old pages and is not a recent success.

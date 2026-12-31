@@ -751,6 +751,143 @@ fn work_standup_saved_work_and_input_fallback() {
 }
 
 #[test]
+fn standup_saves_yaml_dates_as_text_and_checks_the_proof_time() {
+    use std::io::{Seek, Write};
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-yaml-dates",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    restore(&home);
+    let send = |flag: &str, yaml: &str| {
+        let mut stdin = tempfile::tempfile().unwrap();
+        writeln!(stdin, "{yaml}").unwrap();
+        stdin.rewind().unwrap();
+        let got = observe_configured(
+            &home,
+            &["work", "standup", flag, "-"],
+            &Side::Native,
+            |cmd| {
+                cmd.stdin(stdin);
+            },
+        );
+        assert_eq!(got.code, Some(0), "{got:?}");
+        got.stdout
+    };
+    // Intentional difference from Python: keep the readable date in a nested
+    // status instead of Python's "{'key': datetime.date(2026, 11, 19)}".
+    send("--rows", "[{title: Release, status: {key: 2026-11-19}}]");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("work/standup.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["rows"][0]["status"], "{'key': '2026-11-19'}");
+
+    for (yaml, expected) in [
+        (
+            "[{title: Release, project: {title: 2026-11-19, name: Billing}}]",
+            "",
+        ),
+        ("[{title: Release, project: {title: A, title: B}}]", "B"),
+        ("[{title: Release, metadata: {key: 2026-11-19}}]", ""),
+        ("[{title: Release, 2026-11-19: done}]", ""),
+        (
+            "[{title: Release, project: {title: '', name: Billing}}]",
+            "Billing",
+        ),
+    ] {
+        send("--rows", yaml);
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(home.data.join("work/standup.json")).unwrap())
+                .unwrap();
+        let row = &saved["rows"][0];
+        assert_eq!(row["title"], "Release", "{yaml}");
+        assert_eq!(row["project"], expected, "{yaml}");
+        assert!(row.get("metadata").is_none() && row.get("2026-11-19").is_none());
+    }
+    send(
+        "--rows",
+        "- title: 2026-11-19\n  owner: me\n  mine: true\n  updated: 2026-11-20",
+    );
+    send("--talk", "2026-11-19: Shipped");
+    for (time, verdict) in [
+        ("09:05:00", "1 passed, 0 failed"),
+        ("09:05:01", "0 passed, 1 failed"),
+    ] {
+        let out = send("--proof", &format!("2026-11-19:\n  verdict: pass\n  proofs:\n    - source: git\n      url: https://example.com/12\n      quote: merged\n      checked_at: 2026-11-20T{time}"));
+        assert!(out.contains(&format!("proof check: {verdict}")), "{out}");
+        assert_eq!(
+            out.contains("checked_at is in the future"),
+            time == "09:05:01"
+        );
+        let notes: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(home.data.join("work/standup-notes.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(notes["talk"]["2026-11-19"], "Shipped");
+        assert_eq!(
+            notes["proof"]["2026-11-19"]["proofs"][0]["checked_at"],
+            format!("2026-11-20 {time}")
+        );
+    }
+}
+
+#[test]
+fn standup_rejects_dates_in_string_only_fields_without_replacing_saved_files() {
+    use std::io::{Seek, Write};
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-strict-dates",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Order export","mine":true}]}"#,
+            ),
+            (
+                "work/standup-notes.json",
+                r#"{"window":"2026-11-19T10:00:00+00:00","talk":{"Order export":"Saved"},"extra":[],"proof":null}"#,
+            ),
+        ],
+    });
+    restore(&home);
+    let files = || {
+        ["work/standup.json", "work/standup-notes.json"]
+            .map(|name| std::fs::read(home.data.join(name)).unwrap())
+    };
+    let before = files();
+    for (flag, yaml) in [
+        ("--talk", "Order export: 2026-11-19"),
+        ("--talk", "Order export: [Shipped, 2026-11-19T12:00:00]"),
+        ("--rows", "- title: Order export\n  aliases: 2026-11-19"),
+        (
+            "--rows",
+            "- title: Order export\n  aliases: [note, 2026-11-19]",
+        ),
+        (
+            "--rows",
+            "rows: []\ngroups: [{label: Notes, repos: [2026-11-19]}]",
+        ),
+    ] {
+        let mut stdin = tempfile::tempfile().unwrap();
+        writeln!(stdin, "{yaml}").unwrap();
+        stdin.rewind().unwrap();
+        let got = observe_configured(
+            &home,
+            &["work", "standup", flag, "-"],
+            &Side::Native,
+            |cmd| {
+                cmd.stdin(stdin);
+            },
+        );
+        assert_eq!(got.code, Some(2), "{yaml}: {got:?}");
+        assert_eq!(files(), before, "{yaml}");
+    }
+}
+
+#[test]
 fn standup_normalizes_actions_and_checks_the_row_before_its_bullets() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -783,6 +920,27 @@ fn standup_normalizes_actions_and_checks_the_row_before_its_bullets() {
     let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&notes).unwrap()).unwrap();
     assert_eq!(saved["extra"][0]["title"], "123");
     assert_eq!(saved["extra"][0]["row"], "Order export");
+
+    // A YAML timestamp is a datetime before note validation.
+    for prefix in ["", "extra:\n"] {
+        use std::io::{Seek, Write};
+        let mut stdin = tempfile::tempfile().unwrap();
+        writeln!(stdin, "{prefix}- title: Sync\n  kind: meeting\n  at: 2026-11-20T08:15:00\n  row: Order export").unwrap();
+        stdin.rewind().unwrap();
+        let got = observe_configured(
+            &home,
+            &["work", "standup", "--extra", "-"],
+            &Side::Native,
+            |cmd| {
+                cmd.stdin(stdin);
+            },
+        );
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&notes).unwrap()).unwrap();
+        assert_eq!(saved["extra"][0]["kind"], "meeting");
+        assert_eq!(saved["extra"][0]["at"], "2026-11-20T08:15:00+00:00");
+    }
 
     // The ledger refusal omits private row names even when Python quotes them.
     for (file, want, other) in [
@@ -2019,10 +2177,9 @@ fn joined(writer: std::thread::JoinHandle<()>) {
     writer.join().unwrap();
 }
 
-/// A note on `/dev/stdin` that native refuses reaches Python with every byte: a
-/// file is rewound and a pipe is replayed (#2529).
+/// Files and pipes get the same repair without spawning a second reader.
 #[test]
-fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
+fn a_refused_note_on_redirected_stdin_names_the_repair() {
     use std::io::{Seek, Write};
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
@@ -2059,7 +2216,14 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             .unwrap();
         bounded(child)
     };
-    // A refused file is rewound, so the launcher's Python reads it itself.
+    let refused_note = |output: &std::process::Output| {
+        assert_eq!(output.status.code(), Some(64), "{output:?}");
+        assert!(output.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("A standup note needs repair"),
+            "{output:?}"
+        );
+    };
     for bytes in [&b"{\"not\": \"a list\"}\n"[..], &b"[\"\xff\"]\n"[..]] {
         std::fs::write(&note, bytes).unwrap();
         for path in ["/dev/stdin", "/dev/fd/0"] {
@@ -2069,11 +2233,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             assert_eq!(file.stream_position().unwrap(), 0, "{path}");
         }
     }
-    // A pipe named by a path is read once: a refused note reaches the stand-in
-    // as `-`, and a valid one is served.
     let refused = &b"{\"not\": \"a list\"}\n"[..];
-    let mut replayed = b"-m\ncareerbrew\nwork\nstandup\n--extra=-\n".to_vec();
-    replayed.extend_from_slice(refused);
     let piped = |bytes: &[u8]| {
         let (reader, mut writer) = std::io::pipe().unwrap();
         writer.write_all(bytes).unwrap();
@@ -2081,9 +2241,10 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
         run(&["--extra", "/dev/stdin"], reader.into())
     };
     let output = piped(refused);
-    assert_eq!(output.stdout, replayed, "{output:?}");
+    refused_note(&output);
     // The stand-in also exits 0, so the output shows who served the note.
     let served = |output: std::process::Output| {
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
         assert!(output.stdout.starts_with(b"agent notes:"), "{output:?}");
     };
     served(piped(b"[]\n"));
@@ -2098,12 +2259,12 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
         });
         let output = run(&["--extra", path], std::process::Stdio::null());
         // Checked before the join: an unread pipe would leave the writer waiting.
-        assert!(output.status.success(), "{output:?}");
+        assert!(matches!(output.status.code(), Some(0 | 64)), "{output:?}");
         joined(writer);
         output
     };
     let path = fifo.to_str().unwrap();
-    assert_eq!(named(path, b"{\"not\": \"a list\"}\n").stdout, replayed);
+    refused_note(&named(path, refused));
     served(named(path, b"[]\n"));
     served(named("~/note.fifo", b"[]\n"));
     // No writer: opening the pipe here would hang. Python stops at the rows.
@@ -2124,9 +2285,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     std::fs::set_permissions(&fifo, std::fs::Permissions::from_mode(0o000)).unwrap();
     let output = run(&["--extra", path], std::process::Stdio::null());
     said(&output, "[Errno 13] Permission denied");
-    // Two names for one input that native cannot serve: a refused file is
-    // rewound for Python, and a refused pipe is replayed with an empty second
-    // input. The null device gives both nothing.
+    // Two names for one input must not start a second reader.
     let both = ["--talk", "/dev/stdin", "--extra", "/dev/stdin"];
     std::fs::write(&note, refused).unwrap();
     let mut file = std::fs::File::open(&note).unwrap();
@@ -2137,9 +2296,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     writer.write_all(refused).unwrap();
     drop(writer);
     let output = run(&both, reader.into());
-    let mut kept = b"-m\ncareerbrew\nwork\nstandup\n--talk=-\n--extra=/dev/null\n".to_vec();
-    kept.extend_from_slice(refused);
-    assert_eq!(output.stdout, kept, "{output:?}");
+    refused_note(&output);
     let output = run(&both, std::process::Stdio::null());
     said(&output, "talk is a mapping of row title");
     // Each named pipe is read to its end before the next one is opened: this

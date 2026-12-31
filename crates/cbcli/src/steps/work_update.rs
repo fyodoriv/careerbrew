@@ -1,6 +1,6 @@
 //! /work's update protocol. One instance lives under the update lock.
 //! No worker signals, service restarts, host process inspection or task calls.
-use super::{optional, repair_output, script_current, which, Outcome, RepairDetail, NOT_TOUCHED};
+use super::{optional, repair_output, script_current, Outcome, RepairDetail, NOT_TOUCHED};
 use careerbrew_tutor as data;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -46,13 +46,8 @@ type Repair = (String, bool, RepairDetail);
 type Job = (&'static str, Vec<String>);
 
 /// Only the deployment chain shares writes. An agent sync reads deployed
-/// plugin commands. A uv-backed refresh also needs the environment first.
-pub(super) fn run(
-    jobs: Vec<Job>,
-    repo: &Path,
-    parallel: bool,
-    python_fallback: bool,
-) -> Vec<Repair> {
+/// plugin commands.
+pub(super) fn run(jobs: Vec<Job>, repo: &Path, parallel: bool) -> Vec<Repair> {
     let run_one = |(name, argv): Job| {
         if optional(name) && !script_current(&argv, repo) {
             eprintln!("{name}: building; this can take several minutes");
@@ -78,18 +73,6 @@ pub(super) fn run(
         if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
             (good, detail) = (false, "exit code 0\nlauncher not ready".into());
         }
-        // Remove this uv fallback with #2869 and #3474.
-        if !good
-            && name == "plugins"
-            && python_fallback
-            && detail.status == "exit code 64"
-            && which("uv").is_some()
-        {
-            (good, detail) = repair_output(
-                &["uv", "run", "careerbrew", "plugin", "refresh"].map(String::from),
-                repo,
-            );
-        }
         (name.to_owned(), good, detail)
     };
     if !parallel {
@@ -105,10 +88,6 @@ pub(super) fn run(
         return out;
     }
     std::thread::scope(|scope| {
-        let needs_dependencies = python_fallback
-            || jobs.iter().any(|(name, argv)| {
-                *name == "plugins" && argv.first().is_some_and(|cmd| cmd == "uv")
-            });
         let mut running = Vec::new();
         let mut chain = Vec::new();
         for (index, job) in jobs.into_iter().enumerate() {
@@ -119,32 +98,19 @@ pub(super) fn run(
         }
         let mut results = Vec::new();
         let mut independent = Vec::new();
-        let mut dependencies_ok = true;
         let failed = |name: &str| (name.to_owned(), false, "repair panicked".into());
         for (index, name, handle) in running {
-            if matches!(name, "launcher" | "web pages")
-                || (name == "dependencies" && !needs_dependencies)
-            {
+            if matches!(name, "launcher" | "web pages") {
                 independent.push((index, name, handle));
                 continue;
             }
             let row = handle.join().unwrap_or_else(|_| failed(name));
-            if name == "dependencies" {
-                dependencies_ok = row.1;
-            }
             results.push((index, row));
         }
         // Plugin refresh may execute the program that the build just replaced.
         for (index, job) in chain {
             let name = job.0;
-            let row = if !dependencies_ok
-                && name == "plugins"
-                && job.1.first().is_some_and(|cmd| cmd == "uv")
-            {
-                (name.to_owned(), false, "dependencies unavailable".into())
-            } else {
-                std::panic::catch_unwind(|| run_one(job)).unwrap_or_else(|_| failed(name))
-            };
+            let row = std::panic::catch_unwind(|| run_one(job)).unwrap_or_else(|_| failed(name));
             results.push((index, row));
         }
         for (index, name, handle) in independent {
@@ -692,7 +658,7 @@ fn answer(reply: Value) -> Outcome {
 fn a_panicking_repair_returns_its_own_failure() {
     let repo = tempfile::tempdir().unwrap();
     // Missing executable in the job trips script_current before it can spawn.
-    let rows = run(vec![("web pages", Vec::new())], repo.path(), true, false);
+    let rows = run(vec![("web pages", Vec::new())], repo.path(), true);
     assert_eq!(rows[0].0, "web pages");
     assert!(!rows[0].1);
     assert_eq!(rows[0].2.status, "repair panicked");

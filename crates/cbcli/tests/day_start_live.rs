@@ -226,7 +226,22 @@ fn a_sealed_update_only_start_matches_python() {
             oracle::result(&got)
         };
         let input = serde_json::json!(oracle::start(&h, args));
-        let expected = oracle::reference_dispatch(input, measure);
-        assert_eq!(measure(Side::Native), expected);
+        let mut expected = oracle::reference_dispatch(input, measure);
+        // The retired dependency step is the only line absent from the old report.
+        let old = expected["stdout"].as_str().unwrap();
+        let step = if args.contains(&"--json") {
+            r#"{"check": "dependencies", "ok": true}, "#
+        } else {
+            "  dependencies: ok\n"
+        };
+        assert_eq!(old.matches(step).count(), 1);
+        expected["stdout"] = old.replacen(step, "", 1).into();
+        let mut actual = measure(Side::Native);
+        // The native plugin child now runs in place of the recorded uv stub.
+        let event = actual["events"].as_array_mut().unwrap().remove(0);
+        let start = expected["events"][0].as_str().unwrap();
+        assert!(start.contains("day.start"));
+        assert_eq!(event, start.replace("day.start", "plugin.refresh"));
+        assert_eq!(actual, expected);
     }
 }
