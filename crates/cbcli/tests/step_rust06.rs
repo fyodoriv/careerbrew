@@ -462,6 +462,64 @@ fn imported_scores_do_not_require_cards_for_goal_setup_or_approval() {
 }
 
 #[test]
+fn imported_zero_keeps_the_local_retry_and_exercise_review_day() {
+    check_local_exercise_day(0);
+}
+
+#[test]
+fn imported_fifty_keeps_the_local_retry_and_exercise_review_day() {
+    check_local_exercise_day(50);
+}
+
+fn check_local_exercise_day(score: u8) {
+    strict(NOW);
+    let a = score_home("personal");
+    let b = score_home("corporate");
+    let key = score_pair(&a, &b);
+    let path = bundle(&a);
+    let file = json!({
+        "kind":"lesson-scores", "version":1, "id":"0123456789abcdef", "made":"2026-11-20",
+        "rows":[{"topic":"python", "score":score, "next":"2026-11-21"}]
+    });
+    let sealed = careerbrew_vault::seal(&key, &serde_json::to_vec(&file).unwrap()).unwrap();
+    std::fs::write(&path, &sealed[careerbrew_vault::MAGIC.len()..]).unwrap();
+    std::fs::write(
+        b.data.join("settings.yaml"),
+        "timezone: UTC\ncards_new_per_day: 0\n",
+    )
+    .unwrap();
+    std::fs::write(b.data.join("goals.yaml"), "queue:\n- {id: ai, kind: grow, title: Learn AI, topics: [ai engineering], minutes_per_day: 60}\n").unwrap();
+    score_cli(&b, &["sync", "import", "--scores", &path], 0);
+
+    let exercise = "parse-jsonl-log";
+    std::fs::create_dir_all(b.data.join("tutor")).unwrap();
+    for (passed, at) in [
+        (false, "2026-11-17T08:00:00+00:00"),
+        (true, "2026-07-01T09:00:00+00:00"),
+    ] {
+        let attempt = json!({"exercise":exercise,"at":at,"correct":passed});
+        std::fs::write(
+            b.data.join("tutor/exercise-attempts.jsonl"),
+            attempt.to_string(),
+        )
+        .unwrap();
+        let pending = if passed { vec![] } else { vec![exercise] };
+        std::fs::write(
+            b.data.join("teach/state.json"),
+            json!({"retry_later":pending}).to_string(),
+        )
+        .unwrap();
+        let step: Value =
+            serde_json::from_str(&score_cli(&b, &["teach", "next", "--json"], 0)).unwrap();
+        assert_eq!(
+            step["exercise"]["id"], exercise,
+            "score={score}, passed={passed}"
+        );
+        assert_eq!(step["retry"], true);
+    }
+}
+
+#[test]
 fn later_card_day_wins_and_a_due_card_is_a_review() {
     strict(NOW);
     let a = score_home("personal");
