@@ -205,7 +205,7 @@ fn next(id: &str, rows: &[Value]) -> String {
     format!("Next {action} (selected)")
 }
 
-fn lines(plan: &Value, plain: bool, fixes: Option<&str>) -> Option<String> {
+fn lines(root: &std::path::Path, plan: &Value, plain: bool, fixes: Option<&str>) -> Option<String> {
     let mode = &plan["mode"];
     let mut lines = vec![
         plan["rule"].as_str()?.to_owned(),
@@ -213,6 +213,7 @@ fn lines(plan: &Value, plain: bool, fixes: Option<&str>) -> Option<String> {
         "Before tracks, follow only Dashboards in skills/careerbrew-work-day/tracks.md. Read each track section and its skills when that step starts.".to_owned(),
     ];
     let tracks = mode["tracks"].as_array()?;
+    lines.extend(super::work_budget::warning(root, field(plan, "day")));
     lines.extend(alerts(plan, fixes));
     let refused = mode["refused"].as_str()?;
     if !refused.is_empty() {
@@ -420,7 +421,7 @@ pub(super) fn run(ctx: &Ctx) -> Option<Outcome> {
     let words = std::env::var("CAREERBREW_WORK_ARGS").unwrap_or_default();
     let plain = super::work_visit::retired(&words)
         || words.split_whitespace().all(|word| word == "--force");
-    let Some(text) = lines(&plan, plain, fixes.as_deref()) else {
+    let Some(text) = lines(&ctx.root, &plan, plain, fixes.as_deref()) else {
         return Some(super::rust16::fail(
             "Missing track details. Check careerbrew day run --json.",
             "US-3160",

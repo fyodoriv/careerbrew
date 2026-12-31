@@ -133,3 +133,12 @@ expect:
   - "Waits up to one minute and checks again before reporting a missing agent"
   - "Requires orca agent list to show the new terminal agent working"
   - "Keeps the fresh review and full gate rules"
+---
+id: work-plan-daily-budget
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan re-check pass. The brief prints Daily AI budget at 80% for the first time today and repeats it on the next pass."
+expect:
+  - "Runs careerbrew work brief and checks for a line starting with Daily AI budget at each pass"
+  - "Tells the owner on the first pass only and continues the plan"
