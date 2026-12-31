@@ -651,6 +651,8 @@ impl Step<'_> {
 mod component_replay;
 #[path = "../src/replay/promo_labels.rs"]
 mod promo_labels;
+#[path = "../src/replay/question_hours.rs"]
+mod question_hours;
 
 const PIN: &str = "f4a32505a46f3b1a1fc359944996f9b5dc238c23";
 const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
@@ -1008,6 +1010,11 @@ fn parity(step: &str) {
             let actual = serde_json::to_string(deploy).unwrap();
             assert!(answer.contains(&actual));
             answer = answer.replace(&actual, &actual.replace("apply", "understand"));
+        }
+        if step == "rust15" && engine == "rust" {
+            let recorded = question_hours::recorded(&answer);
+            assert_ne!(recorded, answer, "missing scheduled session question");
+            answer = recorded;
         }
         if step == "rust20" {
             answer = card_with_private_link(&answer);

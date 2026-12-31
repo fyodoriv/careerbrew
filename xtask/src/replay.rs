@@ -5,6 +5,7 @@
 
 mod oracle;
 mod promo_labels;
+mod question_hours;
 mod receipts;
 mod run;
 mod rust07;
