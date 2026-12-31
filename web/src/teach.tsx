@@ -6,6 +6,8 @@ import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
 import { useData } from "./useData";
 import { friendlyDay } from "./dates";
+import { capturePanel } from "./desktop/panel";
+import { InterviewVim } from "./desktop/WorkPanel";
 import { cardKey, keepDates, withCode } from "./text";
 import { DataTable, Empty, Loading, Markdown, RefreshError, ReportProblem, Section, Stat, State } from "./views";
 
@@ -74,8 +76,12 @@ function saveDraft(id: string, code: string) {
   }, 500));
 }
 
-function ExerciseStep({ step, onDone }: { step: Step; onDone: (r: Record<string, unknown>) => Promise<void> }) {
-  const ex = step.exercise!;
+// The panel key of the link that loaded this page. Browser-page scope. With tab storage disabled it is
+// the only trace of a desktop panel once the owner moves to another view.
+const openedAsPanel = capturePanel();
+
+// The browser's own code field. A desktop panel uses DesktopAnswer instead.
+function BrowserAnswer({ ex, onDone }: { ex: NonNullable<Step["exercise"]>; onDone: (r: Record<string, unknown>) => Promise<void> }) {
   const [code, setCodeState] = useState(() => drafts.get(ex.id) ?? ex.starter);
   const [saveError, setSaveError] = useState<string | null>(() => saveErrors.get(ex.id) ?? null);
   useEffect(() => {
@@ -87,6 +93,40 @@ function ExerciseStep({ step, onDone }: { step: Step; onDone: (r: Record<string,
   }, [ex.id]);
   const setCode = (v: string) => { drafts.set(ex.id, v); setCodeState(v); saveDraft(ex.id, v); };
   const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <CodeEditor value={code} onChange={setCode} />
+      {saveError && <p className="error" role="alert">Not saved: {withCode(saveError)}</p>}
+      <div className="buttons">
+        <button className="primary" disabled={busy} onClick={() => { setBusy(true); void onDone({ code }).finally(() => setBusy(false)); }}>{busy ? "Running…" : "Run and submit"}</button>
+        <span className="muted small">Runs locally with time and memory limits. Graded on correctness, then complexity, then readability.</span>
+      </div>
+    </>
+  );
+}
+
+// A desktop panel: the answer is written in Interview Vim and graded from the chat that runs /work. The page
+// sends no code, saves no draft and names no path to the server.
+function DesktopAnswer({ ex, onReload }: { ex: NonNullable<Step["exercise"]>; onReload: () => void }) {
+  const overview = useData(api.overview);
+  const role = overview.data?.role;
+  if (!role && overview.loading) return <Loading label="the machine role" />;
+  return (
+    <>
+      {/* The panel button opens this exercise on a personal machine only. Elsewhere it opens general practice. */}
+      {role === "personal"
+        ? <InterviewVim />
+        : <p className="callout">To write your answer, type in your /work chat: <code>Open exercise {ex.id} in Interview Vim</code></p>}
+      <p>When your answer is ready, save and close Vim with <code>:wq</code>. Then type in your /work chat: <code>Grade my saved exercise {ex.id}</code></p>
+      <p className="muted small">Only you decide when to submit. Saving or closing Vim sends nothing.</p>
+      <div className="buttons"><button type="button" onClick={onReload}>Load the current step</button></div>
+    </>
+  );
+}
+
+function ExerciseStep({ step, onDone, onReload }: { step: Step; onDone: (r: Record<string, unknown>) => Promise<void>; onReload: () => void }) {
+  const ex = step.exercise!;
+  const desktop = !!(capturePanel() || openedAsPanel);
   return (
     <div className="stack">
       <Markdown text={ex.statement} />
@@ -105,12 +145,7 @@ function ExerciseStep({ step, onDone }: { step: Step; onDone: (r: Record<string,
         </details>
       )}
       {ex.hints.length > 0 && <div className="callout"><strong>Hints unlocked</strong><ol className="list small">{ex.hints.map((h) => <li key={h}>{h}</li>)}</ol></div>}
-      <CodeEditor value={code} onChange={setCode} />
-      {saveError && <p className="error" role="alert">Not saved: {withCode(saveError)}</p>}
-      <div className="buttons">
-        <button className="primary" disabled={busy} onClick={() => { setBusy(true); void onDone({ code }).finally(() => setBusy(false)); }}>{busy ? "Running…" : "Run and submit"}</button>
-        <span className="muted small">Runs locally with time and memory limits. Graded on correctness, then complexity, then readability.</span>
-      </div>
+      {desktop ? <DesktopAnswer ex={ex} onReload={onReload} /> : <BrowserAnswer ex={ex} onDone={onDone} />}
     </div>
   );
 }
@@ -190,7 +225,7 @@ function DrillStep({ step, onDone }: { step: Step; onDone: (r: Record<string, un
   );
 }
 
-function StepBody({ step, onDone }: { step: Step; onDone: (r: Record<string, unknown>) => Promise<void> }) {
+function StepBody({ step, onDone, onReload }: { step: Step; onDone: (r: Record<string, unknown>) => Promise<void>; onReload: () => void }) {
   const [text, setText] = useState("");
   switch (step.kind) {
     case "goal":
@@ -213,7 +248,7 @@ function StepBody({ step, onDone }: { step: Step; onDone: (r: Record<string, unk
         </div>
       );
     case "exercise":
-      return <ExerciseStep key={step.exercise!.id} step={step} onDone={onDone} />;
+      return <ExerciseStep key={step.exercise!.id} step={step} onDone={onDone} onReload={onReload} />;
     case "drill":
       return <DrillStep key={step.drill!.id} step={step} onDone={onDone} />;
     case "card":
@@ -276,6 +311,13 @@ export function TeachView() {
   const stepKey = step ? `next:${step.started}` : current ? `loaded:${stepId(current)}` : "";
   const act = useAct();
   const fbAct = useAct();
+  // The previous reply takes precedence over the GET until it is cleared.
+  const reload = () => {
+    setStep(null);
+    setMessage("");
+    setResult(null);
+    q.reload();
+  };
   const done = async (r: Record<string, unknown>) => {
     if (!current) return;
     const reply = await act.run(async () => {
@@ -283,11 +325,7 @@ export function TeachView() {
         return await api.teachComplete(current, r);
       } catch (error) {
         if (error instanceof ApiError && error.status === 400 && error.message.includes("This is no longer the current step")) {
-          // The previous reply takes precedence over the GET until we clear it.
-          setStep(null);
-          setMessage("");
-          setResult(null);
-          q.reload();
+          reload();
         }
         throw error;
       }
@@ -309,7 +347,7 @@ export function TeachView() {
             {/* a card shows its question once, in the card itself; the block is named for what you do */}
             <Section title={current.kind === "card" ? "Recall this card" : current.title} className="study" action={current.kind !== "done" ? <Elapsed key={current.started} since={current.started} /> : undefined}>
               <p className="muted small step-why"><span className="tag">{current.kind_label ?? current.kind}</span> {current.why}</p>
-              <fieldset className="plain" disabled={act.busy}><StepBody key={stepKey} step={current} onDone={done} /></fieldset>
+              <fieldset className="plain" disabled={act.busy}><StepBody key={stepKey} step={current} onDone={done} onReload={reload} /></fieldset>
               <ActStatus act={act} label="Checking…" />
             </Section>
           </>}

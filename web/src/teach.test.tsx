@@ -357,3 +357,108 @@ it("explains missing feedback without a loading message for empty observations (
   expect(await within(feedback).findByText(/Retry.*feedback/)).toBeVisible();
   expect(feedback).not.toHaveTextContent(/Loading/);
 });
+
+describe("Teach me on a desktop panel writes code in Interview Vim", () => {
+  const key = "a".repeat(32);
+  const exercise = (id: string): Teach => ({
+    step: {
+      kind: "exercise", title: id, why: "next in the curriculum", started: "2026-10-19T09:00:00+00:00", pattern: "arrays",
+      exercise: {
+        id, order: 1, pattern: "arrays", difficulty: "easy", title: id,
+        statement: `Statement of ${id}.`, signature: "def solve(nums):", lesson: "",
+        starter: "def solve(nums):\n    pass\n", hints: [], tests: [],
+      },
+    },
+    summary: { steps: 0, minutes: 0, by_kind: {}, mistake_repeat_rate: null },
+    rules_version: "1",
+  });
+  const teacher = (role: string, vimStatus = 200) => {
+    const state = { teach: exercise("contains-duplicate") };
+    const posts: { path: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith("/api/tab-key")) return json({ key: null });
+      if (init?.method === "POST") {
+        posts.push({ path, body: JSON.parse(String(init.body)) });
+        return new Response(JSON.stringify({ message: "Requested Interview Vim in Orca." }), { status: vimStatus });
+      }
+      if (path.endsWith("/api/overview")) return json({ role, plugins: [], watcher: {} });
+      if (path.endsWith("/api/teach")) return json(state.teach);
+      if (path.endsWith("/api/goals")) return json(goals([]));
+      return json({ improvements: [] });
+    }));
+    return { state, posts };
+  };
+  const open = (hash: string) => window.history.replaceState(null, "", hash);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    open("#/teach");
+  });
+
+  it("keeps the statement, has no code field, and sends only this window's key", async () => {
+    open(`#/teach?panel=${key}`);
+    const s = teacher("personal");
+    render(<TeachView />);
+    expect(await screen.findByText("Statement of contains-duplicate.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Practice in Interview Vim" }));
+    expect(await screen.findByText("Requested Interview Vim in Orca.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Your solution" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Run and submit" })).toBeNull();
+    expect(screen.getByText("Grade my saved exercise contains-duplicate")).toBeInTheDocument();
+    expect(s.posts).toEqual([{ path: "/api/desktop/vim", body: { window: key } }]);
+  });
+
+  it("loads a changed exercise, and drops the reply about the old one", async () => {
+    open(`#/teach?panel=${key}`);
+    const s = teacher("personal");
+    render(<TeachView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Practice in Interview Vim" }));
+    await screen.findByText("Requested Interview Vim in Orca.");
+    s.state.teach = exercise("two-sum");
+    fireEvent.click(screen.getByRole("button", { name: "Load the current step" }));
+    expect(await screen.findByText("Statement of two-sum.")).toBeInTheDocument();
+    expect(screen.queryByText("Requested Interview Vim in Orca.")).toBeNull();
+    expect(screen.getByText("Grade my saved exercise two-sum")).toBeInTheDocument();
+  });
+
+  it("says why Vim did not open, and can leave an exercise that is no longer current", async () => {
+    open(`#/teach?panel=${key}`);
+    const s = teacher("personal", 502);
+    render(<TeachView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Practice in Interview Vim" }));
+    expect(await screen.findByText(/Check the current exercise/)).toBeInTheDocument();
+    s.state.teach = { ...exercise("x"), step: { kind: "done", title: "Done for today", why: "nothing is due", started: "2026-10-19T10:00:00+00:00" } as Step };
+    fireEvent.click(screen.getByRole("button", { name: "Load the current step" }));
+    expect(await screen.findByText("nothing is due")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Practice in Interview Vim" })).toBeNull();
+  });
+
+  it("asks the chat to open the exercise on a corporate machine, where the button opens general practice", async () => {
+    open(`#/teach?panel=${key}`);
+    teacher("corporate");
+    render(<TeachView />);
+    expect(await screen.findByText("Open exercise contains-duplicate in Interview Vim")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Practice in Interview Vim" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Your solution" })).toBeNull();
+  });
+
+  it("stays a desktop panel after a view change when tab storage is disabled", async () => {
+    // Only the panel key is refused: the API client needs its own tab token.
+    for (const method of ["getItem", "setItem"] as const) {
+      const real = Storage.prototype[method] as (this: Storage, ...args: string[]) => string | null;
+      vi.spyOn(Storage.prototype, method).mockImplementation(function (this: Storage, ...args: string[]) {
+        if (args[0] === "careerbrew-panel") throw new Error("blocked");
+        return real.apply(this, args) as never;
+      });
+    }
+    open(`#/today?panel=${key}`);
+    vi.resetModules();
+    const fresh = await import("./teach");
+    open("#/teach");
+    teacher("corporate");
+    render(<fresh.TeachView />);
+    expect(await screen.findByText("Grade my saved exercise contains-duplicate")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Your solution" })).toBeNull();
+  });
+});
