@@ -680,7 +680,7 @@ fn doctor_reports_only_safe_build_reasons() {
   *) exit 99 ;;
 esac
 if [ -f /dev/fd/2 ]; then
-  mode=$(/usr/bin/stat -Lc %a /dev/fd/2 2>/dev/null || /usr/bin/stat -Lf %Lp /dev/fd/2)
+  mode=$(/usr/bin/stat -Lc %a /dev/fd/3 3>&2 2>/dev/null || /usr/bin/stat -Lf %Lp /dev/fd/2)
   echo "$mode" >> modes
 fi
 printf '%s\n' '/synthetic/PRIVATE_CANARY_path/src.rs' 'PRIVATE_CANARY_user' \
