@@ -407,3 +407,11 @@ Prediction against 0546e2aef before changing selection.
 - **Success** — Two linked tasks still start without the strong route. Zero owner labels are overridden. Zero held tasks take a preview place. An open issue after a partial delivery gets zero finishes. A stale snapshot never starts a closed task.
 - **Pivot** — Any duplicate launch, bypass of a blocked task or silent loss of a correction stops rollout. Keep the reservation and report the repair.
 - **Anchor** — US-3163 calls for four goal starts per upkeep start. A failed screen gives no evidence that the task is upkeep.
+
+### Rank a local match without private goal text (#3163)
+
+- **Hypothesis** — When the stronger route is absent, a successful local match is discarded. Retaining that match for the same input lets the planner start goal work without copying the owner's goal into a task file.
+- **Measurement** — Run the hosted `step_work_label` suite. Pass the same private snapshot through screening, preview, reservation and start with only a local screen.
+- **Success** — Two matching tasks start as goal work. Zero private goal values in the output. Editing the issue or goal invalidates the match.
+- **Pivot** — If any stale match counts, a failed local screen supplies evidence or an owner correction loses, keep the queue on hold.
+- **Anchor** — US-3163 and the default visibility rule in the work plan.

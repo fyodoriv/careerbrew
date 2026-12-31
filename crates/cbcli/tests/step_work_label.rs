@@ -438,3 +438,62 @@ fn screen_reserves_two_minutes_for_tool_completion() {
         .saturating_duration_since(start + Duration::from_secs(481))
         .is_zero());
 }
+
+#[test]
+fn private_screen_matches_start_without_copying_the_goal_into_the_snapshot() {
+    let mut h = setup();
+    let server = Fixture::start(vec![reply("true"); 2]).unwrap();
+    model::model_repo(&mut h, server.port, false);
+    let input = json!([{"project":"sample","tasks":[
+        {"number":7,"title":"first","body":"details"},
+        {"number":8,"title":"second","body":"details"}
+    ]}]);
+    let notice = run(&h, SCREEN, input.clone());
+    assert_eq!(server.seen().len(), 2);
+    assert!(!notice.contains("PRIVATE_CANARY"));
+    let check = |args: &[&str], tasks: &Value| -> Value {
+        let output = run(&h, args, tasks.clone());
+        assert!(!output.contains("PRIVATE_CANARY"));
+        serde_json::from_str(&output).unwrap()
+    };
+    let preview = ["work", "rank", "--json"];
+    let mut edited = input.clone();
+    edited[0]["tasks"][0]["title"] = json!("unrelated");
+    let changed = check(&preview, &edited);
+    let first = changed["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|task| task["number"] == 7)
+        .unwrap();
+    assert_eq!(first["kind"], "upkeep");
+    let config = h.data.join("work/ranking.yaml");
+    let saved = std::fs::read(&config).unwrap();
+    std::fs::write(
+        &config,
+        "projects:\n  sample: {kind: goal, goal: changed}\n",
+    )
+    .unwrap();
+    assert_eq!(check(&preview, &input)["tasks"][0]["kind"], "upkeep");
+    std::fs::write(config, saved).unwrap();
+    for key in ["sample#7", "sample#8"] {
+        let held = check(&["work", "rank", "--json", "--reserve", key], &input);
+        assert_eq!(held["kind"], "goal");
+        let handle = held["handle"].as_str().unwrap();
+        assert_eq!(
+            check(
+                &[
+                    "work",
+                    "rank",
+                    "--json",
+                    "--started",
+                    key,
+                    "--handle",
+                    handle
+                ],
+                &input
+            )["recorded"],
+            true
+        );
+    }
+}
