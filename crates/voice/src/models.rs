@@ -1,4 +1,4 @@
-//! `careerbrew.models`: routes from `config/models.yaml`, the privacy-guarded
+//! Model routes from `config/models.yaml`, the privacy-guarded
 //! route choice and `complete()` behind the typed [`Transport`] seam.
 
 use crate::{data_root, field, http, py_repr_str, py_str, repo_root, truthy, Error, Result};

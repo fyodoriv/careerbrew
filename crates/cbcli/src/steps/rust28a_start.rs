@@ -401,6 +401,8 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         // job-search goal with a switch plan, for a pace warning that
         // neither run shows.
         || rel == "jobs/search.json"
+        || crate::steps::rust15::pm_history_file(rel)
+        || rel == "work/update-success.json"
         || handoff_file(rel)
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)
@@ -439,7 +441,7 @@ mod used;
 
 const NO_WEB_PAGES: &str = "web app: not started, because it is not built (fix: cd web && npm ci && npm run build, then careerbrew start)\n";
 
-const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.";
+const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another checkout, so run `scripts/build-native.sh` and `scripts/install-launcher.sh` in this checkout and run `careerbrew start` again.";
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

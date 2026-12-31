@@ -1,4 +1,4 @@
-crates/cbcli/tests/step_registry.rs,keep-native,rust-00,rust-26 generated registry and web-only action controls against the compiled catalog and live parser
+crates/cbcli/tests/step_registry.rs,keep-native,rust-00,Compiled registry checks against the frozen action catalog and current routing table
 crates/cbcli/src/routed.rs,keep-native,rust-00,rust-26 native routes for parity-tested read-only commands of merged domain crates with exit 64 refusals
 crates/cbcli/tests/parity.rs,keep-native,rust-00,rust-26 end-to-end parity of every native route with recorded Python and console answers in synthetic homes
 crates/cbcli/tests/console_routes.rs,keep-native,rust-00,Native registry and refusal checks plus web front start and process replacement in synthetic homes

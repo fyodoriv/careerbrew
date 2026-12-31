@@ -1178,7 +1178,10 @@ fn complete_exercise(
         };
         let style = careerbrew_tutor::strings(field(&g, "style"));
         let tidy = if g["style_checked"] == false {
-            " Style: Not checked. Ruff could not run.".to_owned()
+            let reason = g["readability_warning"]
+                .as_str()
+                .unwrap_or("Ruff could not run.");
+            format!(" Style: Not checked. {reason}")
         } else if style.is_empty() {
             " Clean code.".to_owned()
         } else {

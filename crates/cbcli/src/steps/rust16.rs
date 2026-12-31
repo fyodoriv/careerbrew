@@ -19,10 +19,10 @@
 //! goal, evidence, feed or result file (see `planner_home`).
 //!
 //! Each handler calls the `careerbrew_workexec` / `careerbrew_workday`
-//! component and prints what `cli.py` prints, with each `say` text redacted
+//! component and follows the recorded CLI output, with each `say` text redacted
 //! as Python does it (`Said`). `day history` and `day question list` print
 //! the full form where business data shows (a terminal with no plugin,
-//! #1420). The others refuse (exit 64, Python runs it) before any write when:
+//! #1420). The others refuse with exit 64 before any write when:
 //! - Python's `may_show_business()` could be true where the output depends
 //!   on it (stdout is a terminal, or a plugin grants it), or the command
 //!   needs a team setting or plugin operation outside the native path,

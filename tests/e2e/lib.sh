@@ -38,18 +38,15 @@ CANARY_PERSON="CANARY-PERSON-7Q"
 CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
 
 # The normal run blocks interpreter commands in each story's private bin.
-# scripts/e2e.sh also replaces absolute paths in its hosted report. Only the
-# exact exit-64 rows in handovers.tsv can use the checkout's console script.
+# scripts/e2e.sh also replaces absolute paths in its hosted report. An exit of 64
+# records the refusal and fails the command without retrying it.
 NATIVE="$ROOT/target/release/careerbrew-native"
-unset E2E_PYTHON_STARTS E2E_HANDOVERS E2E_PRACTICE_BLOCKER
+unset E2E_PYTHON_STARTS E2E_HANDOVERS
 if [ -n "${E2E_LOGS:-}" ] && [ -f "$E2E_LOGS/.e2e-runner" ] && [ ! -L "$E2E_LOGS/.e2e-runner" ]; then
   export E2E_PYTHON_STARTS="$E2E_LOGS/python-starts"
   E2E_HANDOVERS="$E2E_LOGS/$(basename "$0" .sh).handovers"
   export E2E_HANDOVERS
 fi
-python_start() { # python_start <by> <command words>
-  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s\t%s\n' "$(basename "$0" .sh)" "$*" "${E2E_WHY:-}" >> "$E2E_PYTHON_STARTS"
-}
 # The invocation without its values: the command words and flag names.
 shape_of() {
   local word out=""
@@ -73,24 +70,57 @@ handed_over() { # handed_over <why> <command words>
   local why="$1"; shift
   [ -z "${E2E_HANDOVERS:-}" ] || printf '%s\t%s\n' "$(shape_of "$@")" "$why" >> "$E2E_HANDOVERS"
 }
+# Setup installs only the app. The hosted guard keeps its own grader.
+hosted_grader=0
+if [[ -n "${RUNNER_TEMP:-}" && /usr/bin/python3 -ef "$RUNNER_TEMP/no-python/stand-in" &&
+      "$(cat "$RUNNER_TEMP/no-python/step")" == e2e ]]; then
+  hosted_grader=1
+fi
+exercise_story=0
+case "${0##*/}" in
+  us-45-teacher.sh|us-46-exercises.sh|us-49-mistakes.sh|us-72-every-control.sh)
+    exercise_story=1
+    if [[ $hosted_grader == 0 && ! -x "$ROOT/.venv/bin/python" ]]; then
+      echo "The exercise grader is missing. Run this from the checkout root:" >&2
+      echo 'python3 -m venv --copies .venv && .venv/bin/python -I -m pip install --isolated --only-binary=:all: --no-deps --require-hashes -r config/exercise-grader.txt' >&2
+      exit 1
+    fi
+    ;;
+esac
+
 # The runner checks the hand-over log even when a story ignores the exit code.
 # Use a separate entry for direct attempts. No such entry is a ledger row.
-if [ -n "${E2E_HANDOVERS:-}" ]; then
+if [[ -n "${E2E_HANDOVERS:-}" || $exercise_story == 1 ]]; then
   for tool in python python3 uv uvx; do
-    cat > "$SCRATCH/bin/$tool" <<'BLOCK'
-#!/bin/sh
-printf '%s\tdirect start\n' "${0##*/}" >> "$E2E_HANDOVERS"
+    # The hosted guard verifies the story, isolated arguments and exact exercise harness.
+    # Keep the local blocker unless that guard is mounted over the interpreter.
+    if [[ "$tool" == python3 && $hosted_grader == 1 ]]; then
+      ln -s /usr/bin/python3 "$SCRATCH/bin/python3"
+      continue
+    fi
+    # The grader clears its environment. Save the paths in the private wrapper.
+    {
+      printf '#!/bin/bash\nlog=%q\n' "${E2E_HANDOVERS:-/dev/null}"
+      if [[ "$tool" == python3 && $exercise_story == 1 ]]; then
+        printf 'root=%q\n' "$ROOT"
+        cat <<'GRADER'
+if [[ $# == 3 && $1 == -I && $2 == -c ]] &&
+   printf '%s' "$3" | cmp -s - "$root/crates/exercises/src/harness.txt"; then
+  exec "$root/.venv/bin/python" "$@"
+fi
+if [[ $# == 12 && $* == '-I -m ruff check --no-cache --select E,F,B,SIM,C4 --ignore E501 --output-format json -' ]]; then
+  exec "$root/.venv/bin/python" "$@"
+fi
+GRADER
+      fi
+      cat <<'BLOCK'
+printf '%s\tdirect start\n' "${0##*/}" >> "$log"
 exit 127
 BLOCK
+    } > "$SCRATCH/bin/$tool"
     chmod +x "$SCRATCH/bin/$tool"
   done
-  # Only the practice adapter skips this file. Direct calls still hit it.
-  case "${0##*/}" in
-    us-45-teacher.sh|us-46-exercises.sh|us-49-mistakes.sh|us-72-every-control.sh)
-      export E2E_PRACTICE_BLOCKER="$SCRATCH/bin/python3" ;;
-  esac
 fi
-export CAREERBREW_NATIVE_PYTHON=off
 handover_cb() {
   local row
   row="$(printf "%s\t%s\t%s" "$(basename "$0" .sh)" "$(shape_of "$@")" "$E2E_WHY")"
@@ -99,52 +129,10 @@ handover_cb() {
     printf "unlisted native hand-over: %s\n" "$row" >&2
     return 64
   fi
-  python_start "${1:-start}" "${2:-}"
-  HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" "$@"
-}
-# Replay stdin only for a listed hand-over.
-reads_stdin() {
-  case "${1:-} ${2:-}" in "drill session"|"cards review"|"day sessions-page"|"pair join"|"work live") return 0 ;; esac
-  local word
-  for word in "$@"; do [ "$word" != - ] || return 0; done
-  return 1
-}
-# All Python routes replay the frozen bare list, including fallback (#57).
-recorded_actions_json() {
-  local capture="$ROOT/xtask/tests/fixtures/capture" revision
-  revision="$(awk -F'"' '/^ *\("/{print $2; exit}' "$capture/catalog-chain.in")"
-  [ -n "$revision" ] || fail "no frozen actions revision"
-  cat "$capture/actions-reference-$revision.json"
-}
-actions_json() {
-  local selected="${CAREERBREW_NATIVE_BIN:-$NATIVE}" status=0 event reason route
-  route="${CAREERBREW_ROUTE_ACTIONS:-}"
-  case "$route" in
-    python|native) ;;
-    *) route="$(awk '$1 == "actions" {print $2}' "$ROOT/config/native-routes.txt")" ;;
-  esac
-  if [ "${CAREERBREW_NATIVE:-}" = off ] || [ "$route" = python ]; then
-    recorded_actions_json
-    return
-  fi
-  if [ -x "$selected" ]; then
-    HOME="$CAREERBREW_CLIENT_HOME" "$selected" actions --json || status=$?
-    [ "$status" = 64 ] && [ "$selected" != "$NATIVE" ] || return "$status"
-    event=cli.native_unsupported reason=legacy
-  else
-    event=cli.native_fallback reason=binary
-  fi
-  # The story dispatcher owns these routing events. Never include the
-  # executable path, arguments or the child's diagnostic in the event.
-  if [ "${CAREERBREW_EVENTS:-}" = on ]; then
-    mkdir -p "$CAREERBREW_HOME/logs"
-    printf '{"event": "%s", "command": "actions", "reason": "%s", "via": "cli", "ts": "%s"}\n' \
-      "$event" "$reason" "$(date -u +%FT%TZ)" >> "$CAREERBREW_HOME/logs/events.jsonl"
-  fi
-  recorded_actions_json
+  printf 'The native program refused this story command. Check its usage with careerbrew --help.\n' >&2
+  return 64
 }
 cb() {
-  if [ "$#" = 2 ] && [ "$1" = actions ] && [ "$2" = --json ]; then actions_json; return; fi
   local status=0
   local program="${CAREERBREW_NATIVE_BIN:-$NATIVE}"
   [ -x "$program" ] || program="$NATIVE"
@@ -155,25 +143,16 @@ cb() {
       if [ "$status" = 64 ]; then E2E_WHY=streamed handover_cb "$@"; return; fi
       return "$status" ;;
   esac
-  local errors piped=""
+  local errors
   errors="$(mktemp "$SCRATCH/cb-errors.XXXXXX")"
-  if [ ! -t 0 ] && reads_stdin "$@"; then
-    piped="$(mktemp "$SCRATCH/cb-stdin.XXXXXX")"
-    cat > "$piped"
-    HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" < "$piped" 2>"$errors" || status=$?
-  else
-    HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" 2>"$errors" || status=$?
-  fi
+  HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" 2>"$errors" || status=$?
+  cat "$errors" >&2
   if [ "$status" = 64 ]; then
     local E2E_WHY
     E2E_WHY="$(why_of "$errors")"
-    rm -f "$errors"
-    status=0
-    if [ -n "$piped" ]; then handover_cb "$@" < "$piped" || status=$?; else handover_cb "$@" || status=$?; fi
-  else
-    cat "$errors" >&2
+    handover_cb "$@" || status=$?
   fi
-  rm -f "$errors" ${piped:+"$piped"}
+  rm -f "$errors"
   return "$status"
 }
 # Build the release program. scripts/build-native.sh does nothing when it is current, and otherwise

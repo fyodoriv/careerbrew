@@ -52,9 +52,15 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
     std::env::set_var("CAREERBREW_EVENTS", "on");
     std::env::remove_var("LEETCODE_SESSION");
     std::env::remove_var("LEETCODE_CSRF");
+    // A leftover application environment must never select the exercise interpreter.
+    let stale = home.path().join(".venv/bin");
+    std::fs::create_dir_all(&stale).unwrap();
+    std::os::unix::fs::symlink("/bin/false", stale.join("python")).unwrap();
+    let runner = PythonPractice::find(home.path()).expect("python3");
+    assert_eq!(runner.interpreter.file_name().unwrap(), "python3");
     let mut providers = seams::Seams::synthetic(&repo).unwrap();
     // The solutions are Python code. Use the interpreter the product finds.
-    providers.runner = Box::new(WithoutRuff(PythonPractice::find(&repo).expect("python3")));
+    providers.runner = Box::new(WithoutRuff(runner));
     let ctx = Ctx::from_env(&repo, providers).unwrap();
     let id = "contains-duplicate";
     let bad = "def contains_duplicate(nums):\n    return False\n";
@@ -97,8 +103,7 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
     assert_eq!(log.matches("exercise.sync").count(), 1);
     assert!(!log.contains("contains_duplicate"));
 
-    // The macOS story has no checkout interpreter. Only the grader skips
-    // the runner's first PATH entry, even if another guard follows it.
+    // The story guard itself accepts the isolated grader. Never skip it.
     let blocker = home.path().join("bin/python3");
     let next = home.path().join("next/python3");
     for file in [&blocker, &next] {
@@ -115,6 +120,4 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
             .interpreter
     };
     assert_eq!(selected(), blocker);
-    std::env::set_var("E2E_PRACTICE_BLOCKER", &blocker);
-    assert_eq!(selected(), next);
 }

@@ -18,6 +18,13 @@ choice is, what each option does, and what changes for the person.
 
 ## Check scheduled jobs before updating
 
+This section is only for a Mac that already has careerbrew. For a first installation, skip the update instructions and continue with [Choose where the code goes](#1-choose-where-the-code-goes).
+
+First leave the virtual environment with `deactivate`, or open a shell outside it. Run `hash -r` to clear cached command paths.
+Run `command -v careerbrew` and check that the result is `${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew` after shell expansion.
+Check that `grep -Fx '# careerbrew launcher, written by scripts/install-launcher.sh' "$(command -v careerbrew)"` prints the marker.
+If either check fails, stop and correct PATH first. The update removes `.venv/bin/careerbrew`.
+
 On an existing Mac, run `careerbrew checkup --offline` **before** pulling or running the updater. Read its output for “LaunchAgent … uses the Python package”.
 The December program lacks this check. On that version or if the inventory is incomplete, inspect each job for calls to Python, uv or the old virtual environment.
 
@@ -50,7 +57,7 @@ done
 
 A job can use `Program`, `ProgramArguments` or both. The check marks a damaged file or a job with neither key as unreadable.
 Open each listed file locally to check it. Keep argument and environment values on the Mac.
-For each affected careerbrew job, replace the old program and its Python arguments in `ProgramArguments` with the absolute launcher path from `command -v careerbrew`. Keep the careerbrew arguments.
+For each affected careerbrew job, replace the old program and its Python arguments in `ProgramArguments` with the absolute launcher path you verified above. Keep the careerbrew arguments.
 If the job also has a `Program` key pointing to Python or uv, change it to the same launcher path.
 Replace `FILE` with that job's filename stem. The loaded job uses the plist's `Label`, which can differ from the filename.
 Reload the job, then repeat the check above.
@@ -69,8 +76,40 @@ Reload the job, then repeat the check above.
 )
 ```
 
-If the December updater says “agent commands: install agentbrew”, it stopped before refreshing the launcher.
-From the updated checkout, run `scripts/native-program.sh` and then `scripts/install-launcher.sh --native`. On a work machine, get approval before enabling downloads. Install agentbrew to refresh the agent commands.
+## Update from a version before 2027
+
+For an existing installation, leave any active virtual environment. Before a manual pull, run these commands from the installed checkout.
+
+```bash
+careerbrew day start --update-only
+careerbrew --version
+```
+
+The December updater needs uv for this last sync. It removes the old package and installs the native launcher.
+If the old process reports a missing Python module at exit, check the version and repeat `careerbrew day start --update-only` with the new launcher.
+Use `careerbrew update` or the `--force` option only after upgrading.
+
+Repair the launcher if another checkout has local edits that stop the update or you see either message.
+
+- “agent commands: install agentbrew”
+- “error: `uv run` was recursively invoked 101 times which exceeds the limit of 100”
+
+Repeating the old command cannot repair it. Work from the updated careerbrew checkout. Install agentbrew afterward to refresh your agent commands.
+
+On a **personal Mac** with a sealed `machine.yaml`, no Rust and no working native program, confirm the role and install the launcher in one step. Skip the next two commands.
+
+```bash
+scripts/install.sh --role personal
+```
+
+For other machines, use these two commands. They work without agentbrew.
+On a work machine, get approval for a release download first. After approval, run `git config careerbrew.allowDownload true` in that checkout before the first command.
+If downloads are not allowed, install the pinned Rust toolchain for a local build.
+
+```bash
+scripts/native-program.sh
+scripts/install-launcher.sh --native
+```
 
 ## 1. Choose where the code goes
 
@@ -166,13 +205,13 @@ build takes a few minutes. Without that Rust it downloads the released program.
 If no program is available, installation stops with a repair step. The daily refresh (`careerbrew day start --update-only`)
 builds or downloads the program again after a pull.
 
-#### Without uv and Rust
+#### Install without a Rust toolchain
 
-On a machine with no `uv`, the install needs no Python and no Rust:
+The prebuilt program runs without Python or Rust.
 
 - It downloads the program of the newest release that the clone holds, for
   macOS on Apple silicon or Linux on x86-64.
-- It checks the SHA-256. A wrong checksum installs nothing from that download. A first install without `uv` then stops; otherwise the install goes on with what you already have.
+- It checks the SHA-256. A wrong checksum installs nothing from that download. A first install then stops; otherwise the install goes on with what you already have.
 - A release that is older than a program you built yourself never replaces it.
   A program built from a commit that is not on `main` gives way to a release
   made after the build.
@@ -353,6 +392,13 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 ### Start with no Python (#2245)
 
+Only learner exercises need Python. On macOS, install it with `brew install python`.
+Use `python3 -m venv ~/.careerbrew-practice`, then `source ~/.careerbrew-practice/bin/activate` and `python3 -m pip install ruff`.
+Start careerbrew from that shell. Exercises use the first python3 on PATH.
+If Ruff cannot run, the grade reports the skipped readability check.
+
+For an older checkout, follow [Update from a version before 2027](#update-from-a-version-before-2027) first.
+
 For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.
 `~/.local/bin/careerbrew` starts the built native program, so a start needs no Python.
 Run `scripts/install-launcher.sh` after installing the program. A first install exits with code 1 and writes no launcher if the program cannot start.
@@ -503,11 +549,18 @@ Restore the previous `day_branch_return` setting after switching back, or if you
 If you disabled it, run `careerbrew config set day_branch_return true` for an explicit value or `careerbrew config unset day_branch_return` for an inherited value.
 A failed start check during a local build restores the previous executable.
 
-For LinkedIn, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.
-The default launcher checks package metadata before starting the server.
+### LinkedIn
 
-Let each machine take one daily update before the Python files leave. Older launchers can still try to run the removed package.
-An old `.venv` is then only a note in `scripts/doctor.sh`: you can delete the folder.
+Keep `uvx` on PATH if you already use it. The launcher runs `uvx mcp-server-linkedin@4.31.0` when it cannot find a verified installation of that version.
+To install the server directly, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.
+
+### After upgrading
+
+Check the native launcher on each machine before you remove the old environment.
+Resuming a replay keeps its saved interpreter, even with a new `--python PATH`.
+Keep the old `.venv` until you finish any replay that needs it, or restore the interpreter at its saved path.
+To switch interpreters, move both the replay checkout (`learn/PROJECT/replay/PR/`) and its sibling `PR.json` aside together in your records folder. Keep them to preserve your edits.
+Run `careerbrew learn replay start PROJECT PR --python PATH` with an interpreter that has pytest, then copy your edits into the fresh checkout.
 `careerbrew day watch on` replaces a watcher that the Python program started.
 The native default needs 0 `port` rows in the [handover ledger](config/handover-ledger.csv): `cargo xtask handover-ledger` refuses it otherwise.
 A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).

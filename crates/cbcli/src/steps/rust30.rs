@@ -1,9 +1,9 @@
 //! Native CLI handlers owned by `rust-30`: `work growth`, the growth report of
 //! a `grow` goal (US-133), its `--propose` and its `--record-day`.
 //!
-//! These live only here: Python's `work/growth.py` runs this program. So the
-//! handler serves a home with a company plugin too. A terminal, or a plugin
-//! that grants business data, shows task titles; else ids, areas and counts.
+//! The native handler also serves homes with a company plugin. A terminal or
+//! a plugin that grants business data access shows task titles. Other callers
+//! see only ids, areas and counts.
 use super::rust13::{emit, inbox_items, Field};
 use super::{said, Ctx, Said};
 use crate::args::Parsed;

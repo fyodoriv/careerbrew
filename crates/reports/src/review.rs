@@ -1,6 +1,6 @@
-//! `review.py`: the goals, the KEEP / WATCH / PIVOT status, and the metrics
+//! Review the goals, the KEEP / WATCH / PIVOT status, and the metrics
 //! read from the tutor, the card reviews, the evidence and `metrics.jsonl`.
-//! `careerbrew metrics weekly` uses it. None means Python has to answer.
+//! `careerbrew metrics weekly` uses this report.
 
 // `Err(())` is a refusal: Python reads the value another way.
 #![allow(clippy::result_unit_err)]

@@ -42,7 +42,6 @@ export async function isolatedServer(now: string, seedHome: (env: Record<string,
     CAREERBREW_POSTHOG_KEY: "",
     CAREERBREW_TELEMETRY_URL: "http://127.0.0.1:9",
     CAREERBREW_SERVE_TOKEN: "e2e-token-not-secret",
-    CAREERBREW_NATIVE_PYTHON: "off",
   };
   const seed = process.env.CAREERBREW_WEB_SEED_BIN;
   const front = join(seed ? dirname(seed) : join(repo, "target/debug"), "web-component");

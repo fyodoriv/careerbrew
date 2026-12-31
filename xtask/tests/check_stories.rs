@@ -280,6 +280,28 @@ fn fixture() -> tempfile::TempDir {
 }
 
 #[test]
+fn missing_review_metric_names_the_native_implementation() {
+    let dir = fixture();
+    let file = "docs/user-stories.md";
+    let story = fs::read_to_string(dir.path().join(file)).unwrap();
+    write(
+        dir.path(),
+        file,
+        &story.replace(
+            "**Metric**: things.",
+            "**Metric**: `sample_count` in `careerbrew review`.",
+        ),
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_check-stories"))
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let message = String::from_utf8(out.stdout).unwrap();
+    assert!(message.contains("metric sample_count is not computed (add it to config/goals.yaml and crates/reports/src/review.rs)"), "{message}");
+}
+
+#[test]
 fn tracked_stories() {
     compare(root(), true)
 }
@@ -706,7 +728,7 @@ fn every_registered_action_runs_in_a_story() {
     let specs = regex::Regex::new(r"(?ms)/\*.*?\*/|^\s*//[^\n]*")
         .unwrap()
         .replace_all(&specs, "");
-    // step_registry checks the compiled rows against the live parser.
+    // step_registry checks the compiled rows against the frozen action catalog.
     let registry: serde_json::Value =
         serde_json::from_str(include_str!("../../crates/cbcli/registry/registry.json")).unwrap();
     let rows = registry["rows"].as_array().unwrap();

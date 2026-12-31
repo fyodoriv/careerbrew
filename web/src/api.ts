@@ -37,13 +37,13 @@ export interface TierRow { tier_label?: string; company: string; title: string; 
 export interface Strategy { phase?: string; readiness?: number; steps?: string[]; tiers?: Record<"dream" | "target" | "practice", TierRow[]>; skill_gaps?: [string, number][]; used_this_season?: string[] }
 export interface BoardJob { stage_label?: string; id: string; company: string; role: string; stage: string | null; want: number | null; salary: number | null; location: string[] | null; remote: string | null; url: string | null; reason_no: string | null; last_their_contact: string | null; created: string | null }
 export interface Jobs { strategy: Strategy & { suggested?: Record<"dream" | "target" | "practice", TierRow[]>; suggested_labels?: Record<string, string> }; board: BoardJob[]; unread_reports?: string[] }
-// US-117: the job-search command center (`/api/jobs/search`, careerbrew.jobs.center). Dates are "YYYY-MM-DD".
+// US-117: the job-search command center (`/api/jobs/search`, crates/career/src/center.rs). Dates are "YYYY-MM-DD".
 export interface SearchAction { id: string; do: string; why: string; command: string | null; link: string | null; date?: string; skill?: string }
 export interface SearchMilestone { id: string; label: string; date: string; days: number; state: "done" | "next" | "later" }
 export interface SearchCompany { stage_label?: string; tier_label?: string; company: string; tier: "dream" | "target" | "practice"; title: string | null; want: number | null; ev: number | null; url: string | null; stage: string | null; expired?: boolean }
 export interface SearchOpening { chosen_label?: string; source_label?: string; advertised_comp?: string | null; id: string; company: string; title: string; where: string; remote: boolean; pay: [number | null, number | null] | null; want: number; url: string; source: string; chosen: string | null; spent: boolean; expired?: boolean }
 export interface SearchLive { stage_label?: string; company: string; stage: string; at: string | null; tier: string | null; quiet_days: number | null; follow_up: boolean }
-// The job-switch block (careerbrew.jobs.center.switch): the newest out/reports/job-switch-<date>.json, ranked in code.
+// The job-switch block (crates/career/src/center_switch.rs): the newest out/reports/job-switch-<date>.json, ranked in code.
 export type CanadaWord = "yes" | "region" | "ask" | "no";
 export interface SwitchCompany {
   company: string; rank?: number; fit: { pay: number; ai: number; dev: number; world: number; remote: number }; score: number; canada: CanadaWord; pay_known: boolean;
@@ -541,7 +541,7 @@ export interface DrillView { item: { id: string; topic: string; topic_label?: st
 export interface DrillVoiceReply { transcript: string; source: "audio" | "typed"; item: string; met: string[]; missed: string[]; recorded: false; feedback: string[] }
 export interface DrillVoiceRecorded { row: { met: string[]; missed: string[]; score: number; rating: string }; feedback: string[] }
 
-// US-131: the profession-switch report (`/api/jobs/profession`, careerbrew.jobs.profession.view). A link cell is [text, url].
+// US-131: the profession-switch report (`/api/jobs/profession`, crates/career/src/profession.rs). A link cell is [text, url].
 export type ProfessionCell = string | [string, string];
 export interface ProfessionSample { rule: string; status: string; right: number; labelled: number; rows: { id: string; company: string; title: string; url: string; label: string; claim: string }[] }
 export interface ProfessionSwitch {

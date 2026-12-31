@@ -8,7 +8,7 @@
 #   signals.tags: evidence tags. Collection auto-tags by commit type, so these tags match a lot:
 #     fix, refactor, test -> quality; feat -> delivery; perf -> quality + impact; docs -> communication;
 #     ci -> tooling; and title words: incident -> ownership, mentor -> leadership, design/rfc -> design,
-#     migrat/latency -> impact, review -> collaboration (source: src/careerbrew/work/evidence.py).
+#     migrat/latency -> impact, review -> collaboration (source: crates/career/src/evidence.rs).
 #   `work promo` warns when one competency matches more than 30% of all evidence.
 #   descriptions (optional): {<level>: the bar in words}, shown in the promo doc for the target level.
 #   examples (optional): {<level>: {looks_like: [..], doesnt_look_like: [..]}}, shown the same way.

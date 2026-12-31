@@ -18,10 +18,11 @@ The log shows the value read back or a warning if the runner refuses the change.
 The connector still waits up to 30 seconds for a busy port (#3396).
 
 For a PR that only changes Markdown under `docs/` or the root README,
-CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
+CONTRIBUTING or RECURRING Markdown files, readiness also runs the
 documentation, source, story, leak, secret, task and merge checks. Both
 matrices skip these PRs. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
+A change to `INSTALL.md` runs both matrices because the launcher tests and the December upgrade story execute its rollback commands.
 A PR whose changed paths are all under `web/` runs `checks` on one machine
 and both browser shares on another. A mixed or empty diff runs all nine
 parts on five machines. Pushes to `main`, scheduled CI, manual
@@ -115,12 +116,15 @@ Only the dispatch job has Actions write access. It does no checkout.
 
 `E2E_COLD=1 E2E_STORIES=us-01-setup scripts/e2e.sh` installs from a temporary
 clone of the current commit. Commit changes first. Fast mode includes local edits.
+The cold US-01 control runs the checkout's setup and launcher installer with a
+synthetic Rust toolchain. It checks that the empty client home gets its own
+launcher and that `--version` reaches the program built in the clone.
 
 ### Stories without Python
 
-The exercise stories keep direct interpreter calls blocked. Only the isolated
-practice grader skips the story's own `python3` guard when searching PATH.
-The hosted guard and the second pass's stand-in still apply.
+The exercise stories keep the `python3` guard first on PATH. Only the isolated
+exercise harness and its exact Ruff command can use the grader. Direct calls
+remain blocked. The hosted guard and the second pass's stand-in still apply.
 
 The native build controls in `map_native_build` cover concurrent builders,
 abandoned staging folders, failed renames and a failed startup after publication.
@@ -384,7 +388,7 @@ Run the built `target/debug/offline-doctor` from the root without a
 toolchain override. It checks installed tools and the locked Serde and
 hashlink declarations. Use `--toolchain-only` to omit Cargo metadata.
 Rustup auto-install stays off. Setup still runs the shell bootstrap.
-The offline doctor and setup tests use a fixture PATH without Python. The legacy setup case supplies a stub for `uv` and checks the launcher repair calls.
+The offline doctor and setup tests use a fixture PATH without Python. The legacy setup case checks launcher repair without starting an interpreter.
 
 - **Hypothesis**: The native toolchain probe can reject incomplete Rust installations and incompatible direct dependencies without fetching tools. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` on synthetic compiler directories, Rustup proxies, pins, overrides and Cargo metadata comparing status and diagnostics from the bootstrap and the native dependency section of doctor.
@@ -600,39 +604,20 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 
 ## No new Python
 
-The `python-growth` step (`cargo xtask python-growth`, issue #1392) runs early in the `checks` part.
-Product Python is every `*.py` file outside the top-level `tests/` folder: `src`, `scripts`, tools and root files.
-The step prints its line count on each run.
+Root JavaScript checks apply only to repositories with a root `package.json`. The web app runs its own type, lint, unit and build checks.
 
-**Only the hosted gate judges a change.**
-A local run of `scripts/check.sh` has no pull request, so it prints the count and passes.
+The `python-retired` step checks Cargo metadata and rejects tracked Python, application Python under `src/careerbrew` and any Python manifest except the dependency-free update bridge (#3240).
+The first Linux e2e shard tests the December updater after the story guard exits.
+This separate workflow step runs without the gate cache. It clones committed history into a disposable bare remote and tests a local release built from the selected head.
+The control drops the bridge manifest. Only the bridged checkout must replace the launcher and run both native commands with uv blocked.
+When the Linux guard is absent, the same four exercise stories can run only the exact isolated harness or Ruff command through the story blocker. Other interpreter attempts still fail the story.
+For US-45, US-46, US-49 and the first US-72 shard, prepare the exercise grader from the checkout root. If the interpreter is missing, those stories stop before starting and print this command.
 
-On a pull request:
+```sh
+python3 -m venv --copies .venv && .venv/bin/python -I -m pip install --isolated --only-binary=:all: --no-deps --require-hashes -r config/exercise-grader.txt
+```
 
-- A feature adds no net line of product Python. A move or a deletion passes.
-- A `fix:` or `security:` title may add at most 150 net lines. Split a larger fix.
-- A merge train (a `train/` branch, or "merge train" in the title, with at least one merged member) passes when each member passes.
-  Without a merged member it is judged as a normal pull request.
-  A member is a fix when a commit of it is `fix:` or `security:` and none is `feat:`, `perf:` or breaking.
-  The train's own commits that add Python must be fixes. The step prints the net total of the train.
-  When the merges together add lines that no commit holds, the train fails.
-  Only a net deletion by the train's own commits in the same file offsets such a line, and it counts once.
-- A change that was open at the decision has a row in `config/python-growth-allowed.csv`.
-  A row names the number, the first own commit, the most net lines and the last day.
-  The number alone allows nothing. Do not add a pull request opened after 22 December 2026.
-- The step reads the rows from main, where the branch left it.
-  So a pull request cannot add its own row. Merge main into an older branch to use its row.
-
-The step reads the pull request from the event file of the runner.
-No variable or label of the repository skips it.
-A re-run keeps the old title, so push a commit after you change the title.
-`scripts/metrics.sh` prints the line count for the weekly review.
-
-**Hypothesis.** A gate step stops the growth, because most of it came from features.
-**Measurement.** `git ls-files -- '*.py' ':(exclude)tests/' | xargs cat | wc -l` on main, each Monday.
-**Success.** At most 55,224 lines plus the allowed rows on 4 January 2027, and fewer on each Monday after it.
-**Pivot.** If fixes alone add more than 500 lines in one week, port the module they touch first.
-**Anchor.** Fowler (2004), [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html).
+The grader uses a separate environment with a hash-pinned Ruff wheel from `config/exercise-grader.txt` after recorded replay. The recorder installs the archived application in its own checkout.
 
 ## Parallel parts
 
@@ -701,11 +686,8 @@ A blocked call fails the job even when the parent ignores the exit code.
 Only named learner suites and stories can run the isolated exercise harness
 or its exact Ruff grading command. The guard compares the harness bytes
 with the checked-in source. It logs caller names, never the learner's code.
-The checks part still needs the Python linters. Its gate-tests step runs the
-installed console, feedback destination, generated policy table and browser
-server tests by exact name. The xtask part excludes those names only.
-Python program still ships, goes with step 12.
-Use `-f part=checks -f rehearse=true` to measure that remaining dependency.
+The xtask part runs its full selection again. The checks part no longer runs Python linters or separate package tests.
+Use `-f part=checks -f rehearse=true` to apply the guard to checks too.
 
 The launcher no longer falls back to Python (#2767). These tests use private
 stand-ins and check the native path even when an old checkout still has a Python manifest.
@@ -800,7 +782,7 @@ rules and the native action registry without starting a Python process.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `python-retired`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
@@ -892,8 +874,11 @@ each select one package and `workspace-libs` selects every other package. The
 `xtask` and CLI parts run their tests with pinned nextest, so test files run
 side by side, and run doctests with Cargo.
 The daily `broken-inputs` jobs build web assets without running Python setup and compare the native CLI against pinned answers.
+The US-08 workflow checks the installed route table with `every_command_matches_the_installed_route_table`.
 The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
 The census exercises the missing-interpreter path for the exercise catalog. It never runs reference solutions.
+The used home runs replay start with Git and no Python interpreter (#3240).
+It requires exit 2 and the interpreter advice before any clone or saved task. The replay suite tests interpreter selection with synthetic runners.
 It checks for missing rows and new refusals against `config/python-need.csv`
 in this checkout. Against the merge base it rejects only new dependencies.
 A web route that the merge base already sends to Python but does not list can
@@ -1029,7 +1014,7 @@ the merge, or amend the merge commit before pushing. Do not use `-s ours` to
 sync a branch with `main`; use `git merge origin/main` (or `git merge -X ours
 origin/main`).
 
-Each part installs the tools a new machine lacks: uv, Node 24, the Rust version
+Each part installs the tools a new machine lacks: Node 24, the Rust version
 that `rust-toolchain.toml` pins, gitleaks (a pinned release with a checked
 SHA-256), and Playwright's Chromium. Then it runs the same two commands a
 contributor runs.
@@ -1050,11 +1035,7 @@ or updating package lists. Before the retry, the job waits up to five minutes
 for all four apt and dpkg locks to be free together. If a lock is still held,
 the wait step fails and names the busy lock. The macOS retry starts immediately.
 
-The uv step pins the exact Python version, because the frozen HTTP reference
-of the Rust capture tests holds it in a `Server` header
-(`xtask/tests/repo_controls.rs` keeps the two equal). The uv cache is off, so
-uv uses its default cache path, which a capture test needs: it runs uv with a
-cleared environment.
+Only the recorder pins the Python version in the frozen HTTP reference. `xtask/tests/repo_controls.rs` checks the version.
 
 Gate parts allow 3 minutes for the first checkout and 25 minutes for one retry (#3235).
 On 29 December 2026, we read the checkout step durations in the last 30 full runs per OS.
@@ -1210,10 +1191,7 @@ in `Cargo.toml`, or `pyproject.toml` until #304. With neither name, a folder tha
 holds the hook's own file stays blocked, and the hook says so.
 The name, license and authors live in that `Cargo.toml` table. The version is the
 version of `crates/vault`, which the native program reports.
-Cargo supplies the release version. While `pyproject.toml` exists, its version must agree with Cargo (`xtask/tests/project_identity.rs`).
-The checks that need Python retire only when `pyproject.toml` and every `.py` file
-under `src/careerbrew` are gone (`xtask/src/project.rs`).
-A half-done delete fails `format`, `lint` and `types`.
+The `python-retired` check rejects a restored Python project or application source file. See `xtask/src/project.rs` and `xtask/tests/project_identity.rs`.
 Lint, format, type checks and builds stay allowed. Read the result with
 `gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
 
@@ -1316,7 +1294,6 @@ the release with `GITHUB_TOKEN`. No repository secret is used.
 Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
 on a clean release branch. It prints the proposed contents of
 `crates/vault/Cargo.toml`, `Cargo.lock` and `CHANGELOG.md` as a JSON object.
-While `pyproject.toml` exists, the preview and release script also update its version and the careerbrew entry in `uv.lock` when present.
 The preview checks that the existing version fields agree and refuses
 new entries naming a private data path. It writes
 no files and creates no commits or tags. Use the existing release
@@ -1376,6 +1353,8 @@ pinned Python recorder twice in fresh folders and compares the bytes.
 The interpreter, model guard and legacy archive writer come from that same checkout.
 A missing guard or writer stops recording before Python setup.
 The step pin lives in `config/step-oracle-pin.txt`.
+For `step_exercise_content`, the pinned harness grades the current checkout’s `knowledge/exercises` in both recording passes. Replay checks those same inputs.
+The mutation tests compare the Rust command against saved cases in `xtask/tests/fixtures/oracle/mutate_exercises.json`. The retired mutation script is no longer a recording option.
 In the pinned tree it moves the two peer source paths that `peer status`
 prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
@@ -1691,7 +1670,7 @@ Measured on 2026-11-16 with `workflow_dispatch` runs of `ci.yml`: a warm arm
 (caches on) and a cold arm (caches off). Each number is the mean seconds per
 run, ± one standard deviation, summed over the 4 parts of one OS. A cache's
 total is its restore step, its Post (save) step, and the install it speeds up.
-`scripts/setup.sh` runs both `uv sync` and `npm ci`, so the uv and npm caches
+At the time, `scripts/setup.sh` ran both `uv sync` and `npm ci`, so the uv and npm caches
 are judged together.
 
 Rule: keep a cache only if warm saves at least 10% of its steps' time and the
@@ -2214,17 +2193,11 @@ Baseline at d758b421251fce030087cd76cc736e8ba22d3cf0 uses two Python commands in
 
 Compare the repository tables and synthetic multi-table trees byte for byte. Include invalid headers, offsets, missing and duplicate declarations, shifted calls, methods, decorators, file errors and malformed rows. In runner events ignore timestamps and durations only.
 
-Run `cargo xtask check-activation-anchors [<repo-root>]` to check all v2
-tables. It defaults to the current directory. A stale expression reports
-the nearest matching offset inside the function when one exists. Exit 1
-means a finding. Exit 2 means bad usage or no accessible tables.
+The activation anchor check is retired in this checkout (#2873).
+`cargo xtask check-activation-anchors` prints a retirement notice and exits successfully without checking offsets.
+The 387 anchors in the [migration record](rust-migration.d/2873.md) describe the earlier Python source tree.
 
-`CHECK_STEPS=activation-anchors,learnings cargo xtask gate-steps fast`
-runs both checks in process. The native checker rejects symbolic links in
-table and source paths, traversal outside the source tree and offsets
-outside signed 64-bit range. Unreadable learning files give a short error
-instead of a Python traceback. Hosted jobs still use `scripts/check.sh`,
-which now calls `cargo xtask check-activation-anchors`,
+Hosted jobs still run
 `cargo xtask learnings-table --check`, `cargo xtask check-sources`,
 `cargo xtask handbook` and `cargo xtask check-stories` (issue #452). The
 Python scripts are deleted. The tests compare native output with the
@@ -2355,9 +2328,8 @@ any check fails. The input checks apply to every revision.
 `scripts/public-readiness.sh` runs the native `release-tree` command and still checks the committed tree.
 It builds the tool for the host before loading the owner pattern and keeps the pattern off command lines and out of child environments.
 S10 checks every external crate in `Cargo.lock` against local Cargo sources and runtime packages in `web/package-lock.json` against their locked licences.
-While `uv.lock` exists, S10 also follows its runtime dependencies and requested extras.
-S10 counts missing package data under `not-fetched`. Run `uv sync --locked` to install the locked Python packages or `cargo fetch --locked` to fetch missing crates.
-An installed package with no licence counts under `unknown`. Missing package data blocks release even with `unknown=0` or an exception for an unknown licence.
+Run `cargo fetch --locked` to fetch missing crates. S10 counts missing package data under `not-fetched` and a missing licence under `unknown`.
+Missing package data blocks release even with `unknown=0` or an exception for an unknown licence.
 The check also rejects stale exceptions.
 S16 and S20 use `scripts/native.sh` for owner checks.
 The export accepts a parent alias such as the system temporary directory. It rejects a symlink destination and a parent alias into the checkout.

@@ -8,7 +8,7 @@ import { useData } from "./useData";
 import { DataTable, Empty, Section, State } from "./views";
 
 // US-131: is a switch to another profession realistic? One question in, one report out. The numbers and tables come
-// from careerbrew.jobs.profession, the same ones as the CLI's report page; this file only asks, shows and labels.
+// from the same Rust profession report as the CLI. This file only asks, shows and labels.
 
 type Letter = "r" | "w" | "-";
 const LETTER: Record<string, Letter> = { right: "r", wrong: "w" };

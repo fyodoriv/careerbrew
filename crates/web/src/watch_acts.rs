@@ -1,6 +1,6 @@
 //! `POST /api/watch/*` (#1280, `server.post`): pause, resume, stop and
-//! reload the day watcher through `watch.json` and a signal, as `day/watch.py`
-//! does. Cold startup uses the same native launcher as the CLI.
+//! reload the day watcher through `watch.json` and a signal.
+//! Cold startup uses the same native launcher as the CLI.
 
 use crate::acts::canon_j;
 use crate::json::{obj, J};

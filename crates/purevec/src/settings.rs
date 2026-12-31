@@ -1,4 +1,4 @@
-//! Set `settings`: the pure value logic of `src/careerbrew/config.py` over an
+//! Set `settings` checks values and computes defaults over an
 //! in-memory settings map. It holds the 13 self-contained validators, the
 //! `timezone`, `stt_model` and `pm_send_via` lambdas, `DEFAULTS` in order
 //! (with the 8 generated `time_baseline_*` keys), `effective` precedence,

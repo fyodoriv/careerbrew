@@ -1145,9 +1145,8 @@ fn command_of(pid: i64) -> String {
 }
 
 /// True when the process runs `serve` of the front `CAREERBREW_WEB_BIN`
-/// names, under any file name: Python replaces that server too. Python starts
-/// `str(Path(value))`, which drops `.` parts, and this program the resolved
-/// path, so the written, the Python and the resolved spelling all count.
+/// names. Older launchers dropped dot components. Accept that spelling,
+/// the configured path and the resolved path.
 /// Whole arguments are compared: another path can end in the same words.
 /// macOS `ps` joins the arguments with spaces, so a path with a space can look
 /// the same there; the user, listener, token and start-time checks decide then.
@@ -1156,12 +1155,12 @@ fn runs_named_front(pid: i64) -> bool {
         return false;
     };
     let named = PathBuf::from(named);
-    let python: PathBuf = named
+    let normalized: PathBuf = named
         .components()
         .filter(|part| *part != std::path::Component::CurDir)
         .collect();
     let resolved = named.canonicalize().ok();
-    let fronts: Vec<PathBuf> = [named, python].into_iter().chain(resolved).collect();
+    let fronts: Vec<PathBuf> = [named, normalized].into_iter().chain(resolved).collect();
     match std::fs::read(format!("/proc/{pid}/cmdline")) {
         Ok(raw) => {
             let words: Vec<&[u8]> = raw.split(|byte| *byte == 0).collect();

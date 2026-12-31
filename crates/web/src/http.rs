@@ -413,13 +413,6 @@ fn http_date() -> String {
         .to_string()
 }
 
-/// The body of a raw HTTP answer: what Python sends an HTTP/0.9 client.
-pub fn body_of(raw: &[u8]) -> &[u8] {
-    raw.windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .map_or(raw, |at| &raw[at + 4..])
-}
-
 pub fn write_response(stream: &mut TcpStream, response: &Response) -> std::io::Result<()> {
     let mut out = format!(
         "HTTP/1.0 {} {}\r\nServer: {}\r\nDate: {}\r\n",
@@ -600,12 +593,6 @@ mod tests {
             (431, "Too many headers", "got more than 100 headers", true)
         );
         assert!(!refusal(&headers(100, "GET /")).head);
-    }
-
-    #[test]
-    fn an_http09_answer_is_the_body_alone() {
-        assert_eq!(body_of(b"HTTP/1.0 200 OK\r\nA: b\r\n\r\nbody"), b"body");
-        assert_eq!(body_of(b"no head"), b"no head");
     }
 
     /// Python 3.12.16 truth table: `hex | header list` lines from

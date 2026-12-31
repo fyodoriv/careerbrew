@@ -1,6 +1,6 @@
 //! Local job-search reads and career-ops commands. An install maps npm
 //! errors to CLI errors. A run exposes raw script exits, including 64,
-//! so Python still runs scripts to avoid a second invocation.
+//! so never retry a script based on its exit code.
 use super::rust16::out;
 use super::rust18::{peek_map_yaml, same_repo, zone_file_name};
 use super::rust28b::start::which;
@@ -1048,7 +1048,7 @@ fn mode_files(dir: &Path) -> Option<Vec<String>> {
 }
 
 /// Every user-facing feature of a career-ops checkout: npm scripts, routable modes, language mode sets.
-/// The same list as `upstream_features` in `src/careerbrew/jobs/career_ops.py`.
+/// This matches the archived Python `upstream_features` list.
 fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     let package: Value =
         serde_json::from_str(&fs::read_to_string(checkout.join("package.json")).ok()?).ok()?;

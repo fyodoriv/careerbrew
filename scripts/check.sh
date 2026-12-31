@@ -96,7 +96,7 @@ step() {
     case "$only" in *" $name "*) seen="$seen$name " ;; *) return 0 ;; esac
   fi
   local k; step_key "$name"
-  case "$name" in python-growth | crate-layers | handover-ledger | unit-test-map | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
+  case "$name" in python-retired | crate-layers | handover-ledger | unit-test-map | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
   if [ -n "$k" ] && [ "$(cat ".metrics/cache/$name" 2>/dev/null)" = "$k" ]; then
     printf '{"ts":"%s","event":"check.step","name":"%s","seconds":0,"ok":true,"cached":true}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" >> .metrics/events.jsonl
@@ -113,8 +113,8 @@ step() {
 }
 
 step docs scripts/check-docs.sh
-# No new Python features (issue #1392): early, so a refused pull request fails fast.
-step python-growth cargo xtask python-growth
+# Reject a restored Python package before running any build.
+step python-retired cargo xtask python-retired
 step handover-ledger cargo xtask handover-ledger
 step unit-test-map cargo xtask check-unit-test-map
 # rust-27b (#452): these five checks run their native ports in careerbrew-xtask (xtask/tests/fixtures/oracle holds
@@ -223,29 +223,6 @@ if [ -f package.json ]; then
   step types "$pm" run --if-present typecheck
   step unit "$pm" test
 fi
-if [ -f pyproject.toml ]; then
-  step format uv run ruff format --check .
-  step lint uv run ruff check .
-  # The probe starts uv, so a filtered run without `types` skips it.
-  if [[ -z "$steps_filter" || "$only" == *" types "* ]] && uv run --quiet pyright --version >/dev/null 2>&1; then step types uv run pyright; fi
-fi
-# #304 removed the Python code, and these three checked only it. The names stay
-# because the workflows ask for them: a named step that does not run is refused.
-# A half-done delete (no pyproject.toml, Python files left) fails these steps.
-if [ ! -f pyproject.toml ] && [ -d crates/cbcli/registry ]; then
-  if cargo xtask python-retired; then
-    python_retired() { echo "retired: #304 removed the Python code"; }
-  else
-    python_retired() {
-      echo "pyproject.toml is gone, but the Python code is not fully removed (xtask/src/project.rs)"
-      return 1
-    }
-  fi
-  step format python_retired
-  step lint python_retired
-  step types python_retired
-fi
-# These two read no Python, so they stay when pyproject.toml goes (#2462).
 if [ -f crates/cbcli/Cargo.toml ] || [ -d crates/cbcli/registry ]; then
   # Check the committed registry against its routes without Python or a cache (rust-03).
   # xtask/tests/gen_registry.rs checks snapshot imports and rejected writes.
@@ -261,29 +238,9 @@ fi
 if [ -f Cargo.toml ]; then
   step card-code cargo run --locked --quiet --bin check-card-code
   step exercises cargo run --locked --quiet --bin exercise-reference-runner -- --check
-  # Python program still ships, goes with step 12. Keep one exact list for
-  # the Python-enabled checks and the complementary xtask selection.
-  package_tests=(
-    browser_fixtures:server_is_ready_only_when_listening_even_if_web_build_is_missing
-    browser_fixtures:occupied_port_never_announces_readiness
-    gen_registry:the_policy_tables_keep_the_recorded_bytes
-    repo_controls:feedback_destination_matches_the_live_package_and_author
-    rust_layout:the_console_script_prints_its_checkout_from_another_directory
-  )
-  package_filter="" package_names=() package_skip=() package_bins=()
-  for case_id in "${package_tests[@]}"; do
-    suite=${case_id%%:*} test_name=${case_id#*:}
-    package_filter+="${package_filter:+ or }(binary(=$suite) and test(=$test_name))"
-    package_names+=("$test_name")
-    package_skip+=(--skip "$test_name")
-    case " ${package_bins[*]:-} " in *" $suite "*) ;; *) package_bins+=(--test "$suite") ;; esac
-  done
-  gate_tests() {
-    cargo test --quiet --locked -p careerbrew-xtask --test gate_inputs --test gate_parts &&
-      cargo test --locked -p careerbrew-xtask "${package_bins[@]}" -- --exact "${package_names[@]}"
-  }
+  # `checks` runs these two by name: a web-only pull request skips the Rust parts.
   if [ -f xtask/tests/gate_parts.rs ]; then
-    step gate-tests gate_tests
+    step gate-tests cargo test --quiet --locked -p careerbrew-xtask --test gate_inputs --test gate_parts
   fi
   step rust-fmt cargo fmt --all --check
   step rust-clippy cargo clippy --all-targets -- -D warnings
@@ -313,7 +270,7 @@ if [ -f Cargo.toml ]; then
         rust_tests new-user || failed=1
         return "$failed"
         ;;
-      xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask --no-fail-fast -- --exact "${package_skip[@]}" ;;
+      xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask --no-fail-fast ;;
       # Linux only: nextest runs the test files side by side (#1240).
     xtask-nextest)
       local -a component_env=(env -u CB_COMPONENT_BINS)
@@ -323,7 +280,7 @@ if [ -f Cargo.toml ]; then
         "${CARGO_TARGET_DIR:-target}/debug/careerbrew-xtask" gate-steps verify-components || return 1
       fi
       cargo build --locked --workspace --bins &&
-        "${component_env[@]}" cargo nextest run -p careerbrew-xtask --no-fail-fast -E "not ($package_filter)" &&
+        "${component_env[@]}" cargo nextest run -p careerbrew-xtask --no-fail-fast &&
         cargo test --doc -p careerbrew-xtask
       ;;
     cli-census)

@@ -147,7 +147,7 @@ prs=("${kp[@]}") shas=("${ks[@]}") stories=("${kst[@]}")
 # Setup reruns only when the dependency files change, so a reused worktree stays fast.
 setup_if_needed() {
   local stamp
-  stamp="$(cd "$wt" && cat uv.lock pyproject.toml web/package.json web/package-lock.json 2>/dev/null | git hash-object --stdin)"
+  stamp="$(cd "$wt" && cat Cargo.lock Cargo.toml web/package.json web/package-lock.json 2>/dev/null | git hash-object --stdin)"
   [ "$(cat "$wt/.metrics/batch-gate-setup" 2>/dev/null)" = "$stamp" ] && return 0
   (cd "$wt" && scripts/setup.sh) >> "$1" 2>&1 || return 1
   mkdir -p "$wt/.metrics" && echo "$stamp" > "$wt/.metrics/batch-gate-setup"

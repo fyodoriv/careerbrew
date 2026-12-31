@@ -124,6 +124,35 @@ fn release_keeps_installed_python_and_native_versions_together() {
 }
 
 #[test]
+fn release_leaves_the_december_sync_lock_alone() {
+    let dir = fixture();
+    let root = dir.path();
+    git(root, &["switch", "-qc", "release"]);
+    fs::write(
+        root.join("pyproject.toml"),
+        "[project]\nname = \"careerbrew\"\nversion = \"0.1.0\"\n\n[tool.uv]\npackage = false\n",
+    )
+    .unwrap();
+    fs::write(root.join(".gitignore"), "/uv.lock\n").unwrap();
+    git(root, &["add", "pyproject.toml", ".gitignore"]);
+    git(root, &["commit", "-qm", "chore: include sync manifest"]);
+    let local = "version = 1\n";
+    fs::write(root.join("uv.lock"), local).unwrap();
+    let preview = run(root, "0.2.0", true);
+    assert!(preview.status.success(), "{preview:?}");
+    let files: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert!(files.get("uv.lock").is_none());
+    let result = run(root, "0.2.0", false);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(
+        files["pyproject.toml"],
+        fs::read_to_string(root.join("pyproject.toml")).unwrap()
+    );
+    assert_eq!(fs::read_to_string(root.join("uv.lock")).unwrap(), local);
+    assert!(git(root, &["ls-files", "--", "uv.lock"]).is_empty());
+}
+
+#[test]
 fn preview_matches_release_files_without_mutating_history() {
     for tagged in [false, true] {
         let dir = fixture();
@@ -274,46 +303,15 @@ fn a_release_needs_no_python_files() {
 }
 
 #[test]
-fn readiness_installs_only_locked_runtime_wheels_while_the_lock_exists() {
-    for (source, job, condition) in [
-        (
-            include_str!("../../.github/workflows/release-on-need.yml"),
-            "release",
-            "steps.plan.outputs.needed == 'true' && hashFiles('uv.lock') != ''",
-        ),
-        (
-            include_str!("../../.github/workflows/public-readiness.yml"),
-            "public-readiness",
-            "hashFiles('uv.lock') != ''",
-        ),
+fn readiness_has_no_checkout_python_dependency() {
+    for source in [
+        include_str!("../../.github/workflows/release-on-need.yml"),
+        include_str!("../../.github/workflows/public-readiness.yml"),
     ] {
-        let docs = yaml_rust2::YamlLoader::load_from_str(source).unwrap();
-        let steps = docs[0]["jobs"][job]["steps"].as_vec().unwrap();
-        let mut setup = false;
-        let mut synced = false;
-        for step in steps {
-            let command = step["run"].as_str().unwrap_or_default();
-            let action = step["uses"].as_str().unwrap_or_default();
-            if action.starts_with("astral-sh/setup-uv@") {
-                assert_eq!(step["if"].as_str(), Some(condition));
-                assert!(!setup);
-                setup = true;
-            }
-            if command.contains("uv ") {
-                assert!(setup && !synced);
-                assert_eq!(step["if"].as_str(), Some(condition));
-                assert_eq!(
-                    command,
-                    "uv sync --locked --no-install-project --no-dev --no-build"
-                );
-                synced = true;
-            }
-            if command.starts_with("scripts/public-readiness.sh") {
-                assert!(synced);
-            }
-            assert!(!command.contains("python") && !action.contains("setup-python"));
+        assert!(source.contains("scripts/public-readiness.sh"));
+        for obsolete in ["setup-uv@", "uv sync", "uv.lock", "setup-python@"] {
+            assert!(!source.contains(obsolete), "{obsolete}");
         }
-        assert!(setup && synced);
     }
 }
 

@@ -1,2 +1,1 @@
-src/careerbrew/work/daypage.py,port,rust-10,Runtime capability; tests port with the capability
 tests/e2e/us-115-day-sessions-page.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
