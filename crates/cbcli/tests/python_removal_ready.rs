@@ -44,7 +44,8 @@ fn replay_grades_with_the_path_runner_when_the_checkout_lacks_pytest() {
     git(&["init", "-q"]);
     git(&["commit", "--allow-empty", "-qm", "start"]);
     std::fs::write(repo.join("tests/test_add.py"), "").unwrap();
-    git(&["add", "tests/test_add.py"]);
+    std::fs::write(repo.join("solution.txt"), "correct").unwrap();
+    git(&["add", "tests/test_add.py", "solution.txt"]);
     git(&["commit", "-qm", "exercise (#7)"]);
     symlink("/usr/bin/false", checkout.join(".venv/bin/python")).unwrap();
     symlink("/usr/bin/git", bin.join("git")).unwrap();
@@ -53,7 +54,13 @@ fn replay_grades_with_the_path_runner_when_the_checkout_lacks_pytest() {
         &runner,
         r#"#!/bin/sh
 [ "$*" = "-m pytest --version" ] && exit 0
-[ "$3" = -q ] && [ -f tests/test_add.py ] && [ -f solution.txt ]
+[ "$3" = -q ] && [ -f tests/test_add.py ] || exit 2
+if [ -f solution.txt ]; then
+    echo 'PASSED tests/test_add.py::test_add'
+else
+    echo 'FAILED tests/test_add.py::test_add'
+    exit 1
+fi
 "#,
     )
     .unwrap();
@@ -77,6 +84,7 @@ fn replay_grades_with_the_path_runner_when_the_checkout_lacks_pytest() {
         repo.to_str().unwrap(),
     ]);
     let replay = home.data.join("learn/alpha/replay");
+    assert!(!replay.join("7/solution.txt").exists());
     std::fs::write(replay.join("7/solution.txt"), "correct").unwrap();
     run(&["learn", "replay", "check", "alpha", "7"]);
     let attempt: serde_json::Value =

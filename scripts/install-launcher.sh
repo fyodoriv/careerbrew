@@ -78,7 +78,7 @@ chosen=$chosen
 EOF
 if [ "$mode" = recovery ]; then
   cat >>"$tmp" <<'EOF'
-if bash "$root/scripts/native-program.sh" >&2 &&
+if bash "$root/scripts/native-program.sh" --recover-launcher >&2 &&
   CAREERBREW_BIN_DIR="$(dirname "$0")" bash "$root/scripts/install-launcher.sh" --native >&2 &&
   grep -qx 'mode=native' "$0"; then
   exec "$0" "$@"

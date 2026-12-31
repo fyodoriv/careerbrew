@@ -3,6 +3,7 @@
 #
 #   scripts/native-program.sh           build or download
 #   scripts/native-program.sh --check   exit 0 when the next call has nothing to do
+#   scripts/native-program.sh --recover-launcher   allow a working release if the download is unavailable
 #
 # Exit 0: the program is current. 1: no current program (a wrong checksum is here: nothing is installed).
 # 3: no pinned Rust and no released program for this machine.
@@ -173,6 +174,8 @@ for tag in $releases; do
     [ -z "$retry" ] || interrupted
     if [ -n "$installed" ]; then
       echo "native program: no newer download; the program of $installed stays" >&2
+      # Restore the command offline. A regular update must still retry later.
+      if [ "${1:-}" = --recover-launcher ] && downloaded; then exit 0; fi
       echo "Could not download $tag. Retry scripts/native-program.sh when the release is available." >&2
       exit 1
     fi
