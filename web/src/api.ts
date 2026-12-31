@@ -258,13 +258,20 @@ export interface GrowthReport {
 export interface Improvement { signal: string; ref: string; proposal: string; auto?: string }
 
 const TOKEN_KEY = "careerbrew-token";
+// Module scope for this browser page. A fresh link can reuse the same token.
+let signInRevision = 0;
+
+function rememberToken(token: string): void {
+  sessionStorage.setItem(TOKEN_KEY, token);
+  signInRevision++;
+}
 
 export function captureToken(hash: string = window.location.hash): string | null {
   const m = hash.match(/token=([A-Za-z0-9_-]+)/);
   if (m) {
     const rest = hash.replace(/[#&]?token=[A-Za-z0-9_-]+/, "");
     window.history.replaceState(null, "", window.location.pathname + window.location.search + (rest.startsWith("#") ? rest : rest ? `#${rest}` : "#/today"));
-    sessionStorage.setItem(TOKEN_KEY, m[1]);
+    rememberToken(m[1]);
   }
   return sessionStorage.getItem(TOKEN_KEY);
 }
@@ -300,7 +307,9 @@ function rememberProof(res: Response): void {
 export async function keepSignIn(): Promise<void> {
   const token = sessionStorage.getItem(TOKEN_KEY);
   if (!token) return;
+  const revision = signInRevision;
   const { res } = await request("/api/session", { method: "POST", mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
+  if (revision !== signInRevision || sessionStorage.getItem(TOKEN_KEY) !== token) return;
   if (res.ok) rememberProof(res);
   if (res.status === 401 || res.status === 403) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 }
@@ -356,21 +365,26 @@ export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): 
     return "signed-out";
   }
   rememberProof(res);
-  sessionStorage.setItem(TOKEN_KEY, body.token);
+  rememberToken(body.token);
   return "ok";
 }
 
 // A new desktop panel tab has no sign-in. It shows a code, and the owner approves
 // that code in a terminal; the token then arrives once, over the usual two halves.
 export async function pairDesktop(tab: string): Promise<{ code: string } | "ready" | "unavailable"> {
+  const revision = signInRevision;
+  const initial = sessionStorage.getItem(TOKEN_KEY);
+  // The browser must only save a cookie after this page accepts the reply.
   const { res, body } = await request("/api/desktop/pair", {
-    method: "POST", mode: "same-origin", redirect: "error",
+    method: "POST", mode: "same-origin", redirect: "error", credentials: "omit",
     headers: { "X-Careerbrew-Tab": tab, "Content-Type": "application/json" }, body: "{}",
   });
+  const current = sessionStorage.getItem(TOKEN_KEY);
+  if (revision !== signInRevision || current !== initial) return current ? "ready" : "unavailable";
   const reply = (body ?? {}) as { token?: string; code?: string };
   if (res.ok && reply.token) {
-    rememberProof(res);
-    sessionStorage.setItem(TOKEN_KEY, reply.token);
+    rememberToken(reply.token);
+    void keepSignIn().catch(() => undefined);
     return "ready";
   }
   return res.ok && typeof reply.code === "string" ? { code: reply.code } : "unavailable";

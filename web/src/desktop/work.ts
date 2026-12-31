@@ -3,6 +3,7 @@
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, realpathSync, rmdirSync, unlinkSync } from "node:fs";
+import { request } from "node:http";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve as absolute } from "node:path";
@@ -165,7 +166,53 @@ async function webOrigin() {
   return plainOrigin(reply.stdout);
 }
 
-type Tab = { url: string; browserPageId: string };
+type Tab = { url: string; browserPageId: string; title?: string };
+
+// The released socket belongs to the home directory, with no data-root id.
+// Its start operation returns the panel address but cannot export worker links.
+async function releasedOrigin() {
+  const socketPath = join(state, "panel.sock");
+  const stat = lstatSync(socketPath, { throwIfNoEntry: false });
+  if (!stat) return;
+  if (!stat.isSocket() || stat.uid !== process.getuid?.()) throw new Error("Invalid released panel socket.");
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      const req = request({ socketPath, method: "POST", agent: false, signal: AbortSignal.timeout(2000) }, res => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", chunk => {
+          body += chunk;
+          if (body.length > 2048) req.destroy(new Error("Invalid released panel reply."));
+        });
+        res.on("error", reject);
+        res.on("end", () => {
+          try {
+            if (res.statusCode !== 200) throw new Error("Released panel refused the request.");
+            resolve(plainOrigin(JSON.parse(body).url));
+          } catch (error) { reject(error); }
+        });
+      });
+      req.on("error", reject);
+      req.end(JSON.stringify({ op: "start" }));
+    });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ECONNREFUSED") throw error;
+  }
+}
+
+async function keepReleasedPanel(origin: string, tree?: string) {
+  if (tree) {
+    try {
+      const { tabs } = await orca("browser", "tab", "list", "--worktree", tree) as { tabs: Tab[] };
+      const tab = tabs.find(tab => tab.url === origin &&
+        /^(?:Work sessions|Connecting to work|Connect work · [a-f0-9]{10})$/.test(tab.title ?? ""));
+      if (tab) await orca("browser", "tab", "switch", "--worktree", tree, "--page", tab.browserPageId, "--focus");
+    } catch { /* Leave the existing panel available in its host. */ }
+  }
+  console.log("The released work panel is still running. Keep using its existing tab for active workers. "
+    + "When finished, close that tab and let the bridge idle for 12 hours before running /work again to update it.");
+}
 
 // The panel tab of this window, whichever view it now shows. Its key is in the
 // query, which routes keep. Any other tab of this server is left alone.
@@ -229,11 +276,13 @@ function caller() {
 }
 
 async function start() {
+  const { host, id } = caller();
+  const tree = host === "orca" ? await workspace().catch(() => undefined) : undefined;
+  const released = await releasedOrigin();
+  if (released) return keepReleasedPanel(released, tree);
   // Opening the web app first also creates a new data root.
   const origin = await webOrigin();
   const to = current();
-  const { host, id } = caller();
-  const tree = host === "orca" ? await workspace().catch(() => undefined) : undefined;
   // Names a window. It grants nothing: every request still needs sign-in.
   const key = createHash("sha256").update([host, tree ?? id ?? ""].join("\n")).digest("hex").slice(0, 32);
   await launch("roster-" + to.id, async () => {

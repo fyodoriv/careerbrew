@@ -651,7 +651,7 @@ With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one less
 **Drafts waiting for you** lists saved replies in the main session footer and on the work-day page.
 Set `operator_sends_drafts` to `true` to skip send-only questions.
 
-**Work and Indie · Rank 36.** [Desktop sessions and Interview Vim](work-desktop.md). `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
+**Work and Indie · Rank 36.** [Desktop sessions and Interview Vim](work-desktop.md). `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions. An [update keeps the earlier panel open](work-desktop.md#updates) while its worker links still live in the old bridge.
 The claim list marks ended issue holders and shows how another chat can return their tasks.
 The running watcher returns claims after confirmed exits unless the chat shows recent activity or a newer live process.
 Turn off `work_repair` to keep reports only. Step 6 counts watcher handovers followed by a finish on the same issue. Two returns before one finish count as two.

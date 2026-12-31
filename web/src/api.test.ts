@@ -186,6 +186,7 @@ describe("sign-in across restarts (issue #141)", () => {
       token: fetchMock.mock.calls[2][1].headers["X-Careerbrew-Token"],
       proof: localStorage.getItem("careerbrew-proof"),
     }).toEqual({ token: "fresh-token", proof: "fresh-proof" });
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ mode: "same-origin", redirect: "error", credentials: "omit" });
   });
 
   it("a restore refusal cannot erase a new sign-in during the request", async () => {

@@ -34,13 +34,19 @@ node "$(careerbrew where)/web/src/desktop/work.ts" approve
 
 The web server relays `/api/desktop/sessions`, `/focus` and `/vim` to a small local daemon. These need the normal token. `/api/desktop/pair` gives a token only after the approval above. The daemon listens on a Unix socket in `~/.local/state/careerbrew/desktop` that only the owner can open. It has no network port and receives no command, path or host id from the browser. On a work computer, Interview Vim from the panel opens general practice only. The daemon asks Orca for sessions only after an Orca window or worker registered.
 
-If the panel goes offline or refuses sign-in, run `/work` in the same chat and retry in the existing panel. A late response from an earlier sign-in check cannot replace a new sign-in link.
+If the panel goes offline or refuses sign-in, run `/work` in the same chat and retry in the existing panel. A new sign-in link takes precedence over a pending approval. The panel saves the browser cookie and proof through the normal session route after it accepts an approval.
 
 ### One daemon per data folder
 
 Each data folder has its own socket and daemon, so two `CAREERBREW_HOME` values under one account never share workers, lessons or sign-in codes. The socket name is a hash of the folder's real path: a link or a relative path to the same folder reaches the same daemon. The web server and the daemon name that folder in every request and refuse any other. If the socket path is too long for macOS, both use `/tmp/careerbrew-desktop-<user id>`, private to the owner. Run `start`, `track`, `end` and `approve` with the same `CAREERBREW_HOME` as the window.
 
 ### Updates
+
+The released work panel uses a separate address and one bridge for the whole home folder. Its private socket supplies the panel address. Worker links and their hierarchy live only in that bridge's memory, and its browser list provides only temporary row keys and display labels. While the bridge is reachable, `/work` keeps it and skips starting the signed panel. In Orca, it brings the existing tab forward if it finds it in the calling workspace.
+
+When the active work finishes, close the old panel and wait for the bridge to exit after 12 hours of inactivity. Its idle check runs once a minute, and another `/work` start while it is still running restarts the idle clock. Then run `/work` to open the signed panel. It can still list sessions saved in the selected data folder. Register any workers whose links existed only in the old bridge again.
+
+### Updates to the signed panel
 
 An open panel keeps its daemon running, so each `start` checks the daemon's Node code. If that code differs, the start replaces the daemon for this data folder. The launch lock allows one replacement at a time. If the initial check takes longer than two seconds, startup tries that read once more. It never repeats a write after a timeout.
 

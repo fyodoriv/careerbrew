@@ -57,7 +57,9 @@ export function useSession(): { state: Session; epoch: number; retrying: boolean
   // Capture new links before the router reads them, including in an already open tab.
   useLayoutEffect(() => {
     const capture = () => {
-      if (/token=[A-Za-z0-9_-]+/.test(window.location.hash)) adopt();
+      if (!/token=[A-Za-z0-9_-]+/.test(window.location.hash)) return;
+      adopt();
+      keepSignIn().catch(() => undefined);
     };
     window.addEventListener("hashchange", capture);
     return () => window.removeEventListener("hashchange", capture);
