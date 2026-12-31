@@ -3489,8 +3489,15 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(_projects) = lock_beside(root, "work", "projects.yaml") else {
         return Some(day_write_recovery());
     };
-    let Some(_day) = due::lock(root) else {
-        return Some(day_write_recovery());
+    // Only an urgent add must hold the day lock across two writes.
+    // Repeating an ordinary question must not create a lock file.
+    let _day = if urgent.is_some() {
+        let Some(day_lock) = due::lock(root) else {
+            return Some(day_write_recovery());
+        };
+        Some(day_lock)
+    } else {
+        None
     };
     let Some(matches) = matching_asks(root, day, text, recheck, false) else {
         return Some(day_write_recovery());
