@@ -61,11 +61,14 @@ bare tag "$local_tag" "$pin"
 git clone --quiet --shared --no-checkout "$remote" "$scratch/pinned"
 git -C "$scratch/pinned" checkout --quiet --detach "$pin"
 expect "rollback build commit" "$pin" "$(git -C "$scratch/pinned" rev-parse HEAD)"
+# The two checkouts share crate names and versions. Keep the pinned libraries
+# out of target/debug so the final rollback test links against the current tree.
 cargo build --locked --manifest-path "$scratch/pinned/Cargo.toml" --target-dir "$PWD/target" \
+  --config 'profile.december.inherits="dev"' --profile december \
   -p careerbrew-cli --bin careerbrew-native
 mkdir -p "$scratch/releases/$local_tag"
 pin_archive="$scratch/releases/$local_tag/careerbrew-x86_64-unknown-linux-gnu.tar.gz"
-tar -czf "$pin_archive" -C target/debug careerbrew-native
+tar -czf "$pin_archive" -C target/december careerbrew-native
 sha256sum "$pin_archive" > "$pin_archive.sha256"
 
 export RUSTC=/nonexistent
