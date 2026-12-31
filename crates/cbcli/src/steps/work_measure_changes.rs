@@ -123,7 +123,9 @@ pub(super) fn origin(path: &Path) -> Option<String> {
     let slug = remote
         .strip_prefix("https://github.com/")
         .or_else(|| remote.strip_prefix("git@github.com:"))
-        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))?;
+        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))
+        .or_else(|| remote.strip_prefix("ssh://git@github.com:22/"))
+        .or_else(|| remote.strip_prefix("ssh://git@ssh.github.com:443/"))?;
     let name = slug.strip_suffix(".git").unwrap_or(slug);
     valid_name(name).then(|| name.to_owned())
 }

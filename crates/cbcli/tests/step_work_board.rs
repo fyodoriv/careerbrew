@@ -555,3 +555,44 @@ fn missing_process_and_log_allow_handover_after_one_day_of_holder_silence() {
         );
     }
 }
+
+#[test]
+fn live_holder_blocks_handover_and_keeps_input() {
+    let h = home();
+    for args in [
+        &["init", "-q"][..],
+        &["remote", "add", "origin", "git@github.com:sample/one.git"],
+    ] {
+        assert!(Command::new("git")
+            .current_dir(&h.home)
+            .env_clear()
+            .env("HOME", &h.home)
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    }
+    let dir = h.home.join(".codex/sessions/2026/12/01");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("rollout-sample-beta.jsonl"),r#"{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":500}}}}"#).unwrap();
+    std::os::unix::fs::symlink("/bin/bash", h.home.join("claude")).unwrap();
+    let mut holder = start_holder(&h);
+    let state = output(&mut cmd(&h, "beta", TAKE), 1);
+    let err = output(
+        &mut cmd(
+            &h,
+            "beta",
+            &["work", "chat", "--issue", "42", "--handover", "note"],
+        ),
+        2,
+    );
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    assert!(state.contains("process alive"));
+    assert!(err.contains("claude") && err.contains("2026-12-01") && err.contains("temporary file"));
+    assert_eq!(
+        fs::read_to_string(h.home.join("note")).unwrap(),
+        "synthetic checkpoint"
+    );
+    assert_eq!(records(&h).lines().count(), 1);
+}

@@ -69,7 +69,7 @@ pub fn checked(host: &str, line: &str) -> bool {
 const GUIDE: &str = "Read skills/careerbrew-work-plan/SKILL.md steps 3 and 4 under the directory from careerbrew where before review or merge.";
 const RULES: &[&str] = &[
     "Run careerbrew work chat --issue {issue} first, after each finished part and before each wait, and follow what it says.",
-    "Read the issue and comments, check open PRs, claim it if eligible and make one draft PR. Include Hypothesis, Measurement, Success, Pivot and Anchor.",
+    "Read the issue, comments and open PRs. If eligible, run careerbrew work claim take --session chat issue:owner/repo#{issue} with the origin owner and repo. Use the returned number for board questions, review requests and handovers. Make one draft PR with Hypothesis, Measurement, Success, Pivot and Anchor.",
     "Keep hooks, approvals, sandbox and leak checks. Leave hosted tests on CI. Comment any blocker and stop.",
     "Put Author session: <id> on its own PR line using the review gate. Only in careerbrew with worker merging enabled, use the step 4 draft check to mark your own PR ready.",
     "Require green local-gate and fresh review of the exact head by a separate cheap-model session. Require two for risky paths. Never record your own review.",
@@ -137,16 +137,21 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "private term check unavailable. Check privacy settings and permissions or use CAREERBREW_WORK_LEGACY=1",
         ));
     };
+    let legacy = super::work_brief::legacy();
+    let mut rules = RULES.to_vec();
+    if legacy {
+        rules[1]="Read the issue and comments, check open PRs, claim it if eligible and make one draft PR. Include Hypothesis, Measurement, Success, Pivot and Anchor.";
+    }
     let complete = format!(
         "Work only on issue #{issue} in this checkout. {GUIDE} {}",
-        RULES.join(" ").replace("{issue}", &issue.to_string())
+        rules.join(" ").replace("{issue}", &issue.to_string())
     );
     if careerbrew_policy::outputs::redact(&complete, &terms) != complete {
         return Some(refuse(
             "a private term matches the fixed message. Use CAREERBREW_WORK_LEGACY=1",
         ));
     }
-    let prompt = message(issue, RULES);
+    let prompt = message(issue, &rules);
     let text = format!("{line} '{prompt}'\n{prompt}\n");
     // Refuse the entire recipe if redaction would change a rule or an argument.
     if careerbrew_policy::outputs::redact(&text, &terms) != text {
@@ -155,6 +160,13 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     let mut output = checked_output(host, &text);
+    if output.code == 0 && !legacy {
+        if let Some(line) = super::work_board::summary(ctx, issue, &terms) {
+            output
+                .stdout
+                .push_str(&careerbrew_policy::outputs::redact(&line, &terms));
+        }
+    }
     if host == "codex" && output.code == 0 {
         match pending_hooks() {
             Some(0) => {}
