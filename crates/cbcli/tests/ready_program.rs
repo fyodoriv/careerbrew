@@ -894,27 +894,39 @@ fn scheduled_job_check_only_shows_launch_fields_for_matching_jobs() {
         .unwrap();
     let jobs = fixture.repo.parent().unwrap().join("Library/LaunchAgents");
     std::fs::create_dir_all(&jobs).unwrap();
-    for job in ["one.plist", "two.plist", "other.plist"] {
+    for job in [
+        "args.plist",
+        "broken.plist",
+        "empty.plist",
+        "one.plist",
+        "other-args.plist",
+        "other-program.plist",
+        "program.plist",
+    ] {
         std::fs::write(jobs.join(job), "").unwrap();
     }
     script(
         &fixture.bin.join("plutil"),
-        r#"case "$2:$6" in
+        r#"if [ "$1" = -lint ]; then
+  case "$2" in */broken.plist) exit 1 ;; *) exit 0 ;; esac
+fi
+case "$2:$6" in
 Label:*/one.plist) echo first ;;
+Label:*) echo example ;;
 Program:*/one.plist) echo /bin/python3 ;;
 ProgramArguments:*/one.plist) echo '["uv","--token","PLANTED-VALUE"]' ;;
-*:*/two.plist) exit 1 ;;
-Label:*) echo unrelated ;;
-Program:*) echo /bin/other ;;
-ProgramArguments:*) echo '["other"]' ;;
-*) echo hidden ;;
+Program:*/program.plist) echo /bin/careerbrew ;;
+ProgramArguments:*/args.plist) echo '["/bin/uv","run"]' ;;
+Program:*/other-program.plist) echo /bin/other ;;
+ProgramArguments:*/other-args.plist) echo '["other"]' ;;
+*) echo "missing key" ; exit 1 ;;
 esac"#,
     );
     let out = ok(fixture.command("bash").args(["-c", scan]));
     assert!(!out.contains("PLANTED-VALUE"));
     assert_eq!(
         out.trim(),
-        "one.plist first python uv\ntwo.plist unreadable"
+        "args.plist example uv\nbroken.plist unreadable\nempty.plist unreadable\none.plist first python uv\nprogram.plist example careerbrew"
     );
 }
 
