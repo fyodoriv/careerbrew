@@ -207,43 +207,90 @@ fn damaged_board_warns_once() {
 
 #[test]
 fn busy_board_skips_one_turn_then_retries() {
-    check_busy_turn("work/.board.jsonl.lock", watch, 5);
-}
-
-#[test]
-fn busy_encryption_skips_an_off_hours_turn_then_retries() {
-    check_busy_turn(
-        ".encryption.lock",
-        |h| {
-            let mut c = native_command(h, &["__day-watch", "--turns=1"]);
-            c.env("CAREERBREW_NOW", "2026-12-02T02:00:00Z")
-                .env("CAREERBREW_NOTIFY", "off");
-            c
-        },
-        10,
-    );
-}
-
-fn check_busy_turn(name: &str, turn: fn(&Home) -> Command, seconds: u64) {
     let h = setup();
     stop(&mut start_holder(&h));
     let before = fs::read(h.data.join(FILE)).unwrap();
-    let lock = fs::File::open(h.data.join(name)).unwrap();
+    let lock = fs::File::open(h.data.join("work/.board.jsonl.lock")).unwrap();
     lock.lock().unwrap();
-    let mut command = turn(&h);
+    let mut command = watch(&h);
     let (send, receive) = std::sync::mpsc::channel();
     let handle = thread::spawn(move || send.send(command.output().unwrap()).unwrap());
-    let result = receive.recv_timeout(Duration::from_secs(seconds));
+    let result = receive.recv_timeout(Duration::from_secs(5));
     drop(lock);
     handle.join().unwrap();
-    let out = result.unwrap_or_else(|_| panic!("watcher waited for {name}"));
+    let out = result.expect("watcher waited for the board lock");
     assert!(out.status.success(), "{out:?}");
     let log = String::from_utf8(out.stdout).unwrap();
     assert!(!log.contains("watcher: cannot return tasks"), "{log}");
     assert!(!log.contains("watcher: tasks returned"), "{log}");
     assert_eq!(fs::read(h.data.join(FILE)).unwrap(), before);
-    assert!(output(&mut turn(&h), 0).contains("watcher: tasks returned 1"));
+    assert!(output(&mut watch(&h), 0).contains("watcher: tasks returned 1"));
     assert_eq!(rows(&h)[1]["host"], "watcher");
+}
+
+#[test]
+fn busy_encryption_skips_an_off_hours_turn_then_retries() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+
+    let h = setup();
+    let mut holder = common::Reaped(start_holder(&h));
+    let before = fs::read(h.data.join(FILE)).unwrap();
+    // Off-hours passes do not count toward --turns. A held day folder
+    // gives us a line after repair on each pass, including a silent skip.
+    let folder = fs::File::open(h.data.join("day")).unwrap();
+    folder.lock_shared().unwrap();
+    let mut watcher = common::Reaped(
+        native_command(&h, &["__day-watch"])
+            .env("CAREERBREW_NOW", "2026-12-02T02:00:00Z")
+            .env("CAREERBREW_NOTIFY", "off")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let stdout = watcher.0.stdout.take().unwrap();
+    let (send, lines) = std::sync::mpsc::channel();
+    let reader = thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            if send.send(line.unwrap()).is_err() {
+                break;
+            }
+        }
+    });
+    let next = || {
+        lines
+            .recv_timeout(Duration::from_secs(10))
+            .expect("watcher stalled")
+    };
+    let wake = || {
+        // SAFETY: the child is still owned and has not been reaped.
+        assert_eq!(
+            unsafe { libc::kill(watcher.0.id() as i32, libc::SIGUSR1) },
+            0
+        );
+    };
+    let expect_pass = || {
+        let line = next();
+        assert!(
+            line.starts_with("watcher: another program holds the day folder"),
+            "{line}"
+        );
+    };
+    // Startup publishes the watcher state before the first pass.
+    expect_pass();
+    let mode = fs::File::open(h.data.join(".encryption.lock")).unwrap();
+    mode.try_lock().unwrap();
+    stop(&mut holder.0);
+    wake();
+    expect_pass();
+    assert_eq!(fs::read(h.data.join(FILE)).unwrap(), before);
+    drop(mode);
+    drop(folder);
+    wake();
+    assert_eq!(next(), "watcher: tasks returned 1");
+    assert_eq!(rows(&h)[1]["host"], "watcher");
+    drop(watcher);
+    reader.join().unwrap();
 }
 
 #[test]
