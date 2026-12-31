@@ -10,6 +10,7 @@ use super::{
     competency_questions, complete_proposals, goal_item, inbox_items, merge_fresh, plain_or_absent,
     saved_ticket, task_list, top_gap, unmapped_task, Field, TicketSearch,
 };
+use crate::handover::{watch_blame, WATCH_SUGGESTIONS, WATCH_TASKS};
 use crate::steps::Ctx;
 use careerbrew_day::inbox::{self, cstr, ctext, Pairs};
 use careerbrew_vault::canon::Canon;
@@ -17,14 +18,6 @@ use careerbrew_vault::store::Store;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-
-/// Reuse the inbox reader to locate an impact that stopped a manual turn.
-pub(in crate::steps) fn invalid_impact(store: &Store, root: &Path) -> Option<usize> {
-    let mut recorded = Recorded::default();
-    task_list(store, &root.join("work/tasks.yaml"), true)?
-        .into_iter()
-        .position(|task| recorded.add(&Canon::Map(task)).is_none())
-}
 
 /// `inbox.SHIPPED`.
 const SHIPPED: [&str; 4] = ["commit", "pr", "github", "jira"];
@@ -383,7 +376,9 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     let mut tracked = Vec::new();
     let mut recorded = Recorded::default();
     let mut unmapped = Vec::new();
-    for task in task_list(store, &root.join("work/tasks.yaml"), true)? {
+    for task in
+        task_list(store, &root.join(WATCH_TASKS), true).or_else(|| watch_blame(WATCH_TASKS))?
+    {
         let task = Canon::Map(task);
         let status = match super::super::rust14::get(&task, "status") {
             None => "open",
@@ -449,7 +444,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     }
     fresh.extend(planned);
     fresh.extend(feed_rules(store, root)?);
-    fresh.extend(super::plugin_items(store, root)?);
+    fresh.extend(super::plugin_items(store, root).or_else(|| watch_blame(WATCH_SUGGESTIONS))?);
     let tickets_at = fresh.len();
     let (proposals, saved_refs, has_projects) = super::project_sources(store, root, &terms)?;
     let refs = has_projects.then_some(&saved_refs);

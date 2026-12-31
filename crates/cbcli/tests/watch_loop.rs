@@ -3110,6 +3110,297 @@ fn day_watch_on_reads_a_long_version_text_like_python() {
     }
 }
 
+const ONCE: &[&str] = &["day", "watch", "once"];
+
+fn one_cause(out: Output, expected: &str) {
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    let text = String::from_utf8(out.stderr).unwrap();
+    let causes: Vec<_> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("refused: - "))
+        .collect();
+    assert_eq!(causes, [expected], "{text}");
+    assert!(!text.contains("possible causes"), "{text}");
+}
+
+fn repaired(home: &Home) {
+    let out = home.run(ONCE);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+}
+
+#[test]
+fn once_names_a_link_in_place_of_a_file() {
+    let home = Home::new();
+    let path = home.data().join("metrics.jsonl");
+    std::os::unix::fs::symlink(".plaintext", &path).unwrap();
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. A data file or folder is a link, or a folder is in the place of a file. Put the real one back.",
+    );
+    fs::remove_file(path).unwrap();
+    home.write("metrics.jsonl", "");
+    repaired(&home);
+}
+
+#[test]
+fn once_names_a_folder_in_place_of_a_file() {
+    let home = Home::new();
+    let path = home.data().join("work/board.jsonl");
+    fs::create_dir(&path).unwrap();
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. A data file or folder is a link, or a folder is in the place of a file. Put the real one back.",
+    );
+    fs::remove_dir(path).unwrap();
+    home.write("work/board.jsonl", "");
+    repaired(&home);
+}
+
+#[test]
+fn once_names_a_link_to_an_empty_growth_folder() {
+    let home = Home::new();
+    let empty = home.dir.path().join("empty");
+    fs::create_dir(&empty).unwrap();
+    std::os::unix::fs::symlink(empty, home.data().join("growth")).unwrap();
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. A data file or folder is a link, or a folder is in the place of a file. Put the real one back.",
+    );
+}
+
+#[test]
+fn once_cannot_use_a_plugin_suggestion_with_a_large_integer() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write(
+        "day/suggestions.jsonl",
+        r#"{"origin":"plugin:demo","plugin":"demo","ref":"one","what":"Review","why":"Due today","extra":9223372036854775808}"#,
+    );
+    let out = home.run(ONCE);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        "error: day/suggestions.jsonl: cannot use the suggestions (fix: check its last change, or restore a backup). Nothing was changed.\n"
+    );
+}
+
+#[test]
+fn once_names_broken_suggestions() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("day/suggestions.jsonl", "broken\n");
+    let out = home.run(ONCE);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        "error: day/suggestions.jsonl: cannot use the suggestions (fix: check its last change, or restore a backup). Nothing was changed.\n"
+    );
+    home.write("day/suggestions.jsonl", "");
+    repaired(&home);
+}
+
+#[test]
+fn once_names_an_empty_task_file() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "");
+    let out = home.run(ONCE);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        "error: work/tasks.yaml: cannot use the task list (fix: check its last change, or restore a backup). Nothing was changed.\n"
+    );
+    home.write("work/tasks.yaml", ONE_TASK);
+    repaired(&home);
+}
+
+#[test]
+fn once_names_another_checkout() {
+    let home = Home::new();
+    one_cause(
+        home.command(ONCE)
+            .env("CAREERBREW_NATIVE_REPO", home.dir.path())
+            .output()
+            .unwrap(),
+        "Manual turn stopped. Cannot match the program to this checkout. Rebuild it in this checkout.",
+    );
+    repaired(&home);
+}
+
+#[test]
+fn once_names_an_incomplete_clock() {
+    let home = Home::new();
+    one_cause(
+        home.command(ONCE)
+            .env("CAREERBREW_NOW", "2026-12-03")
+            .output()
+            .unwrap(),
+        "Manual turn stopped. Cannot use the clock override. Set CAREERBREW_NOW to a full date and time with seconds.",
+    );
+    repaired(&home);
+}
+
+#[test]
+fn watch_status_with_an_unknown_state_keeps_the_original_advice() {
+    let home = Home::new();
+    home.write("day/watch.json", r#"{"state":"unknown"}"#);
+    let out = home.run(&["day", "watch", "status"]);
+    assert_eq!(out.status.code(), Some(64));
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap(),
+        r#"refused: this input is not supported.
+refused: possible causes; it may be none of these:
+refused: - Another watcher is already running, so check careerbrew day watch status.
+refused: - Check day/watch.json for an invalid version or one outside the native numeric range. A version written as text must use ASCII digits and fit a signed 64-bit integer.
+refused: - A team file has a broken mapping or an invalid selected setting, so restore the team file from a backup.
+refused: - The plugins key in plugins.lock.json must map names to objects, so restore the file from a backup.
+refused: - A kept work record has invalid fields, so restore the named file from a backup.
+refused: - The watcher state in day/watch.json cannot be read, so restore it from a backup.
+refused: - An evidence timestamp is null, so restore work/evidence.jsonl from a backup.
+refused: - day/watch.json cannot be read, so delete day/watch.json and try again.
+refused: - A git source has invalid authors, so restore the source list from a backup.
+refused: - A calendar has a nested calendar or text after its end, so restore it from a backup.
+refused: - The me field cannot hold a number, true, a date or a nested list, so write a list of email addresses.
+refused: - The last good mail check uses a dotted date, so restore day/cursors.json from a backup.
+refused: - A result, original, task, day plan or long-term goal has an invalid shape, so restore the named file from a backup.
+refused: - A saved count cannot be read as a whole number or is a boolean, so use careerbrew config set with a number in the stated range.
+refused: - The nonempty notify_quiet_hours setting cannot be parsed, so use careerbrew config set notify_quiet_hours 19:00-08:00.
+refused: - An invalid timezone, ladder collection or noniterable project_priority needs the example in careerbrew config set.
+native: unsupported day.watch
+"#
+    );
+}
+
+#[test]
+fn once_names_a_relative_metrics_folder() {
+    let home = Home::new();
+    home.write("settings.yaml", "metrics_share: true\n");
+    one_cause(
+        home.command(ONCE).env("CAREERBREW_METRICS_DIR", "weekly").output().unwrap(),
+        "Manual turn stopped. Cannot use the metrics folder. Set CAREERBREW_METRICS_DIR to a full path.",
+    );
+    home.write("settings.yaml", "metrics_share: false\n");
+    repaired(&home);
+}
+
+#[test]
+fn once_does_not_call_readable_suggestions_damaged() {
+    for (work, row) in [
+        (
+            false,
+            r#"{"origin":"planner","ref":"one","what":"Review","why":"Due today"}"#,
+        ),
+        (
+            true,
+            r#"{"origin":"plugin:demo","plugin":"demo","ref":"two","what":"Review","why":"Due today","accept":"sample","task":"","link":"","at":"2026-12-03T09:00:00+00:00"}"#,
+        ),
+    ] {
+        let home = Home::new();
+        if work {
+            home.write("work/tasks.yaml", ONE_TASK);
+        }
+        home.write("day/suggestions.jsonl", row);
+        let out = home.run(ONCE);
+        let text = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !text.contains("Restore") && !text.contains("damaged"),
+            "{text}"
+        );
+        one_cause(out, "Manual turn stopped. Cannot build today's inbox from the saved data. Run careerbrew day check.");
+        fs::remove_file(home.data().join("day/suggestions.jsonl")).unwrap();
+        repaired(&home);
+    }
+}
+
+#[test]
+fn once_does_not_call_a_user_proposal_a_broken_inbox() {
+    let home = Home::new();
+    home.write(
+        "work/tasks.yaml",
+        &ONE_TASK.replace("status: open", "status: proposed"),
+    );
+    one_cause(home.run(ONCE), "Manual turn stopped. Cannot build today's inbox from the saved data. Run careerbrew day check.");
+    home.write("work/tasks.yaml", ONE_TASK);
+    repaired(&home);
+}
+
+#[test]
+fn once_names_extra_knowledge_with_and_without_work() {
+    for work in [false, true] {
+        let home = Home::new();
+        if work {
+            home.write("work/tasks.yaml", ONE_TASK);
+        }
+        one_cause(
+            home.command(ONCE)
+                .env("CAREERBREW_EXTRA_KNOWLEDGE", "1")
+                .output()
+                .unwrap(),
+            "Manual turn stopped. Extra knowledge is enabled. Unset CAREERBREW_EXTRA_KNOWLEDGE.",
+        );
+        repaired(&home);
+    }
+}
+
+#[test]
+fn once_names_a_setting_with_the_wrong_type() {
+    let home = Home::new();
+    home.write("settings.yaml", "serve_port: [8000]\n");
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. Cannot use the watcher settings. Check the values in settings.yaml.",
+    );
+    home.write("settings.yaml", "serve_port: 8000\n");
+    repaired(&home);
+}
+
+#[test]
+fn once_names_the_daily_scan_check_for_a_numeric_role() {
+    let home = Home::new();
+    home.write("machine.yaml", "role: 1\n");
+    home.write("settings.yaml", "jobs_scan_daily: true\n");
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. Cannot check whether the daily scan is due. Check jobs/daily-scan.json and the role in machine.yaml.",
+    );
+}
+
+#[test]
+fn once_names_the_enabled_daily_scan() {
+    let home = Home::new();
+    home.write("settings.yaml", "jobs_scan_daily: true\n");
+    home.write("jobs/daily-scan.json", r#"{"runs":3}"#);
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. Cannot check whether the daily scan is due. Check jobs/daily-scan.json and the role in machine.yaml.",
+    );
+    home.write("jobs/daily-scan.json", r#"{"runs":[]}"#);
+    repaired(&home);
+}
+
+#[test]
+fn once_names_cpu_history() {
+    let home = Home::new();
+    home.write("day/watch.json", r#"{"state":"on","cpu_history":1}"#);
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. The cpu_history field in day/watch.json must be a list. Restore the list from a backup.",
+    );
+    home.write("day/watch.json", r#"{"state":"on","cpu_history":[]}"#);
+    repaired(&home);
+}
+
+#[test]
+fn once_names_a_bad_cursor_time() {
+    let home = Home::new();
+    home.write("day/cursors.json", r#"{"feed":{"at":"invalid"}}"#);
+    one_cause(
+        home.run(ONCE),
+        "Manual turn stopped. Cannot use the source cursors in day/cursors.json. Check each source and its time.",
+    );
+    home.write("day/cursors.json", "{}");
+    repaired(&home);
+}
+
 #[test]
 fn a_refused_watch_once_creates_no_day_folder_or_results_lock() {
     let home = Home::new();
@@ -3125,6 +3416,12 @@ fn a_refused_watch_once_creates_no_day_folder_or_results_lock() {
     let out = home.run(&["day", "watch", "once"]);
     assert_eq!(out.status.code(), Some(64), "{out:?}");
     assert!(!day.exists(), "a refused watch must leave no day folder");
+    one_cause(
+        out,
+        "Manual turn stopped. Cannot build today's log from the saved data. Run careerbrew day check.",
+    );
+    fs::remove_file(home.data().join("work/feed/events.jsonl")).unwrap();
+    repaired(&home);
 }
 
 /// A home with no work that keeps one row takes the work turn (#1835).
