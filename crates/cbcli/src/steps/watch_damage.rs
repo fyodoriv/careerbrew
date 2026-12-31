@@ -117,17 +117,18 @@ pub(in crate::steps) fn web(store: &Store, root: &Path) -> Option<String> {
 
 /// Check common inputs before a manual turn. Only sent_days knows whether
 /// the turn needs the PM history and resets.
-const TURN_FILES: &[&str] = &[
-    "settings.yaml",
-    "profile.yaml",
-    "sensitive-terms.txt",
-    "machine.yaml",
-    "work/team.yaml",
-    "metrics.jsonl",
-    "day/watch.json",
-    "day/cursors.json",
-    "day/inbox.json",
-    "day/signal-resets.json",
+/// The flag is true when the reader treats false values as an empty mapping.
+const TURN_FILES: &[(&str, bool)] = &[
+    ("settings.yaml", false),
+    ("profile.yaml", true),
+    ("sensitive-terms.txt", false),
+    ("machine.yaml", true),
+    ("work/team.yaml", true),
+    ("metrics.jsonl", false),
+    ("day/watch.json", true),
+    ("day/cursors.json", true),
+    ("day/inbox.json", true),
+    ("day/signal-resets.json", true),
 ];
 
 pub(in crate::steps) fn manual_files(store: &Store, root: &Path) -> Option<String> {
@@ -147,14 +148,9 @@ pub(in crate::steps) fn manual_files(store: &Store, root: &Path) -> Option<Strin
             ));
         }
     }
-    TURN_FILES.iter().find_map(|&file| {
-        // The manual readers use an empty mapping for false values.
-        let empty_ok = !matches!(
-            file,
-            "settings.yaml" | "metrics.jsonl" | "sensitive-terms.txt"
-        );
-        file_problem(store, root, file, empty_ok)
-    })
+    TURN_FILES
+        .iter()
+        .find_map(|&(file, empty_ok)| file_problem(store, root, file, empty_ok))
 }
 
 /// The stop for a file that is not what its name says. A missing file and an
