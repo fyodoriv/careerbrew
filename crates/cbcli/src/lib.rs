@@ -271,6 +271,21 @@ impl Invocation {
             }
             self.path.push(word);
         }
+        // Neither the normal parser nor the unknown-option path may echo a score value.
+        if (self.path == ["sync", "export"] || self.path == ["sync", "import"])
+            && unknown
+                .iter()
+                .chain(&self.rest)
+                .take_while(|word| word.as_str() != "--")
+                .any(|word| word.starts_with("--scores="))
+        {
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("usage: careerbrew sync {} --scores <file>\n", self.path[1]),
+                code: 2,
+                emit_event: false,
+            });
+        }
         if !unknown.is_empty() {
             let name = self.path.join(".");
             return match args::read_with_extras(reg, &name, &self.rest, unknown) {

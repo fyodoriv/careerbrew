@@ -289,6 +289,35 @@ fn assert_changes_only(old_revision: &str, new_revision: &str, added: &[&str], c
 }
 
 #[test]
+fn lesson_scores_only_adds_a_flag_to_the_two_sync_actions() {
+    let new = "lesson-scores-3170";
+    let old = include_str!("fixtures/capture/catalog-chain.in")
+        .lines()
+        .skip_while(|line| !line.contains(new))
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .nth(1)
+        .unwrap();
+    let commands = ["sync.export", "sync.import"];
+    assert_changes_only(old, new, &[], &commands);
+    let (before, after) = (actions(old), actions(new));
+    for command in commands {
+        let mut expected = named(&before, command).clone();
+        expected["args"].as_array_mut().unwrap().insert(
+            0,
+            json!({
+                "name":"scores", "flag":"--scores", "kind":"flag", "choices":null,
+                "required":false, "many":false, "default":null,
+                "help":"transfer only public lesson scores in either direction"
+            }),
+        );
+        assert_eq!(named(&after, command), &expected);
+    }
+    assert_http_delta(old, new, &after);
+}
+
+#[test]
 fn only_bulk_inbox_actions_gain_a_review_code() {
     let (old, new) = ("work-day-goals-v37", "inbox-review-v38");
     let groups = ["day.accept-all", "day.dismiss-all"];

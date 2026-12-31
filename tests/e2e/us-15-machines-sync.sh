@@ -16,14 +16,18 @@ out="$(cb pair init)"
 expect "$out" "not printed" "pairing key is not printed into a piped transcript"
 expect "$(cb sync export "$SCRATCH/to-personal.cbsync" 2>&1 || true)" "corporate data stays on the corporate machine" "error case: corporate export refused"
 [ ! -e "$SCRATCH/to-personal.cbsync" ] || fail "a corporate bundle was written"
+cb sync export --scores "$SCRATCH/work-scores" >/dev/null
 # personal machine (same pairing key file stands in for `pair join`)
 export CAREERBREW_HOME="$PERS"
 cb init >/dev/null
 cb machine set personal >/dev/null
+expect "$(cb sync import --scores "$SCRATCH/work-scores")" "Imported lesson scores" "personal accepts public scores"
+cb sync export --scores "$SCRATCH/home-scores" >/dev/null
 cb jobs log "Example Shop" practice applied >/dev/null
 cb sync export "$SCRATCH/to-corp.cbsync" >/dev/null
 export CAREERBREW_HOME="$CORP"
 expect "$(cb sync import "$SCRATCH/to-corp.cbsync")" "imported bundle from personal" "corporate imports settings only"
+expect "$(cb sync import --scores "$SCRATCH/home-scores")" "Imported lesson scores" "corporate accepts public scores"
 [ ! -e "$CORP/jobs/applications.jsonl" ] || fail "job-hunt data reached the corporate machine"
 export CAREERBREW_HOME="$PERS"
 expect "$(cb sync import "$SCRATCH/to-corp.cbsync" 2>&1 || true)" "another personal machine" "error case: same-role bundle refused"

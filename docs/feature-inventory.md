@@ -106,7 +106,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 <a name="backup"></a>
 ### Encrypted backup and machine pairing
 
-**Foundation · Rank 5.** `careerbrew backup create` writes a verified restic snapshot. Pairing shares permitted settings through `careerbrew sync export`. [Workflow guide](privacy.md#backups).
+**Foundation · Rank 5.** `careerbrew backup create` writes a verified restic snapshot. Pairing shares permitted settings through `careerbrew sync export`. Use `--scores` on export and import to move public AI lesson scores by hand in either direction. [Workflow guide](privacy.md#backups).
 
 **Setup (4/5)** — Backup key or trusted pairing material and second machine if needed.
 
@@ -614,7 +614,7 @@ ASCII letter or digit. The ID can also contain dots, underscores, colons
 and hyphens, up to 64 characters in total.
 
 `work start` checks Codex hook approvals before printing a worker launch. [Launch tests](../crates/cbcli/tests/step_work_start.rs) cover both hosts.
-`work chat` checks the current token count and saves encrypted notes for the next worker. [Chat tests](../crates/cbcli/tests/step_work_chat.rs) cover both hosts.
+`work chat` checks token counts and saves encrypted notes. For GitHub issues it posts the handover on the board and reads it there if the note expires or is evicted. `work start` identifies the open handover and `work measure --step 4` counts covered days. [Chat tests](../crates/cbcli/tests/step_work_chat.rs) cover both hosts.
 
 Numbered issue claims protect handovers. Workers post and read one encrypted message at a time. [Board tests](../crates/cbcli/tests/step_work_board.rs) cover competing chats.
 

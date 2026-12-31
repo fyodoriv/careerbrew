@@ -94,6 +94,7 @@ fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
             | ("exercises.list", "--number")
             | ("day.start", "--gate")
             | ("teach.next", "--daily")
+            | ("sync.export" | "sync.import", "--scores")
             | (
                 "work.proofs.list",
                 "--check" | "--one-to-one" | "--week-page" | "--prep"
