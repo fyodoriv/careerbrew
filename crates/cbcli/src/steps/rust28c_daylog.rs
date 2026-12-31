@@ -659,8 +659,8 @@ fn save<T>(
     let (terms, _) = ctx.scan_terms()?;
     let repo = crate::steps::rust21::repo();
     let mut today = given.map_or_else(|| DayPlan::new(wall), |day| *day);
-    // The watcher rebuilds the log with the same saved due dates as its plan.
-    today.python_due |= watch;
+    // Every view reads the due dates accepted by the day plan.
+    today.python_due = true;
     today.remote_calendars |= remote;
     if checking {
         today.calendar_read = meetings::CalendarRead::Check;

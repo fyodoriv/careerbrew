@@ -190,3 +190,51 @@ fn explicit_default_knowledge_keeps_the_day_native() {
         );
     }
 }
+
+#[test]
+fn saved_due_dates_keep_the_python_log_on_start_and_day_log() {
+    let records: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/day_log.json")).unwrap();
+    let case = records["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "tasks")
+        .unwrap();
+    strict(case["now"].as_str().unwrap());
+    // Both dates are beyond the Python fixture's urgency and risk windows.
+    // The planned task must still appear in the same place in the full log.
+    for due in ["20261210", "2026-W50-2"] {
+        let mut tasks: serde_json::Value =
+            serde_json::from_str(case["files"]["work/tasks.yaml"].as_str().unwrap()).unwrap();
+        tasks["tasks"][2]["due"] = due.into();
+        for args in [
+            &["day", "log"][..],
+            &["start", "--no-web", "--no-watch", "--no-refresh"],
+            &["start", "--no-web", "--no-watch"],
+        ] {
+            let mut home = prepare_setup(&Setup {
+                id: "saved-due-log",
+                cli: &[],
+                files: &[
+                    (".plaintext", ""),
+                    (
+                        "settings.yaml",
+                        "timezone: America/New_York\nrun_pages: false\n",
+                    ),
+                    ("work/tasks.yaml", ""),
+                ],
+            });
+            native_checkout(&mut home);
+            std::fs::write(home.data.join("work/tasks.yaml"), tasks.to_string()).unwrap();
+            let out = native_command(&home, args).output().unwrap();
+            assert_eq!(out.status.code(), Some(0), "{due} {args:?}: {out:?}");
+            let log = std::fs::read_to_string(home.data.join("day/log-2026-11-05.md")).unwrap();
+            assert!(
+                log.contains("- t003 Read the cache paper (added by agent: see #9)"),
+                "{log}"
+            );
+            assert_eq!(log, case["log"].as_str().unwrap(), "{due} {args:?}");
+        }
+    }
+}
