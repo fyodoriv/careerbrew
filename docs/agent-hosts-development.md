@@ -522,6 +522,20 @@ Prediction recorded against 97555bc51, before the change.
   cannot be identified, hand the command back to the same app.
 - **Anchor** — US-124 and the second review of #3521 on b0567c556.
 
+### Hold the previous launch path during a new request (#3521)
+
+- **Hypothesis** — Sampling the previous lock misses a queued command.
+  Holding that path until all current lookups finish should exclude the
+  old command while unrelated new lookups continue together.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Pause a previous command at its first lock attempt and release it during
+  the new panel lookup. Also leave an older empty lock in place.
+- **Success** — One creation, one switch and no draft changes. No automatic
+  launch over an unverified older lock. All three independent pairs overlap.
+- **Pivot** — Stop on a duplicate, interference between different targets,
+  a changed byte or one removal of a previous command’s lock.
+- **Anchor** — US-46 and both reviews of #3521 on a3d2f17dd.
+
 ### Recover a refused request inside the panel (#3460)
 
 - **Hypothesis** — Generic errors still suggest opening another browser. A hidden approval tab keeps requesting codes, preventing the desktop service from going idle.
