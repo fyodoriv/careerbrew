@@ -301,6 +301,16 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             args.accept(&["again", "via", "record", "json"]);
             return Some(stop);
         }
+        if sender {
+            let rel = careerbrew_day::pm_learn::sent_relative(&prior.to_string());
+            if ctx.root.join(&rel).is_symlink() {
+                args.accept(&["again"]);
+                let mut stop =
+                    damaged_stop(format!("Use a regular file for {rel} before sending."));
+                stop.code = 2;
+                return Some(stop);
+            }
+        }
     }
     if name == "day.send" {
         let previous_workday = Day(cfg.inputs.previous_workdays(day.0).next()?);
@@ -2793,7 +2803,14 @@ fn next_without_task(
     use careerbrew_day::results;
     use careerbrew_feed::feed;
     let day = today.day.to_string().parse().ok()?;
-    let results = results::load(&ctx.root, day).ok()?;
+    let rel = results::relative(day);
+    let path = ctx.root.join(&rel);
+    if path.is_symlink() || path.is_dir() {
+        return None;
+    }
+    let Ok(results) = results::load(&ctx.root, day) else {
+        return Some(Err(super::rust15::unread_record(&rel)));
+    };
     let shipped = results.iter().any(|row| {
         matches!(
             row["kind"].as_str(),
@@ -2814,9 +2831,6 @@ fn next_without_task(
     let available = window.min((work_end - wall).div_euclid(60_000_000));
     if available >= 5 {
         let rel = "work/feed/events.jsonl";
-        if ctx.root.join(rel).is_symlink() {
-            return None;
-        }
         let Ok(rows) = feed::load(&ctx.root) else {
             return Some(Err(super::rust15::unread_record(rel)));
         };

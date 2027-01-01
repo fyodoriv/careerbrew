@@ -31,7 +31,7 @@ A lock or output written without reading its contents does not count.
 | `work/board.jsonl` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/.board.jsonl.lock` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/feed/direct-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
-| `work/feed/events.jsonl` | – | R | R | R | R | R | R | R | R | R | R | R | R |
+| `work/feed/events.jsonl` | – | R¹ | R¹ | R | R | R | R | R | R | R | R | R | R |
 | `work/feed/feed-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
 | `work/feed/originals.jsonl` | – | – | – | R | R | R | R | R | R | R | R | R | R |
 | `day/calendars.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
@@ -55,16 +55,20 @@ A lock or output written without reading its contents does not count.
 | `day/log-D.md` | – | – | – | R | R | R | R | – | – | – | – | – | – |
 | `day/plan-D.json` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 | `day/pm-D.md` | – | – | – | – | R | R | R | – | – | – | – | – | – |
-| `day/pm-sent-D.md` | – | – | – | – | R | R | R | R | R | R | R | – | R |
+| `day/pm-sent-D.md` | – | – | – | – | R¹ | R² | R | R | R | R | R | – | R |
 | `day/pm-sent-outcome-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
 | `day/pm-sent-receipt-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
 | `day/pm-sending-D.json` | – | – | – | – | – | R | – | – | – | – | – | – | – |
-| `day/pm-shown-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
+| `day/pm-shown-D.json` | – | – | – | – | R¹ | R | R | R | R | R | R | – | R |
 | `day/pm-edits.jsonl` | – | – | – | – | R | R | R | – | – | – | – | – | R |
 | `day/pm-resets.json` | – | – | – | – | R | R | R | – | – | – | – | – | – |
 | `day/work-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | – |
-| `day/D.jsonl` | – | R | R | R | R | R | R | – | – | – | – | – | – |
+| `day/D.jsonl` | – | R³ | R³ | R | R | R | R | – | – | – | – | – | – |
 | `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+
+¹ These readers follow links and check the target contents. Grade also stops if the previous workday’s sent or shown target is missing.
+² Send requires a regular file for the previous sent update. A readable link gives exit 2 without backup advice.
+³ Next and focus name today’s unreadable log and exit 1. A link or folder keeps exit 64.
 
 The agent wildcard excludes the events file listed above it.
 A watcher turn also rebuilds the inbox from suggestions and signal resets.
