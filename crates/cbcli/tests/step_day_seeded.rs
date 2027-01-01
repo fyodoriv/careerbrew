@@ -217,12 +217,12 @@ fn day_plan_skips_an_outlook_connector_without_a_token() {
 }
 
 #[test]
-fn other_extra_knowledge_values_are_handed_over() {
+fn non_flag_knowledge_values_are_handed_over() {
     strict(NOW);
     for args in [&["day", "log"][..], &["day", "send"]] {
         let mut home = home();
-        with_env(&mut home, "CAREERBREW_EXTRA_KNOWLEDGE", "1");
-        assert_refused(&home, args, "extra knowledge 1");
+        with_env(&mut home, "CAREERBREW_EXTRA_KNOWLEDGE", "other");
+        assert_refused(&home, args, "extra knowledge other");
     }
 }
 

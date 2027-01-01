@@ -361,7 +361,7 @@ fn staged_inbox_decisions_rebuild_the_log_as_python_does() {
 }
 
 #[test]
-fn an_unattached_source_for_a_prep_project_hands_over_unwritten() {
+fn an_undated_prep_project_accepts_a_source_without_adding_an_event() {
     let record = fixture();
     let case: Value =
         serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
@@ -374,12 +374,14 @@ fn an_unattached_source_for_a_prep_project_hands_over_unwritten() {
         "work/projects.yaml",
         "projects:\n  sample: {title: Sample, kind: prep, tasks: [], sources: []}\n",
     );
-    forwards(
-        &home,
-        case["route"].as_str().unwrap(),
-        &json!({}),
-        "the source could change a prep gate",
-    );
+    let (status, body) = served(&home.post(case["route"].as_str().unwrap(), &json!({})));
+    assert_eq!(status, 200, "{body}");
+    let answer: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(answer["item"]["status"], "accepted");
+    let files = home.files();
+    let projects = files["work/projects.yaml"].as_str().unwrap();
+    assert_eq!(projects.matches("https://example.com/guide").count(), 1);
+    assert!(!projects.contains("event_on"));
 }
 
 #[test]
@@ -541,6 +543,17 @@ fn suggested_home() -> (Home, [&'static str; 12]) {
 #[cfg(target_os = "linux")]
 #[test]
 fn queued_suggest_and_refresh_leave_both_files_purged() {
+    queued_refresh(&["day", "inbox"]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn queued_watcher_leaves_both_files_purged() {
+    queued_refresh(&["day", "watch", "once"]);
+}
+
+#[cfg(target_os = "linux")]
+fn queued_refresh(args: &[&str]) {
     let (home, suggest) = suggested_home();
     let inbox = home.data().join("day/inbox.lock");
     let sibling = home.data().join("day/.suggestions.jsonl.lock");
@@ -551,7 +564,17 @@ fn queued_suggest_and_refresh_leave_both_files_purged() {
         .unwrap();
     wait_for_inbox_lock(&purge, &sibling);
     let queued = home.native(&suggest).spawn().unwrap();
-    let refresh = home.native(&["day", "inbox"]).spawn().unwrap();
+    let refresh = home
+        .native(args)
+        .env(
+            "CAREERBREW_NATIVE_REPO",
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .canonicalize()
+                .unwrap(),
+        )
+        .spawn()
+        .unwrap();
     wait_for_inbox_lock(&queued, &inbox);
     wait_for_inbox_lock(&refresh, &inbox);
     drop(pause);

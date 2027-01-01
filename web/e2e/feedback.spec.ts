@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
+import { openView } from "./open-view";
 
 // Issue #57: every input and action shows a loading state while it runs and an error with the fix when it fails.
 // Each case holds the request open (to see "working"), then answers 500 (to see the error and its fix).
@@ -40,7 +41,7 @@ test.afterEach(async ({ page }) => {
   expect((page as unknown as { __errors: string[] }).__errors).toEqual([]);
 });
 
-const go = (page: Page, name: string) => page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true }).click();
+const go = openView;
 
 test("Dashboard: a failed load shows the error and its fix", async ({ page }) => {
   const release = await slowFailure(page, "**/api/focus/*", "GET");  // each block has its own endpoint (issue #142)

@@ -803,6 +803,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ctx,
         Opts {
             started: true,
+            reader: Some(crate::steps::rust15::DayReader::Run),
             growth,
             extra_rows: true,
             team: true,
@@ -826,6 +827,9 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         }
         Err(_) => return None,
     };
+    if let Some(stop) = crate::steps::rust15::pm_input_stop(root, &plan.prior) {
+        return Some(stop);
+    }
     let repo = crate::steps::unowned::repo_root()?;
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     if !home.is_absolute() {

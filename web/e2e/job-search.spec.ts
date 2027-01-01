@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { NOW, OUT, TOKEN } from "../playwright.config";
 import { company, day, switchData, type Payload } from "./switch-data";
+import { openView } from "./open-view";
 
 // US-117: the job-search command center. On the shared seed (career-ops reports, a strategy, no
 // job-search goal yet) every block shows: the openings come from the scan with their source, and the empty target
@@ -10,16 +11,18 @@ import { company, day, switchData, type Payload } from "./switch-data";
 test("Command center: every block shows from the seed, the openings with their source, and the first action asks for the target", async ({ page }) => {
   const writes: string[] = [];
   page.on("request", (r) => { if (r.method() !== "GET" && !/\/api\/(session|timing)/.test(r.url())) writes.push(`${r.method()} ${r.url()}`); });
-  await page.goto(`/#token=${TOKEN}`);
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Command center", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Command center" })).toBeVisible();
-  for (const name of ["Next 3 actions", "Target and timeline", "Pipeline", "Latest openings", "Target companies", "Study plan", "Measures", "This week's job news", "Hours"]) {
-    await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
-  }
+  await page.goto(`/#/jobs&token=${TOKEN}`);
+  await expect(page.getByRole("region", { name: "Pipeline", exact: true })).toBeVisible();
   const next = page.getByRole("region", { name: "Next 3 actions", exact: true });
   await expect(next.locator("ol > li")).toHaveCount(3);
   await expect(next.locator("ol > li").first()).toContainText("Set your target");
   await expect(next.getByText('careerbrew goals set "<role>" --kind job-search --date <YYYY-MM-DD>')).toBeVisible();
+  await page.getByRole("link", { name: "Target, openings, news and hours" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Command center" })).toBeVisible();
+  for (const name of ["Target and timeline", "Latest openings", "Target companies", "Study plan", "Measures", "This week's job news", "Hours"]) {
+    await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("region", { name: /^(Pipeline|Next 3 actions)$/ })).toHaveCount(0);
   const openings = page.getByRole("region", { name: "Latest openings", exact: true });
   await expect(openings.getByRole("columnheader")).toHaveText(["Report", "Score / 100", "Company", "Role", "Source"]);
   await expect(openings.locator("tbody tr").first()).toBeVisible();
@@ -54,6 +57,7 @@ test("Command center: a target plans its milestones back from the start day, and
   await expect(target.locator("li[aria-current=step]")).toContainText("Applications out to your target companies");
   await expect(target.getByText(/in 7 days/)).toBeVisible();
   await expect(target).not.toContainText(/\d{4}-\d{2}-\d{2}/);  // dates read as "Tue Mar 12", never ISO
+  await openView(page, "Job hunt");
   await expect(page.getByRole("region", { name: "Pipeline", exact: true })).toContainText("yes, quiet 9 days");
   await expect(page.getByRole("region", { name: "Next 3 actions", exact: true })).toContainText("Follow up with Synthetic Co");
 });
@@ -68,9 +72,9 @@ test("Command center: a job-switch file shows the ranked companies, Ask first, E
     await route.fulfill({ response: res, json: d });
   });
   await page.goto(`/#/search&token=${TOKEN}`);
-  // The shortlist and the plan come right after Next 3 actions: they answer "which company, and what this week".
-  await expect(page.locator("section[data-block]").nth(1)).toHaveAttribute("data-block", "search-companies");
-  await expect(page.locator("section[data-block]").nth(2)).toHaveAttribute("data-block", "search-study");
+  // The shortlist and the plan lead this detail page: they answer "which company, and what this week".
+  await expect(page.locator("section[data-block]").nth(0)).toHaveAttribute("data-block", "search-companies");
+  await expect(page.locator("section[data-block]").nth(1)).toHaveAttribute("data-block", "search-study");
   const companies = page.getByRole("region", { name: "Companies to apply to", exact: true });
   await expect(companies.locator("thead th")).toHaveText(["#", "Company", "Goal fit", "Where you can work remotely", "Remote in Canada", "When to apply"]);
   await expect(companies.locator("tbody tr")).toHaveCount(2);
@@ -323,14 +327,13 @@ test("Command center: a cached setting does not run ops status after the scan is
   const openings = page.getByRole("region", { name: "Latest openings", exact: true });
   await expect(openings).toContainText("3 new postings");
 
-  const views = page.getByRole("navigation", { name: "Views" });
-  await views.getByRole("link", { name: "Today", exact: true }).click();
+  await openView(page, "Today");
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   scan.on = false;
   let release = () => {};
   scan.hold = new Promise<void>((r) => (release = r));  // the fresh setting is slow: only the cached one is there
   const before = scan.asked;
-  await views.getByRole("link", { name: "Command center", exact: true }).click();
+  await page.evaluate(() => { window.location.hash = "#/search"; });
   await expect(openings.locator("tbody tr").first()).toBeVisible();
   await page.waitForTimeout(500);
   expect(scan.asked).toBe(before);

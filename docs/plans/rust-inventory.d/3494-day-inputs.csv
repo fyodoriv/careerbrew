@@ -1,0 +1,1 @@
+crates/cbcli/tests/day_inputs.rs,keep-native,rust-00,Check day readers against individual records and writer snapshots read on two dates (#3494)

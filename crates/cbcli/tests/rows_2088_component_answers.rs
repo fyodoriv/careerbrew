@@ -1157,6 +1157,9 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
 
 /// Commands that only the native program has.
 const NEW_COMMANDS: &[&str] = &[
+    "study.next",
+    "study.answer",
+    "study.stats",
     "day.budget",
     "day.question.due",
     "jobs.levels-sign-in",

@@ -817,6 +817,19 @@ fn build(root: &Path) -> Result<Outputs> {
         };
         sources.by_id.insert((*id).to_owned(), entry);
     }
+    if let Some(study) = some(&base_file, "study_sources")? {
+        for (id, source) in entries(study, "study_sources")? {
+            let entry = Source {
+                checked: day(get(&source, "checked")?, &format!("{id} checked"))?,
+                title: need(&source, "title")?.clone(),
+                url: py_str(need(&source, "url")?)?,
+                kind: "research".to_owned(),
+            };
+            if sources.by_id.insert(id.clone(), entry).is_some() {
+                return Err(format!("duplicate study source {id}"));
+            }
+        }
+    }
     sources.frozen = sources.by_id.keys().cloned().collect();
     for (cid, company) in extra {
         files.push(write_company(&mut sources, cid, company)?);

@@ -1125,12 +1125,11 @@ fn update_inner(
             .flatten()
             .filter(|_| chat.is_none() || !pages.is_file() || script_current(&check, &repo))
     };
-    // Python takes over only before a checkout changes: each hand-over check
-    // runs before the branch return. The answer that decides it is kept, so no
-    // installer runs before a hand-over.
+    // Reuse a recent success if possible. Otherwise name the missing digest
+    // before switching branches or running an installer.
     let before = (hands_over && !returning).then(recent).flatten();
     if hands_over && before.is_none() && chat.is_none() && !version.releasing {
-        return None;
+        return crate::handover::blame("plugin entry in plugins.lock.json");
     }
     *reason = "Cannot prepare plugin copies or locate the program.";
     if step_file.is_some() {

@@ -103,6 +103,8 @@ struct Listed {
 
 #[derive(Default)]
 struct Roles {
+    // A board claim identifies a worker even when the archive has no role label.
+    counts: std::collections::BTreeMap<String, u64>,
     listed: std::collections::BTreeMap<String, Listed>,
     known: u64,
     coordinator: u64,
@@ -181,6 +183,7 @@ fn sessions(
                 .filter(|id| !id.is_empty() && !id.starts_with('-'))
                 .ok_or(BAD)?;
             let messages = row["message_count"].as_u64().ok_or(BAD)?;
+            roles.counts.insert(id.to_owned(), messages);
             roles.listed.insert(
                 id.to_owned(),
                 Listed {
@@ -412,13 +415,13 @@ fn short_cost(
     Ok((total, coverage))
 }
 
-fn worker_gaps(
+fn message_times(
     id: &str,
     count: u64,
-    updates: &[i64],
     (first, last): Window,
+    assistant_only: bool,
     read: &impl Fn(&[&str]) -> Reading<Value>,
-) -> Reading<Vec<i64>> {
+) -> Reading<BTreeSet<i64>> {
     let mut times = BTreeSet::new();
     let in_window = |time: i64| {
         chrono::DateTime::from_timestamp(time, 0)
@@ -449,11 +452,14 @@ fn worker_gaps(
                 .filter(|n| *n >= next)
                 .ok_or(INCOMPLETE)?;
             next = ordinal.checked_add(1).ok_or(INCOMPLETE)?;
+            seen += 1;
+            if assistant_only && row["role"] != "assistant" {
+                continue;
+            }
             let time = stamp(&row["timestamp"]).ok_or(BAD)?;
             if in_window(time) {
                 times.insert(time);
             }
-            seen += 1;
         }
         if seen >= count && messages.len() < 500 {
             break;
@@ -462,28 +468,213 @@ fn worker_gaps(
     if seen < count {
         return Err(INCOMPLETE);
     }
-    let (Some(&start), Some(&end)) = (times.first(), times.last()) else {
-        return Ok(Vec::new());
-    };
-    // A later merge cannot resume a chat. Only events inside its messages split pauses.
-    let span = start..=end;
-    times.extend(updates.iter().copied().filter(|at| span.contains(at)));
+    Ok(times)
+}
+
+fn commit_times(id: &str, read: &impl Fn(&[&str]) -> Reading<Value>) -> Reading<Vec<i64>> {
+    let mut times = Vec::new();
     let activity = read(&["session", "commits", id, "--local", "--json"])?;
     for commit in activity["commits"].as_array().ok_or(INCOMPLETE)? {
         if commit["missing"] == true || commit["ambiguous"] == true {
             return Err(INCOMPLETE);
         }
         let time = stamp(&commit["committed_at"]).ok_or(BAD)?;
-        if span.contains(&time) {
-            times.insert(time);
-        }
+        times.push(time);
     }
+    Ok(times)
+}
+
+fn worker_gaps(
+    id: &str,
+    count: u64,
+    updates: &[i64],
+    window: Window,
+    read: &impl Fn(&[&str]) -> Reading<Value>,
+) -> Reading<Vec<i64>> {
+    let mut times = message_times(id, count, window, false, read)?;
+    let (Some(&start), Some(&end)) = (times.first(), times.last()) else {
+        return Ok(Vec::new());
+    };
+    // A later merge cannot resume a chat. Only events inside its messages split pauses.
+    let span = start..=end;
+    times.extend(
+        updates
+            .iter()
+            .copied()
+            .chain(commit_times(id, read)?)
+            .filter(|at| span.contains(at)),
+    );
     Ok(times
         .iter()
         .zip(times.iter().skip(1))
         .map(|(a, b)| b - a)
         .filter(|gap| *gap >= 90 * 60)
         .collect())
+}
+
+fn median_minutes(seconds: &mut [i64]) -> f64 {
+    if seconds.is_empty() {
+        return 0.0;
+    }
+    seconds.sort_unstable();
+    let n = seconds.len();
+    (seconds[(n - 1) / 2] + seconds[n / 2]) as f64 / 120.0
+}
+
+struct Stop<'a> {
+    chat: &'a str,
+    claimed: i64,
+    board_time: i64,
+    confirmed: i64,
+    end: i64,
+}
+
+fn confirmed_stops(
+    board: &careerbrew_workday::task_board::Board,
+    window: Window,
+) -> Reading<Vec<Stop<'_>>> {
+    use careerbrew_workday::task_board::Kind;
+    use std::collections::HashMap;
+    if board.records().is_empty() {
+        return Err("no board history");
+    }
+    let midnight = |day: NaiveDate| day.and_time(chrono::NaiveTime::MIN).and_utc().timestamp();
+    let first = midnight(window.0);
+    let end = midnight(window.1.succ_opt().ok_or("invalid window")?);
+    if first >= end {
+        return Err("no complete days in this window");
+    }
+    // Stored rows follow the installed writer's rules. A commit cannot change them.
+    // Noon UTC on 2026-12-31 is about two hours after we verified the installation.
+    const PROVEN_REFRESH_FROM: i64 = 1_798_718_400;
+    let mut held = HashMap::<&str, (&str, i64, bool)>::new();
+    let mut latest = HashMap::<&str, i64>::new();
+    let mut waiting = HashMap::<&str, usize>::new();
+    let mut stops = Vec::<Stop>::new();
+    for row in board.records() {
+        let at = careerbrew_vault::clock::aware_at(&row.at)
+            .ok_or("damaged board time")?
+            .timestamp();
+        if !(first..end).contains(&at) {
+            continue;
+        }
+        let task = row.task.as_str();
+        let chat = row.chat.as_str();
+        if matches!(row.kind, Kind::Claim | Kind::Finished) {
+            if let Some(index) = waiting.remove(task) {
+                stops[index].end = at;
+            }
+        }
+        if matches!(row.kind, Kind::Claim | Kind::Finished | Kind::Handover) {
+            if let Some((holder, claimed, had_process)) = held.remove(task) {
+                // Board::take requires a proven exit to replace another holder directly.
+                // A refresh with a new process can also happen while the old one lives.
+                let returned = super::work_repair::watcher_row(row);
+                let cleared = had_process && row.process.is_none() && at >= PROVEN_REFRESH_FROM;
+                if returned || (row.kind == Kind::Claim && (chat != holder || cleared)) {
+                    if returned {
+                        waiting.insert(task, stops.len());
+                    }
+                    stops.push(Stop {
+                        chat: holder,
+                        claimed,
+                        board_time: latest[holder],
+                        confirmed: at,
+                        end: if returned { end } else { at },
+                    });
+                }
+            }
+            if row.kind == Kind::Claim {
+                held.insert(task, (chat, at, row.process.is_some()));
+            }
+        }
+        latest.insert(chat, at);
+    }
+    Ok(stops)
+}
+
+fn worker_activity(
+    chat: &str,
+    window: Window,
+    archive: Reading<&Archive>,
+    read: &impl Fn(&[&str]) -> Reading<Value>,
+) -> Reading<BTreeSet<i64>> {
+    let count = *archive?.roles.counts.get(chat).ok_or(INCOMPLETE)?;
+    let mut events = if count == 0 {
+        BTreeSet::new()
+    } else {
+        message_times(chat, count, window, true, read)?
+    };
+    events.extend(commit_times(chat, read)?);
+    Ok(events)
+}
+
+fn delays(
+    board: &careerbrew_workday::task_board::Board,
+    window: Window,
+    archive: Reading<&Archive>,
+    read: &impl Fn(&[&str]) -> Reading<Value>,
+) -> Reading<(f64, usize, usize)> {
+    let mut times = std::collections::HashMap::new();
+    let mut fallback = 0;
+    let mut seconds = Vec::new();
+    for stop in confirmed_stops(board, window)? {
+        if stop.board_time < stop.claimed
+            || stop.board_time > stop.confirmed
+            || stop.confirmed > stop.end
+        {
+            return Err("damaged board time");
+        }
+        // An incomplete chat has no trustworthy activity. Only its stops use board time.
+        let activity = times.entry(stop.chat).or_insert_with(|| {
+            worker_activity(stop.chat, window, archive, read).unwrap_or_default()
+        });
+        let start = activity
+            .range(stop.claimed..=stop.confirmed)
+            .next_back()
+            .copied()
+            .unwrap_or_else(|| {
+                fallback += 1;
+                stop.board_time
+            });
+        seconds.push(stop.end - start);
+    }
+    Ok((median_minutes(&mut seconds), seconds.len(), fallback))
+}
+
+pub(super) fn measurement_board(
+    legacy: bool,
+    load: impl FnOnce() -> Result<careerbrew_workday::task_board::Board, String>,
+) -> Result<careerbrew_workday::task_board::Board, String> {
+    if legacy {
+        return Err("CAREERBREW_WORK_LEGACY=1 skips the board".into());
+    }
+    load()
+}
+
+pub(super) fn report_stops(
+    board: Result<careerbrew_workday::task_board::Board, String>,
+    window: Window,
+    archive: Reading<&Archive>,
+    read: &impl Fn(&[&str]) -> Reading<Value>,
+    report: &mut Value,
+) {
+    report["stops_scope"] = Value::from(
+        "Only watcher returns, direct replacements and proven restarts count. Older unconfirmed stops are excluded.",
+    );
+    match board.and_then(|b| delays(&b, window, archive, read).map_err(str::to_owned)) {
+        Ok((minutes, total, fallback)) => {
+            report["stuck_minutes"] = Value::from(minutes);
+            report["stops"] = Value::from(total);
+            report["board_time_stops"] = Value::from(fallback);
+        }
+        Err(reason) => {
+            for key in ["stuck_minutes", "stops", "board_time_stops"] {
+                report[key] = Value::from("no data");
+                report[format!("{key}_reason")] = Value::from(reason.as_str());
+            }
+        }
+    }
 }
 
 impl Archive {
@@ -619,7 +810,7 @@ impl Archive {
         Ok(100.0 * roles.coordinator as f64 / total as f64)
     }
 
-    pub(super) fn stuck(
+    pub(super) fn long_silence(
         &self,
         window: Window,
         repo: Option<&Path>,
@@ -686,12 +877,7 @@ impl Archive {
         if !self.roles.listed.is_empty() || (gaps.is_empty() && self.roles.unknown) {
             return Err("worker activity or chat roles are incomplete");
         }
-        if gaps.is_empty() {
-            return Ok(0.0);
-        }
-        gaps.sort_unstable();
-        let n = gaps.len();
-        Ok((gaps[(n - 1) / 2] + gaps[n / 2]) as f64 / 120.0)
+        Ok(median_minutes(&mut gaps))
     }
 
     pub fn freeze(&self) -> Reading<(f64, Value)> {
@@ -809,6 +995,258 @@ mod tests {
             .is_err());
     }
 
+    use careerbrew_workday::task_board::{Board, Kind, Record};
+    use Kind::{Claim, Fact, Finished, Handover};
+
+    fn row(board: &mut Board, chat: &str, kind: Kind, number: u64, time: &str) {
+        board
+            .push(Record {
+                id: board.next_id(),
+                task: "issue:sample/one#42".into(),
+                kind,
+                number,
+                chat: chat.into(),
+                host: if chat == "@watcher" {
+                    "watcher"
+                } else {
+                    "codex"
+                }
+                .into(),
+                process: None,
+                at: format!("{FIRST}T{time}:00Z"),
+                text: if kind.message() { "note" } else { "" }.into(),
+                answers: None,
+            })
+            .unwrap();
+    }
+
+    fn sample(board: Result<Board, String>) -> Value {
+        let window = (FIRST.parse().unwrap(), "2026-01-11".parse().unwrap());
+        let archive =
+            fixture_archive(vec![listed("a", "/sample/orca/workspaces/widget/task")]).unwrap();
+        let read = |args: &[&str]| {
+            Ok(match args[1] {
+                "messages" => {
+                    json!({"messages":[{"timestamp":"2026-01-05T09:00:00Z","ordinal":0},{"timestamp":"2026-01-05T09:02:00Z","ordinal":1}]})
+                }
+                "commits" => json!({"commits":[{"committed_at":"2026-01-05T09:03:00Z"}]}),
+                _ => panic!("unexpected read"),
+            })
+        };
+        let mut report =
+            json!({"long_silence_minutes":archive.long_silence(window,None,&read).unwrap()});
+        report_stops(board, window, Ok(&archive), &read, &mut report);
+        report
+    }
+
+    #[test]
+    fn three_hours_between_messages_only_changes_the_silence_reading() {
+        let day = FIRST.parse().unwrap();
+        let window = (day, day);
+        let mut worker = listed("a", "/sample/orca/workspaces/widget/task");
+        worker["ended_at"] = json!("2026-01-05T12:00:00Z");
+        let archive = fixture_archive(vec![worker]).unwrap();
+        let read = |args: &[&str]| {
+            Ok(match args[1] {
+                "messages" => {
+                    json!({"messages":[{"timestamp":"2026-01-05T09:00:00Z","ordinal":0},{"timestamp":"2026-01-05T12:00:00Z","ordinal":1}]})
+                }
+                "commits" => json!({"commits":[]}),
+                _ => panic!("unexpected read"),
+            })
+        };
+        let mut b = Board::default();
+        row(&mut b, "a", Claim, 1, "09:00");
+        let mut report = json!({});
+        report_stops(Ok(b), window, Ok(&archive), &read, &mut report);
+        assert_eq!(archive.long_silence(window, None, &read), Ok(180.0));
+        assert_eq!(report["stops"], 0);
+        assert_eq!(report["stuck_minutes"], 0.0);
+    }
+
+    #[test]
+    fn seven_minutes_from_last_commit_to_replacement() {
+        let mut b = Board::default();
+        row(&mut b, "a", Claim, 1, "09:00");
+        row(&mut b, "b", Claim, 2, "09:10");
+        let r = sample(Ok(b));
+        assert_eq!(r["stuck_minutes"], 7.0);
+        assert_eq!(r["stops"], 1);
+        assert_eq!(r["board_time_stops"], 0);
+    }
+
+    #[test]
+    fn quiet_worker_and_planned_ends_are_not_stops() {
+        for end in [None, Some(Handover), Some(Finished)] {
+            let mut b = Board::default();
+            row(&mut b, "a", Claim, 1, "09:00");
+            if let Some(kind) = end {
+                row(&mut b, "a", kind, 1, "12:03");
+                row(&mut b, "b", Claim, 2, "12:04");
+            }
+            let r = sample(Ok(b));
+            assert_eq!(r["stops"], 0);
+            assert_eq!(r["stuck_minutes"], 0.0);
+        }
+    }
+
+    #[test]
+    fn still_waiting_at_midnight_uses_latest_board_time() {
+        let mut b = Board::default();
+        row(&mut b, "b", Claim, 1, "23:00");
+        row(&mut b, "b", Fact, 1, "23:40");
+        row(&mut b, "@watcher", Handover, 1, "23:50");
+        let r = sample(Ok(b));
+        assert_eq!(r["stops"], 1);
+        assert_eq!(r["board_time_stops"], 1);
+        assert_eq!(r["stuck_minutes"], 8660.0);
+    }
+
+    #[test]
+    fn sample_week() {
+        let mut b = Board::default();
+        row(&mut b, "b", Claim, 1, "08:55");
+        row(&mut b, "a", Claim, 2, "09:00");
+        row(&mut b, "@watcher", Handover, 2, "09:09");
+        row(&mut b, "a", Claim, 3, "09:10");
+        row(&mut b, "c", Claim, 4, "09:22");
+        row(&mut b, "d", Claim, 5, "10:02");
+        let r = sample(Ok(b));
+        assert_eq!(r["long_silence_minutes"], 0.0);
+        assert_eq!(r["stops"], 4);
+        assert_eq!(r["stuck_minutes"], 9.5);
+    }
+
+    #[test]
+    fn missing_or_damaged_board_has_no_number() {
+        let mut b = Board::default();
+        row(&mut b, "b", Claim, 1, "25:00");
+        for board in [
+            Err("unreadable board".to_string()),
+            Ok(Board::default()),
+            Ok(b),
+        ] {
+            let r = sample(board);
+            assert_eq!(r["stuck_minutes"], "no data");
+            assert!(r["stuck_minutes_reason"].is_string());
+        }
+    }
+
+    #[test]
+    fn two_exits_on_one_task_count_twice() {
+        let mut b = Board::default();
+        row(&mut b, "b", Claim, 1, "08:55");
+        row(&mut b, "a", Claim, 2, "09:00");
+        row(&mut b, "c", Claim, 3, "09:10");
+        let r = sample(Ok(b));
+        assert_eq!(r["stops"], 2);
+        assert_eq!(r["stuck_minutes"], 6.0);
+        assert_eq!(r["board_time_stops"], 1);
+    }
+
+    #[test]
+    fn only_a_proven_process_loss_counts_as_a_restart() {
+        for (date, hour, next, expected, minutes) in [
+            ("2026-12-30", "09", None, 0, 0.0),
+            ("2026-12-31", "09", None, 0, 0.0),
+            ("2026-12-31", "12", Some(43), 0, 0.0),
+            ("2026-12-31", "12", None, 1, 10.0),
+        ] {
+            let mut b = Board::default();
+            for (minute, pid) in [("00", Some(42)), ("10", next)] {
+                b.push(Record {
+                    id: b.next_id(),
+                    kind: Claim,
+                    number: 1,
+                    task: "issue:sample/one#42".into(),
+                    host: "codex".into(),
+                    chat: "b".into(),
+                    at: format!("{date}T{hour}:{minute}:00Z"),
+                    process: pid.map(|pid| careerbrew_workday::task_board::Process {
+                        pid,
+                        started_at: "start".into(),
+                    }),
+                    text: String::new(),
+                    answers: None,
+                })
+                .unwrap();
+            }
+            let day = date.parse().unwrap();
+            let mut r = json!({});
+            report_stops(Ok(b), (day, day), Err(MISSING), &|_| panic!(), &mut r);
+            assert_eq!(r["stops"], expected);
+            assert_eq!(r["stuck_minutes"], minutes);
+        }
+    }
+
+    #[test]
+    fn incoming_message_does_not_shorten_the_stop() {
+        let mut b = Board::default();
+        row(&mut b, "a", Claim, 1, "08:55");
+        row(&mut b, "b", Claim, 2, "09:10");
+        let archive = fixture_archive(vec![listed("a", "")]).unwrap();
+        let read = |args: &[&str]| {
+            Ok(match args[1] {
+                "messages" => json!({"messages":[
+                    {"ordinal":0,"role":"assistant","timestamp":"2026-01-05T09:00:00Z"},
+                    {"ordinal":1,"role":"user","timestamp":"2026-01-05T09:09:00Z"}
+                ]}),
+                "commits" => json!({"commits":[]}),
+                _ => panic!(),
+            })
+        };
+        let day = FIRST.parse().unwrap();
+        assert_eq!(
+            delays(&b, (day, day), Ok(&archive), &read),
+            Ok((10.0, 1, 0))
+        );
+    }
+
+    #[test]
+    fn legacy_skips_board_without_losing_long_silence() {
+        let day = FIRST.parse().unwrap();
+        let archive =
+            fixture_archive(vec![listed("a", "/sample/orca/workspaces/widget/task")]).unwrap();
+        let mut r = json!({"long_silence_minutes":archive.long_silence((day,day),None,&|_|panic!()).unwrap()});
+        let board = measurement_board(true, || panic!("opened board in legacy mode"));
+        report_stops(board, (day, day), Ok(&archive), &|_| panic!(), &mut r);
+        for key in ["stuck_minutes", "stops", "board_time_stops"] {
+            assert_eq!(r[key], "no data");
+            assert_eq!(
+                r[format!("{key}_reason")],
+                "CAREERBREW_WORK_LEGACY=1 skips the board"
+            );
+        }
+        assert_eq!(r["long_silence_minutes"], 0.0);
+    }
+
+    #[test]
+    fn unreadable_chat_only_changes_its_own_stop() {
+        let mut b = Board::default();
+        row(&mut b, "a", Claim, 1, "08:55");
+        row(&mut b, "b", Claim, 2, "09:10");
+        row(&mut b, "b", Fact, 2, "09:15");
+        row(&mut b, "c", Claim, 3, "09:20");
+        let day = FIRST.parse().unwrap();
+        let archive = fixture_archive(vec![listed("a", ""), listed("b", "")]).unwrap();
+        for broken in ["messages", "commits"] {
+            let read = |args: &[&str]| {
+                if args[2] == "b" && args[1] == broken {
+                    return Err(INCOMPLETE);
+                }
+                Ok(match args[1] {
+                    "messages" => json!({"messages":[
+                        {"ordinal":0,"role":"assistant","timestamp":"2026-01-05T09:00:00Z"},
+                        {"ordinal":1,"role":"assistant","timestamp":"2026-01-05T09:18:00Z"}
+                    ]}),
+                    "commits" => json!({"commits":[]}),
+                    _ => panic!(),
+                })
+            };
+            assert_eq!(delays(&b, (day, day), Ok(&archive), &read), Ok((7.5, 2, 1)));
+        }
+    }
+
     fn listed(id: &str, cwd: &str) -> Value {
         json!({"id":id,"message_count":2,"cwd":cwd,"labels":[],
             "started_at":"2026-01-05T00:00:00Z","ended_at":"2026-01-05T00:45:00Z",
@@ -856,7 +1294,7 @@ mod tests {
         );
         let date = FIRST.parse().unwrap();
         assert_eq!(
-            archive.stuck((date, date), None, &|args| {
+            archive.long_silence((date, date), None, &|args| {
                 assert_eq!(args[1], "commits");
                 Ok(json!({"commits":[]}))
             }),
@@ -881,7 +1319,7 @@ mod tests {
         worker["message_count"] = json!(687);
         worker["ended_at"] = json!("2026-01-05T02:00:00Z");
         let archive = fixture_archive(vec![worker]).unwrap();
-        let result = archive.stuck((date, date), None, &|args| {
+        let result = archive.long_silence((date, date), None, &|args| {
             if args[1] == "commits" {
                 return Ok(json!({"commits":[]}));
             }
@@ -913,7 +1351,7 @@ mod tests {
             (vec![2, 1], Err(INCOMPLETE)),
             (vec![2, 3, 4], Ok(120.0)),
         ] {
-            let result = archive.stuck((date, date), None, &|args| {
+            let result = archive.long_silence((date, date), None, &|args| {
                 if args[1] == "commits" {
                     return Ok(json!({"commits":[]}));
                 }
@@ -942,11 +1380,11 @@ mod tests {
         let archive =
             fixture_archive(vec![listed("a", "/sample/orca/workspaces/widget/task")]).unwrap();
         assert_eq!(
-            archive.stuck((date, date), None, &|_| panic!("short chat read")),
+            archive.long_silence((date, date), None, &|_| panic!("short chat read")),
             Ok(0.0)
         );
         assert_eq!(
-            archive.stuck((date, date), None, &|_| Ok(
+            archive.long_silence((date, date), None, &|_| Ok(
                 json!({"commits":[{"committed_at":"2026-01-05T03:00:00Z"}]})
             )),
             Ok(0.0)
@@ -959,7 +1397,7 @@ mod tests {
         let mut row = listed("a", "/sample/orca/workspaces/widget/task");
         row["ended_at"] = Value::Null;
         let archive = fixture_archive(vec![row]).unwrap();
-        let result = archive.stuck((date, date), None, &|args| {
+        let result = archive.long_silence((date, date), None, &|args| {
             if args[1] == "commits" {
                 return Ok(json!({"commits":[]}));
             }
@@ -979,7 +1417,10 @@ mod tests {
         row["message_count"] = json!(0);
         row["started_at"] = Value::Null;
         let archive = fixture_archive(vec![row]).unwrap();
-        assert_eq!(archive.stuck((date, date), None, &|_| Err(BAD)), Ok(0.0));
+        assert_eq!(
+            archive.long_silence((date, date), None, &|_| Err(BAD)),
+            Ok(0.0)
+        );
     }
 
     #[test]
@@ -995,7 +1436,7 @@ mod tests {
         let archive = fixture_archive(rows).unwrap();
         let threads = std::sync::Mutex::new(std::collections::HashSet::new());
         assert_eq!(
-            archive.stuck((date, date), None, &|args| {
+            archive.long_silence((date, date), None, &|args| {
                 threads.lock().unwrap().insert(std::thread::current().id());
                 if args[1] == "commits" {
                     return Ok(json!({"commits":[]}));
@@ -1017,13 +1458,16 @@ mod tests {
         let archive = fixture_with_paths(vec![row.clone()], &[]).unwrap();
         assert!(archive.coordinator().unwrap_err().contains("checkout"));
         assert!(archive
-            .stuck((date, date), None, &|_| Err(BAD))
+            .long_silence((date, date), None, &|_| Err(BAD))
             .unwrap_err()
             .contains("checkout"));
         row["labels"] = json!(["coordinator"]);
         let archive = fixture_with_paths(vec![row], &[]).unwrap();
         assert_eq!(archive.coordinator(), Ok(100.0));
-        assert_eq!(archive.stuck((date, date), None, &|_| Err(BAD)), Ok(0.0));
+        assert_eq!(
+            archive.long_silence((date, date), None, &|_| Err(BAD)),
+            Ok(0.0)
+        );
     }
 
     #[test]
@@ -1094,8 +1538,10 @@ mod tests {
             } else {
                 assert!(archive.coordinator().unwrap_err().contains("89.1%"));
             }
-            assert_eq!(archive.stuck((date, date), None, &read), Ok(180.0));
-            assert!(archive.stuck((date, date), None, &|_| Err(BAD)).is_err());
+            assert_eq!(archive.long_silence((date, date), None, &read), Ok(180.0));
+            assert!(archive
+                .long_silence((date, date), None, &|_| Err(BAD))
+                .is_err());
             let active = |args: &[&str]| {
                 let mut value = read(args)?;
                 if args[1] == "messages" {
@@ -1103,9 +1549,9 @@ mod tests {
                 }
                 Ok(value)
             };
-            assert!(archive.stuck((date, date), None, &active).is_err());
+            assert!(archive.long_silence((date, date), None, &active).is_err());
             archive.roles.unknown = false;
-            assert_eq!(archive.stuck((date, date), None, &active), Ok(0.0));
+            assert_eq!(archive.long_silence((date, date), None, &active), Ok(0.0));
         }
     }
 

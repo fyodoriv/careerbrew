@@ -24,6 +24,7 @@ fn reused(events: &HashMap<String, bool>) {
                 | "crate-layers"
                 | "handover-ledger"
                 | "unit-test-map"
+                | "release-additions"
         ) {
             assert!(*cached, "{events:?}");
         }

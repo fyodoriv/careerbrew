@@ -84,6 +84,9 @@ it.each([
   render(<FeedHealthNotice data={{ ...current, status, commands: ["careerbrew work live cycle"] }} />);
   expect(screen.getByRole("region", { name: "Work source health" })).toHaveTextContent(text);
   expect(screen.getByRole("region")).toHaveTextContent("Recent work may be missing from Today and Standup.");
+  expect(screen.getByRole("region")).not.toHaveTextContent("Ask Claude");
+  expect(screen.getByRole("region")).toHaveTextContent("In your work chat");
+  expect(screen.getByRole("region")).toHaveTextContent("ask for a review of the saved row facts");
   expect(screen.getByRole("region")).toHaveTextContent(status === "missing" ? "Set up my Careerbrew work feed." : status === "stopped" ? "Start refreshing my Careerbrew work feed." : "Check and refresh my Careerbrew work sources.");
   expect(screen.queryByText("careerbrew work live cycle")).not.toBeInTheDocument();
 });

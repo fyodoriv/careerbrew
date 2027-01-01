@@ -2,6 +2,7 @@ mod activation_anchors;
 mod browser_test_receipts;
 mod catalog_successor;
 mod check_docs;
+mod check_release_additions;
 mod check_steps;
 mod check_unit_test_map;
 mod crate_layers;
@@ -15,6 +16,7 @@ mod inventory;
 mod learnings_table;
 mod metrics;
 mod push_context;
+mod release_rules;
 mod replay;
 mod repository_checks;
 mod sites;
@@ -137,6 +139,9 @@ fn main() -> ExitCode {
             std::process::ExitCode::FAILURE
         };
     }
+    if args == ["check-release-additions"] {
+        return check_release_additions::command();
+    }
     if args == ["check-unit-test-map"] {
         return check_unit_test_map::command();
     }
@@ -212,6 +217,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask handover-ledger [--refusals]");
     eprintln!("       cargo xtask python-need [--write]");
     eprintln!("       cargo xtask check-unit-test-map");
+    eprintln!("       cargo xtask check-release-additions");
     eprintln!("       cargo xtask check-sources | check-stories | ai-coverage | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]");

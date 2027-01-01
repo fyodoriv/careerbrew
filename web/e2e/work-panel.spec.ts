@@ -1,0 +1,123 @@
+import { expect, test } from "@playwright/test";
+import { NOW, TOKEN } from "../playwright.config";
+
+// A new panel has no disclosure preferences. Use the real signed-in app and
+// replace only the native window operations with a synthetic desktop.
+test.use({ viewport: { width: 360, height: 780 }, storageState: { cookies: [], origins: [] } });
+const windowKey = "a".repeat(32);
+const project = "b".repeat(32);
+const worker = "c".repeat(32);
+
+for (const role of ["personal", "corporate"]) {
+  test(`US-124: one narrow ${role} panel keeps the worker and exercise in their app`, async ({ page, context }) => {
+    const requests: string[] = [];
+    const actions: unknown[] = [];
+    page.on("request", req => { requests.push(new URL(req.url()).pathname); });
+    await page.route("**/api/overview", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), role } });
+    });
+    await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [
+      { key: project, label: "Plan release", attention: "working" },
+      { key: worker, parent: project, label: "Check release", attention: "now", host: "orca" },
+    ] } }));
+    await page.route(/\/api\/desktop\/(focus|vim)$/, async route => {
+      actions.push(route.request().postDataJSON());
+      await route.fulfill({ json: { message: "Requested in this app." } });
+    });
+    await page.goto(`/?panel=${windowKey}#/today&token=${TOKEN}`);
+    const nav = page.getByRole("navigation", { name: "Views", exact: true });
+    await expect(nav.getByRole("link")).toHaveText(role === "personal" ? ["Today", "Jobs", "Practice"] : ["Today", "Practice"]);
+    await expect(page.locator('details[data-section="plan"]')).toHaveJSProperty("open", false);
+    const sessions = page.getByRole("region", { name: "Work sessions" });
+    await expect(sessions.getByRole("listitem")).toHaveText([/Plan release/, /Check release.*Needs you/]);
+    await sessions.getByRole("button", { name: "Check release" }).click();
+    await expect(sessions.getByRole("status")).toHaveText("Requested in this app.");
+    await nav.getByRole("link", { name: "Practice" }).click();
+    await expect(page.getByRole("region", { name: "Interview Vim" })).toBeVisible();
+    await page.reload();
+    const vim = page.getByRole("region", { name: "Interview Vim" });
+    await vim.getByRole("button", { name: /Interview Vim/ }).click();
+    await expect(vim.getByRole("status")).toHaveText("Requested in this app.");
+    expect(actions).toEqual([{ key: worker }, { window: windowKey }]);
+    expect(context.pages()).toHaveLength(1);
+    if (role === "corporate") {
+      expect(requests.filter(p => /^\/api\/(jobs|interviews|cards|library|drill|exercises|study|indie)(\/|$)/.test(p))).toEqual([]);
+    }
+  });
+}
+
+test("US-117 jobs_tab_first: next actions and pipeline are on Jobs, the rest is one link away", async ({ page }) => {
+  await page.goto(`/?panel=${windowKey}#/jobs&token=${TOKEN}`);
+  const next = page.getByRole("heading", { name: "Next 3 actions", exact: true });
+  const pipeline = page.getByRole("heading", { name: "Pipeline", exact: true });
+  await expect(next).toBeVisible();
+  await expect(pipeline).toBeVisible();
+  await page.getByRole("link", { name: "Target, openings, news and hours" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Command center" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Target and timeline", exact: true })).toBeVisible();
+  await expect(next).toHaveCount(0);
+  await expect(pipeline).toHaveCount(0);
+});
+
+test("US-124 work_page_needs_you_first: many decisions fold to previews and a waiting worker stays on the first screen", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", req => {
+    const path = new URL(req.url()).pathname;
+    if (req.method() !== "GET" && path !== "/api/desktop/sessions" && /^\/api\/(inbox|inbox-group|actions|desktop)(\/|-|$)/.test(path)) sent.push(path);
+  });
+  const long = "with a long synthetic title that cannot fit on one line of a narrow panel";
+  const asks = Array.from({ length: 25 }, (_, i) => ({
+    id: `ask-${i + 1}`, source: "slack", kind: "ask", at: `${NOW.slice(0, 10)}T08:00`, title: `Synthetic ask ${i + 1} ${long}`,
+    url: "", waiting_minutes: 60, work_minutes: 60, overdue: false,
+  }));
+  const inbox = ["question", "proposal"].flatMap(type => Array.from({ length: 6 }, (_, i) => ({
+    id: `${type}-${i + 1}`, type, kind: type === "question" ? "question" : "task", text: `Synthetic ${type} ${i + 1} ${long}`, status: "open",
+  })));
+  await page.route(/\/api\/feed\/asks(\?|$)/, route => route.fulfill({ json: { asks, total: 25, limit: 200, events: 25, overdue_hours: 24 } }));
+  await page.route(/\/api\/inbox$/, route => route.fulfill({ json: { inbox } }));
+  await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [
+    { key: project, label: "Plan release", attention: "working" },
+    { key: worker, parent: project, label: "Check release", attention: "now", host: "orca" },
+  ] } }));
+  await page.goto(`/?panel=${windowKey}#/today&token=${TOKEN}`);
+
+  const block = (title: string) => page.locator("details.decision").filter({ has: page.locator("summary", { hasText: title }) });
+  const asked = block("Open asks (25)");
+  const questions = block("Questions for you (6)");
+  const suggestions = block("careerbrew suggests (6)");
+  for (const b of [asked, questions, suggestions]) {
+    await expect(b).toHaveJSProperty("open", false);
+    await expect(b.locator("summary").first()).toBeInViewport({ ratio: 1 });
+  }
+  await expect(asked.getByText(/^Synthetic ask 1 /).first()).toHaveCSS("text-overflow", "ellipsis");
+  const sessions = page.getByRole("region", { name: "Work sessions" });
+  await expect(sessions.getByRole("listitem").filter({ hasText: "Needs you" })).toBeInViewport({ ratio: 1 });
+  const next = page.locator('[data-block="next-step"]').first();
+  expect((await sessions.boundingBox())!.y).toBeLessThan((await next.boundingBox())!.y);
+
+  // One tap opens the same controls in place; a second tap folds them again.
+  const done = asked.getByRole("button", { name: /^Done: Synthetic ask 1 / });
+  await expect(done).toBeHidden();
+  await asked.locator("summary").first().click();
+  await expect(done).toBeVisible();
+  await asked.locator("summary").first().click();
+  await expect(done).toBeHidden();
+
+  // The keyboard does the same, and a typed draft stays.
+  const summary = questions.locator("summary").first();
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  const answer = questions.getByRole("textbox", { name: /^Answer: Synthetic question 1 / });
+  await answer.fill("A synthetic draft");
+  await summary.focus();
+  await page.keyboard.press("Space");
+  await expect(answer).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(answer).toHaveValue("A synthetic draft");
+
+  // A link to a page of a list opens its block.
+  await page.evaluate(() => { window.location.hash = "#/today?suggestions=2"; });
+  await expect(suggestions).toHaveJSProperty("open", true);
+  expect(sent).toEqual([]);
+});

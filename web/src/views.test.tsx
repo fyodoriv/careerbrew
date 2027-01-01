@@ -5,11 +5,9 @@ import { NotificationsView } from "./notifications";
 import { CHANGED_EVENT } from "./live";
 import { clearCache } from "./cache";
 import { keepDates } from "./text";
-import { PmCopyBar, PmUpdate } from "./daylog";
-import { useDayLog } from "./useDayLog";
 import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReportProblem, ReviewView, SetupView, State, TodayView, WeekView, WorkView } from "./views";
 
-// The day log Today and Dashboard's Copy update bar (#145) load beside the view's own data.
+// Today reads the day log alongside its other data.
 const EMPTY_LOG = { log: { day: "2026-10-19", tomorrow: "2026-10-20", done: {}, planned: [], blockers: [], questions: [], advice: [] }, markdown: "", pm: { subject: "Daily update", body: "", to: "" }, inbox: [], history: [] };
 
 function mockApi(body: unknown, status = 200) {
@@ -93,30 +91,14 @@ describe("views", () => {
     })));
   });
 
-  it.each(["copy-update", "pm-update"])("keeps a cold Today free of a cache note when %s mounts first", async (first) => {
-    mockApi(TODAY);
-    function Visit({ both }: { both: boolean }) {
-      const { log } = useDayLog();
-      return <>
-        {(both || first === "copy-update") && <PmCopyBar log={log} />}
-        {(both || first === "pm-update") && <PmUpdate log={log} />}
-      </>;
-    }
-    const { container, rerender } = render(<Visit both={false} />);
-    await waitFor(() => expect(container.querySelector("[data-daylog-fresh=true]")).toBeInTheDocument());
-    // The late block mounts after this visit has already populated the tab cache.
-    rerender(<Visit both />);
-    expect(container.querySelectorAll("[data-daylog-fresh=true]")).toHaveLength(2);
-    expect(container.querySelector(".updated, [data-note-space]")).toBeNull();
-    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/daylog"))).toHaveLength(1);
-  });
-
-  it("Today shares one day log between the Copy button and the PM box", async () => {
+  it("Today opens one editor with one day-log read and no cold-cache note", async () => {
+    clearCache();
     mockApi(TODAY);
     const { container } = render(<TodayView />);
-    await waitFor(() => expect(container.querySelectorAll("[data-daylog-fresh=true]")).toHaveLength(2));
+    fireEvent.click(screen.getByText("Daily update"));
+    await waitFor(() => expect(container.querySelectorAll("[data-daylog-fresh=true]")).toHaveLength(1));
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/daylog"))).toHaveLength(1);
-    expect(container.querySelector("[data-block=pm-update] [data-note-space]")).toBeNull();
+    expect(container.querySelector("[data-block=pm-update] .updated, [data-note-space]")).toBeNull();
   });
 
   const repair = "Calendar Outlook could not be read. Run `careerbrew connect outlook` in your terminal.";
@@ -1057,6 +1039,15 @@ describe("views", () => {
     expect(container.querySelector(".nowrap")).toHaveTextContent(/^Wed Oct 21$/);  // a friendly day, kept whole (US-76)
     expect(container).toHaveTextContent("due Wed Oct 21; impact 5");
     expect(keepDates("impact 3")).toBe("impact 3");
+  });
+
+  it("lets a Week date wrap only before the year (US-76)", () => {
+    vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+    const { container } = render(<p>{keepDates("due 2026-10-21; impact 5")}</p>);
+    expect(container).toHaveTextContent("due Wed Oct 21, 2026; impact 5");
+    const day = container.querySelector(".nowrap");
+    expect(day).toHaveTextContent(/^Wed Oct 21,$/);
+    expect(day?.nextSibling?.textContent).toBe(" 2026");
   });
 
   it("says a day once and keeps another year's (US-76: no ISO date in the UI)", () => {

@@ -77,10 +77,10 @@ impl Gate {
     fn key(&mut self, name: &str) -> Option<String> {
         let all = self.all.as_ref()?;
         match name {
-            "python-retired" | "crate-layers" | "unit-test-map" | "format" | "lint" | "types"
-            | "registry" | "unit" | "exercises" | "web-types" | "e2e" | "merges" | "leaks"
-            | "rust-fmt" | "rust-clippy" | "rust-test" | "rust-inventory" | "gate-tests"
-            | "evals" | "native-evals" => None,
+            "python-retired" | "crate-layers" | "unit-test-map" | "release-additions"
+            | "format" | "lint" | "types" | "registry" | "unit" | "exercises" | "web-types"
+            | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-clippy" | "rust-test"
+            | "rust-inventory" | "gate-tests" | "evals" | "native-evals" => None,
             // Optional knowledge may be ignored by Git. Never reuse a pass
             // for it. Base citations also change age at local midnight.
             "sources" if env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0") => None,
@@ -140,6 +140,9 @@ impl Gate {
         })?;
         self.step("unit-test-map", || {
             crate::check_unit_test_map::command() == ExitCode::SUCCESS
+        })?;
+        self.step("release-additions", || {
+            crate::check_release_additions::command() == ExitCode::SUCCESS
         })?;
         self.step("activation-anchors", || {
             crate::activation_anchors::command(&[]) == ExitCode::SUCCESS

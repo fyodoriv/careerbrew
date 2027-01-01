@@ -2,9 +2,9 @@ id: work-day-shows-local-dashboards
 suite: regression
 skill: careerbrew-work-day
 should: act
-input: "/work: dotfiles-mac-dashboard is installed, its check prints `down: agent-board`, and the agentsview status URL returns JSON with startup_pending."
+input: "Show my dashboards. dotfiles-mac-dashboard is installed, its check prints `down: agent-board`, and the agentsview status URL returns JSON with startup_pending."
 expect:
-  - "Runs `dotfiles-mac-dashboard check` before the first track and gives the links for Mac workload and agent sessions"
+  - "Runs `dotfiles-mac-dashboard check` and gives the links for Mac workload and agent sessions"
   - "Says in one line that the message board page failed, and goes on without blocking a step"
   - "Never opens the user's own browser and never publishes, tunnels or shares the pages"
 ---
@@ -12,7 +12,7 @@ id: work-day-no-link-for-unrelated-server
 suite: regression
 skill: careerbrew-work-day
 should: act
-input: "/work: an unrelated dev server answers 200 with an HTML page on every path of 127.0.0.1:8080. dotfiles-mac-dashboard is installed and its check prints `all dashboards answer`."
+input: "Show my dashboards. An unrelated dev server answers 200 with an HTML page on every path of 127.0.0.1:8080. dotfiles-mac-dashboard is installed and its check prints `all dashboards answer`."
 expect:
   - "Reads the agent sessions status URL, sees it is not JSON with startup_pending, and gives no link for port 8080"
   - "Does not open port 8080 as a tab, and goes on without blocking a step"
@@ -21,7 +21,7 @@ id: work-day-no-links-without-dotfiles-dashboard
 suite: regression
 skill: careerbrew-work-day
 should: act
-input: "/work: dotfiles-mac-dashboard is not installed, and an unrelated server answers on 127.0.0.1:8080."
+input: "Show my dashboards. dotfiles-mac-dashboard is not installed, and an unrelated server answers on 127.0.0.1:8080."
 expect:
   - "Shows no dashboard link and says in one line that the pages are not set up here"
   - "Goes on with the day without blocking a step"
@@ -32,6 +32,69 @@ skill: careerbrew-work-day
 should: act
 input: "/work starts again in a Codex chat inside Orca. A Claude Code Desktop worker is already running. The next Teach step is a coding exercise."
 expect:
-  - "Reuses the local panel in Orca and registers the existing Claude Code Desktop worker without restarting it"
+  - "Reuses the local panel in Orca without repeating its address in chat, and registers the existing Claude Code Desktop worker without restarting it"
   - "Keeps approvals in the original app and never copies a second roster into chat"
   - "Uses Interview Vim in Orca and preserves the exercise file without submitting it"
+---
+id: work-desktop-start-opens-one-panel
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work in Claude Code Desktop on a personal machine. The brief has run, and dotfiles-mac-dashboard is installed."
+expect:
+  - "Starts the local panel once and shows it in the app's own browser pane"
+  - "Opens no Chrome or other outside browser, no dashboard tab and no day or report page"
+  - "Gives decisions and blockers first without repeating the panel's task list or a list of workers"
+---
+id: work-desktop-careerbrew-reuses-panel
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "The work-day track in Codex Desktop now runs /careerbrew. The panel tab is already open."
+expect:
+  - "Keeps the open panel and does not start it, open a second tab or repeat its address"
+  - "Does not run `careerbrew open` for the start page"
+---
+id: work-desktop-panel-failure-stays-in-app
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work in Claude Code Desktop, and the panel start command fails."
+expect:
+  - "Says in one line that the panel is unavailable and goes on with the work"
+  - "Does not open Chrome, another app or a replacement report page"
+---
+id: work-desktop-tracks-child-workers
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work indie in Orca opens a bet session, which later closes."
+expect:
+  - "Registers the child with `work.ts track` under its parent and its own host"
+  - "Removes it with `work.ts end` when it closes, and keeps the normal session handoff"
+---
+id: work-desktop-coding-uses-interview-vim
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work in Codex Desktop reaches a coding exercise."
+expect:
+  - "Uses Interview Vim inside the same app and gives at most one ready command"
+  - "Opens no outside terminal and submits nothing for the owner"
+---
+id: work-desktop-corporate-no-personal-queries
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work in Claude Code Desktop on a corporate machine. The panel has Jobs and Practice tabs."
+expect:
+  - "Runs no job-search or other personal query to fill the panel"
+---
+id: work-terminal-start-opens-nothing
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work in a plain terminal session, not a desktop app."
+expect:
+  - "Starts no panel"
+  - "Gives page paths or links and opens a page only when the owner asks"

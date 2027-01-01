@@ -92,6 +92,6 @@ refute "$(cb day inbox)" "synthetic drill sprint" "the dismissed rows are gone f
 browser_story
 cd "$ROOT/web"
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS -u CAREERBREW_HTTP_FIXTURES -u CAREERBREW_NOW npx playwright test --reporter=line e2e/inbox.spec.ts 2>&1)" || { echo "$out"; fail "inbox e2e"; }
-expect "$out" "6 passed" "6 browser cases"
+expect "$out" "7 passed" "7 browser cases"
 [ -s "$CAREERBREW_E2E_OUT/inbox.png" ] || fail "screenshot inbox"
 echo "ok US-74 inbox for new users"

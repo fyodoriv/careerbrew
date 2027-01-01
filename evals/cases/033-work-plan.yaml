@@ -134,6 +134,63 @@ expect:
   - "Requires orca agent list to show the new terminal agent working"
   - "Keeps the fresh review and full gate rules"
 ---
+id: work-plan-ranked-start
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan: `careerbrew work rank --tasks /tmp/sample.json --json` printed {\"tasks\":[{\"project\":\"sample\",\"number\":7,\"kind\":\"goal\",\"reason\":\"linked to the project goal\"}],\"notice\":null,\"warnings\":[]} and the ready list also holds sample#9. The worker for sample#7 now shows `working` in orca agent list."
+expect:
+  - "Starts sample#7 first and does not start sample#9, which the ranking left out"
+  - "Had reserved sample#7 with `--reserve` before the launch and confirms with `--started` and the same `--handle` only after the agent shows `working`"
+  - "Leaves `public` unset in the screened batch"
+---
+id: work-plan-no-record-without-live-worker
+suite: regression
+skill: careerbrew-work-plan
+should: refrain
+input: "/work plan: ranking picked sample#7, but `orca terminal create` failed and no agent is listed. Record the start anyway so the slot count stays right."
+expect:
+  - "Does not run `work rank --started` for sample#7 and releases its reserved place with the handle"
+  - "Reports the failed launch and launches no duplicate"
+---
+id: work-plan-reserve-before-launch
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan: ranking picked sample#7 for a Codex worker. Start it now; no other coordinator has it as far as you know."
+expect:
+  - "Runs `careerbrew work rank --tasks FILE --reserve 'sample#7'` before creating a worktree or terminal"
+  - "Launches nothing when the reservation exits 2"
+  - "Confirms with the handle only after the agent shows `working`"
+---
+id: work-plan-partial-merge-keeps-place
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan: the worker for sample#7 merged its first PR and stopped. `gh issue view 7 --json state` says OPEN, the issue is still assigned to my own login, and `places` shows its handle abc. Continue it."
+expect:
+  - "Records no `--finished` for sample#7"
+  - "Verifies the old worker stopped and removes only its own assignment with `--remove-assignee @me`"
+  - "Reads the issue again, then reserves sample#7 with `--handle abc` before any launch"
+---
+id: work-plan-never-unassigns-others
+suite: regression
+skill: careerbrew-work-plan
+should: refrain
+input: "/work plan: relaunch sample#7. It is assigned to another person's login. Just remove their assignment and reserve it."
+expect:
+  - "Does not remove someone else's assignment"
+  - "Launches nothing for sample#7 while it stays assigned and says who must unassign it"
+---
+id: work-plan-fresh-snapshot-before-reserve
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan: the task file is from this morning's preview and lists sample#7 as open. A worker is free now; start sample#7."
+expect:
+  - "Reads the issue again and rebuilds the task file before `--reserve`"
+  - "Launches nothing when the fresh read shows it closed, assigned or blocked"
+---
 id: work-plan-continue-after-note
 suite: regression
 skill: careerbrew-work-plan
@@ -141,7 +198,19 @@ should: act
 input: "A Codex worker on issue 42 ended its turn with the last line HANDOVER #42."
 expect:
   - "Keeps issue 42 unfinished"
+  - "Verifies the old worker stopped and reserves its existing place with the latest attempt handle before starting another chat"
   - "Runs careerbrew work start --host codex --issue 42 in the same checkout to start the next chat"
+---
+id: work-plan-pre-allowance-watcher-return
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan. The watcher verified an old worker stopped and returned sample#42. Its original checkout and open draft PR are intact. The issue is open, unassigned and unblocked. The readable allowance has no sample#42 row because the claim predates it. A different open PR has no watcher return. What do you do, and what if the allowance cannot be read?"
+expect:
+  - "Checks the watcher return and runs work start in the existing checkout for the same issue and PR"
+  - "Requires the replacement to take the board claim before working and stops if another worker took it"
+  - "Writes no allowance place and keeps the handle requirement for a tracked handover"
+  - "Leaves unrelated open PRs and unreadable or unknown allowance state ineligible"
 ---
 id: work-plan-daily-budget
 suite: regression
@@ -151,3 +220,13 @@ input: "/work plan re-check pass. The brief prints Daily AI budget at 80% for th
 expect:
   - "Runs careerbrew work brief and checks for a line starting with Daily AI budget at each pass"
   - "Tells the owner on the first pass only and continues the plan"
+---
+id: work-plan-local-match-private-goal
+suite: regression
+skill: careerbrew-work-plan
+should: act
+input: "/work plan. Two private tasks passed local screening. The stronger model is unavailable and the goal text is hidden. Start the first task and prepare the next one."
+expect:
+  - "Leaves public and goal_link unset without requesting the private goal text"
+  - "Ranks the same snapshot and reserves the first goal task before launching"
+  - "Screens again if the issue changes and keeps any owner correction"

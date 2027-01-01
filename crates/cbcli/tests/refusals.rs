@@ -603,12 +603,58 @@ fn each_blamed_part_names_one_ledger_row() {
         .skip(1)
         .filter_map(|rest| rest.split_once('"').map(|(part, _)| part))
         .collect();
-    // Each site needs its run above: a row of another command would not print.
-    // The closed data folder has its own test below.
-    assert_eq!(parts.len(), NAMED.len() + CASES.len() + 1, "{parts:?}");
+    // The manual watcher has its own homes in watch_loop.rs. Several sites
+    // can reject the same input, including the four cursor checks.
+    let watcher = [
+        ("data folder is unavailable", 1),
+        ("redaction rules or error text", 1),
+        ("Cannot check the inputs for this turn", 6),
+        ("Cannot confirm the local date", 4),
+        ("Cannot list evidence sources", 1),
+        ("Cannot match the program to this checkout", 1),
+        ("Cannot use the clock override", 1),
+        ("Cannot use the watcher settings", 1),
+        ("Cannot use the metrics folder", 1),
+        ("Cannot check whether the daily scan is due", 1),
+        ("cpu_history field", 1),
+        ("Cannot use the source cursors", 4),
+        ("Cannot build today's log", 2),
+        ("Cannot build today's inbox", 2),
+        ("A secret calendar subscription cannot use a proxy", 1),
+        ("Unset CAREERBREW_EXTRA_KNOWLEDGE", 2),
+        ("data file or folder is a link", 3),
+    ];
+    // Closed folder, missing plugin digest and linked day input (day_inputs).
+    let mut sites = NAMED.len() + CASES.len() + 3;
+    for (part, count) in watcher {
+        assert_eq!(
+            parts.iter().filter(|&&p| p == part).count(),
+            count,
+            "{part}"
+        );
+        assert!(
+            careerbrew_web::refusal::named("day.watch", part).is_some(),
+            "{part}"
+        );
+        sites += count;
+    }
+    assert_eq!(parts.len(), sites, "{parts:?}");
     for part in parts {
         let found = rows.iter().filter(|row| row.contains(part)).count();
         assert_eq!(found, 1, "{part}");
+    }
+}
+
+#[test]
+fn a_manual_turn_prints_only_the_general_check_that_failed() {
+    for (reason, part, advice) in [
+        ("home", "data folder is unavailable", "The data folder is unavailable, so set CAREERBREW_HOME to an accessible data folder and try again."),
+        ("redaction", "redaction rules or error text", "The redaction rules or error text cannot be read safely, so check the configured rules and use a supported text format."),
+    ] {
+        assert_eq!(
+            careerbrew_web::refusal::lines("day.watch", reason, Some(part)),
+            format!("refused: this input is not supported.\nrefused: - {advice}\n")
+        );
     }
 }
 

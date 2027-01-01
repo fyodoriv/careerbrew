@@ -1594,13 +1594,12 @@ fn day_log_matches_python() {
         &["day", "log", "--date", "2026-11-19", "--show"],
         "day.log kept day --show hidden",
     );
-    refused(
+    same(
         &kept,
         &["day", "log", "--date", "2026-11-17"],
         "day.log day with no log",
     );
-    // `day/other.md` and the like: files no reader knows go to Python.
-    refused(&kept, &["day", "log"], "day.log today, unknown day files");
+    same(&kept, &["day", "log"], "day.log today, unknown day files");
     let dated = prepare_setup(&Setup {
         id: "daylog-dated",
         cli: &[],

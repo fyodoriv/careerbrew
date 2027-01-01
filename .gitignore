@@ -142,6 +142,7 @@ __pycache__/
 !/crates/tutor/src/
 /crates/tutor/src/*
 !/crates/tutor/src/links.rs
+!/crates/tutor/src/study.rs
 !/crates/tutor/src/refresh.rs
 !/crates/tutor/src/refresh/
 /crates/tutor/src/refresh/*
@@ -356,6 +357,7 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/handover_sentences.rs
 !/crates/cbcli/tests/local_day_3145.rs
 !/crates/cbcli/tests/no_lost_rows.rs
 !/crates/cbcli/tests/test_switches.rs
@@ -594,6 +596,8 @@ __pycache__/
 !/xtask/src/bin/story-sink.rs
 !/xtask/src/bin/web-seed.rs
 !/xtask/src/crate_layers.rs
+!/xtask/src/release_rules.rs
+!/xtask/src/check_release_additions.rs
 !/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
 !/xtask/src/gen_registry.rs
@@ -646,6 +650,7 @@ __pycache__/
 !/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
+!/xtask/tests/release_additions.rs
 !/xtask/tests/crate_layers.rs
 !/xtask/tests/project_identity.rs
 !/xtask/tests/direct_cuts.rs
@@ -912,6 +917,7 @@ __pycache__/
 !/crates/cbcli/tests/map_pm_checks.rs
 !/crates/cbcli/tests/map_quiet_asks.rs
 !/crates/cbcli/tests/map_cards.rs
+!/crates/cbcli/tests/study_coach.rs
 !/crates/cbcli/tests/map_423.rs
 !/crates/cbcli/tests/bare_promise_due.rs
 # The files the program embeds or runs, moved out of src/ (#2244)

@@ -252,7 +252,7 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04
-      steps: docs leaks python-retired handover-ledger unit-test-map rust-fmt rust-inventory
+      steps: docs leaks python-retired handover-ledger unit-test-map release-additions rust-fmt rust-inventory
       skip_release: true
       pr_suites: true
       gitleaks_asset: linux_x64
@@ -305,7 +305,7 @@ jobs:
       matrix:
         part:
           - name: checks
-            steps: &checks docs python-retired handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            steps: &checks docs python-retired handover-ledger unit-test-map release-additions activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges gate-tests registry public-cards card-code web-types web-lint web-unit web-build
             skip_release: true
           - name: e2e-1
             select: e2e

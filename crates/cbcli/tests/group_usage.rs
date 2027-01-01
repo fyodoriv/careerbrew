@@ -69,20 +69,29 @@ fn group_usage() {
             }
         }
     }
-    // The frozen parser predates board. Check its native errors directly.
-    let (board, cases): (Vec<_>, Vec<_>) =
-        cases.into_iter().partition(|args| args.contains(&"board"));
-    assert_eq!(board.len(), (globals.len() + 1) * 3);
-    for args in board {
+    // The frozen parser predates board and study. Check its native errors directly.
+    let (added, cases): (Vec<_>, Vec<_>) = cases
+        .into_iter()
+        .partition(|args| args.contains(&"board") || args.contains(&"study"));
+    assert_eq!(added.len(), (globals.len() + 1) * 6);
+    for args in added {
+        let (group, choices) = if args.contains(&"study") {
+            ("study", "next,answer,stats")
+        } else {
+            ("board", "add,next")
+        };
         let mut cmd = common::native_command(&home, &args);
         let got = output(&home, &mut cmd, true);
         let reason = if args.contains(&"syntheticprobe") {
-            "argument sub: invalid choice: 'syntheticprobe' (choose from add, next)"
+            format!(
+                "argument sub: invalid choice: 'syntheticprobe' (choose from {})",
+                choices.replace(",", ", ")
+            )
         } else {
-            "the following arguments are required: sub"
+            "the following arguments are required: sub".to_owned()
         };
         let stderr = format!(
-            "usage: careerbrew board [-h] {{add,next}} ...\ncareerbrew board: error: {reason}\n"
+            "usage: careerbrew {group} [-h] {{{choices}}} ...\ncareerbrew {group}: error: {reason}\n"
         );
         assert_eq!(
             got,

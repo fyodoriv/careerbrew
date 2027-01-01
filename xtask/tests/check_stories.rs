@@ -796,3 +796,140 @@ fn web_coverage_requires_a_post_to_the_exact_route() {
         r#"await page.request.post("/api/actions/sample.count-more", {data});"#
     ));
 }
+
+/// The panel story gate (US-115, US-124): a synthetic repo that has the
+/// desktop panel. `tracked_stories` checks this repo's own stories.
+mod panel_gate {
+    use super::write;
+    use std::process::Command;
+
+    const ROUTER: &str = r#"
+      { id: "today", label: "Today", tab: "Today" },
+      { id: "jobs", label: "Job hunt", personalOnly: true },
+    "#;
+
+    const GUIDE: &str = "# User stories\n\n## One work panel\n\n\
+        | `today` | Today | work data only |\n\
+        | `jobs` | Jobs | blocked |\n";
+
+    const HANDOFFS: &str = "  - Given an old link, when I open it, then the panel shows its tab.\n\
+        \x20 - Given a corporate machine, when the panel opens, then no personal request runs.\n\
+        \x20 - Given a worker, when I pick it in the panel, then its original desktop app opens.\n";
+
+    fn story(num: &str, extra: &str) -> String {
+        format!(
+            "\n## US-{num}: Example\n\n\
+            - **Mode**: platform\n\
+            - **Host contract**: dual-host-shared-memory\n\
+            - **Panel**: Today\n\
+            - **As** a user, **I want** an example, **so that** it helps.\n\
+            - **Acceptance criteria**:\n\
+            \x20 - Given story {num}, when the panel opens, then it shows.\n\
+            {extra}\
+            \x20 - Given four, when five, then six.\n\
+            - **Metric**: things. **Target**: 1.\n\
+            - **Skill**: `skills/careerbrew-example`\n\
+            - **Web views**: none (no screen)\n\
+            | `tests/e2e/us-{num}-example.sh` |\n"
+        )
+    }
+
+    fn stories() -> String {
+        [
+            GUIDE.to_string(),
+            story("01", ""),
+            story("115", HANDOFFS),
+            story("124", HANDOFFS),
+        ]
+        .concat()
+    }
+
+    /// Run the check on the synthetic repo with `text` as its stories.
+    fn check(text: &str) -> (bool, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        write(repo, "web/src/router.ts", ROUTER);
+        write(repo, "config/goals.yaml", "metrics: {}\n");
+        write(
+            repo,
+            "skills/careerbrew-example/SKILL.md",
+            "<!-- careerbrew:dual-host-shared-memory -->\ncareerbrew where docs/agent-hosts.md\n",
+        );
+        for num in ["01", "115", "124"] {
+            write(repo, &format!("tests/e2e/us-{num}-example.sh"), "");
+        }
+        write(repo, "docs/user-stories.md", text);
+        let out = Command::new(env!("CARGO_BIN_EXE_check-stories"))
+            .current_dir(repo)
+            .output()
+            .unwrap();
+        (out.status.success(), String::from_utf8(out.stdout).unwrap())
+    }
+
+    #[test]
+    fn covered_stories_pass() {
+        let (ok, out) = check(&stories());
+        assert!(ok, "{out}");
+    }
+
+    #[test]
+    fn a_gap_in_panel_coverage_fails() {
+        for (from, to, wanted) in [
+            (
+                "## One work panel",
+                "## Panel",
+                "no ## One work panel section",
+            ),
+            (
+                "| `today` |",
+                "| today |",
+                "old view `today` has no panel place",
+            ),
+            (
+                "| blocked |",
+                "| open |",
+                "personal view `jobs` must be blocked",
+            ),
+            (
+                "**Panel**: Today",
+                "**Panel**: Dashboard",
+                "US-01: no **Panel**",
+            ),
+            ("- **Panel**: Today", "", "US-01: no **Panel**"),
+            ("**Panel**: Today", "**Panel**: None", "US-01: no **Panel**"),
+            (
+                "Given story 01, when the panel opens",
+                "Given story 01, when the app opens",
+                "US-01: the first criterion",
+            ),
+            (
+                "Given story 115",
+                "Given story 01",
+                "US-115: repeats the panel criterion of US-01",
+            ),
+            (
+                "## US-124",
+                "## US-125",
+                "US-124: the panel story is missing",
+            ),
+            (
+                "an old link",
+                "a link",
+                "US-115: no panel criterion for old links",
+            ),
+            (
+                "a corporate machine",
+                "a machine",
+                "US-115: no panel criterion for role restrictions",
+            ),
+            (
+                "original desktop app",
+                "new chat",
+                "US-115: no panel criterion for handoffs",
+            ),
+        ] {
+            let (ok, out) = check(&stories().replacen(from, to, 1));
+            assert!(!ok && out.contains(wanted), "{from} -> {to}: {out}");
+        }
+    }
+}

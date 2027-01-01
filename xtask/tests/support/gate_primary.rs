@@ -56,6 +56,11 @@ const VECTORS: &[Vector] = &[
     ("cargo", "xtask crate-layers", "crate-layers"),
     ("cargo", "xtask handover-ledger", "handover-ledger"),
     ("cargo", "xtask check-unit-test-map", "unit-test-map"),
+    (
+        "cargo",
+        "xtask check-release-additions",
+        "release-additions",
+    ),
     ("cargo", "xtask learnings-table --check", "learnings"),
     ("cargo", "xtask check-sources", "sources"),
     ("cargo", "xtask handbook", "handbook"),

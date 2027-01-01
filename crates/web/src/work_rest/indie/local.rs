@@ -65,6 +65,9 @@ fn github(gh: &Path, repo: &str) -> Option<Value> {
 }
 
 fn run_number(path: &Path, command: &str) -> Option<f64> {
+    if path.as_os_str().is_empty() {
+        return None;
+    }
     let argv = careerbrew_voice::shlex::split(command).ok()?;
     let (program, args) = argv.split_first()?;
     let mut tool = Command::new(program);
@@ -225,9 +228,11 @@ pub(super) fn cache(
         super::PROXY_STOP.set(true);
         return None;
     }
-    let users = run_number(path, users_command);
+    // Only repository reads interpret an empty checkout as ".".
+    let cwd = Path::new(setting("path")?);
+    let users = run_number(cwd, users_command);
     let (mrr, source) = if stripe.is_empty() {
-        (run_number(path, mrr_command), "command")
+        (run_number(cwd, mrr_command), "command")
     } else {
         (stripe_mrr(&transport, stripe), "stripe")
     };

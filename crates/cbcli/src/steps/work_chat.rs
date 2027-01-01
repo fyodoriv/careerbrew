@@ -43,7 +43,7 @@ pub(super) fn save_error(action: &str, error: StoreError) -> String {
     format!("Cannot {action}: {reason}. {KEEP}")
 }
 
-fn regular(path: &Path) -> Option<File> {
+pub(super) fn regular(path: &Path) -> Option<File> {
     if !path.symlink_metadata().ok()?.is_file() {
         return None;
     }
@@ -326,6 +326,13 @@ fn notes(
             Some((name, github_host)) if legacy || !github_host || !writing => {
                 (Some(name), !legacy && github_host)
             }
+            Some((_, true)) => {
+                return Err(format!(
+                    "This GitHub address format is not supported. Replace OWNER and REPOSITORY with your values and run:\n\
+                     git remote set-url origin https://github.com/OWNER/REPOSITORY.git\n\
+                     Neither note nor board record saved. {KEEP}"
+                ));
+            }
             _ => {
                 let reason = "Run in a checkout with an origin remote naming owner/repository.";
                 return Err(if writing && !legacy {
@@ -351,6 +358,9 @@ fn notes(
             |r: &Value| repo.as_deref() == r["repository"].as_str() && issue == r["issue"].as_i64();
         if let Some(text) = text {
             let chat = chat.ok_or("Cannot save without a known chat size.")?;
+            let repeated = rows.iter().any(|r| {
+                same(r) && r["chat"] == chat.id && r["host"] == chat.host && r["text"] == text
+            });
             let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
             rows.retain(|r| !same(r));
             rows.insert(
@@ -365,7 +375,7 @@ fn notes(
                 return Err(format!("Enable encryption to save chat notes. {KEEP}"));
             }
             if let Some(ref task) = task {
-                work_board::handover(ctx, &store, task, &path, &mut rows)
+                *notice = work_board::handover(ctx, &store, task, &path, &mut rows, repeated)
                     .map_err(|e| format!("{e} {KEEP}"))?;
             } else {
                 let encoded = serde_json::to_string(&rows)
@@ -379,44 +389,39 @@ fn notes(
                 }
             }
         }
-        let sender = chat
-            .filter(|c| !unsupported_github && limit != 0 && c.tokens > limit)
-            .filter(|c| {
-                rows.iter().any(|r| {
-                    r["chat"] == c.id
-                        && r["host"] == c.host
-                        && (issue.is_none() || same(r))
-                        && r["tokens"]
-                            .as_u64()
-                            .is_some_and(|n| n.saturating_mul(5) >= limit * 4)
-                })
-            });
+        let over_limit = chat.filter(|c| !unsupported_github && limit != 0 && c.tokens > limit);
+        let owner = over_limit.filter(|c| {
+            rows.iter()
+                .any(|r| same(r) && r["chat"] == c.id && r["host"] == c.host)
+        });
+        let sender = over_limit.filter(|c| {
+            rows.iter().any(|r| {
+                r["chat"] == c.id
+                    && r["host"] == c.host
+                    && (issue.is_none() || same(r))
+                    && r["tokens"]
+                        .as_u64()
+                        .is_some_and(|n| n.saturating_mul(5) >= limit * 4)
+            })
+        });
         let previous = rows.iter().find(|r| same(r)).map_or(
             Value::Null,
             |r| json!({"text":r["text"],"saved":r["saved"]}),
         );
-        if let Some(task) = task.filter(|_| !writing && (sender.is_some() || previous.is_null())) {
+        if let Some(task) = task.filter(|_| !writing && (owner.is_some() || previous.is_null())) {
             use careerbrew_workday::task_board::Kind;
             let board = work_board::history(ctx, &store)?;
-            if let Some(c) = sender {
-                // A successor may already have taken the task. Check this
-                // worker's most recent claim or handover in append order.
-                let delivered = board
-                    .records()
-                    .iter()
-                    .rev()
-                    .find(|r| {
-                        r.task == task
-                            && r.chat == c.id
-                            && r.host == c.host
-                            && matches!(r.kind, Kind::Claim | Kind::Handover)
-                    })
-                    .is_some_and(|r| {
-                        r.kind == Kind::Handover
-                            && previous["saved"] == r.at
-                            && previous["text"] == r.text
-                    });
-                if !delivered {
+            if let Some(c) = owner {
+                let record = work_board::delivery_record(&board, &task, &c.id, c.host);
+                if record.is_some_and(|r| r.kind == Kind::Finished) {
+                    return Ok((Delivery::Complete, previous));
+                }
+                let delivered = record.is_some_and(|r| {
+                    r.kind == Kind::Handover
+                        && previous["saved"] == r.at
+                        && previous["text"] == r.text
+                });
+                if sender.is_some() && !delivered {
                     return Ok((Delivery::Retry, previous));
                 }
             } else if let Some(r) = board.open_handover(&task) {

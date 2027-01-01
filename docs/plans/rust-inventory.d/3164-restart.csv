@@ -1,0 +1,3 @@
+crates/workday/src/restart.rs,keep-native,rust-00,Decide restart eligibility and limits (US-107)
+crates/cbcli/src/steps/work_restart.rs,keep-native,rust-00,Record and start a verified continuation (US-107)
+crates/cbcli/tests/common/restart.rs,keep-native,rust-00,Synthetic restart checks and concurrent watcher turns (US-107)

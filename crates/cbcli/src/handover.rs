@@ -10,6 +10,9 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 
 thread_local! {
+    /// Only the manual watcher preflight on this thread can name a watcher
+    /// row. Start, web actions and the loop share its checks.
+    static WATCH_PREFLIGHT: Cell<bool> = const { Cell::new(false) };
     /// The ledger row of the next refusal, by a part of its sentence. Owner:
     /// this module. Scope: one thread of one CLI run. `steps::run` clears it
     /// before a handler, and `refuse` takes it.
@@ -42,6 +45,74 @@ pub(crate) fn blame<T>(part: &'static str) -> Option<T> {
 /// True when the refusal site already named its row.
 pub(crate) fn blamed() -> bool {
     ROW.get().is_some()
+}
+
+pub(crate) fn checking_watch_inputs() -> bool {
+    WATCH_PREFLIGHT.get()
+}
+
+pub(crate) fn watch_preflight<T>(check: impl FnOnce() -> Option<T>) -> Option<T> {
+    let previous = WATCH_PREFLIGHT.replace(true);
+    let result = check();
+    WATCH_PREFLIGHT.set(previous);
+    result
+}
+
+/// Keep the first failed check when its caller also names the outer check.
+pub(crate) fn watch_blame<T>(part: &'static str) -> Option<T> {
+    if WATCH_PREFLIGHT.get() && !blamed() {
+        if careerbrew_day::meetings::proxy_stopped_check() {
+            return blame("A secret calendar subscription cannot use a proxy");
+        }
+        return blame(part);
+    }
+    None
+}
+
+pub(crate) const WATCH_SUGGESTIONS: &str = "day/suggestions.jsonl";
+pub(crate) const WATCH_TASKS: &str = "work/tasks.yaml";
+pub(crate) const WATCH_TODAY: &str = "day/work-today.json";
+pub(crate) const WATCH_IMPACT: &str = "cannot use a measured impact";
+pub(crate) const WATCH_GOAL_DATE: &str = "cannot use a goal date";
+
+/// The failed read supplies the record name. PM and log damage stop the turn
+/// with exit 1. Unsupported inbox inputs keep exit 64.
+pub(crate) fn watch_record_error() -> Option<(i32, String)> {
+    use careerbrew_day::pm_learn;
+    use careerbrew_vault::damaged::file_message;
+    let restore = "check its last change, or restore a backup";
+    let (file, problem, fix) = match ROW.get()? {
+        WATCH_TODAY => {
+            clear_blame();
+            return Some((
+                1,
+                careerbrew_vault::damaged::message(
+                    WATCH_TODAY,
+                    "item 1, key record",
+                    "cannot parse the file",
+                    "restore it from a backup",
+                ),
+            ));
+        }
+        file @ (pm_learn::HISTORY | pm_learn::RESETS) => {
+            clear_blame();
+            return Some((
+                1,
+                file_message(file, "cannot use the saved PM record", restore),
+            ));
+        }
+        WATCH_SUGGESTIONS => (WATCH_SUGGESTIONS, "cannot use the suggestions", restore),
+        WATCH_TASKS => (WATCH_TASKS, "cannot use the task list", restore),
+        WATCH_IMPACT => (
+            WATCH_TASKS,
+            WATCH_IMPACT,
+            "write measured_impact as a mapping with a list of evidence links",
+        ),
+        WATCH_GOAL_DATE => ("goals.yaml", WATCH_GOAL_DATE, "put the date in quotes"),
+        _ => return None,
+    };
+    clear_blame();
+    Some((UNSUPPORTED, file_message(file, problem, fix)))
 }
 
 /// Forget a row named before this run.

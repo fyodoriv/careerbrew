@@ -1858,10 +1858,19 @@ fn entry_seconds(entry: &Canon) -> Result<Option<i64>, ()> {
 
 type DayRow<'a> = (&'a str, usize, [i64; 3], i64);
 
-/// True unless `dir` is missing or empty. `day run` leaves an empty
-/// `plugins` folder in a home with no plugin.
-fn holds_entries(dir: &Path) -> bool {
-    dir.exists() && !std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
+/// Only plugin folders and records can indicate an interrupted install.
+fn plugin_entries(root: &Path) -> Option<bool> {
+    let dir = root.join("plugins");
+    if dir.exists() {
+        for entry in std::fs::read_dir(dir).ok()? {
+            let path = entry.ok()?.path();
+            let rel = path.strip_prefix(root).ok()?.to_str()?;
+            if super::rust15::day_input(rel) || super::rust15::day_folder(rel, &path) {
+                return Some(true);
+            }
+        }
+    }
+    Some(false)
 }
 
 /// Only measured days get counters. Old logs have no manual-ask baseline.
@@ -2004,7 +2013,7 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             vec![("/careerbrew".to_owned(), "careerbrew".to_owned())],
             prior.to_string(),
         )
-    } else if !ctx.plugins_present() && holds_entries(&root.join("plugins")) {
+    } else if !ctx.plugins_present() && plugin_entries(root)? {
         // Plugin files with no lock are an interrupted install.
         return None;
     } else {
@@ -2036,6 +2045,9 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             format!("error: cannot read {sent}; remove the folder or restore the file from a good backup (breaks US-105)\n"),
             1,
         ));
+    }
+    if let Some(stop) = super::rust15::pm_input_stop(root, &prior) {
+        return Some(stop);
     }
     let data = super::rust14::read_json(root, "day/work-history.json")?;
     if !plain_canon(&data) {
@@ -3668,8 +3680,8 @@ fn item_text<'a>(item: &'a Canon, key: &str) -> &'a str {
 }
 
 /// `handoff.latest_before(day)`: the newest non-empty handoff of an
-/// earlier day. None (refuse) for a file name `date.fromisoformat` could
-/// read another way (or fail on), or a file `handoff_load` refuses.
+/// earlier day. Ignore names without a valid date. Refuse if an earlier
+/// handoff cannot be read.
 pub(super) fn handoff_latest_before(
     store: &careerbrew_vault::store::Store,
     root: &Path,
@@ -3697,10 +3709,13 @@ fn handoff_matching_before(
             else {
                 continue;
             };
-            if !real_day(stem) {
-                skipped
-                    .as_deref_mut()?
-                    .push(name.escape_debug().to_string());
+            let rel = format!("day/{name}");
+            if !super::rust15::day_input(&rel) {
+                if super::rust15::handoff_copy(&rel) {
+                    if let Some(files) = skipped.as_deref_mut() {
+                        files.push(name.escape_debug().to_string());
+                    }
+                }
                 continue;
             }
             found.push(stem.to_owned());

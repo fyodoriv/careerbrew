@@ -267,6 +267,7 @@ fn page_damage(
     if matches!(page, Some(Page::Grade | Page::Send)) {
         if let Some(message) = check_damage(store, root, today)
             .or_else(|| saved_block_damage(store, root, today, false))
+            .or_else(|| signal_damage(store, root))
         {
             return Some(message);
         }
@@ -404,6 +405,13 @@ fn page_damage(
         PlanUse::Replan
     };
     plan_damage(store, root, today, usage)
+}
+
+/// Ranking open questions reads the reset map even with no decisions.
+pub(super) fn signal_damage(store: &Store<'_>, root: &Path) -> Option<String> {
+    let rel = "day/signal-resets.json";
+    (!mapping(store, root, rel, |_| true))
+        .then(|| input_problem(store, root, rel, &["resets"], 1, "resets"))
 }
 
 fn input_problem(
@@ -1031,7 +1039,7 @@ fn picked_goal_stops(
 }
 
 /// The day's work record holds its end.
-fn day_ended(store: &Store<'_>, root: &Path, day: &str) -> bool {
+pub(super) fn day_ended(store: &Store<'_>, root: &Path, day: &str) -> bool {
     saved(store, root, &format!("day/work-{day}.json"))
         .flatten()
         .is_some_and(|record| get(&record, "end").is_some_and(|end| !falsy(end)))

@@ -139,6 +139,18 @@ fn a_cold_watch_on_takes_an_odd_version_and_pid() {
     assert_eq!(reply.json()["watcher"]["running"], false, "{}", reply.body);
 }
 
+#[test]
+fn a_cold_watch_on_starts_despite_damaged_live_sources() {
+    let (home, server) = launching();
+    put(&home, "work/live-sources.yaml", "sources: [\n");
+    let reply = post(&server, "/api/watch/on", &json!({}));
+    let stop = post(&server, "/api/watch/off", &json!({}));
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert_eq!(reply.json()["watcher"]["state"], "on");
+    assert_eq!(reply.json()["watcher"]["running"], true);
+    assert_eq!(stop.json()["watcher"]["running"], false, "{}", stop.body);
+}
+
 /// A watcher started from the web in a home with no work that keeps a feed
 /// row runs its cycle natively: the server's Python is not there.
 #[test]

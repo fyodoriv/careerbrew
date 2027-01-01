@@ -589,6 +589,13 @@ enum LinkRead {
 
 thread_local! {
     static LINK_READ: std::cell::Cell<LinkRead> = const { std::cell::Cell::new(LinkRead::Pending) };
+    static PROXY_STOP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// This thread's calendar check stopped before resolving a secret link.
+/// The command or request clears this flag with the link state.
+pub fn proxy_stopped_check() -> bool {
+    PROXY_STOP.get()
 }
 
 /// What a command says when it fetched a link and cannot go on: a hand-over
@@ -611,6 +618,7 @@ pub fn link_stop(mode: CalendarRead) -> &'static str {
 /// module, with thread scope: a server calls this before each request.
 pub fn forget_link() {
     damage::take_problem();
+    PROXY_STOP.set(false);
     LINK_READ.set(LinkRead::Pending);
 }
 
@@ -961,6 +969,7 @@ pub fn load(
                     // The host is part of the secret. Only a blanket proxy
                     // exemption can be established without resolving it.
                     if network.proxied("") {
+                        PROXY_STOP.set(true);
                         return None;
                     }
                     continue;

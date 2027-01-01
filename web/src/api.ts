@@ -3,6 +3,7 @@
 // and is sent as a header; the fragment never reaches the server. It lasts across
 // restarts (issue #141). New tabs need both a cookie and proof from this origin.
 
+import { inPanel } from "./desktop/panel";
 import { slackCopy } from "./pm-copy";
 
 export type Status = "KEEP" | "WATCH" | "PIVOT" | "no-data";
@@ -257,13 +258,20 @@ export interface GrowthReport {
 export interface Improvement { signal: string; ref: string; proposal: string; auto?: string }
 
 const TOKEN_KEY = "careerbrew-token";
+// Module scope for this browser page. A fresh link can reuse the same token.
+let signInRevision = 0;
+
+function rememberToken(token: string): void {
+  sessionStorage.setItem(TOKEN_KEY, token);
+  signInRevision++;
+}
 
 export function captureToken(hash: string = window.location.hash): string | null {
   const m = hash.match(/token=([A-Za-z0-9_-]+)/);
   if (m) {
     const rest = hash.replace(/[#&]?token=[A-Za-z0-9_-]+/, "");
-    window.history.replaceState(null, "", window.location.pathname + (rest.startsWith("#") ? rest : rest ? `#${rest}` : "#/dashboard"));
-    sessionStorage.setItem(TOKEN_KEY, m[1]);
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + (rest.startsWith("#") ? rest : rest ? `#${rest}` : "#/today"));
+    rememberToken(m[1]);
   }
   return sessionStorage.getItem(TOKEN_KEY);
 }
@@ -296,10 +304,25 @@ function rememberProof(res: Response): void {
     try { localStorage.setItem(PROOF_KEY, proof); } catch { /* storage disabled */ }
   }
 }
-export async function keepSignIn(): Promise<void> {
+// Browser-page scope (this module). The browser stores a cookie when its response
+// arrives, so requests that can set the sign-in cookie run one at a time, in call order.
+let cookieTurn: Promise<unknown> = Promise.resolve();
+function inCookieTurn<T>(run: () => Promise<T>): Promise<T> {
+  const next = cookieTurn.then(run);
+  cookieTurn = next.catch(() => undefined);
+  return next;
+}
+
+export function keepSignIn(): Promise<void> {
+  return inCookieTurn(saveSignIn);
+}
+
+async function saveSignIn(): Promise<void> {
   const token = sessionStorage.getItem(TOKEN_KEY);
   if (!token) return;
+  const revision = signInRevision;
   const { res } = await request("/api/session", { method: "POST", mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
+  if (revision !== signInRevision || sessionStorage.getItem(TOKEN_KEY) !== token) return;
   if (res.ok) rememberProof(res);
   if (res.status === 401 || res.status === 403) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 }
@@ -320,22 +343,29 @@ function knownRepair(body: unknown): string | undefined {
 // Restore from both halves, or upgrade a pre-#3064 cookie on first use.
 export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): Promise<SignIn> {
   let proof: string | null = null;
-  try { proof = localStorage.getItem(PROOF_KEY); } catch { /* storage disabled */ }
   let answer;
   try {
-    answer = await request("/api/session", {
-      mode: "same-origin", redirect: "error", headers: proof ? { [PROOF_HEADER]: proof } : {},
+    // A restore can replace an older cookie, so it takes its turn too.
+    answer = await inCookieTurn(() => {
+      try { proof = localStorage.getItem(PROOF_KEY); } catch { /* storage disabled */ }
+      return request("/api/session", {
+        mode: "same-origin", redirect: "error", headers: proof ? { [PROOF_HEADER]: proof } : {},
+      });
     });
   } catch (error) {
     if (error instanceof ApiError) return { error: error.message, status: error.status };
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
   }
+  // A newer link or pairing in this tab takes precedence over the cookie response.
+  const current = sessionStorage.getItem(TOKEN_KEY);
+  if (current && current !== refusedToken) return "ok";
   const { res } = answer;
   if (!res.ok && res.status !== 401) {
     const repair = knownRepair(answer.body);
     if (repair) return { error: repair };
     return { error: res.status >= 500
       ? "Sign-in failed. Check the data folder and retry."
+      : inPanel() ? "Sign-in was refused. Run /work in this chat and retry."
       : "Sign-in was refused. Run `careerbrew open` and retry." };
   }
   const body = res.ok ? ((answer.body ?? {}) as { token?: string }) : {};
@@ -351,14 +381,42 @@ export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): 
     return "signed-out";
   }
   rememberProof(res);
-  sessionStorage.setItem(TOKEN_KEY, body.token);
+  rememberToken(body.token);
   return "ok";
 }
 
-const EXERCISES_OFFLINE = "The web app does not answer. Run careerbrew open.";
+// A new desktop panel tab has no sign-in. It shows a code, and the owner approves
+// that code in a terminal; the token then arrives once, over the usual two halves.
+export async function pairDesktop(tab: string): Promise<{ code: string } | "ready" | "unavailable"> {
+  const revision = signInRevision;
+  const initial = sessionStorage.getItem(TOKEN_KEY);
+  // The browser must only save a cookie after this page accepts the reply.
+  const { res, body } = await request("/api/desktop/pair", {
+    method: "POST", mode: "same-origin", redirect: "error", credentials: "omit",
+    headers: { "X-Careerbrew-Tab": tab, "Content-Type": "application/json" }, body: "{}",
+  });
+  const current = sessionStorage.getItem(TOKEN_KEY);
+  if (revision !== signInRevision || current !== initial) return current ? "ready" : "unavailable";
+  const reply = (body ?? {}) as { token?: string; code?: string };
+  if (res.ok && reply.token) {
+    rememberToken(reply.token);
+    void keepSignIn().catch(() => undefined);
+    return "ready";
+  }
+  return res.ok && typeof reply.code === "string" ? { code: reply.code } : "unavailable";
+}
+
+// The live work sessions the desktop daemon lists. Keys are opaque and short-lived.
+export interface DesktopRow { key: string; parent?: string; label: string; host?: "claude" | "codex" | "orca"; attention: "now" | "soon" | "working" | "done" }
+
+function exerciseRecovery(offline: boolean): string {
+  if (inPanel()) return "Run /work in this chat, sign in here and reload the exercise.";
+  return offline ? "The web app does not answer. Run careerbrew open." : "Sign in with careerbrew open and reload this page.";
+}
 export class ExerciseStorageError extends Error {
   constructor() {
-    super("Site storage is unavailable. Allow site storage for this address, or run careerbrew open and open the exercises in the tab it opens.");
+    super(inPanel() ? "Allow site storage in this app and run /work again in this chat."
+      : "Site storage is unavailable. Allow site storage for this address, or run careerbrew open and open the exercises in the tab it opens.");
   }
 }
 
@@ -372,10 +430,10 @@ export async function exercisePage(): Promise<string> {
       const state = await signIn(initial);
       restored = true;
       if (typeof state === "object") throw new ApiError(state.status ?? 0, state.error);
-      if (state === "offline") throw new ApiError(0, EXERCISES_OFFLINE);
+      if (state === "offline") throw new ApiError(0, exerciseRecovery(true));
       if (state === "signed-out" && storageWarning()) throw new ExerciseStorageError();
       token = sessionStorage.getItem(TOKEN_KEY);
-      if (!token || state === "signed-out") throw new ApiError(401, "Sign in with careerbrew open and reload this page.");
+      if (!token || state === "signed-out") throw new ApiError(401, exerciseRecovery(false));
     }
     let answer;
     try {
@@ -384,7 +442,7 @@ export async function exercisePage(): Promise<string> {
       });
     } catch (error) {
       if (error instanceof ApiError) throw error;
-      throw new ApiError(0, EXERCISES_OFFLINE);
+      throw new ApiError(0, exerciseRecovery(true));
     }
     const { res, body } = answer;
     if (res.ok && typeof body === "string") return body;
@@ -397,7 +455,7 @@ export async function exercisePage(): Promise<string> {
     }
     const repair = knownRepair(body);
     if (repair) throw new ApiError(res.status, repair);
-    if (res.status === 401) throw new ApiError(401, "Sign in with careerbrew open and reload this page.");
+    if (res.status === 401) throw new ApiError(401, exerciseRecovery(false));
     if (res.status === 403) throw new ApiError(403, "Exercises unavailable. Check your access and retry.");
     throw new ApiError(res.status, "Could not load exercises. Check the data folder and retry.");
   }
@@ -598,6 +656,10 @@ export const api = {
   actions: view<{ actions: Action[] }>("/api/actions"),
   runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }, values.dry_run === true || values.check === true),
   runActionOrThrow,
+  desktopSessions: () => call<{ rows: DesktopRow[] }>("/api/desktop/sessions", { method: "POST", body: "{}" }, true),
+  desktopFocus: (key: string) => call<{ message: string }>("/api/desktop/focus", { method: "POST", body: JSON.stringify({ key }) }),
+  // `expected`: the lesson exercise on screen. The desktop opens nothing if it is no longer current.
+  desktopVim: (window: string, expected?: string) => call<{ message: string; command?: string }>("/api/desktop/vim", { method: "POST", body: JSON.stringify({ window, expected }) }),
   notifications: view<Notifications>("/api/notifications"),
   notificationAct: (id: string, action: NotificationAction) => call<Notifications>(`/api/notifications/${encodeURIComponent(id)}/${action}`, { method: "POST", body: "{}" }),
   config: view<{ settings: Setting[] }>("/api/config"),
