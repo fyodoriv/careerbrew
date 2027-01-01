@@ -31,9 +31,9 @@ A lock or output written without reading its contents does not count.
 | `work/board.jsonl` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/.board.jsonl.lock` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/feed/direct-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
-| `work/feed/events.jsonl` | – | R¹ | R¹ | R | R | R | R | R | R | R | R | R | R |
+| `work/feed/events.jsonl` | – | R¹ | R¹ | R | R¹ | R | R | R | R | R | R | R | R |
 | `work/feed/feed-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
-| `work/feed/originals.jsonl` | – | – | – | R | R | R | R | R | R | R | R | R | R |
+| `work/feed/originals.jsonl` | – | – | – | R | R¹ | R | R | R | R | R | R | R | R |
 | `day/calendars.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 | `day/inbox.json` | – | – | – | R | R | R | R | R | – | – | – | – | – |
 | `day/loops.json` | – | – | – | – | – | – | R | R | R | R | R | – | – |
@@ -56,8 +56,8 @@ A lock or output written without reading its contents does not count.
 | `day/plan-D.json` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 | `day/pm-D.md` | – | – | – | – | R | R | R | – | – | – | – | – | – |
 | `day/pm-sent-D.md` | – | – | – | – | R¹ | R² | R | R | R | R | R | – | R |
-| `day/pm-sent-outcome-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
-| `day/pm-sent-receipt-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
+| `day/pm-sent-outcome-D.json` | – | – | – | – | R¹ | R | R | R | R | R | R | – | R |
+| `day/pm-sent-receipt-D.json` | – | – | – | – | R¹ | R | R | R | R | R | R | – | R |
 | `day/pm-sending-D.json` | – | – | – | – | – | R | – | – | – | – | – | – | – |
 | `day/pm-shown-D.json` | – | – | – | – | R¹ | R | R | R | R | R | R | – | R |
 | `day/pm-edits.jsonl` | – | – | – | – | R | R | R | – | – | – | – | – | R |
@@ -66,8 +66,8 @@ A lock or output written without reading its contents does not count.
 | `day/D.jsonl` | – | R³ | R³ | R | R | R | R | – | – | – | – | – | – |
 | `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 
-¹ These readers follow links and check the target contents. Grade also stops if the previous workday’s sent or shown target is missing.
-² Send requires a regular file for the previous sent update. A readable link gives exit 2 without backup advice.
+¹ Commands ignore links at records they do not read. A link at a record they read still stops the command before any write, as on main. These cases exit 64.
+² Send keeps exit 2 and its existing message for a linked previous sent update, even with a malformed receipt.
 ³ Next and focus name today’s unreadable log and exit 1. A link or folder keeps exit 64.
 
 The agent wildcard excludes the events file listed above it.
@@ -78,7 +78,7 @@ Workday plans validate loops, sessions, agent events and project promises.
 The PM commands check the dated work files for carried questions. Focus skips that window.
 Log and end rank saved questions with signal resets. They do not regenerate suggestions.
 History reads the saved history after building its plan.
-Render checks work/update-chat.json for stale output. It tolerates damaged JSON but refuses a link.
+Render checks work/update-chat.json for stale output. It tolerates damaged JSON and skips links (exit 0).
 Only start reads work/update-success.json.
 Start with refresh, web and watch disabled skips work/live-sources.yaml when building the day log.
 Next and focus can read feed events to suggest an ask in a free window (day/planner.py:340,447 and work/focus.py:190).

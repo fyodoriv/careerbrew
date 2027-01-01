@@ -466,8 +466,8 @@ pub fn damaged_input(root: &Path, day: &str) -> Option<String> {
     let vault = careerbrew_feed::context().ok()?;
     let store = vault.store();
     let path = root.join(&sent);
-    if path.is_symlink() && !path.is_file() {
-        return Some(sent);
+    if path.is_symlink() {
+        return None;
     }
     let saved = match store.read_text(&path, None, false) {
         Ok(value) => value.unwrap_or_default(),
@@ -481,8 +481,8 @@ pub fn damaged_input(root: &Path, day: &str) -> Option<String> {
     }
     let shown = shown_relative(day);
     let path = root.join(&shown);
-    if path.is_symlink() && !path.is_file() {
-        return Some(shown);
+    if path.is_symlink() {
+        return None;
     }
     let Ok(seen) = store.read_json(&path, Canon::Null, false) else {
         return Some(shown);
@@ -496,10 +496,12 @@ pub fn damaged_input(root: &Path, day: &str) -> Option<String> {
     }
     for rel in ["work/feed/originals.jsonl", "work/feed/events.jsonl"] {
         let path = root.join(rel);
-        if path.is_symlink()
-            || !store
-                .read_jsonl(&path, false)
-                .is_ok_and(|rows| rows.iter().all(|row| matches!(row, Canon::Map(_))))
+        if path.is_symlink() {
+            return None;
+        }
+        if !store
+            .read_jsonl(&path, false)
+            .is_ok_and(|rows| rows.iter().all(|row| matches!(row, Canon::Map(_))))
         {
             return Some(rel.into());
         }

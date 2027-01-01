@@ -293,6 +293,33 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
     if grading || sender {
+        // Looking up a sent day can log an invalid receipt. Refuse links first.
+        use careerbrew_day::pm_learn;
+        let previous = Day(cfg.inputs.previous_workdays(day.0).next()?).to_string();
+        if ctx
+            .root
+            .join(pm_learn::sent_relative(&previous))
+            .is_symlink()
+        {
+            if grading {
+                return None;
+            }
+            args.accept(&["again"]);
+            let mut stop = super::rust16::fail(
+                "cannot read the previous workday's sent PM update; restore it from a good backup before sending",
+                "US-59",
+            );
+            stop.emit_event = false;
+            return super::said(stop, &terms, super::Said::One);
+        }
+        if grading
+            && ctx
+                .root
+                .join(pm_learn::receipt_relative(&previous))
+                .is_symlink()
+        {
+            return None;
+        }
         let prior =
             careerbrew_day::promises::view::sent_day(&ctx.root, today.parse().ok()?, &|date| {
                 daylog::is_workday(&cfg.inputs.days, date)
@@ -300,16 +327,6 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if let Some(stop) = super::rust15::pm_input_stop(&ctx.root, &prior.to_string()) {
             args.accept(&["again", "via", "record", "json"]);
             return Some(stop);
-        }
-        if sender {
-            let rel = careerbrew_day::pm_learn::sent_relative(&prior.to_string());
-            if ctx.root.join(&rel).is_symlink() {
-                args.accept(&["again"]);
-                let mut stop =
-                    damaged_stop(format!("Use a regular file for {rel} before sending."));
-                stop.code = 2;
-                return Some(stop);
-            }
         }
     }
     if name == "day.send" {
@@ -2831,6 +2848,9 @@ fn next_without_task(
     let available = window.min((work_end - wall).div_euclid(60_000_000));
     if available >= 5 {
         let rel = "work/feed/events.jsonl";
+        if ctx.root.join(rel).is_symlink() {
+            return None;
+        }
         let Ok(rows) = feed::load(&ctx.root) else {
             return Some(Err(super::rust15::unread_record(rel)));
         };

@@ -329,15 +329,7 @@ fn history_reads_history_and_render_uses_only_the_chat_record() {
         fs::create_dir_all(stamp.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink("../.plaintext", stamp).unwrap();
         let out = run(&h, &["day", "render"]);
-        assert_eq!(
-            out.status.code(),
-            Some(if file == "work/update-chat.json" {
-                64
-            } else {
-                0
-            }),
-            "{file} {out:?}"
-        );
+        assert_eq!(out.status.code(), Some(0), "{file} {out:?}");
     }
 }
 
@@ -454,73 +446,52 @@ fn next_and_focus_name_a_broken_log() {
     }
 }
 
-fn linked_home(rel: &str, text: Option<&[u8]>) -> Home {
-    let h = home();
-    let target = h._dir.path().join("target");
-    if let Some(bytes) = text {
-        fs::write(&target, bytes).unwrap();
-    }
-    let link = h.data.join(rel);
-    fs::create_dir_all(link.parent().unwrap()).unwrap();
-    std::os::unix::fs::symlink(target, link).unwrap();
-    h
-}
-
 #[test]
-fn next_and_focus_read_linked_feed() {
+fn linked_inputs_keep_main_stops_before_any_write() {
     common::strict_here(TODAY);
-    let file = "work/feed/events.jsonl";
-    for args in [["day", "next"], ["work", "focus"]] {
-        let h = linked_home(
-            file,
-            Some(br#"{"id":"a","source":"mail","title":"Review","at":"2026-12-03T08:00:00Z"}"#),
-        );
+    let feed = "work/feed/events.jsonl";
+    let sent = "day/pm-sent-2026-12-02.md";
+    let receipt = "day/pm-sent-receipt-2026-12-02.json";
+    let grade = ["day", "pm-grade"];
+    for (args, rel, text, code) in [
+        (["day", "next"], feed, Some("{}"), 64),
+        (["work", "focus"], feed, Some("{}"), 64),
+        (["day", "next"], feed, Some("[1]"), 64),
+        (["work", "focus"], feed, Some("[1]"), 64),
+        (grade, sent, Some("Shipped the report."), 64),
+        (grade, sent, None, 64),
+        (grade, receipt, Some("{}"), 64),
+        (grade, "day/pm-sent-outcome-2026-12-02.json", Some("{}"), 64),
+        (grade, "day/pm-shown-2026-12-02.json", Some("{}"), 64),
+        (grade, feed, Some("{}"), 64),
+        (grade, "work/feed/originals.jsonl", Some("{}"), 64),
+        (["day", "send"], sent, Some("Shipped the report."), 2),
+    ] {
+        let h = home();
+        let target = h._dir.path().join("target");
+        if let Some(text) = text {
+            fs::write(&target, text).unwrap();
+        }
+        let link = h.data.join(rel);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&target, link).unwrap();
+        if args == ["day", "send"] {
+            put(&h, receipt, "{");
+        }
+        if args == grade && rel.starts_with("work/feed/") {
+            put(&h, "settings.yaml", &format!("{SETTINGS}pm_slack: demo\n"));
+            put(&h, "day/pm-shown-2026-12-02.json", r#"{"shown":"Draft"}"#);
+        }
+        let before = common::data_tree(&h.data);
         let out = run(&h, &args);
-        assert_eq!(out.status.code(), Some(0), "{args:?} {out:?}");
+        assert_eq!(out.status.code(), Some(code), "{args:?} {rel} {out:?}");
+        assert_eq!(common::data_tree(&h.data), before, "{args:?} {rel}");
+        assert_eq!(fs::read_to_string(&target).ok().as_deref(), text);
+        if args == ["day", "send"] {
+            assert_eq!(String::from_utf8_lossy(&out.stdout).trim(),
+                "error: cannot read the previous workday's sent PM update; restore it from a good backup before sending (breaks US-59)");
+        }
     }
-}
-
-#[test]
-fn next_and_focus_name_a_broken_linked_feed() {
-    common::strict_here(TODAY);
-    for args in [["day", "next"], ["work", "focus"]] {
-        let h = linked_home("work/feed/events.jsonl", Some(b"{\n"));
-        stopped(
-            &h,
-            &args,
-            1,
-            "Cannot read work/feed/events.jsonl. Restore it from a good backup.",
-        );
-    }
-}
-
-#[test]
-fn grade_reads_linked_sent_text() {
-    common::strict_here(TODAY);
-    let h = linked_home("day/pm-sent-2026-12-02.md", Some(b"Shipped the report."));
-    let out = run(&h, &["day", "pm-grade"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-}
-
-#[test]
-fn grade_stops_on_missing_or_unreadable_sent_target() {
-    common::strict_here(TODAY);
-    for text in [None, Some(b"\xff".as_slice())] {
-        let h = linked_home("day/pm-sent-2026-12-02.md", text);
-        stopped(&h, &["day", "pm-grade"], 2, "Cannot read the previous workday's sent PM update (day/pm-sent-2026-12-02.md). Restore it from a good backup before sending.");
-    }
-}
-
-#[test]
-fn send_refuses_a_link_without_claiming_damage() {
-    common::strict_here(TODAY);
-    let h = linked_home("day/pm-sent-2026-12-02.md", Some(b"Shipped the report."));
-    stopped(
-        &h,
-        &["day", "send"],
-        2,
-        "Use a regular file for day/pm-sent-2026-12-02.md before sending.",
-    );
 }
 
 #[test]
