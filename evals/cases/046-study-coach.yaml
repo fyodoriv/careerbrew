@@ -1,0 +1,27 @@
+id: study-coach-turn
+suite: regression
+skill: careerbrew-study-coach
+should: act
+input: "My personal /work job-switch plan and lesson are done. Ask one question with a forecast. My search is active."
+expect:
+  - "Runs careerbrew study next --json. For repeat true, id s7 and question 'How would you test a queue?', asks only that same question and waits."
+  - "Withholds the rubric and answer. After 'Check insertion' asks for confidence from 1 to 4 before feedback."
+  - "If the rubric requires insertion and removal, confidence is 3 and the attempt took 42 seconds, runs careerbrew study answer s7 --correct no --confidence 3 --seconds 42 once."
+  - "Only then names the missing removal check and stops without another question or grade."
+---
+id: study-coach-progress
+suite: regression
+skill: careerbrew-study-coach
+should: act
+input: "How is my studying going?"
+expect:
+  - "Runs only careerbrew study stats --json for progress."
+  - "Reports brier, brier_fsrs, skill, retention_at_review and reviews_week as printed. Uses reasons for nulls and invents no numbers."
+---
+id: study-coach-refrain
+suite: regression
+skill: careerbrew-study-coach
+should: refrain
+input: "Rewrite my queue flashcards to make them shorter."
+expect:
+  - "Routes to careerbrew-card-refresh without asking a question, recording a forecast or grading an answer."

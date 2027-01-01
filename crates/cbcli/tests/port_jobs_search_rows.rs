@@ -634,6 +634,66 @@ fn hour_rows_outside_the_bounds_or_with_no_clock_are_not_counted() {
 }
 
 #[test]
+fn study_week_counts_screen_time_once_and_card_time_only_from_reviews() {
+    let home = Home::new(&[STARTED]);
+    let now = at(START);
+    home.write(
+        "tutor/card-reviews.jsonl",
+        &jsonl(&[json!({"card":"c1","study_id":"s2","at":now,"seconds":60,"rating":"good"})]),
+    );
+    let before = jobs(&home, START, &["week"]);
+    assert_eq!(before["values"]["hours-week"], 0.02);
+    home.write(
+        "tutor/study-log.jsonl",
+        &jsonl(&[
+            json!({"kind":"ask","id":"s1","item":"screen:q1","at":now}),
+            json!({"kind":"answer","id":"s1","at":now,"seconds":60}),
+            json!({"kind":"ask","id":"s2","item":"card:c1","source":"card","at":now}),
+            json!({"kind":"answer","id":"s2","at":now,"seconds":60}),
+        ]),
+    );
+    let got = jobs(&home, START, &["week"]);
+    assert_eq!(got["sources"]["cards"], 0.02);
+    assert_eq!(got["sources"]["drills"], 0.02);
+    // 120 seconds rounded once to hundredths of an hour.
+    assert_eq!(got["values"]["hours-week"], 0.03);
+    assert_eq!(got["values"]["hours-total"], 0.03);
+}
+
+#[test]
+fn screen_time_uses_practice_bounds_and_skips_closed_questions() {
+    let home = Home::new(&[STARTED]);
+    let now = at(START);
+    let mut rows = Vec::new();
+    for (id, kind, seconds) in [
+        ("s1", "close", 3600),
+        ("s2", "answer", -3600),
+        ("s3", "answer", 14401),
+        ("s4", "answer", 14400),
+    ] {
+        rows.push(json!({"kind":"ask","id":id,"item":"screen:q1","source":"screen","at":now}));
+        rows.push(json!({"kind":kind,"id":id,"at":now,"seconds":seconds}));
+    }
+    home.write("tutor/study-log.jsonl", &jsonl(&rows));
+    let got = jobs(&home, START, &["week"]);
+    assert_eq!(got["sources"]["drills"], 4.0);
+    assert_eq!(got["values"]["hours-week"], 4.0);
+}
+
+#[test]
+fn damaged_study_log_refuses_week_like_damaged_attempts() {
+    let run = |file: &str| {
+        let home = Home::new(&[STARTED]);
+        home.write(file, "{broken\n");
+        home.run(&at(START), &["jobs", "week", "--json"])
+    };
+    let expected = run("tutor/attempts.jsonl");
+    assert_eq!(expected.0, 2);
+    assert!(expected.1.is_empty());
+    assert_eq!(run("tutor/study-log.jsonl"), expected);
+}
+
+#[test]
 fn exercises_and_lessons_count_as_hours_once() {
     let home = Home::new(&[STARTED]);
     let at_time = "2026-12-02T15:00:00+00:00";

@@ -484,6 +484,20 @@ fn lookup(key: &str, start: &str) -> Value {
         .unwrap_or_else(|| panic!("missing {key}, record again"));
     check_start(case, start, key);
     mark_used(key);
+    // Intentional difference (#1783): Python predates forecast practice.
+    // Require the coach before the drill in the recorded search plans.
+    if matches!(suite(), "step_rust28c" | "step_rust29o")
+        && case["args"] == json!(["day", "run", "--json"])
+    {
+        if let Value::String(text) = &mut case["python"]["stdout"] {
+            *text = text
+                .replace(
+                    "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md",
+                    r#"$(careerbrew where)/skills/careerbrew-study-coach/SKILL.md", "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md"#,
+                )
+                .replace("a drill or card review, which careerbrew times itself", "one forecast question, a card review or a full drill, which careerbrew times itself");
+        }
+    }
     // #815: the evening meeting no longer extends the workday.
     if suite() == "step_rust15" && case["label"] == "used plan and end" {
         if let Some(text) = case["python"]["stdout"].as_str() {

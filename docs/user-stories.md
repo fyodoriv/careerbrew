@@ -2702,7 +2702,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
   - Given any machine, when `/work` runs, then it links only a local page it has proved is the dashboard (`dotfiles-mac-dashboard check` and an answer only that viewer gives), shows no link without `dotfiles-mac-dashboard`, never blocks a step and never publishes a page (evals: `evals/cases/039-work-dashboards.yaml`).
   - Given `work_weekly_maintenance` on and a personal machine, when `day run` runs, then it starts `dotfiles maintenance work-session` and does not wait for it. Dotfiles runs one pass in seven days. A missing command or a failed pass leaves the session as it is.
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
-- **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
+- **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-study-coach`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
 - **Web views**: Today, Job hunt, Practice
 
 | Case | Test | Log event |
@@ -3308,7 +3308,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given an interrupted grade, when I request another question, then the prior review finishes once.
   - Given no answers, when I request scores, then I see why each measurement is missing.
 - **Metric**: retention at review in `careerbrew study stats --json`. **Target**: at least 0.80 after 50 answers.
-- **Skill**: `skills/careerbrew-interview-drill` (related practice skill, dedicated study skill in part 2)
+- **Skill**: `skills/careerbrew-study-coach`
 - **Web views**: none (the terminal commands share the card schedule with Practice)
 
 | Case | Test | Log event |
