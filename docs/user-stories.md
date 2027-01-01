@@ -3293,3 +3293,25 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 |---|---|---|
 | opt-in, fallback and duplicate start | `tests/e2e/us-3161-work-teacher.sh` | `cli.run` |
 | one terminal, human answer, subject change and review | `crates/cbcli/tests/step_work_teacher.rs` | `teach.step` |
+
+## US-130: Practise one interview question at a time
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job search
+- **Panel**: Practice
+- **As** a candidate, **I want** one question with a recall forecast, **so that** I can check how much I remember.
+- **Acceptance criteria**:
+  - Given a card graded with `careerbrew study answer`, when I open Practice in the panel, then the card follows the same review schedule.
+  - Given an available unanswered question, when I ask again, then I get the same question and forecasts.
+  - Given a suspended card or a missing item, when a replacement is available, then the coach closes the old question and asks a new one. Otherwise it keeps the question open.
+  - Given two simultaneous answers, when both finish, then one grade and one review count.
+  - Given an interrupted grade, when I request another question, then the prior review finishes once.
+  - Given no answers, when I request scores, then I see why each measurement is missing.
+- **Metric**: retention at review in `careerbrew study stats --json`. **Target**: at least 0.80 after 50 answers.
+- **Skill**: `skills/careerbrew-interview-drill` (related practice skill, dedicated study skill in part 2)
+- **Web views**: none (the terminal commands share the card schedule with Practice)
+
+| Case | Test | Log event |
+|---|---|---|
+| forecast, answer, retry and progress | `crates/cbcli/tests/study_coach.rs` | `cli.run` |
+| screen question, grade and duplicate refusal | `tests/e2e/us-130-study-coach.sh` | `cli.run` |

@@ -11,6 +11,7 @@ pub mod mistakes;
 pub mod notion;
 pub mod public;
 pub mod refresh;
+pub mod study;
 pub mod synthetic;
 
 /// The PyYAML `safe_dump` emitter, shared by path with `careerbrew-cli`

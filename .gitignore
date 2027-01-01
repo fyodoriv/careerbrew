@@ -144,6 +144,7 @@ __pycache__/
 !/crates/tutor/src/
 /crates/tutor/src/*
 !/crates/tutor/src/links.rs
+!/crates/tutor/src/study.rs
 !/crates/tutor/src/refresh.rs
 !/crates/tutor/src/refresh/
 /crates/tutor/src/refresh/*
@@ -921,6 +922,7 @@ __pycache__/
 !/crates/cbcli/tests/map_pm_checks.rs
 !/crates/cbcli/tests/map_quiet_asks.rs
 !/crates/cbcli/tests/map_cards.rs
+!/crates/cbcli/tests/study_coach.rs
 !/crates/cbcli/tests/map_423.rs
 !/crates/cbcli/tests/bare_promise_due.rs
 # The files the program embeds or runs, moved out of src/ (#2244)

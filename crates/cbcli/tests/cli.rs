@@ -390,7 +390,12 @@ fn console_help_uses_the_catalog_for_root_and_groups_with_rollback() {
         .collect();
     assert!(pages.len() >= 53);
     let probe = "console_help_uses_the_catalog_for_root_and_groups_with_rollback";
-    let paths: Vec<_> = pages.iter().map(|(path, _)| path.as_str()).collect();
+    // The saved probe includes board in its inputs, but predates study.
+    let paths: Vec<_> = pages
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .filter(|path| *path != "study")
+        .collect();
     let out = cli_reference::parser(home.path(), probe, &paths, None, "False\n");
     for (path, page) in &pages {
         let mut args: Vec<_> = path.split_whitespace().collect();
@@ -402,8 +407,8 @@ fn console_help_uses_the_catalog_for_root_and_groups_with_rollback() {
     }
     let expected: String = pages
         .iter()
-        // The native loop above checks board. The frozen Python answer predates it.
-        .filter(|(path, _)| path.as_str() != "board")
+        // The loop above checks both native-only groups.
+        .filter(|(path, _)| !matches!(path.as_str(), "board" | "study"))
         .map(|(_, page)| common::before_newer_options(&before_223(page)))
         .collect();
     assert_eq!(out, expected);

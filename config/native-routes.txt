@@ -182,6 +182,9 @@ work.task-set native
 work.impact native
 work.task native
 work.done native
+study.next native
+study.answer native
+study.stats native
 board.add native
 board.next native
 ladder.list native
