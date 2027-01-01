@@ -242,7 +242,7 @@ commands read their input, for example saved settings or the command line:
 gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=all
 ```
 
-If you change a settings reader, also run the settings census on its own:
+If you change a settings reader or add a command, also run the settings census on its own:
 
 ```sh
 gh workflow run ci.yml --ref <branch> -f part=native-cli-census
