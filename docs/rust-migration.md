@@ -1065,6 +1065,8 @@ The question approval tests check the new refusal. Replay compares the wording f
 The card review replay projects the first card back to the frozen order. The goal-ordering tests cover the current order, and the tutor tests check the private links.
 An unreadable study goal stops card review before it starts. Grade and review check the saved card state before they can cache public links.
 Review also checks the rows used in its session summary with a read-only link lookup before it loads the queue.
+Review of PR #3508 found a narrower grading check still after the link lookup.
+The cold-cache test `malformed_lapse_base_leaves_card_links_uncached` predicts one refusal with no cache file and one valid grade. Any cache write on refusal or failed valid grade requires a different ordering.
 The proof save fixture uses a separate key for its existing proof. Replay projects that key to its recorded value so the matrix still tests adding a proof beside it.
 History reads committed results ahead of the saved index (#3237). The difference list names the exact mutations where that changed the result.
 The list also names cases where the planner counts a failed calendar (#3364) and learning reports an unreadable deck (#3351).

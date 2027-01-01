@@ -476,6 +476,37 @@ fn every_known_row_names_a_command_and_an_issue() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn malformed_lapse_base_leaves_card_links_uncached() {
+    common::strict(NOW);
+    let grade = named("cards.grade");
+    let meta = "tutor/card-meta.json";
+    let cache = "tutor/public-links.json";
+
+    let valid = home_with(&[(meta, r#"{"lapse_base":{"mine-085dc80f98":2}}"#)], true);
+    assert!(!valid.data.join(cache).exists());
+    let got = common::observe(&valid, grade.args, &common::Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    assert!(got.stdout.contains("good; next review"));
+    assert!(
+        valid.data.join(cache).is_file(),
+        "control must warm the cache"
+    );
+
+    let bad = home_with(
+        &[(meta, r#"{"lapse_base":{"mine-085dc80f98":"bad"}}"#)],
+        true,
+    );
+    assert!(!bad.data.join(cache).exists());
+    let got = common::observe(&bad, grade.args, &common::Side::Native);
+    assert_eq!(got.code, Some(64), "{}", got.stdout);
+    assert!(
+        !bad.data.join(cache).exists(),
+        "refused grade wrote the link cache"
+    );
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
 fn damage_workers_build_homes_with_the_pinned_clock() {
     common::strict(NOW);
     let case = named("changes");
