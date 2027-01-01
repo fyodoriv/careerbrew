@@ -196,17 +196,18 @@ fn wrong_cell(tag: char, rel: &str, refuses: bool, out: &Output, clean: &Output)
             || out.status.code() == Some(2) && out.stdout != clean.stdout;
     }
     let (code, words) = match (tag, rel) {
+        ('w', "day/inbox.json") => (
+            64,
+            "refused: - Manual turn stopped. Cannot build today's inbox from the saved data. Run careerbrew day check.",
+        ),
+        (
+            'a' | 'b',
+            "goals.yaml" | "work/connectors.yaml" | "work/sources.yaml" | "work/tasks.yaml" | "day/inbox.json",
+        ) => (64, "refused: possible causes; it may be none of these:"),
         ('w', _) => (
             64,
             "refused: - Manual turn stopped. A data file or folder is a link",
         ),
-        (
-            'e',
-            "day/work-2026-12-03.json" | "day/handoff-2026-12-03.json" | "work/sessions.json",
-        ) => {
-            return out.status.code() != Some(2)
-                || !String::from_utf8_lossy(&out.stdout).contains(&format!("cannot read {rel};"))
-        }
         ('l', "work/evidence.jsonl") => (1, "cannot read the evidence log"),
         ('l', "day/log-2026-12-03.md") => (1, "cannot read the saved day log"),
         ('s' | 'x', "day/log-2026-12-03.md") => (2, "cannot read the saved day log"),
@@ -244,7 +245,8 @@ fn wrong_link_expectation_is_detected() {
 #[test]
 fn linked_records_by_reader() {
     common::strict_here(TODAY);
-    let samples: Value = serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    let mut samples: Value =
+        serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
     for rel in FIXED.iter().chain(FORMS) {
         assert_eq!(
             READERS.iter().filter(|(path, _)| path == rel).count(),
@@ -255,7 +257,12 @@ fn linked_records_by_reader() {
     let mut errors = Vec::new();
     let commands = COMMANDS.iter().copied().chain([START, REFRESH, POST]);
     for (tag, args) in "pnflgseuchrwabx".chars().zip(commands) {
-        let clean = run(&home(), args);
+        let clean_home = home();
+        let clean = run(&clean_home, args);
+        if tag == 'p' {
+            let plan = "day/plan-2026-12-03.json";
+            samples[plan] = Value::String(fs::read_to_string(clean_home.data.join(plan)).unwrap());
+        }
         assert!(
             clean.status.code().is_some() && clean.status.code() != Some(64),
             "{args:?}"
@@ -764,6 +771,26 @@ fn sent_walk_stops_at_the_first_update_before_writing() {
             }
             assert_eq!(fs::read_to_string(target).unwrap(), "Earlier update");
         }
+    }
+}
+
+#[test]
+fn sent_walk_reports_a_bad_receipt_once_after_the_link_check() {
+    common::strict_here(TODAY);
+    for cmd in ["pm-grade", "send"] {
+        let h = home();
+        put(&h, "day/pm-sent-2026-12-02.md", "Shipped the report.");
+        put(&h, "day/pm-sent-receipt-2026-12-02.json", "{");
+        let out = run(&h, &["day", cmd]);
+        let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        let count = events
+            .lines()
+            .filter(|line| {
+                let row: Value = serde_json::from_str(line).unwrap();
+                row["event"] == "day.source.error" && row["error"] == "invalidreceipt"
+            })
+            .count();
+        assert_eq!(count, 1, "{cmd}: {out:?} {events}");
     }
 }
 
