@@ -33,7 +33,7 @@ Extra rows give exit codes. File and parent target the command's own record and 
 The goals file sits directly under the allowed data root. Study and replay logs append, so the log rename hook did not fire and those two attempts are excluded.
 The replay task deliberately fails. Main appended even to corrupt history. A linked target could also receive the result.
 An interrupted interactive review lost the first grade on main. After recovery two distinct answers had two rows.
-Drill stability after a retry changed from 0.0833567 to the first grade's 0.212. Learn recall still gives 0.0833567 instead of 0.212.
+Drill recovery reads the saved time with the shared clock reader. Retry stability changed from 0.0833567 to the first grade's 0.212. Learn recall still gives 0.0833567 instead of 0.212.
 Removing a goal and stopping before replan still leaves three scheduled entries instead of zero on retry.
 
 | Pair or control | Before | After | Test |

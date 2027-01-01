@@ -621,8 +621,10 @@ pub fn record_locked(
             return Err(invalid());
         }
         offsets = serde_json::from_value(pending["offsets"].clone()).map_err(|_| invalid())?;
-        at = DateTime::parse_from_rfc3339(saved["at"].as_str().ok_or_else(invalid)?)
-            .map_err(|_| invalid())?;
+        at = saved["at"]
+            .as_str()
+            .and_then(careerbrew_vault::clock::aware_at)
+            .ok_or_else(invalid)?;
         row = saved.clone();
         snapshot = raw;
         snapshot[item_id]
