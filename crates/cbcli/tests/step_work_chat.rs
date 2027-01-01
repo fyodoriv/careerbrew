@@ -10,6 +10,19 @@ const SAVE: &[&str] = &["--issue", "42", "--handover", "note"];
 const NOTES: &str = "day/chat-notes.json";
 
 #[test]
+fn unreadable_project_does_not_hide_this_chat() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = home();
+    chat(&h, CLAUDE, "alpha", 160001);
+    let other = h.home.join(".claude/projects/other");
+    fs::create_dir(&other).unwrap();
+    fs::set_permissions(&other, fs::Permissions::from_mode(0)).unwrap();
+    let saved = report(cmd(&h, CLAUDE, "alpha").args(SAVE), 0);
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(saved["tokens"], 160001);
+}
+
+#[test]
 fn current_chat_is_terminal_only() {
     let registry: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
     let chat = registry["rows"]
@@ -716,6 +729,14 @@ fn interruption_after_first_rename_keeps_claim_until_retry() {
     );
 
     fs::write(h.home.join("note"), "new checkpoint").unwrap();
+    let later = "2026-12-01T12:00:01Z";
+    let killed = trace.env("CAREERBREW_NOW", later).output().unwrap();
+    assert!(killed.status.signal() == Some(9) || killed.status.code() == Some(137));
+    common::strict(later);
+    assert_eq!(
+        report(cmd(&h, CODEX, "alpha").args(issue), 1)["state"],
+        "hand_over"
+    );
     let saved = report(cmd(&h, CODEX, "alpha").args(SAVE), 0);
     assert_eq!(saved["state"], "handed_over");
     assert!(saved.get("notice").is_none());

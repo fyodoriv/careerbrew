@@ -28,6 +28,8 @@ Midnight and summer cross local day and DST boundaries with a held claim. Every 
 Year advances the seed clock across New Year. Clock boundaries run before path faults that disable the test clock.
 Every start exited 0. Claim list exited 1 on 57 rows before and 74 after as linked boards were refused.
 A readable, unique log allowed handover at 120 minutes with a live process. At 119 minutes it stayed held.
+With a stopped holder and two logs, the watcher kept the claim at ages 2 and 11 minutes and returned it at 11 and 11.
+An unreadable sibling folder left the size at 160001 tokens. A newer note interrupted after a finish posted on retry.
 
 Read each cell as exit, cause, file change and plain/issue status. ! marks a failure.
 Confirmed means the refusal explicitly reports no save. Same compares file IDs, sizes, modes and links.

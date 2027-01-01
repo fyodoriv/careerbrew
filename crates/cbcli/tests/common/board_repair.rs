@@ -139,6 +139,23 @@ fn five_recent_exits_among_sixteen_old_live_claims() {
 }
 
 #[test]
+fn newest_matching_log_delays_return_after_process_exit() {
+    let h = setup();
+    stop(&mut start_holder(&h));
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1796234400);
+    for minutes in [2, 11] {
+        let dir = h.home.join(format!(".claude/projects/{minutes}"));
+        fs::create_dir_all(&dir).unwrap();
+        fs::File::create(dir.join("a.jsonl"))
+            .unwrap()
+            .set_modified(now - Duration::from_secs(minutes * 60))
+            .unwrap();
+    }
+    output(&mut watch(&h), 0);
+    assert_eq!(rows(&h).len(), 1);
+}
+
+#[test]
 fn recent_log_delays_return_and_live_restart_protects_other_claim() {
     let h = setup();
     stop(&mut start_holder(&h));

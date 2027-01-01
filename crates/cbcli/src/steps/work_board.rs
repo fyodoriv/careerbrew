@@ -4,7 +4,7 @@ use crate::{args::Parsed, Outcome};
 use careerbrew_vault::{atomic::StoreError, clock, lock, store::Store, transfer::Context};
 use careerbrew_workday::repair::{self, State};
 use careerbrew_workday::task_board::{Board, Kind, Process, Record, Take};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use std::{io::ErrorKind, path::Path, process::Command};
 
@@ -207,6 +207,7 @@ pub(super) fn delivery_record<'a>(
     task: &str,
     chat: &str,
     host: &str,
+    saved: Option<DateTime<Utc>>,
 ) -> Option<&'a Record> {
     let mut finished = None;
     for r in board.records().iter().rev().filter(|r| r.task == task) {
@@ -214,7 +215,11 @@ pub(super) fn delivery_record<'a>(
             if matches!(r.kind, Kind::Claim | Kind::Handover) {
                 return finished.or(Some(r));
             }
-        } else if r.kind == Kind::Finished {
+        } else if r.kind == Kind::Finished
+            && clock::aware_at(&r.at)
+                .zip(saved)
+                .is_some_and(|(at, saved)| at >= saved)
+        {
             finished = Some(r);
         }
     }
@@ -228,7 +233,7 @@ pub(super) fn handover(
     name: &str,
     notes: &Path,
     rows: &mut [Value],
-    repeated: bool,
+    repeated: Option<DateTime<Utc>>,
     receipt: &mut String,
 ) -> Result<Option<&'static str>> {
     let chat = writer()?;
@@ -239,7 +244,7 @@ pub(super) fn handover(
     work_chat::check_path(&path, false)?;
     lock::with_lock(&path, || -> Result<Option<&'static str>> {
         let (mut board, mut raw) = snapshot(store, &path)?;
-        if repeated && delivery_record(&board, task, &chat, rows[0]["host"].as_str().ok_or(DAMAGED)?)
+        if delivery_record(&board, task, &chat, rows[0]["host"].as_str().ok_or(DAMAGED)?, repeated)
             .is_some_and(|r| r.kind == Kind::Finished)
         {
             return Ok(Some("Another chat finished this task after you saved this note. Nothing was posted again. To offer the task again, save a new text."));

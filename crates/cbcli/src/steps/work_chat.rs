@@ -87,27 +87,33 @@ fn locate(
     suffix: &str,
     claude: bool,
     depth: usize,
-    found: &mut Option<PathBuf>,
+    found: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
+    let mut scan = Ok(());
     for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let kind = entry.file_type()?;
+        let (entry, kind) = match entry.and_then(|e| Ok((e.path(), e.file_type()?))) {
+            Ok(pair) => pair,
+            Err(e) => {
+                scan = Err(e);
+                continue;
+            }
+        };
         if kind.is_dir() && depth > 0 {
-            locate(&entry.path(), suffix, claude, depth - 1, found)?;
+            scan = scan.and(locate(&entry, suffix, claude, depth - 1, found));
         } else {
-            let name = entry.file_name();
+            let name = entry.file_name().unwrap_or_default();
             let name = name.to_string_lossy();
             let matches = if claude {
                 depth == 0 && name == suffix
             } else {
                 name.starts_with("rollout-") && name.ends_with(suffix)
             };
-            if matches && (!kind.is_file() || found.replace(entry.path()).is_some()) {
-                return Err(ErrorKind::InvalidData.into());
+            if matches {
+                found.push(entry);
             }
         }
     }
-    Ok(())
+    scan
 }
 
 fn usage(bytes: &[u8], claude: bool) -> Option<u64> {
@@ -182,7 +188,7 @@ struct Chat {
     tokens: u64,
 }
 
-pub(super) fn checked_log(id: &str, name: &str) -> std::io::Result<Option<PathBuf>> {
+fn find_logs(id: &str, name: &str, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
     let claude = name == "claude";
     let (dir, suffix, depth) = if claude {
         (
@@ -197,19 +203,34 @@ pub(super) fn checked_log(id: &str, name: &str) -> std::io::Result<Option<PathBu
             3,
         )
     };
-    let mut found = None;
     if dir.try_exists()? {
-        locate(&dir, &suffix, claude, depth, &mut found)?;
+        locate(&dir, &suffix, claude, depth, found)?;
     }
-    Ok(found)
+    Ok(())
+}
+
+pub(super) fn checked_log(id: &str, name: &str) -> std::io::Result<Option<PathBuf>> {
+    let mut paths = Vec::new();
+    let scan = find_logs(id, name, &mut paths);
+    match paths.len() {
+        0 => scan.map(|_| None),
+        1 => Ok(paths.pop()),
+        _ => Err(ErrorKind::InvalidData.into()),
+    }
 }
 
 pub(super) fn log(id: &str, name: &str) -> Option<PathBuf> {
-    checked_log(id, name).ok().flatten()
+    let mut paths = Vec::new();
+    let _ = find_logs(id, name, &mut paths);
+    paths
+        .into_iter()
+        .filter_map(|p| Some((regular(&p)?.metadata().ok()?.modified().ok()?, p)))
+        .max()
+        .map(|(_, p)| p)
 }
 pub(super) fn identity(id: &str) -> (&'static str, Option<PathBuf>) {
-    let claude = || log(id, "claude");
-    let codex = || log(id, "codex");
+    let claude = || checked_log(id, "claude").ok().flatten();
+    let codex = || checked_log(id, "codex").ok().flatten();
     if std::env::var("CLAUDE_CODE_SESSION_ID").ok().as_deref() == Some(id) {
         ("claude", claude())
     } else if std::env::var("CODEX_THREAD_ID").ok().as_deref() == Some(id) {
@@ -427,9 +448,12 @@ fn notes(
             |r: &Value| repo.as_deref() == r["repository"].as_str() && issue == r["issue"].as_i64();
         if let Some(text) = text {
             let chat = chat.ok_or("Cannot save without a known chat size.")?;
-            let repeated = rows.iter().any(|r| {
-                same(r) && r["chat"] == chat.id && r["host"] == chat.host && r["text"] == text
-            });
+            let repeated = rows
+                .iter()
+                .find(|r| {
+                    same(r) && r["chat"] == chat.id && r["host"] == chat.host && r["text"] == text
+                })
+                .and_then(timestamp);
             let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
             rows.retain(|r| !same(r));
             rows.insert(
@@ -488,7 +512,8 @@ fn notes(
             use careerbrew_workday::task_board::Kind;
             let board = work_board::history(ctx, &store)?;
             if let Some(c) = owner {
-                let record = work_board::delivery_record(&board, &task, &c.id, c.host);
+                let saved = rows.iter().find(|r| same(r)).and_then(timestamp);
+                let record = work_board::delivery_record(&board, &task, &c.id, c.host, saved);
                 if record.is_some_and(|r| r.kind == Kind::Finished) {
                     return Ok((Delivery::Complete, previous));
                 }
