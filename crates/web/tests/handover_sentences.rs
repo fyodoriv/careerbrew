@@ -23,7 +23,7 @@ fn web_inputs_without_a_python_handler() {
     std::env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "0");
     assert!(ROUTES
         .iter()
-        .all(|route| !matches!(route.owner, Owner::Python(_))));
+        .all(|route| matches!(route.owner, Owner::Native | Owner::Ported(_))));
     std::fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let state = || {
@@ -59,7 +59,14 @@ fn web_inputs_without_a_python_handler() {
         assert!(ask(&state(), method, "/api/not-a-route", 404).contains("no such endpoint"));
     }
     let refused: Value = serde_json::from_str(&ask(&state(), "POST", "/api/goals", 502)).unwrap();
-    assert_eq!(refused["error"],"this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew data show <file> --keys` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)");
+    let causes = careerbrew_web::refusal::sentences("POST /api/goals", "webroute");
+    assert_eq!(
+        refused["error"],
+        format!(
+            "The server could not apply this change. Check the submitted values and saved files, then retry. Nothing was changed. Possible causes: {}",
+            causes.join(" ")
+        )
+    );
     assert!(!root.join("goals.yaml").exists());
 
     #[cfg(unix)]
@@ -195,7 +202,7 @@ fn web_inputs_without_a_python_handler() {
         assert_eq!(project[metric].get("value"), Some(&Value::Null));
     }
 
-    let handover = "this view needs Python, which is not installed for this checkout";
+    let read_refusal = "The server could not read this request. Check the input and saved files, then retry. Nothing was changed.";
     let goal = root.join("goals.yaml");
     for company in [json!(""), json!(" "), json!(7)] {
         let upcoming =
@@ -204,18 +211,18 @@ fn web_inputs_without_a_python_handler() {
         if company == "" {
             assert!(ask(&state(), "GET", "/api/teach", 200).contains("Lesson: arrays and hashing"));
         } else {
-            assert!(ask(&state(), "GET", "/api/teach", 502).contains(handover));
+            assert!(ask(&state(), "GET", "/api/teach", 502).contains(read_refusal));
         }
     }
     std::fs::write(&goal, "[").unwrap();
     assert!(ask(&state(), "GET", "/api/review", 500).contains("The review cannot be built"));
-    assert!(ask(&state(), "GET", "/api/teach", 502).contains(handover));
+    assert!(ask(&state(), "GET", "/api/teach", 502).contains(read_refusal));
     std::fs::remove_file(goal).unwrap();
     let target = root.join("jobs/target.yaml");
     std::fs::create_dir_all(root.join("jobs")).unwrap();
     for value in ["[", "1: true\n"] {
         std::fs::write(&target, value).unwrap();
-        assert!(ask(&state(), "GET", "/api/jobs/search", 502).contains(handover));
+        assert!(ask(&state(), "GET", "/api/jobs/search", 502).contains(read_refusal));
     }
     std::fs::write(&target, "a: 1\na: 2\n").unwrap();
     assert!(ask(&state(), "GET", "/api/jobs/search", 200).contains("weeks_left"));
@@ -226,10 +233,10 @@ fn web_inputs_without_a_python_handler() {
         r#"{"version":1,"weeks":[{"week":1,"date":"9999-12-02"}]}"#,
     )
     .unwrap();
-    assert!(ask(&state(), "GET", "/api/jobs/search", 502).contains(handover));
+    assert!(ask(&state(), "GET", "/api/jobs/search", 502).contains(read_refusal));
 
     std::fs::write(root.join("work/projects.yaml"),"projects:\n  a:\n    sources:\n    - {kind: url, ref: 'https://example.com', checked_at: '2026-11-01T12:00:00'}\n").unwrap();
-    assert!(ask(&state(), "GET", "/api/focus/stale", 500).contains(handover));
+    assert!(ask(&state(), "GET", "/api/focus/stale", 500).contains(read_refusal));
     std::fs::write(root.join("settings.yaml"), "[").unwrap();
     assert!(ask(&state(), "GET", "/api/setup", 200).contains("personal"));
     std::fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
