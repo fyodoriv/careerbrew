@@ -1298,9 +1298,14 @@ fn open_refuses_a_busy_port_for_the_rust_server() {
 /// command line. Perl: replay allows no Python process.
 const HOLDER: &str = r#"
 use IO::Socket::INET;
+my $port = shift;
 my $s = IO::Socket::INET->new(
-    LocalAddr => "127.0.0.1", LocalPort => shift, Listen => 5, ReuseAddr => 1
+    LocalAddr => "127.0.0.1", LocalPort => $port, Listen => 5, ReuseAddr => 1
 ) or die;
+if (!$port) {
+    $| = 1;
+    print $s->sockport, "\n";
+}
 my $answer = shift;
 $answer =~ s/\|/\r\n/g;
 while (my $c = $s->accept) {
@@ -2538,15 +2543,22 @@ fn open_recognizes_a_careerbrew_server_by_its_command_line() {
         ("rows2088-cmd-node", "node web-server serve", false),
     ];
     for (id, command, ours) in cases {
-        let port = free_port();
+        use std::io::BufRead;
         let mut holder = Child(
             Command::new("/usr/bin/perl")
-                .args(["-e", HOLDER, &port.to_string(), refusal])
+                .args(["-e", HOLDER, "0", refusal])
                 .args(command.split(' '))
+                .stdout(std::process::Stdio::piped())
                 .spawn()
                 .unwrap(),
         );
-        until_listening(port);
+        let mut out = std::io::BufReader::new(holder.0.stdout.take().unwrap());
+        let mut line = String::new();
+        out.read_line(&mut line).unwrap();
+        let port = line
+            .trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("{id}: no listening port in {line:?}"));
         let h = start_home(id, port);
         let browser = fake_browser(&h.home);
         let _server = RustServer(h.data.clone(), port);

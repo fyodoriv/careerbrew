@@ -1,5 +1,9 @@
 # Troubleshooting and past fixes
 
+Server recognition (#2767). A test that releases a free port before its child
+binds can fail with `Address already in use`. The command-line test lets the
+holder bind port 0 and reads the assigned port from its stdout after listen.
+
 Watcher stories (#3356). US-30 once exited with status 1 after three seconds.
 The empty story log cannot identify the command. A rerun passed on the same head.
 Check the failed step and the last 20 lines of the synthetic watcher's
