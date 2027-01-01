@@ -114,7 +114,9 @@ impl Session {
             } else if row["kind"] == "answer" {
                 s.record(row)?
             } else if row["kind"] == "close"
-                && matches!(row["reason"].as_str(), Some("removed" | "suspended"))
+                && row["reason"]
+                    .as_str()
+                    .is_some_and(|r| !r.trim().is_empty() && r.len() <= 256)
                 && s.open.take().is_some()
             {
                 s.closed.push(s.question_id());
@@ -256,12 +258,18 @@ impl Session {
         out
     }
 
-    fn next(&mut self, root: &Path, public: &Path, screen: &Path, states: &Value) -> Result<Value> {
+    fn next(
+        &mut self,
+        root: &Path,
+        public: &Path,
+        screen: &Path,
+        states: &mut Value,
+        pending: bool,
+    ) -> Result<Value> {
         let mut pool = vec![];
         let suspended = cards::suspended(root)?;
         let deck = cards::states(root)?;
-        let prompts = crate::read_yaml_abs(screen, json!({}))?;
-        for item in prompts["items"].as_array().into_iter().flatten() {
+        for item in prompts(screen)? {
             let id = item["id"].as_str().ok_or_else(|| damaged("screen.yaml"))?;
             pool.push((
                 format!("screen:{id}"),
@@ -280,6 +288,14 @@ impl Session {
                 _ => "coding",
             };
             pool.push((format!("card:{id}"), group, item, deck.get(&id).cloned()));
+        }
+        if pool.is_empty() {
+            return Err(TutorError::value("US-130: no matching study question."));
+        }
+        if pending {
+            // Validate the pool before recovery, then select from the updated schedules.
+            finish(root, self, states)?;
+            return self.next(root, public, screen, states, false);
         }
         if let Some(q) = &self.open {
             if !pool.iter().any(|(key, ..)| q["item"] == *key) {
@@ -367,6 +383,12 @@ pub struct Grade<'a> {
     pub seconds: Option<i64>,
 }
 
+fn prompts(path: &Path) -> Result<Vec<Value>> {
+    let bad = || damaged("screen.yaml");
+    let data = crate::read_yaml_abs(path, json!({"items":[]})).map_err(|_| bad())?;
+    data["items"].as_array().cloned().ok_or_else(bad)
+}
+
 fn finish(root: &Path, s: &Session, states: &mut Value) -> Result<()> {
     let Some(pair) = s.done.last() else {
         return Ok(());
@@ -382,11 +404,13 @@ fn finish(root: &Path, s: &Session, states: &mut Value) -> Result<()> {
         {
             return Err(invalid());
         }
-        if !cards::reviews(root)?
-            .iter()
-            .any(|r| r["study_id"] == row["study_id"])
-        {
-            cards::publish(root, &cards::deck(), &next, row)?;
+        let files = cards::deck();
+        let history = cards::reviews(root).map_err(|_| damaged(files.reviews))?;
+        if history.iter().any(|r| !r.is_object()) {
+            return Err(damaged(files.reviews));
+        }
+        if !history.iter().any(|r| r["study_id"] == row["study_id"]) {
+            cards::publish(root, &files, &next, row, Some(&answer["previous"]))?;
         }
     } else if states[id] != answer["next"] {
         states[id] = answer["next"].clone();
@@ -420,10 +444,6 @@ pub fn run(
     if vector(&model["w"]).is_err() || model["n"].as_u64().is_none_or(|n| n > s.done.len() as u64) {
         return Err(damaged(MODEL));
     }
-    let mut states = read(root, STATE, json!({}))?;
-    for v in states.as_object().ok_or_else(|| damaged(STATE))?.values() {
-        CardState::from_json(v).map_err(|_| damaged(STATE))?;
-    }
     let plan = read(root, PLAN, json!({"n":0,"target":{},"share_week":{}}))?;
     let applied = plan["n"].as_u64().ok_or_else(|| damaged(PLAN))?;
     if applied > s.done.len() as u64
@@ -440,11 +460,20 @@ pub fn run(
             "This question was closed. Run careerbrew study next.",
         ));
     }
-    if applied < s.done.len() as u64 {
-        finish(root, &s, &mut states)?;
+    let pending = applied < s.done.len() as u64;
+    let mut states = json!({});
+    let is_screen = |q: &Value| q["item"].as_str().unwrap().starts_with("screen:");
+    if grade.is_none()
+        || s.open.as_ref().is_some_and(is_screen)
+        || pending && s.done.last().is_some_and(|r| is_screen(&r.ask))
+    {
+        states = read(root, STATE, json!({}))?;
+        for v in states.as_object().ok_or_else(|| damaged(STATE))?.values() {
+            CardState::from_json(v).map_err(|_| damaged(STATE))?;
+        }
     }
     let Some(grade) = grade else {
-        return s.next(root, public, screen, &states);
+        return s.next(root, public, screen, &mut states, pending);
     };
     if s.done.iter().any(|p| p.ask["id"] == grade.id) {
         return Err(TutorError::value("This question already has an answer."));
@@ -468,18 +497,31 @@ pub fn run(
         _ => "hard",
     };
     let (source, id) = ask["item"].as_str().unwrap().split_once(':').unwrap();
-    let (next, review) = if source == "card" {
-        let (state, mut row) = cards::prepare(
+    let available = if source == "card" {
+        cards::all_cards(root, public)?.contains_key(id)
+    } else {
+        prompts(screen)?.iter().any(|item| item["id"] == id)
+    };
+    if !available {
+        return Err(TutorError::value(
+            "Run careerbrew study next because this item is unavailable.",
+        ));
+    }
+    if pending {
+        finish(root, &s, &mut states)?;
+    }
+    let (next, review, previous) = if source == "card" {
+        let (state, mut row, previous) = cards::prepare(
             root,
             &cards::deck(),
             ask["topic"].as_str().unwrap_or_default(),
             id,
             rating,
-            at,
+            at.to_utc().fixed_offset(),
             grade.seconds,
         )?;
         row["study_id"] = json!(grade.id);
-        (state, row)
+        (state, row, previous)
     } else {
         let old = states.get(id).map(CardState::from_json).transpose()?;
         (
@@ -488,9 +530,10 @@ pub fn run(
                 at,
             )?,
             Value::Null,
+            Value::Null,
         )
     };
-    let row = json!({"kind":"answer","id":grade.id,"correct":grade.correct,"confidence":grade.confidence,"seconds":grade.seconds,"rating":rating,"at":at.to_rfc3339(),"next":next.to_json(),"review":review});
+    let row = json!({"kind":"answer","id":grade.id,"correct":grade.correct,"confidence":grade.confidence,"seconds":grade.seconds,"rating":rating,"at":at.to_rfc3339(),"next":next.to_json(),"review":review,"previous":previous});
     append(root, &row)?;
     s.record(row)?;
     finish(root, &s, &mut states)?;

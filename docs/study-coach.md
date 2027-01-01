@@ -16,6 +16,7 @@ Part 2 adds the coaching skill and the prompts in `/work`.
 ## Choosing a question
 
 Use the [practice commands](practice.md#study-coach-us-130).
+You grade the answer. Give `--correct yes` when the answer meets every rubric line.
 An unanswered question keeps its ID and both forecasts.
 If its card is suspended or its item disappears, `study next` logs a closure and asks a new question.
 Closing a question leaves the schedule, model and answer count unchanged.

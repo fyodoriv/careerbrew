@@ -63,6 +63,125 @@ fn answer(i: usize) -> Value {
 fn read(h: &Home, file: &str) -> String {
     fs::read_to_string(h.data.join("tutor").join(file)).unwrap()
 }
+fn snapshot(h: &Home) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    let mut dirs = vec![h.data.clone()];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path.clone());
+                files.insert(path, vec![]);
+            } else {
+                files.insert(path.clone(), fs::read(path).unwrap());
+            }
+        }
+    }
+    files
+}
+fn refused(h: &Home, args: &[&str], expected: &str) {
+    let before = snapshot(h);
+    let out = command(h, args).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains(expected),
+        "{expected}: {out:?}"
+    );
+    assert_eq!(snapshot(h), before, "{args:?}: {expected}");
+}
+const GRADE: &[&str] = &["answer", "s1", "--correct", "yes", "--confidence", "3"];
+
+fn ordinary(h: &Home) {
+    let mut child = native_command(h, &["cards", "review", "--count", "1"])
+        .env("CAREERBREW_NOW", "2026-06-01T12:00:00+00:00")
+        .env("TZ", "Asia/Tokyo")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"\n4\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("session done: 1 card"),
+        "{out:?}"
+    );
+}
+#[test]
+fn local_study_keeps_native_card_times_in_utc() {
+    let h = home("study-zone");
+    append(&h, ask(1));
+    let out = command(&h, GRADE).env("TZ", "Asia/Tokyo").output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let state: Value = serde_json::from_str(&read(&h, "card-state.json")).unwrap();
+    for key in ["last_review", "due"] {
+        assert!(state["c1"][key].as_str().unwrap().ends_with("+00:00"));
+    }
+    ordinary(&h);
+    let rows = read(&h, "card-reviews.jsonl");
+    assert_eq!(rows.lines().count(), 2);
+    for line in rows.lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        assert_eq!(row["card"], "c1");
+        for key in ["at", "due"] {
+            assert!(row[key].as_str().unwrap().ends_with("+00:00"), "{row}");
+        }
+    }
+}
+#[test]
+fn ordinary_review_wins_during_recovery() {
+    let h = home("study-newer");
+    append(&h, ask(1));
+    run(&h, GRADE);
+    for file in [
+        "card-state.json",
+        "card-reviews.jsonl",
+        "study-model.json",
+        "study-plan.json",
+    ] {
+        fs::remove_file(h.data.join("tutor").join(file)).unwrap();
+    }
+    refused(&h, GRADE, "already has an answer");
+    refused(
+        &h,
+        &["answer", "bad", "--correct", "yes", "--confidence", "2"],
+        "Unknown question",
+    );
+    append(&h, ask(2));
+    refused(
+        &h,
+        &["answer", "s2", "--correct", "yes", "--confidence", "5"],
+        "confidence",
+    );
+    let out = native_command(&h, &["cards", "grade", "c1", "easy"])
+        .env("CAREERBREW_NOW", "2026-06-01T12:00:00+00:00")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let newer = read(&h, "card-state.json");
+    for _ in 0..2 {
+        run(&h, &["next"]);
+        assert_eq!(read(&h, "card-state.json"), newer);
+        let rows: Vec<Value> = read(&h, "card-reviews.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["rating"], "easy");
+        assert_eq!(rows[1]["study_id"], "s1");
+    }
+}
+#[test]
+fn future_close_reason() {
+    let h = home("study-reason");
+    append(&h, ask(1));
+    append(
+        &h,
+        json!({"id":"s1","kind":"close","reason":"replaced by editor","at":AT}),
+    );
+    assert_eq!(run(&h, &["next"])["id"], "s2");
+}
 #[test]
 fn encrypted_screen_review() {
     let h = home("study-sealed");
@@ -142,6 +261,9 @@ fn unavailable_question_closes_without_grading() {
             } else {
                 fs::remove_file(tutor.join("decks/sample.yaml")).unwrap();
             }
+        }
+        if reason != "suspended" {
+            refused(&h, &grade("s2"), "careerbrew study next");
         }
         let before = run(&h, &["stats"]);
         let unchanged = || {
@@ -226,29 +348,39 @@ fn damage_stops_before_writes() {
         "study-model.json",
         "study-plan.json",
         "study-state.json",
+        "card-meta.json",
+        "card-state.json",
+        "card-reviews.jsonl",
+        "decks/sample.yaml",
     ] {
-        let h = home("study-damage");
-        let first = run(&h, &["next"]);
-        let path = h.data.join("tutor").join(file);
-        fs::write(&path, "{").unwrap();
-        let before = read(&h, "study-log.jsonl");
-        let out = command(
-            &h,
-            &[
-                "answer",
-                first["id"].as_str().unwrap(),
-                "--correct",
-                "yes",
-                "--confidence",
-                "4",
-            ],
-        )
-        .output()
-        .unwrap();
-        assert_eq!(out.status.code(), Some(1), "{out:?}");
-        assert!(format!("{out:?}").contains(file));
-        assert_eq!(read(&h, "study-log.jsonl"), before);
-        assert_eq!(read(&h, file), "{");
+        for bad in ["[]", "7", "{"] {
+            for action in ["stats", "next", "card", "screen"] {
+                let h = home("study-damage");
+                if action == "screen" {
+                    assert_eq!(run(&h, &["next"])["source"], "screen");
+                } else {
+                    append(&h, ask(1));
+                }
+                fs::write(h.data.join("tutor").join(file), bad).unwrap();
+                let needed = file == "study-log.jsonl"
+                    || match action {
+                        "stats" => false,
+                        "next" => file != "card-reviews.jsonl",
+                        "card" => file != "study-state.json",
+                        _ => file.starts_with("study-"),
+                    };
+                let args = match action {
+                    "next" => &["next"][..],
+                    "stats" => &["stats"],
+                    _ => GRADE,
+                };
+                if needed {
+                    refused(&h, args, file);
+                } else {
+                    run(&h, args);
+                }
+            }
+        }
     }
 }
 #[test]

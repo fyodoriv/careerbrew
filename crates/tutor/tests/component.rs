@@ -437,6 +437,32 @@ fn concurrent_card_reviews_keep_every_state_and_log_entry() {
 }
 
 #[test]
+fn ordinary_review_checks_history_before_writing_state() {
+    let _env = lock();
+    let d = deck_home();
+    let deck = synthetic_deck(1, &TOPICS);
+    cards::write_deck(&d.root, "test", &deck).unwrap();
+    let id = deck[0]["id"].as_str().unwrap();
+    review(&d, id, "good", t0());
+    let path = d.root.join("tutor/card-state.json");
+    let before = std::fs::read(&path).unwrap();
+    for bad in ["7", "[]", "{"] {
+        careerbrew_tutor::write_text(&d.root, "tutor/card-reviews.jsonl", bad).unwrap();
+        let err = cards::review(
+            &d.root,
+            &d.public,
+            id,
+            "easy",
+            t0() + Duration::days(2),
+            None,
+        )
+        .unwrap_err();
+        assert!(err.message.contains("card-reviews.jsonl"));
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+}
+
+#[test]
 fn reviewed_cards_come_back_when_due_and_the_new_cap_counts_today() {
     let _env = lock();
     let d = deck_home();

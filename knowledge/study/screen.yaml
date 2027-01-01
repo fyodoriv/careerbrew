@@ -1,6 +1,6 @@
 # Original recruiter practice questions for US-130.
 # careerbrew's own words. Each item: a short lesson (explain), one question, and the rubric lines
-# a passing answer meets. The coach grades an answer as correct when it meets every rubric line.
+# a passing answer meets. Give --correct yes only when the answer meets every rubric line.
 items:
   - id: screen-pitch-60s
     topic: pitch
