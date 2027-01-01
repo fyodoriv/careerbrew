@@ -106,6 +106,7 @@ Without a saved update, this lookup needs pm_slack and a shown draft to search t
 A saved update with an exact receipt can also select an event.
 The recorded input-link refusal stays in config/handover-ledger.csv at row 1198.
 Personal job search inputs do not apply on a corporate machine.
+The `search-text` replay uses a job-search goal and a version 1 job-switch plan so focus and PM grading check the damaged `jobs/search.json`.
 
 ## Reader keys under src/careerbrew
 
