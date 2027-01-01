@@ -2167,12 +2167,10 @@ fn plan_home_with(
             continue;
         };
         if meta.file_type().is_symlink() {
-            // The workday clock is pinned only after this walk.
-            if let Some(r) = reader.filter(|_| day_input(rel)) {
-                let (_, today, _) = super::rust16::local_now(root)?;
-                if !r.opens_link(root, rel, today.parse().ok()?) {
-                    continue;
-                }
+            if day_input(rel)
+                && reader.is_some_and(|r| !r.opens_link(root, rel, careerbrew_workday::today()))
+            {
+                continue;
             }
             if !day_input(rel) && !day_folder(rel, &path) {
                 continue;
@@ -2715,6 +2713,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     } else {
         None
     };
+    let mut settings = pin_clock(root).at(Stage::CLOCK)?;
     let reader = opts.reader;
     plan_home_with(root, root, linked_day.as_deref(), reader, &|rel| {
         (opts.started && start_file_ok(rel))
@@ -2757,7 +2756,6 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     if opts.used && !opts.started {
         super::rust28b::day::projects_ok(root).at(Stage::PROJECTS)?;
     }
-    let mut settings = pin_clock(root).at(Stage::CLOCK)?;
     keep_later_aliases(root, &mut settings).at(Stage::SETTINGS)?;
     if !plan_settings_ok(&settings, opts) {
         return None;

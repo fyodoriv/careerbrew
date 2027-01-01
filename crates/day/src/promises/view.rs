@@ -79,7 +79,7 @@ pub fn sent_lookup(
             }
         }
         if (sent.exists() || receipt.exists() || shown.exists())
-            && !matches!(pm_learn::pm_sent_text_locked(root, &d), Ok(None))
+            && !matches!(pm_learn::sent_text(root, &d, check), Ok(None))
         {
             return Ok(date);
         }

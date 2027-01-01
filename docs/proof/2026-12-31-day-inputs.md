@@ -66,7 +66,7 @@ A lock or output written without reading its contents does not count.
 | `day/D.jsonl` | – | R³ | R³ | R | R | R | R | – | – | – | – | – | – |
 | `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 
-¹ Commands ignore links at records they do not read. The marked cases exit 64. No link refusal changes a record. Some stops with exit 2 in `day send` and `day end` add only the final `cli.run` event, as on main.
+¹ The table describes reads. The fixed link checks below cover a narrower set. The marked cases exit 64 without changing records. Some stops with exit 2 in `day send` and `day end` add only the final `cli.run` event, as on main.
 ² Send keeps exit 2 and its existing message for a linked previous sent update, even with a malformed receipt.
 ³ Next and focus name today’s unreadable log and exit 1. A link or folder keeps exit 64.
 
@@ -76,7 +76,7 @@ It ranks open questions after dismissals and checks the PM edit and reset paths 
 The manual turn also checks the board path for links and folders without reading board rows.
 It reads the team file before collection. It checks the log timestamp first and opens the log only for a rebuild.
 The plugin fixture has an empty lock so the uninstalled plugin's README does not simulate an interrupted install.
-The run and check walkers use the local calendar date even before the workday clock is pinned.
+The plan pins the local clock before the run and check walkers select dated records.
 Workday plans validate loops, sessions, agent events and project promises.
 The PM commands check the dated work files for carried questions. Focus skips that window.
 Log and end rank saved questions with signal resets. They do not regenerate suggestions.
@@ -139,6 +139,23 @@ Measurement: Run the hosted day_inputs suite on Linux with the clock fixed. Comp
 Success: All 13 commands exit 0 for `every: 1w`. Next and focus exit 0 for damaged `every: weekly`. The watcher ignores 4 stray work samples and keeps both suggestion diagnostics.
 Pivot: Stop if more than 6 of the 82 repairs would be lost.
 Anchor: #3494 and #3489 (2026).
+
+## Older links (#2767)
+
+The day walkers check links in today's log and handoff, the plans for today and yesterday, the 14-day work record window, the newest study report and the named single files above.
+The PM walk and the startup handoff lookup have their own stopping points.
+The plan loader can go back over workdays, history can use a longer range and study can continue past empty weeks.
+Those loaders treat older links as regular files.
+
+Each native program ran once per case in fresh synthetic homes on the same machine.
+The clock was Monday 2026-12-07 at 10:00 UTC. All three refusals on main are known differences.
+Exit 64 is the native answer before any launcher fallback.
+
+| Command and linked record | main `469dcab2a` | #3474 `6a3e6df6a` |
+|---|---|---|
+| `day plan`, Friday's plan dated 2026-12-04 | 64, refused | 0, carried task t1 forward |
+| `day history --days 30`, work record dated 2026-11-17 | 64, refused | 0, history from 2026-11-08 to 2026-12-07, 0 days and 0 steps |
+| `day plan`, job-search goal and report dated 2026-12-03 behind empty weeks on 2026-12-04 | 64, refused | 0, scheduled an exercise from 10:00 to 10:40 |
 
 ## Link prediction (#2767)
 
