@@ -659,7 +659,7 @@ Set `operator_sends_drafts` to `true` to skip send-only questions.
 The claim list marks ended issue holders and shows how another chat can return their tasks.
 The running watcher returns claims after confirmed exits unless the chat shows recent activity or a newer live process.
 Turn off `work_repair` to keep reports only. Step 6 counts watcher handovers followed by a finish on the same issue. Two returns before one finish count as two.
-Enable `work_restart` on a personal machine to resume an eligible return in its original checkout. It spends subscription usage and defaults to off. Check returned issues in `work claim list` for the outcome. Step 6 reports `restarts` and `restarts_ok` for launches and subsequent finishes of the same issue.
+Enable `work_restart` on a personal machine to resume an eligible return in its original checkout or send one short repair chat for a persistent restart problem. Step 6 counts repair launches (`fixers`), later handovers or finishes by the first non-watcher chat to claim that task within 30 minutes of saving the attempt (`fixers_ok`) and chats above the requested 100,000 tokens (`fixers_over`). This last count excludes cache reads and is unknown if usage is missing. It spends subscription usage and defaults to off. Check returned issues in `work claim list` for the outcome. Step 6 reports `restarts` and `restarts_ok` for launches and subsequent finishes of the same issue.
 
 **Setup (3/5)** — Agent host controls or sequential fallback and tracked projects.
 

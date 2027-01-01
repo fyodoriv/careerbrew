@@ -3,6 +3,8 @@ use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
 
 const FILE_NAME: &str = "work/restarts.jsonl";
+#[path = "fixer.rs"]
+mod fixer;
 
 #[test]
 fn one_launch_per_turn_uses_the_previous_host() {
@@ -546,6 +548,7 @@ fn refuses_missing_facts() {
             assert!(!h.home.join("calls").exists());
         }
         if case == "off" {
+            assert!(!h.data.join("work/fixers.jsonl").exists());
             assert!(!h.data.join(FILE_NAME).exists());
         }
         if case == "damage" {
