@@ -155,7 +155,7 @@ const READERS: &[(&str, &str)] = &[
     ("work/live/cycles.jsonl", ""),
     ("day/handoff-2026-12-03.json", "e"),
     ("day/handoff-2026-12-02.json", "ab"),
-    ("day/log-2026-12-03.md", "lgsewabx"),
+    ("day/log-2026-12-03.md", "lgseabx"),
     ("day/plan-2026-12-02.json", "pnflgsewabx"),
     ("day/plan-2026-12-03.json", "pnflgsewabx"),
     ("day/pm-2026-12-03.md", "gsex"),
@@ -230,6 +230,10 @@ fn linked_records_by_reader() {
         assert!(clean.is_some() && clean != Some(64), "{args:?}");
         for &(rel, refuses) in READERS {
             let h = home();
+            if rel.starts_with("plugins/") {
+                // No lock would represent an interrupted install, even without a link.
+                put(&h, "plugins.lock.json", r#"{"plugins":{}}"#);
+            }
             let target = h._dir.path().join("linked-input");
             let body = sample(&samples, rel);
             fs::write(&target, &body).unwrap();
@@ -430,6 +434,25 @@ fn weekly_check_uses_a_numeric_interval() {
             write(&h, args);
         }
     }
+}
+
+#[test]
+fn manual_watch_refuses_a_link_when_the_log_needs_rebuilding() {
+    common::strict_here(TODAY);
+    let h = home();
+    let log = h.data.join("day/log-2026-12-03.md");
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink("../.plaintext", &log).unwrap();
+    let results = "day/2026-12-03.jsonl";
+    put(&h, results, &sample(&Value::Null, results));
+    let file = fs::File::open(h.data.join(results)).unwrap();
+    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+        .unwrap();
+    let out = run(&h, &["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("A data file or folder is a link"));
+    assert!(log.is_symlink());
+    assert_eq!(fs::read(h.data.join(".plaintext")).unwrap().len(), 0);
 }
 
 #[test]
