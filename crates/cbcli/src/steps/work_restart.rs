@@ -15,7 +15,82 @@ use std::{
 };
 
 const FILE: &str = "work/restarts.jsonl";
+const WRITE: &str = "Cannot write work/restarts.jsonl.";
+const FULL: &str = "The disk is full. Cannot save the chat attempt.";
+const LINK: &str = "The journal path contains a link.";
+
+pub(super) fn work_folder(ctx: &Ctx) -> Check<()> {
+    // All readers follow the same data root. Reject links below it.
+    match ctx.root.join("work").symlink_metadata() {
+        Ok(m) if m.is_symlink() => Err(LINK),
+        Ok(m) if m.is_dir() => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        _ => Err("Cannot check the work folder."),
+    }
+}
+
+pub(super) fn journal_path(ctx: &Ctx, name: &str, bad: &'static str) -> Check<()> {
+    work_folder(ctx)?;
+    let path = ctx.root.join(name);
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Ok(m) if m.is_symlink() => Err(LINK),
+        Ok(m) if m.is_file() => {
+            // The compatibility reader accepts a suffix after base64 padding.
+            // Replacing that record would silently discard the suffix.
+            use base64::{engine::general_purpose::URL_SAFE, Engine};
+            let mut raw = Vec::new();
+            work_chat::regular(&path)
+                .ok_or(bad)?
+                .read_to_end(&mut raw)
+                .map_err(|_| bad)?;
+            if let Some(token) = raw.strip_prefix(careerbrew_vault::MAGIC) {
+                URL_SAFE.decode(token).map_err(|_| bad)?;
+            }
+            Ok(())
+        }
+        _ => Err(bad),
+    }
+}
+
+pub(super) fn write_error(error: StoreError, fallback: &'static str) -> &'static str {
+    match error {
+        StoreError::Io(e) if e.kind() == ErrorKind::StorageFull => FULL,
+        _ => fallback,
+    }
+}
+
+#[test]
+fn transient_save_error_ends_the_turn_instead_of_recording_skip() {
+    let reason = "Cannot check the work folder.";
+    assert_eq!(StartError::Journal(reason).skip_reason(), Err(reason));
+    assert_eq!(StartError::Wait(reason).skip_reason(), Ok(reason));
+}
+
+#[test]
+fn full_disk_is_a_write_failure_in_either_journal() {
+    for fallback in [WRITE, "Cannot read or write work/fixers.jsonl."] {
+        let error = StoreError::Io(std::io::Error::from_raw_os_error(libc::ENOSPC));
+        assert_eq!(write_error(error, fallback), FULL);
+    }
+}
+
+fn obstacle(ctx: &Ctx, name: &str) -> Option<&'static str> {
+    let path = ctx.root.join(name);
+    // A failed append leaves no record. Free space shows only a shortage at this moment.
+    use std::os::fd::AsRawFd;
+    let folder = std::fs::File::open(path.parent()?).ok()?;
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: the directory stays open and we read the output only on success.
+    unsafe {
+        (libc::fstatvfs(folder.as_raw_fd(), stats.as_mut_ptr()) == 0
+            && stats.assume_init().f_bavail == 0)
+            .then_some(FULL)
+    }
+}
+
 fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<History> {
+    journal_path(ctx, FILE, BAD)?;
     match store.read_text_nofollow(&ctx.root.join(FILE), false) {
         Ok(text) => parse(&text, board),
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => Ok(History::new()),
@@ -24,10 +99,11 @@ fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<History> {
 }
 
 fn save(ctx: &Ctx, store: &Store<'_>, entry: &Entry) -> Check<()> {
+    journal_path(ctx, FILE, WRITE)?;
     let row = careerbrew_setup::value::to_canon(&json!(entry));
     store
         .append_checked_jsonl(&ctx.root.join(FILE), &[row])
-        .map_err(|_| BAD)?;
+        .map_err(|e| write_error(e, WRITE))?;
     Ok(())
 }
 
@@ -262,6 +338,27 @@ pub(super) fn recheck(
     work_repair::inactive(current, held, true).map(|_| ())
 }
 
+pub(super) enum StartError {
+    Wait(&'static str),
+    Journal(&'static str),
+}
+
+impl StartError {
+    fn skip_reason(self) -> Check<&'static str> {
+        match self {
+            Self::Journal(reason) => Err(reason),
+            Self::Wait(BAD) => Err(BAD),
+            Self::Wait(reason) => Ok(reason),
+        }
+    }
+}
+
+impl From<&'static str> for StartError {
+    fn from(reason: &'static str) -> Self {
+        Self::Wait(reason)
+    }
+}
+
 fn attempt(
     end: Instant,
     ctx: &Ctx,
@@ -269,17 +366,17 @@ fn attempt(
     board: &Board,
     rows: &History,
     entry: &mut Entry,
-) -> Check<bool> {
+) -> Result<bool, StartError> {
     let old = worker(board, entry.index)?;
     if work_board::status(old) != "gone" {
-        return Err(PROCESS);
+        return Err(StartError::Wait(PROCESS));
     }
     limits(board, rows, old, &entry.day)?;
     let task = key(old);
     let expected = work_rank::current_place(ctx, task);
     let path = check(end, old);
     if Instant::now() >= end {
-        return Err(TIME);
+        return Err(StartError::Wait(TIME));
     }
     let path = path?;
     let handle = expected.map_err(|_| PLACE)?;
@@ -289,19 +386,19 @@ fn attempt(
         entry.day = careerbrew_teacher::today(&ctx.root).to_string();
         limits(&current, rows, old, &entry.day)?;
         if Instant::now() >= end {
-            return Err(TIME);
+            return Err(StartError::Wait(TIME));
         }
         entry.handle = handle
             .as_ref()
             .map(|_| uuid::Uuid::new_v4().simple().to_string());
-        save(ctx, store, entry)?;
+        save(ctx, store, entry).map_err(StartError::Journal)?;
         if place(ctx, || {
             work_rank::continue_place(ctx, task, handle.as_deref(), entry.handle.as_deref())
         })
         .is_err()
         {
             entry.state = State::Unavailable;
-            save(ctx, store, entry)?;
+            save(ctx, store, entry).map_err(StartError::Journal)?;
             return Ok(false);
         }
         Ok(true)
@@ -328,7 +425,7 @@ fn attempt(
             entry.state = State::Failed;
         }
     }
-    save(ctx, store, entry)?;
+    save(ctx, store, entry).map_err(StartError::Journal)?;
     Ok(true)
 }
 
@@ -427,7 +524,7 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                 state: State::Pending,
             };
             let result = if used {
-                Err(LATER)
+                Err(StartError::Wait(LATER))
             } else {
                 attempt(end, ctx, store, &board, &rows, &mut entry)
             };
@@ -438,9 +535,11 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                         rows = history(ctx, store, &board)?;
                     }
                 }
-                Err(BAD) => return Err(BAD),
-                Err(_) if used && prior.is_some() => continue,
-                Err(reason) => {
+                Err(error) => {
+                    let reason = error.skip_reason()?;
+                    if used && prior.is_some() {
+                        continue;
+                    }
                     entry.state = State::Skip(reason.into());
                     if prior.is_none_or(|e| e.state != entry.state) {
                         save(ctx, store, &entry)?;
@@ -455,7 +554,7 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
         let repair_end = Instant::now() + Duration::from_secs(30);
         super::work_fixer::turn(ctx, store, &board, &rows, used, repair_end)
     })
-    .map_err(|_| BAD)?
+    .map_err(|_| WRITE)?
     .unwrap_or(Ok(()))
 }
 
@@ -469,15 +568,20 @@ pub(super) fn list(
 ) {
     let rows = history(ctx, store, board);
     let fixes = super::work_fixer::history(ctx, store, board);
-    let off = enabled(ctx, store).err();
+    let disabled = enabled(ctx, store).err();
+    let off = disabled.or_else(|| rows.as_ref().ok().and_then(|_| obstacle(ctx, FILE)));
+    let repair_off = rows.as_ref().err().copied().or(disabled).or_else(|| {
+        fixes
+            .as_ref()
+            .ok()
+            .and_then(|_| obstacle(ctx, super::work_fixer::FILE))
+    });
     for (i, r) in returns(board) {
         let status = match rows.as_ref().map(|rows| rows.get(&i).map(|e| &e.state)) {
-            Err(_) => format!("not restarted. {BAD}"),
+            Err(reason) => format!("{UNKNOWN_LAUNCH} {reason}"),
             Ok(Some(State::Confirmed)) => "restarted".into(),
             Ok(Some(State::Unavailable)) => format!("not restarted. {PLACE}"),
-            Ok(Some(State::Launched(_) | State::Pending)) => {
-                "unknown. Check Orca before releasing the place.".into()
-            }
+            Ok(Some(State::Launched(_) | State::Pending)) => UNKNOWN_LAUNCH.into(),
             Ok(Some(State::Failed)) => "not restarted. Orca refused the launch.".into(),
             Ok(other) => {
                 let reason = off.unwrap_or(match other {
@@ -491,7 +595,7 @@ pub(super) fn list(
             &fixes,
             &r.task,
             i,
-            rows.as_ref().err().copied().or(off),
+            repair_off,
             rows.as_ref().ok().and_then(|m| m.get(&i)).map(|e| &e.state),
         );
         let resource = if show {

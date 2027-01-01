@@ -99,7 +99,10 @@ pub fn status(
     state: Option<&State>,
 ) -> String {
     let no = |s: &str| format!("no repair chat. {s}");
-    let Ok(rows) = journal else { return no(BAD) };
+    let rows = match journal {
+        Ok(rows) => rows,
+        Err(reason) => return format!("repair chat {} {reason}", crate::restart::UNKNOWN_LAUNCH),
+    };
     if let Some(row) = rows.get(task) {
         match &row.phase {
             Phase::Started(_) => return "repair chat started".into(),
