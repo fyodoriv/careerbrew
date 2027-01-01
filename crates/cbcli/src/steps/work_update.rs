@@ -63,7 +63,7 @@ pub(super) fn run(
             .flatten();
         let (mut good, mut detail) = repair_output(&argv, repo);
         if let Some(before) = previous {
-            // A source build can move the binary aside before it fails.
+            // Older build scripts moved the binary aside before compiling.
             // Restore only that inode and never overwrite a concurrent install.
             use std::os::unix::fs::MetadataExt;
             let old = program.with_extension("old");
