@@ -228,7 +228,7 @@ pub(super) fn ranking(ctx: &Ctx) -> Result<Value, &'static str> {
 
 /// One encrypted row per task, keyed `project#number`. `reserved` marks a
 /// launch in progress and `started` a proven one. `handle` names the attempt.
-const STARTS: &str = "work/allowance.yaml";
+pub(super) const STARTS: &str = "work/allowance.yaml";
 const BAD_STARTS: &str =
     "Check work/allowance.yaml with careerbrew data show work/allowance.yaml --keys before retrying.";
 /// The plan's own issues in careerbrew. Their work is the rebuild (#3158).
@@ -377,8 +377,9 @@ pub(super) fn continue_place(
     ctx: &Ctx,
     key: &str,
     expected: Option<&str>,
-) -> Result<Option<String>, String> {
-    let result = change_starts(ctx, |rows| {
+    next: Option<&str>,
+) -> Result<Value, String> {
+    change_starts(ctx, |rows| {
         let Some(row) = rows.get_mut(key) else {
             return if expected.is_none() {
                 Ok(Value::Null)
@@ -394,10 +395,9 @@ pub(super) fn continue_place(
             return Err(STALE.into());
         }
         row["reserved"] = json!(careerbrew_teacher::today(&ctx.root).to_string());
-        row["handle"] = json!(uuid::Uuid::new_v4().simple().to_string());
-        Ok(row["handle"].clone())
-    })?;
-    Ok(result.as_str().map(str::to_owned))
+        row["handle"] = json!(next.ok_or(STALE)?);
+        Ok(Value::Null)
+    })
 }
 
 /// The launch was proven `working`. A repeat with the same handle adds nothing.

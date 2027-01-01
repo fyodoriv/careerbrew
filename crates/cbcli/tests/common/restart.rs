@@ -69,6 +69,167 @@ fn recheck_return() {
         assert!(!h.home.join("calls").exists());
     }
 }
+
+fn returned() -> Home {
+    let h = fixture("off");
+    output(&mut turn(&h), 0);
+    fs::write(
+        h.data.join("settings.yaml"),
+        "timezone: Etc/UTC\nwork_restart: true\n",
+    )
+    .unwrap();
+    h
+}
+fn journal(h: &Home, entries: &[Value]) {
+    let key =
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), false)
+            .unwrap();
+    let text: String = entries.iter().map(|r| format!("{r}\n")).collect();
+    fs::write(
+        h.data.join(FILE_NAME),
+        careerbrew_vault::seal(key.trim(), text.as_bytes()).unwrap(),
+    )
+    .unwrap();
+}
+#[test]
+fn restart_skips_a_busy_board() {
+    let h = returned();
+    let lock = fs::File::open(h.data.join("work/.board.jsonl.lock")).unwrap();
+    lock.lock().unwrap();
+    let mut command = turn(&h);
+    let (send, receive) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || send.send(command.output().unwrap()).unwrap());
+    let result = receive.recv_timeout(Duration::from_secs(5));
+    drop(lock);
+    handle.join().unwrap();
+    assert!(result
+        .expect("restart waited for the board lock")
+        .status
+        .success());
+    assert!(!h.data.join(FILE_NAME).exists());
+    output(&mut turn(&h), 0);
+    assert!(h.home.join("launches").exists());
+}
+
+#[test]
+fn one_confirmation_per_turn() {
+    let h = returned();
+    let mut board = rows(&h);
+    for i in 0..2 {
+        let mut row = board[i].clone();
+        row["task"] = "issue:sample/one#43".into();
+        row["id"] = format!("b{}", i + 3).into();
+        board.push(row);
+    }
+    replace(&h, &board);
+    let mut entries = vec![];
+    for (index, day) in [(1, "2026-12-01"), (3, "2026-12-02")] {
+        entries.push(json!({"index":index,"day":day,"state":"Pending"}));
+        entries.push(json!({"index":index,"day":day,"state":{"Launched":"new"}}));
+    }
+    journal(&h, &entries);
+    fs::write(h.home.join("working"), "").unwrap();
+    for n in 1..=2 {
+        output(&mut turn(&h), 0);
+        assert_eq!(
+            fs::read_to_string(h.home.join("calls")).unwrap(),
+            "agent list\n".repeat(n)
+        );
+    }
+    assert!(!h.home.join("launches").exists());
+}
+
+#[test]
+fn older_reason_and_crash_gaps() {
+    let h = returned();
+    journal(
+        &h,
+        &[json!({"index":1,"day":"2026-12-02","state":{"Skip":"Old wording."}})],
+    );
+    output(&mut turn(&h), 0);
+    assert!(h.home.join("launches").exists());
+    for gap in ["before", "after", "expired"] {
+        let h = returned();
+        let pending = json!({"index":1,"day":"2026-11-29","handle":"next","state":"Pending"});
+        let mut entries = vec![pending.clone()];
+        if gap != "before" {
+            fs::write(
+                h.data.join("work/allowance.yaml"),
+                json!({"one#42":{"handle":"next","reserved":"2026-11-29"}}).to_string(),
+            )
+            .unwrap();
+        }
+        if gap == "expired" {
+            let mut launch = pending;
+            launch["state"] = json!({"Launched":"new"});
+            entries.push(launch);
+        }
+        journal(&h, &entries);
+        output(&mut turn(&h), 0);
+        assert!(list(&h).contains("unknown"));
+        assert!(!h.home.join("calls").exists());
+    }
+}
+#[test]
+fn returned_is_separate_and_activity_is_rechecked() {
+    for recent in [true, false] {
+        let h = returned();
+        let mut child = worker(&h, if recent { "a2" } else { "a" }, "issue:sample/one#43");
+        if recent {
+            fs::File::open(h.home.join(".claude/projects/sample/a.jsonl"))
+                .unwrap()
+                .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1796234390))
+                .unwrap();
+        }
+        output(&mut turn(&h), 0);
+        let plain = output(&mut cmd(&h, "a", &["work", "claim", "list"]), 0);
+        let v: Value = serde_json::from_str(&list(&h)).unwrap();
+        stop(&mut child);
+        assert!(
+            plain.contains("claims: 1 held\nreturned issues:\n"),
+            "{plain}"
+        );
+        assert_eq!(v["claims"].as_array().unwrap().len(), 1);
+        let reason = if recent {
+            "The old chat log changed recently."
+        } else {
+            "The chat has a newer live process."
+        };
+        assert!(
+            v["returned"][0]["restart"]
+                .as_str()
+                .unwrap()
+                .contains(reason),
+            "{v}"
+        );
+        assert!(!h.home.join("launches").exists());
+    }
+}
+
+#[test]
+fn slow_checks_resume_with_oldest_unchecked_issue() {
+    let h = fixture("slow");
+    let mut claims = rows(&h);
+    for n in 43..52 {
+        let mut row = claims[0].clone();
+        row["id"] = format!("b{}", claims.len() + 1).into();
+        row["task"] = format!("issue:sample/one#{n}").into();
+        claims.push(row);
+    }
+    replace(&h, &claims);
+    output(&mut turn(&h), 0);
+    let seen = fs::read_to_string(h.home.join("checked")).unwrap();
+    assert!((1..10).contains(&seen.lines().count()));
+    let checked = list(&h).matches("The issue is not open.").count();
+    assert!(checked > 0 && checked < 10);
+    fs::write(h.home.join("case"), "ready").unwrap();
+    output(&mut turn(&h), 0);
+    let launch = fs::read_to_string(h.home.join("launches")).unwrap();
+    assert!(
+        launch.contains(&format!("#{} first.", 42 + checked)),
+        "{launch} {seen}"
+    );
+}
 #[test]
 fn successful_restart_needs_a_later_finish() {
     let h = fixture("ready");
@@ -113,6 +274,8 @@ fn fixture(case: &str) -> Home {
             .unwrap()
             .success());
     }
+    let alias = h.home.join("alias");
+    std::os::unix::fs::symlink(&folder, &alias).unwrap();
     let log = h.home.join(".claude/projects/sample/a.jsonl");
     fs::create_dir_all(log.parent().unwrap()).unwrap();
     fs::write(
@@ -120,7 +283,7 @@ fn fixture(case: &str) -> Home {
         if case == "folder" {
             "{}".to_string()
         } else {
-            json!({"sessionId":"a","cwd":folder}).to_string()
+            json!({"sessionId":"a","cwd":alias}).to_string()
         },
     )
     .unwrap();
@@ -141,7 +304,10 @@ fn fixture(case: &str) -> Home {
     if case == "damage" {
         fs::write(h.data.join(FILE_NAME), "broken").unwrap();
     }
-    if matches!(case, "failed" | "timeout" | "place" | "confirm") {
+    if matches!(
+        case,
+        "failed" | "empty" | "text" | "operation" | "timeout" | "place" | "confirm"
+    ) {
         let mut row = json!({"handle":"first","kind":"goal","started":"2026-12-01","emergency":false,"rebuild":false});
         if case == "place" {
             row["reserved"] = "2026-12-02".into();
@@ -160,6 +326,8 @@ set -eu
 cd "$HOME"
 echo "$1 $2" >> calls
 case "$(cat case):$1 $2" in
+ slow:issue*) echo "$3" >> checked; sleep 4; echo '{"state":"CLOSED"}' ;;
+ pair:issue*) touch entered; for i in $(seq 1 300); do test ! -f done || break; sleep .01; done; echo '{"state":"OPEN","labels":[],"assignees":[]}' ;;
  closed:issue*) echo '{"state":"CLOSED","labels":[],"assignees":[]}' ;;
  blocked:issue*) echo '{"state":"OPEN","labels":[{"name":"blocked"}],"assignees":[]}' ;;
  assigned:issue*) echo '{"state":"OPEN","labels":[],"assignees":[{"login":"other"}]}' ;;
@@ -175,7 +343,10 @@ case "$(cat case):$1 $2" in
  *:agent\ launch)
  printf '%s\n' "$@" >> launches
  case "$(cat case)" in
- failed) echo '{}' ;;
+ failed) echo '{"ok":false}' ;;
+ text) echo unreadable ;;
+ operation) echo '{"ok":false,"error":{"retry":{"operationId":"op"}}}' ;;
+ empty) echo '{}' ;;
  timeout) exec sleep 25 ;;
  *) echo '{"ok":true,"result":{"outcome":{"sessionId":"new"}}}' ;;
  esac ;;
@@ -202,26 +373,28 @@ fn list(h: &Home) -> String {
 #[test]
 fn simultaneous_returns() {
     for _ in 0..20 {
-        let h = fixture("ready");
+        let h = fixture("pair");
         let start = || {
             turn(&h)
                 .stdout(std::process::Stdio::piped())
                 .spawn()
                 .unwrap()
         };
-        let pair = [start(), start()];
-        for child in pair {
-            let out = child.wait_with_output().unwrap();
-            assert!(
-                out.status.success()
-                    || String::from_utf8_lossy(&out.stdout)
-                        .contains("another watcher is already running"),
-                "{out:?}"
-            );
+        let first = start();
+        let began = std::time::Instant::now();
+        while !h.home.join("entered").exists() {
+            assert!(began.elapsed() < Duration::from_secs(8));
+            std::thread::sleep(Duration::from_millis(10));
         }
+        // Give each test watcher its own loop lock but share the journal.
+        fs::rename(h.data.join("day/watch.lock"), h.home.join("first.lock")).unwrap();
+        let second = start().wait_with_output().unwrap();
+        fs::write(h.home.join("done"), "").unwrap();
+        assert!(second.status.success(), "{second:?}");
+        assert!(first.wait_with_output().unwrap().status.success());
         assert!(h.home.join("launches").exists());
         output(&mut turn(&h), 0);
-        assert_eq!(fs::read_to_string(h.home.join("launches")).unwrap(),format!("agent\nlaunch\n--agent\nclaude\n--worktree\npath:{}/one's checkout\n--prompt\nTake the claim for sample/one#42 first. Stop if another chat holds it. Then read the newest handover on the issue, git status and the open pull request. Work only on this issue.\n--json\n",h.home.display()));
+        assert_eq!(fs::read_to_string(h.home.join("launches")).unwrap(),format!("agent\nlaunch\n--surface\nchat\n--agent\nclaude\n--worktree\npath:{}/one's checkout\n--prompt\nRun careerbrew work claim take --session chat issue:sample/one#42 first. Stop if another chat holds it. Then read the newest handover on the issue, git status and the open pull request. Work only on this issue.\n--json\n",h.home.canonicalize().unwrap().display()));
         assert!(!h.data.join("work/allowance.yaml").exists());
     }
 }
@@ -277,6 +450,9 @@ fn launch_result() {
     for (case, word) in [
         ("failed", "Orca refused the launch."),
         ("timeout", "unknown"),
+        ("empty", "unknown"),
+        ("text", "unknown"),
+        ("operation", "unknown"),
         ("confirm", "restarted"),
     ] {
         let h = fixture(case);
@@ -284,7 +460,7 @@ fn launch_result() {
         assert_eq!(reserved(&h), case != "failed");
         fs::write(h.home.join("working"), "").unwrap();
         output(&mut turn(&h), 0);
-        assert_eq!(reserved(&h), case == "timeout");
+        assert_eq!(reserved(&h), word == "unknown");
         assert!(list(&h).contains(word));
         assert_eq!(
             fs::read_to_string(h.home.join("launches"))

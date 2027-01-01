@@ -29,12 +29,15 @@ pub enum State {
     Skip(String),
     Pending,
     Failed,
+    Unavailable,
     Launched(String),
     Confirmed,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
+    #[serde(skip)]
+    pub order: usize,
     pub index: usize,
     pub day: String,
     pub handle: Option<String>,
@@ -47,8 +50,9 @@ pub fn parse(text: &str, board: &Board) -> Check<History> {
     if !text.ends_with('\n') {
         return Err(BAD);
     }
-    for line in text.lines() {
-        let row: Entry = serde_json::from_str(line).map_err(|_| BAD)?;
+    for (order, line) in text.lines().enumerate() {
+        let mut row: Entry = serde_json::from_str(line).map_err(|_| BAD)?;
+        row.order = order + 1;
         let r = board.records().get(row.index).ok_or(BAD)?;
         if r.kind != Kind::Handover
             || r.host != "watcher"
@@ -62,16 +66,11 @@ pub fn parse(text: &str, board: &Board) -> Check<History> {
         let free = old.is_none_or(|e| matches!(e.state, State::Skip(_)));
         let valid = match &row.state {
             State::Skip(s) => {
-                free && row.handle.is_none()
-                    && [
-                        LIMIT, DAILY, PLACE, PROCESS, FOLDER, REMOTE, AGENTS, BUSY, ISSUE, CLOSED,
-                        BLOCKED, ASSIGNED, USAGE, QUOTA, NEWER, LATER,
-                    ]
-                    .contains(&s.as_str())
+                free && row.handle.is_none() && !s.trim().is_empty() && s.len() <= 256
             }
             State::Pending => free,
             State::Launched(s) if s.is_empty() => false,
-            State::Launched(_) | State::Failed => {
+            State::Launched(_) | State::Unavailable | State::Failed => {
                 same && old.is_some_and(|e| e.state == State::Pending)
             }
             State::Confirmed => same && old.is_some_and(|e| matches!(e.state, State::Launched(_))),
@@ -159,6 +158,20 @@ pub fn quota(v: &Value, host: &str) -> Check<()> {
     Ok(())
 }
 
+pub fn operation(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => m.iter().any(|(k, v)| {
+            (matches!(
+                k.as_str(),
+                "operationId" | "retryOperationId" | "operation_id"
+            ) && !v.is_null())
+                || operation(v)
+        }),
+        Value::Array(a) => a.iter().any(operation),
+        _ => false,
+    }
+}
+
 pub fn prompt(task: &str) -> String {
-    format!("Take the claim for {task} first. Stop if another chat holds it. Then read the newest handover on the issue, git status and the open pull request. Work only on this issue.")
+    format!("Run careerbrew work claim take --session chat issue:{task} first. Stop if another chat holds it. Then read the newest handover on the issue, git status and the open pull request. Work only on this issue.")
 }

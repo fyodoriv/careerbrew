@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, ErrorKind, Read},
     process::Command,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const FILE: &str = "work/restarts.jsonl";
@@ -44,28 +44,35 @@ fn folder(r: &Record) -> Option<String> {
         };
         if let Some(s) = path.as_str() {
             let p = std::path::Path::new(s);
-            return (p.is_absolute() && p.is_dir()).then(|| s.to_owned());
+            return p
+                .is_absolute()
+                .then(|| p.canonicalize().ok()?.into_os_string().into_string().ok())
+                .flatten()
+                .filter(|p| std::path::Path::new(p).is_dir());
         }
     }
     None
 }
 
-fn call(tool: &str, args: &[&str], seconds: u64) -> Option<Value> {
+fn call(end: Instant, tool: &str, args: &[&str], seconds: u64) -> Option<Value> {
+    let limit = end
+        .checked_duration_since(Instant::now())?
+        .min(Duration::from_secs(seconds));
     let mut cmd = Command::new(tool);
     cmd.args(args)
         .env_remove("GH_HOST")
         .env_remove("GH_REPO")
         .env("GH_PROMPT_DISABLED", "1");
-    let (status, text) =
-        careerbrew_sources::transport::quiet_group(cmd, Duration::from_secs(seconds))?;
+    let (status, text) = careerbrew_sources::transport::quiet_group(cmd, limit)?;
     if !status.success() && !args.starts_with(&["agent", "launch"]) {
         return None;
     }
     Some(serde_json::from_str(&text).unwrap_or(Value::Null))
 }
 
-fn working(path: &str, session: Option<&str>) -> Check<bool> {
+fn working(end: Instant, path: &str, session: Option<&str>) -> Check<bool> {
     let v = call(
+        end,
         "orca",
         &[
             "agent",
@@ -94,7 +101,7 @@ fn working(path: &str, session: Option<&str>) -> Check<bool> {
 fn key(r: &Record) -> &str {
     r.task.rsplit('/').next().unwrap_or_default()
 }
-fn enabled(ctx: &Ctx) -> Check<()> {
+fn enabled(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
     let settings =
         work_rank::read_config(ctx, "settings.yaml").ok_or("Cannot read restart settings.")?;
     if settings["work_restart"] != true || settings.get("work_repair").is_some_and(|v| v != true) {
@@ -106,25 +113,23 @@ fn enabled(ctx: &Ctx) -> Check<()> {
     {
         return Err("A personal machine is required.");
     }
+    if !store.encryption_enabled() {
+        return Err("Data encryption is off.");
+    }
+    if !store.sealable(&ctx.root.join(FILE)) {
+        return Err("Cannot seal the restart journal.");
+    }
     Ok(())
 }
 
-fn check(r: &Record) -> Check<String> {
-    let path = folder(r).ok_or(FOLDER)?;
+fn check(end: Instant, r: &Record) -> Check<String> {
     let (repo, n) = r
         .task
         .strip_prefix("issue:")
         .and_then(|s| s.split_once('#'))
         .ok_or(REMOTE)?;
-    if super::work_measure_changes::origin(path.as_ref())
-        .is_none_or(|name| !name.eq_ignore_ascii_case(repo))
-    {
-        return Err(REMOTE);
-    }
-    if working(&path, None)? {
-        return Err(BUSY);
-    }
     let v = call(
+        end,
         "gh",
         &[
             "issue",
@@ -137,22 +142,76 @@ fn check(r: &Record) -> Check<String> {
         ],
         5,
     )
-    .ok_or(ISSUE)?;
+    .ok_or("Cannot run gh to check the issue.")?;
     issue(&v, || {
         Some(
-            call("gh", &["api", "user"], 5)?["login"]
+            call(end, "gh", &["api", "user"], 5)?["login"]
                 .as_str()?
                 .to_owned(),
         )
     })?;
     quota(
-        &call("orca", &["account", "list", "--json"], 5).ok_or(USAGE)?,
+        &call(end, "orca", &["account", "list", "--json"], 5)
+            .ok_or("Cannot run orca to read weekly usage.")?,
         &r.host,
     )?;
+    let path = folder(r).ok_or(FOLDER)?;
+    let mut git = Command::new("git");
+    for (k, _) in std::env::vars_os() {
+        if k.to_string_lossy().starts_with("GIT_") {
+            git.env_remove(k);
+        }
+    }
+    if !std::path::Path::new(&path).join(".git").exists() {
+        return Err(REMOTE);
+    }
+    git.current_dir(&path)
+        .args(["config", "--local", "--get", "remote.origin.url"]);
+    let (status, url) = careerbrew_sources::transport::quiet_group(
+        git,
+        end.saturating_duration_since(Instant::now())
+            .min(Duration::from_secs(5)),
+    )
+    .ok_or(REMOTE)?;
+    let url = url.trim().trim_end_matches('/');
+    let slug = url.strip_suffix(".git").unwrap_or(url);
+    if !status.success()
+        || ![
+            "https://github.com/",
+            "git@github.com:",
+            "ssh://git@github.com/",
+            "ssh://git@github.com:22/",
+            "ssh://git@ssh.github.com:443/",
+        ]
+        .iter()
+        .any(|prefix| {
+            slug.strip_prefix(prefix)
+                .is_some_and(|s| s.eq_ignore_ascii_case(repo))
+        })
+    {
+        return Err(REMOTE);
+    }
+    if working(end, &path, None)? {
+        return Err(BUSY);
+    }
     Ok(path)
 }
 
-fn confirm(ctx: &Ctx, store: &Store<'_>, board: &Board, entry: &mut Entry) -> Check<()> {
+fn place<T>(ctx: &Ctx, f: impl FnOnce() -> Result<T, String>) -> Check<T> {
+    lock::try_with_lock(&ctx.root, &ctx.root.join(work_rank::STARTS), f)
+        .ok()
+        .flatten()
+        .and_then(Result::ok)
+        .ok_or(PLACE)
+}
+
+fn confirm(
+    end: Instant,
+    ctx: &Ctx,
+    store: &Store<'_>,
+    board: &Board,
+    entry: &mut Entry,
+) -> Check<()> {
     let State::Launched(id) = &entry.state else {
         return Ok(());
     };
@@ -164,9 +223,9 @@ fn confirm(ctx: &Ctx, store: &Store<'_>, board: &Board, entry: &mut Entry) -> Ch
     else {
         return Err(BAD);
     };
-    if folder(old).is_some_and(|path| working(&path, Some(id)) == Ok(true)) {
+    if folder(old).is_some_and(|path| working(end, &path, Some(id)) == Ok(true)) {
         if let Some(handle) = &entry.handle {
-            if work_rank::confirm(ctx, key(r), handle).is_err() {
+            if place(ctx, || work_rank::confirm(ctx, key(r), handle)).is_err() {
                 return Ok(());
             }
         }
@@ -177,6 +236,7 @@ fn confirm(ctx: &Ctx, store: &Store<'_>, board: &Board, entry: &mut Entry) -> Ch
 }
 
 fn attempt(
+    end: Instant,
     ctx: &Ctx,
     store: &Store<'_>,
     board: &Board,
@@ -190,13 +250,12 @@ fn attempt(
     limits(board, rows, old, &entry.day)?;
     let task = key(old);
     let expected = work_rank::current_place(ctx, task);
-    let path = check(old)?;
+    let path = check(end, old)?;
     let handle = expected.map_err(|_| PLACE)?;
-    lock::with_lock(&ctx.root.join(work_board::FILE), || {
+    let ready = lock::try_with_lock(&ctx.root, &ctx.root.join(work_board::FILE), || {
         let current = work_board::history(ctx, store).map_err(|_| BAD)?;
         let previous = current.records().get(entry.index).ok_or(NEWER)?;
-        if previous.task != old.task || !work_repair::watcher_row(previous) || enabled(ctx).is_err()
-        {
+        if previous.task != old.task || !work_repair::watcher_row(previous) {
             return Err(NEWER);
         }
         let held = worker(&current, entry.index)?;
@@ -207,18 +266,43 @@ fn attempt(
         {
             return Err(PROCESS);
         }
-        entry.handle =
-            work_rank::continue_place(ctx, task, handle.as_deref()).map_err(|_| PLACE)?;
-        entry.state = State::Pending;
-        save(ctx, store, entry)
+        enabled(ctx, store)?;
+        work_repair::inactive(&current, held, true)?;
+        entry.day = careerbrew_teacher::today(&ctx.root).to_string();
+        limits(&current, rows, held, &entry.day)?;
+        if Instant::now() >= end {
+            return Err(LATER);
+        }
+        entry.handle = handle
+            .as_ref()
+            .map(|_| uuid::Uuid::new_v4().simple().to_string());
+        save(ctx, store, entry)?;
+        if place(ctx, || {
+            work_rank::continue_place(ctx, task, handle.as_deref(), entry.handle.as_deref())
+        })
+        .is_err()
+        {
+            entry.state = State::Unavailable;
+            save(ctx, store, entry)?;
+            return Ok(false);
+        }
+        Ok(true)
     })
-    .map_err(|_| BAD)??;
+    .map_err(|_| BAD)?
+    .transpose()?
+    .unwrap_or(false);
+    if !ready {
+        return Ok(());
+    }
     let prompt = prompt(old.task.trim_start_matches("issue:"));
     let Some(reply) = call(
+        end,
         "orca",
         &[
             "agent",
             "launch",
+            "--surface",
+            "chat",
             "--agent",
             &old.host,
             "--worktree",
@@ -239,11 +323,15 @@ fn attempt(
             return Ok(());
         };
         entry.state = State::Launched(id.into());
-    } else {
+    } else if reply["ok"] == false && !operation(&reply) {
         if let Some(h) = &entry.handle {
-            work_rank::release(ctx, task, h).map_err(|_| BAD)?;
+            if place(ctx, || work_rank::release(ctx, task, h)).is_err() {
+                return Ok(());
+            }
         }
         entry.state = State::Failed;
+    } else {
+        return Ok(());
     }
     save(ctx, store, entry)
 }
@@ -256,24 +344,41 @@ fn returns(board: &Board) -> impl Iterator<Item = (usize, &Record)> {
 
 pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
     let file = ctx.root.join(FILE);
-    if enabled(ctx).is_err() || !store.encryption_enabled() || !store.sealable(&file) {
+    let end = Instant::now() + Duration::from_secs(30);
+    if enabled(ctx, store).is_err() {
         return Ok(());
     }
     lock::try_with_lock(&ctx.root, &file, || {
         let board = work_board::history(ctx, store).map_err(|_| BAD)?;
         let mut rows = history(ctx, store, &board)?;
-        for row in rows.values_mut() {
-            confirm(ctx, store, &board, row)?
+        let today = careerbrew_teacher::today(&ctx.root);
+        let day = today.to_string();
+        let yesterday = today.pred_opt().ok_or(BAD)?.to_string();
+        let mut pending: Vec<_> = rows
+            .values_mut()
+            .filter(|r| {
+                matches!(r.state, State::Launched(_)) && (r.day == day || r.day == yesterday)
+            })
+            .collect();
+        if !pending.is_empty() {
+            let i = chrono::Utc::now().timestamp_subsec_nanos() as usize % pending.len();
+            confirm(end, ctx, store, &board, pending[i])?;
         }
-        let day = careerbrew_teacher::today(&ctx.root).to_string();
+        let mut queue: Vec<_> = returns(&board).collect();
+        queue.sort_by_key(|(index, _)| rows.get(index).map_or(0, |e| e.order));
+        let multiple = queue.len() > 1;
         let mut used = false;
-        for (index, _) in returns(&board) {
+        for (index, _) in queue {
+            if Instant::now() >= end {
+                break;
+            }
             let prior = rows.get(&index);
             if prior.is_some_and(|e| !matches!(e.state, State::Skip(_))) {
                 continue;
             }
             let mut entry = Entry {
                 index,
+                order: 0,
                 day: day.clone(),
                 handle: None,
                 state: State::Pending,
@@ -281,14 +386,16 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
             let result = if used {
                 Err(LATER)
             } else {
-                attempt(ctx, store, &board, &rows, &mut entry)
+                attempt(end, ctx, store, &board, &rows, &mut entry)
             };
             match result {
                 Ok(()) => used = true,
                 Err(BAD) => return Err(BAD),
+                Err(_) if Instant::now() >= end => break,
+                Err(_) if used && prior.is_some() => continue,
                 Err(reason) => {
                     entry.state = State::Skip(reason.into());
-                    if prior.is_none_or(|e| e.state != entry.state) {
+                    if (multiple && !used) || prior.is_none_or(|e| e.state != entry.state) {
                         save(ctx, store, &entry)?
                     }
                 }
@@ -309,12 +416,15 @@ pub(super) fn list(
     lines: &mut Vec<String>,
 ) {
     let rows = history(ctx, store, board);
-    let off = enabled(ctx).err();
+    let off = enabled(ctx, store).err();
     for (i, r) in returns(board) {
         let status = match rows.as_ref().map(|rows| rows.get(&i).map(|e| &e.state)) {
             Err(_) => format!("not restarted. {BAD}"),
-            Ok(Some(State::Launched(_) | State::Confirmed)) => "restarted".into(),
-            Ok(Some(State::Pending)) => "unknown. Check Orca before releasing the place.".into(),
+            Ok(Some(State::Confirmed)) => "restarted".into(),
+            Ok(Some(State::Unavailable)) => format!("not restarted. {PLACE}"),
+            Ok(Some(State::Launched(_) | State::Pending)) => {
+                "unknown. Check Orca before releasing the place.".into()
+            }
             Ok(Some(State::Failed)) => "not restarted. Orca refused the launch.".into(),
             Ok(other) => {
                 let reason = off.unwrap_or(match other {

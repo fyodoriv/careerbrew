@@ -36,35 +36,20 @@ fn hand_back(
     {
         return Ok(None);
     }
-    let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
-    if work_chat::log(&held.chat, &held.host)
-        .and_then(|p| p.metadata().ok()?.modified().ok())
-        .is_some_and(|mtime| {
-            now - chrono::DateTime::<Utc>::from(mtime) < chrono::Duration::minutes(10)
-        })
-    {
+    let Ok(now) = inactive(board, held, false) else {
         return Ok(None);
-    }
-    let mut answers = None;
-    let mut newer = true;
-    for row in board.records().iter().rev().filter(|r| r.chat == held.chat) {
-        if row.id == held.id {
-            newer = false;
-        }
-        if newer && work_board::status(row) == "alive" {
-            return Ok(None);
-        }
-        if answers.is_none()
-            && row.task == task
-            && row.kind.message()
-            && !matches!(row.kind, Kind::Question | Kind::ReviewRequest)
-        {
-            answers = Some(row.id.clone());
-        }
-        if !newer && answers.is_some() {
-            break;
-        }
-    }
+    };
+    let answers = board
+        .records()
+        .iter()
+        .rev()
+        .find(|row| {
+            row.chat == held.chat
+                && row.task == task
+                && row.kind.message()
+                && !matches!(row.kind, Kind::Question | Kind::ReviewRequest)
+        })
+        .map(|row| row.id.clone());
     if board.authorize(task, WATCHER, None, kind, answers.as_deref(), true)? != number {
         return Ok(None);
     }
@@ -80,6 +65,34 @@ fn hand_back(
         text: text.into(),
         answers,
     }))
+}
+
+pub(super) fn inactive(
+    board: &Board,
+    held: &Record,
+    restarting: bool,
+) -> Result<chrono::DateTime<Utc>, &'static str> {
+    let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
+    let changed =
+        work_chat::log(&held.chat, &held.host).and_then(|p| p.metadata().ok()?.modified().ok());
+    if restarting && changed.is_none() {
+        return Err(careerbrew_workday::restart::FOLDER);
+    }
+    if changed.is_some_and(|mtime| {
+        now - chrono::DateTime::<Utc>::from(mtime) < chrono::Duration::minutes(10)
+    }) {
+        return Err("The old chat log changed recently.");
+    }
+    if board
+        .records()
+        .iter()
+        .rev()
+        .take_while(|r| r.id != held.id)
+        .any(|r| r.chat == held.chat && work_board::status(r) == "alive")
+    {
+        return Err("The chat has a newer live process.");
+    }
+    Ok(now)
 }
 
 fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize, log: fn(&str)) -> Result<(), ()> {
