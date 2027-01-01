@@ -316,7 +316,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )
         .is_none()
         {
-            if grading && crate::handover::blamed() {
+            if crate::handover::blamed()
+                && (grading || ctx.root.join("work/feed/events.jsonl").is_symlink())
+            {
                 return None;
             }
             previous

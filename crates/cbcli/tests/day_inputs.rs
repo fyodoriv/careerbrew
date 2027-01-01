@@ -190,8 +190,41 @@ const START: &[&str] = &["start", "--no-refresh", "--no-web", "--no-watch"];
 const REFRESH: &[&str] = &["start", "--no-web", "--no-watch"];
 const POST: &[&str] = &["day", "send", "--yes", "--via", "slack"];
 
-fn wrong_cell(expected_refusal: bool, code: Option<i32>, clean: Option<i32>) -> bool {
-    code.is_none() || expected_refusal == (code == clean)
+fn wrong_cell(tag: char, rel: &str, refuses: bool, out: &Output, clean: &Output) -> bool {
+    if !refuses {
+        return out.status != clean.status
+            || out.status.code() == Some(2) && out.stdout != clean.stdout;
+    }
+    let (code, words) = match (tag, rel) {
+        ('w', _) => (
+            64,
+            "refused: - Manual turn stopped. A data file or folder is a link",
+        ),
+        (
+            'e',
+            "day/work-2026-12-03.json" | "day/handoff-2026-12-03.json" | "work/sessions.json",
+        ) => {
+            return out.status.code() != Some(2)
+                || !String::from_utf8_lossy(&out.stdout).contains(&format!("cannot read {rel};"))
+        }
+        ('l', "work/evidence.jsonl") => (1, "cannot read the evidence log"),
+        ('l', "day/log-2026-12-03.md") => (1, "cannot read the saved day log"),
+        ('s' | 'x', "day/log-2026-12-03.md") => (2, "cannot read the saved day log"),
+        ('s' | 'x', "work/evidence.jsonl") => (2, "cannot read the evidence log"),
+        ('s' | 'x', "day/pm-2026-12-03.md" | "day/pm-shown-2026-12-03.json") => {
+            (2, "cannot read the saved PM draft")
+        }
+        (
+            's' | 'x',
+            "day/pm-sent-2026-12-02.md"
+            | "day/pm-sent-receipt-2026-12-02.json"
+            | "day/pm-shown-2026-12-02.json",
+        ) => (2, "cannot read the previous workday's sent PM update"),
+        ('x', _) if rel.starts_with("day/pm-sen") => (2, "cannot read the PM sent-state record"),
+        _ => (64, "refused: - A day input is a symbolic link."),
+    };
+    let message = if code == 64 { &out.stderr } else { &out.stdout };
+    out.status.code() != Some(code) || !String::from_utf8_lossy(message).contains(words)
 }
 
 #[test]
@@ -205,11 +238,7 @@ fn wrong_link_expectation_is_detected() {
     std::os::unix::fs::symlink("../.plaintext", h.data.join(rel)).unwrap();
     let out = run(&h, &args);
     let (_, readers) = READERS.iter().find(|(path, _)| *path == rel).unwrap();
-    assert!(wrong_cell(
-        !readers.contains('p'),
-        out.status.code(),
-        clean.status.code()
-    ));
+    assert!(wrong_cell('p', rel, !readers.contains('p'), &out, &clean));
 }
 
 #[test]
@@ -226,8 +255,11 @@ fn linked_records_by_reader() {
     let mut errors = Vec::new();
     let commands = COMMANDS.iter().copied().chain([START, REFRESH, POST]);
     for (tag, args) in "pnflgseuchrwabx".chars().zip(commands) {
-        let clean = run(&home(), args).status.code();
-        assert!(clean.is_some() && clean != Some(64), "{args:?}");
+        let clean = run(&home(), args);
+        assert!(
+            clean.status.code().is_some() && clean.status.code() != Some(64),
+            "{args:?}"
+        );
         for &(rel, refuses) in READERS {
             let h = home();
             if rel.starts_with("plugins/") {
@@ -245,13 +277,19 @@ fn linked_records_by_reader() {
             std::os::unix::fs::symlink(&target, &link).unwrap();
             let out = run(&h, args);
             let stop = refuses.contains(tag);
-            let named = out.status.code() == Some(2)
-                && String::from_utf8_lossy(&out.stdout).contains("cannot read");
-            if wrong_cell(stop, out.status.code(), clean.filter(|_| !named)) {
+            if wrong_cell(tag, rel, stop, &out, &clean) {
                 errors.push(format!(
-                    "{args:?} {rel} expected {} got {:?}",
-                    if stop { "refusal" } else { "pass" },
-                    out.status.code()
+                    "{args:?} {rel} refuse={stop} got {:?} {} {}",
+                    out.status.code(),
+                    String::from_utf8_lossy(&out.stdout)
+                        .lines()
+                        .next()
+                        .unwrap_or_default(),
+                    String::from_utf8_lossy(&out.stderr)
+                        .lines()
+                        .take(2)
+                        .collect::<Vec<_>>()
+                        .join(" ")
                 ));
             }
             assert_eq!(fs::read_to_string(target).unwrap(), body, "{args:?} {rel}");
@@ -730,6 +768,26 @@ fn sent_walk_stops_at_the_first_update_before_writing() {
 }
 
 #[test]
+fn sent_walk_does_not_log_a_bad_receipt_before_refusing_an_older_link() {
+    common::strict_here(TODAY);
+    for cmd in ["pm-grade", "send"] {
+        let h = home();
+        put(&h, "day/pm-sent-2026-12-02.md", "   ");
+        put(&h, "day/pm-sent-receipt-2026-12-02.json", "{");
+        std::os::unix::fs::symlink("../.plaintext", h.data.join("day/pm-sent-2026-12-01.md"))
+            .unwrap();
+        let before = common::data_tree(&h.data);
+        let out = run(&h, &["day", cmd]);
+        assert_eq!(
+            out.status.code(),
+            Some(if cmd == "send" { 2 } else { 64 }),
+            "{out:?}"
+        );
+        assert_eq!(common::data_tree(&h.data), before);
+    }
+}
+
+#[test]
 fn pm_refuses_linked_outcome_before_logging_bad_receipt() {
     common::strict_here(TODAY);
     for command in ["pm-grade", "send"] {
@@ -789,6 +847,8 @@ fn linked_inputs_keep_main_stops_before_any_write() {
         (grade, "day/pm-sent-outcome-2026-12-02.json", Some("{}"), 64),
         (grade, "day/pm-shown-2026-12-02.json", Some("{}"), 64),
         (grade, feed, Some("{}"), 64),
+        (["day", "send"], feed, Some("{}"), 64),
+        (["day", "send"], "work/feed/originals.jsonl", Some("{}"), 64),
         (grade, "work/feed/originals.jsonl", Some("{}"), 64),
         (["day", "send"], sent, Some("Shipped the report."), 2),
     ] {
@@ -803,7 +863,7 @@ fn linked_inputs_keep_main_stops_before_any_write() {
         if args == ["day", "send"] && rel == sent {
             put(&h, receipt, "{");
         }
-        if args == grade && rel.starts_with("work/feed/") {
+        if rel.starts_with("work/feed/") && (args == grade || args == ["day", "send"]) {
             put(&h, "settings.yaml", &format!("{SETTINGS}pm_slack: demo\n"));
             put(&h, "day/pm-shown-2026-12-02.json", r#"{"shown":"Draft"}"#);
         }
