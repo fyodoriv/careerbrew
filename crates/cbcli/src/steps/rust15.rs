@@ -1672,6 +1672,9 @@ impl DayReader {
     pub(super) fn deferred(self, rel: &str) -> bool {
         match self {
             Self::Next | Self::Focus => rel == "work/feed/events.jsonl",
+            Self::Grade => {
+                dated_day_file(rel, "pm-sent-", ".md") || dated_day_file(rel, "pm-shown-", ".json")
+            }
             Self::Run | Self::Render | Self::Workday => {
                 matches!(rel, "work/feed/events.jsonl" | "work/feed/originals.jsonl")
                     || dated_day_file(rel, "pm-shown-", ".json")
