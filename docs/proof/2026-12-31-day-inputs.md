@@ -129,3 +129,11 @@ Measurement: Run the hosted day_inputs suite on Linux with the clock fixed. Comp
 Success: All 13 commands exit 0 for `every: 1w`. Next and focus exit 0 for damaged `every: weekly`. The watcher ignores 4 stray work samples and keeps both suggestion diagnostics.
 Pivot: Stop if more than 6 of the 82 repairs would be lost.
 Anchor: #3494 and #3489 (2026).
+
+## Link prediction (#2767)
+
+Hypothesis: Restricting link checks to the inputs each command opens will remove false refusals without writing through links.
+Measurement: Run the hosted day_inputs matrix and compare the refusal sentence, home and link target before and after a refused command.
+Success: 0 unexpected link refusals, 0 writes on exit 64 and 0 missed planted errors.
+Pivot: Revisit the reader at the first mismatch or 1 write before refusal.
+Anchor: #3494 reader matrix and the 2027 rehearsal of #3474 (174 linked cells and 6 damaged cells).
