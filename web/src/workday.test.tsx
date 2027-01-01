@@ -85,7 +85,7 @@ describe("Work day view", () => {
     expect(await screen.findByText(/No update time is saved for Tue Jan 5, 2021\./)).toBeTruthy();
     expect(await screen.findByText("· by Mon Mar 1, 2021")).toBeTruthy();
     expect(await screen.findByText("· due Fri Jan 8, 2021")).toBeTruthy();
-    expect(await screen.findByText("Mon Jan 4, 2021")).toBeTruthy();
+    await waitFor(() => expect(container.textContent).toContain("Mon Jan 4, 2021"));
     expect(container.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 

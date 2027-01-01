@@ -1041,6 +1041,15 @@ describe("views", () => {
     expect(keepDates("impact 3")).toBe("impact 3");
   });
 
+  it("lets a Week date wrap only before the year (US-76)", () => {
+    vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+    const { container } = render(<p>{keepDates("due 2026-10-21; impact 5")}</p>);
+    expect(container).toHaveTextContent("due Wed Oct 21, 2026; impact 5");
+    const day = container.querySelector(".nowrap");
+    expect(day).toHaveTextContent(/^Wed Oct 21,$/);
+    expect(day?.nextSibling?.textContent).toBe(" 2026");
+  });
+
   it("says a day once and keeps another year's (US-76: no ISO date in the UI)", () => {
     vi.setSystemTime(new Date("2026-10-23T12:00:00Z"));  // the year decides "Wed Oct 21" or "Wed Oct 21, 2026"
     const { container } = render(<p>{keepDates("planned for Tue 2026-10-20, then by 2099-01-17; at 2026-10-19T09:00")}</p>);

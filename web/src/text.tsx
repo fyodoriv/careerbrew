@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { friendlyDay } from "./dates";
 
 // A date (2026-10-21) never breaks at its hyphens in a narrow column: "2026-10-" then "21" read as two values (US-75).
@@ -12,7 +12,10 @@ export function keepDates(text: string | null | undefined): ReactNode {
   return parts.map((part, i) => {
     if (!(i % 2)) return part;
     const day = /\d{4}-\d{2}-\d{2}/.exec(part);
-    return <span key={i} className="nowrap">{day ? friendlyDay(day[0]) : part}</span>;
+    const label = day ? friendlyDay(day[0]) : part;
+    // In narrow Week cards the year can move to the next line after the comma.
+    const [date, year] = label.split(/ (?=\d{4}$)/);
+    return <Fragment key={i}><span className="nowrap">{date}</span>{year && ` ${year}`}</Fragment>;
   });
 }
 
