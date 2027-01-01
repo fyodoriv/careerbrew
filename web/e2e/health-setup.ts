@@ -56,7 +56,6 @@ export async function waitForInitialDayLogs(trackers: { isReady: () => boolean }
 }
 
 export async function waitForTodayDayLogs(page: Page, trackers: { isReady: () => boolean }[]): Promise<void> {
-  await expect(page.locator('[data-block="copy-update"]')).toHaveAttribute("data-daylog-fresh", "true");
   await expect(page.locator('[data-block="pm-update"]')).toHaveAttribute("data-daylog-fresh", "true");
   await waitForInitialDayLogs(trackers);
 }

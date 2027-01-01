@@ -4,9 +4,9 @@ import type { ViewId } from "./router";
 // carries `data-block="<id>"`. docs/web.md ("Block order and paging") lists the same table (test: order.test.ts),
 // and web/e2e/order-paging.spec.ts checks every view's page against it.
 export const VIEW_BLOCKS: Record<ViewId, readonly string[]> = {
-  dashboard: ["copy-update", "first-run", "horizons", "tomorrow", "commitments", "stale-sources", "time-saved"],
+  dashboard: ["pm-draft-link", "first-run", "horizons", "tomorrow", "commitments", "stale-sources", "time-saved"],
   teach: ["step", "goal", "today-steps", "feedback"],
-  today: ["open-asks", "questions", "suggestions", "next-step", "first-run", "plan", "active-now", "copy-update", "pm-update", "day-log", "earlier-days"],
+  today: ["open-asks", "questions", "suggestions", "next-step", "first-run", "plan", "active-now", "pm-update", "day-log", "earlier-days"],
   workday: ["workday-needs-you", "workday-goals", "workday-commitments", "workday-projects", "workday-steps", "workday-updates"],
   standup: ["rows", "groups"],
   notifications: ["open", "closed", "rules"],
@@ -64,7 +64,7 @@ export const ABOUT: Record<string, string> = {
   "workday-projects": "Your active projects and when each one last had an update.",
   "workday-steps": "Each step of today's /work run with its status and time. Finished steps are folded.",
   "workday-updates": "What got logged as done today, by project.",
-  "copy-update": "Today's update for your PM. Copy update puts it on the clipboard, ready to paste in Slack or an email.",
+  "pm-draft-link": "Open the daily update in Today to edit it, copy it for Slack or email, or send it.",
   "active-now": "The projects you ranked, top first, with their open tasks and today's items. The PM update, the plan, and Next step follow this order.",
   "first-run": "The first steps for a new user. Each one ticks itself when careerbrew sees it done; hide the list any time.",
   horizons: "The most useful thing to do now, today, this week, and further out, with the numbers behind each pick.",
