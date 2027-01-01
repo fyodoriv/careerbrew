@@ -6,141 +6,217 @@ Success: 0 unsafe pairs and 0 lost or doubled answers reported in 14 days.
 Pivot: Repair a shared cause when it breaks 5 or more pairs.
 Anchor: #3510, board fault replay (2027).
 
-| Pair | Before | After | Test |
+Card grading had 31 unsafe pairs out of 120 on 6babc6d41ae7 and 0 in the replay after repair.
+Four of its 16 single controls were unsafe before and 0 after.
+The separate command checks still show two failures. This is partial coverage.
+All ten commands saved records. Only the check action of learn replay was exercised.
+
+## Reading the native replay
+
+Each replay row starts with eight reviews including seven lapses. Grade again, then read cards next.
+State, meta and history each mean malformed JSON in a different record. Unreadable denies access to history.
+File links the metadata file. Parent links the tutor folder. Folder denies directory writes.
+Root links the data folder and readonly protects the state file. Both are valid controls.
+Kill stops after the state rename. Rename rejects the metadata rename. The first fault can prevent the second from firing.
+Race starts two grades. Lock holds the folder lock for 350 ms. Key removes plaintext mode without supplying a usable key.
+Midnight advances the clock across a day boundary. Back moves it earlier. Together they move back then forward.
+The local harness mapped native exit 64 to a stand-in that logged the handoff and exited 97.
+Slash separates concurrent exits. Colon separates the retry after clearing kill, rename and permission faults.
+Old and new compare schedule bytes to the seed, so malformed state already shows new.
+Link means metadata remains a link. Susp means suspension was written. The number counts history lines including malformed ones.
+The q suffix gives the queue exit. A successful eighth lapse needs nine rows and suspension.
+On main, an interrupted grade missed suspension. Racing a failed rename produced ten rows. Link writes replaced or followed a link.
+
+## Other native checks
+
+Extra rows give exit codes. File and parent target the command's own record and containing folder. Broken corrupts the record.
+The goals file sits directly under the allowed data root. Study and replay logs append, so the log rename hook did not fire and those two attempts are excluded.
+The replay task deliberately fails. Main appended even to corrupt history. A linked target could also receive the result.
+An interrupted interactive review lost the first grade on main. After recovery two distinct answers had two rows.
+Drill stability after a retry changed from 0.0833567 to the first grade's 0.212. Learn recall still gives 0.0833567 instead of 0.212.
+Removing a goal and stopping before replan still leaves three scheduled entries instead of zero on retry.
+
+| Pair or control | Before | After | Test |
 |---|---|---|---|
-| state | | | replay |
-| meta | | | replay |
-| state+meta | | | replay |
-| history | | | replay |
-| state+history | | | replay |
-| meta+history | | | replay |
-| file | | | replay |
-| state+file | | | replay |
-| meta+file | | | replay |
-| history+file | | | replay |
-| parent | | | replay |
-| state+parent | | | replay |
-| meta+parent | | | replay |
-| history+parent | | | replay |
-| file+parent | | | replay |
-| unreadable | | | replay |
-| state+unreadable | | | replay |
-| meta+unreadable | | | replay |
-| history+unreadable | | | replay |
-| file+unreadable | | | replay |
-| parent+unreadable | | | replay |
-| folder | | | replay |
-| state+folder | | | replay |
-| meta+folder | | | replay |
-| history+folder | | | replay |
-| file+folder | | | replay |
-| parent+folder | | | replay |
-| unreadable+folder | | | replay |
-| kill | | | replay |
-| state+kill | | | replay |
-| meta+kill | | | replay |
-| history+kill | | | replay |
-| file+kill | | | replay |
-| parent+kill | | | replay |
-| unreadable+kill | | | replay |
-| folder+kill | | | replay |
-| race | | | replay |
-| state+race | | | replay |
-| meta+race | | | replay |
-| history+race | | | replay |
-| file+race | | | replay |
-| parent+race | | | replay |
-| unreadable+race | | | replay |
-| folder+race | | | replay |
-| kill+race | | | replay |
-| lock | | | replay |
-| state+lock | | | replay |
-| meta+lock | | | replay |
-| history+lock | | | replay |
-| file+lock | | | replay |
-| parent+lock | | | replay |
-| unreadable+lock | | | replay |
-| folder+lock | | | replay |
-| kill+lock | | | replay |
-| race+lock | | | replay |
-| midnight | | | replay |
-| state+midnight | | | replay |
-| meta+midnight | | | replay |
-| history+midnight | | | replay |
-| file+midnight | | | replay |
-| parent+midnight | | | replay |
-| unreadable+midnight | | | replay |
-| folder+midnight | | | replay |
-| kill+midnight | | | replay |
-| race+midnight | | | replay |
-| lock+midnight | | | replay |
-| back | | | replay |
-| state+back | | | replay |
-| meta+back | | | replay |
-| history+back | | | replay |
-| file+back | | | replay |
-| parent+back | | | replay |
-| unreadable+back | | | replay |
-| folder+back | | | replay |
-| kill+back | | | replay |
-| race+back | | | replay |
-| lock+back | | | replay |
-| midnight+back | | | replay |
-| key | | | replay |
-| state+key | | | replay |
-| meta+key | | | replay |
-| history+key | | | replay |
-| file+key | | | replay |
-| parent+key | | | replay |
-| unreadable+key | | | replay |
-| folder+key | | | replay |
-| kill+key | | | replay |
-| race+key | | | replay |
-| lock+key | | | replay |
-| midnight+key | | | replay |
-| back+key | | | replay |
-| rename | | | replay |
-| state+rename | | | replay |
-| meta+rename | | | replay |
-| history+rename | | | replay |
-| file+rename | | | replay |
-| parent+rename | | | replay |
-| unreadable+rename | | | replay |
-| folder+rename | | | replay |
-| kill+rename | | | replay |
-| race+rename | | | replay |
-| lock+rename | | | replay |
-| midnight+rename | | | replay |
-| back+rename | | | replay |
-| key+rename | | | replay |
-| root | | | replay |
-| state+root | | | replay |
-| meta+root | | | replay |
-| history+root | | | replay |
-| file+root | | | replay |
-| parent+root | | | replay |
-| unreadable+root | | | replay |
-| folder+root | | | replay |
-| kill+root | | | replay |
-| race+root | | | replay |
-| lock+root | | | replay |
-| midnight+root | | | replay |
-| back+root | | | replay |
-| key+root | | | replay |
-| rename+root | | | replay |
-| readonly | | | replay |
-| state+readonly | | | replay |
-| meta+readonly | | | replay |
-| history+readonly | | | replay |
-| file+readonly | | | replay |
-| parent+readonly | | | replay |
-| unreadable+readonly | | | replay |
-| folder+readonly | | | replay |
-| kill+readonly | | | replay |
-| race+readonly | | | replay |
-| lock+readonly | | | replay |
-| midnight+readonly | | | replay |
-| back+readonly | | | replay |
-| key+readonly | | | replay |
-| rename+readonly | | | replay |
-| root+readonly | | | replay |
+| state | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta | 97 old-8 q97 | 97 old-8 q97 | replay |
+| state+meta | 97 new-8 q97 | 97 new-8 q97 | replay |
+| history | 97 old-9 q97 | 97 old-9 q97 | replay |
+| state+history | 97 new-9 q97 | 97 new-9 q97 | replay |
+| meta+history | 97 old-9 q97 | 97 old-9 q97 | replay |
+| file | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
+| state+file | 97 new-link-8 q97 | 1 new-link-8 q97 | replay |
+| meta+file | 97 old-link-8 q97 | 1 old-link-8 q97 | replay |
+| history+file | 97 old-link-9 q97 | 1 old-link-9 q97 | replay |
+| parent | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| state+parent | 97 new-8 q97 | 1 new-8 q97 | replay |
+| meta+parent | 97 old-8 q97 | 1 old-8 q97 | replay |
+| history+parent | 97 old-9 q97 | 1 old-9 q97 | replay |
+| file+parent | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
+| unreadable | 97 old-8 q0 | 97 old-8 q0 | replay |
+| state+unreadable | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta+unreadable | 97 old-8 q97 | 97 old-8 q97 | replay |
+| history+unreadable | 97 old-9 q97 | 97 old-9 q97 | replay |
+| file+unreadable | 97 old-link-8 q0 | 1 old-link-8 q0 | replay |
+| parent+unreadable | 97 old-8 q0 | 1 old-8 q0 | replay |
+| folder | 97 old-8 q0 | 1 old-8 q0 | replay |
+| state+folder | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta+folder | 97 old-8 q97 | 97 old-8 q97 | replay |
+| history+folder | 97 old-9 q97 | 97 old-9 q97 | replay |
+| file+folder | 97 old-link-8 q0 | 1 old-link-8 q0 | replay |
+| parent+folder | 97 old-8 q0 | 1 old-8 q0 | replay |
+| unreadable+folder | 97 old-8 q0 | 97 old-8 q0 | replay |
+| kill | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
+| state+kill | 97:97 new-8:new-8 q97 | 97:97 new-8:new-8 q97 | replay |
+| meta+kill | 97:97 old-8:old-8 q97 | 97:97 old-8:old-8 q97 | replay |
+| history+kill | 97:97 old-9:old-9 q97 | 97:97 old-9:old-9 q97 | replay |
+| file+kill | **unsafe** 137:0 new-link-8:new-link-9 q0 | 1:1 old-link-8:old-link-8 q0 | replay |
+| parent+kill | **unsafe** 137:0 new-8:new-9 q0 | 1:1 old-8:old-8 q0 | replay |
+| unreadable+kill | 97:0 old-8:new-susp-9 q0 | 97:0 old-8:new-susp-9 q0 | replay |
+| folder+kill | 97:0 old-8:new-susp-9 q0 | 1:0 old-8:new-susp-9 q0 | replay |
+| race | 0/2 new-susp-9 q0 | 0/2 new-susp-9 q0 | replay |
+| state+race | 97/97 new-8 q97 | 97/97 new-8 q97 | replay |
+| meta+race | 97/97 old-8 q97 | 97/97 old-8 q97 | replay |
+| history+race | 97/97 old-9 q97 | 97/97 old-9 q97 | replay |
+| file+race | **unsafe** 0/2 new-susp-9 q0 | 1/1 old-link-8 q0 | replay |
+| parent+race | **unsafe** 2/0 new-susp-9 q0 | 1/1 old-8 q0 | replay |
+| unreadable+race | 97/97 old-8 q0 | 97/97 old-8 q0 | replay |
+| folder+race | 97/97 old-8 q0 | 1/1 old-8 q0 | replay |
+| kill+race | **unsafe** 137/137:0 new-8:new-9 q0 | 137/137:2 new-susp-9:new-susp-9 q0 | replay |
+| lock | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| state+lock | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta+lock | 97 old-8 q97 | 97 old-8 q97 | replay |
+| history+lock | 97 old-9 q97 | 97 old-9 q97 | replay |
+| file+lock | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
+| parent+lock | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| unreadable+lock | 97 old-8 q0 | 97 old-8 q0 | replay |
+| folder+lock | 97 old-8 q0 | 1 old-8 q0 | replay |
+| kill+lock | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
+| race+lock | 0/2 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
+| midnight | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| state+midnight | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta+midnight | 97 old-8 q97 | 97 old-8 q97 | replay |
+| history+midnight | 97 old-9 q97 | 97 old-9 q97 | replay |
+| file+midnight | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
+| parent+midnight | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| unreadable+midnight | 97 old-8 q0 | 97 old-8 q0 | replay |
+| folder+midnight | 97 old-8 q0 | 1 old-8 q0 | replay |
+| kill+midnight | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
+| race+midnight | 0/2 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
+| lock+midnight | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| back | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| state+back | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta+back | 97 old-8 q97 | 97 old-8 q97 | replay |
+| history+back | 97 old-9 q97 | 97 old-9 q97 | replay |
+| file+back | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
+| parent+back | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| unreadable+back | 97 old-8 q0 | 97 old-8 q0 | replay |
+| folder+back | 97 old-8 q0 | 1 old-8 q0 | replay |
+| kill+back | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
+| race+back | 2/0 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
+| lock+back | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| midnight+back | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| key | 97 old-8 q0 | 1 old-8 q0 | replay |
+| state+key | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta+key | 97 old-8 q97 | 97 old-8 q97 | replay |
+| history+key | 97 old-9 q97 | 97 old-9 q97 | replay |
+| file+key | 97 old-link-8 q0 | 1 old-link-8 q0 | replay |
+| parent+key | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| unreadable+key | 97 old-8 q0 | 97 old-8 q0 | replay |
+| folder+key | 97 old-8 q0 | 1 old-8 q0 | replay |
+| kill+key | 97:97 old-8:old-8 q0 | 1:1 old-8:old-8 q0 | replay |
+| race+key | 97/97 old-8 q0 | 1/1 old-8 q0 | replay |
+| lock+key | 97 old-8 q0 | 1 old-8 q0 | replay |
+| midnight+key | 97 old-8 q0 | 1 old-8 q0 | replay |
+| back+key | 97 old-8 q0 | 1 old-8 q0 | replay |
+| rename | **unsafe** 97:0 new-8:new-9 q0 | 1:0 new-8:new-susp-9 q0 | replay |
+| state+rename | 97:97 new-8:new-8 q97 | 97:97 new-8:new-8 q97 | replay |
+| meta+rename | 97:97 old-8:old-8 q97 | 97:97 old-8:old-8 q97 | replay |
+| history+rename | 97:97 old-9:old-9 q97 | 97:97 old-9:old-9 q97 | replay |
+| file+rename | **unsafe** 97:0 new-link-8:new-link-9 q0 | 1:1 old-link-8:old-link-8 q0 | replay |
+| parent+rename | **unsafe** 97:0 new-8:new-9 q0 | 1:1 old-8:old-8 q0 | replay |
+| unreadable+rename | 97:0 old-8:new-susp-9 q0 | 97:0 old-8:new-susp-9 q0 | replay |
+| folder+rename | 97:0 old-8:new-susp-9 q0 | 1:0 old-8:new-susp-9 q0 | replay |
+| kill+rename | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
+| race+rename | **unsafe** 97/0:0 new-9:new-10 q0 | 1/1:0 new-8:new-susp-9 q0 | replay |
+| lock+rename | **unsafe** 97:0 new-8:new-9 q0 | 1:0 new-8:new-susp-9 q0 | replay |
+| midnight+rename | **unsafe** 97:0 new-8:new-9 q0 | 1:0 new-8:new-susp-9 q0 | replay |
+| back+rename | **unsafe** 97:0 new-8:new-9 q0 | 1:0 new-8:new-susp-9 q0 | replay |
+| key+rename | 97:97 old-8:old-8 q0 | 1:1 old-8:old-8 q0 | replay |
+| root | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| state+root | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta+root | 97 old-8 q97 | 97 old-8 q97 | replay |
+| history+root | 97 old-9 q97 | 97 old-9 q97 | replay |
+| file+root | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
+| parent+root | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| unreadable+root | 97 old-8 q0 | 97 old-8 q0 | replay |
+| folder+root | 97 old-8 q0 | 1 old-8 q0 | replay |
+| kill+root | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
+| race+root | 2/0 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
+| lock+root | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| midnight+root | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| back+root | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| key+root | 97 old-8 q0 | 1 old-8 q0 | replay |
+| rename+root | **unsafe** 97:0 new-8:new-9 q0 | 1:0 new-8:new-susp-9 q0 | replay |
+| readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| state+readonly | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta+readonly | 97 old-8 q97 | 97 old-8 q97 | replay |
+| history+readonly | 97 old-9 q97 | 97 old-9 q97 | replay |
+| file+readonly | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
+| parent+readonly | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| unreadable+readonly | 97 old-8 q0 | 97 old-8 q0 | replay |
+| folder+readonly | 97 old-8 q0 | 1 old-8 q0 | replay |
+| kill+readonly | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
+| race+readonly | 0/2 new-susp-9 q0 | 0/2 new-susp-9 q0 | replay |
+| lock+readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| midnight+readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| back+readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| key+readonly | 97 old-8 q0 | 1 old-8 q0 | replay |
+| rename+readonly | **unsafe** 97:0 new-8:new-9 q0 | 1:0 new-8:new-susp-9 q0 | replay |
+| root+readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| add clean | 0 | 0 | extra |
+| add file | **unsafe** 0 | 1 | extra |
+| add parent | **unsafe** 0 | 1 | extra |
+| add broken | 97 | 97 | extra |
+| add kill | 137:0 | 137:0 | extra |
+| unsuspend clean | 0 | 0 | extra |
+| unsuspend file | **unsafe** 0 | 1 | extra |
+| unsuspend parent | **unsafe** 0 | 1 | extra |
+| unsuspend broken | 97 | 97 | extra |
+| unsuspend kill | 137:0 | 137:0 | extra |
+| review clean | 0 | 0 | extra |
+| review file | **unsafe** 0 | 1 | extra |
+| review parent | **unsafe** 0 | 1 | extra |
+| review broken | 97 | 97 | extra |
+| review kill | **unsafe** 137:0 | 137:0 | extra |
+| study clean | 0 | 0 | extra |
+| study file | 1 | 1 | extra |
+| study parent | **unsafe** 0 | 1 | extra |
+| study broken | 1 | 1 | extra |
+| pretest clean | 0 | 0 | extra |
+| pretest file | **unsafe** 0 | 2 | extra |
+| pretest parent | 97 | 97 | extra |
+| pretest broken | 97 | 97 | extra |
+| pretest kill | 137:0 | 137:0 | extra |
+| learn clean | 0 | 0 | extra |
+| learn file | **unsafe** 0 | 2 | extra |
+| learn parent | **unsafe** 0 | 2 | extra |
+| learn broken | 2 | 2 | extra |
+| learn kill | **unsafe** 137:0 | **unsafe** 137:0 | extra |
+| replay clean | 1 | 1 | extra |
+| replay file | **unsafe** 1 | 2 | extra |
+| replay parent | 97 | 97 | extra |
+| replay broken | **unsafe** 1 | 2 | extra |
+| drill clean | 0 | 0 | extra |
+| drill file | 97 | 97 | extra |
+| drill parent | 97 | 97 | extra |
+| drill broken | 97 | 97 | extra |
+| drill kill | **unsafe** 137:0 | 137:0 | extra |
+| set clean | 0 | 0 | extra |
+| set file | 97 | 97 | extra |
+| set broken | 97 | 97 | extra |
+| set kill | 137:0 | 137:0 | extra |
+| remove clean | 0 | 0 | extra |
+| remove file | 97 | 97 | extra |
+| remove broken | 97 | 97 | extra |
+| remove kill | **unsafe** 137:1 | **unsafe** 137:1 | extra |

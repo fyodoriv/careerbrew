@@ -114,6 +114,54 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return ctx.python_error(name, "roleerror", &message);
         }
     }
+    if matches!(
+        name,
+        "cards.grade"
+            | "cards.review"
+            | "cards.unsuspend"
+            | "cards.add"
+            | "study.answer"
+            | "study.next"
+    ) {
+        args.accept(&["count", "correct", "confidence", "seconds", "deck", "tags"]);
+        let tutor = files.root.join("tutor");
+        if tutor.is_symlink() {
+            return blocked("tutor");
+        }
+        if name.starts_with("study.") {
+            for file in [
+                "study-log.jsonl",
+                "study-plan.json",
+                "study-state.json",
+                "study-model.json",
+            ] {
+                if tutor.join(file).is_symlink() {
+                    return blocked(file);
+                }
+            }
+        }
+        if name != "cards.add" {
+            for file in ["card-state.json", "card-meta.json", "card-reviews.jsonl"] {
+                if tutor.join(file).is_symlink() {
+                    return blocked(file);
+                }
+            }
+        }
+    }
+    if matches!(
+        name,
+        "cards.next" | "cards.review" | "cards.unsuspend" | "study.answer" | "study.next"
+    ) && pending(&files)
+    {
+        args.accept(&["count"]);
+        if files.root.join("tutor").is_symlink() {
+            return blocked("tutor");
+        }
+        let _lock = careerbrew_vault::lock::acquire_parent(&files.root.join(STATE)).ok()?;
+        if let Err(path) = finish_grade(&files) {
+            return blocked(path);
+        }
+    }
     let out = match name {
         "study.next" | "study.answer" | "study.stats" => {
             use careerbrew_tutor::study;
@@ -734,8 +782,10 @@ fn cards_review(args: &Parsed, files: &Files, ctx: &Ctx, terms: &[String]) -> Op
         let Some((name, rating)) = picked else {
             break;
         };
-        let Some(Ok(graded)) = grade_card(files, ctx, id, name, rating) else {
-            return stopped();
+        let graded = match grade_card(files, ctx, id, name, rating) {
+            Some(Ok(grade)) => grade,
+            Some(Err(out)) => return Some(out),
+            None => return stopped(),
         };
         let suffix = if graded.leech {
             "; leech: suspended until you rewrite it (careerbrew cards unsuspend)"
@@ -841,6 +891,9 @@ fn cards_add(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     }
     let name = slug(deck);
     let path = files.root.join(format!("tutor/decks/{name}.yaml"));
+    if files.root.join("tutor/decks").is_symlink() || path.is_symlink() {
+        return blocked("decks");
+    }
     // The `tutor/` lock that a grade and `tutor refresh apply` take, so no
     // card of another session is lost (#3142).
     let _decks =
@@ -2894,6 +2947,91 @@ fn cards_grade(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
+const STATE: &str = "tutor/card-state.json";
+const PENDING: &str = "_careerbrew_pending_grade_v1";
+
+fn blocked(path: &str) -> Option<Outcome> {
+    ok(format!("error: check {path} before continuing.\n"), 1)
+}
+
+fn pending(files: &Files) -> bool {
+    matches!(files.json(STATE), Some(Canon::Map(rows)) if rows.iter().any(|(_,card)|get(card,PENDING).is_some()))
+}
+
+// Under the tutor folder lock, finish the grade stored with its new schedule.
+// The history offset distinguishes an interrupted cleanup from a second,
+// intentional submission with the same rating and timestamp.
+fn finish_grade(files: &Files) -> Result<Option<(String, String)>, &'static str> {
+    const META: &str = "tutor/card-meta.json";
+    const LOG: &str = "tutor/card-reviews.jsonl";
+    for path in [STATE, META, LOG] {
+        if files.root.join(path).is_symlink() {
+            return Err(path);
+        }
+    }
+    let mut state = files.json(STATE).ok_or(STATE)?;
+    let Canon::Map(entries) = &mut state else {
+        return Ok(None);
+    };
+    let Some((Canon::Str(id), Canon::Map(card))) = entries
+        .iter_mut()
+        .find(|(_, card)| get(card, PENDING).is_some())
+    else {
+        return Ok(None);
+    };
+    let pos = card
+        .iter()
+        .position(|(key, _)| matches!(key,Canon::Str(k) if k==PENDING))
+        .ok_or(STATE)?;
+    let Canon::List(parts) = card.remove(pos).1 else {
+        return Err(STATE);
+    };
+    let [Canon::Int(n), row] = parts.as_slice() else {
+        return Err(STATE);
+    };
+    let offset = n.to_string().parse::<usize>().map_err(|_| STATE)?;
+    let id = id.clone();
+    let rating = text(row, "rating").ok_or(STATE)?.to_owned();
+    if text(row, "card") != Some(id.as_str()) {
+        return Err(STATE);
+    }
+    let Some(Canon::Bool(leech)) = get(row, "leech") else {
+        return Err(STATE);
+    };
+    let reviews = files.reviews_ok().ok_or(LOG)?;
+    if reviews.len() != offset && reviews.get(offset) != Some(row) {
+        return Err(LOG);
+    }
+    let store = files.vault.store();
+    if *leech {
+        let meta = files.meta().ok_or(META)?;
+        let mut suspended: std::collections::BTreeSet<_> =
+            texts(&meta, "suspended").into_iter().collect();
+        if suspended.insert(id.clone()) {
+            let Canon::Map(mut pairs) = meta else {
+                return Err(META);
+            };
+            set(
+                &mut pairs,
+                "suspended",
+                Canon::List(suspended.into_iter().map(Canon::Str).collect()),
+            );
+            store
+                .write_json(&files.root.join(META), &Canon::Map(pairs))
+                .map_err(|_| META)?;
+        }
+    }
+    if reviews.len() == offset {
+        store
+            .append_jsonl(&files.root.join(LOG), std::slice::from_ref(row))
+            .map_err(|_| LOG)?;
+    }
+    store
+        .write_json(&files.root.join(STATE), &state)
+        .map_err(|_| STATE)?;
+    Ok(Some((id, rating)))
+}
+
 /// `cards.review(id, rating)` saved as Python saves it. py-fsrs
 /// fuzzes a Review interval of 3 days or more with `random()`, and a first
 /// review takes a wall-clock `card_id`: this port draws its own fuzz from
@@ -2913,6 +3051,15 @@ fn grade_card(
     // Grade writes state directly. Serialize with web and Python reviews.
     let state_path = files.root.join("tutor/card-state.json");
     let _review = careerbrew_vault::lock::acquire_parent(&state_path).ok()?;
+    if pending(files) {
+        match finish_grade(files) {
+            Err(path) => return blocked(path).map(Err),
+            Ok(Some((card, rating))) if card == id && rating == rating_name => {
+                return ok("Finished saving the interrupted grade.\n".into(), 0).map(Err);
+            }
+            _ => {}
+        }
+    }
     let meta = files.meta()?;
     let reviews = files.reviews_ok()?;
     for row in &reviews {
@@ -2995,24 +3142,6 @@ fn grade_card(
         .with_timezone(&careerbrew_tutor::local_zone(&files.root))
         .date_naive();
     let store = files.vault.store();
-    store.write_json(&state_path, &state_json).ok()?;
-    if leech {
-        let suspended: std::collections::BTreeSet<String> = texts(&meta, "suspended")
-            .into_iter()
-            .chain([id.to_owned()])
-            .collect();
-        let Canon::Map(mut pairs) = meta else {
-            return None;
-        };
-        set(
-            &mut pairs,
-            "suspended",
-            Canon::List(suspended.into_iter().map(Canon::Str).collect()),
-        );
-        store
-            .write_json(&files.root.join("tutor/card-meta.json"), &Canon::Map(pairs))
-            .ok()?;
-    }
     let at_stamp = utc_iso(at.div_euclid(1_000_000) * 1_000_000);
     let due_stamp = utc_iso(next.due.div_euclid(1_000_000) * 1_000_000);
     let row = Canon::Map(vec![
@@ -3030,9 +3159,26 @@ fn grade_card(
         (Canon::Str("lapses".into()), Canon::Int(lapses.into())),
         (Canon::Str("leech".into()), Canon::Bool(leech)),
     ]);
-    store
-        .append_jsonl(&files.root.join("tutor/card-reviews.jsonl"), &[row])
-        .ok()?;
+    let mut staged = state_json;
+    if let Canon::Map(entries) = &mut staged {
+        let (_, Canon::Map(card)) = entries
+            .iter_mut()
+            .find(|(key, _)| matches!(key,Canon::Str(k) if k==id))?
+        else {
+            return None;
+        };
+        set(
+            card,
+            PENDING,
+            Canon::List(vec![Canon::Int(reviews.len().into()), row]),
+        );
+    }
+    if store.write_json(&state_path, &staged).is_err() {
+        return blocked(STATE).map(Err);
+    }
+    if let Err(path) = finish_grade(files) {
+        return blocked(path).map(Err);
+    }
     emit(&files.root, "cards.review", rating_name);
     Some(Ok(Graded { due_day, leech }))
 }

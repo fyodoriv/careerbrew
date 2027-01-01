@@ -503,6 +503,8 @@ pub fn record(
     )
 }
 
+pub const PENDING_DRILL: &str = "_careerbrew_pending_drill_v1";
+
 pub fn record_locked(
     schedule: LockedSchedule<'_>,
     repo_root: &Path,
@@ -552,7 +554,8 @@ pub fn record_locked(
     let score = careerbrew_projects::python_round(met_set.len() as f64 / ids.len() as f64, 3);
     let rating = fsrs::score_to_rating(score);
     crate::check_entries(root, cards_path())?;
-    let mut cards = cards(root)?;
+    let raw = read_json(root, cards_path(), json!({}))?;
+    let mut cards = cards_from_json(&raw)?;
     let initial;
     let old = match cards.get(item_id) {
         Some(card) => Some(card),
@@ -567,7 +570,6 @@ pub fn record_locked(
     let mut settings = read_yaml(root, "settings.yaml", json!({}))?;
     careerbrew_setup::team_settings::under_saved(root, &mut settings)
         .map_err(|_| TutorError::value("cannot read the team settings"))?;
-    save_cards(root, &cards)?;
     let mut row = json!({
         "item": item_id,
         "topic": text(field(item, "topic")),
@@ -594,7 +596,49 @@ pub fn record_locked(
     {
         row["owner_grade"] = json!(true);
     }
-    append_jsonl(root, attempts_path(), std::slice::from_ref(&row))?;
+    // Keep both log positions with the schedule under the tutor lock.
+    // Clear them only after both appends have reached disk.
+    const READY: &str = "tutor/readiness.jsonl";
+    let history = attempts(root)?;
+    let scores = read_jsonl(root, READY)?;
+    let mut snapshot = fsrs::states_json(&cards);
+    let mut at = at;
+    let mut offsets = [history.len(), scores.len()];
+    if let Some((id, card)) = raw
+        .as_object()
+        .into_iter()
+        .flatten()
+        .find(|(_, v)| v.get(PENDING_DRILL).is_some())
+    {
+        let invalid = || TutorError::value("check tutor/cards.json for an unfinished grade");
+        let pending = &card[PENDING_DRILL];
+        let saved = &pending["row"];
+        if id != item_id
+            || ["item", "met", "seconds", "graded_by"]
+                .iter()
+                .any(|&key| saved[key] != row[key])
+        {
+            return Err(invalid());
+        }
+        offsets = serde_json::from_value(pending["offsets"].clone()).map_err(|_| invalid())?;
+        at = DateTime::parse_from_rfc3339(saved["at"].as_str().ok_or_else(invalid)?)
+            .map_err(|_| invalid())?;
+        row = saved.clone();
+        snapshot = raw;
+        snapshot[item_id]
+            .as_object_mut()
+            .ok_or_else(invalid)?
+            .remove(PENDING_DRILL);
+    } else {
+        let mut staged = snapshot.clone();
+        staged[item_id][PENDING_DRILL] = json!({"row":row,"offsets":offsets});
+        write_json(root, cards_path(), &staged)?;
+    }
+    if history.len() == offsets[0] {
+        append_jsonl(root, attempts_path(), std::slice::from_ref(&row))?;
+    } else if history.get(offsets[0]) != Some(&row) {
+        return Err(TutorError::value("check tutor/attempts.jsonl"));
+    }
     let topics = target_topics(&text(field(&settings, "target_level")));
     let readiness = readiness(
         root,
@@ -604,11 +648,16 @@ pub fn record_locked(
         &topics,
         at,
     )?;
-    append_jsonl(
-        root,
-        "tutor/readiness.jsonl",
-        &[json!({"at": stamp_at(at), "readiness": readiness})],
-    )?;
+    if scores.len() == offsets[1] {
+        append_jsonl(
+            root,
+            READY,
+            &[json!({"at": stamp_at(at), "readiness": readiness})],
+        )?;
+    } else if scores.get(offsets[1]).is_none_or(|s| s["at"] != row["at"]) {
+        return Err(TutorError::value("check tutor/readiness.jsonl"));
+    }
+    write_json(root, cards_path(), &snapshot)?;
     drop(schedule);
     emit(
         root,

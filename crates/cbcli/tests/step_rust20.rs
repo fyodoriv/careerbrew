@@ -3044,3 +3044,71 @@ fn a_saved_private_plus_tree_keeps_its_plain_hash() {
     assert!(reveal_explanation(&h, TREES[1]).contains(TREES[1]));
     assert_eq!(reveal_explanation(&h, TREES[0]), "Original\n");
 }
+
+#[test]
+fn interrupted_grade_finishes_once_before_the_queue_or_retry() {
+    strict(NOW);
+    for retry in [false, true] {
+        let home = prepare_setup(&Setup {
+            id: "interrupted-grade",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        let tutor = home.data.join("tutor");
+        std::fs::create_dir_all(&tutor).unwrap();
+        let lock = tutor.join(".card-reviews.jsonl.lock");
+        std::fs::create_dir(&lock).unwrap();
+        let grade = ["cards", "grade", PUBLIC_ID, "good"];
+        let failed = common::native_command(&home, &grade).output().unwrap();
+        assert_eq!(failed.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&failed.stdout).contains("card-reviews.jsonl"));
+        std::fs::remove_dir(lock).unwrap();
+        if retry {
+            assert!(common::native_command(&home, &grade)
+                .output()
+                .unwrap()
+                .status
+                .success());
+        }
+        for _ in 0..2 {
+            assert!(common::native_command(&home, &["cards", "next", "--json"])
+                .output()
+                .unwrap()
+                .status
+                .success());
+        }
+        let log = std::fs::read_to_string(tutor.join("card-reviews.jsonl")).unwrap();
+        assert_eq!(log.lines().count(), 1);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&log).unwrap()["first"],
+            true
+        );
+    }
+}
+
+#[test]
+fn linked_deck_and_tutor_leave_the_destination_alone() {
+    strict(NOW);
+    for name in ["tutor", "tutor/decks", "tutor/decks/mine.yaml"] {
+        let home = prepare_setup(&Setup {
+            id: "linked-deck",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let target = home.home.join("outside");
+        if name.ends_with(".yaml") {
+            std::fs::write(&target, "cards: []\n").unwrap();
+        } else {
+            std::fs::create_dir(&target).unwrap();
+        }
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        let got = common::native_command(&home, SEED[0]).output().unwrap();
+        assert_eq!(got.status.code(), Some(1));
+        assert!(path.is_symlink());
+        if target.is_dir() {
+            assert_eq!(target.read_dir().unwrap().count(), 0);
+        }
+    }
+}

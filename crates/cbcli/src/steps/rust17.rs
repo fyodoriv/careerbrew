@@ -1943,6 +1943,26 @@ mod learnw {
             return None;
         }
         let folder = root.join("learn").join(&slug);
+        for path in [
+            "model.json",
+            "log.jsonl",
+            "srs",
+            "srs/card-state.json",
+            "srs/card-meta.json",
+            "srs/card-reviews.jsonl",
+        ] {
+            if mode == "pretest" && path.starts_with("srs") {
+                continue;
+            }
+            if folder.join(path).is_symlink() {
+                return fail(
+                    ctx,
+                    "learn.answer",
+                    "oserror",
+                    &format!("check the link at {path}"),
+                );
+            }
+        }
         // A pretest writes the model: hold the project lock from the first
         // read to the last write (#3142). A graded answer takes it itself, in
         // `answer_with`. The first read makes no folder for a refused project.
@@ -3100,6 +3120,15 @@ mod learnw {
                     format!("make them pass, then: careerbrew learn replay check {project} {pr}"),
                 ]),
                 0,
+            );
+        }
+        let history = folder.join("replay.jsonl");
+        if history.is_symlink() || context()?.store().read_jsonl(&history, false).is_err() {
+            return fail(
+                ctx,
+                "learn.replay",
+                "oserror",
+                "check replay.jsonl before running the replay",
             );
         }
         // The PR's tests get the clock this command was started with.

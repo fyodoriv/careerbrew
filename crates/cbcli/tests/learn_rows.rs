@@ -935,3 +935,43 @@ fn guesses_and_misses_never_reach_mastery() {
         }
     }
 }
+
+#[test]
+fn damaged_replay_history_stops_before_running_the_task() {
+    let toy = Toy::staged("bad-replay-log");
+    let history = toy.home.data.join("learn/toy/replay.jsonl");
+    std::fs::write(&history, "{").unwrap();
+    let (code, said) = toy.run(T0, &["learn", "replay", "check", "Toy", "7"]);
+    assert_ne!(code, 0);
+    assert!(said.contains("replay.jsonl"), "{said}");
+    assert_eq!(std::fs::read_to_string(history).unwrap(), "{");
+}
+
+#[test]
+fn linked_learning_schedule_stays_outside_the_project() {
+    let toy = Toy::staged("linked-schedule");
+    let schedule = toy.home.data.join("learn/toy/srs");
+    let outside = toy.home.home.join("outside");
+    std::fs::rename(&schedule, &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &schedule).unwrap();
+    let (code, said) = toy.run(
+        T0,
+        &[
+            "learn",
+            "answer",
+            "Toy",
+            "queue",
+            "--mode",
+            "recall",
+            "--result",
+            "wrong",
+            "--confidence",
+            "low",
+            "--level",
+            "understand",
+        ],
+    );
+    assert_ne!(code, 0);
+    assert!(said.contains("srs"), "{said}");
+    assert!(!outside.join("card-reviews.jsonl").exists());
+}

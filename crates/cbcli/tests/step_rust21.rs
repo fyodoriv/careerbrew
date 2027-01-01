@@ -14,6 +14,50 @@ use oracle::{assert_same, prepare_setup};
 const NOW: &str = "2026-11-20T09:00:00";
 
 #[test]
+fn retry_keeps_the_first_drill_schedule() {
+    strict(NOW);
+    for file in ["attempts.jsonl", "readiness.jsonl"] {
+        let home = prepare_setup(&Setup {
+            id: "drill-retry",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        });
+        let tutor = home.data.join("tutor");
+        let lock = tutor.join(format!(".{file}.lock"));
+        std::fs::create_dir_all(&lock).unwrap();
+        let answer = || {
+            common::native_command(
+                &home,
+                &[
+                    "drill",
+                    "answer",
+                    "arrays-two-pointers-1",
+                    "--seconds",
+                    "30",
+                ],
+            )
+            .output()
+            .unwrap()
+        };
+        assert_eq!(answer().status.code(), Some(1));
+        std::fs::remove_dir(lock).unwrap();
+        assert!(answer().status.success());
+        let schedule: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(tutor.join("cards.json")).unwrap()).unwrap();
+        assert_eq!(schedule["arrays-two-pointers-1"]["stability"], 0.212);
+        for log in ["attempts.jsonl", "readiness.jsonl"] {
+            assert_eq!(
+                std::fs::read_to_string(tutor.join(log))
+                    .unwrap()
+                    .lines()
+                    .count(),
+                1
+            );
+        }
+    }
+}
+
+#[test]
 fn browser_audio_only_suggests_missing_ffmpeg_after_speech_fails() {
     strict(NOW);
     for (suffix, speech, converter, expected) in [

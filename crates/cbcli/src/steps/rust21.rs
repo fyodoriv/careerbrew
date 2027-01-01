@@ -1605,7 +1605,10 @@ fn grade_ready(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     if !plain_map(&raw) {
         return None;
     }
-    let snapshot = careerbrew_setup::value::from_canon(&raw);
+    let mut snapshot = careerbrew_setup::value::from_canon(&raw);
+    for card in snapshot.as_object_mut()?.values_mut() {
+        card.as_object_mut()?.remove(engine::PENDING_DRILL);
+    }
     if fsrs::states_json(&engine::cards_from_json(&snapshot).ok()?) != snapshot {
         return None;
     }
