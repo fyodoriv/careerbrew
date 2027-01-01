@@ -6,19 +6,19 @@ Success: 0 broken rows and 0 excess starts over 14 days.
 Pivot: group 5 or more failures with the same cause into one repair.
 Anchor: #3164 and the 2026 watcher limits in workday restart and fixer.
 
-74 of 120 pairs failed before and 0 after. The watcher reached its next check in every run.
+67 of 120 pairs failed before and 0 after. The watcher reached its next check in every run.
 I ran the native watcher and claim list on fc3abcedae0d and the change in #3509.
 The original 62 failures were 58 rows with ! plus four quota* rows that wrote a refusal despite a storage fault.
 Following the data root removes five starts and one quota* from that count. Silent locks remove 12 failures.
-Counting 30 false denials on unreadable journals gives 74 failures, including 71 marked ! and three quota*.
+Counting 30 false denials adds 30 failures. A writable folder permits replacing a read-only file, so six starts and one refusal were valid.
+That leaves 65 rows marked ! and two quota*. I reran all 15 readonly pairs and the single control on both paths after this correction.
 Each row has two independent runs, one eligible restart and one due repair.
 The test name is the case suffix in the local replay, prefixed by `restarts-` or `fixers-`.
-The replay uses encrypted synthetic records, isolated command doubles and one returned issue.
-A deliberately incomplete day plan records whether the watcher reaches its next check.
+Each run uses encrypted synthetic records, command doubles, one returned issue and an incomplete day plan to detect the next check.
 Both runs gave the same outcome unless separated by a slash (restart first).
 A start means one launch request. Every other result means zero. ! marks a failure.
 An asterisk means the journal changed despite a storage fault.
-Read means unreadable, link means linked path, mode means read-only. Unreadable histories now say unknown and direct people to check Orca.
+Read means unreadable and link means linked path. Unreadable histories now say unknown and direct people to check Orca.
 Held means the durable attempt remained unknown. Wait means the list kept the prior reason.
 Disk means a full volume. Before, the list still showed an old reason.
 Quota means unreadable usage. Issue means an invalid issue reply.
@@ -27,7 +27,7 @@ The first refusal can prevent a later fault from taking effect. No pair was excl
 Single controls, before → after, on both paths
 - Damage appended x after padding. Start → read. After a kill neither sealed attempt had padding, so x made both unreadable even on main.
 - A linked data folder is followed as before. A linked work folder gave start → link.
-- Unreadable gave read! → read. File link gave read! → link. Read-only gave start → mode. Together the mode was 000.
+- Unreadable gave read! → read. File link gave read! → link. Read-only gave start → start. Unreadable plus read-only used mode 000.
 - Full injected ENOSPC at journal rename. Bytes stayed intact. The list saw zero free blocks through a stand-in.
 - Kill exited immediately after committing the attempt. The next turn kept it held both times.
 - Midnight, the fall clock change and New Year each gave one start both times.
@@ -35,8 +35,8 @@ Single controls, before → after, on both paths
 - The watcher skips a busy journal and retries next turn. The list does not show the lock. Two watchers requested one launch.
 - Slow delayed the issue reply 400 ms and allowed one launch. Empty usage gave quota both times.
 - Wrong supplied a blank label. Start → issue. An undamaged control started once.
-- In a separate two-claim replay, one silent launch left the first attempt pending and the second waiting.
-- A temporary folder error after launch gave two starts on the prior draft and one now. A read-only restart file allowed a due repair.
+- Two claims with a silent reply left one attempt pending and one waiting. A temporary folder error after launch gave two starts on an earlier draft and one after the fix.
+- With the restart file at 0444, one look saved a closed issue’s Skip and started one due repair for the other issue.
 
 | Pair | Before | After | Test |
 |---|---|---|---|
@@ -83,7 +83,7 @@ Single controls, before → after, on both paths
 | folder empty | `quota*` | `link` | `folder-empty` |
 | folder wrong | `start!*` | `link` | `folder-wrong` |
 | root unreadable | `read!` | `read` | `root-unreadable` |
-| root readonly | `start!*` | `mode` | `root-readonly` |
+| root readonly | `start` | `start` | `root-readonly` |
 | root full | `disk!` | `disk` | `root-full` |
 | root kill | `held` | `held` | `root-kill` |
 | root midnight | `start` | `start` | `root-midnight` |
@@ -105,16 +105,16 @@ Single controls, before → after, on both paths
 | unreadable slow | `read!` | `read` | `unreadable-slow` |
 | unreadable empty | `read!` | `read` | `unreadable-empty` |
 | unreadable wrong | `read!` | `read` | `unreadable-wrong` |
-| readonly full | `disk!` | `mode` | `readonly-full` |
+| readonly full | `disk!` | `disk` | `readonly-full` |
 | readonly kill | `held` | `held` | `readonly-kill` |
-| readonly midnight | `start!*` | `mode` | `readonly-midnight` |
-| readonly DST | `start!*` | `mode` | `readonly-DST` |
-| readonly year | `start!*` | `mode` | `readonly-year` |
-| readonly lock | `wait` | `mode` | `readonly-lock` |
-| readonly twins | `start!*` | `mode` | `readonly-twins` |
-| readonly slow | `start!*` | `mode` | `readonly-slow` |
-| readonly empty | `quota*` | `mode` | `readonly-empty` |
-| readonly wrong | `start!*` | `mode` | `readonly-wrong` |
+| readonly midnight | `start` | `start` | `readonly-midnight` |
+| readonly DST | `start` | `start` | `readonly-DST` |
+| readonly year | `start` | `start` | `readonly-year` |
+| readonly lock | `wait` | `wait` | `readonly-lock` |
+| readonly twins | `start` | `start` | `readonly-twins` |
+| readonly slow | `start` | `start` | `readonly-slow` |
+| readonly empty | `quota` | `quota` | `readonly-empty` |
+| readonly wrong | `start!` | `issue` | `readonly-wrong` |
 | full kill | `held` | `held` | `full-kill` |
 | full midnight | `disk!` | `disk` | `full-midnight` |
 | full DST | `disk!` | `disk` | `full-DST` |

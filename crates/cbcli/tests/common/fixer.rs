@@ -229,17 +229,18 @@ fn competitors(h: &Home, count: usize) {
 }
 
 #[test]
-fn failed_save_after_restart_ends_the_turn_with_pending() {
-    let h = returned();
+fn read_only_restart_file_accepts_a_skip_before_a_due_repair() {
+    let h = due();
     competitors(&h, 1);
-    fs::write(h.home.join("case"), "lose-folder").unwrap();
-    let result = output(&mut turn(&h), 0);
-    assert!(result.contains("Cannot check the work folder."), "{result}");
-    fs::remove_file(h.data.join("work")).unwrap();
-    fs::rename(h.data.join("saved"), h.data.join("work")).unwrap();
+    fs::write(h.home.join("case"), "closed-43").unwrap();
+    fs::set_permissions(h.data.join(FILE_NAME), fs::Permissions::from_mode(0o444)).unwrap();
+    look(&h, 15);
     assert_eq!(launches(&h).matches("launch\n").count(), 1);
-    let entry: Value = serde_json::from_str(stored(&h, FILE_NAME).trim()).unwrap();
-    assert_eq!(entry["state"], "Pending");
+    assert_eq!(status(&h), "repair chat started");
+    let journal = stored(&h, FILE_NAME);
+    let entry: Value = serde_json::from_str(journal.lines().next_back().unwrap()).unwrap();
+    assert_eq!(entry["index"], 3);
+    assert_eq!(entry["state"]["Skip"], "The issue is not open.");
 }
 
 #[test]
@@ -338,7 +339,6 @@ fn journal_guards_survive_a_day_change() {
             ("suffix", "Cannot read"),
             ("file", "link"),
             ("folder", "link"),
-            ("readonly", "read-only"),
             ("lock", "Waiting"),
             ("label", "Cannot check the GitHub issue."),
         ] {
@@ -359,9 +359,6 @@ fn journal_guards_survive_a_day_change() {
             let mut hold = None;
             match fault {
                 "suffix" => (),
-                "readonly" => {
-                    fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap()
-                }
                 "lock" => {
                     let lock = fs::File::create(careerbrew_vault::lock::lock_path(&file)).unwrap();
                     lock.lock().unwrap();

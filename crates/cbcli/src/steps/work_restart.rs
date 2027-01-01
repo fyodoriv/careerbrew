@@ -18,7 +18,6 @@ const FILE: &str = "work/restarts.jsonl";
 const WRITE: &str = "Cannot write work/restarts.jsonl.";
 const FULL: &str = "The disk is full. Cannot save the chat attempt.";
 const LINK: &str = "The journal path contains a link.";
-const READ_ONLY: &str = "The journal is read-only.";
 
 pub(super) fn work_folder(ctx: &Ctx) -> Check<()> {
     // All readers follow the same data root. Reject links below it.
@@ -30,16 +29,13 @@ pub(super) fn work_folder(ctx: &Ctx) -> Check<()> {
     }
 }
 
-pub(super) fn journal_path(ctx: &Ctx, name: &str, writing: bool, bad: &'static str) -> Check<()> {
+pub(super) fn journal_path(ctx: &Ctx, name: &str, bad: &'static str) -> Check<()> {
     work_folder(ctx)?;
     let path = ctx.root.join(name);
     match path.symlink_metadata() {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
         Ok(m) if m.is_symlink() => Err(LINK),
         Ok(m) if m.is_file() => {
-            if writing && m.permissions().readonly() {
-                return Err(READ_ONLY);
-            }
             // The compatibility reader accepts a suffix after base64 padding.
             // Replacing that record would silently discard the suffix.
             use base64::{engine::general_purpose::URL_SAFE, Engine};
@@ -65,6 +61,13 @@ pub(super) fn write_error(error: StoreError, fallback: &'static str) -> &'static
 }
 
 #[test]
+fn transient_save_error_ends_the_turn_instead_of_recording_skip() {
+    let reason = "Cannot check the work folder.";
+    assert_eq!(StartError::Journal(reason).skip_reason(), Err(reason));
+    assert_eq!(StartError::Wait(reason).skip_reason(), Ok(reason));
+}
+
+#[test]
 fn full_disk_is_a_write_failure_in_either_journal() {
     for fallback in [WRITE, "Cannot read or write work/fixers.jsonl."] {
         let error = StoreError::Io(std::io::Error::from_raw_os_error(libc::ENOSPC));
@@ -74,12 +77,6 @@ fn full_disk_is_a_write_failure_in_either_journal() {
 
 fn obstacle(ctx: &Ctx, name: &str) -> Option<&'static str> {
     let path = ctx.root.join(name);
-    if path
-        .symlink_metadata()
-        .is_ok_and(|m| m.permissions().readonly())
-    {
-        return Some(READ_ONLY);
-    }
     // A failed append leaves no record. Free space shows only a shortage at this moment.
     use std::os::fd::AsRawFd;
     let folder = std::fs::File::open(path.parent()?).ok()?;
@@ -93,7 +90,7 @@ fn obstacle(ctx: &Ctx, name: &str) -> Option<&'static str> {
 }
 
 fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<History> {
-    journal_path(ctx, FILE, false, BAD)?;
+    journal_path(ctx, FILE, BAD)?;
     match store.read_text_nofollow(&ctx.root.join(FILE), false) {
         Ok(text) => parse(&text, board),
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => Ok(History::new()),
@@ -102,7 +99,7 @@ fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<History> {
 }
 
 fn save(ctx: &Ctx, store: &Store<'_>, entry: &Entry) -> Check<()> {
-    journal_path(ctx, FILE, true, WRITE)?;
+    journal_path(ctx, FILE, WRITE)?;
     let row = careerbrew_setup::value::to_canon(&json!(entry));
     store
         .append_checked_jsonl(&ctx.root.join(FILE), &[row])
@@ -346,6 +343,16 @@ pub(super) enum StartError {
     Journal(&'static str),
 }
 
+impl StartError {
+    fn skip_reason(self) -> Check<&'static str> {
+        match self {
+            Self::Journal(reason) => Err(reason),
+            Self::Wait(BAD) => Err(BAD),
+            Self::Wait(reason) => Ok(reason),
+        }
+    }
+}
+
 impl From<&'static str> for StartError {
     fn from(reason: &'static str) -> Self {
         Self::Wait(reason)
@@ -528,10 +535,11 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                         rows = history(ctx, store, &board)?;
                     }
                 }
-                Err(StartError::Journal(reason)) => return Err(reason),
-                Err(StartError::Wait(BAD)) => return Err(BAD),
-                Err(_) if used && prior.is_some() => continue,
-                Err(StartError::Wait(reason)) => {
+                Err(error) => {
+                    let reason = error.skip_reason()?;
+                    if used && prior.is_some() {
+                        continue;
+                    }
                     entry.state = State::Skip(reason.into());
                     if prior.is_none_or(|e| e.state != entry.state) {
                         save(ctx, store, &entry)?;
