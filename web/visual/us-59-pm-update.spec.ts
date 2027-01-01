@@ -7,7 +7,7 @@ test("US-59: daily update placement", async ({ page }) => {
   await shot(dashboard, "dashboard-daily-update");
   await open(page, "today");
   const update = page.locator('details[data-section="update"]');
-  if (!(await update.evaluate((el: HTMLDetailsElement) => el.open))) await update.locator("summary").click();
+  if (!(await update.evaluate((el: HTMLDetailsElement) => el.open))) await update.locator(":scope > summary").click();
   await expect(update.getByLabel("PM update")).toBeVisible();
   await shot(update, "today-daily-update");
 });

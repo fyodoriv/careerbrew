@@ -49,7 +49,7 @@ async function openDraftFromDashboard(page: Page) {
   await page.keyboard.press("Enter");
   const section = page.locator('details[data-section="update"]');
   await expect(section).toHaveAttribute("open", "");
-  await expect(section.locator("summary")).toBeFocused();
+  await expect(section.locator(":scope > summary")).toBeFocused();
   await expect(page.getByLabel("PM update")).toBeVisible();
   return section;
 }
@@ -67,7 +67,7 @@ test("US-59 has one daily update copy action beside the draft", async ({ page })
   const section = await openDraftFromDashboard(page);
   await expect.soft(section.getByRole("button", { name: /^Copy(?: update)?$/ }), "Today has one copy action").toHaveCount(1);
   await expect(section.getByRole("button", { name: "Copy update", exact: true })).toBeEnabled();
-  await expect(section.locator("summary")).toBeInViewport();
+  await expect(section.locator(":scope > summary")).toBeInViewport();
 });
 
 test("Copy update on Today copies the body without the subject for Slack, as Slack-ready text", async ({ page }) => {
@@ -120,6 +120,29 @@ test("Copy update shows the text selected to copy by hand when the browser refus
   await expect.poll(() => box.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd, el.value.length])).toEqual(
     await box.evaluate((el: HTMLTextAreaElement) => [0, el.value.length, el.value.length]),
   );
+});
+
+test("opening the daily draft measures its cold load", async ({ page }) => {
+  await page.clock.install();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/daylog", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const opened = page.waitForRequest((request) => {
+    if (request.method() !== "POST" || !request.url().endsWith("/api/timing")) return false;
+    const event = request.postDataJSON();
+    return event.saves === "pm_update" && event.step === "open";
+  });
+  try {
+    await page.goto(`/#/today&token=${TOKEN}`);
+    await expect(page.getByText("Loading the PM update…", { exact: true })).toBeVisible();
+    await page.clock.fastForward(2000);
+  } finally {
+    release();
+  }
+  expect((await opened).postDataJSON().seconds).toBeGreaterThanOrEqual(2);
 });
 
 test("reset removes an older manual copy fallback", async ({ page }) => {

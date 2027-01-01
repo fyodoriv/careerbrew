@@ -34,29 +34,6 @@ async function webRuns(request: APIRequestContext): Promise<Record<string, numbe
 
 const timing = (page: Page, step: string) => page.waitForRequest((r: Request) => r.url().endsWith("/api/timing") && r.method() === "POST" && r.postDataJSON().step === step);
 
-test("opening the daily draft measures its cold load", async ({ page }) => {
-  await page.clock.install();
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/daylog", async (route) => {
-    await held;
-    await route.continue();
-  });
-  const opened = page.waitForRequest((request) => {
-    if (request.method() !== "POST" || !request.url().endsWith("/api/timing")) return false;
-    const event = request.postDataJSON();
-    return event.saves === "pm_update" && event.step === "open";
-  });
-  try {
-    await page.goto(`/#/today&token=${TOKEN}`);
-    await expect(page.getByText("Loading the PM update…", { exact: true })).toBeVisible();
-    await page.clock.fastForward(2000);
-  } finally {
-    release();
-  }
-  expect((await opened).postDataJSON().seconds).toBeGreaterThanOrEqual(2);
-});
-
 test("Copy update, Copy standup, and Accept log your own seconds, and Dashboard shows the minutes saved", async ({ page }) => {
   const before = await webRuns(page.request);
 
