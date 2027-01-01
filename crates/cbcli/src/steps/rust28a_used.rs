@@ -1,6 +1,6 @@
 //! `careerbrew start` in a home in daily use (#1835): planned tasks, goals
 //! or results. The refresh is the watcher's work turn
-//! (`rust29f_refresh::plan_work`), the log is `daylog.save()`, and the run
+//! (`rust29f_refresh::plan_start`), the log is `daylog.save()`, and the run
 //! page is `runs.start` over that log and the open inbox items.
 //!
 //! None before the first write on every home the work turn or the day log
@@ -123,6 +123,10 @@ pub(super) fn start(
             || rel == "work/feed/originals.jsonl"
             || crate::steps::rust28c::output_terms_file(rel)
             || served_extra(root, examples, rel)
+            // Startup rebuilds the log beside dated drafts and sent updates.
+            || (rel.starts_with("day/pm-") && (crate::steps::rust15::used_day_file(rel)
+                || crate::steps::rust15::pm_plan_file(rel)
+                || crate::steps::rust28c::send_marks_file(rel)))
             || results_file(rel)
             || daily_record(root, rel)
     };
@@ -142,14 +146,10 @@ pub(super) fn start(
         (!crate::steps::rust13::watch::broken_notices(&store, root)).then_some(())?;
         // A start that turns the watcher on ends a stored pause first.
         let watch_on = ready.watch_plan.is_some();
-        Some(refresh::plan_work(
-            ctx, &store, vault, watch_on, &extra, None,
-        )?)
+        Some(refresh::plan_start(ctx, &store, vault, watch_on, &extra)?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
-    if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {
-        return None;
-    }
+    crate::steps::rust28c::daylog::check_start(ctx, wall, &extra)?;
     // The read leaves the clock as the cycle's steps find it: a pin it sets
     // has a form the research step refuses.
     let now = crate::steps::rust16::keeping_clock(|| {
