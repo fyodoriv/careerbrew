@@ -1051,6 +1051,14 @@ Valid edits still have to match the recorded answer.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
+The December 28 nightly first reported 28 failed cases in shard 1 after the test clock moved to thread-local storage.
+
+- **Hypothesis**: Giving each damage worker its caller's test settings restores the pinned date and the recorded answers for cases that depend on it.
+- **Measurement**: Run all six shares with `gh workflow run ci.yml --ref fix/broken-input-replay -f part=broken-inputs`, then check the same head with the required PR gate.
+- **Success**: The existing date assertion fails on the baseline and all six shares finish with zero failures on the fix. The required gate reports success on the same head.
+- **Pivot**: If even one case still fails with the worker clock pinned, trace its setup and input separately before changing its recorded expectation.
+- **Anchor**: Nightly run 53141897778 reports 28 failures per share. Push run 53134503430 passed at the same revision without running those shares.
+
 Day planning accepts compact dates and ISO week dates saved as text by `work task`.
 On 26 December 2026 the owner clarified that a value the app can save must remain readable.
 `POST /api/tasks` checks the text form of a due date and saves its original type.
