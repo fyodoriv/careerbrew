@@ -1858,10 +1858,19 @@ fn entry_seconds(entry: &Canon) -> Result<Option<i64>, ()> {
 
 type DayRow<'a> = (&'a str, usize, [i64; 3], i64);
 
-/// True unless `dir` is missing or empty. `day run` leaves an empty
-/// `plugins` folder in a home with no plugin.
-fn holds_entries(dir: &Path) -> bool {
-    dir.exists() && !std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
+/// Only plugin folders and records can indicate an interrupted install.
+fn plugin_entries(root: &Path) -> Option<bool> {
+    let dir = root.join("plugins");
+    if dir.exists() {
+        for entry in std::fs::read_dir(dir).ok()? {
+            let path = entry.ok()?.path();
+            let rel = path.strip_prefix(root).ok()?.to_str()?;
+            if super::rust15::day_input(rel) || super::rust15::day_folder(rel, &path) {
+                return Some(true);
+            }
+        }
+    }
+    Some(false)
 }
 
 /// Only measured days get counters. Old logs have no manual-ask baseline.
@@ -2004,7 +2013,7 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             vec![("/careerbrew".to_owned(), "careerbrew".to_owned())],
             prior.to_string(),
         )
-    } else if !ctx.plugins_present() && holds_entries(&root.join("plugins")) {
+    } else if !ctx.plugins_present() && plugin_entries(root)? {
         // Plugin files with no lock are an interrupted install.
         return None;
     } else {
@@ -3700,10 +3709,7 @@ fn handoff_matching_before(
             else {
                 continue;
             };
-            if !real_day(stem) {
-                skipped
-                    .as_deref_mut()?
-                    .push(name.escape_debug().to_string());
+            if !super::rust15::day_input(&format!("day/{name}")) {
                 continue;
             }
             found.push(stem.to_owned());

@@ -82,6 +82,8 @@ Render checks work/update-chat.json for stale output. It tolerates damaged JSON 
 Only start reads work/update-success.json.
 The startup test checks 38 fixed names and 20 samples in both modes without Python (116 cases).
 The stray file test compares 16 names across 7 commands with a clean home (112 cases).
+Run 53097923624 matched 108 of 112. Both startup modes stopped on an undated handoff and history stopped on two loose plugin files.
+Two log replays compare the answer with Python beside unknown files. One watcher case checks that a folder at today's dated work file stops the turn and names the file.
 The link test checks the exit code, data folder and target for 20 refusals. The two current handoff and work links make `day end` exit 2 and name the unreadable file.
 Python stops at `day/handoff-old.json` with “Invalid isoformat string”. Native commands ignore it because it has no valid date.
 With an empty work week, PM grading uses yesterday and exits 0. Sending keeps exit 64.
@@ -122,6 +124,6 @@ Anchor: #2168, #3490 and #2767 (2026).
 
 Hypothesis: Removing the two extra interval checks restores the answers for next and focus without losing any repaired answer.
 Measurement: Run the hosted day_inputs suite on Linux with the clock fixed. Compare with the 82 previously repaired answers.
-Success: All 13 commands exit 0 for `every: 1w`. Next and focus exit 0 for damaged `every: weekly`. All 6 watcher diagnostics match main.
+Success: All 13 commands exit 0 for `every: 1w`. Next and focus exit 0 for damaged `every: weekly`. The watcher ignores 4 stray work samples and keeps both suggestion diagnostics.
 Pivot: Stop if more than 6 of the 82 repairs would be lost.
 Anchor: #3494 and #3489 (2026).

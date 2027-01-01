@@ -877,9 +877,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
             ..crate::steps::rust23::watch_damage::stop(problem)
         });
     }
-    if let Some(problem) =
-        crate::steps::rust23::watch_damage::manual_files(&vault.store(), &ctx.root)
-    {
+    if let Some(problem) = crate::steps::rust23::watch_damage::manual_files(&vault.store(), ctx) {
         handover::clear_blame();
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }

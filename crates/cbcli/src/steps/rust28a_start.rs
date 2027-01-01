@@ -411,7 +411,7 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         // job-search goal with a switch plan, for a pace warning that
         // neither run shows.
         || rel == "jobs/search.json"
-        || handoff_file(rel)
+        || (rel.starts_with("day/handoff-") && crate::steps::rust15::day_input(rel))
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
@@ -426,13 +426,6 @@ fn machine_file(rel: &str) -> bool {
     rel == "machine.yaml"
         && careerbrew_setup::machine::role().is_ok()
         && careerbrew_setup::machine::info().is_ok_and(|info| info.is_object())
-}
-
-/// `day/handoff-<day>.json`.
-fn handoff_file(rel: &str) -> bool {
-    rel.strip_prefix("day/handoff-")
-        .and_then(|name| name.strip_suffix(".json"))
-        .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok())
 }
 
 /// The day and item count of the newest handoff written before today.

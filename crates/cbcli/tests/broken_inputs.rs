@@ -860,7 +860,7 @@ fn watch_once_names_each_damaged_file() {
     // A turn only lists these. The loop record has its own test.
     for file in [
         "day/pm-resets.json",
-        "day/work-today.json",
+        "day/work-2026-12-03.json",
         "work/checks.yaml",
     ] {
         cases.push((file, "a folder", Damaged::Folder));

@@ -131,11 +131,13 @@ const TURN_FILES: &[(&str, bool)] = &[
     ("day/signal-resets.json", true),
 ];
 
-pub(in crate::steps) fn manual_files(store: &Store, root: &Path) -> Option<String> {
+pub(in crate::steps) fn manual_files(store: &Store, ctx: &super::Ctx) -> Option<String> {
+    let root = &ctx.root;
+    let today = crate::steps::rust28c::wall_day(crate::steps::rust28c::wall_now(ctx)?);
     // These paths must be files even when the turn only lists them.
     for file in [
         "work/checks.yaml",
-        "day/work-today.json",
+        &format!("day/work-{today}.json"),
         careerbrew_day::pm_learn::HISTORY,
         careerbrew_day::pm_learn::RESETS,
     ] {
