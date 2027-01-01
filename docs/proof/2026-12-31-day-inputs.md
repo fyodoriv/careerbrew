@@ -77,14 +77,21 @@ The manual turn also checks the board path for links and folders without reading
 Workday plans validate loops, sessions, agent events and project promises.
 The PM commands check the dated work files for carried questions. Focus skips that window.
 Log and end rank saved questions with signal resets. They do not regenerate suggestions.
-History reads the saved history after building its plan.
+History reads the saved history after building its plan. Malformed JSON counts as empty history.
+Startup without refresh reads the latest nonempty earlier handoff and saves a log.
+A refresh also learns sent messages and rebuilds a stale inbox. Bad suggestions fail that rebuild without stopping startup.
+Log readers open originals for matching meeting notes. PM recovery and refresh can also open originals.
+PM recovery uses the native workday walk from #56. It looks back at most 14 calendar days, stopping at the first sent update.
+A link at a candidate text, receipt or shown record stops that walk before writing. Older links have no effect.
+Send previews skip sending marks. The separate sources view keeps its own recent-message lookup.
+The link matrix in `day_inputs` specifies the expected refusals by command. Its negative control flips one expectation.
 Render checks work/update-chat.json for stale output. It tolerates damaged JSON and skips links (exit 0).
 Only start reads work/update-success.json.
 The startup test checks 38 fixed names and 20 samples in both modes without Python (116 cases).
 The stray file test compares 17 names across 7 commands with a clean home (119 cases).
 Run 53097923624 matched 108 of 112. Both startup modes stopped on an undated handoff and history stopped on two loose plugin files.
 Two log replays compare the answer with Python beside unknown files. One watcher case checks that a folder at today's dated work file stops the turn and names the file.
-The link test checks the exit code, data folder and target for 20 refusals. The two current handoff and work links make `day end` exit 2 and name the unreadable file.
+The focused refusal test checks the exit code, data folder and target. The two current handoff and work links make `day end` exit 2 and name the unreadable file.
 Python stops at `day/handoff-old.json` with “Invalid isoformat string”. Native commands ignore it because it has no valid date.
 `day handoff done` still names a dated copy and skips names without a valid date silently.
 Native commands ignore `ladders/.yaml` because it has no ladder name. Python stops if that file is damaged.
@@ -94,7 +101,7 @@ Next and focus can read feed events to suggest an ask in a free window (day/plan
 Check, history, render and run can recover a sent update from the shown draft and both feed files (day/pm_learn.py:223–242).
 Without a saved update, this lookup needs pm_slack and a shown draft to search the feed.
 A saved update with an exact receipt can also select an event.
-See config/handover-ledger.csv rows 110, 134 and 142 for refusals on damaged ladder weights, history and PM state.
+The recorded input-link refusal stays in config/handover-ledger.csv at row 1198.
 Personal job search inputs do not apply on a corporate machine.
 
 ## Reader keys under src/careerbrew

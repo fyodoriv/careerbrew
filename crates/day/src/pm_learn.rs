@@ -497,7 +497,7 @@ pub fn damaged_input(root: &Path, day: &str) -> Option<String> {
     for rel in ["work/feed/originals.jsonl", "work/feed/events.jsonl"] {
         let path = root.join(rel);
         if path.is_symlink() {
-            return None;
+            return Some(rel.into());
         }
         if !store
             .read_jsonl(&path, false)

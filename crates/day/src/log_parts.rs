@@ -85,6 +85,8 @@ fn entry(value: &Value) -> Result<&serde_json::Map<String, Value>> {
         .ok_or_else(|| value_error("a row that is not an object"))
 }
 
+type Note<'a> = (&'a String, &'a serde_json::Map<String, Value>);
+
 /// `_meeting_notes(rows)`: the goal and outcome of each meeting the owner
 /// led, by meeting id. `events` is the feed (`careerbrew_feed::feed::load`)
 /// and `originals` its original texts by event id. An error means Python
@@ -95,6 +97,11 @@ pub fn meeting_notes(
     originals: &BTreeMap<String, Value>,
     terms: &[String],
 ) -> Result<BTreeMap<String, String>> {
+    let matches = matching_notes(rows, events)?;
+    summarize(matches, originals, terms)
+}
+
+pub fn matching_notes<'a>(rows: &[Value], events: &'a [Value]) -> Result<Vec<Note<'a>>> {
     let standup = Re::new(r"\b(?:stand-?ups?|daily (?:sync|scrum|huddle))\b", true);
     let mut ids = BTreeSet::new();
     for row in rows {
@@ -122,9 +129,8 @@ pub fn meeting_notes(
             .ok_or_else(|| value_error("a meeting with no text id"))?;
         ids.insert(id);
     }
-    let mut summaries = BTreeMap::new();
     if ids.is_empty() {
-        return Ok(summaries);
+        return Ok(Vec::new());
     }
     let mut matches = Vec::new();
     for event in events {
@@ -144,6 +150,15 @@ pub fn meeting_notes(
             _ => {}
         }
     }
+    Ok(matches)
+}
+
+fn summarize(
+    matches: Vec<Note<'_>>,
+    originals: &BTreeMap<String, Value>,
+    terms: &[String],
+) -> Result<BTreeMap<String, String>> {
+    let mut summaries = BTreeMap::new();
     for (thread, event) in matches {
         let row = match event.get("id") {
             Some(Value::String(id)) => originals.get(id),

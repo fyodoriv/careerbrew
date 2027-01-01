@@ -112,7 +112,7 @@ fn shown(value: Option<&Value>) -> Result<String> {
 }
 
 /// The work rows of the day, oldest first, without personal ones.
-fn work_rows(sources: &Sources) -> Result<Vec<Value>> {
+pub fn work_rows(sources: &Sources) -> Result<Vec<Value>> {
     let mut rows = Vec::new();
     for row in sources.rows {
         if !row.is_object() {

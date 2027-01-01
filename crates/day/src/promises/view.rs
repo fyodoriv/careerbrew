@@ -40,20 +40,51 @@ const SENT_DAYS: i64 = 14;
 /// it is the previous workday. It takes no lock and writes nothing. A day
 /// that cannot be read counts, so that the locked read reports the fault.
 pub fn sent_day(root: &Path, day: NaiveDate, is_workday: Workdays) -> NaiveDate {
-    (1..=SENT_DAYS)
+    sent_lookup(root, day, is_workday, false).unwrap_or_else(|_| previous_workday(day, is_workday))
+}
+
+pub enum LinkedInput {
+    Sent,
+    Other,
+}
+
+/// Locate the first unsafe input using the promises reader's own stopping point.
+pub fn sent_lookup(
+    root: &Path,
+    day: NaiveDate,
+    is_workday: Workdays,
+    check: bool,
+) -> std::result::Result<NaiveDate, LinkedInput> {
+    for date in (1..=SENT_DAYS)
         .map(|n| day - Duration::days(n))
         .filter(|date| is_workday(*date))
-        .find(|date| {
-            let date = date.to_string();
-            let saved = [
-                pm_learn::sent_relative(&date),
-                pm_learn::receipt_relative(&date),
-                pm_learn::shown_relative(&date),
-            ];
-            saved.iter().any(|file| root.join(file).exists())
-                && !matches!(pm_learn::pm_sent_text_locked(root, &date), Ok(None))
-        })
-        .unwrap_or_else(|| previous_workday(day, is_workday))
+    {
+        let d = date.to_string();
+        let sent = root.join(pm_learn::sent_relative(&d));
+        let receipt = root.join(pm_learn::receipt_relative(&d));
+        let shown = root.join(pm_learn::shown_relative(&d));
+        if check {
+            if sent.is_symlink() || receipt.is_symlink() || shown.is_symlink() {
+                return Err(LinkedInput::Sent);
+            }
+            if !sent.exists() && !shown.exists() {
+                continue;
+            }
+            if pm_learn::damaged_input(root, &d).is_some_and(|rel| root.join(rel).is_symlink()) {
+                return Err(LinkedInput::Other);
+            }
+            let outcome = pm_learn::outcome_relative(&d);
+            if sent.is_file() && receipt.is_file() && root.join(&outcome).is_symlink() {
+                return Err(LinkedInput::Other);
+            }
+        }
+        if (sent.exists() || receipt.exists() || shown.exists())
+            && !matches!(pm_learn::pm_sent_text_locked(root, &d), Ok(None))
+        {
+            return Ok(date);
+        }
+    }
+    Ok(previous_workday(day, is_workday))
 }
 
 /// The project records and their names in file order.

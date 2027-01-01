@@ -826,6 +826,16 @@ fn records(projects: &serde_json::Value) -> Option<Vec<(String, Canon)>> {
 /// reads another way: it then words the error.
 fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<Vec<String>> {
     use careerbrew_day::pm_learn;
+    let linked = || {
+        if crate::handover::checking_watch_inputs() {
+            watch_blame("data file or folder is a link")
+        } else {
+            crate::steps::rust15::linked_input()
+        }
+    };
+    if root.join("work/feed/originals.jsonl").is_symlink() {
+        return linked();
+    }
     let mut days = pm_learn::retained_sent_days(root).ok()?;
     days.insert(day.pred_opt()?.to_string());
     days.insert(day.to_string());
@@ -842,8 +852,23 @@ fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<V
     for d in &days {
         let sent = root.join(pm_learn::sent_relative(d));
         let shown = root.join(pm_learn::shown_relative(d));
+        if sent.is_symlink() || target && shown.is_symlink() {
+            return linked();
+        }
         if absent(&sent) && (!target || absent(&shown)) {
             continue;
+        }
+        if [
+            pm_learn::receipt_relative(d),
+            pm_learn::outcome_relative(d),
+            pm_learn::shown_relative(d),
+            pm_learn::HISTORY.into(),
+            pm_learn::RESETS.into(),
+        ]
+        .iter()
+        .any(|rel| root.join(rel).is_symlink())
+        {
+            return linked();
         }
         read = true;
         store.read_text(&sent, None, false).ok()?;

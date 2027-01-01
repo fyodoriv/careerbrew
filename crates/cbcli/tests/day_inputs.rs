@@ -100,6 +100,180 @@ fn every_input_has_a_fixture() {
     assert_eq!(actual, expected);
 }
 
+// Plain Thursday, no growth goal, saved plan, send destination or shown draft.
+// Each letter names a command that must refuse. All other cells must pass
+// with the clean command's status, including a preview's normal exit 2.
+// p plan, n next, f focus, l log, g pm-grade, s send, e end, u run,
+// c check, h history, r render, w watch, a start without refresh,
+// b start with refresh, x Slack send with confirmation.
+// Sources: promises::view::sent_day, cli.cmd_start, day.planner, day.log, day.pm_learn,
+// workday.plan, workday.questions and day.watch (reader proof #3494).
+const READERS: &[(&str, &str)] = &[
+    (".plaintext", "pnflgseurchwabx"),
+    ("settings.yaml", ""), // the existing settings link exception
+    ("goals.yaml", "pnflgseurchwabx"),
+    ("machine.yaml", "pnflgseurchwabx"),
+    ("metrics.jsonl", "pnflgsewabx"),
+    ("plugins.lock.json", "pnflgseurchwabx"),
+    ("profile.yaml", "pnflgseurchwabx"),
+    ("sensitive-terms.txt", "pnflgseurchwabx"),
+    ("work/checks.yaml", "pnflgsewabx"),
+    ("work/connectors.yaml", "pnflgsewabx"),
+    ("work/evidence.jsonl", "pnflgsewabx"),
+    ("work/live-sources.yaml", ""),
+    ("work/outlook-auth.json", ""),
+    ("work/projects.yaml", "pnflgseurchwabx"),
+    ("work/sessions.json", "gseurchx"),
+    ("work/sources.yaml", "pnflgsewabx"),
+    ("work/standup.json", ""),
+    ("work/tasks.yaml", "pnflgsewabx"),
+    ("work/team.yaml", "wb"),
+    ("work/update-chat.json", ""),
+    ("work/board.jsonl", "w"),
+    ("work/.board.jsonl.lock", "w"),
+    ("work/feed/direct-cycle.json", ""),
+    ("work/feed/events.jsonl", "nflgsewabx"),
+    ("work/feed/feed-cycle.json", ""),
+    ("work/feed/originals.jsonl", "wb"),
+    ("day/calendars.yaml", "pnflgsewabx"),
+    ("day/inbox.json", "lgsewabx"),
+    ("day/loops.json", "eurch"),
+    ("day/signal-resets.json", "lgsewabx"),
+    ("day/suggestions.jsonl", "wb"),
+    ("day/work-history.json", "eurch"),
+    ("growth/days.jsonl", ""),
+    ("jobs/search.json", "eurch"),
+    ("jobs/search-plan.json", ""),
+    ("jobs/target.yaml", ""),
+    ("tutor/exercise-attempts.jsonl", ""),
+    ("tutor/synced-solved.json", ""),
+    ("plugins/demo/README.md", ""),
+    ("ladders/demo.yaml", "pnflgsewabx"),
+    ("work/agents/state.json", ""),
+    ("work/agents/events.jsonl", "gseurchx"),
+    ("work/live/state.json", ""),
+    ("work/live/cycles.jsonl", ""),
+    ("day/handoff-2026-12-03.json", "e"),
+    ("day/handoff-2026-12-02.json", "ab"),
+    ("day/log-2026-12-03.md", "lgsewabx"),
+    ("day/plan-2026-12-02.json", "pnflgsewabx"),
+    ("day/plan-2026-12-03.json", "pnflgsewabx"),
+    ("day/pm-2026-12-03.md", "gsex"),
+    ("day/pm-sent-2026-12-02.md", "gseurchwbx"),
+    ("day/pm-sent-2026-12-03.md", "wbx"),
+    ("day/pm-sent-outcome-2026-12-02.json", ""),
+    ("day/pm-sent-outcome-2026-12-03.json", "x"),
+    ("day/pm-sent-receipt-2026-12-02.json", "gseurchx"),
+    ("day/pm-sent-receipt-2026-12-03.json", "x"),
+    ("day/pm-sending-2026-12-02.json", "x"),
+    ("day/pm-sending-2026-12-03.json", "x"),
+    ("day/pm-shown-2026-12-02.json", "gseurchx"),
+    ("day/pm-shown-2026-12-03.json", "gsex"),
+    ("day/pm-edits.jsonl", "gsewx"),
+    ("day/pm-resets.json", "gsewx"),
+    ("day/work-2026-12-02.json", "gseurchx"),
+    ("day/work-2026-12-03.json", "gseurchwx"),
+    ("day/2026-12-01.jsonl", ""),
+    ("day/2026-12-02.jsonl", ""),
+    ("day/2026-12-03.jsonl", "nflgsewabx"),
+    ("day/2026-12-04.jsonl", ""),
+    ("day/log-2026-12-02.md", ""),
+    ("day/plan-2026-12-01.json", ""),
+    ("day/pm-2026-12-02.md", ""),
+    ("day/pm-sent-2026-11-29.md", ""),
+    ("day/pm-sent-2026-11-18.md", ""),
+    ("day/handoff-2026-12-04.json", ""),
+    ("out/reports/job-switch-demo.md", ""),
+];
+
+const START: &[&str] = &["start", "--no-refresh", "--no-web", "--no-watch"];
+const REFRESH: &[&str] = &["start", "--no-web", "--no-watch"];
+const POST: &[&str] = &["day", "send", "--yes", "--via", "slack"];
+
+fn wrong_cell(expected_refusal: bool, code: Option<i32>, clean: Option<i32>) -> bool {
+    code.is_none() || expected_refusal == (code == clean)
+}
+
+#[test]
+fn wrong_link_expectation_is_detected() {
+    common::strict_here(TODAY);
+    let h = home();
+    let args = ["day", "plan"];
+    let clean = run(&home(), &args);
+    let rel = "day/2026-12-02.jsonl";
+    fs::create_dir_all(h.data.join("day")).unwrap();
+    std::os::unix::fs::symlink("../.plaintext", h.data.join(rel)).unwrap();
+    let out = run(&h, &args);
+    let (_, readers) = READERS.iter().find(|(path, _)| *path == rel).unwrap();
+    assert!(wrong_cell(
+        !readers.contains('p'),
+        out.status.code(),
+        clean.status.code()
+    ));
+}
+
+#[test]
+fn linked_records_by_reader() {
+    common::strict_here(TODAY);
+    let samples: Value = serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    for rel in FIXED.iter().chain(FORMS) {
+        assert_eq!(
+            READERS.iter().filter(|(path, _)| path == rel).count(),
+            1,
+            "{rel}"
+        );
+    }
+    let mut errors = Vec::new();
+    let commands = COMMANDS.iter().copied().chain([START, REFRESH, POST]);
+    for (tag, args) in "pnflgseuchrwabx".chars().zip(commands) {
+        let clean = run(&home(), args).status.code();
+        assert!(clean.is_some() && clean != Some(64), "{args:?}");
+        for &(rel, refuses) in READERS {
+            let h = home();
+            let target = h._dir.path().join("linked-input");
+            let body = sample(&samples, rel);
+            fs::write(&target, &body).unwrap();
+            let link = h.data.join(rel);
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            if link.is_file() {
+                fs::remove_file(&link).unwrap();
+            }
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            let out = run(&h, args);
+            let stop = refuses.contains(tag);
+            let named = out.status.code() == Some(2)
+                && String::from_utf8_lossy(&out.stdout).contains("cannot read");
+            if wrong_cell(stop, out.status.code(), clean.filter(|_| !named)) {
+                errors.push(format!(
+                    "{args:?} {rel} expected {} got {:?}",
+                    if stop { "refusal" } else { "pass" },
+                    out.status.code()
+                ));
+            }
+            assert_eq!(fs::read_to_string(target).unwrap(), body, "{args:?} {rel}");
+        }
+    }
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+#[test]
+fn damaged_records_by_reader() {
+    common::strict_here(TODAY);
+    for (args, rel, expected) in [
+        (&["day", "next"][..], "jobs/search.json", 0),
+        (&["day", "plan"], "jobs/search.json", 0),
+        (&["day", "history"], "day/work-history.json", 0),
+        (&["day", "end"], "work/feed/originals.jsonl", 0),
+        (START, "work/feed/originals.jsonl", 0),
+        (REFRESH, "day/suggestions.jsonl", 0),
+    ] {
+        let h = home();
+        put(&h, rel, "{");
+        let out = run(&h, args);
+        assert_eq!(out.status.code(), Some(expected), "{args:?} {rel} {out:?}");
+    }
+}
+
 fn home() -> Home {
     let mut h = common::prepare_step(
         &Setup {
@@ -308,7 +482,7 @@ fn history_reads_history_and_render_uses_only_the_chat_record() {
     let h = home();
     put(&h, "day/work-history.json", "{");
     let out = run(&h, &["day", "history"]);
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
     for (file, valid) in [
         (
             "work/update-chat.json",
@@ -499,6 +673,40 @@ fn grade_accepts_an_empty_work_week() {
 
 #[cfg(unix)]
 #[test]
+fn sent_walk_stops_at_the_first_update_before_writing() {
+    common::strict_here(TODAY);
+    for (command, code) in [("send", 2), ("pm-grade", 64)] {
+        let args = ["day", command];
+        let saved = "day/pm-sent-2026-12-01.md";
+        let older = "day/pm-sent-2026-11-30.md";
+        let h = home();
+        put(&h, saved, "Sent update");
+        let clean = run(&h, &args);
+        for rel in [saved, older] {
+            let h = home();
+            put(&h, if rel == saved { older } else { saved }, "Sent update");
+            let target = h._dir.path().join("update");
+            fs::write(&target, "Earlier update").unwrap();
+            std::os::unix::fs::symlink(&target, h.data.join(rel)).unwrap();
+            let before = common::data_tree(&h.data);
+            let out = run(&h, &args);
+            if rel == saved {
+                assert_eq!(out.status.code(), Some(code), "{out:?}");
+                assert_eq!(before, common::data_tree(&h.data));
+                if command == "send" {
+                    assert!(String::from_utf8_lossy(&out.stdout)
+                        .contains("cannot read the previous workday's sent PM update"));
+                }
+            } else {
+                assert_eq!(out.status, clean.status, "{out:?}");
+                assert_eq!(out.stdout, clean.stdout);
+            }
+            assert_eq!(fs::read_to_string(target).unwrap(), "Earlier update");
+        }
+    }
+}
+
+#[test]
 fn pm_refuses_linked_outcome_before_logging_bad_receipt() {
     common::strict_here(TODAY);
     for command in ["pm-grade", "send"] {
@@ -548,7 +756,6 @@ fn linked_inputs_keep_main_stops_before_any_write() {
         (end, "day/work-2026-12-03.json", None, 2),
         (end, "day/pm-edits.jsonl", None, 64),
         (end, "day/pm-resets.json", None, 64),
-        (["day", "send"], "day/pm-sending-2026-12-03.json", None, 64),
         (["day", "next"], feed, Some("{}"), 64),
         (["work", "focus"], feed, Some("{}"), 64),
         (["day", "next"], feed, Some("[1]"), 64),
@@ -577,16 +784,26 @@ fn linked_inputs_keep_main_stops_before_any_write() {
             put(&h, "settings.yaml", &format!("{SETTINGS}pm_slack: demo\n"));
             put(&h, "day/pm-shown-2026-12-02.json", r#"{"shown":"Draft"}"#);
         }
+        if rel == receipt || rel.contains("sent-outcome") {
+            put(&h, sent, "Saved update");
+        }
+        if rel.contains("sent-outcome") {
+            put(&h, receipt, r#"{"id":"slack:C1:123.456"}"#);
+        }
+        if rel.contains("pm-shown") {
+            put(&h, "settings.yaml", &format!("{SETTINGS}pm_slack: demo\n"));
+        }
         let mut expected = common::data_tree(&h.data);
         let out = run(&h, &args);
         assert_eq!(out.status.code(), Some(code), "{args:?} {rel} {out:?}");
         if code == 64 {
             let error = String::from_utf8_lossy(&out.stderr);
-            assert!(
-                error.contains("refused: - A day input is a symbolic link.")
-                    && !error.contains("possible causes"),
+            assert_eq!(
+                error.lines().filter(|line| line.starts_with("refused: - ")).collect::<Vec<_>>(),
+                ["refused: - A day input is a symbolic link. Replace the link with the original file and retry."],
                 "{args:?} {rel} {error}"
             );
+            assert!(!error.contains("possible causes"));
         }
         if args == end && code == 2 {
             assert_eq!(String::from_utf8_lossy(&out.stdout).trim(),

@@ -2049,7 +2049,12 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(stop) = super::rust15::pm_input_stop(root, &prior) {
         return Some(stop);
     }
-    let data = super::rust14::read_json(root, "day/work-history.json")?;
+    let history = root.join("day/work-history.json");
+    if history.is_symlink() {
+        return super::rust15::linked_input();
+    }
+    let data = super::rust14::read_json(root, "day/work-history.json")
+        .or_else(|| std::fs::read(history).ok().map(|_| Canon::Map(Vec::new())))?;
     if !plain_canon(&data) {
         return None;
     }
@@ -3724,7 +3729,11 @@ fn handoff_matching_before(
     found.sort_by(|a, b| b.cmp(a));
     for day in found {
         if day.as_str() < today {
-            let Some(items) = handoff_load(store, &handoff_path(root, &day)) else {
+            let path = handoff_path(root, &day);
+            if skipped.is_none() && path.is_symlink() {
+                return super::rust15::linked_input();
+            }
+            let Some(items) = handoff_load(store, &path) else {
                 skipped.as_deref_mut()?.push(format!("handoff-{day}.json"));
                 continue;
             };
