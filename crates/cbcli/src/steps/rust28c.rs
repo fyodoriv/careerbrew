@@ -3591,7 +3591,7 @@ fn walk(
         let mut meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_symlink() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
-            if !super::rust15::day_input(rel) && !super::rust15::day_folder(rel) {
+            if !super::rust15::day_input(rel) && !super::rust15::day_folder(rel, &path) {
                 continue;
             }
             let settings = rel == "settings.yaml" && path.is_file();
@@ -3620,7 +3620,7 @@ fn walk(
                 }
                 out.push(rel.to_string());
             }
-            if super::rust15::day_folder(rel) && (!skip_plugins || rel != "plugins") {
+            if super::rust15::day_folder(rel, &path) && (!skip_plugins || rel != "plugins") {
                 walk(
                     root,
                     &path,

@@ -1689,7 +1689,7 @@ fn every_day_input_has_a_watch_decision() {
     fs::create_dir(&root).unwrap();
     fs::write(root.join(".plaintext"), "").unwrap();
     let samples = [
-        "plugins/sample.yaml",
+        "plugins/sample/plugin.yaml",
         "ladders/sample.yaml",
         "work/agents/events.jsonl",
         "work/live/state.json",
@@ -1702,7 +1702,7 @@ fn every_day_input_has_a_watch_decision() {
         "out/reports/job-switch-sample.json",
     ];
     // Without a lock the watcher cannot verify plugin inputs.
-    let refused = ["plugins/sample.yaml"];
+    let refused = ["plugins/sample/plugin.yaml"];
     let extra = |rel: &str| work_extra(&root, &[], rel);
     for rel in rust15::DAY_INPUTS
         .iter()

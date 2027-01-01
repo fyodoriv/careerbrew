@@ -1,6 +1,6 @@
 # Day inputs (#3494)
 
-R reads (including conditional reads), – does not read. D is a date.
+R reads (including conditional reads), – does not read. D is a valid calendar date in YYYY-MM-DD form.
 The watcher uses plan, next, log and end for the corresponding steps.
 Grade means pm-grade, focus means work focus. Run includes JSON growth.
 Feed means a due feed step only (#3484). Learn means learning sent updates.
@@ -46,8 +46,8 @@ A lock or output written without reading its contents does not count.
 | `jobs/target.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 | `tutor/exercise-attempts.jsonl` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 | `tutor/synced-solved.json` | R | R | R | R | R | R | R | – | – | – | – | – | – |
-| `plugins/*` | R | R | R | R | R | R | R | R | R | R | R | R | R |
-| `ladders/*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
+| `plugins/<folder>/*` | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| `ladders/<name>.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 | `work/agents/events.jsonl` | – | – | – | – | R | R | R | R | R | R | R | – | – |
 | `work/agents/*.{json,jsonl}` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/live/*.{json,jsonl}` | – | – | – | – | – | – | – | – | – | – | – | R | – |
@@ -66,7 +66,7 @@ A lock or output written without reading its contents does not count.
 | `day/D.jsonl` | – | R³ | R³ | R | R | R | R | – | – | – | – | – | – |
 | `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 
-¹ Commands ignore links at records they do not read. A link at a record they read still stops the command before any write, as on main. These cases exit 64.
+¹ Commands ignore links at records they do not read. Link refusals leave files unchanged except that sending with a linked current draft can still log the final `cli.run` event, as on main. These cases exit 64.
 ² Send keeps exit 2 and its existing message for a linked previous sent update, even with a malformed receipt.
 ³ Next and focus name today’s unreadable log and exit 1. A link or folder keeps exit 64.
 
@@ -80,7 +80,10 @@ Log and end rank saved questions with signal resets. They do not regenerate sugg
 History reads the saved history after building its plan.
 Render checks work/update-chat.json for stale output. It tolerates damaged JSON and skips links (exit 0).
 Only start reads work/update-success.json.
-The startup test requires exit 0 without Python for each fixed and patterned sample, with and without refresh.
+The startup test checks 38 fixed names and 20 samples in both modes without Python (116 cases).
+The stray file test compares 16 names across 7 commands with a clean home (112 cases).
+The link test checks the exit code, data folder and target for 20 refusals.
+Python stops at `day/handoff-old.json` with “Invalid isoformat string”. Native commands ignore it because it has no valid date.
 With an empty work week, PM grading uses yesterday and exits 0. Sending keeps exit 64.
 Start with refresh, web and watch disabled skips work/live-sources.yaml when building the day log.
 Next and focus can read feed events to suggest an ask in a free window (day/planner.py:340,447 and work/focus.py:190).

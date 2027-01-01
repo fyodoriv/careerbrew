@@ -1512,12 +1512,13 @@ pub(super) fn shared_home_file(root: &Path, rel: &str) -> bool {
 
 /// True for a folder that can hold a file a day command reads. The walkers
 /// open no other folder, so nothing in one can stop the day.
-pub(super) fn day_folder(rel: &str) -> bool {
+pub(super) fn day_folder(rel: &str, path: &Path) -> bool {
     matches!(
         rel,
         "day" | "growth" | "jobs" | "out" | "out/reports" | "tutor" | "work"
     ) || matches!(rel, "work/agents" | "work/feed" | "work/live")
-        || matches!(rel.split('/').next(), Some("ladders" | "plugins"))
+        || matches!(rel, "ladders" | "plugins")
+        || rel.starts_with("plugins/") && path.is_dir()
 }
 
 pub(super) const BOARD_FILES: &[&str] = &["work/board.jsonl", "work/.board.jsonl.lock"];
@@ -1578,16 +1579,17 @@ pub(super) fn day_input(rel: &str) -> bool {
     };
     let records = |rest: &str| rest.ends_with(".json") || rest.ends_with(".jsonl");
     match folder {
-        "plugins" | "ladders" => true,
+        "plugins" => name.contains('/'),
+        "ladders" => {
+            !name.contains('/')
+                && name
+                    .strip_suffix(".yaml")
+                    .is_some_and(|stem| !stem.is_empty())
+        }
         "work" => ["agents/", "live/"]
             .iter()
             .any(|sub| name.strip_prefix(sub).is_some_and(records)),
-        "day" if !sync_copy(name) => {
-            ["handoff-", "log-", "plan-", "pm-", "work-"]
-                .iter()
-                .any(|prefix| name.starts_with(prefix))
-                || name.strip_suffix(".jsonl").is_some_and(day_form)
-        }
+        "day" => matches!(name, "pm-edits.jsonl" | "pm-resets.json") || dated_input(name),
         "out" => name.starts_with("reports/job-switch-"),
         _ => false,
     }
@@ -1709,28 +1711,29 @@ impl DayReader {
     }
 }
 
-/// A copy a sync program leaves beside a dated day file, such as
-/// `log-2026-12-27 2.md`: more follows the date. No day command reads it.
-fn sync_copy(name: &str) -> bool {
-    // Only the matching prefix is followed by a date.
-    [
-        "log-",
-        "plan-",
-        "pm-",
-        "pm-sending-",
-        "pm-sent-",
-        "pm-sent-outcome-",
-        "pm-sent-receipt-",
-        "pm-shown-",
-        "work-",
-        "handoff-",
-    ]
-    .iter()
-    .filter_map(|prefix| name.strip_prefix(prefix))
-    .any(|rest| {
-        rest.get(..10).is_some_and(day_form)
-            && !matches!(rest.get(10..), Some(".json" | ".jsonl" | ".md"))
-    })
+fn dated_input(name: &str) -> bool {
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    let Some((prefix, day)) = stem.split_at_checked(stem.len().saturating_sub(10)) else {
+        return false;
+    };
+    matches!(
+        (extension, prefix),
+        (
+            "json",
+            "handoff-"
+                | "plan-"
+                | "work-"
+                | "pm-sending-"
+                | "pm-sent-outcome-"
+                | "pm-sent-receipt-"
+                | "pm-shown-"
+        ) | ("md", "log-" | "pm-" | "pm-sent-")
+            | ("jsonl", "")
+    ) && day_form(day)
+        && !day.starts_with("0000")
+        && day.parse::<chrono::NaiveDate>().is_ok()
 }
 
 /// A copy a sync tool leaves beside a handoff, such as
@@ -2005,7 +2008,7 @@ fn plan_home_with(
             continue;
         };
         if meta.file_type().is_symlink() {
-            if !day_input(rel) && !day_folder(rel) {
+            if !day_input(rel) && !day_folder(rel, &path) {
                 continue;
             }
             if rel == "settings.yaml" && path.is_file() {
@@ -2030,7 +2033,7 @@ fn plan_home_with(
             {
                 return None;
             }
-            if day_folder(rel) && Some(path.as_path()) != linked_day {
+            if day_folder(rel, &path) && Some(path.as_path()) != linked_day {
                 plan_home_with(root, &path, linked_day, reader, extra)?;
             }
             continue;
