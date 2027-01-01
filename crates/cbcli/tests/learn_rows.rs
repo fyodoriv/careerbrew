@@ -993,3 +993,38 @@ fn linked_schedule_folder_accepts_reviews_but_state_link_survives() {
     assert!(said.contains("card-state.json"), "{said}");
     assert!(state.is_symlink());
 }
+
+#[test]
+fn interrupted_recall_keeps_the_original_grade_across_midnight() {
+    let toy = Toy::staged("retry-recall");
+    let project = toy.home.data.join("learn/toy");
+    let state = project.join("srs/card-state.json");
+    let args = [
+        "learn",
+        "answer",
+        "Toy",
+        "queue",
+        "--mode",
+        "recall",
+        "--result",
+        "wrong",
+        "--confidence",
+        "low",
+        "--level",
+        "understand",
+    ];
+    let lock = project.join("srs/.card-reviews.jsonl.lock");
+    std::fs::create_dir(&lock).unwrap();
+    assert_eq!(toy.run(T0, &args).0, 2);
+    let first = std::fs::read(&state).unwrap();
+    std::fs::remove_dir(lock).unwrap();
+    toy.ok(DAY_1, &args);
+    assert_eq!(std::fs::read(&state).unwrap(), first);
+    for log in ["srs/card-reviews.jsonl", "log.jsonl"] {
+        let text = std::fs::read_to_string(project.join(log)).unwrap();
+        let row: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(row["at"], T0);
+    }
+    toy.ok(DAY_1, &args);
+    assert_ne!(std::fs::read(state).unwrap(), first);
+}
