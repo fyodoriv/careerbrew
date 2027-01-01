@@ -660,6 +660,8 @@ fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
 /// only when a file fails its checks before the first prompt.
 fn cards_review(args: &Parsed, files: &Files, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let count = args.int("count")?;
+    // Some review rows need fields read only by the session summary.
+    stats(files, false)?;
     let mut first = if count > 0 {
         // Check the saved review before loading or caching the public links.
         clock_ok(files)?;
@@ -669,7 +671,6 @@ fn cards_review(args: &Parsed, files: &Files, ctx: &Ctx, terms: &[String]) -> Op
     } else {
         None
     };
-    stats(files)?;
     let show = |text: &str| {
         use std::io::Write;
         let mut out = std::io::stdout().lock();
@@ -744,7 +745,7 @@ fn cards_review(args: &Parsed, files: &Files, ctx: &Ctx, terms: &[String]) -> Op
         say(&format!("next review {}{suffix}", graded.due_day));
         done += 1;
     }
-    let Some((_, due_now, reviewed_today)) = stats(files) else {
+    let Some((_, due_now, reviewed_today)) = stats(files, true) else {
         return stopped();
     };
     say(&format!(
@@ -996,13 +997,13 @@ fn micros_of(stamp: &str) -> Option<i64> {
 /// is checked first; a shape where Python would crash or read differently
 /// refuses.
 fn cards_stats(files: &Files) -> Option<Outcome> {
-    let (out, _, _) = stats(files)?;
+    let (out, _, _) = stats(files, true)?;
     ok(out, 0)
 }
 
 /// `cards.stats()` as `cmd_cards_stats` prints it, with the `due_now` and
 /// `reviewed_today` counts `cmd_cards_review` prints.
-fn stats(files: &Files) -> Option<(String, usize, usize)> {
+fn stats(files: &Files, cache_links: bool) -> Option<(String, usize, usize)> {
     let public = public_dir()?;
     files.decks_ok()?;
     files.public_ok(&public)?;
@@ -1037,7 +1038,12 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
         .values()
         .flat_map(|(_, question)| lookup_keys(question))
         .collect();
-    let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
+    let links = if cache_links {
+        careerbrew_tutor::links::read(&files.root, &public)
+    } else {
+        careerbrew_tutor::links::read_only(&files.root, &public)
+    }
+    .ok()?;
     let mut public_cards = Vec::new();
     for path in yaml_files(&public)? {
         public_cards.extend(rows_of(&repo_yaml(&path)?, "cards")?);
