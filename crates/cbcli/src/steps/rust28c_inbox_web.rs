@@ -55,7 +55,10 @@ fn open_gates(plan: &inbox::Plan<'_>, id: &str) -> Option<bool> {
     let project = inbox::get(inbox::get(&projects, "projects")?, name)?;
     Some(match cstr(project, "kind") {
         None | Some("" | "project" | "promise") => true,
-        Some("prep") => cstr(project, "event_on").is_some_and(|event| !event.is_empty()),
+        // Undated prep has no scheduled gate blocks (projects::gate_blocks_in).
+        Some("prep") => {
+            inbox::get(project, "event_on").is_none() || cstr(project, "event_on").is_some()
+        }
         _ => false,
     })
 }

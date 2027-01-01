@@ -13,7 +13,7 @@ out="$(CLAUDE_CODE_SESSION_ID= CODEX_THREAD_ID=worker-b cb board next)"
 expect "$out" "Which build?" "a second worker reads the question"
 cat > "$SCRATCH/bin/gh" <<'GH'
 #!/bin/sh
-echo '[{"number":42}]'
+echo '[{"number":42,"labels":[],"assignees":[]}]'
 GH
 chmod +x "$SCRATCH/bin/gh"
 expect "$(cb work brief)" "CAREERBREW_WORK_PLAN=" "plans require configuration"

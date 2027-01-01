@@ -5,4 +5,5 @@ crates/web/src/profession/public.rs,keep-native,rust-00,Native public profession
 crates/web/src/profession/sample.rs,keep-native,rust-00,Native saved samples of a public profession search
 crates/web/src/work_rest/indie/github.rs,keep-native,rust-00,Native Indie board reads of GitHub issues
 crates/web/src/work_rest/indie/local.rs,keep-native,rust-00,Native Indie board reads of local checkouts and metric sources
+crates/web/tests/handover_sentences.rs,keep-native,rust-00,Check web handovers and repaired requests without Python (#3491)
 crates/web/tests/profession_public.rs,keep-native,rust-00,Synthetic parity for public profession searches

@@ -24,7 +24,20 @@ fn rule(id: &str) -> Option<&'static str> {
 const SETUP: &str =
     "To resume a plan set CAREERBREW_WORK_PLAN=owner/repo:label in the host environment.";
 
-fn open_plan(setting: &str) -> Option<Option<u64>> {
+/// Open plan issues read in one lookup.
+const PAGE: usize = 100;
+
+enum Lookup {
+    Ready(u64),
+    Taken,
+    Empty,
+    /// A full page with nothing ready: older issues were not read.
+    Incomplete,
+}
+
+/// The newest open plan issue that nobody holds and nothing blocks.
+/// `None` is a failed or unreadable lookup.
+fn open_plan(setting: &str) -> Option<Lookup> {
     let (repo, label) = setting.split_once(':')?;
     let (owner, project) = repo.split_once('/')?;
     if ![owner, project].iter().all(|s| {
@@ -43,8 +56,18 @@ fn open_plan(setting: &str) -> Option<Option<u64>> {
         .env_remove("GH_HOST")
         .env("GH_PROMPT_DISABLED", "1")
         .args([
-            "issue", "list", "--repo", repo, "--state", "open", "--label", label, "--limit", "1",
-            "--json", "number",
+            "issue",
+            "list",
+            "--repo",
+            repo,
+            "--state",
+            "open",
+            "--label",
+            label,
+            "--limit",
+            "100",
+            "--json",
+            "number,labels,assignees",
         ]);
     let (status, text) =
         careerbrew_sources::transport::quiet_tool(gh, std::time::Duration::from_secs(5))?;
@@ -52,11 +75,24 @@ fn open_plan(setting: &str) -> Option<Option<u64>> {
         return None;
     }
     let rows: Vec<Value> = serde_json::from_str(&text).ok()?;
-    match rows.as_slice() {
-        [] => Some(None),
-        [row] => Some(Some(row["number"].as_u64()?)),
-        _ => None,
+    // gh lists newest first. One bad row makes the whole answer unreadable.
+    let mut ready = None;
+    for row in &rows {
+        let number = row["number"].as_u64().filter(|n| *n > 0)?;
+        let mut blocked = false;
+        for label in row["labels"].as_array()? {
+            blocked |= label["name"].as_str()?.eq_ignore_ascii_case("blocked");
+        }
+        if row["assignees"].as_array()?.is_empty() && !blocked {
+            ready = ready.or(Some(number));
+        }
     }
+    Some(match ready {
+        Some(number) => Lookup::Ready(number),
+        None if rows.len() >= PAGE => Lookup::Incomplete,
+        None if !rows.is_empty() => Lookup::Taken,
+        None => Lookup::Empty,
+    })
 }
 
 fn plan_line() -> Option<String> {
@@ -65,8 +101,10 @@ fn plan_line() -> Option<String> {
         return Some(SETUP.into());
     }
     match open_plan(&setting) {
-        Some(Some(n)) => Some(format!("{PLAN} Continue open issue #{n} in the configured plan after checking readiness.")),
-        Some(None) => None,
+        Some(Lookup::Ready(n)) => Some(format!("{PLAN} Continue open issue #{n} in the configured plan after checking readiness.")),
+        Some(Lookup::Empty) => None,
+        Some(Lookup::Taken) => Some("All open plan issues are blocked or assigned. Check current workers and open PRs.".into()),
+        Some(Lookup::Incomplete) => Some(format!("Plan lookup incomplete: the newest {PAGE} open plan issues are blocked or assigned. Check older ones by hand.")),
         None => Some("Plan lookup unavailable. Check CAREERBREW_WORK_PLAN and gh auth status. Continue other tracks.".into()),
     }
 }

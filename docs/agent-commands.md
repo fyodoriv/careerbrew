@@ -148,23 +148,45 @@ Supply an array of batches in today's order. Each has a `project` from the ranke
 A failed read supplies `error: true` instead. Only the project name appears in `failed_projects`.
 
 Pipe the same batches to `careerbrew work label --screen` before ranking. Include `title` and `body` on each task. Read the repository visibility before setting `public: true`. Set it only for a public repository and send only the public issue title and body. Omit it when unsure.
-A private Ollama screen checks the project goal once per changed input. A match goes to a stronger local `work-strong` Ollama route if configured. On personal machines, public issues can use the free hosted route if no stronger local model is configured. Missing or invalid replies leave the task in upkeep until the next screen retries it.
+A private Ollama screen checks the project goal once per changed input. A match goes to a stronger local `work-strong` Ollama route if configured. On personal machines, public issues can use the free hosted route if no stronger local model is configured. When a stronger model cannot give a decision, ranking uses a positive local match only for the same issue title, body, visibility and goal. The next screen retries the stronger decision. A failed local screen supplies no match.
 A screen skips failed batches and invalid issue numbers. New tasks run before fallback retries across all batches. Each pass saves each completed batch under a lock. `work label --screen` can take up to 480 seconds. Agents should set a 10-minute limit for the call. The screen reports how many tasks remain. Pipe the same input again to continue.
 Ranking warns about damaged labels and uses the intact rows. If it cannot read project priority, it ignores labels and keeps caller order.
 
 Correct a decision with `careerbrew work label --project sample --number 7 --kind goal --worker cheap` or use **Actions → work label** with Screen off and confirm.
 Choose `goal` for the project goal or `upkeep` for maintenance. Choose `cheap` for easy work or `strong` for complex work.
-A saved label overrides the caller link and adds `worker` to the ranked task. An owner decision survives edits and future screens. Changing the project goal invalidates the old link until corrected.
+A saved label decision overrides the caller link and adds `worker` to the ranked task.
+An issue edit makes the earlier model decision ineligible for a goal place while screening is pending. Unchanged input can still use that decision.
+If screening fails, a `goal_link` counts only when it matches the current goal of a `goal` project. An owner decision survives edits and future screens. Changing the project goal invalidates the old link until corrected.
 
 Each open task needs a positive integer `number`. Supply a nonblank `goal_link` string for linked work.
 Set the boolean flags `assigned`, `blocked`, `open_pr`, `broken_main`, `security` and `urgent` when true.
 The caller must check these facts first. Omission means false. Only the owner can request urgency.
-Nonempty `assignees` and a non-open `state` also exclude a task.
+Nonempty `assignees`, a blocked label, a previous finish receipt or a non-open `state` also exclude a task.
 
 The result gives ordered `tasks` with project, number, kind and reason, plus a nullable `notice`.
 Emergencies go first. Within a class, project rank comes first and ties keep input order.
-Each five remaining places allow one upkeep task. A smaller batch allows one.
+Upkeep gets at most one place in each five ordinary starts of an ISO week, and four goal tasks come first.
+The week counts across batches, so five one-task calls give the same order as one five-task call.
 Extra goals may fill an unused upkeep place. Never fill missing goal places with extra upkeep.
+A preview records nothing. Before a launch, run the same snapshot with `--reserve PROJECT#N` and keep the `handle`.
+A `HANDOVER #N` continues the same task. Verify the old worker stopped and reserve the existing place with its latest attempt handle before starting the next chat in the same checkout. This can continue an open PR and keeps the original start day across weeks. Check assignment, blocked labels and issue state before reserving.
+A verified watcher return for a claim that began before the allowance can continue its open PR in the existing checkout once you confirm the task has no allowance row. Run `careerbrew work start` for the same issue and require the replacement to take the board claim before working. This path writes no allowance place. A held place needs its latest handle. A damaged or unknown allowance, a finished task or an unrelated open PR stops the continuation.
+After the worker is live, run `careerbrew work rank --started PROJECT#N --handle HANDLE`. After a failed launch, use `--release` with the same handle. If an earlier start exists, use the released attempt's handle for the next reservation.
+The preview lists unfinished places under `places`, with handles, apart from the new `tasks`. They take no preview slot.
+Their `state` is `reserved` or `started`. `started` records a past launch and does not show that a worker is live.
+A refused reservation says when it knows the task is blocked, assigned, closed, finished or has an open PR.
+A failed rescreen keeps a saved local match while the title, body, visibility and goal stay the same.
+A positive local match also counts when the stronger call reaches the screen deadline. The next screen can retry the stronger decision.
+A failed screen also leaves a match or full answer that another screen saved while it ran.
+Read the issues again before each reservation. Check the launch options with `careerbrew actions work.rank --json`.
+A repeat records nothing, urgent work takes no place, and an unavailable task or a second upkeep start beyond the allowance is refused.
+Run `careerbrew work rank --finished PROJECT#N` only once the issue is closed or the task is otherwise complete. A merge alone is not completion.
+After a partial merge, verify the worker stopped. Then reserve again with `--handle` and the latest attempt handle, which keeps the place.
+An assigned issue stays blocked until its assignee unassigns it.
+A damaged `work/allowance.yaml` refuses every reservation, urgent ones too. Damaged labels or ranking settings refuse a new finish until repaired.
+`careerbrew work measure` then reports `goal_percent` and `goal_percent_without_rebuild` once ten tasks outside the rebuild are finished in its window.
+After seven days, `careerbrew work measure --step 5 --json` needs at least 40% goal work outside the rebuild. Fewer than ten such completions in total or a damaged allowance record gives `no data`.
+A task is part of the rebuild when it sets `rebuild: true`, has the `work-revamp` label, or is careerbrew issue 3158 to 3171.
 Set `enabled: false` to keep caller order and the limit with all exclusions intact.
 
 Read `notice` and `warnings` before using a result. Invalid settings give repair instructions and restore caller order.
@@ -177,6 +199,6 @@ Duplicates keep the first position and combine goal links and urgency. An exclus
 Include every goal project, even one with an empty tasks array. A failed or missing goal batch or an unreadable goal row can hide work.
 Read the item named in the notice again before concluding the queue is empty.
 Malformed availability fields exclude the task and add its number to the warnings.
-Without ranking metadata, only upkeep is available. Run `careerbrew data edit work/ranking.yaml` to add goals.
+Without ranking metadata, only upkeep is available, so one ordinary start a week. Run `careerbrew data edit work/ranking.yaml` to add goals.
 If every project read fails, check the warnings and retry before setting up ranking. This also applies when ranking is off.
 For YAML or decryption errors, run `careerbrew data show settings.yaml --keys` or `careerbrew data show work/ranking.yaml --keys` for the named file.

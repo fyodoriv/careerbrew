@@ -19,9 +19,6 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// `priorities.LABEL_MAX` and `URL_MAX`.
-const LINK_MAX: [(&str, usize); 2] = [("label", 80), ("url", 300)];
-
 /// The focus blocks that need the planner. Only `now` writes a plan.
 pub const BLOCKS: [&str; 5] = ["now", "today", "week", "month", "tomorrow"];
 
@@ -599,32 +596,31 @@ pub(crate) type TaskContext = BTreeMap<String, (Vec<Value>, String)>;
 pub(crate) fn read_task_context(root: &Path) -> Option<TaskContext> {
     let mut context = BTreeMap::new();
     let ctx = careerbrew_projects::context().ok()?;
+    let terms = std::cell::LazyCell::new(|| careerbrew_setup::redaction::terms_for_print(root));
     for task in planner::display_rows(&planner::saved_tasks(root, &ctx.store())?) {
-        let plain = match task.get("links") {
-            None | Some(Value::Null) => true,
-            Some(Value::Array(links)) => links.iter().all(|link| {
-                link.is_string()
-                    || link.is_object()
-                        && LINK_MAX.iter().all(|(key, max)| {
-                            link.get(*key).is_none_or(|text| {
-                                text.as_str().is_some_and(|t| t.chars().count() <= *max)
-                            })
-                        })
-            }),
-            Some(_) => false,
-        };
-        if !plain {
-            return None;
+        let mut links = Vec::new();
+        if let Some(saved) = task.get("links").filter(|v| !v.is_null()) {
+            let saved = saved.as_array()?;
+            for link in saved {
+                if link.is_string() {
+                    continue;
+                }
+                let fields = link.as_object()?;
+                for key in ["label", "url"] {
+                    if let Some(value) = fields.get(key) {
+                        value.as_str()?;
+                    }
+                }
+            }
+            if !saved.is_empty() {
+                links = careerbrew_projects::priorities::display_links(&task, || {
+                    terms.as_deref().ok()
+                })?;
+            }
         }
         let id = task.get("id")?.as_str()?.to_owned();
         let why = task.get("why").and_then(Value::as_str).unwrap_or_default();
-        context.insert(
-            id,
-            (
-                careerbrew_projects::priorities::links(&task),
-                why.to_owned(),
-            ),
-        );
+        context.insert(id, (links, why.to_owned()));
     }
     Some(context)
 }

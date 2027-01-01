@@ -196,10 +196,6 @@ fn cases() -> Vec<Case> {
     let tasks = fs::read_to_string(here().join("home/work/tasks.yaml")).unwrap();
     let linked = "- {id: t900, title: Synthetic link, impact: 5, urgency: 5, estimate_h: 1, \
                   links: ['HTTPS://User@Docs.Example.com:8443/path?x=1#top']}\n";
-    let long_label = format!(
-        "tasks:\n- {{id: a, title: A, links: [{{label: {}, url: 'https://example.com'}}]}}\n",
-        "x".repeat(81)
-    );
     vec![
         case("base", Same),
         // Dates: before the March clock change, a window into the next year,
@@ -328,7 +324,6 @@ fn cases() -> Vec<Case> {
             "work/tasks.yaml",
             "tasks:\n- {id: a, title: A, links: [1]}\n",
         ),
-        case("long-label", Python).file("work/tasks.yaml", long_label),
         case("missing-calendar", Python).file("day/calendars.yaml", gone),
         // A home with no `work/` folder: a native answer makes it, a
         // handed-over request does not.
