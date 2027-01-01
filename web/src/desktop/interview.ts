@@ -96,7 +96,7 @@ export async function exercise(practice: string | undefined, window: Window, exp
     return manual;
   }
   // Match exactly the workspace and title used to find an existing terminal.
-  const title = "Interview Vim · " + id.replaceAll("-", " ") + (scope && " · " + scope);
+  const title = "Interview Vim · " + id.replace(/-/g, " ") + (scope && " · " + scope);
   const key = createHash("sha256").update(JSON.stringify([tree, title])).digest("hex");
   return launch("practice-" + key, async () => {
     exerciseFile(homedir(), id, starter, scope);

@@ -506,7 +506,7 @@ Prediction recorded against 97555bc51, before the change.
   target after an interruption complete with one create and one switch.
 - **Pivot** — Stop on one blocked independent lookup, failed recovery, extra
   creation or missed switch. Inspect the identity and lifetime of each claim.
-- **Anchor** — US-46 and the [first review of #3521](https://github.com/fyodoriv/careerbrew/pull/3521#issuecomment-8289587700).
+- **Anchor** — US-46 and the first review of #3521 on the initial repair.
 
 ### Recover a refused request inside the panel (#3460)
 
