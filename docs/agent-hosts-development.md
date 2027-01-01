@@ -493,6 +493,21 @@ Prediction recorded against 97555bc51, before the change.
 - **Anchor** — [Interview Vim](work-desktop.md#interview-vim) and the
   repeat-start promise in [US-46](user-stories.md).
 
+### Keep unrelated Interview Vim launches independent (#3521)
+
+- **Hypothesis** — A single lock makes unrelated launches wait. Removing a
+  lock by its age alone can also remove a newer owner's claim. Using the
+  workspace and draft as the key and checking ownership on release should
+  keep separate launches independent and keep one editor for a shared draft.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Hold one simulated terminal lookup and count other lookups that can start
+  before it ends. Race two requests after an abandoned launch.
+- **Success** — Both unrelated lookups overlap. Two requests for the same
+  target after an interruption complete with one create and one switch.
+- **Pivot** — Stop on one blocked independent lookup, failed recovery, extra
+  creation or missed switch. Inspect the identity and lifetime of each claim.
+- **Anchor** — US-46 and the [first review of #3521](https://github.com/fyodoriv/careerbrew/pull/3521#issuecomment-8289587700).
+
 ### Recover a refused request inside the panel (#3460)
 
 - **Hypothesis** — Generic errors still suggest opening another browser. A hidden approval tab keeps requesting codes, preventing the desktop service from going idle.
