@@ -379,16 +379,28 @@ fn journal_guards_survive_a_day_change() {
             fs::write(h.data.join("day/plan-2026-12-03.json"), "{}").unwrap();
             output(turn(&h).env("CAREERBREW_NOW", "2026-12-03T00:01:00Z"), 0);
             assert_eq!(launches(&h), "", "{fault}, fixing={fixing}");
-            let result = list(&h);
-            assert!(result.contains(reason), "{fault}: {result}");
-            if fault == "suffix" {
-                let key = if fixing { "repair" } else { "restart" };
-                let parsed: Value = serde_json::from_str(&result).unwrap();
-                let state = parsed["returned"][0][key].as_str().unwrap();
-                assert!(
-                    state.contains("unknown. Check Orca before releasing the place."),
-                    "{state}"
+            if fault == "folder" {
+                let out = cmd(&h, "a", &["work", "claim", "list", "--json"])
+                    .env("CAREERBREW_NOW", "2026-12-02T18:00:00Z")
+                    .output()
+                    .unwrap();
+                assert_eq!(out.status.code(), Some(1), "fixing={fixing}: {out:?}");
+                assert_eq!(
+                    out.stderr, b"The work is a link. Restore the original path.\n",
+                    "fixing={fixing}"
                 );
+            } else {
+                let result = list(&h);
+                assert!(result.contains(reason), "{fault}: {result}");
+                if fault == "suffix" {
+                    let key = if fixing { "repair" } else { "restart" };
+                    let parsed: Value = serde_json::from_str(&result).unwrap();
+                    let state = parsed["returned"][0][key].as_str().unwrap();
+                    assert!(
+                        state.contains("unknown. Check Orca before releasing the place."),
+                        "{state}"
+                    );
+                }
             }
             if fault != "label" {
                 assert_eq!(fs::read(file).unwrap(), before);
