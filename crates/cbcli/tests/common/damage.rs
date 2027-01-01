@@ -1200,7 +1200,9 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
     let found = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..homes {
+            let pin = common::pin_here();
             scope.spawn(|| {
+                pin();
                 let home = build();
                 let _reopen = Reopen(&home);
                 let argv = args(&home, case);
