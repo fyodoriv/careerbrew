@@ -17,6 +17,15 @@ export function privateDir(dir: string) {
   }
 }
 
+export function alive(pid: number) {
+  try {
+    process.kill(pid, 0); // Check existence without sending a signal.
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
 // A stale observer may remove only the marker it inspected. Even if two
 // observers race, neither can remove a new owner's nonempty directory.
 function available(lock: string) {
@@ -30,12 +39,7 @@ function available(lock: string) {
     if (entries.length !== 1 || !match) return false;
     const marker = join(lock, entries[0]);
     if (Date.now() - lstatSync(marker).mtimeMs < 90000) return false;
-    try {
-      process.kill(Number(match[1]), 0); // Check existence without sending a signal.
-      return false;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") return false;
-    }
+    if (alive(Number(match[1]))) return false;
     rmdirSync(marker);
     return true;
   } catch (error) {

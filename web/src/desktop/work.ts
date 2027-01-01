@@ -2,16 +2,16 @@
 // career data. Host-specific commands stay outside the browser.
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { join, resolve as absolute } from "node:path";
+import { basename, join, resolve as absolute } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
-import { checkout, claudeTarget, dataRoot, desktopDir, launch, orca, privateDir, workspace } from "./host.ts";
+import { alive, checkout, claudeTarget, dataRoot, desktopDir, launch, orca, privateDir, workspace } from "./host.ts";
 import { draftFile, draftScope, edit, exercise } from "./interview.ts";
 import { BUILD, serve } from "./server.ts";
 
@@ -36,7 +36,7 @@ function current() {
 
 // What a daemon hands to the next one: daemon-process state, held here in memory.
 type Handover = { links?: unknown; windows?: unknown };
-type Reply = Handover & { port?: number; build?: string };
+type Reply = Handover & { port?: number; build?: string; vimLock?: boolean };
 type Host = "claude" | "codex" | "orca";
 
 class ControlTimeout extends Error {}
@@ -107,6 +107,53 @@ async function startupPing(to: Target) {
   }
 }
 
+// The previous panel can still finish accepted work after closing its socket.
+// Remember its process before retirement, including across a failed restart.
+async function markPrevious(to: Target) {
+  const { stdout } = await promisify(execFile)("lsof", ["-nP", "-t", to.path], { timeout: 2000 });
+  const pid = stdout.trim();
+  if (!/^[1-9]\d{0,9}$/.test(pid)) throw new Error("Cannot identify one panel process.");
+  mkdirSync(to.path + ".retiring-" + pid, { mode: 0o700, recursive: true });
+}
+
+// Only automatic terminal creation waits. Other panel actions can proceed.
+async function drained(to: Target) {
+  // A command that started before the update still owns its original lock.
+  // It did not record the target. Leave that lock to the old command.
+  const previous = lstatSync(join(desktopDir, "practice.opening"), { throwIfNoEntry: false });
+  if (previous && Date.now() - previous.mtimeMs < 90000) return false;
+  const prefix = basename(to.path) + ".retiring-";
+  for (const name of readdirSync(to.dir)) {
+    if (!name.startsWith(prefix)) continue;
+    const pid = name.slice(prefix.length);
+    if (!/^[1-9]\d{0,9}$/.test(pid)) return false;
+    const deadline = Date.now() + 2000;
+    for (;;) {
+      if (!alive(Number(pid))) break;
+      if (Date.now() >= deadline) return false;
+      await sleep(50);
+    }
+    try { rmdirSync(join(to.dir, name)); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  }
+  return true;
+}
+
+// During an update a chat can run new code before the next /work start.
+// Upgrade a pre-lock daemon once. Do not start a service for a standalone drill.
+async function practiceTree() {
+  try {
+    const tree = await workspace();
+    const to = current();
+    if (existsSync(to.path) && !(await startupPing(to)).vimLock) {
+      const ready = await launch("roster-" + to.id, async () => daemon(to));
+      if (ready === false) return undefined;
+    }
+    if (await drained(to)) return tree;
+  } catch { /* Keep the same-app manual command if the panel cannot be verified. */ }
+  return undefined;
+}
+
 // Connect to this root's daemon, or start one. Replace a daemon that runs other
 // code. The caller holds the launch lock, so only one start does this at a time.
 export async function daemon(to: Target, launchDaemon: (to: Target) => void = spawnDaemon) {
@@ -121,10 +168,12 @@ export async function daemon(to: Target, launchDaemon: (to: Target) => void = sp
   let handover: Reply | undefined;
   if (running) {
     // The old daemon exits by itself. No signal, and only it removes its socket.
-    try { handover = await control(to, { op: "retire" }); }
-    catch {
+    try {
+      if (!running.vimLock) await markPrevious(to);
+      handover = await control(to, { op: "retire" });
+    } catch {
       console.error("The existing panel is still available. Close its tab and run /work again after the 12-hour idle timeout to update the bridge.");
-      return;
+      return false;
     }
   }
   launchDaemon(to);
@@ -374,11 +423,14 @@ async function main([op, ...args]: string[]) {
   process.umask(0o077);
   if (op === "serve") {
     const to = current();
-    return serve(to.path, to.id);
+    return serve(to.path, to.id, async (practice, window, expected, scratch) => {
+      const canOpen = window.host !== "orca" || !window.tree || await drained(to);
+      return exercise(practice, canOpen ? window : {}, expected, scratch);
+    });
   }
   if (op === "exercise" || (op === "practice" && args.length === 1)) {
     const window = caller().host === "orca"
-      ? { host: "orca" as const, tree: await workspace().catch(() => undefined) } : {};
+      ? { host: "orca" as const, tree: await practiceTree() } : {};
     console.log((await exercise(op === "practice" ? args[0] : undefined, window)).message);
     return;
   }

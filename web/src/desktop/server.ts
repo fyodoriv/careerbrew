@@ -90,7 +90,7 @@ export function panel(open: typeof exercise = exercise, identity = "", reads = s
     if ((input.root ?? "") !== identity) throw new Error("Another data root.");
     // After a handover, accept nothing: a change here would be lost.
     if (retired) throw new Error("Replaced.");
-    if (input.op === "ping") return build ? { build } : {};
+    if (input.op === "ping") return build ? { build, vimLock:true } : {};
     // Links and windows move to the next daemon. Sign-in codes and row keys never do.
     if (input.op === "retire") {
       retired = true;
@@ -171,7 +171,7 @@ export function listen(path: string, handle: ReturnType<typeof panel>) {
   return server;
 }
 
-export function serve(path: string, identity: string) {
+export function serve(path: string, identity: string, open: typeof exercise) {
   // Concurrent starts race only to bind the socket. The loser exits.
-  listen(path, panel(exercise, identity, source, BUILD)).on("error", () => process.exit(1));
+  listen(path, panel(open, identity, source, BUILD)).on("error", () => process.exit(1));
 }

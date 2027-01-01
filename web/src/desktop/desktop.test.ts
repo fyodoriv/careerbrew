@@ -354,7 +354,8 @@ async function lessons(names: string[], run: (at: {
         }));
       });
       if (previous) {
-        writeFileSync(join(bin, "lsof"), "#!/bin/sh\necho " + children[0].pid + "\n", { mode:0o755 });
+        writeFileSync(join(bin, "lsof"), '#!/bin/sh\n[ "$3" = "' + to.path + '" ] || exit 1\necho '
+          + children[0].pid + "\n", { mode:0o755 });
       }
       await control(to, { op:"window", key:"a".repeat(32), host:"orca", tree:"id:tree" });
       daemons.set(name, to);
@@ -492,6 +493,36 @@ syncBuiltinESMExports();
     expect(requests.filter(line => line.startsWith("terminal switch --terminal one "))).toHaveLength(1);
     expect(readFileSync(file, "utf8")).toBe("saved draft\n");
   }, state === "update");
+}, 15000);
+
+it("avoids a second terminal while a pre-update chat command still holds its lock", async () => {
+  await lessons(["private"], async ({ home, log, open }) => {
+    const lock = join(home, ".local/state/careerbrew/desktop/practice.opening");
+    mkdirSync(lock, { recursive:true });
+    expect((await open("private", {})).message).toContain("In this app’s terminal");
+    expect(existsSync(lock)).toBe(true);
+    expect(log()).not.toContain("terminal create");
+    rmSync(lock, { recursive:true });
+    expect((await open("private", {})).message).toBe("Requested Interview Vim in Orca.");
+  });
+}, 15000);
+
+it("keeps the old panel and returns an in-app command when the listener is ambiguous", async () => {
+  await lessons(["private"], async ({ home, log, open }) => {
+    const bin = join(home, "bin");
+    writeFileSync(join(bin, "lsof"), "#!/bin/sh\necho 101\necho 102\n");
+    writeFileSync(join(bin, "orca"), `#!/bin/sh
+echo "$*" >>"$HOME/orca.log"
+echo '{"ok":true,"result":{"places":[{"worktreeId":"tree"}],"terminals":[],"terminal":{"handle":"t"}}}'
+`);
+    const env = { HOME:home, CAREERBREW_HOME:join(home, "checkout/private"),
+      PATH:bin + ":/usr/bin:/bin", ORCA_AGENT_SESSION_ID:a };
+    const { stdout } = await promisify(execFile)(process.execPath, [join(__dirname, "work.ts"), "exercise"], { env });
+    expect(stdout).toContain("In this app’s terminal");
+    expect(log()).not.toContain("terminal create");
+    expect((await open("private", {})).message).toBe("Requested Interview Vim in Orca.");
+    expect(log().split("terminal create")).toHaveLength(2);
+  }, true);
 }, 15000);
 
 it("keeps the drafts and terminals of two data roots apart", async () => {
@@ -826,7 +857,7 @@ it("restores only valid state, and keeps a daemon that cannot hand over", async 
     expect(children).toHaveLength(0);
     await new Promise(done => stuck.close(done));
 
-    await listening(async input => input.op !== "retire" ? { build:"old" } : {
+    await listening(async input => input.op !== "retire" ? { build:"old", vimLock:true } : {
       retired: true,
       links: [link, { ...link, id:"bad", target:"https://example.com" }, null],
       windows: [["x", { host:"codex" }], null],
