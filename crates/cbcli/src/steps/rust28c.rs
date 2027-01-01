@@ -305,7 +305,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             DayReader::Send
         };
-        let prior = if walk(
+        let checked = walk(
             &ctx.root,
             &ctx.root,
             &mut Vec::new(),
@@ -314,8 +314,8 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             false,
             Some((reader, day)),
         )
-        .is_none()
-        {
+        .is_some();
+        let prior = if !checked {
             if crate::handover::blamed()
                 && (grading || ctx.root.join("work/feed/events.jsonl").is_symlink())
             {
@@ -348,6 +348,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if let Some(stop) = super::rust15::pm_input_stop(&ctx.root, &prior) {
             args.accept(&["again", "via", "record", "json"]);
             return Some(stop);
+        }
+        if checked {
+            // Restore receipt diagnostics only after the silent walk and input checks.
+            let _ = careerbrew_day::pm_learn::pm_sent_text_locked(&ctx.root, &prior);
         }
     }
     if name == "day.send" {

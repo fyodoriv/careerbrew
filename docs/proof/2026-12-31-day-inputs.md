@@ -94,7 +94,7 @@ The startup test checks 38 fixed names and 20 samples in both modes without Pyth
 The stray file test compares 17 names across 7 commands with a clean home (119 cases).
 Run 53097923624 matched 108 of 112. Both startup modes stopped on an undated handoff and history stopped on two loose plugin files.
 Two log replays compare the answer with Python beside unknown files. One watcher case checks that a folder at today's dated work file stops the turn and names the file.
-The focused refusal test checks the exit code, data folder and target. The two current handoff and work links make `day end` exit 2 and name the unreadable file.
+The focused refusal test checks the exit code, data folder and target. Dangling current handoff and work links make `day end` exit 2 and name the unreadable file. Links to existing records in the matrix give the day input refusal (64).
 Python stops at `day/handoff-old.json` with “Invalid isoformat string”. Native commands ignore it because it has no valid date.
 `day handoff done` still names a dated copy and skips names without a valid date silently.
 Native commands ignore `ladders/.yaml` because it has no ladder name. Python stops if that file is damaged.
@@ -104,6 +104,7 @@ Next and focus can read feed events to suggest an ask in a free window (day/plan
 Check, history, render and run can recover a sent update from the shown draft and both feed files (day/pm_learn.py:223–242).
 Without a saved update, this lookup needs pm_slack and a shown draft to search the feed.
 A saved update with an exact receipt can also select an event.
+The sent-day walk checks links silently. After the input checks, grading and sending log one `day.source.error` for a malformed receipt on the selected update.
 The recorded input-link refusal stays in config/handover-ledger.csv at row 1198.
 Personal job search inputs do not apply on a corporate machine.
 The `search-text` replay uses a job-search goal and a version 1 job-switch plan so focus and PM grading check the damaged `jobs/search.json`.
@@ -143,7 +144,7 @@ Anchor: #3494 and #3489 (2026).
 
 ## Older links (#2767)
 
-The day walkers check links in today's log and handoff, the plans for today and yesterday, the 14-day work record window, the newest study report and the named single files above.
+The day walkers check links in today's log and handoff, the plans for today and yesterday, work records for today plus 14 preceding dates, the newest study report and the named single files above.
 The PM walk and the startup handoff lookup have their own stopping points.
 The plan loader can go back over workdays, history can use a longer range and study can continue past empty weeks.
 Those loaders treat older links as regular files.
