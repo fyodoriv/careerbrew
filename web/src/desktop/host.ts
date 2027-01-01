@@ -26,6 +26,9 @@ export function alive(pid: number) {
   }
 }
 
+const ownerPattern = /^([1-9]\d{0,9})-[a-f0-9]{32}$/;
+const launchOwner = () => process.pid + "-" + randomBytes(16).toString("hex");
+
 // A stale observer may remove only the marker it inspected. Even if two
 // observers race, neither can remove a new owner's nonempty directory.
 function available(lock: string) {
@@ -35,7 +38,7 @@ function available(lock: string) {
   try {
     const entries = readdirSync(lock);
     if (!entries.length) return true; // Interrupted release or an older empty lock.
-    const match = /^([1-9]\d{0,9})-[a-f0-9]{32}$/.exec(entries[0]);
+    const match = ownerPattern.exec(entries[0]);
     if (entries.length !== 1 || !match) return false;
     const marker = join(lock, entries[0]);
     if (Date.now() - lstatSync(marker).mtimeMs < 90000) return false;
@@ -68,7 +71,7 @@ function claim(lock: string, owner: string) {
 export async function launch<T>(name: string, run: () => Promise<T>) {
   privateDir(desktopDir);
   const lock = join(desktopDir, name + ".opening");
-  const owner = process.pid + "-" + randomBytes(16).toString("hex");
+  const owner = launchOwner();
   for (let n = 0; n < 60; n++) {
     if (claim(lock, owner)) {
       try {
@@ -89,6 +92,39 @@ export async function launch<T>(name: string, run: () => Promise<T>) {
     await sleep(150);
   }
   throw new Error("Another launch is still in progress.");
+}
+
+// Older commands take this empty directory exclusively. Current requests
+// share it with one marker per launch. Serialize only membership changes.
+// A directory without markers can still belong to an old command at any age.
+export async function withPreviousLock<T>(run: () => Promise<T>) {
+  const lock = join(desktopDir, "practice.opening");
+  const member = join(lock, launchOwner());
+  const joined = await launch("vim-members", async () => {
+    let members: string[] = [];
+    try {
+      mkdirSync(lock, { mode: 0o700 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !lstatSync(lock).isDirectory()) return false;
+      members = readdirSync(lock);
+      if (!members.length || !members.every(name => ownerPattern.test(name))) return false;
+    }
+    mkdirSync(member);
+    // Keep the directory nonempty even while removing interrupted launches.
+    for (const name of members) {
+      if (!alive(Number(name.split("-")[0]))) rmdirSync(join(lock, name));
+    }
+    return true;
+  });
+  if (!joined) return;
+  try {
+    return await run();
+  } finally {
+    await launch("vim-members", async () => {
+      rmdirSync(member);
+      if (!readdirSync(lock).length) rmdirSync(lock);
+    }).catch(() => console.error("Could not release the previous practice lock."));
+  }
 }
 
 const run = promisify(execFile);

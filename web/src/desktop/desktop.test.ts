@@ -508,6 +508,7 @@ syncBuiltinESMExports();
       expect(both.map(result => result.status)).toEqual(["fulfilled", "fulfilled"]);
       expect(existsSync(join(dir, "practice-" + key + ".opening"))).toBe(false);
     }
+    expect(existsSync(join(home, ".local/state/careerbrew/desktop/practice.opening"))).toBe(false);
     const requests = log().split("\n");
     expect(requests.filter(line => line.startsWith("terminal create "))).toHaveLength(1);
     expect(requests.filter(line => line.startsWith("terminal switch --terminal one "))).toHaveLength(1);
@@ -515,7 +516,7 @@ syncBuiltinESMExports();
   }, state === "update");
 }, 15000);
 
-it.each(["fresh", "aged"])("respects a %s lock from a pre-update chat command", async age => {
+it.each(["fresh", "aged"])("respects the %s lock from a pre-update chat command", async age => {
   await lessons(["private"], async ({ home, log, open }) => {
     const lock = join(home, ".local/state/careerbrew/desktop/practice.opening");
     mkdirSync(lock, { recursive:true });

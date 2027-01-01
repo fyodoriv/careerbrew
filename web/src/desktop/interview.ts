@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkout, command, dataRoot, launch, orca } from "./host.ts";
+import { checkout, command, dataRoot, launch, orca, withPreviousLock } from "./host.ts";
 
 // The calling desktop window. Only Orca can open a terminal from here.
 export type Window = { host?: "claude" | "codex" | "orca"; tree?: string };
@@ -101,17 +101,20 @@ export async function exercise(practice: string | undefined, window: Window, exp
   return launch("practice-" + key, async () => {
     exerciseFile(homedir(), id, starter, scope);
     try {
-      const list = await orca("terminal", "list", "--worktree", tree);
-      const previous = list.terminals.find((t: {title: string}) => t.title === title);
-      if (previous) {
-        const reply = await orca("terminal", "switch", "--terminal", previous.handle);
-        if (reply.focus?.navigated) {
-          return { message: "Selected the existing practice terminal. If Vim has closed, run " + line, command: line };
+      const opened = await withPreviousLock(async () => {
+        const list = await orca("terminal", "list", "--worktree", tree);
+        const previous = list.terminals.find((t: {title: string}) => t.title === title);
+        if (previous) {
+          const reply = await orca("terminal", "switch", "--terminal", previous.handle);
+          if (reply.focus?.navigated) {
+            return { message: "Selected the existing practice terminal. If Vim has closed, run " + line, command: line };
+          }
+        } else if (!list.truncated) {
+          const reply = await orca("terminal", "create", "--worktree", tree, "--title", title, "--command", "exec " + line, "--focus");
+          if (reply.terminal?.handle) return { message: "Requested Interview Vim in Orca." };
         }
-      } else if (!list.truncated) {
-        const reply = await orca("terminal", "create", "--worktree", tree, "--title", title, "--command", "exec " + line, "--focus");
-        if (reply.terminal?.handle) return { message: "Requested Interview Vim in Orca." };
-      }
+      });
+      if (opened) return opened;
     } catch { /* Stay in the same app if the terminal cannot be confirmed. */ }
     return manual;
   });

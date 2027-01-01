@@ -118,10 +118,6 @@ async function markPrevious(to: Target) {
 
 // Only automatic terminal creation waits. Other panel actions can proceed.
 async function drained(to: Target) {
-  // A command that started before the update still owns its original lock.
-  // It did not record the target. Leave that lock to the old command.
-  const previous = lstatSync(join(desktopDir, "practice.opening"), { throwIfNoEntry: false });
-  if (previous && Date.now() - previous.mtimeMs < 90000) return false;
   const prefix = basename(to.path) + ".retiring-";
   for (const name of readdirSync(to.dir)) {
     if (!name.startsWith(prefix)) continue;

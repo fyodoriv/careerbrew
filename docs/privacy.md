@@ -18,6 +18,8 @@ The panel adds these browser storage keys to the [web app ones](#data-exits-and-
 
 The desktop adapter coordinates panel, roster and Interview Vim launches in the owner-only `~/.local/state/careerbrew/desktop/` folder. A practice lock name contains a hash of the workspace and terminal title. Each launch uses a temporary directory with a process ID and a random marker. It contains no answer text. The adapter removes the lock when the request ends. After a crash, a later request can reclaim it after 90 seconds if the owner process has exited.
 
+While requesting terminals, current callers also share the previous practice lock under that folder. Each adds a process ID and random marker, then removes its marker on return. The last caller removes the directory. A later request can clear a marker from a dead process. A markerless directory from the previous version is left untouched.
+
 When upgrading a panel that predates the terminal lock, the adapter asks `lsof` for only the process ID on its data folder’s private socket. An empty `.retiring-<pid>` directory beside that socket identifies the outgoing process across a restart. A later Orca exercise removes the marker after that process exits. Its contents never include a lesson or a terminal transcript.
 
 Interview Vim writes owner-only plaintext Python practice files under `~/interview-practice/` using the existing dotfiles workflow. A data folder other than the checkout's `private` uses its own subfolder, named by a hash of its path, so two data folders under one account never share a draft. Use general exercises only. Never put business data there. Grading remains a separate owner decision.
