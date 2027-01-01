@@ -397,6 +397,37 @@ fn a_read_only_folder_is_reported_with_its_fix() {
 }
 
 #[test]
+fn work_stays_native_during_a_failed_rebuild_and_retry() {
+    shell(
+        r#"
+        build
+        printf '#!/bin/sh\necho "prior $*"\n' >"$P"
+        bash "$REPO/scripts/install-launcher.sh" --native "$PWD"
+        cli="$HOME/.local/bin/careerbrew"
+        [ "$("$cli" work brief)" = 'prior work brief' ]
+        # Observe the launcher inside compilation, with no timing assumptions.
+        mv "$HOME/tools/cargo" "$HOME/tools/compiler"
+        tool cargo 'if [ "$1" = build ]; then
+          "$HOME/.local/bin/careerbrew" day start --update-only --json >"$HOME/start"
+          "$HOME/.local/bin/careerbrew" work brief >"$HOME/brief"
+        fi
+        exec "$HOME/tools/compiler" "$@"'
+        during() {
+          [ "$(cat "$HOME/start")" = 'prior day start --update-only --json' ]
+          [ "$(cat "$HOME/brief")" = 'prior work brief' ]
+          rm "$HOME/start" "$HOME/brief"
+        }
+        pull; touch "$HOME/break-build"
+        says 1 'native program build failed'
+        during; old
+        [ "$("$cli" work brief)" = 'prior work brief' ]
+        rm "$HOME/break-build"
+        build; during; build --check
+        [ "$("$cli" work brief)" = built ]"#,
+    );
+}
+
+#[test]
 fn a_failed_build_never_leaves_an_old_program_in_use() {
     shell(
         r#"
