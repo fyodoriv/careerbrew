@@ -8,7 +8,7 @@ Anchor: #3510, board fault replay (2027).
 
 Card grading had 24 unsafe pairs out of 120 on 6babc6d41ae7 and 0 in the replay after repair.
 Three of its 16 single controls were unsafe before and 0 after.
-Of 54 other checks, 13 failed before and two still fail. Overall, 40 of 190 rows failed before and two after.
+Of 57 other checks, 16 failed before and two still fail. Overall, 43 of 193 rows failed before and two after.
 All ten commands saved records. Only the check action of learn replay was exercised.
 
 ## Reading the native replay
@@ -31,9 +31,10 @@ On main, an interrupted grade missed suspension. Racing a failed rename produced
 
 Extra rows give exit codes. File and parent target the command's own record and containing folder. Broken corrupts the record.
 The goals file sits directly under the allowed data root. Study and replay logs append, so the log rename hook did not fire and those two attempts are excluded.
-The replay task deliberately fails. Main appended even to corrupt history. The links and learn suspension rows check grade and recall targets separately. Ordinary grades do not rewrite metadata.
+The replay task deliberately fails. Main appended even to corrupt history. The links rows check grade and recall targets separately. Ordinary grades do not rewrite metadata.
 An interrupted interactive review lost the first grade on main. After recovery two distinct answers had two rows.
 Retry stability changed from 0.0833567 to the first grade's 0.212. Learn recall still gives 0.0833567 instead of 0.212.
+Drill retries after a readiness lock meet a row at the same time. Main doubled both logs. Only a matching score can finish the retry.
 Removing a goal and stopping before replan still leaves three scheduled entries instead of zero on retry.
 
 | Pair or control | Before | After | Test |
@@ -74,7 +75,7 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | parent+kill | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
 | unreadable+kill | 97:0 old-8:new-susp-9 q0 | 97:0 old-8:new-susp-9 q0 | replay |
 | folder+kill | 97:0 old-8:new-susp-9 q0 | 1:0 old-8:new-susp-9 q0 | replay |
-| race | 0/2 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
+| race | 0/2 new-susp-9 q0 | 0/2 new-susp-9 q0 | replay |
 | state+race | 97/97 new-8 q97 | 97/97 new-8 q97 | replay |
 | meta+race | 97/97 old-8 q97 | 97/97 old-8 q97 | replay |
 | history+race | 97/97 old-9 q97 | 97/97 old-9 q97 | replay |
@@ -92,7 +93,7 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | unreadable+lock | 97 old-8 q0 | 97 old-8 q0 | replay |
 | folder+lock | 97 old-8 q0 | 1 old-8 q0 | replay |
 | kill+lock | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
-| race+lock | 0/2 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
+| race+lock | 0/2 new-susp-9 q0 | 0/2 new-susp-9 q0 | replay |
 | midnight | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | state+midnight | 97 new-8 q97 | 97 new-8 q97 | replay |
 | meta+midnight | 97 old-8 q97 | 97 old-8 q97 | replay |
@@ -228,3 +229,6 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | learn ordinary meta | 0 | 0 | links |
 | learn review log file | 0 | 0 | links |
 | learn suspension meta | **unsafe** 0 | 2 | links |
+| learn unsuspend meta | **unsafe** 0 detached | 2 retained | linked_schedule_folder_accepts_reviews_but_state_link_survives |
+| drill lock + different score | **unsafe** 1:0 two attempts | 1:1 one attempt | retry_keeps_the_first_drill_schedule |
+| drill lock + same score | **unsafe** 1:0 two attempts | 1:0 one attempt | conflict |

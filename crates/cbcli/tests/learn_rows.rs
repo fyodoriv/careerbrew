@@ -976,6 +976,15 @@ fn linked_schedule_folder_accepts_reviews_but_state_link_survives() {
     let (code, said) = answer();
     assert_eq!(code, 0, "{said}");
     let state = outside.join("card-state.json");
+    let meta = outside.join("card-meta.json");
+    let suspended = outside.join("suspended");
+    std::fs::write(&suspended, r#"{"suspended":["queue"]}"#).unwrap();
+    std::os::unix::fs::symlink(&suspended, &meta).unwrap();
+    let (code, said) = answer();
+    assert_ne!(code, 0);
+    assert!(said.contains("card-meta.json"), "{said}");
+    assert!(meta.is_symlink());
+    std::fs::remove_file(meta).unwrap();
     let target = outside.join("original");
     std::fs::rename(&state, &target).unwrap();
     std::os::unix::fs::symlink(&target, &state).unwrap();

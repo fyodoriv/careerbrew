@@ -652,14 +652,11 @@ pub fn record_locked(
         &topics,
         at,
     )?;
+    let ready_row = json!({"at": stamp_at(at), "readiness": readiness});
     if scores.len() == offsets[1] {
-        append_jsonl(
-            root,
-            READY,
-            &[json!({"at": stamp_at(at), "readiness": readiness})],
-        )
-        .map_err(|_| TutorError::value("check tutor/readiness.jsonl"))?;
-    } else if scores.get(offsets[1]).is_none_or(|s| s["at"] != row["at"]) {
+        append_jsonl(root, READY, &[ready_row])
+            .map_err(|_| TutorError::value("check tutor/readiness.jsonl"))?;
+    } else if scores.get(offsets[1]) != Some(&ready_row) {
         return Err(TutorError::value("check tutor/readiness.jsonl"));
     }
     write_json(root, cards_path(), &snapshot)

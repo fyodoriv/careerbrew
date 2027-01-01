@@ -43,6 +43,22 @@ fn retry_keeps_the_first_drill_schedule() {
         assert_eq!(failed.status.code(), Some(1));
         assert!(String::from_utf8_lossy(&failed.stdout).contains(file));
         std::fs::remove_dir(lock).unwrap();
+        if file == "readiness.jsonl" {
+            let attempt: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(tutor.join("attempts.jsonl")).unwrap())
+                    .unwrap();
+            let other = serde_json::json!({"at": attempt["at"], "readiness": 0.999});
+            let path = tutor.join(file);
+            std::fs::write(&path, format!("{other}\n")).unwrap();
+            let conflict = answer();
+            assert_eq!(conflict.status.code(), Some(1));
+            assert!(String::from_utf8_lossy(&conflict.stdout).contains(file));
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                format!("{other}\n")
+            );
+            std::fs::remove_file(path).unwrap();
+        }
         assert!(answer().status.success());
         let schedule: serde_json::Value =
             serde_json::from_slice(&std::fs::read(tutor.join("cards.json")).unwrap()).unwrap();
