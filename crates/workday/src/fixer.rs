@@ -101,7 +101,7 @@ pub fn status(
     let no = |s: &str| format!("no repair chat. {s}");
     let rows = match journal {
         Ok(rows) => rows,
-        Err(reason) => return no(reason),
+        Err(reason) => return format!("repair chat {} {reason}", crate::restart::UNKNOWN_LAUNCH),
     };
     if let Some(row) = rows.get(task) {
         match &row.phase {

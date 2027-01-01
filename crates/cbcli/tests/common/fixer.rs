@@ -229,6 +229,31 @@ fn competitors(h: &Home, count: usize) {
 }
 
 #[test]
+fn failed_save_after_restart_ends_the_turn_with_pending() {
+    let h = returned();
+    competitors(&h, 1);
+    fs::write(h.home.join("case"), "lose-folder").unwrap();
+    let result = output(&mut turn(&h), 0);
+    assert!(result.contains("Cannot check the work folder."), "{result}");
+    fs::remove_file(h.data.join("work")).unwrap();
+    fs::rename(h.data.join("saved"), h.data.join("work")).unwrap();
+    assert_eq!(launches(&h).matches("launch\n").count(), 1);
+    let entry: Value = serde_json::from_str(stored(&h, FILE_NAME).trim()).unwrap();
+    assert_eq!(entry["state"], "Pending");
+}
+
+#[test]
+fn read_only_restart_history_allows_an_independent_repair() {
+    let h = due();
+    let path = h.data.join(FILE_NAME);
+    let before = fs::read(&path).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+    look(&h, 15);
+    assert_eq!(status(&h), "repair chat started");
+    assert_eq!(fs::read(path).unwrap(), before);
+}
+
+#[test]
 fn lost_launch_reply_keeps_the_attempt_and_updates_the_next_claim() {
     let h = returned();
     competitors(&h, 1);
@@ -314,7 +339,7 @@ fn journal_guards_survive_a_day_change() {
             ("file", "link"),
             ("folder", "link"),
             ("readonly", "read-only"),
-            ("lock", "busy"),
+            ("lock", "Waiting"),
             ("label", "Cannot check the GitHub issue."),
         ] {
             let h = if fixing { due() } else { returned() };
@@ -359,10 +384,23 @@ fn journal_guards_survive_a_day_change() {
             assert_eq!(launches(&h), "", "{fault}, fixing={fixing}");
             let result = list(&h);
             assert!(result.contains(reason), "{fault}: {result}");
+            if fault == "suffix" {
+                let key = if fixing { "repair" } else { "restart" };
+                let parsed: Value = serde_json::from_str(&result).unwrap();
+                let state = parsed["returned"][0][key].as_str().unwrap();
+                assert!(
+                    state.contains("unknown. Check Orca before releasing the place."),
+                    "{state}"
+                );
+            }
             if fault != "label" {
                 assert_eq!(fs::read(file).unwrap(), before);
             }
             drop(hold);
+            if fault == "lock" {
+                output(turn(&h).env("CAREERBREW_NOW", "2026-12-03T00:02:00Z"), 0);
+                assert_eq!(launches(&h).matches("launch\n").count(), 1);
+            }
         }
     }
 }

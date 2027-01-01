@@ -469,6 +469,10 @@ case "$(cat case):$1 $2" in
  *:agent\ launch)
  printf '%s\n' "$@" >> launches
  case "$(cat case)" in
+ lose-folder)
+   mv "$CAREERBREW_HOME/work" "$CAREERBREW_HOME/saved"
+   touch "$CAREERBREW_HOME/work"
+   echo '{"ok":true,"result":{"outcome":{"sessionId":"new"}}}' ;;
  silent) exit 0 ;;
  failed) echo '{"ok":false}' ;;
  text) echo unreadable ;;

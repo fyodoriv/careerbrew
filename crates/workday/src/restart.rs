@@ -15,6 +15,7 @@ pub const REMOTE: &str = "The checkout does not match the project.";
 pub const AGENTS: &str = "Cannot check agents in the folder.";
 pub const BUSY: &str = "An agent is working in the folder.";
 pub const ISSUE: &str = "Cannot check the GitHub issue.";
+pub const UNKNOWN_LAUNCH: &str = "unknown. Check Orca before releasing the place.";
 pub const CLOSED: &str = "The issue is not open.";
 pub const BLOCKED: &str = "The issue is blocked.";
 pub const ASSIGNED: &str = "Someone else holds the issue.";

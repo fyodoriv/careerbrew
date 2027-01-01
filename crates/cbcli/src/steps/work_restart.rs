@@ -80,14 +80,7 @@ fn obstacle(ctx: &Ctx, name: &str) -> Option<&'static str> {
     {
         return Some(READ_ONLY);
     }
-    if let Some(lock) = work_chat::regular(&lock::lock_path(&path)) {
-        match lock.try_lock_shared() {
-            Ok(()) => (),
-            Err(std::fs::TryLockError::WouldBlock) => return Some("The journal is busy."),
-            Err(_) => return Some("Cannot check the journal lock."),
-        }
-    }
-    // A failed append leaves no record. Report only a current shortage.
+    // A failed append leaves no record. Free space shows only a shortage at this moment.
     use std::os::fd::AsRawFd;
     let folder = std::fs::File::open(path.parent()?).ok()?;
     let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
@@ -348,6 +341,17 @@ pub(super) fn recheck(
     work_repair::inactive(current, held, true).map(|_| ())
 }
 
+pub(super) enum StartError {
+    Wait(&'static str),
+    Journal(&'static str),
+}
+
+impl From<&'static str> for StartError {
+    fn from(reason: &'static str) -> Self {
+        Self::Wait(reason)
+    }
+}
+
 fn attempt(
     end: Instant,
     ctx: &Ctx,
@@ -355,17 +359,17 @@ fn attempt(
     board: &Board,
     rows: &History,
     entry: &mut Entry,
-) -> Check<bool> {
+) -> Result<bool, StartError> {
     let old = worker(board, entry.index)?;
     if work_board::status(old) != "gone" {
-        return Err(PROCESS);
+        return Err(StartError::Wait(PROCESS));
     }
     limits(board, rows, old, &entry.day)?;
     let task = key(old);
     let expected = work_rank::current_place(ctx, task);
     let path = check(end, old);
     if Instant::now() >= end {
-        return Err(TIME);
+        return Err(StartError::Wait(TIME));
     }
     let path = path?;
     let handle = expected.map_err(|_| PLACE)?;
@@ -375,19 +379,19 @@ fn attempt(
         entry.day = careerbrew_teacher::today(&ctx.root).to_string();
         limits(&current, rows, old, &entry.day)?;
         if Instant::now() >= end {
-            return Err(TIME);
+            return Err(StartError::Wait(TIME));
         }
         entry.handle = handle
             .as_ref()
             .map(|_| uuid::Uuid::new_v4().simple().to_string());
-        save(ctx, store, entry)?;
+        save(ctx, store, entry).map_err(StartError::Journal)?;
         if place(ctx, || {
             work_rank::continue_place(ctx, task, handle.as_deref(), entry.handle.as_deref())
         })
         .is_err()
         {
             entry.state = State::Unavailable;
-            save(ctx, store, entry)?;
+            save(ctx, store, entry).map_err(StartError::Journal)?;
             return Ok(false);
         }
         Ok(true)
@@ -414,7 +418,7 @@ fn attempt(
             entry.state = State::Failed;
         }
     }
-    save(ctx, store, entry)?;
+    save(ctx, store, entry).map_err(StartError::Journal)?;
     Ok(true)
 }
 
@@ -468,12 +472,6 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
     lock::try_with_lock(&ctx.root, &file, || {
         let board = work_board::history(ctx, store).map_err(|_| BAD)?;
         let mut rows = history(ctx, store, &board)?;
-        if file
-            .symlink_metadata()
-            .is_ok_and(|m| m.permissions().readonly())
-        {
-            return Err(READ_ONLY);
-        }
         let today = careerbrew_teacher::today(&ctx.root);
         let day = today.to_string();
         let yesterday = today.pred_opt().ok_or(BAD)?.to_string();
@@ -519,7 +517,7 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                 state: State::Pending,
             };
             let result = if used {
-                Err(LATER)
+                Err(StartError::Wait(LATER))
             } else {
                 attempt(end, ctx, store, &board, &rows, &mut entry)
             };
@@ -530,9 +528,10 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                         rows = history(ctx, store, &board)?;
                     }
                 }
-                Err(reason @ (BAD | WRITE | FULL | LINK | READ_ONLY)) => return Err(reason),
+                Err(StartError::Journal(reason)) => return Err(reason),
+                Err(StartError::Wait(BAD)) => return Err(BAD),
                 Err(_) if used && prior.is_some() => continue,
-                Err(reason) => {
+                Err(StartError::Wait(reason)) => {
                     entry.state = State::Skip(reason.into());
                     if prior.is_none_or(|e| e.state != entry.state) {
                         save(ctx, store, &entry)?;
@@ -561,10 +560,9 @@ pub(super) fn list(
 ) {
     let rows = history(ctx, store, board);
     let fixes = super::work_fixer::history(ctx, store, board);
-    let off = enabled(ctx, store)
-        .err()
-        .or_else(|| rows.as_ref().ok().and_then(|_| obstacle(ctx, FILE)));
-    let repair_off = rows.as_ref().err().copied().or(off).or_else(|| {
+    let disabled = enabled(ctx, store).err();
+    let off = disabled.or_else(|| rows.as_ref().ok().and_then(|_| obstacle(ctx, FILE)));
+    let repair_off = rows.as_ref().err().copied().or(disabled).or_else(|| {
         fixes
             .as_ref()
             .ok()
@@ -572,12 +570,10 @@ pub(super) fn list(
     });
     for (i, r) in returns(board) {
         let status = match rows.as_ref().map(|rows| rows.get(&i).map(|e| &e.state)) {
-            Err(reason) => format!("not restarted. {reason}"),
+            Err(reason) => format!("{UNKNOWN_LAUNCH} {reason}"),
             Ok(Some(State::Confirmed)) => "restarted".into(),
             Ok(Some(State::Unavailable)) => format!("not restarted. {PLACE}"),
-            Ok(Some(State::Launched(_) | State::Pending)) => {
-                "unknown. Check Orca before releasing the place.".into()
-            }
+            Ok(Some(State::Launched(_) | State::Pending)) => UNKNOWN_LAUNCH.into(),
             Ok(Some(State::Failed)) => "not restarted. Orca refused the launch.".into(),
             Ok(other) => {
                 let reason = off.unwrap_or(match other {

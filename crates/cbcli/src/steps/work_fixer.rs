@@ -1,5 +1,9 @@
 //! The restart lock owns the turn. The fixer lock guards this data root's journal.
-use super::{work_board, work_restart as restart, Ctx};
+use super::{
+    work_board,
+    work_restart::{self as restart, StartError},
+    Ctx,
+};
 use careerbrew_vault::{atomic::StoreError, clock, lock, store::Store, transfer::Context};
 use careerbrew_workday::{
     fixer::*,
@@ -34,17 +38,6 @@ fn now() -> i64 {
     clock::aware()
         .map(|t| t.timestamp_millis())
         .unwrap_or_else(|| Utc::now().timestamp_millis())
-}
-
-enum StartError {
-    Wait(&'static str),
-    Journal(&'static str),
-}
-
-impl From<&'static str> for StartError {
-    fn from(reason: &'static str) -> Self {
-        Self::Wait(reason)
-    }
 }
 
 fn start(
