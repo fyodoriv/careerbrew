@@ -991,7 +991,8 @@ fn scheduled_job_check_only_shows_launch_fields_for_matching_jobs() {
         .split("```")
         .next()
         .unwrap();
-    let jobs = fixture.repo.parent().unwrap().join("Library/LaunchAgents");
+    let home = fixture.repo.parent().unwrap();
+    let jobs = home.join("Library/LaunchAgents");
     std::fs::create_dir_all(&jobs).unwrap();
     for job in [
         "args.plist",
@@ -1051,10 +1052,8 @@ fn scheduled_job_uses_the_loaded_label_even_when_the_file_name_differs() {
 echo example.loaded"#,
     );
     script(&fixture.bin.join("id"), "echo 501");
-    script(
-        &fixture.bin.join("launchctl"),
-        r#"echo "$*" >>"$HOME/calls""#,
-    );
+    let bin = &fixture.bin;
+    script(&bin.join("launchctl"), r#"echo "$*" >>"$HOME/calls""#);
     ok(fixture.command("bash").args(["-c", reload]));
     let out = std::fs::read_to_string(fixture.repo.parent().unwrap().join("calls")).unwrap();
     assert_eq!(

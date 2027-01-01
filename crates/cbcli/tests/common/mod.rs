@@ -2630,3 +2630,50 @@ pub fn before_short_study(mut output: String) -> String {
     }
     output
 }
+
+pub fn checkup_architecture() -> (String, String) {
+    let cpu = match std::env::consts::ARCH {
+        "aarch64" if cfg!(target_os = "macos") => "arm64",
+        arch => arch,
+    };
+    (
+        format!("Rust architecture {cpu} on {cpu} hardware"),
+        format!("venv architecture {cpu} on {cpu} hardware"),
+    )
+}
+
+pub fn day_start_rows() -> [(String, &'static str); 4] {
+    // Intentional difference (#2767). Match only the complete advisory in
+    // terminal text, fresh JSON, reloaded JSON and the indented day file.
+    // step_day_seeded checks the native response without these aliases.
+    [
+        (
+            "  warn  python3 missing: Only Python practice exercises need Python 3.\n".into(),
+            "  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n",
+        ),
+        (
+            r#"{"check": "python3", "value": "missing", "ok": true, "status": "warn", "safe": "Only Python practice exercises need Python 3."}"#.into(),
+            r#"{"check": "python3", "value": "missing", "ok": false, "status": "fail", "safe": "python3 is missing: restore it on PATH or use the project's verified interpreter"}"#,
+        ),
+        (
+            r#"{"check": "python3", "ok": true, "safe": "Only Python practice exercises need Python 3.", "status": "warn", "value": "missing"}"#.into(),
+            r#"{"check": "python3", "ok": false, "safe": "python3 is missing: restore it on PATH or use the project's verified interpreter", "status": "fail", "value": "missing"}"#,
+        ),
+        (
+            r#"{
+        "check": "python3",
+        "ok": true,
+        "safe": "Only Python practice exercises need Python 3.",
+        "status": "warn",
+        "value": "missing"
+      }"#.into(),
+            r#"{
+        "check": "python3",
+        "ok": false,
+        "safe": "python3 is missing: restore it on PATH or use the project's verified interpreter",
+        "status": "fail",
+        "value": "missing"
+      }"#,
+        ),
+    ]
+}
