@@ -313,27 +313,26 @@ pub(super) fn change(
     decide: impl FnOnce(&Board) -> Result<(Option<Record>, String, i32)>,
 ) -> Reply {
     let path = ctx.root.join(FILE);
-    work_chat::check_path(&path, false).map_err(|e| format!("{e} Nothing was saved."))?;
+    let unsaved = |e: String| format!("{e} Nothing was saved.");
+    work_chat::check_path(&path, false).map_err(unsaved)?;
     lock::with_lock(&path, || {
-        let vault = Context::from_env().map_err(|_| SETTINGS)?;
+        let vault = Context::from_env().map_err(|_| unsaved(SETTINGS.into()))?;
         let store = vault.store();
-        let b = read(&store, &path)?;
+        let b = read(&store, &path).map_err(unsaved)?;
         let (row, line, code) = decide(&b)?;
         if let Some(r) = row {
-            work_chat::check_path(&path, true)?;
+            work_chat::check_path(&path, true).map_err(unsaved)?;
             if !store.encryption_enabled() || !store.sealable(&path) {
-                return Err("Enable encryption to save the board.".into());
+                return Err(unsaved("Enable encryption to save the board.".into()));
             }
             let row = careerbrew_setup::value::to_canon(&json!(r));
             store
                 .append_checked_jsonl(&path, &[row])
-                .map_err(|e| error("write", e))?;
+                .map_err(|e| unsaved(error("write", e)))?;
         }
         Ok((line, code))
     })
-    .map_err(|e| error("write", e.into()))
-    .and_then(|reply| reply)
-    .map_err(|e| format!("{e} Nothing was saved."))
+    .map_err(|e| unsaved(error("write", e.into())))?
 }
 pub(super) fn outcome(result: Reply) -> Outcome {
     let (stdout, stderr, code) = match result {
