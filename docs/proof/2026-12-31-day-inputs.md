@@ -80,6 +80,7 @@ Log and end rank saved questions with signal resets. They do not regenerate sugg
 History reads the saved history after building its plan.
 Render checks work/update-chat.json for stale output. It tolerates damaged JSON but refuses a link.
 Only start reads work/update-success.json.
+Start with refresh, web and watch disabled skips work/live-sources.yaml when building the day log.
 Next and focus can read feed events to suggest an ask in a free window (day/planner.py:340,447 and work/focus.py:190).
 Check, history, render and run can recover a sent update from the shown draft and both feed files (day/pm_learn.py:223–242).
 Without a saved update, this lookup needs pm_slack and a shown draft to search the feed.

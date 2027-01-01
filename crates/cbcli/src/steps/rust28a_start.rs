@@ -397,6 +397,7 @@ fn supported_sources(text: &str) -> bool {
 /// The files a served home may hold besides the ones `prepare_save` knows.
 fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     rel == ".plaintext"
+        || rel == "work/live-sources.yaml"
         || matches!(rel, "changes/events.jsonl" | "changes/.events.jsonl.lock")
         || refresh::pivot_results(root, rel)
         || refresh::replan_file(rel)
