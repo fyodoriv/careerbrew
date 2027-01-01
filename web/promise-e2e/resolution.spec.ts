@@ -5,6 +5,8 @@ const token = "e2e-token-not-secret";
 test("owner reviews and reopens a promise through the real app", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  const today = process.env.CAREERBREW_NOW!.slice(0, 10);
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
   await page.goto(`/#/actions&token=${token}`);
   await page.getByLabel("Filter actions").fill("work.promise.accept");
   await page.getByRole("button", { name: "Work promise accept", exact: true }).click();
