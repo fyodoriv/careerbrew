@@ -24,7 +24,9 @@ use std::{
     process::{Command, ExitCode, Stdio},
 };
 type Result<T> = io::Result<T>;
-const LIST: &str = "config/public-release-exclude.txt";
+#[path = "../release_rules.rs"]
+mod release_rules;
+use release_rules::{covers, matches, LIST};
 const SIGNATURES: &str = "docs/proof/public-readiness.md";
 fn error(message: impl Into<String>) -> io::Error {
     io::Error::other(message.into())
@@ -45,16 +47,6 @@ struct Tree {
     keep: Vec<String>,
     released: bool,
     problem: Option<(usize, &'static str)>,
-}
-fn covers(rule: &str, path: &str) -> bool {
-    if rule.ends_with('/') {
-        path.starts_with(rule)
-    } else {
-        path == rule
-    }
-}
-fn matches(rules: &[String], path: &str) -> bool {
-    rules.iter().any(|rule| covers(rule, path))
 }
 fn git(args: &[&str]) -> Result<String> {
     let output = Command::new("git").args(args).output()?;
@@ -151,20 +143,7 @@ impl Tree {
             .get(LIST)
             .map(|file| git(&["cat-file", "blob", &file.oid]))
             .transpose()?;
-        let (mut drop, mut keep) = (vec![], vec![]);
-        for rule in list
-            .as_deref()
-            .unwrap_or_default()
-            .lines()
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && !s.starts_with('#'))
-        {
-            if let Some(path) = rule.strip_prefix('!') {
-                keep.push(path.trim().to_string())
-            } else {
-                drop.push(rule.to_string())
-            }
-        }
+        let (drop, keep) = release_rules::parse(list.as_deref().unwrap_or_default());
         let dropped: BTreeSet<_> = files
             .keys()
             .filter(|p| matches(&drop, p))

@@ -597,6 +597,8 @@ __pycache__/
 !/xtask/src/bin/web-seed.rs
 !/xtask/src/crate_layers.rs
 !/xtask/src/python_growth.rs
+!/xtask/src/release_rules.rs
+!/xtask/src/check_release_additions.rs
 !/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
 !/xtask/src/gen_registry.rs
@@ -650,6 +652,7 @@ __pycache__/
 !/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
+!/xtask/tests/release_additions.rs
 !/xtask/tests/crate_layers.rs
 !/xtask/tests/project_identity.rs
 !/xtask/tests/direct_cuts.rs

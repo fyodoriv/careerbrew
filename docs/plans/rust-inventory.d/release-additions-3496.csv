@@ -1,0 +1,3 @@
+xtask/src/check_release_additions.rs,keep-native,rust-00,Reject new paths omitted from the public release (#3496)
+xtask/src/release_rules.rs,keep-native,rust-00,Share public release path rules with the draft gate (#3496)
+xtask/tests/release_additions.rs,keep-native,rust-00,Check draft exclusions in synthetic Git repositories (#3496)
