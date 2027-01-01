@@ -508,6 +508,20 @@ Prediction recorded against 97555bc51, before the change.
   creation or missed switch. Inspect the identity and lifetime of each claim.
 - **Anchor** — US-46 and the first review of #3521 on the initial repair.
 
+### Preserve one exercise across a desktop update (#3521)
+
+- **Hypothesis** — An earlier panel cannot see a newer terminal lock.
+  Letting its accepted requests finish before another automatic launch
+  should preserve one terminal across the update.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Start the prior desktop adapter from Git. Pause an empty lookup in that
+  process, then request the same draft from the updated command.
+- **Success** — One creation, one return to that terminal, no draft changes
+  and no leaked or repeated request when a launch cannot be confirmed.
+- **Pivot** — Stop on one duplicate or changed byte. If the old process
+  cannot be identified, hand the command back to the same app.
+- **Anchor** — US-124 and the second review of #3521 on b0567c556.
+
 ### Recover a refused request inside the panel (#3460)
 
 - **Hypothesis** — Generic errors still suggest opening another browser. A hidden approval tab keeps requesting codes, preventing the desktop service from going idle.
