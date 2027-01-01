@@ -1707,7 +1707,8 @@ impl DayReader {
             }
             "work/team.yaml" => watch || self == Run && growth(),
             "work/feed/originals.jsonl" => watch,
-            _ if rel.starts_with("plugins/") => root.join("plugins.lock.json").is_file(),
+            _ if rel.starts_with("plugins/") => careerbrew_setup::redaction::installed()
+                .is_some_and(|plugins| plugins.iter().any(|p| root.join(rel).starts_with(&p.root))),
             _ if rel.starts_with("out/reports/job-switch-") => {
                 switch_plan(root, day).as_deref() == Some(rel)
             }
@@ -1861,6 +1862,9 @@ pub(super) fn handoff_copy(rel: &str) -> bool {
 
 /// Name the link at the failed read, before the command writes anything.
 pub(super) fn linked_input<T>() -> Option<T> {
+    if crate::handover::checking_watch_inputs() {
+        return crate::handover::watch_blame("data file or folder is a link");
+    }
     crate::handover::blame("A day input is a symbolic link")
 }
 
@@ -2163,10 +2167,12 @@ fn plan_home_with(
             continue;
         };
         if meta.file_type().is_symlink() {
-            if day_input(rel)
-                && reader.is_some_and(|r| !r.opens_link(root, rel, careerbrew_workday::today()))
-            {
-                continue;
+            // The workday clock is pinned only after this walk.
+            if let Some(r) = reader.filter(|_| day_input(rel)) {
+                let (_, today, _) = super::rust16::local_now(root)?;
+                if !r.opens_link(root, rel, today.parse().ok()?) {
+                    continue;
+                }
             }
             if !day_input(rel) && !day_folder(rel, &path) {
                 continue;

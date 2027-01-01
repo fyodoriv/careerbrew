@@ -484,6 +484,9 @@ fn native_turn(
 pub(super) fn check_turn_inputs(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     let root = ctx.root.as_path();
     let field = crate::steps::rust14::get;
+    if root.join("work/team.yaml").is_symlink() {
+        return crate::steps::rust15::linked_input();
+    }
     ["machine.yaml", "work/team.yaml"]
         .iter()
         .all(|rel| valid_work_record(store, root, rel))

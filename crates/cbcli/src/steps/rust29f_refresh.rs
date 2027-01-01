@@ -825,16 +825,10 @@ fn records(projects: &serde_json::Value) -> Option<Vec<(String, Canon)>> {
 /// retained own Slack originals. None for a record Python cannot read, or
 /// reads another way: it then words the error.
 fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<Vec<String>> {
+    use crate::steps::rust15::linked_input;
     use careerbrew_day::pm_learn;
-    let linked = || {
-        if crate::handover::checking_watch_inputs() {
-            watch_blame("data file or folder is a link")
-        } else {
-            crate::steps::rust15::linked_input()
-        }
-    };
     if root.join("work/feed/originals.jsonl").is_symlink() {
-        return linked();
+        return linked_input();
     }
     let mut days = pm_learn::retained_sent_days(root).ok()?;
     days.insert(day.pred_opt()?.to_string());
@@ -853,7 +847,7 @@ fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<V
         let sent = root.join(pm_learn::sent_relative(d));
         let shown = root.join(pm_learn::shown_relative(d));
         if sent.is_symlink() || target && shown.is_symlink() {
-            return linked();
+            return linked_input();
         }
         if absent(&sent) && (!target || absent(&shown)) {
             continue;
@@ -868,7 +862,7 @@ fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<V
         .iter()
         .any(|rel| root.join(rel).is_symlink())
         {
-            return linked();
+            return linked_input();
         }
         read = true;
         store.read_text(&sent, None, false).ok()?;
