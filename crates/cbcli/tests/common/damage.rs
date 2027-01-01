@@ -1342,7 +1342,11 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) -> Option<Strin
         .unwrap_or_else(|| panic!("{file}: no damage named {damage}"));
     let real = differs(home, &argv, &path, &copy, seal, damage);
     let (exit, stdout): (Option<i32>, String) = serde_json::from_value(
-        recorded(&format!("fault:{}", input(home, &argv, &path, &copy, seal))).clone(),
+        recorded(
+            &format!("fault:{}", input(home, &argv, &path, &copy, seal)),
+            damage,
+        )
+        .clone(),
     )
     .unwrap();
     println!(
