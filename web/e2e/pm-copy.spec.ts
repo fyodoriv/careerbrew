@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { NOW, OUT, TOKEN } from "../playwright.config";
 import { longDay } from "../src/dates";
+import { openView } from "./open-view";
 
 // US-59, issue #145: a Copy update button next to the day's heading, at the top of Today and Dashboard, copies the
 // PM update in one click: the body only when pm_send_via is slack, the subject line first when it is email.
@@ -41,7 +42,7 @@ async function open(page: Page, view: "Today" | "Dashboard") {
 // The day's heading can come from the page's cached day log (issue #142). On Today the PM card then shows an
 // refresh note above the box. The space stays after refresh (#1032). Wait for fresh content before copying.
 async function show(page: Page, view: "Today" | "Dashboard") {
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: view, exact: true }).click();
+  await openView(page, view);
   await expect(page.getByRole("heading", { level: 2, name: longDay(TODAY) })).toBeVisible();
   for (const block of view === "Today" ? ["copy-update", "pm-update"] : ["copy-update"]) {
     await expect(page.locator(`[data-block="${block}"]`)).toHaveAttribute("data-daylog-fresh", "true");

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { NOW, TOKEN } from "../playwright.config";
+import { openView } from "./open-view";
 
 for (const order of ["normal", "default-first", "expanded-first"] as const) {
   test(`open asks expansion survives refresh: ${order}`, async ({ page }) => {
@@ -29,7 +30,7 @@ for (const order of ["normal", "default-first", "expanded-first"] as const) {
       const firstChange = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/changes");
       await page.goto(`/#token=${TOKEN}`);
       await firstChange;
-      await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Today", exact: true }).click();
+      await openView(page, "Today");
       const asks = page.getByRole("region", { name: /^Open asks/ });
       const button = asks.getByRole("button", { name: "Show all 60" });
       const pager = asks.getByRole("group", { name: "Pages of open asks" });

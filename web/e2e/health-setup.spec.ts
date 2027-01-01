@@ -53,7 +53,7 @@ test("source-health baseline rechecks both pages while either is pending", async
 });
 
 test("cached Today data stays unready while its own fresh request is held", async ({ page }) => {
-  await page.goto(`/#token=${TOKEN}`);
+  await page.goto(`/#/dashboard&token=${TOKEN}`);
   const copy = page.locator('[data-block="copy-update"]');
   await expect(copy).toHaveAttribute("data-daylog-fresh", "true");
   let release!: () => void;
