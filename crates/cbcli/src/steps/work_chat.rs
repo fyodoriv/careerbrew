@@ -31,15 +31,9 @@ type Result<T> = std::result::Result<T, String>;
 pub(super) fn check_path(path: &Path, writing: bool) -> Result<()> {
     let folder = path.parent().ok_or(DAMAGED)?;
     let root = folder.parent().ok_or(DAMAGED)?;
-    for part in [root, folder, path] {
-        let name = if part == root {
-            "data folder".into()
-        } else {
-            part.strip_prefix(root)
-                .map_err(|_| DAMAGED)?
-                .display()
-                .to_string()
-        };
+    // All commands follow the configured data root, even on another disk.
+    for part in [folder, path] {
+        let name = part.strip_prefix(root).map_err(|_| DAMAGED)?.display();
         match part.symlink_metadata() {
             Ok(m) if m.is_symlink() => {
                 return Err(format!("The {name} is a link. Restore the original path."))
@@ -50,11 +44,11 @@ pub(super) fn check_path(path: &Path, writing: bool) -> Result<()> {
                 ))
             }
             Ok(m) if writing && part == path && m.permissions().readonly() => {
-                return Err(format!("{name} is read-only. Check its permissions."))
+                return Err(format!("{name} is read-only. Check its permissions or run this command outside the sandbox."))
             }
             Ok(_) => (),
             Err(e) if e.kind() == ErrorKind::NotFound => break,
-            Err(_) => return Err(format!("Cannot inspect {name}. Check its permissions.")),
+            Err(_) => return Err(format!("Cannot inspect {name}. Check its permissions or run this command outside the sandbox.")),
         }
     }
     Ok(())
@@ -64,7 +58,7 @@ pub(super) fn save_error(action: &str, error: StoreError) -> String {
     let reason = match error {
         StoreError::Io(e) => match e.kind() {
             ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-                return format!("Cannot {action}. Check data folder permissions. {KEEP}");
+                return format!("Cannot {action}. Check data folder permissions or run this command outside the sandbox. {KEEP}");
             }
             ErrorKind::StorageFull => "the disk is full".to_owned(),
             kind => kind.to_string(),
@@ -330,7 +324,9 @@ pub(super) fn saved_notes(
         Ok(raw) => serde_json::from_str(&raw).map_err(|_| DAMAGED)?,
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => vec![],
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::PermissionDenied => {
-            return Err(format!("Cannot read {FILE}. Check its permissions."))
+            return Err(format!(
+                "Cannot read {FILE}. Check its permissions or run this command outside the sandbox."
+            ));
         }
         Err(_) => return Err(DAMAGED.into()),
     };

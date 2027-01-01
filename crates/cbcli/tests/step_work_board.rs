@@ -683,22 +683,49 @@ fn live_holder_blocks_handover_and_keeps_input() {
 }
 
 #[test]
-fn live_process_outweighs_a_stale_log_after_new_year() {
+fn live_process_allows_only_a_trusted_two_hour_log_after_new_year() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
     let h = home();
-    std::os::unix::fs::symlink("/bin/bash", h.home.join("claude")).unwrap();
+    symlink("/bin/bash", h.home.join("claude")).unwrap();
     let mut holder = start_holder(&h);
     let log = h.home.join(".claude/projects/sample/a.jsonl");
     fs::create_dir_all(log.parent().unwrap()).unwrap();
-    fs::File::create(log)
+    let file = fs::File::create(&log).unwrap();
+    let now = "2027-01-01T00:00:01Z";
+    let age = |minutes| {
+        file.set_modified(
+            (careerbrew_vault::clock::aware_at(now).unwrap() - chrono::Duration::minutes(minutes))
+                .into(),
+        )
         .unwrap()
-        .set_modified(std::time::UNIX_EPOCH)
-        .unwrap();
+    };
+    let attempt = |code| {
+        output(
+            add(&h, "beta", "handover", TASK).env("CAREERBREW_NOW", now),
+            code,
+        )
+    };
     let before = records(&h);
-    output(
-        add(&h, "beta", "handover", TASK).env("CAREERBREW_NOW", "2027-01-01T00:00:01Z"),
-        2,
-    );
+    age(119);
+    attempt(2);
+    age(120);
+    fs::set_permissions(&log, fs::Permissions::from_mode(0o000)).unwrap();
+    attempt(2);
+    fs::set_permissions(&log, fs::Permissions::from_mode(0o600)).unwrap();
+    let other = h.home.join(".claude/projects/other/a.jsonl");
+    fs::create_dir_all(other.parent().unwrap()).unwrap();
+    fs::hard_link(&log, &other).unwrap();
+    attempt(2);
+    fs::remove_file(&other).unwrap();
+    let original = log.with_extension("original");
+    fs::rename(&log, &original).unwrap();
+    symlink(&original, &log).unwrap();
+    attempt(2);
+    fs::remove_file(&log).unwrap();
+    attempt(2);
+    fs::rename(original, &log).unwrap();
+    assert_eq!(records(&h), before);
+    attempt(0);
     holder.kill().unwrap();
     holder.wait().unwrap();
-    assert_eq!(records(&h), before);
 }

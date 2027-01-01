@@ -422,7 +422,9 @@ fn read_only_home_keeps_size_and_note() {
         fs::set_permissions(p, fs::Permissions::from_mode(0o700)).unwrap();
     }
     assert!(
-        err.contains("permissions") && err.contains("Nothing was saved"),
+        err.contains("permissions")
+            && err.contains("outside the sandbox")
+            && err.contains("Nothing was saved"),
         "{err}"
     );
     assert_eq!(fs::read(path).unwrap(), before);
@@ -966,6 +968,36 @@ fn swapped_or_duplicate_rollouts_have_no_trusted_size() {
 }
 
 #[test]
+fn linked_data_root_supports_handover_and_claims() {
+    let h = home();
+    chat(&h, CODEX, "alpha", 160001);
+    let target = h.data.with_file_name("original");
+    fs::rename(&h.data, &target).unwrap();
+    std::os::unix::fs::symlink(&target, &h.data).unwrap();
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    assert_eq!(
+        report(&mut cmd(&h, CODEX, "alpha"), 0)["state"],
+        "handed_over"
+    );
+    let mut take = native_command(
+        &h,
+        &[
+            "work",
+            "claim",
+            "take",
+            "--session",
+            "chat",
+            "issue:sample/one#43",
+        ],
+    );
+    output(take.env(CODEX, "alpha"), 0);
+    let list = report(&mut native_command(&h, &["work", "claim", "list"]), 0);
+    assert_eq!(list["claims"].as_array().unwrap().len(), 1);
+    assert_eq!(list["claims"][0]["session"], "alpha");
+    assert!(h.data.is_symlink());
+}
+
+#[test]
 fn paired_save_refuses_links_and_read_only_records() {
     use std::os::unix::fs::{symlink, PermissionsExt};
     let h = home();
@@ -984,12 +1016,8 @@ fn paired_save_refuses_links_and_read_only_records() {
         assert_eq!(snapshot(), before);
         error
     };
-    for name in [BOARD, NOTES, "day", "work", ""] {
-        let path = if name.is_empty() {
-            h.data.clone()
-        } else {
-            h.data.join(name)
-        };
+    for name in [BOARD, NOTES, "day", "work"] {
+        let path = h.data.join(name);
         let target = path.with_file_name("original");
         fs::rename(&path, &target).unwrap();
         symlink(&target, &path).unwrap();

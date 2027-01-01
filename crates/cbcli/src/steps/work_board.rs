@@ -19,7 +19,7 @@ fn error(action: &str, err: StoreError) -> String {
         StoreError::Io(e) => match e.kind() {
             ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
                 return format!(
-                    "Cannot {action} the board. Check permissions on {FILE} and its folder."
+                    "Cannot {action} the board. Check permissions on {FILE} and its folder, or run this command outside the sandbox."
                 )
             }
             kind => kind.to_string(),
@@ -531,8 +531,8 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn inactive(board: &Board, r: &Record) -> bool {
-    if r.process.is_some() {
-        return status(r) == "gone";
+    if status(r) == "gone" {
+        return true;
     }
     let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
     let Ok(log) = work_chat::checked_log(&r.chat, &r.host) else {
@@ -549,10 +549,11 @@ fn inactive(board: &Board, r: &Record) -> bool {
                 now - chrono::DateTime::<Utc>::from(modified) >= chrono::Duration::minutes(120)
             });
     }
-    board
-        .latest_for(&r.task, &r.chat)
-        .and_then(|last| clock::aware_at(&last.at))
-        .is_some_and(|at| now - at.to_utc() >= chrono::Duration::hours(24))
+    r.process.is_none()
+        && board
+            .latest_for(&r.task, &r.chat)
+            .and_then(|last| clock::aware_at(&last.at))
+            .is_some_and(|at| now - at.to_utc() >= chrono::Duration::hours(24))
 }
 
 fn add(args: &Parsed, ctx: &Ctx) -> Reply {
@@ -740,7 +741,7 @@ fn board_errors_name_the_operation_without_showing_private_details() {
     assert_eq!(error("read", StoreError::Utf8), DAMAGED);
     assert_eq!(
         error("read", io(ErrorKind::PermissionDenied)),
-        "Cannot read the board. Check permissions on work/board.jsonl and its folder."
+        "Cannot read the board. Check permissions on work/board.jsonl and its folder, or run this command outside the sandbox."
     );
     let full = error("write", io(ErrorKind::StorageFull));
     assert!(full.contains("write") && full.contains(&ErrorKind::StorageFull.to_string()));
