@@ -13,7 +13,7 @@ for (const mode of MODES) {
         if (phase === "unknown") await typeUnlabelled(page);
         const measured = await geometry(page);
         record(info, `${phase}-geometry.json`, measured);
-        await page.locator("main summary").first().scrollIntoViewIfNeeded();
+        await page.locator('main details[data-section="plan"] > summary').scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath(`${mode.id}-${phase}.png`) });
         expect.soft(measured.reducedMotion).toBe(true);
         expect.soft(measured.small).toEqual([]);

@@ -782,3 +782,112 @@ fn a_warmed_view_that_fails_before_writing_is_one_failed_view_and_a_500() {
     let reply = ask(&server, "GET", "/api/work", &[token(TOKEN)], "");
     assert_eq!(reply.status, 500, "{}", reply.body);
 }
+
+/// The desktop panel starts the server without any browser and reads only the
+/// plain address. The server it leaves behind keeps neither override.
+#[test]
+fn a_desktop_start_prints_the_plain_address_and_opens_no_browser() {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let home = home(&format!("serve_port: {port}\n"));
+    let (browser, links) = fake_browser(&home);
+    let out = command(&home, NOW, &["open"])
+        .env("BROWSER", &browser)
+        .env("CAREERBREW_DESKTOP_OPEN", "1")
+        .output()
+        .unwrap();
+    let state = std::fs::read_to_string(home.data.join("day/web.json")).unwrap();
+    let state: Value = serde_json::from_str(&state).unwrap();
+    let pid = state["pid"].as_i64().unwrap().to_string();
+    let environment = std::fs::read(format!("/proc/{pid}/environ"));
+    let _ = Command::new("/bin/kill").arg(&pid).output();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!("http://127.0.0.1:{port}/\n")
+    );
+    assert!(lines(&links).is_empty());
+    if cfg!(target_os = "linux") {
+        let environment = environment.unwrap();
+        for name in ["BROWSER=", "CAREERBREW_DESKTOP_OPEN="] {
+            assert!(!environment
+                .split(|byte| *byte == 0)
+                .any(|entry| entry.starts_with(name.as_bytes())));
+        }
+    }
+}
+
+/// A tab gets the token only after the desktop daemon reports the owner's
+/// approval, and only from this app's own page.
+#[test]
+fn a_desktop_tab_signs_in_only_after_the_daemon_approves_it() {
+    use sha2::{Digest, Sha256};
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::UnixListener;
+
+    let home = home("");
+    // A short path: a Unix socket name has a small length limit.
+    let user = tempfile::Builder::new()
+        .prefix("cb")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let server = serve_with(&home, NOW, &[("HOME", user.path().to_str().unwrap())]);
+    let tab = format!("X-Careerbrew-Tab: {}", "ab".repeat(32));
+    let pair = |headers: &[String]| ask(&server, "POST", "/api/desktop/pair", headers, "{}");
+    let own = [site("same-origin"), tab.clone()];
+    assert_eq!(pair(&own).status, 404, "no daemon");
+
+    let dir = user.path().join(".local/state/careerbrew/desktop");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let root = home.data.canonicalize().unwrap();
+    let id = format!("{:x}", Sha256::digest(root.as_os_str().as_bytes()));
+    let listener = UnixListener::bind(dir.join(format!("p4-{}.sock", &id[..16]))).unwrap();
+    let port = server.1;
+    let daemon = std::thread::spawn(move || {
+        for reply in [
+            r#"{"ok":true,"code":"0123456789"}"#,
+            r#"{"ok":true,"approved":true}"#,
+        ] {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let request: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["op"], "pair");
+            assert_eq!(request["root"], &id[..32]);
+            assert_eq!(request["port"], port);
+            writeln!(reader.get_mut(), "{reply}").unwrap();
+        }
+    });
+
+    assert_eq!(
+        pair(std::slice::from_ref(&tab)).status,
+        403,
+        "no Sec-Fetch-Site"
+    );
+    assert_eq!(pair(&[site("cross-site"), tab.clone()]).status, 403);
+    let rebound = [
+        site("same-origin"),
+        tab.clone(),
+        "Host: evil.example.com".to_owned(),
+    ];
+    assert_eq!(pair(&rebound).status, 403);
+    assert_eq!(pair(&[site("same-origin")]).status, 400, "no tab secret");
+    let waiting = pair(&own);
+    assert_eq!(waiting.status, 200, "{}", waiting.body);
+    assert_eq!(waiting.json()["code"], "0123456789");
+    assert!(!waiting.body.contains(TOKEN));
+    let approved = pair(&own);
+    assert_eq!(approved.json()["token"], TOKEN);
+    daemon.join().unwrap();
+    scoped_cookie(&approved, "/api/session");
+    proof_header(&approved);
+    let list = ask(&server, "POST", "/api/desktop/sessions", &[], "{}");
+    assert_eq!(list.status, 401, "the other routes need the token");
+}

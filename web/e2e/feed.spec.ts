@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { NOW, OUT, TOKEN } from "../playwright.config";
+import { openView } from "./open-view";
 
 // US-63: Today lists the work feed's open asks (seeded from tests/fixtures/feed/web-asks.jsonl, moved to the pinned
 // day: each ask keeps its local time and its distance in workdays), and Mark personal runs the same `work feed mark`
@@ -33,7 +34,7 @@ test.beforeEach(async ({ page }, info) => {
   } else {
     await page.goto(`/#token=${TOKEN}`);
   }
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Today", exact: true }).click();
+  await openView(page, "Today");
 });
 
 test.afterEach(async ({ page }) => {

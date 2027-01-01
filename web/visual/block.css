@@ -1,0 +1,2 @@
+/* Block screenshots only. Full pages keep the sticky tab bar. */
+.side { position: static !important; }

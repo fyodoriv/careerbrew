@@ -1,3 +1,6 @@
+import { capturePanel } from "./desktop/panel";
+import { WorkSessions } from "./desktop/WorkPanel";
+import { Decision, Disclosure } from "./disclosure";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -497,7 +500,7 @@ const MARKED_WHY: Partial<Record<Mark, string>> = {
   done: "It leaves your open asks.",
 };
 
-function OpenAsks() {
+function OpenAsks({ compact }: { compact: boolean }) {
   // Component scope: how many asks Show all asked the server for; null is the server's default (the 50 newest).
   const [upTo, setUpTo] = useState<number | null>(null);
   const q = useData(() => api.feedAsksUpTo(upTo), [upTo], { live: true, key: upTo ? `/api/feed/asks?limit=${upTo}` : api.feedAsks.key });
@@ -511,6 +514,9 @@ function OpenAsks() {
     }
   };
   return (
+    <Decision label="Open asks" empty={!!q.data && !q.data.total && !!q.data.events && !q.error && !marked} lists={["open-asks"]}
+      alert={!!q.error || !!act.error}
+      preview={compact ? { count: q.data?.total, items: (q.data?.asks ?? []).slice(0, 2).map((a) => ({ key: a.id, text: a.title })) } : undefined}>
     <Section title={q.data ? `Open asks (${q.data.total})` : "Open asks"} block="open-asks" action={<span className="muted small">newest first; answered, personal, and marked ones are left out</span>}>
       <State q={q} label="open asks">
         {(d) => (
@@ -560,6 +566,7 @@ function OpenAsks() {
       )}
       <ActStatus act={act} label="Marking…" />
     </Section>
+    </Decision>
   );
 }
 
@@ -633,17 +640,21 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
   );
 }
 
-// Issue #146: the update to send, the next step, the asks that need you, the plan, then the log (VIEW_BLOCKS in order.ts).
+// Issue #146: decisions, the next step and workers, the plan, then the log (VIEW_BLOCKS in order.ts).
 export function TodayView() {
   const health = useFeedHealth();
   const q = useData(api.today, [], { live: true });
   const day = useDayLog();
+  // The desktop panel (US-124) folds the decisions to previews, so the workers show on its first screen.
+  const panel = !!capturePanel();
+  const sourceStatus = <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />;
   return (
     <div className="stack">
-      <PmCopyBar log={day.log} />
-      <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
-      <ActiveNow onChange={q.reload} hideEmpty />
-      <PmUpdate log={day.log} />
+      {!panel && sourceStatus}
+      <OpenAsks compact={panel} />
+      <InboxBlock type="question" items={day.items} onDone={day.onDone} compact={panel} />
+      <InboxBlock type="proposal" items={day.items} onDone={day.onDone} compact={panel} />
+      {panel && <><WorkSessions />{sourceStatus}</>}
       <Section title="Next step" className="hero" block="next-step">
         <State q={q} label="the next step">
           {(d) => (
@@ -657,6 +668,8 @@ export function TodayView() {
           )}
         </State>
       </Section>
+      <FirstRun />
+      <Disclosure id="plan" title="Plan for today" lists={["results"]}>
       {q.data?.lesson_error ? (
         <Section title="Today's lesson">
           <BlockError label="today's lesson" error={q.data.lesson_error} retry={q.reload} busy={q.loading} />
@@ -669,9 +682,6 @@ export function TodayView() {
           </p>
         </Section>
       )}
-      <OpenAsks />
-      <InboxBlock type="question" items={day.items} onDone={day.onDone} />
-      <InboxBlock type="proposal" items={day.items} onDone={day.onDone} />
       <div className="stack" data-block="plan">
       <About block="plan" />
       <State q={q} label="today's plan">
@@ -704,8 +714,18 @@ export function TodayView() {
         )}
       </State>
       </div>
-      <DayLog log={day.log} />
-      <EarlierDays log={day.log} />
+      <p className="more-link"><a href="#/workday">Commitments and today’s steps</a></p>
+      </Disclosure>
+      <Disclosure id="projects" title="Projects">
+        <ActiveNow onChange={q.reload} hideEmpty />
+        <p><a href="#/work/projects">All projects</a></p>
+      </Disclosure>
+      <Disclosure id="update" title="Daily update" lists={["done", "done-elsewhere", "blockers", "risks", "housekeeping"]}>
+        <PmCopyBar log={day.log} />
+        <PmUpdate log={day.log} />
+        <DayLog log={day.log} />
+        <EarlierDays log={day.log} />
+      </Disclosure>
     </div>
   );
 }
@@ -814,6 +834,22 @@ export function JobsView() {
         <div className="stack">
           <ActStatus act={{ busy: act.busy, error: act.error ?? warning }} label="Saving your choice…" />
           <Unread files={d.unread_reports} />
+          {d.board.length > 0 && (
+            <Section title={`Jobs board from Notion (${d.board.length})`} block="board">
+              <Paged id="board" rows={[...d.board].sort((a, b) => (b.want ?? 0) - (a.want ?? 0))} size={PAGE_SIZE.board} noun="jobs on the board">
+                {(rows) => (
+                  <DataTable>
+                    <thead><tr><th className="num">Want</th><th>Company</th><th>Role</th><th>Stage</th><th>Where</th><th>Why not</th></tr></thead>
+                    <tbody>
+                      {rows.map((j) => (
+                        <tr key={j.id}><td className="num">{j.want ?? ""}</td><td>{j.url ? <a href={j.url} rel="noreferrer noopener" target="_blank">{j.company}</a> : j.company}</td><td>{j.role}</td><td>{j.stage && <span className={`tag${stageTone(j.stage)}`}>{j.stage}</span>}</td><td>{[j.remote, ...(j.location ?? [])].filter(Boolean).join(", ")}</td><td className="muted">{j.reason_no ?? ""}</td></tr>
+                      ))}
+                    </tbody>
+                  </DataTable>
+                )}
+              </Paged>
+            </Section>
+          )}
           <Section title="Season strategy" block="strategy" action={d.strategy.phase ? <div className="readiness"><span className="muted small">Readiness</span><Bar value={d.strategy.readiness ?? 0} label="Readiness" /></div> : undefined}>
             {d.strategy.phase ? (
               <>
@@ -868,22 +904,6 @@ export function JobsView() {
                       <tr key={r.posting_id}><td className="muted">{d.strategy.suggested_labels?.[tier] ?? tier}</td><td>{r.company}</td><td>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}</td><td className="num">{score(r.want)}</td>
                         <td><div className="buttons">{TIERS.map((t) => <button key={t} type="button" aria-label={`Choose ${r.company} as ${t}`} disabled={act.busy} onClick={() => pick(() => api.chooseJob(r.posting_id!, t))}>{d.strategy.suggested_labels?.[t] ?? t}</button>)}</div></td></tr>
                     ))}</tbody>
-                  </DataTable>
-                )}
-              </Paged>
-            </Section>
-          )}
-          {d.board.length > 0 && (
-            <Section title={`Jobs board from Notion (${d.board.length})`} block="board">
-              <Paged id="board" rows={[...d.board].sort((a, b) => (b.want ?? 0) - (a.want ?? 0))} size={PAGE_SIZE.board} noun="jobs on the board">
-                {(rows) => (
-                  <DataTable>
-                    <thead><tr><th className="num">Want</th><th>Company</th><th>Role</th><th>Stage</th><th>Where</th><th>Why not</th></tr></thead>
-                    <tbody>
-                      {rows.map((j) => (
-                        <tr key={j.id}><td className="num">{j.want ?? ""}</td><td>{j.url ? <a href={j.url} rel="noreferrer noopener" target="_blank">{j.company}</a> : j.company}</td><td>{j.role}</td><td>{j.stage && <span className={`tag${stageTone(j.stage)}`}>{j.stage}</span>}</td><td>{[j.remote, ...(j.location ?? [])].filter(Boolean).join(", ")}</td><td className="muted">{j.reason_no ?? ""}</td></tr>
-                      ))}
-                    </tbody>
                   </DataTable>
                 )}
               </Paged>

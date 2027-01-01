@@ -6,11 +6,37 @@ Each story is something you can do end to end. Every story has:
 - a **Mode**: job search, job helper (your current job), or platform;
 - acceptance criteria written as "Given …, when …, then …";
 - an outcome **Metric** you feel (not a test count) with a **Target**;
+- the **Panel** place where the user meets it: `Today`, `Jobs`, `Practice`, `Menu`, or `None` with the honest reason;
 - the **Skill** an agent follows for it;
 - the **Web views** it shows (or `none`), and for those, approved pictures of its key screens in `web/visual/` (US-75);
 - its e2e test, which names the story id.
 
 `cargo xtask check-stories` (a gate step) fails when any of these is missing. `scripts/check-docs.sh` fails when this file and `tests/e2e/` drift apart. The persona throughout is one programmer who wants the best next role, ideally remote, and wants to grow at the current job until then.
+
+## One work panel
+
+Careerbrew has one panel: **Today**, **Jobs**, **Practice**, and a **Menu** for history, infrequent tools and settings.
+Today shows decisions first, then tasks, with each worker under its task.
+Chats and approvals stay in the original desktop app.
+Coding exercises open in Interview Vim in that same app.
+A corporate machine shows no personal data and runs no job query.
+
+The panel criteria describe the selected design, not proof that it has shipped.
+A criterion marked **Not shipped** has that part in neither code nor test yet.
+The [pre-registration](agent-hosts-development.md#one-desktop-work-panel-us-115-us-124) sets its success and pivot thresholds.
+**Web views** names the existing screens; old links to them lead to these places:
+
+| Existing view (`#/…`) | Panel place | Corporate machine |
+|---|---|---|
+| `today`, `workday`, `standup`, `notifications` | Today | work data only |
+| `search`, `jobs`, `interviews` | Jobs | blocked |
+| `teach` | Practice | general material only |
+| `practice` | Practice | general Interview Vim only, personal cards and hours blocked |
+| `library` | Practice | blocked |
+| `dashboard`, `week`, `goals`, `review`, `reports` | Menu: history and plans | work data only |
+| `work` | Menu: work evidence | work data only |
+| `actions`, `setup` | Menu: tools and settings | role rules apply |
+| `indie` | Menu | blocked |
 
 ## Shared host acceptance
 
@@ -37,8 +63,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a new user (or agent), **I want** to run one command, **so that** I can start in minutes.
+- **Panel**: Menu
+- **As** a new user or agent, **I want** one command that sets careerbrew up and opens the panel, **so that** I see what to do first within minutes.
 - **Acceptance criteria**:
+  - Given a finished setup, when I first open the panel, then Today shows the first decision or says nothing needs me, and Menu > Setup holds any step still open.
   - Given a fresh clone, when I run `scripts/setup.sh`, then it installs everything and ends with `doctor: all checks passed`.
   - Given a missing tool, when the doctor runs, then the failing line names the exact fix.
 - **Metric**: time from clone to a passing `scripts/doctor.sh`. **Target**: under 5 minutes.
@@ -53,8 +81,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an employee, **I want** to add my company's ladder, sources, terms, and policy, and remove them cleanly, **so that** company content never sits in the base repo.
+- **Panel**: Menu
+- **As** an employee, **I want** to add and remove my company's rules from panel settings, **so that** company content shapes my panel without entering the base repo.
 - **Acceptance criteria**:
+  - Given an installed or removed company plugin, when I open Menu > Setup in the panel, then it names what the plugin changed, and a tampered file shows as a Today decision without company terms.
   - Given a plugin folder or git URL, when I run `plugin add`, then its ladder and policy apply and `plugin verify` reports it intact.
   - Given two teams in a plugin, selecting either team applies its defaults. A saved personal setting wins until the owner unsets it.
   - Given a changed plugin file, when I run `plugin verify`, then it reports TAMPERED.
@@ -71,8 +101,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user, **I want** no term from my profile, terms file, or plugins to reach logs, output, backups, git, or a hosted model, **so that** I can use careerbrew at work safely.
+- **Panel**: None (background protection for every tab)
+- **As** a user, **I want** every panel tab, log and export to keep my sensitive terms private, **so that** I can use careerbrew at work safely.
 - **Acceptance criteria**:
+  - Given a canary term in my data, when any panel tab, its error message or its log is produced, then the term appears nowhere outside the places that are allowed to show it to me.
   - Given canary terms in my data, when every command runs, then no canary appears in output, logs, or backups.
   - Given a staged file with a sensitive term or under `private/`, when I commit, then the leak check blocks it without printing the term.
   - Given business content and a piped stdout, when I pass `--show`, then careerbrew refuses.
@@ -89,8 +121,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an employee who job-hunts, **I want** corporate data to stay on the corporate machine, and job-hunt data never to reach it, **so that** both machines help me without risk.
+- **Panel**: None (machine role limits every tab)
+- **As** an employee who job-hunts, **I want** each computer's panel to show only its own data and actions, **so that** two machines help me without mixing them.
 - **Acceptance criteria**:
+  - Given a corporate machine, when I open the panel, then the panel shows no Jobs tab and runs no job query, an old Jobs link says why, and Today and Practice hold no personal data.
   - Given a corporate-role machine, when I run a job-hunt command, then it refuses and points to the personal machine.
   - Given paired machines, when I export settings from the corporate machine, it refuses. A personal machine also refuses corporate settings.
   - Given a paired machine, when I move a score file with `--scores` in either direction, the next first lesson skips mastered topics. A note or unknown topic causes refusal without replacing the previous import.
@@ -109,8 +143,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** someone starting a new job, **I want** one command that creates, installs, and connects the company plugin, **so that** day one takes minutes, not an afternoon.
+- **Panel**: Menu
+- **As** someone starting a new job, **I want** one command that sets up the company plugin and hands its steps to my panel, **so that** day one takes minutes.
 - **Acceptance criteria**:
+  - Given a new plugin with tokens still missing, when I open the panel, then Today shows one setup decision with the terminal command to type and never asks for a token in a panel field or chat.
   - Given a company name and tools, when I run `careerbrew plugin new <company> --connect jira,github`, then a private plugin repo is created with a ladder, terms, connectors, and safe policy, and it is installed.
   - Given the plugin, when setup finishes, then I see one copyable `careerbrew secret set` command per token, with no company name in it.
   - Given a non-empty target folder, when I run it again, then it refuses.
@@ -126,8 +162,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user, **I want** every strategy rule, threshold, interview tip, and company fact to cite a public source, **so that** I can check it before I bet my one interview on it.
+- **Panel**: Jobs
+- **As** a job seeker, **I want** every tip and company fact in my panel to carry its source, **so that** I can check it before I rely on it.
 - **Acceptance criteria**:
+  - Given a company note opened from the Jobs tab of the panel, when a tip or rule shows, then its source link is beside it and a line without a source is never shown.
   - Given the knowledge files, when the gate runs `cargo xtask check-sources`, then any rule, tip, or company fact without a known source fails the gate.
   - Given a company guide, when I run `careerbrew interview <company> --show`, then each company-specific line shows its source URL.
 - **Metric**: unsourced claims in the gate. **Target**: 0.
@@ -142,8 +180,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user who works through an agent, **I want** each story to name the skill that handles it, with evals, **so that** the agent does the right thing for every request.
+- **Panel**: None (development contract)
+- **As** a user who works through an agent, **I want** every panel action to have a skill and a test, **so that** the agent does the right thing from any tab.
 - **Acceptance criteria**:
+  - Given a story that names a panel place, when the story gate runs, then a missing place, criterion, skill or test fails it before a release reaches my panel.
   - Given the stories, when `cargo xtask check-stories` runs, then a story without a mode, criteria, metric, skill, or test fails the gate.
   - Given the skills, when `evals/run.sh` runs, then each skill has an act case and a refrain case, and CLI cases pass.
 - **Metric**: stories without a skill or test. **Target**: 0.
@@ -160,8 +200,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a job seeker with one loop per company per season, **I want** a plan that orders learning, practice companies, target companies, and dream companies, **so that** I never spend a dream loop unprepared.
+- **Panel**: Jobs
+- **As** a job seeker with one loop per company per season, **I want** the Jobs tab to show my current phase and which companies to practice on first, **so that** I never spend a dream loop unprepared.
 - **Acceptance criteria**:
+  - Given a saved season strategy, when I open the Jobs tab of the panel, then the current phase and the next company decision come first and the full tier list opens under it.
   - Given career-ops evaluation reports, when I run `jobs strategy`, then each company sits in exactly one tier and the current phase is marked.
   - Given readiness below the gate, when I ask about dream companies, then the plan keeps me in practice.
   - Given a company whose loop I already used (it reached a screen or a later stage), when the plan rebuilds, then that company is listed as used this season.
@@ -180,8 +222,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a job seeker, **I want** the right drill each day, graded on binary criteria, **so that** I improve on what I miss.
+- **Panel**: Practice
+- **As** a job seeker, **I want** today's drill in the Practice tab, **so that** I work on what I miss most.
 - **Acceptance criteria**:
+  - Given a due drill, when I open the Practice tab of the panel, then it offers that drill first, and a coding drill opens in Interview Vim inside the same desktop app.
   - Given a new item, when I run `drill next`, then the lesson comes before the question.
   - Given my answer, when I grade it with `drill answer --met`, then the FSRS rating and the missed criteria come back.
   - Given an unknown criterion, when I grade, then careerbrew refuses.
@@ -197,8 +241,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a job seeker, **I want** one HTML file with mastery, score trend, and readiness over time, **so that** I know when I am ready.
+- **Panel**: Practice
+- **As** a job seeker, **I want** my readiness trend beside practice, **so that** I know when I am ready.
 - **Acceptance criteria**:
+  - Given attempts or none, when I pick readiness in the Practice tab of the panel, then it opens the progress page and an empty history says "No data yet".
   - Given attempts, when I run `drill progress`, then a self-contained HTML file with SVG charts and table views is written.
   - Given no attempts, when I run it, then charts say "No data yet" instead of failing.
 - **Metric**: readiness on core topics. **Target**: >= 0.7 before target companies.
@@ -213,8 +259,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a candidate, **I want** the full interview loop for a company, with what each step evaluates, tips, and traps, **so that** nothing in the loop surprises me.
+- **Panel**: Jobs
+- **As** a candidate, **I want** each company's interview steps under that company in Jobs, **so that** nothing in the loop surprises me.
 - **Acceptance criteria**:
+  - Given a company in my pipeline, when I open it from the Jobs tab of the panel, then every step of its loop shows and a default loop is marked as the default.
   - Given a seeded company, when I run `careerbrew interview <company> --show`, then every step of its sourced loop appears with company notes, tips, traps, its own sources (never replaced by the company's whole source list), and the loop's `Loop checked` date from `meta.researched_on` (never the file's modified time).
   - Given a company with no sourced loop, when I run it, then the shared default loop for my level appears, marked as the default.
   - Given a sourced loop whose sources name no coding, system design or behavioral round and that is not marked `complete: true`, when I run it, then it is marked a partial loop, and my interview goal's study keeps the default loop's practice for those rounds.
@@ -231,8 +279,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a candidate, **I want** a step-by-step readiness check for a company's loop, **so that** I fix the biggest gap first.
+- **Panel**: Practice
+- **As** a candidate, **I want** a step-by-step readiness check I can start from Practice, **so that** I fix the biggest gap first.
 - **Acceptance criteria**:
+  - Given an upcoming company loop, when I start its readiness check from the Practice tab of the panel, then the check ends with one next exercise and keeps my earlier answers.
   - Given a company, when I run `careerbrew prep check <company>`, then every step's checklist is asked (or read from `--yes`), a readiness score is shown, and gaps are sorted by weight with the action that closes each.
   - Given drill readiness and my story bank, when the check runs, then those items are measured, not asked.
   - Given saved stories, the behavioral check counts stories with a situation, action, and result. It ignores case and surrounding spaces when counting distinct competencies from those stories.
@@ -249,8 +299,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a candidate, **I want** careerbrew to read mail metadata from my accounts, **so that** interview and recruiter emails never slip.
+- **Panel**: Jobs
+- **As** a candidate, **I want** interview and recruiter mail to reach the panel, **so that** I never miss a reply that needs me.
 - **Acceptance criteria**:
+  - Given a new interview message on a personal machine, when the panel refreshes, then Today shows one decision that opens the matching company under Jobs, and a failed account is named.
   - Given Outlook (Graph), Fastmail (JMAP), and Proton (Bridge IMAP) accounts, when I run `mail scan`, then messages are classified as LinkedIn alerts, applications, interview emails, or other, from metadata only.
   - Repeated scans keep one row per interview message id and count it once in the follow-up rate.
   - Given an account that cannot connect, when I scan, then the error is reported and the other accounts still work.
@@ -272,8 +324,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** my commits, PRs, and tool activity in one deduplicated store, plus notes, **so that** nothing I do is forgotten.
+- **Panel**: Menu
+- **As** an employee, **I want** my work evidence to collect in one place behind the menu, **so that** nothing I do is forgotten.
 - **Acceptance criteria**:
+  - Given a source that fails during collection, when I open Menu > Work evidence in the panel, then it names the failed source and keeps the evidence already collected.
   - Given git sources, when I run `work collect` twice, then the second run adds nothing.
   - Given a broken source, when I collect, then it is counted with its reason and the others still collect.
 - **Metric**: evidence_freshness_days. **Target**: <= 7.
@@ -288,8 +342,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** an encrypted, verified backup, **so that** a lost laptop does not lose my case.
+- **Panel**: Menu
+- **As** an employee, **I want** backup state in settings and a warning only when it needs me, **so that** a lost laptop does not lose my case.
 - **Acceptance criteria**:
+  - Given a failed or damaged backup, when I open the panel, then Today asks me to fix it, and a good backup stays quiet in Menu > Setup. (**Not shipped** on Today.)
   - Given my data, when I run `backup create`, then each configured repository gets an encrypted snapshot that verifies.
   - Given a damaged snapshot, when I verify it, then verification fails.
   - Given `backup_icloud` set to true, when I run `backup create`, then an encrypted snapshot also lands in iCloud Drive/careerbrew and restores (off by default; refused on a corporate machine).
@@ -305,8 +361,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** the best promotion doc my evidence supports, plus gaps by priority, **so that** I file the strongest case and know what to do next.
+- **Panel**: Menu
+- **As** an employee, **I want** my promotion document and its gaps in the work record, **so that** I file the strongest case and know what to do next.
 - **Acceptance criteria**:
+  - Given a ranked gap list, when I open Menu > Work evidence in the panel, then the document opens from there and at most one top gap task reaches Today.
   - Given evidence and a ladder, when I run `work promo`, then a doc with evidence per competency and a priority-sorted gap list is written.
   - Given an unknown level, when I run it, then I get a clean error.
 - **Metric**: promo_coverage. **Target**: >= 0.8.
@@ -321,8 +379,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** my tasks ranked by deadline, impact, size, and promotion gaps, **so that** I work on what matters.
+- **Panel**: Today
+- **As** an employee, **I want** my tasks on Today in ranked order, **so that** I work on what matters.
 - **Acceptance criteria**:
+  - Given ranked tasks, when I open the Today tab of the panel, then decisions come before tasks, tasks follow their rank, and any worker on a task shows under it.
   - Given tasks, when I run `work plan --hours N`, then the plan fills N hours with the best-ranked tasks that fit.
   - Given a finished task, when I run `work done <id> <hours>`, then the actual hours feed calibration.
 - **Metric**: estimate_ratio (actual / planned). **Target**: <= 1.3.
@@ -337,8 +397,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a user, **I want** every outcome metric labeled KEEP, WATCH, or PIVOT with the pivot action, **so that** careerbrew learns from real data and changes course.
+- **Panel**: Menu
+- **As** a user, **I want** outcome labels with their pivot action behind the menu, **so that** careerbrew changes course from real data.
 - **Acceptance criteria**:
+  - Given a metric past its pivot threshold, when I open the panel, then Today shows the pivot as one decision and Menu > History keeps the full review. (**Not shipped** on Today.)
   - Given a metric past its pivot threshold, when I run `review`, then it shows PIVOT and the action.
   - Given no data, when I run `review`, then it shows no-data, never zero.
 - **Metric**: share of metrics in KEEP. **Target**: >= 75%.
@@ -353,8 +415,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** my work tools connected with tokens in the Keychain or 1Password, **so that** evidence collects itself without secrets on disk.
+- **Panel**: Menu
+- **As** an employee, **I want** to connect my work tools from panel settings with tokens kept safely, **so that** evidence collects itself.
 - **Acceptance criteria**:
+  - Given a connector that is not working, when I open Menu > Setup in the panel, then it lists the steps and gives the terminal command for any secret.
   - Given six connectors with secret references, when I run `work collect`, then each adds tagged evidence.
   - Given an Outlook connector and no `calendars.yaml`, when I plan the day, then its Microsoft Graph calendar events count as meetings.
   - Given a literal token in config or a piped token, when I connect, then careerbrew refuses.
@@ -370,8 +434,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** a paste-ready LinkedIn Experience description of my results, **so that** my profile shows impact without anything confidential.
+- **Panel**: Menu
+- **As** an employee, **I want** a paste-ready LinkedIn block from my work record, **so that** my profile shows impact without anything confidential.
 - **Acceptance criteria**:
+  - Given collected evidence, when I choose the LinkedIn block in Menu of the panel, then it runs the existing action and on a corporate machine it follows the business-reading policy.
   - Given evidence, when I run `work linkedin --show` in my terminal or the web app (or a policy sets `agent_may_read_business: true`), then impact-first bullets under 2,000 characters appear, scrubbed of terms, ids, links, and paths, plus a list of suspect words to review; on an agent's pipe it prints counts only.
   - Given equal-score results, when I run it, then the newest results win; and my `--role` keeps its words (scrubbed, never put in past tense).
   - Given results that describe building a feature or handling help desk triage, when I run it, then those phrases stay in the draft.
@@ -388,8 +454,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** a toggle-able watcher that checks my work tools and calendar through the day, **so that** my results list fills itself and costs almost nothing.
+- **Panel**: Today
+- **As** an employee, **I want** a light watcher that keeps Today up to date, **so that** my results fill themselves and cost almost nothing.
 - **Acceptance criteria**:
+  - Given the watcher is paused or failing, when I open the Today tab of the panel, then it says so once, and new results appear under their task without a reload or a new tab.
   - Given `day watch on`, when work happens, then new evidence, finished meetings, and interview emails are appended to today's list, once each, and mail and calendars are read at most every 15 minutes.
   - Given `day watch pause`, when work happens, then nothing is appended until `day watch resume`, which continues from the last checkpoint.
   - After a break the watcher checks up to 14 days of mail and skips known messages. An open prep gate that fits the next free window triggers a suggestion when the next step changes.
@@ -407,8 +475,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** careerbrew to suggest the next task from my calendar, plan, and priorities, **so that** every free slot goes to the right work.
+- **Panel**: Today
+- **As** an employee, **I want** the panel to name my next step, **so that** every free slot goes to the right work.
 - **Acceptance criteria**:
+  - Given no open decision, when I open the Today tab of the panel, then one next task or practice step is first with its reason.
   - Given a meeting within 10 minutes, when I ask `day next`, then it says to prepare for the meeting.
   - Given a free slot, when I ask, then it names the best-ranked task that fits the slot, with the reason.
   - Given a saved plan and a higher-ranked task outside it that is due today or overdue, when I ask for the next step, then it can take the next task slot if it fits. The saved plan itself stays intact (#812).
@@ -428,8 +498,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** a time-blocked plan from my meetings, free time, deadlines, promotion gaps, and how long tasks really take, **so that** my plan survives the day.
+- **Panel**: Today
+- **As** an employee, **I want** a time-blocked plan on Today, **so that** my plan survives the day.
 - **Acceptance criteria**:
+  - Given a saved plan, when I open the Today tab of the panel, then its blocks show in time order under any open decision, and a task that no longer fits is named.
   - Given Outlook or ICS calendars, when I run `day plan`, then tasks are placed in free blocks only, inflated by my real estimate ratio, with yesterday's unfinished tasks first.
   - Given a plan for today, when I run it at 15:00 with no meetings and a 17:30 work end, then it uses the 150 minutes left. Any task that no longer fits shows under “No room today.” Plans for other dates use their full work hours.
   - Given a literal private ICS link in config, when I plan, then it is refused.
@@ -445,8 +517,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** my company's actual promotion criteria as a ladder, **so that** my promotion doc is graded against the real bar, not a generic one.
+- **Panel**: Menu
+- **As** an employee, **I want** to import my company's real promotion criteria once, **so that** the gaps in my work record use the real bar.
 - **Acceptance criteria**:
+  - Given a ladder file with a missing expectation, when I import it from Menu > Setup or the terminal, then the panel keeps the previous ladder and names the competency.
   - Given a ladder YAML from my company's criteria, when I run `careerbrew ladder import <file>`, then it validates and appears in `ladder list`, and `work gaps --ladder <id>` uses it.
   - Given a ladder missing an expectation for a level, when I import it, then careerbrew refuses and names the competency.
 - **Metric**: share of promotion docs graded against a company ladder (not the generic one). **Target**: 100% at companies with published criteria.
@@ -463,8 +537,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a colleague at the same company (another team), **I want** one install command for my personal and my corporate machine with our shared company plugin plus my team plugin, **so that** I get the same company rules without sharing any data with my colleague.
+- **Panel**: Menu
+- **As** a colleague at the same company, **I want** one install that gives me my own panel, **so that** I get the same company rules without sharing data.
 - **Acceptance criteria**:
+  - Given two people with the same company plugin, when each opens their panel, then each sees only their own tasks, chats and records.
   - Given a clean clone, when I run `scripts/install.sh --role corporate --plugin <company> --plugin <team>`, then both plugins install, the team ladder becomes my default, and the strictest policy applies.
   - Given a team plugin that `extends` the company plugin, when the company plugin is missing, then install refuses, and the company plugin cannot be removed while the team plugin needs it.
   - Given two people, when both use careerbrew, then neither data root contains the other's data.
@@ -481,8 +557,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user (or an agent improving careerbrew), **I want** code updates to take effect while the watcher runs, **so that** improvements land with no lost state and almost no interruption.
+- **Panel**: None (background update)
+- **As** a user or an agent improving careerbrew, **I want** updates to take effect while the panel and watcher run, **so that** improvements land with nothing lost.
 - **Acceptance criteria**:
+  - Given an update while the panel is open, when the new code starts, then the same single panel reconnects, drafts stay unchanged, and a failed update shows once on Today. (**Not shipped** on Today: a failed watcher reload shows as a desktop notification and in `careerbrew day watch status`.)
   - Given a running watcher, when an update replaces the executable, then between cycles it checks the new executable for watcher support, re-executes in place (same pid), and keeps its state, pause, lock, and results.
   - Given an update that fails the check, the previous watcher keeps collecting results and reports the failure in `careerbrew day watch status`.
   - Given `careerbrew day watch reload`, when the watcher reaches a safe point, then it loads the current code.
@@ -498,8 +576,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an employee, **I want** careerbrew to notice when the promotion ladder, a company plugin, or a company's hiring process changes, **so that** my promotion case, plans, and strategy follow the new rules.
+- **Panel**: Jobs
+- **As** an employee, **I want** to hear when a company's hiring or promotion process changes, **so that** my prep and case follow the new rules.
 - **Acceptance criteria**:
+  - Given a changed company loop, when I open the panel, then Today asks me to review it and the company under Jobs is marked stale. (**Not shipped:** Today has no review ask. The stale mark shows in Interviews, under Jobs.)
   - Given an updated ladder, when `careerbrew changes` runs (or the watcher's hourly check), then the change is recorded, the promotion case is re-assessed, and today's plan is rebuilt.
   - Given a changed company loop or source page, when changes run, then the job strategy is rebuilt and that company's prep is marked stale.
   - If the watcher cannot write the strategy or prep marks, it records the source error and finishes the cycle. The old snapshot keeps the change available for the next check.
@@ -516,8 +596,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a candidate, **I want** every company fact to carry the date it was checked, a way to re-check it with a browser, and each company's rules on AI tools in interviews, **so that** I prepare with current information.
+- **Panel**: Jobs
+- **As** a candidate, **I want** to see how fresh a company's interview facts and AI policy are, **so that** I do not prepare from old rules.
 - **Acceptance criteria**:
+  - Given a changed or old source page, when I open that company from the Jobs tab of the panel, then its checked date and stale mark show beside the facts.
   - Given a public page, when I run `careerbrew research page <url>`, then its text hash and fetch time are stored and a later change is flagged.
   - Given sources older than the limit, when I run `careerbrew research stale`, then they are listed, pipeline companies first; the gate fails on any source without a checked date.
   - Given a company guide, when I run `careerbrew interview <company> --show`, then its AI policy (allowed, partial, no) shows with the date and source.
@@ -533,8 +615,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a candidate, **I want** the patterns shared across all researched companies (steps, order, AI rules), **so that** I prepare for what nearly every loop has before company specifics.
+- **Panel**: Practice
+- **As** a candidate, **I want** practice ordered by the patterns that repeat across company loops, **so that** each hour of practice covers more interviews.
 - **Acceptance criteria**:
+  - Given several target loops, when I open the Practice tab of the panel, then the suggested exercise names the pattern it covers and opens in Interview Vim when it needs code.
   - Given the sourced companies, when I run `careerbrew interview-patterns`, then step frequency, the typical order, common transitions, AI-policy counts, and shared AI patterns appear.
   - Given an unknown company, when I open its interview guide, then I see majority steps plus system design from level 3 and offer negotiation, trimmed to the median complete loop length unless that would remove the last round of a kind.
 - **Metric**: `loops_sourced` in `careerbrew review`. **Target**: 100%.
@@ -549,8 +633,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user who works through an agent, **I want** each careerbrew skill to load the house rules first and to record a lesson at the end, **so that** every action follows the same rules and the skills get better with use.
+- **Panel**: None (development contract)
+- **As** a maintainer, **I want** skills behind panel actions to follow current best practices, **so that** agents act the same from every tab.
 - **Acceptance criteria**:
+  - Given a skill that breaks a checked practice, when the gate runs, then it fails and no panel action or text changes.
   - Given any skill, when `evals/run.sh` runs, then a skill that does not load `best-practices` before its first step, or does not end with an Iterate section and a LESSONS.md, fails.
   - Given the browser-research skill, when it runs, then it also loads the playwright-best-practices and agent-browser skills and records site lessons.
 - **Metric**: skills failing the best-practices or Iterate checks in evals. **Target**: 0.
@@ -565,8 +651,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** the owner who changes skills and prompts, **I want** a local model to answer and grade every open-quality eval case, and to know how often that judge agrees with me, **so that** I trust its verdicts only after it matches my own judgment, and no eval data leaves my machine.
+- **Panel**: None (terminal only: owner grading of the local judge)
+- **As** the owner, **I want** to grade frozen cases in my terminal and keep that work there, **so that** the local judge is trusted only when it agrees with me.
 - **Acceptance criteria**:
+  - Given a grading session, when I open the panel, then it offers no grading control and shows no frozen answer or judge verdict.
   - Given the `input:`/`expect:` cases and the `local` route in `config/models.yaml`, when I run `EVALS_LLM=1 evals/run.sh`, then every case outside the frozen set is answered with its skill as the prompt and graded one criterion per call (PASS, FAIL, or UNKNOWN with evidence), and a rerun with unchanged inputs calls no model.
   - Given fewer than 20 labels, or under 85% agreement, when a case is judged a failure, then it is listed as `[judge not trusted yet]` and the run still passes; once the judge agrees on >= 85% of >= 20 labels, a judged regression failure fails the run.
   - Given a case, when I run `evals/run.sh show` and then `evals/run.sh label <case> pass|fail`, then `evals/labels.jsonl` keeps my label with the answer I read and hashes of the answer and criteria, and `evals/run.sh agreement` reports the frozen set's label count, then after the last grade both halves and the trust line (with no frozen list: agree/total, each disagreement, and KEEP, CALIBRATE, PIVOT, or COLLECT).
@@ -587,12 +675,14 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user who plans ahead and switches between tasks, **I want** a local web app with Today, Week, Job hunt, Interviews, Work, Review, and Setup views, **so that** I see everything careerbrew knows without remembering commands.
+- **Panel**: Menu
+- **As** a user, **I want** one panel with Today, Jobs, Practice and a menu, **so that** I never choose between many pages.
 - **Acceptance criteria**:
+  - Given an old link to any earlier view, when I open it, then the panel shows the matching tab or menu item, keeps the link's filters, and says why a view is blocked on this machine.
   - Given `careerbrew serve`, when I open the printed URL, then the app loads with my token and every view opens from the navigation with real data.
   - Given an interview company link, when I open it, then its loop, AI policy, tips, traps, and sources show.
   - Given a view that is blocked on this machine, when I open it, then a clear message explains why.
-  - Given the sidebar, when I open the app, then it shows three groups: Plan (Dashboard, Teach me, Today, Goals, Week, Work), Job search, and System (Review, Actions, Setup), and Actions says under its title that it runs any careerbrew command from the browser.
+  - Given the panel navigation, when I open the app, then it shows Today, Jobs, Practice and Menu; history, infrequent tools and settings sit under Menu, and Actions says under its title that it runs any careerbrew command from the browser.
   - Given a screen 375, 768, or 1280 px wide, when I open each view, then nothing scrolls sideways: not the page and not any part of it (tables stack into one block per row, long text wraps, the top bar wraps).
   - Given any view, when it shows two or more cards, then one spacing token (`--space-4`, 16 px) separates every stacked card, grid row, and column, so no two cards touch (issue #142; test: `web/e2e/blocks.spec.ts`, run by `tests/e2e/us-58-action-feedback.sh`).
 - **Metric**: browser console errors during the e2e walk through all views. **Target**: 0.
@@ -607,8 +697,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee, **I want** a Week view built from my calendar and ranked tasks, where I can add tasks, **so that** I can plan the coming days, not only today.
+- **Panel**: Menu
+- **As** an employee, **I want** the week behind the menu, **so that** Today stays short and I can still plan ahead.
 - **Acceptance criteria**:
+  - Given a task added to the week, when I return to the Today tab of the panel, then it appears in order, and Menu > Week holds the full week.
   - Given calendars and tasks, when I open Week, then each day shows its meetings, free minutes, and scheduled tasks, for 5, 7, or 14 days.
   - Given a new task added in Week, when the view refreshes, then the task appears in a free slot, and future days are planned without writing plan files.
   - Given a task bigger than the focus time of any one day, when I open Week, then it is listed as too big for one day with its hours and the most focus time a day has (split it), and "No room" names only the tasks that wait for room (tests: `test_plan_week_says_a_task_is_too_big_for_one_day_not_no_room`, `web/e2e/app.spec.ts` "Week plans ahead").
@@ -624,11 +716,13 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user with private and business data, **I want** the web app's API to answer only my own browser on this machine, **so that** no other site or device can read my data.
+- **Panel**: None (private local server behind every tab)
+- **As** a user, **I want** every panel tab to read through a private local server, **so that** nothing leaves my machine.
 - **Acceptance criteria**:
+  - Given a stopped local server, when the panel refreshes, then one notice says live refresh stopped, and on a corporate machine the Jobs tab makes no request for job data.
   - Given a request without the token (it lasts across restarts, US-71), when it reaches the API, then it gets 401; a foreign Host header gets 403.
   - Given a corporate-role machine, when the app asks for job-hunt views, then the API answers 403 and the app explains it.
-  - Given a corporate-role machine, when the app opens, then the sidebar shows no blocked view and no group whose every view is blocked (Job search), not even while the role loads, and the app never calls their endpoints.
+  - Given a corporate-role machine, when the app opens, then the panel shows no Jobs tab and no blocked menu item, not even while the role loads, and the app never calls their endpoints.
   - Given any response, when the browser receives it, then it is `Cache-Control: no-store` and cannot be framed by another site.
   - Given evidence, the inbox, or a day log written by any process, when the app polls `/api/changes`, then the version moves and the open Today, Week, and Dashboard views refetch without a reload (polling pauses while the tab is hidden).
   - Given the server stops or `/api/changes` fails 3 polls in a row, when I look at the page, then one notice says "Live refresh stopped: careerbrew is not answering" with the time of the last good poll; a single failed poll shows nothing, and the next good poll removes the notice (tests: `web/src/live.test.tsx`, `web/src/App.test.tsx`, issue #842).
@@ -650,8 +744,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** someone who kept career notes in Notion, **I want** my jobs board, flashcards, skills, STAR stories, job search plan, guides, and past-job notes inside careerbrew, **so that** one app holds everything and plans with my real history.
+- **Panel**: Menu
+- **As** a job seeker moving from Notion, **I want** imported items to land in their panel places, **so that** I lose nothing when I switch.
 - **Acceptance criteria**:
+  - Given an imported bundle, when I open the panel, then job items are under Jobs, cards under Practice, and work evidence under Menu > Work evidence.
   - Given a Notion bundle with a manifest, when I run `careerbrew import notion`, then every kind lands in its feature (Library, Jobs board, application log, practice deck, profile skills, story bank, work evidence) and `--check` prints N/N.
   - Given the same bundle again, when I re-import, then nothing is duplicated and my practice history is kept; given a manifest whose counts do not match the files, when I import, then it refuses and names the kind.
   - Given a corporate-role machine, when I import, then it refuses: interview prep stays personal.
@@ -667,8 +763,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a candidate, **I want** flashcards that make me recall before I see the answer and come back just before I forget, **so that** I keep interview knowledge with the least time.
+- **Panel**: Practice
+- **As** a candidate, **I want** flashcards in the Practice tab, **so that** short review fits any break.
 - **Acceptance criteria**:
+  - Given due cards, when I open the Practice tab of the panel, then one card is offered and grading it keeps me in the same tab.
   - Given due and new cards, when I open Practice or run `careerbrew cards review`, then due cards come first, new cards are mixed by topic and capped per day, and the answer stays hidden until I ask.
   - Given my grade, when I press 1–4, then FSRS schedules the next review, and a card failed 8 times is suspended as a leech until I unsuspend it.
   - Given reviews over 30 days, when I open stats, then I see due, new, retention, streak, and per-topic counts.
@@ -685,8 +783,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an employee on a new corporate laptop, **I want** one runbook and one skill that take me from no code to full readiness, **so that** an agent can finish the setup and I only type tokens.
+- **Panel**: Menu
+- **As** an employee on a corporate machine, **I want** a panel that works safely there, **so that** work help never carries my personal data.
 - **Acceptance criteria**:
+  - Given a failed readiness check, when I open the panel on the corporate machine, then Today shows the first blocker with its fix, and no tab shows job or personal items. (**Not shipped:** Today shows no readiness blocker. `careerbrew machine ready` names it on its run page.)
   - Given a git bundle, when I follow `docs/corporate-machine.md`, then the clone blocks pushes and the install sets the corporate role.
   - Given a fresh install, when I run `careerbrew machine ready`, then each failed check is a blocker on its run page and names its fix.
   - Given a filled plugin (real ladder, terms, target level, policy), when I run `plugin refresh` and `machine ready`, then its summary line says `corporate readiness: N/N`, never shows the company name, and job-hunt commands stay blocked.
@@ -702,8 +802,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer at my current job, **I want** one dashboard that shows the best thing to do right now, today, this week, this month, this quarter, this year, and at this company, **so that** I spend time where it pays most and can check the reason.
+- **Panel**: Menu
+- **As** an employee, **I want** my longer horizons behind the menu, **so that** Today holds only what I can act on now.
 - **Acceptance criteria**:
+  - Given ranked horizons, when I open Menu > History and plans in the panel, then each shows its top action, and Today repeats only the one for today.
   - Given ranked tasks, a calendar, and a ladder, when I open the Dashboard (or run `careerbrew work focus`), then each of the 7 horizons shows its top action and a why with the numbers behind the rank.
   - Given no tasks, when I open it, then empty horizons name the action that creates their data, and nothing is invented.
   - Given ranked tasks with hours, when I open the Dashboard, then a Tomorrow card lists the next workday's proposed tasks with time, title, and project, and links to Today's plan.
@@ -721,8 +823,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** someone setting up careerbrew at a job, **I want** each connect step to say where to get the token, what it looks like, and which fields it needs, then to test it, **so that** I never save a token that silently does nothing.
+- **Panel**: Menu
+- **As** a new user, **I want** one connect flow in settings, **so that** every tool works without reading docs.
 - **Acceptance criteria**:
+  - Given a half-connected tool, when I open the panel, then Today shows one next connect step and Menu > Setup lists all of them. (**Not shipped** on Today: there is no step for a half-connected tool. Getting started shows only a general **Connect a work tool** step, until a tool is added.)
   - Given `careerbrew connect jira`, when a field such as the email is missing, then it asks for it (or names the flag when not in a terminal).
   - Given a token that fails `/rest/api/3/myself`, when I connect, then it says FAIL with the fix and saves nothing.
   - Given a scoped Atlassian token, when the site URL refuses it, then careerbrew finds the cloud id and saves the `api.atlassian.com` gateway as the base URL.
@@ -739,8 +843,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user whose data folder holds 1:1 notes, salaries, and interview history, **I want** every data file encrypted on disk, **so that** a copied folder, a sync tool, or another program reading the disk sees only ciphertext.
+- **Panel**: None (protection for data behind every tab)
+- **As** a user, **I want** the data the panel shows to stay encrypted on disk, **so that** a lost or shared computer exposes nothing.
 - **Acceptance criteria**:
+  - Given encrypted records, when the panel reads them for a tab, then no plaintext copy is written, and an unreadable record shows a repair step instead of an empty list.
   - Given any careerbrew command that writes data, when I look at the file on disk, then it is ciphertext and careerbrew still reads it.
   - Given older plaintext files, when I run `careerbrew data encrypt`, then `careerbrew data status` shows every file encrypted.
   - Given the wrong key, when careerbrew reads a file, then it stops with an error that names the key, never garbage.
@@ -759,8 +865,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a candidate (and anyone else preparing), **I want** every flashcard to come with a detailed, easy explanation in a public study deck, **so that** I understand the answer instead of memorising it, and others can learn from it too.
+- **Panel**: Practice
+- **As** a learner, **I want** the study deck in the Practice tab, **so that** I can read an explanation and report a bad card.
 - **Acceptance criteria**:
+  - Given a revealed card, when I report a problem in the Practice tab of the panel, then the card leaves review for a rewrite and the next one shows.
   - Given my private cards, when I run `careerbrew cards explain-queue`, then it lists the questions no public card explains yet, and behavioural answers never appear in it.
   - Given generated cards, when I run `careerbrew cards publish <file>`, then cards that meet the bar are merged into `knowledge/cards/`, personal questions get a private, encrypted explanation instead of a public card, and a card below the bar or with personal data is refused.
   - Given a better prompt or a card learners keep failing, when I run `explain-queue`, then those cards come back for a rewrite.
@@ -779,8 +887,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a learner with little time, **I want** the app to show me one step at a time toward my upcoming goal (a lesson to confirm, an exercise, cards to review or validate, a resume to send, an agent action to approve), **so that** I never have to decide what to do next.
+- **Panel**: Practice
+- **As** a learner, **I want** one teacher step at a time in Practice, **so that** I always know what to study next and why.
 - **Acceptance criteria**:
+  - Given no upcoming goal, when I open the Practice tab of the panel, then it offers to set a goal and shows no lesson, and with a goal it shows one step with its reason.
   - Given an upcoming goal, when I open Teach me, then I see one step with the reason it is next, and finishing it shows the teacher's short message and the next step.
   - Given no upcoming goal, when I open Teach me, then I see only a "Set a goal first" step, never a lesson.
   - Given an agent's approval request, when I open teacher mode, then it comes first, and the agent can act only after I approve it.
@@ -802,8 +912,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a candidate, **I want** LeetCode-style exercises in the classic pattern order, run locally and graded on correctness, complexity, and readability, with my solve time kept, **so that** I build skill in the order interviews test it.
+- **Panel**: Practice
+- **As** a learner, **I want** coding exercises to open in Interview Vim in the same desktop app, **so that** I practice as I will in the interview.
 - **Acceptance criteria**:
+  - Given a coding exercise, when I start it from the Practice tab of the panel, then Interview Vim opens in that app's terminal, keeps my draft on a second start and submits nothing by itself.
   - Given the curriculum, when I list it, then the first 150 roadmap exercises run from arrays and hashing to bit manipulation, followed by the handbook tree exercise.
   - Given a goal with the topic `ai engineering`, when the teacher picks the next step, then the AI engineering patterns come first and each lesson shows its guide links; without the topic the order stays as above and no AI exercise is offered (`crates/cbcli/tests/ai_track.rs`, `web/src/teach.test.tsx`).
   - Given a goal with the topic `ai engineering`, when I solve an exercise, then one new flashcard follows it (due reviews go first) from an area whose lesson I confirmed, the area I just practiced first; it comes back when it is due. A failed exercise, a full daily card limit or cards I rated low bring no new card (`crates/cbcli/tests/teach_flow.rs`).
@@ -811,7 +923,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given that Python exercises are the practice language, when I run one, then it uses my own `python3` and careerbrew itself starts no Python. Without `python3` I read one sentence that names the fix (#2633).
   - Given a correct solution on a busy machine, when the complexity check runs, then it still passes: each run is timed in CPU time (time spent waiting for a CPU does not count as growth, and does not cut the run off as too slow), growth is fitted over 3 sizes from the median CPU time of 5 runs at each size, and only a wrong class (for example quadratic for linear, or cubic for quadratic) fails.
   - Given problems I solved elsewhere, when I sync a public LeetCode profile or list slugs, then those exercises are skipped.
-  - Given code I type in the exercise editor, when it saves, then it goes to the encrypted `teach/drafts.json` so a reload or restart keeps it; a failed save shows "Not saved" with the fix by the editor until a later save succeeds (issue #857; tests: `web/src/teach.test.tsx`, `web/e2e/inputs.spec.ts`).
+  - Given a coding step in a desktop panel, when it shows, then I read the statement and have no browser code field: Interview Vim holds the answer (with my saved browser draft when the file is new), and the step names what to type in the /work chat to grade the saved file. Only I submit. On a work computer the chat opens the exercise, because the panel button opens general practice there (`web/src/teach.test.tsx`).
+  - Given code I type in the exercise editor of a plain browser, when it saves, then it goes to the encrypted `teach/drafts.json` so a reload or restart keeps it; a failed save shows "Not saved" with the fix by the editor until a later save succeeds (issue #857; tests: `web/src/teach.test.tsx`, `web/e2e/inputs.spec.ts`).
 - **Metric**: `exercise_pass_rate` (first-try passes over attempts, event `exercise.submit`). **Target**: rising week over week.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Teach me
@@ -825,8 +938,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** the owner, **I want** to set my long-term goals and my upcoming goal myself, and have today's schedule change the moment I change the upcoming goal, **so that** my time always serves the next thing that matters.
+- **Panel**: Menu
+- **As** a user, **I want** to set and change goals behind the menu, **so that** Today and Practice follow what I am working toward.
 - **Acceptance criteria**:
+  - Given a changed goal, when I return to Today or Practice in the panel, then the next step follows the new goal and Menu > Goals keeps the others.
   - Given an agent without a terminal, when it tries to set a goal, then it is refused.
   - Given a new upcoming goal, when I save it, then today's plan starts with its study blocks in the same response.
   - Given a different goal, when I save it, then the old goal's blocks are gone.
@@ -846,8 +961,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** the owner, **I want** careerbrew to suggest jobs but put a job in my plan only when I choose it and its tier, **so that** my season is spent on the jobs I want.
+- **Panel**: Jobs
+- **As** a job seeker, **I want** to choose the jobs I am after in the Jobs tab, **so that** the panel only pushes work I want.
 - **Acceptance criteria**:
+  - Given suggested jobs, when I accept or dismiss one in the Jobs tab of the panel, then it leaves the suggestions once and nothing is applied or sent.
   - Given career-ops evaluation reports, when the strategy runs, then tiers are empty and suggestions are listed until I choose.
   - Given a report number, when I choose it, then any spelling of that number works (`2` and `002`), and an unknown number is refused.
   - Given a report with no score, a company that used its loop this season, or a number two reports share, when I choose it, then `jobs choose` refuses with the reason (a shared number names both files), so every choice shows in a tier (issues 836, 837).
@@ -864,8 +981,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a learner, **I want** every mistake named, explained, and turned into a prevention card, and a repeat called out, **so that** mistakes stop repeating.
+- **Panel**: Practice
+- **As** a learner, **I want** my past mistakes to come back in Practice, **so that** I stop repeating them.
 - **Acceptance criteria**:
+  - Given a missed idea that is due, when I open the Practice tab of the panel, then it returns before new material and says why.
   - Given a failed attempt, when it is graded, then the mistake has a kind and a prevention tip, and a card joins the `mistakes` deck.
   - Given the same mistake again in the same pattern, when it is graded, then it is marked as a repeat and becomes the teacher's next step.
 - **Metric**: `mistake_repeat_rate`. **Target**: < 15%.
@@ -880,8 +999,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer on a long project whose state lives in a PRD, a tracker epic, repos, chats, and my agent's notes, **I want** each source to carry when I last read it, **so that** neither I nor my agent works from weeks-old state without knowing.
+- **Panel**: Menu
+- **As** an employee, **I want** to hear only about sources that have gone stale, **so that** I act on current facts.
 - **Acceptance criteria**:
+  - Given a stale source I can read, when I open the panel, then one housekeeping item sits under Today's tasks, the watch list is in Menu, and a reference-only link is never counted.
   - Given a project, when I add sources and run `work project check <name> [<ref>]`, then `checked_at` (UTC) is stamped on one source or all of them, with an optional one-line status.
   - Given `--stale-after 7d`, when a source was never checked or is older than 7 days, then `show`, `list`, `checkup`, `day next`, and `work focus` (and the Dashboard) list it first.
   - Removing one exact source drops it from the watch list. The printed undo command restores its position, check status and reference setting until the next removal in that project. Links with a path starting in `/pages/` keep the full URL.
@@ -903,8 +1024,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer on a long project, **I want** to hand careerbrew a link, a file, a task, or a channel and have it filed under the right project with a dated summary, and **I want** checkup to read what changed in stale sources, **so that** my project notes stay current without me copying anything.
+- **Panel**: None (development record)
+- **As** the owner, **I want** features absorbed from other tools to appear in my one panel, **so that** I stop switching between tools.
 - **Acceptance criteria**:
+  - Given an absorbed feature, when it ships, then the panel reaches it from a tab or the menu and adds no new top-level page.
   - Given a link, file, task id, or `#channel`, when I run `work project absorb [<name>] <it>`, then careerbrew detects the kind, reads it through the matching connector, adds it as a source with `checked_at`, and appends key lines to the project memory.
   - Given a GitHub PR or issue link, absorb keeps one `url` source and writes that item's title and state, never a repository-wide source. Given a Jira browse link, repository tree link, or Slack channel id, source add normalizes the ref, refuses canonical duplicates, and refresh/sync repair old raw refs while keeping explicit reference choices (issues #338, #309).
   - Given no project name, when one project matches best (same tracker key prefix, repo owner, host, or channel), then it is picked; on a tie it refuses and names the candidates.
@@ -922,8 +1045,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer, **I want** one command (`careerbrew`, or `/work app` in my agent) to start a background watcher that keeps a daily log of what I did and what I plan for tomorrow, proposes goal and task updates from new context, and asks me questions when it lacks context, **so that** I always see the latest state, have a history, and can send my PM an update in seconds.
+- **Panel**: Today
+- **As** an employee, **I want** `careerbrew` or `/work app` to start the background watcher and open Today with the day already prepared, **so that** I start work in one step.
 - **Acceptance criteria**:
+  - Given a second start, when I run `careerbrew`, then the same panel comes forward, no extra tab or watcher starts, and Today shows proposals and questions first.
   - Given no command, when I run `careerbrew`, then it starts the watcher and the web app with sane defaults, refreshes, and prints today's counts, proposals, and questions.
   - Given a watcher cycle that sees new work, when it ends, then today's log, proposals, and questions are rebuilt; every day's log is kept.
   - Given an overdue task, a task due by the next workday, and a stale project source, when the log builds, then they appear under Blockers, Risks, and Housekeeping; the PM update lists Blockers only (test: `crates/cbcli/tests/day_log.rs`).
@@ -952,8 +1077,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a careerbrew user, **I want** every action to work from the terminal, from my agent, and from the web app, and my PM update to go to Slack by default, **so that** I never need a specific tool to get something done and my PM gets the update where they read it.
+- **Panel**: Menu
+- **As** a user, **I want** every command reachable from the menu or my agent, **so that** I never need to remember which tool does it.
 - **Acceptance criteria**:
+  - Given a rare action, when I open Menu > Actions in the panel, then it runs with a confirmation for hard-to-undo changes or names the terminal command.
   - Given any CLI command, when I open the web app's Actions view or run `careerbrew actions --json`, then it is listed with its arguments and runs from there; actions that need a terminal say why and give the command.
   - Given an action that changes or sends something hard to undo, when I run it from the web app, then it asks me to confirm first.
   - Given a list argument in an Actions form, when I type items separated by commas, then the field keeps my text as typed and splits it only on Run; when I choose `Add <argument>`, then I get one input per item (add and remove rows) and a comma inside one input stays in that item (#843; tests: `web/src/actions.test.tsx`, `web/e2e/inputs.spec.ts`).
@@ -973,8 +1100,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user whose team lead wants to see what careerbrew gains people, **I want** to opt in to a weekly file of numbers only, **so that** my team can measure value without any of my content leaving the machine.
+- **Panel**: None (aggregate numbers only)
+- **As** the owner, **I want** weekly counts of panel use without content, **so that** I can tell whether the single panel helps.
 - **Acceptance criteria**:
+  - Given a week of use, when aggregates are computed, then they hold counts and fixed panel names only, with no task, chat or job text.
   - Given the default settings, when a week passes, then no file is written.
   - Given `metrics_share: true`, when the watcher runs in a new week (or I run `careerbrew metrics weekly`), then `weekly-<YYYY-Www>.json` holds the tool, version, week, a random machine id, and numbers only; text never appears.
   - Given a company plugin with `policy.metrics_share: false`, when I opt in, then careerbrew refuses.
@@ -990,8 +1119,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a coworker of the plugin's owner, **I want** one command on my own corporate machine that uses the shared company plugin and generates my own settings, **so that** I get the company rules without the owner's email, logins, or repos.
+- **Panel**: Menu
+- **As** a coworker, **I want** to set careerbrew up with one link to my own panel, **so that** I get help without the author.
 - **Acceptance criteria**:
+  - Given a finished coworker setup, when the panel first opens, then Today shows their first step and nothing from the author's data.
   - Given the company plugin, when I run `careerbrew machine new-user --plugin <it>`, then my role, profile, repos (as evidence sources), and connectors are set from my `git config`, and it ends at `corporate readiness: N/N`.
   - Given a plugin that holds one person's email or login, when anyone runs `machine ready`, then it fails and names the fix: `careerbrew machine split-plugin-evidence`.
   - Given an older plugin whose evidence file lists the owner's hand-picked repos (with author emails) and tuned connectors (a gateway `base_url`, a custom `jql`), when the owner runs `careerbrew machine split-plugin-evidence` (`--dry-run` first to see the counts), then those entries move to their private `work/sources.yaml` and `work/connectors.yaml` as they are, shared entries stay, the plugin is reinstalled from its folder (`plugin verify` stays ok), and it prints the evidence counts before and after; a rerun moves nothing.
@@ -1010,8 +1141,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer joining or returning to a project, **I want** a five-minute explanation built from the project's own sources, **so that** I can trust each claim and know where to read next.
+- **Panel**: Menu
+- **As** an employee, **I want** to ask for a project explanation from the menu, **so that** I can onboard or present it quickly.
 - **Acceptance criteria**:
+  - Given a project link on a task, when I ask for its explanation from that task or Menu in the panel, then the request opens in my desktop app's chat and the panel creates no second chat.
   - Given a project record, when I run `work project explain <name> [--short]`, then an outline with the fixed headings and the project's sources as the reading list is written to `private/out/`.
   - Given an outline that holds my text, when I run `explain` or `prd` again, then the file stays as it is and the command says so.
   - Given a filled doc, when I run `work project explain <name> --check <file>`, then it passes only with the headings in order, an inline citation on every bullet and table row, typed and dated sources, no leads-only claims, a Deploys as column, a decided-or-proposed Why table, 3 flat one-minute bullets, and acronyms defined at first use.
@@ -1030,8 +1163,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a candidate who will answer out loud in the interview, **I want** to hear the question, answer by speaking, and get my answer graded by the rubric, **so that** I practice the way the interview really works without my voice leaving this machine.
+- **Panel**: Practice
+- **As** a candidate, **I want** to answer interview questions aloud in Practice, **so that** I rehearse the way I will speak.
 - **Acceptance criteria**:
+  - Given no local speech engine, when I open a spoken question in the Practice tab of the panel, then it names the missing tool and offers a typed answer, and no audio is stored.
   - Given a local speech-to-text engine (`stt_command`, or whisper.cpp with `stt_model`), when I run `drill speak <item> --audio <file>` or press Record answer in the Interviews view, then the answer is transcribed on this machine and gets a proposed grade against the rubric; the audio and the transcript are not stored.
   - Given a proposed grade, when I check the criteria and press Record grade (or run the `drill answer <item> --met <ids>` line that `drill speak` prints), then only the criteria I confirmed are recorded as a drill attempt; nothing is recorded before that (#770).
   - Given an answer that negates a cue ("no edge case", "I learned nothing"), when it is graded, then that criterion is not proposed; a hyphen and a space match each other ("brute-force" says "brute force").
@@ -1049,8 +1184,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user who clicks a button and waits, **I want** every form, button, and inline answer in the web app to show that it is working and, when it fails, a clear error that names the fix, **so that** I never wonder whether a click did anything.
+- **Panel**: None (feedback behaviour in every tab)
+- **As** a user, **I want** every button in the panel to show what it is doing, **so that** I never wonder whether it worked.
 - **Acceptance criteria**:
+  - Given a failed or slow action in any panel tab, when it runs, then the button shows working and is disabled, the error names its fix, and typed text stays.
   - Given any action in the web app (inbox answer, accept or dismiss, PM draft and send, tasks, goals, job choices, card grades, voice grading, feedback, reports, settings, the watcher, the Actions view), when it runs, then a "working" note shows and its button is disabled until it ends.
   - Given the action fails, when the server answers with an error, then an alert shows the message and a "Fix:" step (start the server, reopen the link, check the input, or check the server log), and nothing I typed is lost.
   - Given a view whose data fails to load, when I open it, then the same alert with its fix shows instead of a blank page.
@@ -1072,8 +1209,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer who ships many PRs and commits a day, **I want** the PM update to be plain lines, one per project in the order I rank my projects, each naming its results, and the same ranking to drive my plan and Next step, **so that** my manager reads it in seconds and my day follows what matters most.
+- **Panel**: Today
+- **As** an employee, **I want** one ready PM update on Today, **so that** I report progress with one click.
 - **Acceptance criteria**:
+  - Given a prepared draft, when I open the Today tab of the panel, then copy is one click, my edit is kept, and nothing sends without my yes.
   - Given a day with 40+ PRs, commits, tickets, and meetings, when the log builds, then the PM draft has one line per project, each starts with its project, names its done work by plain titles (up to 8, then "and N more"), and keeps the counts ("15 PRs in 3 repos (agentbrew, dotfiles, minsky)"); no project is folded into an "Other" line any more (issue #214; tests: `crates/cbcli/tests/wrong_answers_1812c.rs`, `crates/cbcli/tests/rows_issue_68.rs`, `test_every_project_gets_its_own_line_with_no_cap`, `test_a_project_line_names_each_result_not_only_a_count`).
   - Given the draft or my saved edit, when a line has a time estimate (`ETA`, `about 2 days left`, `~4h`), a percent or "3x" claim with no link and no source title that names it, or a `next:` item done today, then the PM view and `day send` list that line with its fix, for me only, and the save still goes through; the generated draft passes every check, and each line's "why it matters" note starts "Not sure:" when no result checks it (issue #226; tests: `crates/day/tests/owner_rules.rs`, `crates/cbcli/tests/port_day_peers.rs`, `web/e2e/pm-copy.spec.ts`).
   - Given a meeting I organized that is not a series occurrence or a standup, my own channel post that announces a launch, and my reply in a group thread that did not ask me, when the draft builds, then the launch leads its project's line with its link, then "led <meeting>", and the check-in is named with its link; a series I organize and other people's meetings are counted; small CI, lint, or config changes are named last and "review PRs" is the last next item (issue #239; tests: `crates/cbcli/tests/rows_issue_239.rs`, `us-59-pm-update.sh`).
@@ -1105,8 +1244,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose team keeps a goal list or a quarter's cutline of dozens of related projects in a sheet, **I want** to import it in one command, with each project's parent and links, and see the tree in my project views, **so that** I do not re-type the list or keep the relations in a plugin outside core.
+- **Panel**: Menu
+- **As** an employee, **I want** to import a goal list into my work record, **so that** projects and links are ready without retyping.
 - **Acceptance criteria**:
+  - Given an imported list, when I open Menu > Work evidence in the panel, then projects show nested under parents and titles stay hidden where business reading is off.
   - Given a CSV or JSON file (a CSV download is the recommended way), or a Google Sheets link (only when the sheet's owner and your company policy allow it), with columns name, title, group, parent, links, and trackers, when I run `work project import <file|link>`, then each row adds or updates a project in one write, trackers become `tracker` sources, and unknown columns are named and ignored.
   - Given a row with an unknown parent or link, a parent loop, a duplicate name, or no name, when I import, then nothing is written and the error names each row and its fix; `--dry-run` checks every row and writes nothing.
   - Given a re-import, when a known project's cell is empty, then the stored value stays, and a source's `checked_at` is never reset.
@@ -1126,8 +1267,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose day is mostly Slack asks, mail, meetings, and pages, **I want** one local store that reads Slack, PagerDuty, and Outlook (and my plugins' events), triages them by rule, and keeps personal events out of my work outputs, **so that** I see what asks me without opening each tool, my handled pages count as evidence, and nothing private reaches my manager.
+- **Panel**: Today
+- **As** an employee, **I want** messages that need me to appear on Today, **so that** I do not read every inbox.
 - **Acceptance criteria**:
+  - Given an ask in the feed, when I open the Today tab of the panel, then it is listed as a decision with its source link, noise stays out, and replying happens in the original app.
   - Given `careerbrew connect slack | pagerduty | outlook`, when I run `work feed pull` (or the watcher runs, at most every 15 minutes), then each event is stored once by id: its original encrypted in `work/feed/originals.jsonl` for `feed_keep_days` days, its analysis (facts, triage, personal flag, deciding rule) apart in `work/feed/events.jsonl`, and the analysis holds no message text (test: `test_pull_keeps_originals_encrypted_and_the_analysis_apart`).
   - Given a Slack or PagerDuty sign-in that ended, when a pull runs, then Today's health list names the source, since when and the one repair command, and its Setup row is not ready; a rate limit on a thread read gives a `note:` line that Today and Setup also show; a good pull removes both (#3332, `crates/cbcli/tests/feed_source_errors.rs`).
   - Given the built-in rules, when events arrive, then each gets act (a DM, a mention, a page assigned to me, important or flagged mail), fyi, noise (bots, no-reply senders), or mine (my own messages, sent mail, organized meetings, pages I acknowledged or resolved); an ask stays open until my later reply or acknowledge in the same thread; `work feed show` counts them and `--show --open` lists open asks to my terminal only.
@@ -1151,8 +1294,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose asks and pages arrive in many tools, **I want** opt-in notifications only for important new events, each saying what happened, why it matters, and the next step, that I can act on from the pop-up or the web app, **so that** I answer pages, DMs, review requests, and suggestions in time without being interrupted by noise.
+- **Panel**: Today
+- **As** an employee, **I want** urgent events to reach me once and wait on Today, **so that** I can ignore the rest.
 - **Acceptance criteria**:
+  - Given a notification I clicked, when the panel opens, then it shows that item on Today, and quiet or capped events wait in Menu > History without a later pop-up.
   - Given `notify_events` is false (the default), when the watcher runs, then nothing notifies and nothing is stored; given it is true, when a page on me (5), a DM or review request (4), a mention, important mail, or a suggestion (3) arrives, then only those at or above `notify_min_priority` become notifications (+1 for my rank-1 project), never a personal event, a bot, or an event older than a day (tests: `test_priority_by_kind_with_a_bonus_for_the_rank_1_project`, `test_threshold_keeps_lower_priorities_out`).
   - Given several important events at once, when careerbrew checks, then one pop-up counts them ("2 new for you: 1 page, 1 direct message") and names the most urgent with its next step; given the same events again, or a repeat in the same thread while it is unread, when it checks, then no second pop-up shows; events within `notify_batch_minutes` of the last pop-up wait for the next one.
   - Given `notify_quiet_hours` (default 19:00-08:00), when an event arrives in them, then no pop-up shows and one "While you were away" pop-up follows them; given `notify_daily_cap` pop-ups today, when another arrives, then it waits in the web app's Notifications view and never pops up later (tests use the pinned clock `CAREERBREW_NOW`).
@@ -1171,8 +1316,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose asks arrive in Slack, mail, and pages, **I want** Today to list the work feed's open asks with a link to each one in its tool and a Mark personal button, **so that** I answer them where I plan the day instead of checking four tools.
+- **Panel**: Today
+- **As** an employee, **I want** open asks with their age on Today, **so that** nobody waits for me unnoticed.
 - **Acceptance criteria**:
+  - Given more open asks than fit, when I open the Today tab of the panel, then it says how many of the total are shown and a closed ask appears once under closed today.
   - Given open asks in the work feed (triage act, no later reply or acknowledge of mine in the same thread), when I open Today, then an "Open asks" section lists each one newest first (issue #275) with its source, its title linked to the event in its tool, and how long it has waited; the wait counts work hours only (`work_start` to `work_end` on `work_days`, local time), so nights and weekends do not count; an ask waiting over `feed_ask_overdue_hours` work hours (default 8) is marked "over 8 work hours"; answered and personal asks are not listed (test: `test_today_lists_open_asks_newest_first_with_link_and_wait`).
   - Given an ask with a qualifying reply or Done on the current local day, Today shows it once in Closed today. Undo removes a manual closure unless a qualifying reply still closes the ask. This count stays the same when I page through open asks (tests: `crates/cbcli/tests/open_rows_2064.rs`, `web/e2e/feed.spec.ts`).
   - Given more open asks than one answer holds (50), when I open Today, then the 50 newest are listed, the section says "Showing 50 of N open asks, newest first.", and Show all N loads the rest (one answer holds up to 1,000, the answer's `limit`: past it the button reads "Show 1000", and the oldest ones are named as only in the terminal, with `careerbrew work feed show --show --open --top N`, which lists them; test: `test_past_the_cap_the_terminal_hint_lists_the_oldest_asks_too`); with 60 open asks, the 10 newest are listed (test: `test_with_60_open_asks_the_10_newest_are_listed_and_the_rest_page_in`; `web/e2e/feed.spec.ts`, issue #275).
@@ -1193,8 +1340,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user whose work feed is busy, **I want** a view I open again to show at once, **so that** I switch between Today, Week, Work, and the day log without waiting seconds each time.
+- **Panel**: None (speed of every tab)
+- **As** a user, **I want** each panel tab to show its last data at once, **so that** switching tabs costs no waiting.
 - **Acceptance criteria**:
+  - Given a tab I opened before, when I switch back in the panel, then its last data shows with its time while it refreshes and my typed text stays.
   - Given no data file, setting, or clock input changed, when I open Today, Week, Dashboard, Work, the day log, Job hunt, or Actions again, then the server answers from its memory (`X-Careerbrew-Cache: hit`) without rebuilding the view, in well under 100 ms (test: `test_a_cached_repeat_of_the_day_log_answers_from_memory`).
   - Given a write by any process (the watcher, the CLI, a plugin), when the page polls `/api/changes`, then the version moves and the refetch shows the new data; a POST from the app clears every cached view (test: `test_new_data_shows_within_one_poll`).
   - Given I accepted, dismissed, or answered one item on Today, when a later live refresh brings new day-log or inbox data, then the PM update, Questions, and Suggestions show it; the Accept's reply stands only until the next answer (issue #847; test: `web/src/daylog.test.tsx` "shows a newer live answer after an Accept").
@@ -1221,8 +1370,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user who starts long runs from a terminal or an agent, **I want** each one to end with one HTML page (Done with evidence, Blockers with the fix, Next with the exact command) and my agent to ask me which next action to take, **so that** I read one scannable page instead of a wall of text and never lose a next step.
+- **Panel**: Menu
+- **As** a user, **I want** the report of each long run in panel history, **so that** I see done, blockers and next without reading logs.
 - **Acceptance criteria**:
+  - Given a finished run with a blocker, when I open the panel, then Today asks about the blocker and Menu > History opens the full report.
   - Given `scripts/checkup.sh`, `careerbrew` with no command, `review`, `work collect`, `day plan`, `checkup`, `machine ready`, `machine new-user`, or `plugin new`, when it finishes, then it writes a self-contained page (inline CSS, light and dark, no network, no script) under `private/out/reports/<run>-<date>-<time>.html`, copies it to `latest.html`, and prints only the page path and one summary line (its key counts first) instead of its step text; `scripts/checkup.sh` folds each section's text into the page (test: `test_each_long_run_prints_only_its_page_path_and_one_summary_line`).
   - Given the repo checkup and open work found by the wrap-up skill, when the page is written, then each item is a Next step with its command and the open work is a blocker, never "No open work" (test: `map_2531_run_pages.rs::checkup_sh_runs_the_wrap_up_skills_script_and_lists_its_items`).
   - Given a run page, when I run `careerbrew report latest`, then its Done, Blockers, and Next items print as text, without the page-only detail.
@@ -1241,8 +1392,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose agent keeps notes per project, **I want** careerbrew to update a project when its memory file changes, and to write what Slack, Jira, PagerDuty, and mail say about the project into that file, **so that** neither my project list nor my agent's notes go stale, and I never copy links between them by hand.
+- **Panel**: None (background memory sync)
+- **As** a user who works across agent hosts, **I want** procedures to be remembered without my career records, **so that** each new chat behaves consistently.
 - **Acceptance criteria**:
+  - Given unavailable shared memory, when I open the panel, then tabs still work from local records and Today names the tool only if a task depends on it.
   - Given a project with a memory file, when the file's content changes (by hash, not mtime), then the watcher's next cycle (or `work project sync`) adds its links as sources of their kind (the same reader as absorb), `trackers:` and `channels:` lines and ticket keys with a tracked prefix as sources, `links:` lines as project links, and the last `status:` line as the memory source's status; a content-free `work.memory.in` event is logged (test: `test_a_memory_edit_updates_its_project`, `test_a_change_is_found_by_content_hash_not_by_mtime`).
   - Given work-feed events and evidence from the last 7 days, when careerbrew collects (the watcher, `work collect`, `work feed pull` or `add`), then each item that matches a project (its tracker keys, its repo, channel, doc, or url sources, or its `project_priority` patterns) goes into the project's memory file as one dated line with its link, and collecting again adds nothing (test: `test_matching_items_become_dated_notes_with_their_link_once`).
   - Given a child project with no memory file, when careerbrew collects, then each item that matches it goes into its nearest parent's file once, under a `work tools` header that ends `(project <child>)`; an item the parent matches too is the parent's untagged note; a child's own file wins; a personal event never goes there, and a note whose event turns personal later leaves the parent's file (tests: `test_a_child_without_notes_gets_its_notes_in_the_parents_file_headed_with_its_name`, `test_a_childs_note_leaves_the_parents_file_when_its_event_turns_personal`, `test_an_item_of_both_the_parent_and_the_child_is_the_parents_note`, `test_a_childs_own_memory_file_wins`).
@@ -1261,8 +1414,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer who reports on a team board at standup, **I want** one page that says, for each item I report on, what I did on it since the last standup, **so that** I give my update from evidence in a minute, and my plugin does not keep its own script for it.
+- **Panel**: Today
+- **As** an employee, **I want** my standup ready on Today on standup days, **so that** I speak from evidence without preparing.
 - **Acceptance criteria**:
+  - Given a standup is due, when I open the Today tab of the panel, then it links the report with a copy action, and earlier standups stay in Menu > History.
   - Given `standup_days`, `standup_time`, `standup_tz`, and `standup_minutes` (defaults: Monday to Friday, 10:00, the `timezone` setting, 15 minutes), when I run `work standup`, then the window starts at the last standup that has ended (with `standup_window since-last`; the default is below): on Monday it is the last standup day of the week before, and during the standup it is the one before (tests: `test_monday_counts_from_the_last_standup_day_of_the_week_before`, `test_a_run_during_the_standup_counts_from_the_one_before`).
   - Given `standup_window` (default `previous-day`, issue #200), when I run `work standup` or open the Standup view after today's standup, then the window still starts at the previous standup day's standup, never today's own, and both name the day they compare against ("compares against the Thu Oct 15 standup"); `since-last` keeps the last ended standup, and `config set standup_window` rejects any other value (tests: `test_a_monday_run_after_the_standup_starts_at_thursdays_standup`, `test_since_last_keeps_the_old_window`, `test_standup_window_is_a_validated_setting`).
   - Given a plugin or an agent passes rows with `work standup --rows <file|->` (title, status, owner, keys, project, repos, aliases; optional groups and `ticket_projects`), when the report builds, then rows I own (owner `me`, an owner in `standup_me`, or `mine: true`) are marked mine, and a row shows only when it has an update in the window (US-95: a row with no update is hidden, mine too); a bad row is refused, names the row and the fix, and writes nothing; the last good rows are kept encrypted for the next run and the web app.
@@ -1288,8 +1443,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose project moves through PRs, tickets, review comments, and chat threads, **I want** my agent to push one project forward in one pass (collect what changed, act on it, record it, and name the next blocker), reading only the sources that changed since I last read them, **so that** no review ask is missed, even one that arrived in chat, and every pass ends with one clear next action.
+- **Panel**: None (terminal only: project push checks)
+- **As** an employee, **I want** to compare local project files with their remote pages from my terminal, **so that** I publish only when I decide to.
 - **Acceptance criteria**:
+  - Given a pending project push, when I open the panel, then it offers no push button and at most a Today reminder that names the terminal command.
   - Given a project whose sources were checked at different times, when I run `work project check <name> --since`, then each source prints as changed (with a count of changes), unchanged, never read, unknown (with the reason), or reference (skipped), it says how many to read, and no `checked_at` moves (test: `test_since_names_changed_unchanged_never_read_and_references_and_stamps_nothing`).
   - Given business reading is off (no terminal and no plugin `agent_may_read_business`), when I run it, then local files are still compared by their modified time and every remote source is unknown with that reason; a url is unknown without a fetch, since a page has no change date.
   - Given tools that write times with different offsets (Jira `-0400`, GitHub `Z`), when changes are compared, then times are compared, not strings, and a date it cannot parse counts as a change (test: `test_after_compares_times_not_strings`).
@@ -1308,8 +1465,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose agent adds tasks such as "tell the repo owner about a file", **I want** each task row to show the task's links and the agent's own why, **so that** I open the file, the ticket, or the channel to post in with one click instead of searching for each one.
+- **Panel**: Today
+- **As** an employee, **I want** every task in the panel to keep its links, **so that** I open the ticket or page in one tap.
 - **Acceptance criteria**:
+  - Given a task with links, when it shows in the Today tab of the panel, then each safe link opens in a new tab and an unsafe value shows as plain text.
   - Given a task added with `work task --link <url>` (repeat it for more; `LABEL=URL` names a link), when I open Dashboard, Today (its plan and Next step), or Week, then every row of that task shows each link as an anchor that opens in a new tab (`target=_blank`, `rel="noreferrer noopener"`); a link with no label shows its host and last path part (tests: `test_today_week_next_step_and_dashboard_rows_carry_links_and_the_tasks_own_why`, `web/e2e/task-links.spec.ts`).
   - Given a task with its own `--why`, when its row shows, then that text shows as Context next to the computed score line, and each http(s) URL in it is a link; the rest stays text, HTML included (tests: `web/src/links.test.tsx`).
   - Given a `--link` value that is not a full `http(s)://` URL (a path, `#channel`, `javascript:`, `data:`, `file:`), when I add the task, then it is kept, the CLI warns and names the fix, and the web app shows it as text, never as a link (tests: `test_link_repeats_keeps_labels_and_warns_on_a_value_that_is_not_a_full_url`, `test_a_link_is_url_or_label_equals_url_and_only_http_is_web`).
@@ -1327,8 +1486,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user who keeps the web app open all day while careerbrew updates and restarts, **I want** open tabs and bookmarks of `http://127.0.0.1:<port>/` to keep working after a restart, **so that** a restart never looks like a broken app, and other sites still cannot read my data.
+- **Panel**: None (sign-in for the whole panel)
+- **As** a user, **I want** the panel to stay signed in across restarts, **so that** a reboot does not lock me out.
 - **Acceptance criteria**:
+  - Given a tab that cannot sign in, when it opens, then it names the one command to run, and after it the same panel tab and filters return.
   - Given the web app runs and a tab is open, when the server ends (an update, a crash, a reboot) and the next `careerbrew open` or `careerbrew` starts it again, then the start reuses the token from `day/web-token.json` (encrypted at rest), and a reload of the old tab shows its data (tests: `test_a_restart_keeps_the_token_so_an_open_tab_keeps_working`, `web/e2e/signin.spec.ts`).
   - Given a tab that sent the token, when it signs in, then it gets a host-only cookie for 127.0.0.1 (HttpOnly, SameSite=Strict, Path=/api/session, Max-Age until the token expires) and a separate proof in localStorage for this origin. A new tab or bookmark needs both to restore the token from `GET /api/session` (`Sec-Fetch-Site: same-origin`). Another port cannot read the proof. Every other data API route still needs the token header (tests: `test_a_tab_with_the_token_gets_an_httponly_strict_cookie_for_127_0_0_1`, `test_every_other_api_route_still_needs_the_token_header`).
   - Given blocked site storage, when a signed-in tab opens or submits the exercises form, then it uses the tab token. The exercises and sign-in pages explain how to allow storage or continue in the signed-in tab. Failed requests show the server’s reason (test: `web/e2e/signin.spec.ts`).
@@ -1349,8 +1510,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user who clicks, types, and picks in the web app, **I want** every input, select, textarea, checkbox, button, and form in every view to work, each checked by a browser test of its real effect, **so that** no control quietly does nothing, and a new control cannot ship without a test.
+- **Panel**: None (test coverage of every control)
+- **As** a user, **I want** every panel control to do what it says, **so that** nothing on the panel is a dead button.
 - **Acceptance criteria**:
+  - Given a new control on any panel tab or menu item, when the control test runs, then it fails unless the control's real effect or error is checked.
   - When another client saves the queue and long-term goals together, the Goals form shows both lists and keeps those changes on the next save.
   - After sending a PM update through Slack, switching to email still opens a draft and Today still shows the day log.
   - Given every view on a personal and a corporate machine, with each folded part open and each state the seed lacks shown (each teacher step, an edited PM draft, notifications off, the watcher on or paused, a refused clipboard behind Copy update, a block whose read failed, and the sign-in page of a signed-out tab), when the control inventory (`web/e2e/controls.spec.ts`) lists each control by its accessible name, then each one has an entry in `web/e2e/controls.json` naming the Playwright test that exercises it, that test exists, and a control with no name, no entry, or a missing test fails the run with the fix.
@@ -1371,8 +1534,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner with a busy work feed (100+ suggestions, many asks, a long day log), **I want** each web view to start with the block I act on first and to show long lists one page at a time, **so that** the PM update, the next step, and the asks that need me stay above the fold on any day.
+- **Panel**: Today
+- **As** a user, **I want** long lists on the panel to stay short and keep my place, **so that** the first screen is the part that matters.
 - **Acceptance criteria**:
+  - Given a list longer than a page, when I filter or page it and reload the panel, then the same tab, page and filter return and an impossible page shows the last one.
   - Given any of the 19 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today that is Copy update, the PM update draft, Next step, open asks, questions, suggestions, the plan, the day log, earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
   - Given a list of live data longer than its page (suggestions, questions, open asks, results, the day log's lists, stale sources, notifications, standup rows, Work's tasks, projects, and evidence, Job hunt's suggestions, the jobs board, run pages), when it shows, then it shows one page, "Showing 1–10 of N", and Previous and Next, most important rows first (by priority where a row has one, then by time); a list that fits shows neither.
   - Given a page or a filter I chose, when I reload, then the view keeps it: the hash holds it after `?` (`#/today?suggestions=2&suggestions-filter=goal`), and a link to a view starts on page 1.
@@ -1390,8 +1555,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a new owner with a long suggestions inbox (100+ rows: trackers research found, agent tasks, tickets assigned to me), **I want** the inbox to say what a suggestion is, where each row came from, and what Accept and Dismiss will do, to fold repeats into one row, and to drop asks already done elsewhere, **so that** I can decide in minutes instead of guessing or ignoring the list.
+- **Panel**: Today
+- **As** a user, **I want** suggestions under decisions on Today, each with its reason, **so that** nothing changes until I accept it.
 - **Acceptance criteria**:
+  - Given several alike suggestions, when I open the Today tab of the panel, then they are one group with accept, review and dismiss, and none is applied by itself.
   - Given the Today view, when the suggestions block shows, then one paragraph at its top says what a suggestion is, who adds them (careerbrew, a plugin, an agent), and that nothing changes until Accept; and every block of every view has a "What is this?" line (tests: `web/e2e/inbox.spec.ts`, `web/src/order.test.ts`).
   - Given any suggestion, when it shows, then it has its whole title (wrapped, never cut), "Why this is suggested" (a research row names the parent ticket its project follows, never the title again), its source, at least one link (the ticket, the parent, the task's own links, or the view Accept lands it in), and "Accept will …" and "Dismiss will …" before the click (tests: `crates/cbcli/tests/map_issue_147.rs`, `web/e2e/inbox.spec.ts`).
   - Given 3 or more alike suggestions (`inbox_group_min`: one tracker's children for one project, one agent's tasks for one reason, one plugin's suggestions with one Accept), when the inbox shows, then they are one group ("Add 3 trackers to project <name>") with Accept all, Review each, and Dismiss all; Accept all and Dismiss all ask to confirm first, Cancel changes nothing, and Yes decides every row the confirm counted, while a row that joined the group since stays open (the page sends the ids it showed; the CLI prints a review code and exits 2 without deciding anything. Confirm with `--yes --count N --review CODE`. A missing or stale code exits 1 and asks for another preview, and a `--count` other than the group's size exits 1 and changes nothing: error cases). When any confirmed row fails, the group stays open and shows an alert with the decided and failed counts, each failed row's id and error (the count and first three errors past three), and how many rows joined since the confirm, matching the CLI's report (issue #848; test: `web/src/daylog.test.tsx`).
@@ -1411,8 +1578,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user who reads careerbrew in the web app all day, **I want** each story's key screens compared with approved pictures at desktop and phone width, **so that** a wrong date, a list that reorders, an empty block, or text cut off at the edge is caught before it reaches me.
+- **Panel**: None (approved pictures of panel screens)
+- **As** the owner, **I want** to see each panel screen in pictures before it changes, **so that** a layout change never surprises me.
 - **Acceptance criteria**:
+  - Given a changed panel layout, when the visual check runs, then it fails until the new desktop and phone pictures are approved.
   - Given a story with web views (its **Web views** line), when `cargo xtask check-stories` runs, then it fails unless `web/visual/us-NN-*.spec.ts` exists and each picture it names is approved at desktop (1280 × 800) and phone (390 × 844) width; given **Web views**: none on a story that names the web app or a view, then it fails unless the line says why, `none (...)` (tests: `tests/unit/test_check_stories.py`).
   - Given the visual tests, when the gate runs them (`tests/e2e/us-75-visual-stories.sh`), then every screen matches its picture pixel for pixel on the synthetic seed, with the server and the browser clock pinned at Monday 2026-10-19 09:00 in Etc/GMT+4, system fonts, no animations, and no caret; the three values that change on every run (a CPU measurement, a file's write time, the temporary data folder) are pinned in the page, so no part of a picture is masked.
   - Given a screen that differs from its picture, or a picture that is missing, when the visual tests run, then the run fails, names the picture, and writes nothing; given a screen changed on purpose, when I start the hosted drawing run (`gh workflow run visual-pictures.yml --ref <branch>`) and fetch its pictures (`scripts/visual-pictures.sh fetch <run-id>`), then the changed linux pictures are redrawn with no step on a Mac, and I open each one before I commit it (docs/web.md, "Linux pictures"); given a visual run on any OS but Linux, then it stops before it compares or writes a picture.
@@ -1429,10 +1598,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a user who opens careerbrew on a laptop and on a phone, in light or dark mode, **I want** every view to be easy to read and to tap, with clear headings and friendly dates, **so that** I see what needs me at a glance and never squint at small text or miss a small button.
+- **Panel**: None (comfort of every tab)
+- **As** a user, **I want** the panel to be comfortable on a phone and a desktop, **so that** I can act without zooming or hunting.
 - **Acceptance criteria**:
-  - Given every view, a company page, and an action form, on a 375 px phone and a 1280 px desktop, in light and dark, with reduced motion and every folded part open, when the comfort spec (`web/e2e/comfort.spec.ts`) checks the loaded page, then it finds no serious or critical axe problem, no text under 14 px, no sideways scroll, and no click or touch target under 44 px (except the sidebar links of a desktop window under 1100 px high, which are at least 32 px so that all of them show without a scroll).
-  - Given a phone, when I open the app, then one top bar shows the brand and a Menu button; the button opens the grouped views, and opening a view (also the one I am on) closes it.
+  - Given a 375 px screen, when I open the panel, then Today, Jobs and Practice are one tap each, the rest is behind one Menu button, and nothing scrolls sideways.
+  - Given every view, a company page, and an action form, on a 375 px phone and a 1280 px desktop, in light and dark, with reduced motion and every folded part open, when the comfort spec (`web/e2e/comfort.spec.ts`) checks the loaded page, then it finds no serious or critical axe problem, no text under 14 px, no sideways scroll, and no click or touch target under 44 px.
+  - Given a phone, when I open the app, then one top bar shows Today, Jobs, Practice and a Menu button; the button opens history, tools and settings, and opening an item (also the one I am on) closes it.
   - Given the everyday jobs on a phone, when I do them, then opening Today from another view takes 2 taps, copying the PM update takes 1, and showing a flashcard's answer takes 1.
   - Given any app text that names a day (a heading, a why, a history row, a due date, a run page's title), when it shows, then it reads "Mon Oct 19" or "Monday, Oct 19" (another year's with its year), never an ISO date; a value that is not a day stays as it is, and code, typed values, and imported notes keep theirs.
   - Given manually created comfort-test contexts, when a test succeeds, its body fails, or opening a page fails, then its test-scoped fixture closes only its own contexts; the final browser-only probe finds zero residual contexts. This resource check does not establish the cause of an unrelated stalled page.
@@ -1448,8 +1619,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose daily agent routine watches several work projects, each with its own threads, tickets, dashboards, and status doc, **I want** one section per active project and a machine-readable list of the sources to watch, **so that** the routine loops over my real projects without a hard-coded list and I see each project's latest change at a glance.
+- **Panel**: Menu
+- **As** an employee, **I want** the projects and sources I watch behind the menu, **so that** I notice changes without rereading them.
 - **Acceptance criteria**:
+  - Given a watched project with a new change, when I open Menu > Work evidence in the panel, then its latest change shows, and only a change that needs me reaches Today.
   - Given projects with sources, when I run `work project list --active --json`, then each active project prints once with its group, parent, last check, stale count, latest update, and each source's kind, ref, last check, stale and reference flags, and reader; titles, statuses, and update text print only when business reading is on (test: `test_without_business_reading_the_list_holds_no_titles_statuses_or_update_text`).
   - Given `work project archive <name>`, when I list projects (`list` and `list --json` show the active ones; `--all` adds archived ones), then it is gone, its sources are never stale in checkup, `day next`, or `work focus`, the watcher's memory sync skips it, and `unarchive` watches it again; adding a project adds it to the list (tests: `test_archiving_a_project_changes_what_the_active_json_list_returns`, `test_the_watcher_skips_an_archived_projects_memory_file`).
   - Given `work project remove <name>`, when I run it without `--yes`, then nothing is removed and it names `--yes` and archive; with `--yes` the record is deleted and its memory file stays; it is refused while another project names it as a parent or link (tests: `test_remove_needs_yes_and_keeps_the_memory_file`, `test_remove_is_refused_while_another_project_names_it`).
@@ -1467,8 +1640,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose projects move in my teammates' threads as much as in mine, **I want** careerbrew to know my team and keep their messages, and messages about them, as worth a look, with every link in a kept message read, **so that** decisions, next steps, and shared docs that shape my projects are not lost as chatter. The teammate feed reads coworkers' messages, so it needs company policy approval before use.
+- **Panel**: Menu
+- **As** a teammate of the owner, **I want** an install path that leads to my own panel, **so that** I can trust what it reads before I use it.
 - **Acceptance criteria**:
+  - Given a teammate's first open, when the panel shows, then Menu > Setup says what is read and where it stays, with no one else's records.
   - Given `work team add <name> [--chat <id>] [--email <addr>] [--login <login>]`, when I add, fill in, or `remove` a teammate, then the roster (`work/team.yaml`, encrypted) changes, every kept event is triaged again, and `work team list` prints names only to my terminal (agents see which ids are set, never names) (test: `test_an_agent_sees_no_teammate_names_or_links`).
   - Given an event whose actor is a teammate (chat id, login, email, or name), or whose text names one (a whole-word name, `<@chat-id>`, or `@login`), when it is triaged, then its analysis carries `team` (the names) and it is `fyi` by rule `teammate` where another rule would make it noise; an owner rule that names `team` in its `when` wins (tests: `test_a_teammates_event_is_fyi_not_noise_and_names_the_teammate`, `test_an_owner_rule_that_names_team_wins_and_team_is_a_rule_key`).
   - Given a kept event (not noise, not personal) with links in its text (Slack's `<url|label>` or bare URLs), when I run `work feed links --pending`, then each link not yet researched is listed (to my terminal); `work feed research <id> <file>` stores a one-line summary per link, or `opened: false` with the reason, and is refused when a link is missing; research survives a retriage (test: `test_research_is_refused_unless_it_covers_every_link`).
@@ -1486,8 +1661,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** the owner who runs careerbrew on more than one machine, **I want** each machine's repo checkup to refresh one claude.ai Dashboard of gate health (step failure rates and times, e2e stories passing, the last checkup), built the same way on every machine, from an export that cannot hold my data, **so that** I see flaky steps at a glance and can share the page without leaking anything.
+- **Panel**: Menu
+- **As** the maintainer, **I want** repo health as an item in the menu, **so that** it does not crowd my daily work.
 - **Acceptance criteria**:
+  - Given a red check after a checkup, when I open the panel, then Today carries one decision only if it blocks my work, and Menu links the health page.
   - Given the gate's `check.step` events, when I run `careerbrew report public`, then it prints one summary line (gate runs, failed step runs, e2e passing, checkup status, open PRs) and the steps that fail most; `--json` prints the whole export and `--out <dir>` writes `summary.json`, `steps.json`, and `daily.json` as `{rows: [...]}` (test: `test_cli_prints_json_and_writes_the_dashboard_row_files`).
   - Given events that name a step `scripts/check.sh` does not define, e2e story names, or a checkup whose labels hold business text, when the export is built, then none of that text is in it: only fixed keys, numbers, gate step names, days, times, and statuses (tests: `test_the_export_counts_gate_steps_and_holds_no_text`, `test_the_checkup_gives_its_status_and_counts_never_its_words`, `test_the_allowlist_refuses_anything_it_does_not_know`).
   - Given one of my sensitive terms in the export, when it is built, then it is refused with exit 1 and nothing is written (test: `test_a_sensitive_term_refuses_the_whole_export`).
@@ -1504,8 +1681,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer learning a new repo, service, or design (on a personal or a corporate machine), **I want** careerbrew to keep what I studied, what I got right, and what is due next across days, **so that** I remember the project a week later instead of only during the session.
+- **Panel**: Menu
+- **As** an employee new to a project, **I want** a learning task I can start from my work, **so that** I understand the project fast.
 - **Acceptance criteria**:
+  - Given a learning request from Menu or a task in the panel, when it starts, then the worker shows under that task and its chat stays in my desktop app.
   - Given a local repo and a fetched doc, when I run `learn start <project> --repo PATH --doc LABEL:FILE --consume`, then the repo is recorded by path and commit, the doc is stored encrypted under `private/learn/`, my plaintext copy is deleted, and nothing is written inside the repo; a second run names the sources that changed (tests: `test_start_reads_repos_in_place_and_stores_fetched_text_encrypted`, `test_freshness_names_the_sources_that_changed`).
   - Given a concepts file with a missing citation, a prerequisite cycle, more than 30% pure-recall questions, or an untagged wrong option, when I run `learn concepts <project> FILE`, then it names each problem and imports nothing (test: `test_the_concept_check_blocks_bad_cites_cycles_recall_heavy_decks_and_untagged_options`).
   - Given imported concepts, when I run `learn next`, then a new section starts with an unscored pretest and a concept waits for its prerequisites; when I record `learn answer`, then every taught concept gets a spaced review, mastery needs two confident correct answers with one at Bloom `apply` or higher, and a mastered concept gets retests at +1 and +7 days (tests: `test_next_starts_each_section_with_a_pretest_then_teaches_prerequisites_first`, `test_mastery_needs_two_confident_correct_answers_one_at_apply`, `test_mastery_schedules_retests_at_one_and_seven_days`).
@@ -1523,8 +1702,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose day plan reads Outlook mail and meetings, **I want** to sign in once with a device code and have careerbrew refresh the token by itself, **so that** the connector keeps working for weeks instead of going quiet an hour after I paste a token.
+- **Panel**: Menu
+- **As** a user, **I want** Outlook sign-in from panel settings, **so that** my calendar and mail stay readable without a pasted token.
 - **Acceptance criteria**:
+  - Given an expired Outlook sign-in, when I open the panel, then Today shows one sign-in step that names the command and never asks for a password in the panel. (**Not shipped** on Today.)
   - Given an app registration's client ID (the `outlook_client_id` setting or a company plugin's `connector_defaults.outlook.client_id`), when I run `careerbrew connect outlook`, then it shows a link and a code, waits for my sign-in, and keeps only the refresh token, in the Keychain; no token reaches a file, stdout, or the event log (test: `test_connect_signs_in_with_a_device_code_and_keeps_only_the_refresh_token`).
   - Given no client ID, when I connect, then it names the setting, and says a manual token must be one your admin issued or allows, and that it expires after about an hour (test: `test_connect_without_a_client_id_names_the_setting_and_the_manual_token`).
   - Given a signed-in connector, when careerbrew reads the calendar, mail, or feed, then it refreshes the access token first, once per hour per process, and keeps the new refresh token (test: `test_each_read_refreshes_the_token_once_and_keeps_the_rotated_one`).
@@ -1541,8 +1722,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer with many projects whose priorities change day to day, **I want** the projects I ranked with `work priority set` at the top of Today and above Projects, with their open tasks and today's items, **so that** I see what is active now without the terminal and change the ranking in one tap.
+- **Panel**: Menu
+- **As** an employee, **I want** to rank my active projects in settings, **so that** Today follows what matters most now.
 - **Acceptance criteria**:
+  - Given a changed project rank, when I return to the Today tab of the panel, then task order and the next step follow it, and Put back restores a removed project.
   - Given a ranking, when I open Today or Work, then Active now lists the ranked projects in rank order, each with its open tasks and today's items, the same numbers as `careerbrew work priority show` (tests: `test_the_active_now_numbers_match_work_priority_show`, `web/e2e/active-now.spec.ts`).
   - Given Active now, when I tap Up, Down, or Remove on a project, then the web app runs the same `work priority set` and `remove` actions as the CLI, the ranking changes, and the PM update, the plan, and Next step follow it; Put back sets a removed project again at its old rank with its old patterns (tests: `test_move_and_remove_from_the_web_run_work_priority_set_and_remove`, `web/src/views.test.tsx`).
   - Given the Projects list on Work, when it opens, then ranked projects come first in rank order with a `#rank` badge, and every other project stays listed in its usual order (test: `test_the_projects_list_puts_ranked_projects_first_with_their_rank`).
@@ -1560,8 +1743,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer learning a repo, **I want** to redo one of its real small changes, graded by that change's own tests, and to walk a code tour that stops explaining what I already know, **so that** I prove I can work in the code, not only talk about it.
+- **Panel**: None (replay and tour aid)
+- **As** a new user, **I want** a tour made from synthetic data that matches the panel, **so that** I can learn it without exposing anything.
 - **Acceptance criteria**:
+  - Given the replay or tour, when it runs, then it shows the panel with Today, Jobs, Practice and Menu filled with made-up data only.
   - Given a staged repo with squash-merged PRs, when I run `learn replay list <project>`, then I see the newest small PRs (12 files and 500 lines at most) with their test files (test: `test_candidates_are_small_squash_merged_prs_with_their_tests`).
   - Given a PR with tests, when I run `learn replay start <project> <pr>`, then I get a clone in my data folder at the PR's parent with only its tests; `learn replay check` fails until I make the change and passes after; the learned repo and its `.git` are unchanged (test: `test_a_replay_task_fails_until_the_change_is_made_and_writes_nothing_in_the_repo`).
   - Given a PR without tests, when I start it, then it says nothing can grade it and exits 1 (test: `test_a_pr_without_tests_cannot_be_a_task`).
@@ -1578,8 +1763,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner who accepts, dismisses, answers, and skips what careerbrew offers, **I want** each of those decisions to change what it offers next, **so that** I teach it once instead of saying no to the same kind of thing every day (issue #185).
+- **Panel**: Today
+- **As** an owner, **I want** the panel to learn from my choices, **so that** it suggests better next steps over time.
 - **Acceptance criteria**:
+  - Given an accepted or dismissed decision on the Today tab of the panel, when the next one is ranked, then my choice counts and the history stays in Menu.
   - Given proposals from one plugin or kind that I keep dismissing, when the inbox lists open proposals, then they rank below ones I accept or have not judged; with no decisions the order is unchanged (test: `test_a_plugin_the_owner_keeps_dismissing_ranks_below_one_with_no_decisions`).
   - Given 3 questions of one kind about one source that I skipped in a row (a project, a tool such as GitHub, a tracker or repo, who added a task), when new questions are picked, then no new question of that kind is asked about that source; an answer ends the run, and other sources are still asked (tests: `test_a_question_kind_skipped_three_times_for_one_project_is_not_asked_again`, `test_skipping_one_tools_impact_questions_mutes_only_that_tool`, `test_an_answer_ends_a_run_of_skips`).
   - Given more questions than `questions_per_day`, when the budget fills, then the kinds I answer come first (test: `test_the_question_budget_goes_first_to_the_kinds_the_owner_answers`).
@@ -1603,8 +1790,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agents help through the work day, **I want** a short next-day handoff kept per day and shown first the next morning, **so that** a new session does not re-read every thread, repeat asks I already sent, or forget promises I made (issue #210).
+- **Panel**: Today
+- **As** an owner who switches sessions, **I want** handoffs to show under their task, **so that** the next session continues without retelling.
 - **Acceptance criteria**:
+  - Given a saved handoff, when I open the Today tab of the panel, then it shows under its task with one way back to the original desktop session.
   - Given items added with `careerbrew day handoff add <section> <text> [--link]`, when the next day starts (`careerbrew` or `day handoff show`), then the latest earlier handoff shows first, grouped by section, with "verify each one live before acting" (tests: `test_the_next_day_shows_the_latest_earlier_handoff`, `test_start_shows_the_handoff_first`).
   - Given an item, when it is done (`day handoff done <id>`), then it leaves the handoff; adding the same item twice keeps it once; every change rewrites the whole file (tests: `test_done_drops_an_item_and_a_repeat_is_kept_once`).
   - Given an unknown section, empty text, or text over 200 characters, when I add it, then it is refused and names the story (test: `test_bad_items_are_refused`).
@@ -1621,8 +1810,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner who wants a promotion, **I want** each daily or PM update graded against my next ladder level, **so that** ladder gaps show while the work happens, not when the promo doc is due (issue #216).
+- **Panel**: None (grading of drafts)
+- **As** an employee, **I want** my PM update graded against the target level before I see it, **so that** the draft on Today is already strong.
 - **Acceptance criteria**:
+  - Given a weak draft, when it reaches the panel, then Today shows the improvement with the draft and keeps my own wording unless I accept.
   - Given any configured ladder, when I run `careerbrew ladder levels --level <id> --json`, then it prints each dimension's id, name, description, and looks-like / doesn't-look-like examples (tests: `test_levels_lists_each_dimension_with_its_description_and_examples`, `test_cli_levels_json`).
   - Given today's PM update, when I run `careerbrew day pm-grade`, then each line is tagged with its dimensions and I see coverage strong / some / none, plus one hint per weak dimension that quotes only my own lines or names the work that would create a true fact (test: `test_each_line_is_tagged_and_coverage_is_strong_some_or_none`).
   - Given `--record`, when it runs twice, then each tagged line counts once as promo evidence (test: `test_recorded_lines_count_in_promo_once`).
@@ -1642,8 +1833,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a programmer who wants proof the assistant pays off, **I want** the minutes it saves me per week, from my own runs, **so that** I keep using what saves time and drop what does not.
+- **Panel**: Menu
+- **As** an owner, **I want** time saved kept behind the menu, **so that** I can judge whether the panel pays off.
 - **Acceptance criteria**:
+  - Given timed copy or accept actions in the panel, when I open Menu > History, then saved time counts them without logging any text.
   - Given a run of an action that replaces manual work (PM update send, standup, day log, day plan, evidence collect, promotion doc, job scan, inbox accept), when it finishes, then `cli.run` logs its `saves` id and `seconds`, and nothing else about it.
   - Given a PM update, a standup, or a suggestion open in the web app, when I press Copy update, Copy, Send, Copy standup, or Accept, then `web.timing` logs the action id, the step, and my seconds from the open (visible tab time only), and nothing else; `careerbrew metrics time-saved` counts that run with my time, labeled `web`, and a CLI run keeps its run time, labeled `cli` (tests: `crates/cbcli/tests/pinned_outputs.rs`, `crates/cbcli/tests/rows_time_saved.rs`, `web/e2e/time-saved.spec.ts`).
   - Given timed runs, when I open Dashboard, then Time saved shows this week's minutes saved and the last 4 weeks, with how many runs used my own time.
@@ -1663,8 +1856,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner who writes a daily update and a promotion doc, **I want** to record a task's expected impact when I start it and its measured result with evidence when I deliver it, **so that** impact is not rebuilt later from memory (issue #214).
+- **Panel**: Today
+- **As** an employee, **I want** each update line to say why it matters, **so that** readers see impact rather than activity.
 - **Acceptance criteria**:
+  - Given a task with a checked result, when its draft shows on the Today tab of the panel, then the why-it-matters line sits beside it and is never added to a send by itself.
   - Given a task, when I run `careerbrew work impact <task> --expect ... --who ... --metric ...`, then the task keeps the hypothesis, who benefits, and the metric (test: `test_expected_then_measured_impact_is_kept_on_the_task`).
   - Given a delivered task, when I add `--result ... --evidence <link>` (or `--not-sure`), then the task keeps the result and links, a result that cannot be checked starts with "Not sure:", and promo evidence gets a note with the result and links (tests: `test_expected_then_measured_impact_is_kept_on_the_task`, `test_a_result_that_cannot_be_checked_is_marked_not_sure`).
   - Given a result recorded today, when the daily update is drafted, then its line says `impact: <result>` (test: `test_the_daily_update_names_todays_measured_impact`).
@@ -1685,8 +1880,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** the owner, **I want** anonymous usage counts from real runs (command, ok or error, duration, counts, installs, weekly outcomes) on PostHog EU from every user who says yes, **so that** the README's headline numbers come from the field, not from tests.
+- **Panel**: None (content-free telemetry)
+- **As** the owner, **I want** only fixed names and numbers to be measured from the panel, **so that** I learn what helps without sharing content.
 - **Acceptance criteria**:
+  - Given telemetry is on for a personal machine, when I switch tabs in the panel, then only a fixed tab name is sent, and on a corporate machine nothing goes to the owner's analytics.
   - Given no answer yet (`telemetry_consent: unset`) or a `no`, even with a key, when a send runs, then nothing is sent (tests: `test_consent_unset_sends_nothing`, `test_no_sends_nothing_even_with_a_key`).
   - Given a yes at time T, when telemetry sends, then no event stamped before T leaves (tests: `test_a_yes_never_sends_an_event_from_before_it`, `test_a_yes_saved_with_config_set_still_starts_at_its_own_time`).
   - Given `careerbrew` starts on a real terminal with no answer, then it asks one question that names what is sent, what is never sent, and where it goes, and saves the answer; with no terminal, in CI, or with an off switch it never asks and sends nothing (tests: `test_the_question_names_what_and_where_and_saves_the_answer`, `test_no_terminal_means_no_question_and_no_send`, `test_the_question_is_never_asked_in_ci_or_with_an_off_switch`, `test_no_answer_asks_again_at_most_once_a_day_and_three_times`).
@@ -1714,8 +1911,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer who asks for reviews, **I want** each review ask to name at least as many people as the base branch requires approvals (never fewer than two), each with what to review, **so that** a PR that needs two approvals does not stall on one reviewer or a group handle (issue #270).
+- **Panel**: None (release-time review request)
+- **As** the maintainer, **I want** an independent review asked before release, **so that** the panel does not ship unreviewed changes.
 - **Acceptance criteria**:
+  - Given a release candidate, when the review is requested, then the panel shows nothing new and no approval is taken from a panel button.
   - Given a PR whose base branch requires two approvals (branch protection or a ruleset, the higher wins), when I run `careerbrew work review-ask <PR link>`, then the draft names two people, code owners of the changed paths first, and says which paths each one reviews (test: `test_a_repo_that_needs_two_approvals_gets_a_draft_with_two_named_people`).
   - Given a draft that names one person plus a group handle such as `@org/team`, when I run it with `--check <file>`, then it is refused and names the story; group handles and the PR's author never count (test: `test_a_draft_with_one_person_plus_a_group_handle_is_refused`).
   - Given a branch that requires no approvals, or rules this token cannot read, when the draft is built, then it still names two people (tests: `test_never_fewer_than_two_people_even_when_no_approval_is_required`, `test_recent_reviewers_fill_in_and_a_short_draft_says_how_many_are_missing`).
@@ -1733,8 +1932,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose background agents review, fix, and refresh things for 20 to 30 minutes at a time, **I want** each agent to report every step as it works, and Work to show each agent's run by project with its last event and link, **so that** the web app is the current state of my day without waiting for a cycle to end or reading a terminal (issue #272).
+- **Panel**: Today
+- **As** an employee, **I want** running agents to show under their tasks, **so that** I see who is working on what without opening each chat.
 - **Acceptance criteria**:
+  - Given an agent reports a step, when the Today tab of the panel is open, then the worker updates under its task within 10 seconds and its chat stays in the original app.
   - Given an agent at work, when it runs `careerbrew work agent event <agent> "<what it did>" [--status running|done|failed] [--project <name>] [--url <link>] [--run <id>]`, then one row is stored under `work/` (encrypted), `/api/changes` moves at once, and the event log gets the status only (tests: `test_one_event_moves_the_change_version_at_once_so_live_views_refetch`, `test_events_are_encrypted_at_rest_and_the_event_log_gets_the_status_only`).
   - Given an open Work view, when an agent reports a step, then Agent activity shows it within 10 s with no reload, in its project's group, with the event's title as a link, and `--status done` ends the run (tests: `web/e2e/agents.spec.ts`, `test_the_view_groups_runs_by_project_each_with_its_last_event_and_link`, `web/src/agents.test.tsx`).
   - Given a run whose last event is `running` and older than `agent_quiet_minutes` (default 60), when Work shows it, then it is `quiet`, never running forever; a `running` event after `done` starts the run again; one agent's parallel jobs keep apart by `--run` (tests: `test_a_running_run_that_goes_silent_shows_as_quiet_and_a_new_running_event_restarts_a_finished_run`, `test_parallel_runs_of_one_agent_keep_apart_by_run_id`).
@@ -1752,8 +1953,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent runs the work day, **I want** careerbrew to give the day's ordered steps (its own, mine, and each company plugin's), keep one status row per step, and write one page for the day, **so that** every work-day feature lives in careerbrew, the tool that owns my work record (issue #257).
+- **Panel**: Today
+- **As** an employee, **I want** the work day's steps and their results on Today, **so that** I see what is done, blocked and waiting for me.
 - **Acceptance criteria**:
+  - Given a day run with a blocked step, when I open the Today tab of the panel, then the question for me is above the tasks and finished steps fold into history.
   - Given the `work_steps` setting and a plugin manifest with `work_steps:`, when I run `careerbrew day run --json`, then the plan lists careerbrew's steps, then mine, then the plugin's, each with where it came from, and a waiting row per step; a name declared earlier keeps its place (test: `test_the_plan_is_careerbrew_then_settings_then_plugins_first_declaration_wins`).
   - Given a step of today's plan, when `careerbrew day update <step> --status done --summary <line>` runs, then that row changes and the others stay; parallel updates never lose a row (tests: `test_update_writes_one_row_and_refuses_bad_input`, `test_parallel_updates_never_lose_a_row`).
   - Given a step not in the plan, a bad status, a non-http link, or a summary over 200 characters, when I update it, then it is refused and names the story (tests: `test_update_writes_one_row_and_refuses_bad_input`, `test_errors_name_the_story`).
@@ -1774,8 +1977,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent runs the work day, **I want** each step to declare its order (`after`, `longRunning`), what it touches (`scope`), and the named resources it needs alone (`uses`), and the plan to put steps in stages from them, **so that** safe steps run at once and two steps never work on one sign-in browser, one Slack draft, one file, or one checkout at the same time (issue #258).
+- **Panel**: None (order of the day run)
+- **As** an employee, **I want** the day run to work in stages, **so that** the panel fills with useful items before slow steps end.
 - **Acceptance criteria**:
+  - Given a slow stage, when the panel is open, then finished items already show on Today and the slow one is named once.
   - Given an owner-supplied work-step JSON mapping, the saved plan retains its scope, resources and dependencies while plugin steps stay bound to their own sources (test: `test_owner_mapping_resolves_and_orders_external_step`).
   - Given two steps that share a `uses` entry, when the plan is built, then they land in different stages, and the later one's `why` names the shared entry; steps whose scopes overlap split the same way (tests: `test_two_steps_that_share_a_uses_entry_land_in_different_stages`, `test_overlapping_scopes_split_and_separate_ones_share`).
   - Given an independent `longRunning` step with declared resources, it starts after careerbrew and its own dependencies without waiting for unrelated checkups; finite work sharing its resources runs first, with the reason in `ready_when` and `why` (tests: `test_an_independent_long_running_step_starts_early_when_declared_first`, `test_long_loop_waits_for_finite_work_with_the_same_resource_and_explains_it`).
@@ -1798,8 +2003,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent runs the work day, **I want** a step's `verify` command to prove it is done, a step past its timeout to get one retry and then fail with a class, and blocked rows to carry their question while failed rows carry what broke, **so that** the day's page never shows a step done on its own word, a hung step never holds the day, and I know which rows wait on me (issue #259).
+- **Panel**: Today
+- **As** an employee, **I want** blocked and failed work told apart and checked, **so that** I act only on what really needs me.
 - **Acceptance criteria**:
+  - Given a step that reports done without proof, when I open the Today tab of the panel, then it is not shown as done, and blocked items read differently from failed ones.
   - Given a step that declares `verify:`, when the runner marks it done, then the row is done only when the command exits 0; otherwise it is failed with class `tool`, and the command's output is never printed or stored (tests: `test_a_step_whose_verify_exits_non_zero_is_failed`, `test_a_step_whose_verify_passes_is_done`, `test_a_verify_that_hangs_fails_with_a_timeout`).
   - Given a running step past its `timeout:` (or the `work_step_timeout` setting), when `careerbrew day check` runs, then the row goes back to waiting for one retry, and after the retry also times out it is failed with class `tool` and a next action (tests: `test_a_step_past_its_timeout_is_retried_once_then_failed`, `test_the_default_timeout_is_a_setting`).
   - Given a runner that crashed mid-step, when the next pass reads the plan, then the step's running row, written at step start, shows `overdue` (test: `test_the_default_timeout_is_a_setting`).
@@ -1817,8 +2024,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent runs the work day, **I want** one start-of-day step that fast-forwards every checkout the steps read, names this machine's shell traps with their safe forms, and probes sign-in once, **so that** no step runs on a stale checkout, steps stop hitting the same shell traps, and I get one sign-in question early instead of a stalled step (issue #260).
+- **Panel**: Today
+- **As** an employee, **I want** to start the day from one panel action, **so that** one tap prepares everything.
 - **Acceptance criteria**:
+  - Given the day has already started, when I press start in the panel again, then no second run, panel or browser sign-in question appears.
   - Given `careerbrew day run --json`, then the plan starts with `start_of_day` (the `careerbrew day start` command, its rule, the checkouts it refreshes, the watch list, the shell traps reference, the sign-in state, and today's questions), and each step lists its resolved `source` path and commit (tests: `test_the_plan_json_starts_with_the_refresh_and_preflight`, `test_the_plan_lists_each_steps_source_and_commit_and_watches_one_checkout_per_remote`).
   - A scheduled plugin can run `careerbrew day active` to check today's start, the elapsed window and the end record (#416, `crates/cbcli/tests/day_active.rs`).
   - Given a checkout behind its upstream, when `careerbrew day start` runs, then it is fast-forwarded before any step starts; a checkout with local commits, a diverged branch, no upstream, or a detached HEAD is reported and never touched, and a checkout whose local changes the upstream commits would overwrite is reported as `local changes` and left as it is (tests: `test_a_behind_checkout_is_fast_forwarded_before_stage_1`, `test_local_work_and_a_diverged_branch_are_reported_and_never_touched`).
@@ -1852,8 +2061,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent runs the work day, **I want** each question a step raises saved as a record with its options, the agent's pick, and a recheck, and one batched ask that rechecks every item first, drops the closed ones, and shows each one's age, **so that** no step stops to ask me mid-run and I am never asked about a draft, a PR, or a sign-in that is already done (issue #261).
+- **Panel**: Today
+- **As** an employee, **I want** every question from a run saved in one place on Today, **so that** nothing waits in a chat I will not reread.
 - **Acceptance criteria**:
+  - Given an unanswered question, when I open the Today tab of the panel, then it is listed with its age above the tasks and answering it happens in the original session.
   - Given a step's question, when the agent runs `careerbrew day question add <step> "<ask>" --option ... --pick ... --recheck ...`, then a record `{id, step, text, options, pick, createdAt, recheck}` is kept encrypted in the day's status file; the same ask twice is one record that keeps its first age; a pick that is not an option, a recheck a shell could not split, and a step outside today's plan other than `plan` are refused (tests: `test_a_question_is_a_record_stored_encrypted_with_the_days_work_data`, `test_the_same_question_twice_is_one_record_and_keeps_its_first_age`, `test_bad_records_are_refused_with_the_fix`).
   - Given open questions, `day question due --json` rechecks and returns one batch per local window starting at 09:00 and 16:00, including earlier days. New questions after a batch wait. Two chats share one delivery. Closed questions use no slot. Supply a suggested answer for each `needs_pick`.
   - Given `--urgent leak`, show it immediately. For `--urgent main-broken`, show it after more than 60 minutes unless its check says that it is repaired. Repeat open urgent items in each new window without spending the normal slot. With `CAREERBREW_WORK_LEGACY=1`, return all open asks each time.
@@ -1883,8 +2094,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent runs the work day, **I want** each step's row to keep when it ended and how long it took, a step slower than its usual time flagged, and a record across days, **so that** I see that a live cycle took 18 minutes, and can answer "how did the work day go this week?" and "which step fails most?" (issue #263).
+- **Panel**: Menu
+- **As** an employee, **I want** step durations kept in history, **so that** I can see what makes my day run slow.
 - **Acceptance criteria**:
+  - Given a finished day, when I open its report from Menu > History in the panel, then each step shows its duration and no row text is exported.
   - Given a step marked running and later done, blocked, or failed, then its row has `ended` and `seconds` (from the `started` stamp of #259); a new start clears them, a summary-only update keeps them, and a step that never ran has an end but no duration (tests: `test_a_finished_step_records_its_end_and_duration`, `test_a_summary_update_after_done_keeps_the_duration`, `test_a_step_that_never_ran_has_an_end_but_no_duration`, `test_a_timed_out_step_is_recorded_as_failed`).
   - Given finished steps on several days, then `day/work-history.json` (encrypted) keeps each step's final status and duration per day, no row text, and only the last 120 days; a history file nobody can read never breaks the day (tests: `test_the_history_keeps_duration_and_final_status_per_step_per_day`, `test_the_history_keeps_a_bounded_number_of_days`, `test_a_corrupt_history_never_breaks_the_work_day`).
   - Given a step whose done runs on 3 or more earlier days have a median, when it takes more than `work_slow_percent` (200) percent of it, then its row is `slow`; with fewer earlier runs, no flag (tests: `test_a_slow_step_is_flagged_against_its_median`, `test_no_flag_before_enough_history`).
@@ -1903,8 +2116,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer preparing for an event (an interview to run or take, a meeting, a demo, a talk), **I want** a prep project to count as done only after I tried the tool, read every source link, wrote my own questions, and passed an agent quiz, **so that** "done" means I am ready, not that a prep pack exists.
+- **Panel**: Practice
+- **As** a candidate, **I want** my prep gates beside practice, **so that** I know whether I am ready for the event day.
 - **Acceptance criteria**:
+  - Given an open gate, when I open the Practice tab of the panel, then the project reads ready or not ready and the first open gate is the next action.
   - Given `work project add <name> --kind prep [--event-on YYYY-MM-DDTHH:MM]`, when it is added, then it has four open gates (tool, links, questions, quiz), each with the command that closes it; a plain project has none, and a bad kind or day, or an event day on a plain project, is refused with the fix (tests: `test_a_prep_project_starts_with_four_open_gates_and_a_plain_project_has_none`, `test_kind_and_event_day_are_checked_and_set_can_change_them`).
   - Given a prep project, when I run `work project gate <name> tool|questions`, `work project gate <name> links <ref>...` for each source I read, and `work project quiz <name> --asked N --missed K`, then each gate passes on its own fact: links only when I marked every source but the memory file read (a `check` stamp, which the watcher also sets, does not count), quiz only when the latest quiz had no miss; the quiz is never marked by hand, an unknown link is refused, and `--undo` opens a gate again (tests: `test_the_project_is_ready_only_when_all_four_gates_pass`, `test_a_check_stamp_is_not_the_owner_reading_a_link`, `test_links_name_each_ref_and_an_unknown_ref_is_refused`, `test_gates_are_refused_on_a_plain_project_and_the_quiz_is_not_marked_by_hand`).
   - Given a quiz with misses, when I store the next quiz, then it must ask at least that many questions (each miss again), the gate stays open until a quiz comes back clean, and only counts are stored: time, asked, missed, never a question or an answer (tests: `test_misses_keep_the_quiz_gate_open_until_a_re_quiz_of_every_miss_is_clean`, `test_the_quiz_result_is_content_free`).
@@ -1924,8 +2139,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer who gives a standup update from a board, **I want** rows with nothing new left out, and each row I keep backed by a live check made right before the meeting, **so that** I never repeat a stale or cached claim as news.
+- **Panel**: Today
+- **As** an employee, **I want** standup rows only when proof backs them, **so that** I never say something untrue.
 - **Acceptance criteria**:
+  - Given a row whose proof failed, when I open the standup from the Today tab of the panel, then the row is absent and proofs open under each shown row.
   - Given rows passed with `work standup --rows`, when the report builds, then a row shows only when it has an update in the window (my work matched it, an agent passed an action or a talking point for it, or its live proof passed); a row with no update is hidden, mine too and one done before the window, and the page, the view, and the command say how many in one line ("2 rows with no update hidden") (issue #271; tests: `test_a_row_with_no_update_is_hidden_yours_too_and_one_done_before_the_window`, `test_an_agent_talking_point_or_extra_action_is_an_update`).
   - Given an agent passes `work standup --proof <file|->` (`{row title: {verdict, proofs: [{source, url, checked_at, quote}], reason}}`), when the report builds, then a row shows only when its verdict is `pass`, it has at least one proof, every proof has a source, an http(s) URL, and a quote, and every `checked_at` is after the window start, no older than `standup_proof_minutes` (default 60) before the build, and not in the future; the gate runs at every build, so a proof goes stale with time; a bad file names the fix and writes nothing (tests: `test_with_proofs_only_rows_that_pass_a_fresh_check_show_with_each_proof_link`, `test_a_row_that_fails_the_check_stays_off_the_page_and_says_why`, `test_a_proof_goes_stale_as_time_passes_and_the_limit_is_a_setting`, `test_a_bad_proof_file_is_refused_names_the_fix_and_writes_nothing`).
   - Given proofs, when I open the page or the Standup view, then each proof link is listed under its row ("Checked <when> in <source>: <quote>"); a failed row and its reason never reach the page or the view: the command prints `failed row N: <reasons>`, and the row's title and the agent's reason only with `--show` to my terminal; the proofs are kept encrypted for the current standup window only (tests: `test_cli_prints_failed_rows_with_reasons_but_titles_only_with_show`, `test_the_web_view_never_carries_failed_rows`, `test_proofs_are_kept_encrypted_for_this_window_only`).
@@ -1944,8 +2161,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose agent watches chat, tickets, the code host, mail, calendar, and paging all day, **I want** the live-feed cycle (pull, store, triage, a verdict per event, actions, mark) to live in careerbrew with source adapters, **so that** a company plugin holds only its hosts, channels, and roster, and a source with missing, invalid or stale acquisition fails the cycle instead of reading as quiet.
+- **Panel**: None (background feed)
+- **As** an employee, **I want** live events to flow into the panel without extra pages, **so that** I hear about changes while I work.
 - **Acceptance criteria**:
+  - Given a new live event, when it needs me, then it appears once on the Today tab of the panel, and otherwise it stays in history.
   - Given a source config (`work live start --sources <file>`, no plugin), when I start the feed, then it lists each source with its kind, required flag, adapter, and cursor; a bad source (kind, name, missing inbox or connector, unknown key) is refused with the fix and saves nothing; pull hosts and channels show only where business data may show (tests: `test_a_bad_source_names_the_fix_and_saves_nothing`, `test_the_fixture_runs_without_a_plugin`).
   - Given a running feed, when a cycle runs, then it stores each fresh raw reply as returned, triages it by the feed's rules, gives each stored event one verdict (answer, done, read, skip, evidence, log, personal), and lists next actions; only my own non-personal evidence reaches the PM draft (tests: `test_each_stored_event_gets_one_verdict_by_the_rules`, `test_the_pm_rule_needs_your_own_non_personal_evidence`).
   - Given a required source with no healthy acquisition (none saved, invalid, beyond its inclusive limit, or an adapter error), when the cycle ends, then `not_stored` names it, the cycle fails (exit 1), cursors move only for sources that stored, and an empty supported reply counts as a quiet source. An unchanged validated reply within its acquisition limit passes without a new pull/store, cursor movement, followup or age renewal (tests: `test_408_02_fresh_unchanged_input_has_no_false_failure`, `test_408_03_exact_deadline_is_inclusive_without_renewal`, `test_408_04_expired_validation_cannot_be_renewed_by_poll`, `test_a_cycle_that_stores_only_chat_returns_not_stored_with_the_other_required_source`, `test_a_stale_inbox_is_not_a_fresh_pull`, `test_every_required_source_stored_passes_and_a_quiet_reply_counts_as_stored`, `test_cursors_move_only_for_sources_that_stored`, `test_a_broken_inbox_fails_only_its_source_and_names_the_fix`, `test_a_connector_source_that_is_not_connected_fails_its_source`).
@@ -1965,8 +2184,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent drafts my chat replies, **I want** every draft judged on the thread's newest message and saved through one helper that reads it back, **so that** I never send a change request after a release started, a text reply where an emoji fits, or a draft the chat tool silently kept from before (issue #269).
+- **Panel**: Today
+- **As** an employee, **I want** reply drafts attached to the ask they answer, **so that** replying takes one look and one paste.
 - **Acceptance criteria**:
+  - Given a prepared reply, when I open its ask on the Today tab of the panel, then I can copy it, and the panel never sends it.
   - Given a thread whose newest message says a deploy or release started, when `careerbrew draft fit --thread <file> --draft <file>` runs, then the result is an approve or ack draft, never a change request; a draft that already approves is kept; with `--major "<one line>"` it is a stop with that one-line reason; a planned or asked-about deploy, or one rolled back since, is not a started one (tests: `test_a_thread_whose_newest_message_says_a_deploy_started_yields_an_ack_not_a_change_request`, `test_an_approving_draft_is_kept_after_a_deploy_started`, `test_a_major_issue_stops_the_release_in_one_line_and_a_long_reason_is_refused`, `test_a_planned_or_asked_about_deploy_is_not_a_started_one`, `test_a_rollback_after_the_start_ends_it_and_a_new_start_counts_again`).
   - Given a newest message that is a small acknowledgement (a one-word thanks, "ok", "done"), when the draft is fit, then it is an emoji suggestion, not a text draft (tests: `test_a_one_word_thanks_yields_an_emoji_suggestion`, `test_a_small_ack_draft_becomes_an_emoji_and_a_long_message_is_not_small`).
   - Given a draft written against an older message (`--seen <ts>`), when it is fit, then the result counts the newer messages and judges the newest state (test: `test_the_newest_message_decides_and_an_older_draft_is_stale`).
@@ -1988,8 +2209,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer who makes commitments in messages all day ("I'll look into it", "I'll send it tomorrow"), **I want** each promise in my own sent messages found and tracked as a project with its link, who I made it to, and its due day, worked by the work-day cycle, and shown until I close it, **so that** no promise gets lost (issue #268).
+- **Panel**: Today
+- **As** an employee, **I want** my open promises on Today when they are due, **so that** I keep my word without a separate list.
 - **Acceptance criteria**:
+  - Given an overdue promise, when I open the Today tab of the panel, then it is first among tasks, and Done or Not a promise removes it everywhere.
   - Given my plan for this week and a follow-up step in the same thread, the scan keeps one promise. Morning handoff lists it. The day plan counts its session before PM work and reuses it on the next pass (`us_99_promises_thread_drives_a_session_before_pm`).
   - Given my own sent message "I'll look into the timeout" in the work feed, when it is stored, then a project of kind `promise` is tracked with the promised action, the message link (a reference: never read, never stale), who it was made to (the last other person in the thread, else the channel), and a due day when one is stated ("tomorrow", "by Friday", "next week", a date); a promise on a known project is a task under it; the feed's analysis still holds no message text (tests: `test_a_sent_message_i_ll_look_into_the_timeout_creates_a_tracked_promise_with_its_link`, `test_a_first_person_future_action_is_a_promise_with_its_due_day`, `test_a_promise_on_a_known_project_is_a_task_under_it`).
   - Given someone else's message, a personal one, or text that only sounds like a promise ("let me know", "I'll be out", "I can review it" with no deadline, a question), when it is stored, then nothing is tracked (tests: `test_other_text_is_not_a_promise`, `test_only_my_own_non_personal_sent_messages_hold_promises`).
@@ -2010,8 +2233,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer whose agent runs the live feed from the start of my day until wrap-up, **I want** every cycle to do the follow-up work for each new event (a reply draft, research for each link, review notes, the project update, one line per goal), as drafts only, **so that** I read and send instead of reading every message, opening every link, and writing every reply myself (issue #266).
+- **Panel**: Today
+- **As** an employee, **I want** links and follow-ups prepared for the asks that need them, **so that** I answer with context.
 - **Acceptance criteria**:
+  - Given a link that was not opened, when its ask shows on the Today tab of the panel, then it says why and offers the link without fetching a private address.
   - Given a cycle with a direct ask, when it runs, then a reply draft is saved at the ask's target through the safe save, judged on the thread's newest state (an emoji suggestion for a small ack, no text draft); a target that already holds a draft keeps it; each new event is followed up once (tests: `test_a_cycle_with_a_direct_ask_stores_a_reply_draft`, `test_a_small_ack_gets_an_emoji_suggestion_not_a_draft`, `test_a_new_event_is_followed_up_once_and_an_existing_draft_is_kept`).
   - Given a cycle with a link, when it runs, then each link of a kept event has a one-line summary or `opened: false` with the reason; links open only with `live_open_links` on (default off: the reason says so and the link stays pending for the agent); never a private or local address, a project reference, or more than 1 MB; with reading off the reason says so (tests: `test_a_cycle_with_a_link_stores_research_or_a_reason`, `test_with_reading_off_a_link_gets_a_reason_and_stays_for_the_agent`, `test_with_live_open_links_off_nothing_is_fetched`, `test_with_live_open_links_on_a_private_or_loopback_link_is_skipped`, `test_a_large_page_is_cut_at_the_size_cap`, `test_a_link_marked_as_a_project_reference_is_not_opened`, `test_an_http_protocol_error_while_reading_a_link_is_a_reason`).
   - Given a review asked of me, when the cycle runs, then review notes are drafted with the link and a checklist, never posted, and an ask already answered gets none; given a project whose source matches a link, then the event is attached to it and the change recorded, one update per project per cycle (tests: `test_a_review_asked_of_you_gets_review_notes_drafted`, `test_an_answered_ask_gets_no_review_notes`, `test_an_event_is_attached_to_its_project_and_the_change_recorded`, `test_one_project_update_per_project_per_cycle`).
@@ -2036,8 +2261,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent watches my work day, **I want** one watch loop that runs the live feed and each step's cycle under one lock, at an interval measured from real cycles, with every loop recorded, **so that** cycles never pile up or overlap, I never re-arm a timer by hand, and nothing keeps running after end of day (issue #264).
+- **Panel**: None (background watch loop)
+- **As** an employee, **I want** watching to continue between my looks, **so that** the panel is current when I open it.
 - **Acceptance criteria**:
+  - Given a stopped watch loop, when I open the panel, then Today says when data was last refreshed and how to restart, and no second loop starts.
   - Given a pass running, when another `careerbrew day loop pass` starts, then it exits at once with `skipped: previous cycle running`, runs no step, and is not measured (tests: `a_pass_that_starts_while_one_runs_is_skipped`, `each_pass_measures_itself_and_a_skipped_one_is_not_measured`).
   - Given measured passes, when the next pass is armed, then the interval is 1.2 times the median of the last 10 passes (60 s to 1 h; 300 s before the first), and the pass names its next re-arm time; `day loop pass` and `catch-up` wake an agent, so they ask for at least `work_loop_min_seconds` (default 600), while `day loop run` keeps the measured time (#57, test: `a_pass_asks_an_agent_to_wait_ten_minutes_or_the_setting`); `day loop run` waits that interval between passes and stops within 5 s of end of day (tests: `the_interval_is_1_2_times_the_median_cycle_time`, `each_pass_measures_itself_and_a_skipped_one_is_not_measured`, `the_run_loop_re_arms_itself_and_stops_at_end_of_day`).
   - Given steps with `cycle:` and `watch:` inputs (`repo:`, `feed:`, `file:`), when a pass runs, then it runs `work live cycle` when the feed runs, and each step's cycle only when an input changed (every pass without inputs), with `CAREERBREW_WATCH_PHASE=skip` and its output discarded; a plugin's cycle runs only after `--allow-exec` (tests: `a_step_runs_when_a_watched_input_changed_and_always_without_one`, `the_pass_checks_the_live_feed_and_runs_a_started_one`, `a_cycle_runs_with_its_watch_phase_off_and_a_failed_one_is_named`, `a_plugin_cycle_runs_only_after_allow_exec`).
@@ -2058,8 +2285,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent runs my work day, **I want** the day to switch to wrap-up shortly before `work_end` and to end by itself at `work_end`, with careerbrew's own PM draft as the end-of-day output and tomorrow's handoff written from what is still open, **so that** I never have to type "end of day", no agent writes a second Today/Tomorrow report, and the next morning starts from what is really still open (issue #265).
+- **Panel**: Today
+- **As** an employee, **I want** to end the day from the panel with one update ready, **so that** I leave nothing half-recorded.
 - **Acceptance criteria**:
+  - Given I end the day, when the run finishes in the panel, then Today shows the update draft, keeps my edit, stops the loops and sends nothing by itself.
   - Given `work_end` and `work_wrap_minutes` (default 30), when the first watch pass at or after `work_end` minus the lead time runs, then the day switches to wrap-up once: the loops keep running, tomorrow's handoff is written, and one reminder pops up through the notifier (only with `notify_events` on; never a second one that day); at `work_end` the first pass ends the day by itself (tests: `test_wrap_up_starts_at_work_end_minus_the_lead_time`, `test_the_lead_time_is_a_setting`, `test_wrap_up_reminds_once_through_the_notifier`, `test_no_pop_up_when_notifications_are_off`, `test_a_pass_in_wrap_up_keeps_the_cycles_running`, `test_a_pass_at_work_end_ends_the_day_and_the_run_loop_stops`, `test_plan_names_the_wrap_up_time_and_phase`).
   - Given the day already ended, or two watch passes at `work_end`, when end of day runs again, then nothing changes: it claims the day's `end` record under the day file's lock first, and the clock check runs inside the pass lock. A Mac asleep through midnight skips that day's end: the clock ends a day only on a pass that day (tests: `test_a_second_end_of_day_changes_nothing_and_returns_the_first`, `test_the_clock_check_runs_inside_the_pass_lock`, `test_two_writers_of_one_handoff_keep_both_items`).
   - Given a work day, when `careerbrew day end` runs (or the clock ends the day), then its output is careerbrew's PM draft (the owner's edit wins) with the Dashboard link, it writes no report of its own, it stops careerbrew's loops, and it keeps every key of the day file it does not own (tests: `test_end_of_day_output_is_the_pm_draft_not_a_new_report`, `test_the_pm_draft_the_owner_edited_is_the_one_shown`, `test_day_end_cli_prints_counts_not_the_draft_for_an_agent`, `test_end_of_day_stops_the_loops`, `test_wrap_up_keeps_the_rows_and_start_record_of_the_day_file`).
@@ -2079,8 +2308,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner whose agent runs my work day, **I want** the main session to run only the work process and each pressing project to get one session, reused all day, that writes its steps, project updates, questions, and claims to careerbrew and ends with its project's handoff, **so that** the main session's context stays small, two sessions never write the same draft, and I get one dashboard and one ask, not one per session (issue #274).
+- **Panel**: Today
+- **As** an owner with several project sessions, **I want** each session under its project's task, **so that** one place shows everything that waits for me.
 - **Acceptance criteria**:
+  - Given questions from several sessions, when I open the Today tab of the panel, then they are one batch of decisions, each opening its original session.
   - With no open asks or work in flight, a session with a handoff shows 🟡 after `work session pr-state <id> ready` and ⚪ after `merged`. Listing uses the saved state offline.
   - Given standing rules on a project, the session contract instructs each pass to read the current snapshot and block that project's pass if policy refuses; restricted output hides their text (#438; `step_map_b.rs`, `us-107-project-sessions.sh`, `026-project-sessions.yaml`). Agent compliance is evaluated separately.
   - Given a project, when the agent runs `careerbrew work session open <project> --id <id>`, then one session is recorded (and recorded as a `session` loop that `day loop end` checks); later that day `open <project>` returns the same session, a second id for the project and a session past `work_session_cap` (1 to 20; an earlier-day or ended record takes no seat, issue #47) are refused with the fix, and a session from an earlier day is stale, never reused (tests: `test_thirteen_sessions_open_under_a_cap_of_twenty`, `test_a_session_with_a_handoff_still_counts_against_the_cap`, `test_sweep_keeps_an_earlier_day_session_that_is_still_running`, `test_sweep_archives_earlier_day_records_with_a_handoff_and_lists_the_rest`, `test_a_project_gets_one_session_reused_all_day`, `test_a_session_past_the_cap_is_refused_with_the_fix`, `test_opening_records_a_session_loop_that_day_loop_end_checks`, `test_a_session_from_an_earlier_day_is_stale_and_not_reused`).
@@ -2117,8 +2348,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** the owner, **I want** to review proposed outcomes for promises in sent PM updates, **so that** a moved promise keeps its identity and my decision controls its status.
+- **Panel**: Menu
+- **As** an employee, **I want** promise outcomes recorded, **so that** I learn whether I keep what I commit to.
 - **Acceptance criteria**:
+  - Given a closed promise, when I open Menu > History in the panel, then its outcome is listed and Today no longer shows it.
   - Given a repeated Tomorrow item and an exact sent receipt, when outcomes are reviewed, then show a moved proposal without creating another promise. Preserve ambiguous items and refuse missing or stale receipt bindings.
   - Given a current proposal, when the owner confirms it, then accept it. Reject stale, repeated, and unconfirmed decisions.
   - Given a creation-day window, when statistics are requested, then report made, kept on time, kept late, moved, dropped, not mentioned, and median days to keep.
@@ -2134,8 +2367,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a careerbrew user, **I want** to switch an action between Python and `careerbrew-native` without editing code, **so that** I can roll back one action and keep the same rows.
+- **Panel**: Menu
+- **As** a user, **I want** a native checkout switch I run from the menu or terminal, **so that** an upgrade keeps my panel working.
 - **Acceptance criteria**:
+  - Given a failed switch, when I open the panel, then the previous version still serves it and one notice names the fix.
   - Given the committed `config/native-routes.txt` with `actions native`, when I run `careerbrew actions --json`, then `careerbrew-native` answers.
   - Given `actions` routed native (the route line, or `CAREERBREW_ROUTE_ACTIONS=native`), when I run `careerbrew actions --json`, then `careerbrew-native` returns the recorded row bytes under `.actions` (#57).
   - Given a rollback (`CAREERBREW_NATIVE=off`, `CAREERBREW_ROUTE_ACTIONS=python`, or a missing binary), when I run the same command, then Python prints a bare array of the same rows. A missing binary logs `cli.native_fallback`.
@@ -2152,8 +2387,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner who wants to replace a salary with income from my own software, **I want** `/work indie` to treat each personal repo as a bet with a hypothesis, a metric, a success line and a pivot line, and to put agent sessions on the bets whose work pays back, **so that** every day with my agents moves me closer to that income at a lower cost per outcome.
+- **Panel**: Menu
+- **As** the owner on a personal machine, **I want** my side bets as a menu item, **so that** they never crowd the job search or appear at work.
 - **Acceptance criteria**:
+  - Given a corporate machine, when I open the panel menu, then there is no bets item and no bet is read.
   - Given personal repos under `indie_roots`, when I run `careerbrew indie run --json`, then every repo is a bet with a rank, a reason, and a next action; a bet with no hypothesis is a question for me and gets no session.
   - Given a bet, when an agent runs `careerbrew indie decide <bet> activate` with no `--yes` or with a field missing, then it is refused: only I activate, pause, pivot, or kill a bet.
   - Given an active bet with a tagged, unblocked task in its project's `TASKS.md`, the plan selects the first such task. With no match it selects the first open, unblocked task.
@@ -2176,8 +2413,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** the owner of both runners, **I want** the indie track (the founder) and the work-day track (the operator) to detect each other's new lessons and source changes and to trial them on their own metrics, **so that** a gain on one side reaches the other and neither falls behind.
+- **Panel**: None (development process between tracks)
+- **As** the owner, **I want** the indie and work tracks to trade improvements behind the scenes, **so that** the one panel gets better without my sorting.
 - **Acceptance criteria**:
+  - Given a traded improvement, when it ships, then it lands in an existing panel tab or menu item and no track adds its own page.
   - Given a new numbered lesson or source commit on one side, when I run `careerbrew peer status --for <other side> --json`, then it lists the lesson as unreviewed and the commits since that side's review marker, with the next step.
   - Given a side with an open trial, when it starts a second one or closes the first before 3 days, then the command is refused: one change at a time.
   - Given a trial of 3 days or more, when it closes, then the verdict is KEEP, REVERT, or NEUTRAL by a 10% margin on the side's own metric, NO-DATA when there is no number, and the command prints the adopted or declined line for the side's `LESSONS.md`.
@@ -2195,8 +2434,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner who is not sure how a project leads to income, **I want** five full bet options that five independent judges all pass, **so that** I can pick or edit one in a minute and the project can get agent time.
+- **Panel**: Menu
+- **As** the owner, **I want** bet options compared before I commit, **so that** I choose with evidence.
 - **Acceptance criteria**:
+  - Given options that need a choice, when I open the panel, then Today shows one decision on a personal machine and the full comparison is under Menu.
   - Given a bet with no hypothesis, when I say "I'm not sure", then the `careerbrew-bet-options` skill drafts candidates from public facts and has five judges (demand, income, measure, solo, skeptic) grade each one.
   - Given a candidate that fails any judge after one fix round, when the options are shown, then it is not in the list, and the list is never padded.
   - Given a shown option, when I have not picked it, then no agent saves or activates it: a saved option is still a question until I say yes, and its text never prints.
@@ -2212,8 +2453,12 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner who runs many agent sessions at once, **I want** the main `/work` session to keep one page of the day, **so that** I see in one place what needs me, what each session is doing, and what merged today.
+- **Panel**: Today
+- **As** an owner who runs many agent sessions at once, **I want** the panel to show what needs me, what each session is doing and what merged today, **so that** I run everything from one place.
 - **Acceptance criteria**:
+  - Given an old link to the day page or a saved session report, when I open it in the panel, then it lands on Today or that report under Menu > History without losing it.
+  - Given a corporate machine, when the panel lists sessions, then it lists no personal-only session or job title and runs no personal request.
+  - Given a worker that needs approval, when I pick it on the Today tab of the panel, then its original desktop app comes forward for the chat and approval, and the panel answers nothing itself.
   - Given repeated desktop starts, when a project and a nested worker appear, then the local panel lists each once and requests the existing window on click.
   - Given the host's session list as JSON on stdin, when the main session runs `careerbrew day sessions-page`, then one run page shows totals, Needed from you (every open ask), Sessions sorted 🔴 🟡 🟢 ⚪ with a totals row, and Done today (merged `feat`, `fix`, `perf` PRs and decisions).
   - Given a session careerbrew also records, when the page is built, then careerbrew's attention wins, and a host `running: true` lifts it to working unless an ask is open; a host-only session is working when running, else soon.
@@ -2232,8 +2477,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** an owner who took about 234 hours over 39 weeks to get the last offer, **I want** careerbrew to plan the next search week by week and to count my hours, my funnel, and my practice against that baseline, **so that** I can see each week whether the search is 3x cheaper, and change the approach when a pivot line is crossed.
+- **Panel**: Jobs
+- **As** a job seeker, **I want** my dated search plan in the Jobs tab, **so that** I know this week's target without a separate page.
 - **Acceptance criteria**:
+  - Given a saved plan, when I open the Jobs tab of the panel, then this week's hours, applications and next date come first and the full schedule opens under it.
   - Given a start day and no saved strategy or 2027 preferences, when I run `careerbrew jobs plan`, then a dated 13-week starter plan with phases (positioning, target list, applications and referrals, interview loops, negotiation) is saved to my private data; every week names its hours (never over 8) and its outcome, and the run page shows the total against the baseline as a % change.
   - Given a saved switch strategy, `jobs plan` uses its dated weeks and hour budgets. Command center shows the private tasks and application dates. Planned weeks appear in a schedule. Writing the plan never completes a week. If `jobs/preferences-2027.yaml` exists, even with only `{}`, I need a saved schedule. If I have no strategy yet, the command names the file and tells me how to create dated weeks with hours and retry without losing my preferences.
   - Week 1 opens the worked staff system design lesson. Weeks 6 to 10 budget 1.5 hours each for attending interviews. A start after the current local day is refused before saving the plan or search settings.
@@ -2266,19 +2513,21 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a programmer looking for my next job, **I want** one private page with my target and its timeline, my ranked target companies, the latest matching openings, this week's job news, my pipeline with its pass rates, my hours against the plan, and the next 3 actions, **so that** I open one page each day instead of five, and always know what moves the search most.
+- **Panel**: Jobs
+- **As** a job seeker, **I want** the Jobs tab to open on my next actions and pipeline, **so that** openings, plan and news are one link away.
 - **Acceptance criteria**:
+  - Given an old command center or job hunt link, when I open it, then the Jobs tab of the panel shows the matching section, reads without writing and is refused on a corporate machine.
   - Given a job-search goal with a date (the day the new job starts), when I open Command center, then Target and timeline shows the role and milestones planned back from that day (applications, first screens, last onsites, offer and notice, the longest gap I accept), each as "Tue Mar 12" with how many days away, and the next one marked. The lead times come from `jobs/target.yaml`; a bad value falls back to its default and the page names the key, never the value.
   - Given career-ops evaluation reports (from `careerbrew ops run scan` and its evaluation mode), when I open it, then Latest openings shows the best 8 by score, best first, each with its score out of 100 and a role link that opens in a new tab. Where and Pay appear when a listed report supplies the corresponding field, each row shows its report number (for `careerbrew jobs choose`), and a company already spent this season or a posting whose newest career-ops liveness verdict is `expired` goes last; a closed posting is marked "posting closed". Target companies follows reports scored after the last `jobs strategy` too.
   - Given `jobs_scan_daily` on (issue #650), when I open Command center, then Latest openings shows the day watcher's last daily scan: its day and time, how many new postings passed my filters, and the ok and failed days of the last 7. A scan that has not run yet, failed, has not run for 3 days, or cannot be read is a warning that names `careerbrew ops status`. With the setting off the line is hidden. It shows counts, times and careerbrew's own error words, never a posting.
-  - Given a career-ops scan (it writes no report, only `data/scan-history.tsv` and the inbox `data/pipeline.md`), when the inbox holds N unchecked postings, then Next 3 actions asks to evaluate N new postings with `careerbrew ops mode pipeline` and not to scan again; when the inbox is empty, it asks for a scan only once the last scan, dated from those two files (or the newest report when neither exists), is 7 days old.
-  - Given applications in career-ops's tracker or logged with `careerbrew jobs log`, when I open it, then Pipeline shows the funnel, the stage pass rates, any crossed pivot line, and each live application with its last change; one with no change for 7 days or more gets a follow-up action that names the tracker that holds it, and a `screen` or `onsite` recorded in the last 14 days puts "Prep for <company> <stage>" first in Next 3 actions, with `careerbrew ops mode interview-prep` (one at a time, the onsite first; issue #720).
+  - Given a career-ops scan (it writes no report, only `data/scan-history.tsv` and the inbox `data/pipeline.md`), when the inbox holds N unchecked postings, then Next 3 actions on the Jobs tab asks to evaluate N new postings with `careerbrew ops mode pipeline` and not to scan again; when the inbox is empty, it asks for a scan only once the last scan, dated from those two files (or the newest report when neither exists), is 7 days old.
+  - Given applications in career-ops's tracker or logged with `careerbrew jobs log`, when I open the Jobs tab, then Pipeline shows the funnel, the stage pass rates, any crossed pivot line, and each live application with its last change; one with no change for 7 days or more gets a follow-up action that names the tracker that holds it, and a `screen` or `onsite` recorded in the last 14 days puts "Prep for <company> <stage>" first in Next 3 actions, with `careerbrew ops mode interview-prep` (one at a time, the onsite first; issue #720).
   - Given a newest `out/reports/job-trends-<date>.html` page, when I open it, then This week's job news shows its title and the first items of each section as plain text (no script runs).
   - Given a newest `out/reports/job-switch-<date>.json` (version 1, written by the company-shortlist and switch-strategy skills), when I open it, then Companies to apply to ranks the companies that can hire me remote in Canada (Yes or Region) by goal fit in code, ties by pay, then AI, then name, in at most 6 columns with a link to each proof post and its date, one expandable card per company, the Ask-first companies apart with their ask-by day, and the excluded ones with their evidence; Study plan marks this week and shows the next 4 weeks with all weeks behind Show all; Measures shows each measure's target, pivot and command. A broken file shows only its problem, a bad or repeated row is named by place and field, a measure without a baseline, target, numeric pivot or `careerbrew` command, a loop part (system design, behavioral, technical deep dive) no week drills, a learning rule without a source, and a week over my weekly hour limit, and a week whose `hours` is missing, text, zero or negative (named `weeks[N].hours`, never by value) are plan problems, a file whose name holds no real day is named under its own path with the step to rename or delete it, the where-remote and when-to-apply cells keep about 15 words with the rest in the card, Study plan shows the loop coverage and the cited learning rules, after the last week the plan says it ended and shows its last weeks, open questions and what to study show in Study plan, a passed ask-by or open-question date reads "passed: re-check", and only `https://` links reach the page; what to study shows each resource's Date checked, and a resource link that is missing or not `https://` is a plan problem (#768).
   - Given I set my weekly pace with `jobs search-start --hours-per-week`, when I open Command center, then Study plan flags each week above that pace. A week equal to my pace fits, including a 10 h week when I set 10 h (issue #762; `test_study_plan_flags_exactly_the_weeks_over_the_saved_pace`).
   - Given a job-switch file with study weeks and a job-search goal, when the study plan's last week ends after the offer date, then Target and timeline warns that the plan ends late, counted from that last week and not from the generic `jobs plan` weeks, and Next 3 actions shows no generic plan step beside Study week N (issue 825).
-  - Given a job-switch file 7 days old or more, or an ask-by or open-question date that has passed, when I open it, then Next 3 actions includes "Re-check the shortlist" with how many dates passed and how old the file is (issue 831).
-  - Given any data folder, even an empty one, when I open it, then every block shows, an empty block names the command that fills it, and Next 3 actions lists at most 3 actions, most urgent first, each with why and its command.
+  - Given a job-switch file 7 days old or more, or an ask-by or open-question date that has passed, when I open the Jobs tab, then Next 3 actions includes "Re-check the shortlist" with how many dates passed and how old the file is (issue 831).
+  - Given any data folder, even an empty one, when I open Jobs and Command center, then every block shows, an empty block names the command that fills it, and Next 3 actions lists at most 3 actions, most urgent first, each with why and its command.
   - Given a saved job-switch plan with more than 4 weeks in a row without a behavioral drill, no mock or practice interview before the last top-pick application, a Day 1 line that names no lesson command, or an undated drill-score baseline, or a miss on the skill's plan quality checklist (a go / no-go with no single pass and fail rule, a fallback that names no listed company, too few warm-ups for the pivot, no time or shrunk block for interviews, no scored special round or coding mock in a Top pick week, no booked outside partner or low-score step, a later phase with no measure; issue 1497), when the switch-strategy skill runs `switch-report gaps` on it, then each gap is a line that names the next step; `employer` refuses a line that sends me to my employer, and `work-words` names job-search words in a text for work (issue 1331; `crates/reports/src/plan_checks.rs` and `plan_rules.rs`). Command center shows these gaps only after its page moves to Rust.
   - Given the page is open, when it loads, then it changes no file and sends no write: `/api/changes` does not move.
   - Given a corporate-role machine, when the page or `/api/jobs/search` is asked for, then it is refused like every job-hunt view.
@@ -2294,8 +2543,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee getting ready for a job search, **I want** one private page that lists each work accomplishment with its proof links and suggests a LinkedIn headline, about text and role bullets, **so that** I can show results in interviews and on my profile without anything confidential.
+- **Panel**: Menu
+- **As** an employee, **I want** a proof pack of my results from my work record, **so that** I update my profile with checked facts.
 - **Acceptance criteria**:
+  - Given held-back internal items, when I build the pack from Menu > Work evidence in the panel, then they show as held back and their text is never displayed.
   - Given evidence and an installed plugin whose manifest has `provides: {proofs: proofs.yaml}`, when I run `careerbrew work linkedin --pack`, then one run page lists every accomplishment from both, however many there are, with its numbers and proof links, and a suggested headline, about text and role bullets.
   - Given an internal project name in my or a plugin's sensitive terms, a ticket key, an internal URL, or a PR in a repo that is not in `public_repos`, when the pack is built, then none of them is on the page or in stdout; each dropped item shows as "held back: internal" with no text, and numbers and role titles stay.
   - Given a row held back for an unusual word, when I read the page, then the row says "held back: internal (unusual word: <word>)", common public tech words (gRPC, iPhone, event-driven, server-side) never hold a row back, and a word I list under `approved_words` in profile.yaml keeps its row; an approved word never lets a sensitive term, ticket key or link through (issue #791).
@@ -2315,8 +2566,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner who runs several personal projects as income bets, **I want** one page that shows all of them at once with every useful fact (users, revenue, open source, license, free CI, Rust, the task backend, the bet and its deadline, the next goal), each with its source or why it is unknown, **so that** I see in one look which project needs me now and what to fill in next.
+- **Panel**: Menu
+- **As** the owner on a personal machine, **I want** the indie dashboard in the menu, **so that** bets that need me are still easy to find.
 - **Acceptance criteria**:
+  - Given a bet past its deadline, when I open the panel, then Today shows one decision and Menu opens the full board, and a corporate machine shows neither.
   - Given personal repos under `indie_roots` with bets, when I open the Indie view or run `careerbrew indie dashboard`, then every bet that is not killed shows, the ones that need me now first (deadline passed, red CI, held, folder gone), with a totals footer.
   - Given a fact careerbrew cannot read (no source, no gh, no license file), when the page shows it, then it says Unknown, why, and the command that fills it.
   - Given a users command, a read-only Stripe key reference, or a value I typed, when the page shows users or MRR, then it names the source and the % change against the newest reading of an earlier day; last month's revenue comes from `careerbrew indie income` with its % change.
@@ -2336,8 +2589,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** an owner whose four tools (careerbrew, agentbrew, dotfiles, tasks-md) are career enablers for a remote staff+ job, **I want** to record each career gain with one evidence pointer and have three blind judges decide whether the tool caused it, **so that** each `/work indie` enabler bet measures real career gains, not effort.
+- **Panel**: Menu
+- **As** the owner, **I want** career gains per tool in history, **so that** I keep only the tools that help my career.
 - **Acceptance criteria**:
+  - Given a judged gain, when I open Menu > History in the panel, then it lists the gain with its evidence and Today is unchanged.
   - Given an `enabler` bet, when I record a gain for it, then no code change is needed and the judges read its role from its `VISION.md` as data, and `judge` shows that text. The four built-ins keep their built-in role. A missing or unreadable description or damaged data leaves that gain pending with a reason, and a batch judges and names every other gain. A name with no bet that is not built in is refused.
   - Given a stage, a tool, a one-line how, an evidence pointer that exists (a public PR or commit URL, an event id, or a drill score id) and the month's tool spend, when I run `careerbrew career gain add`, then the gain is saved encrypted under my private data, and output and events never hold my how text.
   - Given a pending gain and a model that answers, when I run `careerbrew career gain judge`, then three judges, each a fresh call that sees only the content-free record, answer caused, helped or no, and the gain is confirmed when 2 of 3 say caused or helped and cite the pointer.
@@ -2357,8 +2612,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** an owner who wants a remote staff+ job, **I want** an agent to ask me questions, compare strategies, list real sourced companies with their interview loops and plan my study hours, **so that** I follow one dated plan instead of guessing.
+- **Panel**: Jobs
+- **As** a job seeker, **I want** a weekly switch plan I can follow from Jobs, **so that** I change jobs without redoing the research.
 - **Acceptance criteria**:
+  - Given a saved switch plan, when I open the Jobs tab of the panel, then this week's steps show with their hours and study steps open in Practice.
   - Given my profile and answers, when I ask for a job-switch strategy, then the agent compares 2 or 3 strategies, recommends one, and writes a dated plan with a measure table and open questions to a private report.
   - Given my criteria, when I ask for a company shortlist, then every fact has a source link and a checked date, and facts it could not open go to an Unverified section.
   - The private report preserves pay and remote quotes, each company's Sources read list, and the date checked for each study resource.
@@ -2377,8 +2634,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** an owner who wants a remote staff+ job, **I want** a shortlist of real companies with each interview loop, **so that** my job-switch plan (US-121) rests on facts I can check.
+- **Panel**: Jobs
+- **As** a job seeker, **I want** a ranked company shortlist in Jobs, **so that** I apply where I can be hired and want to work.
 - **Acceptance criteria**:
+  - Given a shortlist, when I open the Jobs tab of the panel, then companies show ranked with their reason, and applying stays my own action.
   - Given my criteria, when I ask for a company shortlist, then every fact has a source link and a checked date, and facts it could not open go to an Unverified section.
   - Each sourced pay and remote cell quotes 15 words or fewer. Each researched company has a Sources read list that includes failed reads.
   - Given a request to apply or message a company, when the skill runs, then it refuses and only plans.
@@ -2395,8 +2654,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** an owner who wants a remote staff+ job, **I want** a study plan that fits my weekly hours, **so that** my job-switch plan (US-121) rests on facts I can check.
+- **Panel**: Practice
+- **As** a learner, **I want** my study hours recorded as I practice, **so that** I see whether I keep my weekly pace.
 - **Acceptance criteria**:
+  - Given finished practice, when I open the Practice tab of the panel, then this week's hours against my pace show once and are not counted twice after a repeat start.
   - Given the strategy, when I ask for a study plan, then it covers system design, behavioral and a technical deep dive. Each study week pairs two different round types inside my weekly hours. Each learning rule cites its source.
   - Skill gaps come from `profile.yaml` and the shortlist loops (`careerbrew interview <company>`); `careerbrew jobs interview-gaps` only picks companies that still need sourced-loop research, and every `careerbrew` command the skill names (such as `careerbrew cards next`) parses.
   - The study plan uses supported metric names from `careerbrew jobs metric --help`. External mock scores and design doc completion are weekly done checks.
@@ -2414,9 +2675,15 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an owner who uses careerbrew on a corporate machine, on a personal machine, and while I look for a job, **I want** one `/work` command that reads the machine and my settings and runs the right tracks, **so that** I never pick between `/work indie` and `/work learn`, and every improvement lands in the one main feature.
+- **Panel**: Today
+- **As** an owner on work and personal machines, including while I look for a job, **I want** `/work` to read the machine and open the one panel with the right tracks, **so that** I never pick a mode or a page.
 - **Acceptance criteria**:
+  - Given a second `/work` start or an old view link, when the panel is already open, then the same panel comes forward on the matching tab with no extra dashboard tab, duplicate session or changed draft.
+  - Given a corporate machine, when `/work` opens the panel, then no job or personal track runs, the panel shows no Jobs tab, and no personal request is made.
+  - Given a task with a running worker, when I choose it in the panel, then the handoff returns me to its original desktop app session, and where focus is not possible the panel names the remaining step.
   - Given a coding exercise, when I practice in a desktop app, then Interview Vim uses that app's terminal and keeps my edits on repeat starts.
+  - Given a request from Claude Code, Codex or Orca, when the panel opens, then it uses that app's own controls and pairing and starts no other app and no Chrome; another app comes forward only when I click a worker that runs there.
+  - Given a panel already open in the current pane, when I start `/work` again, then that pane is reused and the chat does not repeat its local address, so no second tab opens.
   - Given a missing token, when I run `/work`, then I get one terminal command and no request to paste a secret in chat. Given a completed connection, when I start again, then it asks nothing (test: `ask_once_for_the_first_missing_key_and_skip_completed_inputs`).
   - Given a work machine, when I start for the first time today, then the brief opens without waiting. A stalled check leaves the other results on screen. A failed display retries on the next start (tests: `stalled_check_leaves_the_brief_and_other_results_available`, `failed_display_retries_with_one_local_hint`).
   - Given a personal machine or a second start today, when I run `/work`, then no second set of checks starts, even while the first display is open (test: `concurrent_starts_display_once_and_keep_results_off_both_streams`).
@@ -2434,11 +2701,12 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
   - Given `work_weekly_maintenance` on and a personal machine, when `day run` runs, then it starts `dotfiles maintenance work-session` and does not wait for it. Dotfiles runs one pass in seven days. A missing command or a failed pass leaves the session as it is.
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
 - **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
-- **Web views**: none
+- **Web views**: Today, Job hunt, Practice
 
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+| signed-in narrow panel, worker handoff, Practice after reload, corporate restrictions | `web/e2e/work-panel.spec.ts` | none |
 | update timing, changed skill, consent, repeat fault and outgoing privacy check | `crates/cbcli/tests/common/work_update.rs` | `cli.run` |
 | the first work session of the week starts the weekly Mac pass | `crates/cbcli/tests/step_weekly_maintenance.rs` | none |
 
@@ -2468,8 +2736,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** an owner who studies flashcards for a staff+ interview loop, **I want** one skill that checks every card I have against sourced card-writing rules and keeps, rewrites, merges, deletes or adds cards, **so that** each review covers one current fact and I never study the same thing twice.
+- **Panel**: Practice
+- **As** a learner, **I want** cards rewritten after I report them, **so that** Practice stays clear and correct.
 - **Acceptance criteria**:
+  - Given a reported card, when its rewrite passes checks, then it returns in the Practice tab of the panel with its review history kept.
   - Given public and private cards, when I run `scripts/card-refresh.sh check`, then it prints per deck how many cards need review and why, as reason codes only, ends with `rules <hash>: N change(s) needed`, and exits 0 only at 0 (test: `test_every_card_needs_review_until_it_is_stamped_then_check_passes`).
   - Given a plan that breaks a hard rule (no question mark, an answer over 60 words, more than 3 list lines, markup outside code), when I apply it, then it is refused and nothing is written; `--dry-run` writes nothing either (test: `test_the_hard_rules_refuse_a_plan_and_write_nothing`).
   - Given a merge, a rewrite or a delete, when I apply it, then a merge keeps the target's id and moves the private matches to it, a rewrite keeps the id and its review history, and a delete reports the review history it stops (tests: `test_merge_keeps_the_target_and_its_private_matches`, `test_a_rewrite_keeps_the_card_id_and_its_review_history`).
@@ -2487,8 +2757,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a programmer looking for a job, **I want** careerbrew to run career-ops, the open-source job-search engine, for every step it covers, **so that** I get its scans, scoring, CVs, tracker and interview prep without careerbrew rebuilding them, and careerbrew adds only its own extras.
+- **Panel**: Menu
+- **As** a job seeker who uses career-ops, **I want** its scripts reachable from the menu and its results in Jobs, **so that** I never switch to a second dashboard.
 - **Acceptance criteria**:
+  - Given a career-ops run started from Menu > Actions in the panel, when it finishes, then its output shows there, new reports reach Jobs, and no second server or dashboard opens.
   - Given the repo, when I run `careerbrew ops coverage`, then every feature of the pinned release has a line in `config/career-ops.yaml` (run, mode, or skip with a why) and it exits 0; an unmapped, stale or invalid feature exits 1 (tests: `test_the_manifest_maps_every_feature_of_the_pinned_release_and_nothing_else`, `test_coverage_cli_exits_1_on_an_unmapped_checkout_feature`).
   - Given Node 22.13+ on 22.x or Node 23.4+, when I run `careerbrew ops install`, then the pinned commit is fetched outside the repo, a checkout at another commit is refused, and career-ops's community asks are off (tests: `test_install_refuses_a_checkout_at_another_commit`, `test_install_turns_off_the_community_asks_and_needs_node_22`).
   - Given an install, when an agent follows a mode from `careerbrew ops mode <name>` in a shell with no `CAREER_OPS_ROOT`, then career-ops still writes its reports under `<data root>/career-ops`: install writes the checkout's `.career-ops-data` marker with that path, `ops status --json` reports `data_marker`, and `ops mode` restores a missing or stale marker (test: `test_install_writes_the_data_root_marker_so_agent_modes_find_it_without_the_env_var`).
@@ -2515,8 +2787,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner with about 30 minutes a day and several agent hosts (Claude, Codex, Kimi), **I want** `/work plan <plan>` to start one Orca worker per host on the plan's ready tasks and to merge only green, freshly reviewed PRs, **so that** the plan moves every day without me picking tasks or watching workers.
+- **Panel**: Today
+- **As** an employee, **I want** planned workers shown under the task they serve, **so that** I can check the split before it runs.
 - **Acceptance criteria**:
+  - Given a plan that needs my approval, when I open the Today tab of the panel, then the plan is a decision and approval happens in the original desktop session.
   - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
   - Given the `plan` track, when it loads, then its skill tells the coordinator to launch Kimi through Orca directly, to call a worker started only when `orca agent list --json` shows it working, and to merge only green PRs (evals: `work-plan-one-worker-per-host`, `work-plan-coordinator-merges-only-green`).
   - Given a careerbrew change of a worker, when `local-gate` is green and a fresh agent approved the exact commit, then the worker merges it itself; a commit after the review, or the author's own review, is refused; in every other repo, or with `work_plan_merge` set to `coordinator`, only this session merges (evals: `work-plan-worker-merges-after-fresh-review`, `work-plan-worker-refuses-a-stale-or-own-review`).
@@ -2536,8 +2810,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job search
-- **As** a programmer looking for a remote job, **I want** my agent to search and read LinkedIn jobs, companies, people and my own profile in a browser profile I sign into once, **so that** I stop copying postings by hand, while careerbrew can never send, connect, apply, save or mark a message as read for me and never copies a cookie from my normal browser.
+- **Panel**: Jobs
+- **As** a job seeker, **I want** LinkedIn facts read only when I ask, **so that** the Jobs tab has current context without risking my account.
 - **Acceptance criteria**:
+  - Given no sign-in or a corporate machine, when a LinkedIn read is wanted from the Jobs tab of the panel, then it says why it cannot run and nothing is posted or sent.
   - Given the `careerbrew-linkedin` MCP server, when an agent lists its tools, then it sees only the 11 allowlisted read tools, each marked `readOnlyHint` in the pinned release; every other upstream tool, a new one included, is hidden (tests: `test_a_tool_list_keeps_only_the_allowlist`, `test_every_allowed_tool_is_read_only_in_the_pinned_release`, `test_an_unknown_tool_is_hidden_and_refused`).
   - Given an agent, when it calls `get_inbox`, `get_conversation` or `search_conversations`, then careerbrew refuses it as read-only and the upstream never sees it: these open inbox rows, and LinkedIn marks an opened row as read (test: `test_a_conversation_reader_that_marks_messages_read_is_refused`).
   - Given an agent, when it calls an allowlisted tool, then the call reaches the upstream and its answer comes back; when it calls `send_message`, `reply_to_conversation`, `connect_with_person`, `submit_easy_apply`, `save_job`, `dismiss_job`, `archive_conversation` or `get_easy_apply_form`, then careerbrew refuses it and the upstream never sees it (tests: `test_an_allowed_call_reaches_the_upstream`, `test_every_write_tool_is_refused_before_the_upstream`).
@@ -2558,8 +2834,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an employee who writes LinkedIn updates, monthly updates, status updates and a promotion case from the same work, **I want** every judged proof (the claim, its status, my role, its metric and scope, and each source with a raw snapshot) kept in one encrypted store that never expires, **so that** no output collects or judges the same evidence again and no proof is lost when a 24-hour cache expires.
+- **Panel**: Menu
+- **As** an employee, **I want** stored proofs I can correct in my work record, **so that** every claim I reuse is true.
 - **Acceptance criteria**:
+  - Given an unjudged or retired proof, when I open Menu > Work evidence in the panel, then it is marked as such and no draft on Today uses it.
   - Given a judge pass, when its proofs are saved with `careerbrew work proofs save --file <file> --verdict pass --round <n>`, then each proof is one encrypted record with its claim, day or window, project, status, role, co-owners, metric and scope, sources (URL, fetch time, snapshot), verdict and round, and the same source text is stored once.
   - Given a stored proof, when the same source URL (one source) or the same normalized claim (several sources) is saved again, then the record merges the sources and keeps the newest verdict, and no second record appears; an unjudged re-save never replaces a verdict. Two judged claims that cite one source URL stay two records, each with its own metric, and a raw row for that URL still merges into the judged proof (issue #672; test: `test_two_judged_claims_citing_one_url_stay_two_records_with_their_own_metrics`).
   - Given a stored proof, when I correct a field with a reason, then the old value, the reason and the time stay in its history and a later judge save does not undo the correction; when I retire it, then it stays in the file and the list and the views skip it.
@@ -2579,8 +2857,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a person who thinks about a new profession, **I want** public postings, pay and occupation data compared with my own education, pay floor, hours and past results, **so that** I decide on numbers I can check before I plan a search.
+- **Panel**: Jobs
+- **As** someone weighing a new profession, **I want** the question and its evidence in the Jobs tab, **so that** I decide from samples I checked.
 - **Acceptance criteria**:
+  - Given unmarked sample rows, when I mark them in the Jobs tab of the panel, then only my marks are saved and a weak sample hides the verdict.
   - Given two professions, a country and a workplace kind, when I run `careerbrew jobs profession check`, then one report covers each of 1 to 5 meanings of the target job: openings, what my education is enough for, posted pay against mine in one currency with base and total apart, the gaps, one first step, and the number of silent applications after which to change course.
   - Given a keyword rule, when its seeded sample (at most 30 rows) has a row with no label, then its count shows as "not checked" and no likelihood that needs it appears; the pay and education numbers of an unfinished sample do not show either.
   - Given a pay floor, the report compares yearly amounts, withholds the estimate when most pay readings are wrong, and recommends a new search when no opening pays enough.
@@ -2608,8 +2888,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a programmer choosing where and what to work on, **I want** pay, demand and work-permit facts by role, level and city from one place, **so that** a pay question and a savings question use the same rows.
+- **Panel**: Jobs
+- **As** a job seeker, **I want** pay shown beside each job with its source, **so that** I spend effort where it pays.
 - **Acceptance criteria**:
+  - Given a job with no pay fact, when it shows in the Jobs tab of the panel, then it says unknown with the source step and no figure is guessed.
   - Given the public facts, when I run `careerbrew jobs market`, then it shows pay rows, the postings behind each median, and hiring and permit facts with links, and says when the facts are stale (test: `test_the_plain_view_says_when_the_facts_are_stale`).
   - Given the same facts, when cashcast runs `jobs market --json`, then it gets one `careerbrew.jobs-market/1` object; `--role`, `--level` and `--city` filter pay, postings and hiring, and permits always print (tests: `test_the_json_contract`, `test_filters_keep_permits_and_hiring_rows_with_no_city`).
   - Given my own `jobs/market.yaml`, when I run `jobs market`, then my rows stay hidden and are only counted, also for a piped `--show`; with `--show` in my terminal or from cashcast my row wins by `id`, a new one is added, and each is marked private; a broken file gives a clear error (tests: `test_private_rows_are_hidden_without_show`, `test_private_rows_win_by_id_and_new_ids_are_added`, `test_a_broken_private_file_is_a_clear_error`).
@@ -2629,8 +2911,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a programmer who wants to move toward AI engineering without leaving my job, **I want** to set that as a goal on my work machine and see how much of my work already is AI engineering, **so that** each week I can take on more of it.
+- **Panel**: Menu
+- **As** an employee, **I want** to grow a goal into steps from the goals item, **so that** a big aim turns into today's work.
 - **Acceptance criteria**:
+  - Given a grown goal, when I accept its steps in the panel, then the first one appears on Today and the goal stays under Menu > Goals.
   - Given an agent without a terminal, when it tries to set a `grow` goal, then it is refused; only I set it (test: `test_only_the_owner_sets_a_grow_goal`).
   - Given no `grow` goal, when I run `careerbrew work growth`, then it names the one command that sets one, and nothing else in careerbrew changes (test: `test_without_a_grow_goal_the_key_only_says_how_to_set_one`).
   - Given a company plugin, when the native program is missing or fails, then the `growth` key says so in one sentence and the day still works (test: `test_a_missing_native_program_is_said_and_the_day_goes_on`).
@@ -2655,8 +2939,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a programmer with a growth goal, **I want** my AI tasks to move up and one new idea a day, **so that** I take on more AI work and still meet every deadline.
+- **Panel**: Today
+- **As** an employee, **I want** tasks an AI can do first to be offered that way, **so that** my own time goes where it is needed.
 - **Acceptance criteria**:
+  - Given an AI-first task, when I start it from the Today tab of the panel, then its worker shows under the task and anything risky waits for approval in the desktop app.
   - Given a `grow` goal, when careerbrew ranks my tasks, then an AI task gets 1.5 points plus up to 1.0 for the gap to the target, always less than a due date gets; with no goal every score is unchanged (test: `test_an_ai_task_ranks_up_only_with_a_goal_and_never_past_a_due_task`).
   - Given a task due in 2 days or less that ranks above an AI task with the goal off, when the goal ranks them, then it stays above it, whatever their sizes and even when the goal takes its `ai-*` tag (tests: `test_a_task_due_soon_stays_above_an_ai_task_of_another_size`, `test_a_due_task_stays_above_when_the_goal_takes_its_ai_tag`, `a_due_task_stays_above_when_the_goal_takes_its_ai_tag`).
   - Given a `grow` goal, when `/work` reads the report, then `order` lists the first open tasks in the planner's order, yesterday's unfinished ones first, and `idea` says today's real idea or why there is none (tests: `test_the_report_gets_the_planners_order_with_carry_over_first`, `todays_idea_is_the_real_one_and_a_lost_inbox_entry_comes_back`).
@@ -2673,8 +2959,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a programmer with a growth goal, **I want** one short AI lesson lane beside my work each day, **so that** I learn the skill without planning it.
+- **Panel**: Practice
+- **As** a learner, **I want** one short lesson a day in Practice, **so that** I keep learning without planning it.
 - **Acceptance criteria**:
+  - Given today's lesson is done, when I open the Practice tab of the panel again, then it shows as done and offers no second lesson question.
   - Given a corporate-role machine, when I set the goal, then it drives lessons and study blocks even while a promotion or custom goal is current, and job-hunt goals stay refused (test: `test_a_grow_goal_drives_study_over_promotion_only_on_a_corporate_machine`).
   - Given a corporate-role machine and an AI goal, when I finish the AI exercises, then the lessons stay on AI engineering: one drill a day, system design included, a repeat and a new drill in turn, and no other subject; a drill about my own past project never comes (tests: `test_the_work_lane_serves_the_whole_ai_course_and_nothing_else`, `after_the_ai_exercises_every_drill_follows_and_no_other_subject`).
   - Given `/work` on any day, when it reads `day run --json`, then `growth` is computed again from the goal: absent goal, a suggestion and no lane; a goal, its share, tasks, moves and the AI lesson lane (tests: `tests/e2e/us-135-ai-lesson-lane.sh`).
@@ -2695,8 +2983,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a programmer who learns on a work machine, **I want** my goal and answers to stay private and free of job-search words, **so that** I can use the lane at work without worry.
+- **Panel**: Menu
+- **As** an employee, **I want** a private growth goal that stays private, **so that** I work on a weakness without exposing it.
 - **Acceptance criteria**:
+  - Given a private goal on a work machine, when the panel or a shared page is produced, then its text appears only in my own local view and in no PM update or standup.
   - Given an agent that may not read business data, when it runs `work growth` or `day run`, then it gets task ids and areas, not titles, and not the goal's title or topics (test: `the_goals_own_words_are_hidden_as_task_titles_are`, `tests/e2e/us-136-growth-privacy.sh`).
   - Given everything the lane can show on a corporate machine, when the shared work-safe word list checks it, then it finds no job-search word (test: `tests/e2e/us-136-growth-privacy.sh`).
   - Given a corporate-role machine with a `grow` goal, when I set a job-hunt goal or start interview practice, then it is refused and says why (test: `tests/e2e/us-136-growth-privacy.sh`).
@@ -2713,8 +3003,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a programmer who runs `/work` all day, **I want** to see how many tokens each work day used, **so that** I can tell whether a change to the work day made it cheaper.
+- **Panel**: None (content-free token counting)
+- **As** the owner, **I want** token use measured without content, **so that** I can cut waste behind panel actions.
 - **Acceptance criteria**:
+  - Given runs started from the panel, when tokens are counted, then only counts are kept and no tab shows them unless I open history.
   - Given local Claude Code and Codex chats, when I run `careerbrew work tokens`, then each `/work` day shows new input, cached input, output and calls for the main session, each step and each project session, and the steps done (test: `counts_the_main_session_each_step_and_each_project_session_once`, `tests/e2e/us-137-work-tokens.sh`).
   - Given chats that hold any text, when the command answers, then the answer holds numbers, dates, step names and fixed labels only, and nothing is sent anywhere (test: `no_chat_text_reaches_an_answer`).
   - Given no `/work` chat, when I run it, then it says there is no data and gives no median (test: `no_chats_is_no_data`, `tests/e2e/us-137-work-tokens.sh`).
@@ -2736,8 +3028,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a project owner, **I want** to decide what happens to stalled items in short rounds, **so that** each item has a next step.
+- **Panel**: Today
+- **As** an employee, **I want** stalled items to come back to me as decisions, **so that** nothing dies quietly in a list.
 - **Acceptance criteria**:
+  - Given a task with no progress past its limit, when I open the Today tab of the panel, then it asks me to continue, drop or delegate it, once.
   - Given five open items, when I start a round, then the agent asks about at most four at once and keeps the fifth for the next batch.
   - Given an item waiting for replies, when I choose a dated deferral in my own words, then the agent updates the item and records my choice on the project.
   - Given a relayed approval, when I have not explicitly chosen to close that item, then it stays open.
@@ -2754,8 +3048,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 <!-- careerbrew:dual-host-shared-memory -->
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an engineer on a corporate machine, **I want** my company plugin to send anonymous usage counts to our Splunk HEC collector, **so that** we can measure use in our own log system.
+- **Panel**: None (log sink for companies)
+- **As** a company operator, **I want** content-free logs sent to the company's own place, **so that** rollout can be watched without reading anyone's work.
 - **Acceptance criteria**:
+  - Given a configured company sink, when the panel is used on a corporate machine, then only content-free events go there and no personal or job event is created.
   - Given a local plugin with a malformed or unsupported sink, when I add or refresh it, then careerbrew names the invalid field and leaves the installation intact (test: `telemetry_sink_validation_names_the_field_never_the_token`; e2e below).
   - Given an ask-mode collector, when I grant consent for a new destination or after opting out, then older rows stay local. Status names the collector, and a dry run leaves the log and cursor untouched (e2e below).
   - Given a plugin sink installed over existing PostHog consent, when I remove it and give PostHog a new yes, then only newer events and whole weeks are eligible (e2e below).
@@ -2775,8 +3071,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 ## US-138: Keep my recurring checks from going unseen
 
 - **Mode**: job helper
-- **As** an engineer who runs the same checks every week, **I want** careerbrew to keep when each one last ran, what it found and what is still pending, **so that** an overdue check does not go unseen.
+- **Panel**: Menu
+- **As** an employee, **I want** recurring checks managed in settings, **so that** repeated work runs without my memory.
 - **Acceptance criteria**:
+  - Given a failed recurring check, when I open the panel, then Today shows it once with its reason and Menu > Setup edits the schedule. (**Not shipped** on Today.)
   - Given a check I defined, when I record a run, then the list shows the last day, the result, the pending items, the next due day and its state (`never`, `overdue`, `due`, `ok`), with overdue rows first (e2e below; test: `a_state_follows_the_next_due_day`).
   - Given a check with many runs, when I record one more, then the last 20 are kept, encrypted like my other work records, and two sessions that write at once lose nothing; a run older than all 20 is refused, not called recorded (test: `a_check_keeps_its_last_runs_and_every_writer_at_once`; e2e below).
   - Given a plugin that provides `checks`, when its entry has `last_known`, then that run counts only until my first `done` (test: `last_known_counts_only_until_the_first_done`).
@@ -2796,8 +3094,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 ## US-139: Know before the monthly AI budget is gone
 
 - **Mode**: job helper
-- **As** an engineer with a monthly limit on AI usage, **I want** the start of my work day to show where the month is heading, **so that** I can slow down before the limit stops me.
+- **Panel**: Menu
+- **As** an employee, **I want** my AI budget in settings with a warning only when it matters, **so that** I do not run out in the middle of work.
 - **Acceptance criteria**:
+  - Given usage near the limit, when I open the panel, then Today shows one short warning and Menu > Setup holds the detail. (**Not shipped** on Today.)
   - Given the usage my agent's own tool reports, when it runs `day budget --spent --limit --currency`, then the reading is saved encrypted, and careerbrew signs in nowhere and reads no token (e2e below).
   - Given a saved reading, when the work day starts, then it shows spent, limit and the projected end of the calendar month; with nothing saved, the start says nothing about it (e2e below; test: `day_start_shows_the_budget_and_warns_twice_a_month`).
   - Given a projection over the limit, when the work day starts, then one warning names two cheaper choices: fewer worker sessions, and a cheaper model at low effort for small workers; it shows once a month and once more from the 15th (test: `day_start_shows_the_budget_and_warns_twice_a_month`).
@@ -2819,8 +3119,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 <!-- careerbrew:dual-host-shared-memory -->
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer in a long thread, **I want** an invite with an agenda drafted from it, **so that** the meeting starts from what was said.
+- **Panel**: Today
+- **As** an employee, **I want** a meeting invite drafted from the chat that needs it, **so that** I schedule without retyping the thread.
 - **Acceptance criteria**:
+  - Given a drafted invite, when I review it from its task on the Today tab of the panel, then it is created only after my approval in the desktop app.
   - Given a thread with an open question, when I ask for a meeting, then the draft has a title, a goal, the decisions, a timed agenda, reading and sources, and each choice the thread did not state says "proposed".
   - Given a draft with a claim the thread does not support, when the fresh judge checks it, then the claim is fixed or removed before I see it for approval.
   - Given a draft I have not approved word for word with its time, when I give any other answer, then no video meeting and no calendar event is created.
@@ -2837,8 +3139,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 <!-- careerbrew:dual-host-shared-memory -->
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** an engineer who presents a plan, **I want** one slide page built from my sources in a set layout, **so that** the room sees each conclusion and its date.
+- **Panel**: Menu
+- **As** an employee, **I want** slides for a meeting built from my planning sources, **so that** I present with little preparation.
 - **Acceptance criteria**:
+  - Given a meeting on Today that needs slides, when I request them from the task or Menu in the panel, then the worker shows under that task and nothing is shared without my yes.
   - Given the sources of a planning review, when I ask for a deck, then I get one HTML page whose content slides have an action title, the data date and their place, with a phone layout, keys and speaker notes.
   - Given a deck that lost one of these parts, when the check runs, then it names the part and fails.
   - Given a deck that passes, when I want to share it, then I see the assumptions and the open items first.
@@ -2855,8 +3159,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 <!-- careerbrew:dual-host-shared-memory -->
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a programmer changing my work routine, **I want** a count from each available source, **so that** I can keep changes that help and undo changes that hurt.
+- **Panel**: None (measurement of the work start)
+- **As** the owner, **I want** the time to a useful panel measured, **so that** a slower start is noticed and fixed.
 - **Acceptance criteria**:
+  - Given a start of `/work`, when timing is recorded, then it measures until the panel is useful and holds no content.
   - Given a work chat, when I run `work measure`, then it shows the first input context even if the tail is cut. A cut before the first call or more than 10% missing registered chats gives `no data`. I see the missing count beside the median.
   - Given a damaged baseline or daily file, when I run the report, then it names the file, leaves it alone and explains how to repair it.
   - Given the web form, when I select a recording option, then I must confirm before it runs.
@@ -2881,8 +3187,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 <!-- careerbrew:dual-host-shared-memory -->
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a programmer, **I want** the next step and rule for each track, **so that** I can start without loading every guide.
+- **Panel**: Today
+- **As** an employee, **I want** a short start brief as the top of Today, **so that** I know the day in a few seconds.
 - **Acceptance criteria**:
+  - Given a check still running, when I open the Today tab of the panel, then the brief already shows with that check named as pending.
   - Given either machine role, when I ask for `/work app`, `/work checkup [full]` or `/work grind`, then only that part runs. A plain start skips all three and saved day steps keep their original names.
   - Given a worker without a saved handover, when `work chat` reads 149,999 input tokens, then it exits 0. At 150,001 it exits 1 and asks for a handover of at most 2,000 characters.
   - Given one eligible issue and no known pending approvals, when the agent runs `work start` for Codex or Claude, then it gets a launch line and a complete first message of at most 4,000 characters. No worker starts.
@@ -2912,8 +3220,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 <!-- careerbrew:dual-host-shared-memory -->
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a programmer, **I want** to preview which tasks get the next slots, **so that** upkeep leaves time for my goals.
+- **Panel**: Today
+- **As** an employee, **I want** tasks derived from my goals on Today, **so that** daily work moves my goals.
 - **Acceptance criteria**:
+  - Given a goal with a ready task, when I open the Today tab of the panel, then the task shows its goal and appears only once.
   - Given a match from the local screen, when the stronger model reads public work, then it receives only the issue title and body as input data.
   - Given a local match without a stronger answer, when I reserve two unchanged private tasks, then both can start as goal work without the planner reading my goal. Editing the issue, visibility or goal invalidates the match.
   - Given a local match and a stronger call that reaches the screen deadline, when I reserve the unchanged task, then it counts as goal work and the stronger decision can still be retried.
@@ -2956,8 +3266,10 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 <!-- careerbrew:dual-host-shared-memory -->
 - **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
-- **As** a programmer with a growth goal, **I want** one short question beside my work, **so that** I can practice when I have time.
+- **Panel**: Practice
+- **As** a learner, **I want** a daily AI engineering lesson in Practice, on work and personal machines, **so that** my skills grow from general material only.
 - **Acceptance criteria**:
+  - Given a lesson graded today in another chat, when I open the Practice tab of the panel, then it reads as done, and on a corporate machine it uses no personal data or job query.
   - Given an open growth lane and no daily lesson setting, when I start work twice, then one teaching terminal opens. Outside Orca I get the start command. A failure leaves work running.
   - Given no goal, when I start work, then I get one setup suggestion. With daily lessons off, no chat opens.
   - Given a work machine, when I ask for Rust ownership or ten minutes, then the lesson changes and shows only general engineering material.

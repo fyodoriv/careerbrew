@@ -4,6 +4,7 @@ import { NOW, OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
 import type { BoardJob, DayLogView, FeedAsk, FeedAsks, FocusBlock, InboxItem, Jobs, ProjectRow, PromiseRow, Promises, ResultRow, RunSummary, StaleSource, Standup, StandupAction, StandupRow, Task, TierRow, Today, Work, WorkProject, WorkProjects } from "../src/api";
 import { PAGE_SIZE, VIEW_BLOCKS } from "../src/order";
 import { VIEWS } from "../src/router";
+import { openView } from "./open-view";
 
 // US-73, issue #146: every view puts the block you act on first at the top, in the order docs/web.md lists
 // (VIEW_BLOCKS), and a list of live data longer than its page shows one page, "Showing 1–10 of N", and Previous
@@ -114,8 +115,8 @@ test("a list longer than its page shows one page and Showing 1–10 of N, and th
   await expect(filter.getByRole("button", { name: "goal (4)" })).toHaveAttribute("aria-pressed", "true");
 
   // A link to the view starts on page 1 with no filter.
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Week", exact: true }).click();
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Today", exact: true }).click();
+  await openView(page, "Week");
+  await openView(page, "Today");
   await expect(pager).toContainText("Showing 1–10 of 23");
 
   // All clears a chosen filter: every kind again, from page 1, and the hash drops the filter.
@@ -141,7 +142,7 @@ test("error case: a page past the end shows the last page, and typed text never 
   expect(hash(page), "the app writes bare tokens only").toBe("#/today?suggestions=2");
 
   // A typed filter (Library) stays out of the URL.
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Library", exact: true }).click();
+  await openView(page, "Library");
   await page.getByLabel("Filter pages").fill("binary search");
   await expect(page.getByRole("link", { name: "How does binary search work?" })).toBeVisible();
   expect(hash(page)).toBe("#/library");
@@ -193,7 +194,7 @@ test("Today: Housekeeping starts folded and shows its count; Week keeps its day 
   await expect(housekeeping).toBeVisible();
   expect(await housekeeping.evaluate((h) => (h.closest("details") as HTMLDetailsElement).open)).toBe(false);
 
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Week", exact: true }).click();
+  await openView(page, "Week");
   await page.getByLabel("Days to show").selectOption("14");
   await expect(page.getByRole("article")).toHaveCount(14);
   expect(hash(page)).toBe("#/week?days=14");

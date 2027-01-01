@@ -69,7 +69,7 @@ export const test = base.extend<{ proof: Proof }>({
       const request = route.request();
       const url = new URL(request.url());
       const same = proof.ready && url.origin === `http://127.0.0.1:${proof.ready.port}`;
-      const readPaths = new Set(["/api/session", "/api/config", "/api/overview", "/api/changes", "/api/daylog", "/api/today", "/api/inbox", "/api/priority", "/api/feed/asks"]);
+      const readPaths = new Set(["/api/session", "/api/config", "/api/overview", "/api/changes", "/api/daylog", "/api/today", "/api/checklist", "/api/inbox", "/api/priority", "/api/feed/asks"]);
       const staticRead = request.method() === "GET" && (url.pathname === "/" || url.pathname === "/favicon.ico" || url.pathname.startsWith("/assets/"));
       const healthRead = proof.ready !== null && isHealthRead(request.method(), url, `http://127.0.0.1:${proof.ready.port}`);
       const apiRead = request.method() === "GET" && (readPaths.has(url.pathname) || (url.pathname === "/api/tab-key" && url.search === "") || healthRead);
@@ -196,11 +196,12 @@ export async function geometry(page: Page) {
 }
 
 export async function preserveFold(page: Page) {
-  const summary = page.locator("main summary").first();
-  const details = summary.locator("..");
-  await expect(details).not.toHaveAttribute("open");
-  await summary.click();
+  // The seed keeps the plan open. A decision above it can have a hidden summary.
+  const details = page.locator('main details[data-section="plan"]');
+  const summary = details.locator(":scope > summary");
   await expect(details).toHaveAttribute("open", "");
-  await summary.press("Space");
+  await summary.click();
   await expect(details).not.toHaveAttribute("open");
+  await summary.press("Space");
+  await expect(details).toHaveAttribute("open", "");
 }

@@ -118,7 +118,9 @@ export async function shot(target: Page | Locator, name: string, opts: { mask?: 
     await expect(page).toHaveScreenshot(`${name}.png`, { mask });
   } else {
     await target.scrollIntoViewIfNeeded();
-    await expect(target).toHaveScreenshot(`${name}.png`, { mask });
+    // A tall block can scroll behind the sticky tab bar. Keep it in normal flow for this crop only.
+    const stylePath = fileURLToPath(new URL("./block.css", import.meta.url));
+    await expect(target).toHaveScreenshot(`${name}.png`, { mask, stylePath });
   }
 }
 

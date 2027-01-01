@@ -21,6 +21,7 @@ test("US-61 US-65 US-97 both views expire without data writes and refresh after 
   await complete("initial");
   const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1280, height: 900 } });
   try {
+    await context.addInitScript(() => localStorage.setItem("careerbrew-open", "plan,projects,update"));
     const today = await context.newPage(), standup = await context.newPage();
     const initialDayLogs = [trackInitialDayLog(today), trackInitialDayLog(standup)];
     for (const [page, view] of [[today, "today"], [standup, "standup"]] as const) {
