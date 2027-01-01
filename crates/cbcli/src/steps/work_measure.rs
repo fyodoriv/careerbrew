@@ -368,7 +368,7 @@ fn baseline_read(root: &Path) -> Option<Value> {
     Some(value)
 }
 
-fn chat_reader(root: &Path) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
+pub(super) fn chat_reader(root: &Path) -> impl Fn(&[&str]) -> work_measure_chats::Reading<Value> {
     let program = if careerbrew_vault::test_home::is_marked(root) {
         None
     } else {

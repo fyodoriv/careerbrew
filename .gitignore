@@ -90,6 +90,7 @@ __pycache__/
 !/crates/workday/src/
 /crates/workday/src/*
 !/crates/workday/src/budget.rs
+!/crates/workday/src/fixer.rs
 !/crates/workday/src/gate.rs
 !/crates/workday/src/morning.rs
 !/crates/workday/src/task_board.rs
