@@ -339,13 +339,12 @@ fn home_of(case: &Case) -> Home {
     }
     if case.name == "work.proofs.save" {
         // The old writer treated the seeded p1 as separate from the proof
-        // it saved. Give p1 a distinct key now that the writer matches keys.
+        // it saved. Give p1 its own claim and matching key.
         let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
         let store = Store::new(&h.data, true, &keys);
         let path = h.data.join(damage::PROOF_STORE);
         let original = store.read_text(&path, None, false).unwrap().unwrap();
-        let fixture = original.replace(damage::RECORDED_PROOF_KEY, damage::SEED_PROOF_KEY);
-        assert_ne!(fixture, original);
+        let fixture = damage::proof_with_distinct_claim(&original);
         store.write_text(&path, &fixture).unwrap();
         save_snapshot(&h);
     }

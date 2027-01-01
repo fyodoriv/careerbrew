@@ -2921,6 +2921,11 @@ fn grade_card(
     }
     // A bad state must stop the grade before a reader caches public links.
     let mut states = card_states(files)?;
+    let base = match lapse_base(&meta)?.and_then(|base| get(base, id)) {
+        None => None,
+        Some(Canon::Int(value)) => Some(value.to_string().parse::<i64>().ok()?),
+        Some(_) => return None,
+    };
     let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
     let Some(card) = cards.get(id) else {
         return ctx
@@ -2937,11 +2942,6 @@ fn grade_card(
             )
             .map(Err);
     }
-    let base = match lapse_base(&meta)?.and_then(|base| get(base, id)) {
-        None => None,
-        Some(Canon::Int(value)) => Some(value.to_string().parse::<i64>().ok()?),
-        Some(_) => return None,
-    };
     let now = careerbrew_tutor::now();
     let at = now.timestamp() * 1_000_000 + i64::from(now.timestamp_subsec_micros());
     let old = states

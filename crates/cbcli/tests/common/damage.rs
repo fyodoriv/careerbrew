@@ -690,11 +690,31 @@ fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -
 }
 
 pub(super) const PROOF_STORE: &str = "work/proofs/records.jsonl";
-pub(super) const RECORDED_PROOF_KEY: &str = r#""claim:built a test suite""#;
-pub(super) const SEED_PROOF_KEY: &str = r#""claim:fixture proof already saved""#;
+const PROOF_SEED: [(&str, &str); 2] = [
+    (r#""Built a test suite!""#, r#""Wrote a fixture guide""#),
+    (
+        r#""claim:built a test suite""#,
+        r#""claim:wrote a fixture guide""#,
+    ),
+];
+
+pub(super) fn proof_with_distinct_claim(text: &str) -> String {
+    let row: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(row["id"], "p1");
+    PROOF_SEED.iter().fold(text.to_owned(), |text, (old, new)| {
+        assert_eq!(
+            text.matches(old).count(),
+            1,
+            "expected one saved proof field"
+        );
+        text.replacen(old, new, 1)
+    })
+}
 
 fn before_proof_seed(text: &str) -> String {
-    text.replace(SEED_PROOF_KEY, RECORDED_PROOF_KEY)
+    PROOF_SEED
+        .iter()
+        .fold(text.to_owned(), |text, (old, new)| text.replace(new, old))
 }
 
 /// Day end saves the actual write minute of the PM edit or the day log.
@@ -788,6 +808,7 @@ fn answer(
     key: &str,
     before: BTreeMap<String, Node>,
     after: BTreeMap<String, Node>,
+    control: bool,
 ) -> Answer {
     let (_, names) = plain_proofs(opened(key, after.clone()));
     let mut stdout = common::with_plain_names(&got.stdout, &names);
@@ -801,10 +822,20 @@ fn answer(
     }
     if home.fixture == "cards.review" {
         // The saved interview goal now puts behavioural cards first (#1267).
-        stdout = stdout.replace(
-            "[new] behavioural  (kb-069c1bf33c4f)\nQ: What are your two biggest strengths?\n",
-            "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\n",
-        );
+        const CURRENT: &str =
+            "[new] behavioural  (kb-069c1bf33c4f)\nQ: What are your two biggest strengths?\n";
+        let rest = stdout.strip_prefix(CURRENT);
+        if control {
+            assert!(
+                rest.is_some(),
+                "the interview goal must put the behavioural card first"
+            );
+        }
+        if let Some(rest) = rest {
+            stdout = format!(
+                "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\n{rest}"
+            );
+        }
     }
     (
         got.code,
@@ -1073,7 +1104,14 @@ fn differs(
             )
         });
     } else {
-        let (exit, mut out, rows, mut saved) = answer(home, &rust, &key, before, after);
+        let (exit, mut out, rows, mut saved) = answer(
+            home,
+            &rust,
+            &key,
+            before,
+            after,
+            matches!(damage, Damage::Nothing),
+        );
         if home.fixture == "changes" && saved.contains_key("records/changes/events.jsonl") {
             out = company_pivots(home, &key, &rust, &mut saved);
         }
