@@ -61,6 +61,9 @@ pub(crate) fn watch_preflight<T>(check: impl FnOnce() -> Option<T>) -> Option<T>
 /// Keep the first failed check when its caller also names the outer check.
 pub(crate) fn watch_blame<T>(part: &'static str) -> Option<T> {
     if WATCH_PREFLIGHT.get() && !blamed() {
+        if careerbrew_day::meetings::proxy_stopped_check() {
+            return blame("A secret calendar subscription cannot use a proxy");
+        }
         return blame(part);
     }
     None

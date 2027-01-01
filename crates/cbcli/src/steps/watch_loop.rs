@@ -822,8 +822,14 @@ fn prepare_cycle(
         return refresh::plan_work(ctx, &store, vault, false, &log_input, None)
             .or_else(|| watch_blame("Cannot check the inputs for this turn"));
     }
-    let cycle = refresh::plan(ctx, &store, vault, false)
-        .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
+    let cycle = refresh::plan(
+        ctx,
+        &store,
+        vault,
+        false,
+        crate::steps::rust28c::daylog::Caller::Watch,
+    )
+    .or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     if cycle.calendar_error.is_none() {
         crate::steps::rust28c::prepare_save(ctx, true, &log_input)
             .or_else(|| watch_blame("Cannot build today's log"))?;

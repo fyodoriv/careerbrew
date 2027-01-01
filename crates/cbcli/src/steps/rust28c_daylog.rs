@@ -407,21 +407,15 @@ pub(super) fn save_for_sending<T>(
     )
 }
 
-/// `daylog.save()` for the watcher's turn, which checks the files `also`
-/// accepts itself. With `write` off it only runs every refusal. None
-/// refuses before any write; Some(false) is a failed save.
-pub(in crate::steps) fn save_for_watch(
-    ctx: &Ctx,
-    wall: i64,
-    also: &dyn Fn(&str) -> bool,
-    write: bool,
-) -> Option<bool> {
-    save_for_watch_why(ctx, wall, also, write, &mut "", None)
+/// The caller owns the knowledge setting for both phases of one refresh.
+#[derive(Clone, Copy)]
+pub(in crate::steps) enum Caller {
+    Start,
+    Watch,
 }
 
-/// `save_for_watch`, with the Python name of the error that stopped a
-/// failed save in `why`.
-pub(in crate::steps) fn save_for_watch_why(
+pub(in crate::steps) fn save_for_watch(
+    caller: Caller,
     ctx: &Ctx,
     wall: i64,
     also: &dyn Fn(&str) -> bool,
@@ -429,27 +423,51 @@ pub(in crate::steps) fn save_for_watch_why(
     why: &mut &'static str,
     snapshot: Option<&meetings::Calendar>,
 ) -> Option<bool> {
+    let view = if write {
+        View::Watch(snapshot, caller)
+    } else {
+        match caller {
+            Caller::Start => View::CheckStart,
+            Caller::Watch => View::CheckWatch,
+        }
+    };
+    save_turn(ctx, wall, also, view, why)
+}
+
+fn save_turn(
+    ctx: &Ctx,
+    wall: i64,
+    also: &dyn Fn(&str) -> bool,
+    view: View<'_>,
+    why: &mut &'static str,
+) -> Option<bool> {
     // The log needs a next workday. An empty week still allows collection
     // and inbox updates, so skip only this step in both preflight and save.
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     if super::work_days(ctx, &context.store()) == Some([false; 7]) {
         return Some(true);
     }
+    let write = matches!(view, View::Watch(..));
     let mut checked = false;
     let check = |_: &Saved| {
         checked = true;
         write.then_some(())
-    };
-    let view = if write {
-        View::Watch(snapshot)
-    } else {
-        View::CheckWatch
     };
     let saved = save(ctx, wall, view, also, check, why);
     match saved {
         Some(saved) => Some(saved.is_some()),
         None => (checked && !write).then_some(true),
     }
+}
+
+/// Start checks the log without writing it. Only a watcher turn refuses
+/// the explicit default knowledge setting.
+pub(in crate::steps) fn check_start(
+    ctx: &Ctx,
+    wall: i64,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<()> {
+    save_turn(ctx, wall, also, View::CheckStart, &mut "")?.then_some(())
 }
 
 /// `daylog.save()` for a start in a home in daily use: the saved day.
@@ -485,8 +503,9 @@ enum View<'a> {
     Grading(Box<careerbrew_day::loader::Cfg>),
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
-    Watch(Option<&'a meetings::Calendar>),
+    Watch(Option<&'a meetings::Calendar>, Caller),
     CheckWatch,
+    CheckStart,
     Start(Option<&'a meetings::Calendar>),
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
@@ -570,14 +589,17 @@ fn save<T>(
             return crate::handover::watch_blame("Unset CAREERBREW_EXTRA_KNOWLEDGE");
         }
         View::CheckWatch => true,
-        View::Watch(_) | View::Start(_) | View::Log(_) | View::Sending(_) => {
-            !crate::steps::unowned::knowledge_changed()
-        }
+        View::Watch(_, Caller::Watch) => !crate::steps::unowned::knowledge_changed(),
+        View::Watch(_, Caller::Start)
+        | View::CheckStart
+        | View::Start(_)
+        | View::Log(_)
+        | View::Sending(_) => !super::unsupported_knowledge_setting(),
         // The web app is the owner's own screen. Python builds its day log with
         // no look at `agent_may_read_business`.
         View::Web(_) => !crate::steps::unowned::knowledge_changed(),
-        View::Grading(_) => !crate::steps::unowned::knowledge_changed(),
-        View::End { .. } if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
+        View::Grading(_) => !super::unsupported_knowledge_setting(),
+        View::End { .. } if ctx.terminal() => !super::unsupported_knowledge_setting(),
         View::End { cfg: Some(_), .. } => super::planner_hidden(ctx)?,
         View::End { cfg: None, .. } => hidden_view(ctx)?,
     };
@@ -593,8 +615,8 @@ fn save<T>(
         _ => None,
     };
     let web = matches!(view, View::Web(_));
-    let checking = matches!(view, View::CheckWatch);
-    let watch = checking || matches!(view, View::Watch(_));
+    let checking = matches!(view, View::CheckWatch | View::CheckStart);
+    let watch = checking || matches!(view, View::Watch(..));
     let startup = matches!(view, View::Start(_));
     let log = watch || startup || matches!(view, View::Log(_));
     let calendars = log || matches!(view, View::Sending(_) | View::Grading(_));
@@ -619,7 +641,7 @@ fn save<T>(
         }
     );
     let snapshot = match &view {
-        View::Watch(snapshot) | View::Start(snapshot) => *snapshot,
+        View::Watch(snapshot, _) | View::Start(snapshot) => *snapshot,
         _ => None,
     };
     let links = match &view {
@@ -646,8 +668,8 @@ fn save<T>(
     let (terms, _) = ctx.scan_terms()?;
     let repo = crate::steps::rust21::repo();
     let mut today = given.map_or_else(|| DayPlan::new(wall), |day| *day);
-    // The watcher rebuilds the log with the same saved due dates as its plan.
-    today.python_due |= watch;
+    // Every view reads the due dates accepted by the day plan.
+    today.python_due = true;
     today.remote_calendars |= remote;
     if checking {
         today.calendar_read = meetings::CalendarRead::Check;
@@ -669,6 +691,7 @@ fn save<T>(
         Some(day) => {
             let at = day.and_hms_micro_opt(23, 59, 59, 999_999)?;
             let mut clock = DayPlan::new(at.and_utc().timestamp_micros());
+            clock.python_due = true;
             clock.remote_calendars = remote;
             clock.refresh_outlook = calendars;
             clock.outlook_refresh_started = refresh_started;

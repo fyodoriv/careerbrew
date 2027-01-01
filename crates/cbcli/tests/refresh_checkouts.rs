@@ -92,8 +92,8 @@ fn day_start(root: &Path, checkout: &Path, more: &[&str]) -> std::process::Outpu
         .unwrap()
 }
 
-/// `day start --update-only` of the fixture, without the answer format.
-fn start_command(root: &Path, checkout: &Path) -> Command {
+/// Native command in the fixture's isolated checkout and data home.
+fn native_command(root: &Path, checkout: &Path) -> Command {
     let bin = root.join("bin");
     let home = root.join("home");
     let records = root.join("records");
@@ -110,8 +110,13 @@ fn start_command(root: &Path, checkout: &Path) -> Command {
         .env("CAREERBREW_NOW", "2026-11-20T09:00:00")
         .env("CAREERBREW_EVENTS", "off")
         .env("DO_NOT_TRACK", "1")
-        .env("TZ", "UTC")
-        .args(["day", "start", "--update-only"]);
+        .env("TZ", "UTC");
+    command
+}
+
+fn start_command(root: &Path, checkout: &Path) -> Command {
+    let mut command = native_command(root, checkout);
+    command.args(["day", "start", "--update-only"]);
     command
 }
 
@@ -323,9 +328,13 @@ fn a_return_at_the_same_commit_still_reports_a_failed_stamp_removal() {
 }
 
 #[test]
-fn a_plugin_without_a_digest_hands_over_before_any_switch() {
+fn a_missing_plugin_digest_refuses_before_switch_and_reinstall_repairs_it() {
     let digest = format!(",\"tree_sha256\":\"{}\"", "0".repeat(64));
-    for (digest, stays) in [("", "topic"), (digest.as_str(), "main")] {
+    for (digest, stays, flags) in [
+        ("", "topic", &[][..]),
+        ("", "topic", &["--force"][..]),
+        (digest.as_str(), "main", &["--force"][..]),
+    ] {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
         let checkout = pair(&root);
@@ -333,17 +342,48 @@ fn a_plugin_without_a_digest_hands_over_before_any_switch() {
         fixture(&root, RETURN);
         let records = root.join("records");
         fs::create_dir_all(records.join("plugins/demo")).unwrap();
+        let manifest = "name: demo\nversion: 1.0.0\n";
         fs::write(
             records.join("plugins/demo/careerbrew-plugin.yaml"),
-            "name: demo\nversion: '1'\n",
+            manifest,
         )
         .unwrap();
         let lock = format!(
-            "{{\"plugins\":{{\"demo\":{{\"name\":\"demo\",\"version\":\"1\",\"origin\":\"plugin:demo\"{digest}}}}}}}"
+            "{{\"plugins\":{{\"demo\":{{\"name\":\"demo\",\"version\":\"1.0.0\",\"origin\":\"plugin:demo\"{digest}}}}}}}"
         );
-        fs::write(records.join("plugins.lock.json"), lock).unwrap();
-        day_start(&root, &checkout, &["--force"]);
+        let path = records.join("plugins.lock.json");
+        fs::write(&path, &lock).unwrap();
+        let out = start_command(&root, &checkout)
+            .args(flags)
+            .output()
+            .unwrap();
         assert_eq!(branch(&checkout), stays, "{digest}");
+        if !digest.is_empty() {
+            // The synthetic plugin has no source to refresh after the switch.
+            assert!(matches!(out.status.code(), Some(0 | 1)), "{out:?}");
+            continue;
+        }
+        assert_eq!(out.status.code(), Some(64), "{out:?}");
+        assert_eq!(String::from_utf8(out.stderr).unwrap(), concat!(
+            "refused: this input is not supported.\n",
+            "refused: - A plugin entry in plugins.lock.json has no tree digest, so reinstall that plugin with careerbrew plugin add <trusted-source-folder>.\n",
+            "native: unsupported day.start\n"
+        ));
+        assert_eq!(fs::read_to_string(&path).unwrap(), lock);
+
+        let source = root.join("trusted-source-folder");
+        fs::create_dir(&source).unwrap();
+        fs::write(source.join("careerbrew-plugin.yaml"), manifest).unwrap();
+        let add = native_command(&root, &checkout)
+            .args(["plugin", "add"])
+            .arg(source)
+            .output()
+            .unwrap();
+        assert!(add.status.success(), "{add:?}");
+        let repaired: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        let hash = repaired["plugins"]["demo"]["tree_sha256"].as_str().unwrap();
+        assert_eq!(hash.len(), 64);
+        assert!(hash.bytes().all(|b| b.is_ascii_hexdigit()));
     }
 }
 

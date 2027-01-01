@@ -14,6 +14,8 @@ mod day_start_gate;
 mod gains_connect_proofs;
 #[path = "../goal_rules.rs"]
 mod goal_rules;
+#[path = "../handover_sentences.rs"]
+mod handover_sentences;
 #[path = "../icloud_backup_and_drafts.rs"]
 mod icloud_backup_and_drafts;
 #[path = "../map_2088_339.rs"]
