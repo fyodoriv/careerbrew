@@ -1090,7 +1090,7 @@ mod tests {
                 index: 1,
                 day: FIRST.into(),
                 reason: "The restart is unknown.".into(),
-                since: chrono::DateTime::parse_from_rfc3339(&format!("{FIRST}T09:00:00Z"))
+                since: careerbrew_vault::clock::aware_at(&format!("{FIRST}T09:00:00Z"))
                     .unwrap()
                     .timestamp_millis(),
                 phase: Phase::Started("orca-id".into()),
