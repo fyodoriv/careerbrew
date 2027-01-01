@@ -82,7 +82,7 @@ fn hand_back(
     }))
 }
 
-fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize) -> Result<(), ()> {
+fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize, log: fn(&str)) -> Result<(), ()> {
     let path = ctx.root.join(work_board::FILE);
     if work_brief::legacy() || !path.try_exists().map_err(|_| ())? {
         return Ok(());
@@ -123,6 +123,11 @@ fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize) -> Result<(), ()> 
         write.map_err(|_| ())?;
         *returned += usize::from(changed);
     }
+    if settings.get("work_restart").and_then(Value::as_bool) == Some(true) {
+        if let Err(reason) = super::work_restart::turn(ctx, store) {
+            log(reason);
+        }
+    }
     Ok(())
 }
 
@@ -130,7 +135,7 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>, log: fn(&str)) {
     // One warning per watcher process, including consecutive damaged turns.
     static WARNED: AtomicBool = AtomicBool::new(false);
     let mut returned = 0;
-    if repair(ctx, store, &mut returned).is_err() && !WARNED.swap(true, Ordering::Relaxed) {
+    if repair(ctx, store, &mut returned, log).is_err() && !WARNED.swap(true, Ordering::Relaxed) {
         log("watcher: cannot return tasks. Check encryption and settings, then run careerbrew work claim list.");
     }
     if returned > 0 {
@@ -164,6 +169,9 @@ fn finished(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate) -> Result<usi
 }
 
 pub(super) fn measure(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate, report: &mut Value) {
+    let counts = super::work_restart::counts(ctx, since, today);
+    report["restarts"] = json!(counts.map(|n| n.0));
+    report["restarts_ok"] = json!(counts.map(|n| n.1));
     match finished(ctx, since, today) {
         Ok(n) => report["repairs_ok"] = json!(n),
         Err(reason) => report["repairs_ok_reason"] = json!(reason),

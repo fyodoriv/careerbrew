@@ -500,6 +500,9 @@ pub(super) fn list(ctx: &Ctx, show: bool, json: bool) -> Result<Vec<String>> {
         };
         lines.push(line);
     }
+    if plan.is_some() {
+        super::work_restart::list(ctx, &vault.store(), &board, show, json, &mut lines);
+    }
     Ok(lines)
 }
 pub const COMMANDS: &[&str] = &["board.add", "board.next"];
