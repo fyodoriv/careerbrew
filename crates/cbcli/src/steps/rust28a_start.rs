@@ -397,7 +397,11 @@ fn supported_sources(text: &str) -> bool {
 /// The files a served home may hold besides the ones `prepare_save` knows.
 fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     rel == ".plaintext"
-        || rel == "work/live-sources.yaml"
+        || matches!(rel, "work/live-sources.yaml" | "work/update-chat.json"
+            | "jobs/search-plan.json" | "jobs/target.yaml")
+        || ((rel.starts_with("work/agents/") || rel.starts_with("work/live/"))
+            && rel != "work/agents/events.jsonl"
+            && crate::steps::rust15::day_input(rel))
         || matches!(rel, "changes/events.jsonl" | "changes/.events.jsonl.lock")
         || refresh::pivot_results(root, rel)
         || refresh::replan_file(rel)

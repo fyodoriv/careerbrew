@@ -295,7 +295,12 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if grading || sender {
         // Looking up a sent day can log an invalid receipt. Refuse links first.
         use careerbrew_day::pm_learn;
-        let previous = Day(cfg.inputs.previous_workdays(day.0).next()?).to_string();
+        let previous = match cfg.inputs.previous_workdays(day.0).next() {
+            Some(date) => Day(date),
+            None if grading => day.plus(-1),
+            None => return None,
+        }
+        .to_string();
         if ctx
             .root
             .join(pm_learn::sent_relative(&previous))
@@ -312,19 +317,32 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             stop.emit_event = false;
             return super::said(stop, &terms, super::Said::One);
         }
-        if grading
-            && ctx
-                .root
-                .join(pm_learn::receipt_relative(&previous))
-                .is_symlink()
+        // Leave refusals to the normal sender checks and home walk. In
+        // particular, a linked draft has a different exit code on send.
+        let reader = if grading {
+            DayReader::Grade
+        } else {
+            DayReader::Send
+        };
+        let prior = if walk(
+            &ctx.root,
+            &ctx.root,
+            &mut Vec::new(),
+            false,
+            false,
+            false,
+            Some(reader),
+        )
+        .is_some()
         {
-            return None;
-        }
-        let prior =
             careerbrew_day::promises::view::sent_day(&ctx.root, today.parse().ok()?, &|date| {
                 daylog::is_workday(&cfg.inputs.days, date)
-            });
-        if let Some(stop) = super::rust15::pm_input_stop(&ctx.root, &prior.to_string()) {
+            })
+            .to_string()
+        } else {
+            previous
+        };
+        if let Some(stop) = super::rust15::pm_input_stop(&ctx.root, &prior) {
             args.accept(&["again", "via", "record", "json"]);
             return Some(stop);
         }
