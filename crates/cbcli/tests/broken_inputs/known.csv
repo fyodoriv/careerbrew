@@ -1,4 +1,6 @@
 command,file,damage,outcome,issue
+day.end,records/settings.yaml,work_steps: false,py=2 rust=2 events+files[records/day/handoff-2026-12-03.json;records/day/log-2026-12-03.md;records/day/loops.json],#3138
+day.end,records/settings.yaml,work_steps: number,py=2 rust=2 events+files[records/day/handoff-2026-12-03.json;records/day/log-2026-12-03.md;records/day/loops.json],#3138
 day.history,records/day/work-2026-12-02.json,rows: empty list,py=0 rust=0 output,#3237
 day.history,records/day/work-2026-12-02.json,rows[0].seconds: number,py=0 rust=0 output,#3237
 day.history,records/day/work-2026-12-02.json,rows[0].seconds: zero,py=0 rust=0 output,#3237
@@ -61,8 +63,12 @@ day.plan,records/day/calendars.yaml,calendars[0].path: missing,py=0 rust=0 outpu
 day.plan,records/day/calendars.yaml,calendars[0].path: null,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
 day.plan,records/day/calendars.yaml,calendars[0].path: text,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
 day.plan,records/day/calendars.yaml,calendars[0].path: zero,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
+day.plan,records/goals.yaml,queue[0].minutes_per_day: number,py=0 rust=0 output+events+files[records/day/plan-2026-12-03.json],#3337
 day.question.check-text,records/day/work-2026-12-03.json,questions[0].recheck: text,py=2 rust=2 output,#3189
+day.start,records/settings.yaml,work_steps: false,py=2 rust=2 output,#3494
+day.start,records/settings.yaml,work_steps: number,py=2 rust=2 output,#3494
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,folder with no read permission,py=0 rust=0 output,#3351
+start,records/settings.yaml,pm_email: huge number,py=0 rust=0 output,#3494
 work.focus,records/day/calendars.yaml,calendars[0].path: empty list,py=0 rust=0 output,#3364
 work.focus,records/day/calendars.yaml,calendars[0].path: empty map,py=0 rust=0 output,#3364
 work.focus,records/day/calendars.yaml,calendars[0].path: false,py=0 rust=0 output,#3364
@@ -70,4 +76,5 @@ work.focus,records/day/calendars.yaml,calendars[0].path: missing,py=0 rust=0 out
 work.focus,records/day/calendars.yaml,calendars[0].path: null,py=0 rust=0 output,#3364
 work.focus,records/day/calendars.yaml,calendars[0].path: text,py=0 rust=0 output,#3364
 work.focus,records/day/calendars.yaml,calendars[0].path: zero,py=0 rust=0 output,#3364
+work.focus,records/goals.yaml,queue[0].minutes_per_day: number,py=0 rust=0 output+events,#3337
 work.proofs.save,home/proofs.json,[0].round: huge number,py=0 rust=2 output+events+files[records/work/proofs/records.jsonl],#2073

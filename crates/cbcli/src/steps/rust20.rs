@@ -661,12 +661,11 @@ fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
 fn cards_review(args: &Parsed, files: &Files, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let count = args.int("count")?;
     let mut first = if count > 0 {
-        let rows = queue_rows(files, 1)?;
-        // Every file a grade reads, before the first prompt.
+        // Check the saved review before loading or caching the public links.
         clock_ok(files)?;
         lapse_base(&files.meta()?)?;
         card_states(files)?;
-        Some(rows)
+        Some(queue_rows(files, 1)?)
     } else {
         None
     };
@@ -2914,6 +2913,8 @@ fn grade_card(
         // `r["card"]` on every row, and `lapse` read as a truth value.
         text(row, "card")?;
     }
+    // A bad state must stop the grade before a reader caches public links.
+    let mut states = card_states(files)?;
     let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
     let Some(card) = cards.get(id) else {
         return ctx
@@ -2935,7 +2936,6 @@ fn grade_card(
         Some(Canon::Int(value)) => Some(value.to_string().parse::<i64>().ok()?),
         Some(_) => return None,
     };
-    let mut states = card_states(files)?;
     let now = careerbrew_tutor::now();
     let at = now.timestamp() * 1_000_000 + i64::from(now.timestamp_subsec_micros());
     let old = states

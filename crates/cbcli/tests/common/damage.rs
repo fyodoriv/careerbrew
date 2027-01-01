@@ -340,6 +340,15 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         }
         reset(home);
         apply(home, &live(home).join(&rel), &Damage::NoRead, false);
+        if case.name == "cards.review" && rel == Path::new("records/goals.yaml") {
+            // The native queue reads the study goal before it picks a card.
+            // The old recording had no goal read for this command.
+            let before = tree(home);
+            let got = probe();
+            assert_eq!(got.code, Some(64), "unreadable review goal");
+            assert!(got.stdout.is_empty() && before == tree(home));
+            continue;
+        }
         let got = probe();
         assert_eq!(
             (got.code, digest(home, &got.stdout)),
@@ -657,6 +666,12 @@ fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -
                 // #784: sign the recorded company hashes, but damage the live snapshot.
                 common::before_784_snapshot(text).replace(live(home).to_str().unwrap(), "<live>")
             }
+            Ok(text)
+                if home.fixture == "work.proofs.save"
+                    && rel == Path::new("records").join(PROOF_STORE) =>
+            {
+                before_proof_seed(text)
+            }
             Ok(text) => text.replace(live(home).to_str().unwrap(), "<live>"),
             Err(_) => format!("{bytes:?}"),
         },
@@ -672,6 +687,14 @@ fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -
         rel.display(),
         careerbrew_day::sha256_hex(&signature)
     )
+}
+
+pub(super) const PROOF_STORE: &str = "work/proofs/records.jsonl";
+pub(super) const RECORDED_PROOF_KEY: &str = r#""claim:built a test suite""#;
+pub(super) const SEED_PROOF_KEY: &str = r#""claim:fixture proof already saved""#;
+
+fn before_proof_seed(text: &str) -> String {
+    text.replace(SEED_PROOF_KEY, RECORDED_PROOF_KEY)
 }
 
 /// Day end saves the actual write minute of the PM edit or the day log.
@@ -733,6 +756,12 @@ fn changes(
             Some(Node::File(bytes)) => match std::str::from_utf8(bytes) {
                 Ok(text) if name == "records/changes/snapshot.json" => {
                     digest(home, &common::before_784_snapshot(text))
+                }
+                Ok(text)
+                    if home.fixture == "work.proofs.save"
+                        && name.strip_prefix("records/") == Some(PROOF_STORE) =>
+                {
+                    digest(home, &before_proof_seed(text))
                 }
                 Ok(text)
                     if home.fixture == "day.end" && name == "records/day/work-2026-12-03.json" =>
@@ -1003,6 +1032,11 @@ fn differs(
         && output.status.code() == Some(2)
         && output.stdout.is_empty()
         && message == "Cannot read the previous workday's sent PM update (day/pm-sent-2026-12-02.md). Restore it from a good backup before sending.\n";
+    let agents_refusal = matches!(home.fixture.as_str(), "day.pm-grade" | "day.send")
+        && path == home.data.join("work/agents/events.jsonl")
+        && output.status.code() == Some(1)
+        && output.stdout.is_empty()
+        && message == "Cannot read work/agents/events.jsonl. Restore it from a good backup.\n";
     let rust = common::observation(home, output);
     let after = tree(home);
     let unwritten = before == after;
@@ -1021,7 +1055,7 @@ fn differs(
     if unwritten
         && (work_day
             || common::named_refusal(&rust)
-            || ((named || sent_refusal) && quiet)
+            || ((named || sent_refusal || agents_refusal) && quiet)
             || receipt_refusal(home, path, label, &rust))
     {
         return None;
@@ -1052,22 +1086,13 @@ fn differs(
         if files != saved {
             what.push(format!("files[{}]", apart(&files, &saved)));
         }
-        if !what.is_empty()
-            && (matches!(damage, Damage::Nothing)
-                || matches!(label, "queue[0].minutes_per_day: number" | "a number")
-                    && matches!(
-                        home.fixture.as_str(),
-                        "day.plan" | "work.focus" | "day.pm-grade" | "day.send"
-                    ))
-        {
+        if matches!(damage, Damage::Nothing) && !what.is_empty() {
             let actual = (exit, out, rows, saved);
             eprintln!(
                 "{} [{label}]: expected {want}; got {actual:?}",
                 home.fixture
             );
-            if matches!(damage, Damage::Nothing) {
-                detail = format!(" detail={:016x}", fnv(&format!("{want}|{actual:?}")));
-            }
+            detail = format!(" detail={:016x}", fnv(&format!("{want}|{actual:?}")));
         }
     }
     if what.is_empty() {

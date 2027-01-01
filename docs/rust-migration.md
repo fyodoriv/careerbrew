@@ -1063,9 +1063,13 @@ The replay uses the caller's clock and content checks before each worker prepare
 The changes replay restores the old company hashes when it looks up the damaged company list. The live command still gets the current hashes.
 The question approval tests check the new refusal. Replay compares the wording from when the old fixture command could not start.
 The card review replay projects the first card back to the frozen order. The goal-ordering tests cover the current order, and the tutor tests check the private links.
+An unreadable study goal stops card review before it starts. Grade and review check the saved card state before they can cache public links.
+The proof save fixture uses a separate key for its existing proof. Replay projects that key to its recorded value so the matrix still tests adding a proof beside it.
 History reads committed results ahead of the saved index (#3237). The difference list names the exact mutations where that changed the result.
 The list also names cases where the planner counts a failed calendar (#3364) and learning reports an unreadable deck (#3351).
+It covers the short study budget that fits no practice block (#3337), plus the saved output of a day that ends with a bad step list.
 Check, history and render may give a named refusal for the unreadable sent PM record when the command leaves the home and records intact.
+PM grade and send use the same rule for an unreadable agent event log.
 
 Day planning accepts compact dates and ISO week dates saved as text by `work task`.
 On 26 December 2026 the owner clarified that a value the app can save must remain readable.
