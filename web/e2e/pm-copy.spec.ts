@@ -122,6 +122,23 @@ test("Copy update shows the text selected to copy by hand when the browser refus
   );
 });
 
+test("reset removes an older manual copy fallback", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError"));
+  });
+  await setVia(page, "slack");
+  const saved = "Billing: reviewed the synthetic draft.";
+  await saveFixtureDraft(page, saved);
+  await open(page, "Today");
+  await copyButton(page).click();
+  const fallback = page.getByLabel("Update to copy");
+  await expect(fallback).toHaveValue(saved);
+
+  await page.getByRole("button", { name: "Reset to draft" }).click();
+  await expect(page.getByLabel("PM update")).not.toHaveValue(saved);
+  await expect(fallback).toHaveCount(0);
+});
+
 test("each line's why-it-matters note shows beside the draft and is never copied (task pm-why-it-matters)", async ({ page }) => {
   await setVia(page, "slack");
   await open(page, "Today");
