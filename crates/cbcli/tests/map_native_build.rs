@@ -208,6 +208,48 @@ fn a_missing_input_or_key_means_old() {
 }
 
 #[test]
+fn a_stopped_build_leaves_the_installed_program_and_key() {
+    shell(
+        r#"
+        build; pull; ln "$P" "$HOME/previous"; key=$(cat "$P.key")
+        mv "$HOME/tools/cargo" "$HOME/tools/compiler"
+        tool cargo 'if [ "$1" = build ]; then
+          owner=$(readlink target/native-build.lock)
+          [ "$PPID" = "${owner%%:*}" ] && kill -TERM "$PPID"
+          exit 1
+        fi
+        exec "$HOME/tools/compiler" "$@"'
+        rc=0; build || rc=$?
+        [ "$rc" = 143 ]; [ ! -L target/native-build.lock ]
+        [ "$P" -ef "$HOME/previous" ]; [ "$(cat "$P.key")" = "$key" ]; old
+        [ "$("$P" work brief)" = built ]"#,
+    );
+}
+
+#[test]
+fn a_source_change_keeps_the_program_and_reports_it() {
+    shell(
+        r#"
+        build; pull; ln "$P" "$HOME/previous"; key=$(cat "$P.key")
+        touch "$HOME/pull-during-build"; says 1 'changed during the build'
+        [ "$P" -ef "$HOME/previous" ]; [ "$(cat "$P.key")" = "$key" ]; old
+        [ "$("$P" work brief)" = built ]
+        grep -qF 'the program you have stays' <<<"$out""#,
+    );
+}
+
+#[test]
+fn a_failed_rebuild_warns_if_the_installed_program_cannot_start() {
+    shell(
+        r#"
+        build; pull; printf '#!/bin/sh\nexit 1\n' >"$P"
+        cp "$P" "$HOME/broken"; touch "$HOME/break-build"
+        says 1 'installed program cannot start'
+        cmp "$P" "$HOME/broken"; old"#,
+    );
+}
+
+#[test]
 fn a_source_that_changes_during_the_build_is_not_published() {
     shell(
         r#"
@@ -580,6 +622,8 @@ fn the_daily_refresh_rebuilds_or_says_which_rust_it_found() {
         let current = fs::read(&program).unwrap();
         if old {
             assert_eq!(current, previous, "{detail}");
+            assert!(detail.contains("run scripts/build-native.sh"), "{detail}");
+            assert!(detail.contains("bin directory on PATH"), "{detail}");
         }
         assert_eq!(
             (ok, detail.contains("found 1.0.0")),
