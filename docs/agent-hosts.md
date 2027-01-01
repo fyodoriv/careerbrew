@@ -93,10 +93,6 @@ If an old program rejects the option, force one unstamped update and retry the s
 Otherwise require `start_tasks: true`. For invalid checkout settings, show the warning and next step.
 Report `hold`, `kept` parts, reasons and next steps from `kept_details` and `repairs`, the top-level `next_step`, warnings and faults.
 The update does not signal other workers. Never interrupt them.
-During a rebuild the native launcher still runs the last installed program.
-The build checks the replacement before it switches programs. If the build
-fails, report the failed repair and its next step. The previous program
-remains available. The next update retries the build.
 A program change alone lets work continue. A matching stamp proves nothing about other parts. Missing evidence reads `not known`.
 
 For `reload_instructions: true`, read the current `commands/work.md` and the selected skills from `careerbrew where` before work. Continue at the brief without another update or chat. If a required file cannot be read, stop and name it.
