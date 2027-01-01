@@ -197,15 +197,24 @@ describe("daily log panel", () => {
     expect(screen.queryByText(/No task fits yet/)).toBeNull();
   });
 
-  it("opens a Plan row's details: link, project, why, related, history", async () => {
-    const detailed = { ...view, log: { ...view.log, details: { done: { Shipped: [] }, planned: [{ task: "t002", title: "Backfill old invoices", url: "https://jira.example.com/browse/PROJ-9", project: "billing", why: "Placed on the plan by score.", related: ["PROJ-9"], history: [{ at: "2026-10-18T09:00:00", event: "added by user" }] }] } } };
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(detailed), { status: 200 }))));
-    render(<DayLogPanel />);
-    fireEvent.click(await screen.findByText("t002 Backfill old invoices"));
-    expect(screen.getByRole("link", { name: "https://jira.example.com/browse/PROJ-9" })).toBeInTheDocument();
-    expect(screen.getByText("billing")).toBeInTheDocument();
-    expect(screen.getByText("PROJ-9")).toBeInTheDocument();
-    expect(screen.getByText("added by user", { exact: false }).closest("li")).toHaveTextContent("Sun Oct 18 09:00 added by user");
+  it.each([
+    ["2026-10-19T12:00:00Z", "Sun Oct 18 09:00 added by user"],
+    ["2027-01-01T12:00:00Z", "Sun Oct 18, 2026 09:00 added by user"],
+  ])("opens a Plan row's details: link, project, why, related, history at %s", async (now, expectedHistory) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(now));
+      const detailed = { ...view, log: { ...view.log, details: { done: { Shipped: [] }, planned: [{ task: "t002", title: "Backfill old invoices", url: "https://jira.example.com/browse/PROJ-9", project: "billing", why: "Placed on the plan by score.", related: ["PROJ-9"], history: [{ at: "2026-10-18T09:00:00", event: "added by user" }] }] } } };
+      vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(detailed), { status: 200 }))));
+      render(<DayLogPanel />);
+      fireEvent.click(await screen.findByText("t002 Backfill old invoices"));
+      expect(screen.getByRole("link", { name: "https://jira.example.com/browse/PROJ-9" })).toBeInTheDocument();
+      expect(screen.getByText("billing")).toBeInTheDocument();
+      expect(screen.getByText("PROJ-9")).toBeInTheDocument();
+      expect(screen.getByText("added by user", { exact: false }).closest("li")).toHaveTextContent(expectedHistory);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows done and planned work, a PM draft to copy or send, and asks for approval", async () => {
