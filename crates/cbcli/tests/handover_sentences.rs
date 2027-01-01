@@ -156,6 +156,29 @@ fn empty_week_stops_focus_but_measure_can_report_no_data() {
 }
 
 #[test]
+fn startup_refresh_without_tasks_accepts_default_knowledge_at_every_step() {
+    strict("2026-11-30T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "startup-refresh-no-tasks",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: UTC\nrun_pages: false\n"),
+        ],
+    });
+    native_checkout(&mut home);
+    assert!(!home.data.join("work/tasks.yaml").exists());
+    let out = native_command(&home, &["start", "--no-web", "--no-watch"])
+        .env("CAREERBREW_EXTRA_KNOWLEDGE", "1")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let events = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+    assert!(events.contains("\"day.inbox\""), "{events}");
+    assert!(!events.contains("\"day.source.error\""), "{events}");
+}
+
+#[test]
 fn explicit_default_knowledge_keeps_the_day_native() {
     strict("2026-11-30T09:00:00");
     for (command, code, words) in [
@@ -383,6 +406,25 @@ fn saved_due_dates_work_for_unsaved_historical_logs_and_planner_commands() {
             let args = command.split_whitespace().collect::<Vec<_>>();
             let out = native_command(&home, &args).output().unwrap();
             assert_eq!(out.status.code(), Some(code), "{due} {command}: {out:?}");
+            if command == "work focus" {
+                assert!(out.stdout.starts_with(b"Right now: t001\n"), "{out:?}");
+                // Focus saves the plan. Render its log in the same home.
+                let log = native_command(&home, &["day", "log"]).output().unwrap();
+                assert_eq!(log.status.code(), Some(0), "{log:?}");
+            }
+            let (path, expected) = if command.starts_with("day log") {
+                ("day/log-2026-12-03.md", "- t001 Draft notes")
+            } else {
+                (
+                    "day/log-2026-12-04.md",
+                    "- Nothing left for 2026-12-07: today's plan holds every open task.",
+                )
+            };
+            let log = std::fs::read_to_string(home.data.join(path)).unwrap();
+            assert!(
+                log.lines().any(|line| line == expected),
+                "{due} {command}: {log}"
+            );
         }
     }
 }

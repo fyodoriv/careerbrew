@@ -658,7 +658,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return None;
             }
             let watching = ready.watch_plan.is_some();
-            Some(refresh::plan(ctx, &store, &vault, watching)?)
+            Some(refresh::plan(
+                ctx,
+                &store,
+                &vault,
+                watching,
+                crate::steps::rust28c::daylog::Caller::Start,
+            )?)
         };
         let goal = match cycle.as_mut() {
             Some(plan) => plan.page_goal(&store, &root)?,

@@ -681,7 +681,7 @@ fn plan_turn(
         work = Some(checked(day, calendar_ok)?);
         Some(())
     };
-    let mut cycle = plan_as(ctx, store, vault, watch_on, false, &mut early)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, false, caller, &mut early)?;
     // A linked calendar can add a row after preflight even with a saved log.
     if work.is_none()
         && (cycle.added > 0
@@ -691,7 +691,6 @@ fn plan_turn(
     {
         work = Some(checked(&cycle.day, cycle.calendar_error.is_none())?);
     }
-    cycle.caller = caller;
     cycle.work = work;
     Some(cycle)
 }
@@ -709,9 +708,15 @@ pub(super) fn interval_cycle(
         .date_naive()
         .to_string();
     // Reject a date change before a source can start git, even with invalid hours.
-    let mut cycle = plan_as(ctx, store, vault, false, false, &mut |date, _| {
-        (date == day).then_some(())
-    })?;
+    let mut cycle = plan_as(
+        ctx,
+        store,
+        vault,
+        false,
+        false,
+        Caller::Watch,
+        &mut |date, _| (date == day).then_some(()),
+    )?;
     cycle.work = Some(Work {
         inbox,
         wall,
@@ -902,8 +907,11 @@ pub(super) fn plan(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+    caller: Caller,
 ) -> Option<Refresh> {
-    plan_as(ctx, store, vault, watch_on, true, &mut |_, _| Some(()))
+    plan_as(ctx, store, vault, watch_on, true, caller, &mut |_, _| {
+        Some(())
+    })
 }
 
 use careerbrew_day::meetings::{Calendar, CalendarRead};
@@ -1170,6 +1178,7 @@ fn plan_as(
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
     quiet: bool,
+    caller: Caller,
     early: &mut dyn FnMut(&str, bool) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
@@ -1413,7 +1422,7 @@ fn plan_as(
         meetings,
         snapshot: Default::default(),
         rebuild,
-        caller: Caller::Watch,
+        caller,
         work: None,
         projects,
         backend,
@@ -1979,7 +1988,8 @@ impl Refresh {
                 step_failed(root, "log", class);
             } else {
                 let mut why = "OSError";
-                let saved = crate::steps::rust28c::prepare_save(ctx, true, extra)
+                let watched = matches!(self.caller, Caller::Watch);
+                let saved = crate::steps::rust28c::prepare_save(ctx, watched, extra)
                     .and_then(|saved| saved.write_why(ctx, &mut why));
                 if saved.is_none() {
                     step_failed(root, "log", why);
