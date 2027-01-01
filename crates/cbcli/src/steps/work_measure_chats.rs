@@ -288,6 +288,9 @@ pub(super) fn fixers_over(
 ) -> Reading<usize> {
     let mut over = 0;
     usage(ids, read, |_, session| {
+        if session["exit_code"] == 2 {
+            return Err("Repair chat not found in the local archive.");
+        }
         let rows = complete_rows(session)?;
         if rows.is_empty() {
             return Err(INCOMPLETE);
@@ -633,7 +636,11 @@ fn worker_activity(
     archive: Reading<&Archive>,
     read: &impl Fn(&[&str]) -> Reading<Value>,
 ) -> Reading<BTreeSet<i64>> {
-    let count = *archive?.roles.counts.get(chat).ok_or(INCOMPLETE)?;
+    let counts = &archive?.roles.counts;
+    let count = *counts
+        .get(chat)
+        .or_else(|| counts.get(&format!("codex:{chat}")))
+        .ok_or(INCOMPLETE)?;
     let mut events = if count == 0 {
         BTreeSet::new()
     } else {

@@ -58,6 +58,10 @@ fn call(end: Instant, tool: &str, args: &[&str], seconds: u64) -> Option<Value> 
     let limit = end
         .checked_duration_since(Instant::now())?
         .min(Duration::from_secs(seconds));
+    invoke(tool, args, limit)
+}
+
+fn invoke(tool: &str, args: &[&str], limit: Duration) -> Option<Value> {
     let mut cmd = Command::new(tool);
     cmd.args(args)
         .env_remove("GH_HOST")
@@ -265,7 +269,7 @@ fn attempt(
     board: &Board,
     rows: &History,
     entry: &mut Entry,
-) -> Check<()> {
+) -> Check<bool> {
     let old = worker(board, entry.index)?;
     if work_board::status(old) != "gone" {
         return Err(PROCESS);
@@ -306,32 +310,35 @@ fn attempt(
     .transpose()?
     .unwrap_or(false);
     if !ready {
-        return Ok(());
+        return Ok(false);
     }
     let prompt = prompt(old.task.trim_start_matches("issue:"));
-    match launch(end, old, &path, &prompt) {
-        None => return Ok(()),
+    let Some(remaining) = end.checked_duration_since(Instant::now()) else {
+        return Ok(false);
+    };
+    match launch(remaining, old, &path, &prompt) {
+        None => return Ok(true),
         Some(Ok(id)) => entry.state = State::Launched(id),
         Some(Err(())) => {
             if let Some(h) = &entry.handle {
                 if place(ctx, || work_rank::release(ctx, task, h)).is_err() {
-                    return Ok(());
+                    return Ok(true);
                 }
             }
             entry.state = State::Failed;
         }
     }
-    save(ctx, store, entry)
+    save(ctx, store, entry)?;
+    Ok(true)
 }
 
 pub(super) fn launch(
-    end: Instant,
+    remaining: Duration,
     old: &Record,
     path: &str,
     prompt: &str,
 ) -> Option<Result<String, ()>> {
-    let reply = call(
-        end,
+    let reply = invoke(
         "orca",
         &[
             "agent",
@@ -346,7 +353,7 @@ pub(super) fn launch(
             prompt,
             "--json",
         ],
-        20,
+        remaining.min(Duration::from_secs(20)),
     )?;
     if reply["ok"] == true {
         let id = reply["result"]["outcome"]["sessionId"]
@@ -378,9 +385,18 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
         let today = careerbrew_teacher::today(&ctx.root);
         let day = today.to_string();
         let yesterday = today.pred_opt().ok_or(BAD)?.to_string();
+        // A repair takes its own claim. It cannot prove the restart lived.
+        let repairs = super::work_fixer::history(ctx, store, &board);
         let mut pending: Vec<_> = rows
             .values_mut()
             .filter(|r| (r.day == day || r.day == yesterday) && confirmable(&board, r))
+            .filter(|r| {
+                repairs.as_ref().is_ok_and(|journal| {
+                    journal
+                        .get(&board.records()[r.index].task)
+                        .is_none_or(|repair| repair.index != r.index || !repair.attempted())
+                })
+            })
             .collect();
         if !pending.is_empty() {
             let i = chrono::Utc::now().timestamp_subsec_nanos() as usize % pending.len();
@@ -416,7 +432,12 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                 attempt(end, ctx, store, &board, &rows, &mut entry)
             };
             match result {
-                Ok(()) => used = true,
+                Ok(asked) => {
+                    used = asked;
+                    if !asked {
+                        rows = history(ctx, store, &board)?;
+                    }
+                }
                 Err(BAD) => return Err(BAD),
                 Err(_) if used && prior.is_some() => continue,
                 Err(reason) => {
@@ -431,7 +452,8 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
         }
         // A busy board can leave an attempt unsaved. Observe only durable outcomes.
         let rows = history(ctx, store, &board)?;
-        super::work_fixer::turn(ctx, store, &board, &rows, used, end)
+        let repair_end = Instant::now() + Duration::from_secs(30);
+        super::work_fixer::turn(ctx, store, &board, &rows, used, repair_end)
     })
     .map_err(|_| BAD)?
     .unwrap_or(Ok(()))

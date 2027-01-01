@@ -10,6 +10,7 @@ use chrono::{NaiveDate, Utc};
 use serde_json::{json, Value};
 use std::{io::ErrorKind, time::Instant};
 
+const WRITE: &str = "Cannot read or write work/fixers.jsonl.";
 const FILE: &str = "work/fixers.jsonl";
 pub(super) fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<Journal> {
     match store.read_text_nofollow(&ctx.root.join(FILE), false) {
@@ -23,7 +24,7 @@ fn save(ctx: &Ctx, store: &Store<'_>, row: &Row) -> Check<()> {
     let line = careerbrew_setup::value::to_canon(&json!(row));
     store
         .append_checked_jsonl(&ctx.root.join(FILE), &[line])
-        .map_err(|_| BAD)?;
+        .map_err(|_| WRITE)?;
     Ok(())
 }
 
@@ -40,7 +41,8 @@ fn start(ctx: &Ctx, store: &Store<'_>, board: &Board, row: &mut Row, end: Instan
     }
     let path = restart::check(end, old)?;
     lock::try_with_lock(&ctx.root, &ctx.root.join(work_board::FILE), || {
-        let current = work_board::history(ctx, store).map_err(|_| rules::BAD)?;
+        let current =
+            work_board::history(ctx, store).map_err(|_| "Cannot read work/board.jsonl.")?;
         restart::recheck(ctx, store, &current, row.index, old)?;
         if Instant::now() >= end || row.day != careerbrew_teacher::today(&ctx.root).to_string() {
             return Err(rules::TIME);
@@ -53,10 +55,13 @@ fn start(ctx: &Ctx, store: &Store<'_>, board: &Board, row: &mut Row, end: Instan
         row.since = at;
         save(ctx, store, row)
     })
-    .map_err(|_| BAD)?
+    .map_err(|_| "Cannot lock work/board.jsonl.")?
     .ok_or("The board is busy.")??;
     let text = prompt(old.task.trim_start_matches("issue:"), &row.reason);
-    row.phase = match restart::launch(end, old, &path, &text) {
+    let Some(remaining) = end.checked_duration_since(Instant::now()) else {
+        return Ok(());
+    };
+    row.phase = match restart::launch(remaining, old, &path, &text) {
         None => return Ok(()),
         Some(Ok(id)) => Phase::Started(id),
         Some(Err(())) => Phase::Refused,
@@ -74,7 +79,7 @@ pub(super) fn turn(
 ) -> Check<()> {
     let file = ctx.root.join(FILE);
     if !store.sealable(&file) {
-        return Err(BAD);
+        return Err(WRITE);
     }
     lock::try_with_lock(&ctx.root, &file, || {
         let journal = history(ctx, store, board)?;
@@ -119,7 +124,7 @@ pub(super) fn turn(
                         used = true;
                         continue;
                     }
-                    Err(BAD) => return Err(BAD),
+                    Err(WRITE) => return Err(WRITE),
                     Err(reason) => reason,
                 }
             };
@@ -130,7 +135,7 @@ pub(super) fn turn(
         }
         Ok(())
     })
-    .map_err(|_| BAD)?
+    .map_err(|_| WRITE)?
     .unwrap_or(Ok(()))
 }
 
@@ -139,11 +144,17 @@ pub(super) fn measure(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate, rep
         report[key] = Value::Null;
     }
     report["fixers_over_reason"] = json!(BAD);
-    let (Some(first), Ok(vault)) = (since, Context::from_env()) else {
+    let Some(first) = since else {
+        report["fixers_over_reason"] = json!("No step 6 deployment date.");
+        return;
+    };
+    let Ok(vault) = Context::from_env() else {
+        report["fixers_over_reason"] = json!("Cannot open the work data store.");
         return;
     };
     let store = vault.store();
     let Ok(board) = work_board::history(ctx, &store) else {
+        report["fixers_over_reason"] = json!("Cannot read work/board.jsonl.");
         return;
     };
     let Ok(rows) = history(ctx, &store, &board) else {
@@ -168,23 +179,37 @@ pub(super) fn report_usage(
     read: &impl Fn(&[&str]) -> super::work_measure_chats::Reading<Value>,
 ) {
     let mut ids = vec![];
+    let mut started = 0;
     let mut ok = 0;
     for (task, row) in rows {
-        let Phase::Started(id) = &row.phase else {
+        let Phase::Started(_) = &row.phase else {
             continue;
         };
         if !(first..=today).contains(&row.day.parse().expect("validated day")) {
             continue;
         }
-        ids.push(id);
-        ok += usize::from(board.records()[row.index + 1..].iter().any(|r| {
+        started += 1;
+        let after = &board.records()[row.index + 1..];
+        if let Some(claim) = after.iter().find(|r| {
+            r.task == *task
+                && r.host != "watcher"
+                && r.kind == Kind::Claim
+                && clock::aware_at(&r.at).is_some_and(|t| t.timestamp_millis() >= row.since)
+        }) {
+            ids.push(&claim.chat);
+        }
+        ok += usize::from(after.iter().any(|r| {
             r.task == *task
                 && r.host != "watcher"
                 && matches!(r.kind, Kind::Finished | Kind::Handover)
         }));
     }
-    report["fixers"] = json!(ids.len());
+    report["fixers"] = json!(started);
     report["fixers_ok"] = json!(ok);
+    if ids.len() != started {
+        report["fixers_over_reason"] = json!("No claim after the repair chat started.");
+        return;
+    }
     match super::work_measure_chats::fixers_over(&ids, read) {
         Ok(n) => {
             report["fixers_over"] = json!(n);

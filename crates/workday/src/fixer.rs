@@ -24,7 +24,7 @@ pub fn outcome(state: &State) -> Option<&'static str> {
 }
 
 pub fn prompt(task: &str, reason: &str) -> String {
-    format!("Run careerbrew work claim take --session chat issue:{task} first. Stop if another chat holds it. {reason} This is a short repair only. Do not work on the task, write code, push or change a pull request. Read careerbrew work claim list, the newest handover, git status and the open pull request. Find the one cause. Free a place only when Orca shows no chat for this task. Give the task back once with careerbrew board add --kind handover --task issue:{task}@NUMBER --file NOTE using your claim number and a note with the cause, what changed and the next step. Stop then or at 100,000 tokens, whichever comes first.")
+    format!("Run careerbrew work claim take --session chat issue:{task} first. Stop if another chat holds it. {reason} This is a short repair only. Do not work on the task, write code, push or change a pull request. Read careerbrew work claim list, the newest handover, git status and the open pull request. Find the one cause. Free a place only when Orca shows no chat for this task. Give the task back once with careerbrew board add --kind handover --task issue:{task}@NUMBER --file NOTE using your claim number. Start NOTE with this exact line: Repair of watcher return issue:{task}\nThen give the cause or say none found, what changed and the next step. Even if you find no cause, hand back before stopping. Finish the handover and stop by 100,000 tokens.")
 }
 
 #[derive(Serialize, Deserialize, PartialEq)]
