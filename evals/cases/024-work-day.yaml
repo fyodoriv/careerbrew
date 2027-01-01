@@ -131,7 +131,7 @@ should: act
 input: "/work (personal machine; `careerbrew day run --json` shows mode.tracks job-switch then indie)"
 expect:
   - "Reads `mode` from `careerbrew day run --json` before any track and does not pick tracks itself"
-  - "Runs the job-switch track first: `careerbrew jobs week`, then teaches one study block with the interview-drill skill and logs time with `careerbrew jobs hours`"
+  - "Runs the job-switch track first: `careerbrew jobs week`, then teaches one study block with the study coach, a card review or an interview drill and uses `careerbrew jobs hours` only for untimed work"
   - "Starts the indie track only after the job-switch track's done line holds, and never applies to a job or messages anyone"
 ---
 id: work-mode-corporate-refuses-indie

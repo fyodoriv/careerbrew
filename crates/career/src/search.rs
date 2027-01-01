@@ -663,11 +663,13 @@ pub struct Plan {
     pub(crate) pace: f64,
 }
 
-const TIMED: [(&str, &str); 4] = [
+const STUDY: &str = "tutor/study-log.jsonl";
+const TIMED: [(&str, &str); 5] = [
     ("cards", "tutor/card-reviews.jsonl"),
     ("drills", "tutor/attempts.jsonl"),
     ("exercises", "tutor/exercise-attempts.jsonl"),
     ("lessons", "teach/steps.jsonl"),
+    ("drills", STUDY),
 ];
 
 /// `float(row.get("score") or 0)`.
@@ -743,8 +745,42 @@ pub(crate) fn practice(io: &Io, public: &Path) -> Option<Extras> {
         if !path.exists() {
             continue;
         }
+        // A study session has at most one open ask. Card time is already in reviews.
+        let mut open = None;
         for row in io.read_jsonl(&path)? {
             let Canon::Map(row) = row else { return None };
+            if file == STUDY {
+                let Canon::Str(id) = get(&row, "id")? else {
+                    return None;
+                };
+                let Canon::Str(kind) = get(&row, "kind")? else {
+                    return None;
+                };
+                match kind.as_str() {
+                    "ask" if open.is_none() => {
+                        let Canon::Str(source) = get(&row, "source")? else {
+                            return None;
+                        };
+                        let screen = match source.as_str() {
+                            "screen" => true,
+                            "card" => false,
+                            _ => return None,
+                        };
+                        open = Some((id.clone(), screen));
+                        continue;
+                    }
+                    "close" | "answer" => {
+                        let (asked, screen) = open.take()?;
+                        if &asked != id {
+                            return None;
+                        }
+                        if kind == "close" || !screen {
+                            continue;
+                        }
+                    }
+                    _ => return None,
+                }
+            }
             if source == "lessons"
                 && (!matches!(get(&row, "kind"), Some(Canon::Str(k)) if k == "lesson")
                     || matches!(get(&row, "outcome"), Some(Canon::Str(s)) if s == "skipped"))
@@ -763,7 +799,7 @@ pub(crate) fn practice(io: &Io, public: &Path) -> Option<Extras> {
                 }
             }
             let Some(day) = day else { continue };
-            if source == "drills" {
+            if source == "drills" && file != STUDY {
                 out.drills.push((day, score(get(&row, "score"))?));
             }
             if source == "cards" {

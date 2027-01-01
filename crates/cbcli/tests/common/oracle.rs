@@ -495,7 +495,7 @@ fn lookup(key: &str, start: &str) -> Value {
                     "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md",
                     r#"$(careerbrew where)/skills/careerbrew-study-coach/SKILL.md", "$(careerbrew where)/skills/careerbrew-interview-drill/SKILL.md"#,
                 )
-                .replace("a drill or card review, which careerbrew times itself", "one forecast question or a full drill");
+                .replace("a drill or card review, which careerbrew times itself", "one forecast question, a card review or a full drill, which careerbrew times itself");
         }
     }
     // #815: the evening meeting no longer extends the workday.
