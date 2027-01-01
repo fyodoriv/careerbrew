@@ -27,6 +27,12 @@ Lock holds a writer lock for 300 ms. Race starts two takes on one issue.
 Midnight and summer cross local day and DST boundaries with a held claim. Every second take exited 1.
 Year advances the seed clock across New Year. Clock boundaries run before path faults that disable the test clock.
 Every start exited 0. Claim list exited 1 on 57 rows before and 74 after as linked boards were refused.
+
+The day-change regression (#3515) checks restart and repair separately.
+A linked `work` folder blocks the board read before the command can inspect
+the journal. Both folder cases must return exit 1 with the path diagnostic,
+launch no worker and leave the journal unchanged. A link to the journal
+alone leaves the board readable, so the list still exits 0.
 A readable, unique log allowed handover at 120 minutes with a live process. At 119 minutes it stayed held.
 The watcher kept a stopped holder’s claim with logs aged 2 and 11 minutes even when the newer log was unreadable. It returned the claim at 11 and 11.
 An unreadable sibling folder left the size at 160001 tokens. A newer note interrupted after a finish posted on retry.
