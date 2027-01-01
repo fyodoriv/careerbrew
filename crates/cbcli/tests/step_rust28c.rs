@@ -554,7 +554,10 @@ fn broken_records_behind_a_goal_are_refused() {
         "goals.yaml",
         "queue: [{id: a, kind: job-search, title: t}]\n",
     );
-    const PLAN: (&str, &str) = ("out/reports/job-switch-2026-11-01.json", "{}");
+    const PLAN: (&str, &str) = (
+        "out/reports/job-switch-2026-11-01.json",
+        r#"{"version":1,"weeks":[{"date":"2026-11-30","stage":"applications"}]}"#,
+    );
     for (id, rel, text) in [
         ("synced-list", "tutor/synced-solved.json", "[1]"),
         ("synced-text", "tutor/synced-solved.json", "{"),
