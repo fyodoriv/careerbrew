@@ -27,7 +27,10 @@
 //! snapshot Python reads differently, a change to pivot on.
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
 use crate::handover::{watch_blame, WATCH_SUGGESTIONS};
-use crate::steps::rust28c::{watch_source, WatchSource};
+use crate::steps::rust28c::{
+    daylog::{self, Caller},
+    watch_source, WatchSource,
+};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
 use careerbrew_vault::atomic::StoreError;
@@ -229,6 +232,7 @@ pub(super) struct Refresh {
     // One startup or watcher turn, including failed subscription reads.
     snapshot: std::cell::OnceCell<Option<Calendar>>,
     rebuild: Option<Inbox>,
+    caller: Caller,
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
@@ -615,6 +619,36 @@ pub(super) fn plan_work(
     also: &dyn Fn(&str) -> bool,
     expected_day: Option<&str>,
 ) -> Option<Refresh> {
+    plan_turn(
+        ctx,
+        store,
+        vault,
+        watch_on,
+        also,
+        expected_day,
+        Caller::Watch,
+    )
+}
+
+pub(super) fn plan_start(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<Refresh> {
+    plan_turn(ctx, store, vault, watch_on, also, None, Caller::Start)
+}
+
+fn plan_turn(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
+    also: &dyn Fn(&str) -> bool,
+    expected_day: Option<&str>,
+    caller: Caller,
+) -> Option<Refresh> {
     // The checks of the rebuild: the log and the inbox of `day`.
     let checked = |day: &str, calendar_ok: bool| -> Option<Work> {
         let wall = crate::steps::rust28c::wall_now(ctx)
@@ -626,7 +660,7 @@ pub(super) fn plan_work(
             return watch_blame("Cannot confirm the local date");
         }
         if calendar_ok
-            && crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false) != Some(true)
+            && daylog::save_for_watch(caller, ctx, wall, also, false, &mut "", None) != Some(true)
         {
             return watch_blame("Cannot build today's log");
         }
@@ -647,7 +681,7 @@ pub(super) fn plan_work(
         work = Some(checked(day, calendar_ok)?);
         Some(())
     };
-    let mut cycle = plan_as(ctx, store, vault, watch_on, false, &mut early)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, false, caller, &mut early)?;
     // A linked calendar can add a row after preflight even with a saved log.
     if work.is_none()
         && (cycle.added > 0
@@ -674,9 +708,15 @@ pub(super) fn interval_cycle(
         .date_naive()
         .to_string();
     // Reject a date change before a source can start git, even with invalid hours.
-    let mut cycle = plan_as(ctx, store, vault, false, false, &mut |date, _| {
-        (date == day).then_some(())
-    })?;
+    let mut cycle = plan_as(
+        ctx,
+        store,
+        vault,
+        false,
+        false,
+        Caller::Watch,
+        &mut |date, _| (date == day).then_some(()),
+    )?;
     cycle.work = Some(Work {
         inbox,
         wall,
@@ -867,8 +907,11 @@ pub(super) fn plan(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+    caller: Caller,
 ) -> Option<Refresh> {
-    plan_as(ctx, store, vault, watch_on, true, &mut |_, _| Some(()))
+    plan_as(ctx, store, vault, watch_on, true, caller, &mut |_, _| {
+        Some(())
+    })
 }
 
 use careerbrew_day::meetings::{Calendar, CalendarRead};
@@ -1135,6 +1178,7 @@ fn plan_as(
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
     quiet: bool,
+    caller: Caller,
     early: &mut dyn FnMut(&str, bool) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
@@ -1378,6 +1422,7 @@ fn plan_as(
         meetings,
         snapshot: Default::default(),
         rebuild,
+        caller,
         work: None,
         projects,
         backend,
@@ -1889,7 +1934,8 @@ impl Refresh {
                 step_failed(root, "log", "TypeError");
             } else {
                 let mut why = "OSError";
-                let saved = crate::steps::rust28c::daylog::save_for_watch_why(
+                let saved = daylog::save_for_watch(
+                    self.caller,
                     ctx,
                     wall,
                     &also,
@@ -1942,7 +1988,8 @@ impl Refresh {
                 step_failed(root, "log", class);
             } else {
                 let mut why = "OSError";
-                let saved = crate::steps::rust28c::prepare_save(ctx, true, extra)
+                let watched = matches!(self.caller, Caller::Watch);
+                let saved = crate::steps::rust28c::prepare_save(ctx, watched, extra)
                     .and_then(|saved| saved.write_why(ctx, &mut why));
                 if saved.is_none() {
                     step_failed(root, "log", why);

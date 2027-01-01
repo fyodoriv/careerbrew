@@ -43,7 +43,7 @@
 //!   an open proposal of a kind other than `agent-task` and `goal`;
 //! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
 //!   the restricted view for plugin grants;
-//! - `CAREERBREW_EXTRA_KNOWLEDGE` is set to a value other than `0`;
+//! - `CAREERBREW_EXTRA_KNOWLEDGE` is set to a value other than `0` or `1`;
 //! - `CAREERBREW_NOW` is a form this port does not read, or names a
 //!   different day from the one in the local work zone;
 //! - `day send --yes`, when the web route's send decision
@@ -155,8 +155,13 @@ fn planner_hidden(ctx: &Ctx) -> Option<bool> {
     planner_policy(ctx)
 }
 
+// The CLI reads the same company files with the default explicit or unset.
+fn unsupported_knowledge_setting() -> bool {
+    std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some_and(|v| v != "0" && v != "1")
+}
+
 fn planner_policy(ctx: &Ctx) -> Option<bool> {
-    if ctx.terminal() || super::unowned::knowledge_changed() {
+    if ctx.terminal() || unsupported_knowledge_setting() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -205,7 +210,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let hidden = !owner && !send_owner && planner_hidden(ctx)?;
     let served = hidden
         || ((owner || send_owner)
-            && !super::unowned::knowledge_changed()
+            && !unsupported_knowledge_setting()
             && super::unowned::utf8_stdout());
     if !served {
         return None;
@@ -224,6 +229,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         local_now(&ctx.root)?
     };
     let mut day_plan = DayPlan::new(wall);
+    day_plan.python_due = true;
     let today = day_plan.day.to_string();
     let after_hours = name == "work.focus" && after_work_hours(ctx) == Some(true);
     let saved_focus = name == "work.focus"
@@ -1501,7 +1507,7 @@ fn day_file(rel: &str) -> Option<&str> {
 }
 
 /// `day/pm-sending-<YYYY-MM-DD>.json`.
-fn send_marks_file(rel: &str) -> bool {
+pub(super) fn send_marks_file(rel: &str) -> bool {
     rel.strip_prefix("day/pm-sending-")
         .and_then(|rest| rest.strip_suffix(".json"))
         .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
@@ -2397,7 +2403,7 @@ fn read_saved_plan(
 
 /// The served views hide business text and use local workflow defaults.
 fn hidden_view(ctx: &Ctx) -> Option<bool> {
-    if ctx.terminal() || super::unowned::knowledge_changed() {
+    if ctx.terminal() || unsupported_knowledge_setting() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -2540,7 +2546,7 @@ fn build_task_plan(
 ) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
-        super::unowned::utf8_stdout() && !super::unowned::knowledge_changed()
+        super::unowned::utf8_stdout() && !unsupported_knowledge_setting()
     } else {
         planner_hidden(ctx)?
     };
@@ -2623,8 +2629,11 @@ fn build_task_plan(
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
     let built = planner.build(day, clock.now);
-    // The caller redacts line by line. Legacy task IDs can span lines.
-    if planner.tasks.iter().any(|task| task.id.contains('\n')) && !ctx.say_terms()?.is_empty() {
+    // The standalone CLI redacts the entire answer with Said::One.
+    if !matches!(usage, PlanUse::Standalone)
+        && planner.tasks.iter().any(|task| task.id.contains('\n'))
+        && !ctx.say_terms()?.is_empty()
+    {
         return None;
     }
     let record = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
@@ -2846,7 +2855,7 @@ pub(super) fn next_step(
     snapshot: Option<&meetings::Calendar>,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
-    if (show && !super::unowned::utf8_stdout()) || super::unowned::knowledge_changed() {
+    if (show && !super::unowned::utf8_stdout()) || unsupported_knowledge_setting() {
         return None;
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -3091,11 +3100,12 @@ pub(super) fn next_step(
         (id, text, reason, task.title.as_str(), None)
     };
     let nudge_title = title.to_owned();
-    // The caller redacts line by line. Python passes each message as a whole.
+    // Only the standalone CLI passes the entire answer through Said::One.
     let title = if show { title } else { "" };
-    if [id, &reason, title]
-        .iter()
-        .any(|text| text.contains(['\n', '\r']))
+    if !matches!(mode, meetings::CalendarRead::Plan)
+        && [id, &reason, title]
+            .iter()
+            .any(|text| text.contains(['\n', '\r']))
         && !ctx.say_terms()?.is_empty()
     {
         return None;
@@ -4080,8 +4090,11 @@ pub(crate) fn prepare_save(
     if shown {
         return None;
     }
-    if super::unowned::knowledge_changed() {
+    if watched && super::unowned::knowledge_changed() {
         return crate::handover::watch_blame("Unset CAREERBREW_EXTRA_KNOWLEDGE");
+    }
+    if unsupported_knowledge_setting() {
+        return None;
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
@@ -4093,7 +4106,8 @@ pub(crate) fn prepare_save(
     } else {
         return None;
     };
-    let day_plan = DayPlan::new(local_now(&ctx.root)?);
+    let mut day_plan = DayPlan::new(local_now(&ctx.root)?);
+    day_plan.python_due = true;
     let home = home(
         &ctx.root,
         day_plan.day,
