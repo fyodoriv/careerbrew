@@ -4,7 +4,11 @@ The coach asks one question at a time on a personal machine.
 It records two predictions before you answer.
 The first uses FSRS for reviewed items and the group's recent results for unseen items.
 The second learns from your answers.
-Part 2 adds the coaching skill and the prompts in `/work`.
+During an active job search, `/work` follows the plan and lesson with practice.
+Use [the study coach](../skills/careerbrew-study-coach/SKILL.md) for one question with a forecast or `careerbrew-interview-drill` for a full round.
+The coach waits for your answer, asks for confidence from 1 to 4 and records one grade against the question ID before showing what you missed.
+`careerbrew jobs week` counts screen answers as drill time and card answers through card reviews. Do not log either by hand.
+A partial answer counts as a miss. Ask “How is my studying going?” to see the recorded scores and reasons for any missing values.
 
 ## Prediction for #1783
 

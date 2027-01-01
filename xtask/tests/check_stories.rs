@@ -139,6 +139,7 @@ mod skill_descriptions {
             ("promo-research", "what does it take to get to staff here"),
             ("start-session", "start careerbrew"),
             ("start-session", "what's next"),
+            ("study-coach", "how is my studying going"),
             ("study-plan", "how do I prepare for staff system design"),
             ("switch-strategy", "plan my job switch"),
             ("switch-strategy", "which role should I aim for"),
