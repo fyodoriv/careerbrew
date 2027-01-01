@@ -654,7 +654,7 @@ fn save<T>(
     };
     let reader = match &view {
         View::Grading(_) => Some(super::DayReader::Grade),
-        View::Log(_) | View::Watch(_) | View::CheckWatch => Some(super::DayReader::Log),
+        View::Log(_) | View::Watch(..) | View::CheckWatch => Some(super::DayReader::Log),
         View::Sending(_) => Some(super::DayReader::Send),
         View::End { .. } => Some(super::DayReader::End),
         _ => None,
