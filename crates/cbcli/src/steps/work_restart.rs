@@ -108,7 +108,20 @@ fn save(ctx: &Ctx, store: &Store<'_>, entry: &Entry) -> Check<()> {
 }
 
 fn folder(r: &Record) -> Option<String> {
-    let file = work_chat::regular(&work_chat::log(&r.chat, &r.host)?)?;
+    let mut logs = work_chat::logs(&r.chat, &r.host);
+    logs.sort_unstable();
+    let path = logs
+        .into_iter()
+        .rev()
+        .find_map(|(_, path)| logged_folder(r, work_chat::regular(&path)?))?;
+    let p = std::path::Path::new(&path);
+    p.is_absolute()
+        .then(|| p.canonicalize().ok()?.into_os_string().into_string().ok())
+        .flatten()
+        .filter(|p| std::path::Path::new(p).is_dir())
+}
+
+fn logged_folder(r: &Record, file: std::fs::File) -> Option<String> {
     for line in BufReader::new(file.take(4 * 1024 * 1024)).lines() {
         let v: Value = serde_json::from_str(&line.ok()?).ok()?;
         let path = if r.host == "claude" && v["sessionId"] == r.chat {
@@ -119,12 +132,7 @@ fn folder(r: &Record) -> Option<String> {
             continue;
         };
         if let Some(s) = path.as_str() {
-            let p = std::path::Path::new(s);
-            return p
-                .is_absolute()
-                .then(|| p.canonicalize().ok()?.into_os_string().into_string().ok())
-                .flatten()
-                .filter(|p| std::path::Path::new(p).is_dir());
+            return Some(s.to_owned());
         }
     }
     None

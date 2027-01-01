@@ -216,6 +216,10 @@ pub(super) fn checked_log(id: &str, name: &str) -> std::io::Result<Option<PathBu
 }
 
 pub(super) fn log(id: &str, name: &str) -> Option<PathBuf> {
+    logs(id, name).into_iter().max().map(|(_, p)| p)
+}
+
+pub(super) fn logs(id: &str, name: &str) -> Vec<(std::time::SystemTime, PathBuf)> {
     let mut paths = Vec::new();
     let _ = find_logs(id, name, &mut paths);
     paths
@@ -227,8 +231,7 @@ pub(super) fn log(id: &str, name: &str) -> Option<PathBuf> {
             }
             Some((meta.modified().ok()?, p))
         })
-        .max()
-        .map(|(_, p)| p)
+        .collect()
 }
 pub(super) fn identity(id: &str) -> (&'static str, Option<PathBuf>) {
     let claude = || checked_log(id, "claude").ok().flatten();
