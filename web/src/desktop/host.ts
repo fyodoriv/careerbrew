@@ -70,10 +70,15 @@ export async function launch<T>(name: string, run: () => Promise<T>) {
       try {
         return await run();
       } finally {
-        rmdirSync(join(lock, owner));
-        // A new owner can atomically replace the empty directory here.
-        try { rmdirSync(lock); } catch (error) {
-          if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+        try {
+          rmdirSync(join(lock, owner));
+          // A new owner can replace the empty directory before this call.
+          rmdirSync(lock);
+        } catch (error) {
+          // Preserve the result. Repeating a successful launch can open a second terminal.
+          if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+            console.error("Could not release the desktop launch lock.");
+          }
         }
       }
     }

@@ -315,8 +315,9 @@ it("answers one fixed request per connection and refuses the rest", async () => 
 async function lessons(names: string[], run: (at: {
   home: string; log: () => string;
   open: (name: string, extra: object) => Promise<{ message: string; command?: string }>;
-}) => Promise<void>) {
+}) => Promise<void>, previous = false) {
   const home = realpathSync(mkdtempSync("/tmp/drafts-"));
+  const daemons = new Map<string, ReturnType<typeof target>>();
   const children: ChildProcess[] = [];
   try {
     const bin = join(home, "bin"), checkout = join(home, "checkout");
@@ -331,17 +332,30 @@ async function lessons(names: string[], run: (at: {
       + '"$(basename "$CAREERBREW_HOME")"\n', { mode:0o755 });
     writeFileSync(join(bin, "orca"), '#!/bin/sh\necho "$*" >>"$HOME/orca.log"\n'
       + 'echo \'{"ok":true,"result":{"terminals":[],"terminal":{"handle":"t"}}}\'\n', { mode:0o755 });
-    const daemons = new Map<string, ReturnType<typeof target>>();
+    // Run the last panel without the cross-process lock, including its
+    // retirement code. The fixture reports only its own child as the listener.
+    const source = previous ? join(home, "old") : __dirname;
+    if (previous) {
+      const revision = "627a4e3aa1e70113db4fd2c0a0c65b62a3020bc8";
+      mkdirSync(source);
+      writeFileSync(join(source, "package.json"), '{"type":"module"}');
+      for (const name of ["host.ts", "interview.ts", "server.ts", "sessions.ts", "work.ts"]) {
+        writeFileSync(join(source, name), execFileSync("git", ["show", revision + ":web/src/desktop/" + name]));
+      }
+    }
     for (const name of names) {
       const root = name === "private" ? join(checkout, "private") : join(home, name);
       mkdirSync(root, { recursive:true });
       const to = target(root, home);
       privateDir(to.dir);
       await daemon(to, at => {
-        children.push(spawn(process.execPath, [join(__dirname, "work.ts"), "serve"], {
+        children.push(spawn(process.execPath, [join(source, "work.ts"), "serve"], {
           stdio:"ignore", env:{ HOME:home, CAREERBREW_HOME:at.root, PATH:bin + ":/usr/bin:/bin" },
         }));
       });
+      if (previous) {
+        writeFileSync(join(bin, "lsof"), "#!/bin/sh\necho " + children[0].pid + "\n", { mode:0o755 });
+      }
       await control(to, { op:"window", key:"a".repeat(32), host:"orca", tree:"id:tree" });
       daemons.set(name, to);
     }
@@ -352,6 +366,7 @@ async function lessons(names: string[], run: (at: {
         unknown as { message:string; command?:string },
     });
   } finally {
+    if (previous) for (const to of daemons.values()) await control(to, { op:"retire" }).catch(() => undefined);
     for (const child of children) child.kill("SIGKILL");
     rmSync(home, { recursive:true, force:true });
   }
@@ -399,7 +414,7 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
   });
 }, 15000);
 
-it.each(["normal", "terminal", "interrupted"])("shares one Orca terminal for the same draft (%s)", async state => {
+it.each(["normal", "terminal", "interrupted", "update"])("shares one Orca terminal for the same draft (%s)", async state => {
   await lessons(["private"], async ({ home, log, open }) => {
     const file = exerciseFile(home, "bee", "saved draft\n");
     const bin = join(home, "bin");
@@ -432,7 +447,9 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
     const work = join(__dirname, "work.ts");
     if (state !== "interrupted") {
       const caller = state === "terminal" ? { ...env, ORCA_AGENT_SESSION_ID:undefined, ORCA_TERMINAL_HANDLE:"t" } : env;
-      await Promise.all([promisify(execFile)(process.execPath, [work, "exercise"], { env:caller }), open("private", {})]);
+      const button = open("private", {});
+      if (state === "update") await expect.poll(() => existsSync(join(home, "first")), { interval:10 }).toBe(true);
+      await Promise.all([promisify(execFile)(process.execPath, [work, "exercise"], { env:caller }), button]);
     } else {
       // Both processes can see the abandoned lock before either removes it.
       // Synchronize their reads of the old timestamp without delaying cleanup.
@@ -474,7 +491,7 @@ syncBuiltinESMExports();
     expect(requests.filter(line => line.startsWith("terminal create "))).toHaveLength(1);
     expect(requests.filter(line => line.startsWith("terminal switch --terminal one "))).toHaveLength(1);
     expect(readFileSync(file, "utf8")).toBe("saved draft\n");
-  });
+  }, state === "update");
 }, 15000);
 
 it("keeps the drafts and terminals of two data roots apart", async () => {
