@@ -129,19 +129,10 @@ source scripts/publish-native.sh
 lock_build
 if current "$program"; then stamp; libraries; exit 0; fi
 
-# A program that is not current goes aside before the build. A build that fails, or is stopped
-# halfway, then leaves Python answering instead of an old program. Without uv there is no Python
-# to answer, and a downloaded program may be all this machine can get: then it stays until the
-# new one is ready.
-aside="" moved=""
+# Keep the installed program until every staged executable is ready.
+aside=""
 if [ -e "$program" ]; then
-  if downloaded "$program" || ! command -v uv >/dev/null 2>&1; then
-    aside="; the program you have stays"
-  else
-    mv -f "$program" "$program.old" || unwritable
-    moved=1
-    aside="; the older program is now $program.old, so Python answers until a build succeeds"
-  fi
+  aside="; the program you have stays"
 fi
 
 log="target/native-readiness.$$"
@@ -149,7 +140,8 @@ source scripts/rust-readiness.sh
 if ! rust_readiness >"$log"; then
   pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
   found="$( (cd / && RUSTUP_AUTO_INSTALL=0 rustc --version) 2>/dev/null | awk '{print $2}')" || found=""
-  echo "native program not built: this repo pins Rust $pin, found ${found:-none} ($(sed -n 's/^FAIL  //p' "$log"); then run scripts/build-native.sh)$aside"
+  build="$(printf '%s' "$PWD/scripts/build-native.sh" | sed "s/'/'\\\\''/g")"
+  echo "native program not built: this repo pins Rust $pin, found ${found:-none} ($(sed -n 's/^FAIL  //p' "$log"); then run '$build')$aside"
   exit 3
 fi
 host="$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/rustc" -vV | sed -n 's/^host: //p')"

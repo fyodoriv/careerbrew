@@ -45,7 +45,7 @@ build) case "$*" in *" --bin scan_cache") mkdir -p target/fixture-host/debug; cp
   while [ "$1" != --target ]; do shift; done; mkdir -p "$CARGO_TARGET_DIR/$2/release"
   printf "#!/bin/sh\necho built\n" >"$CARGO_TARGET_DIR/$2/release/careerbrew-native"
   chmod +x "$CARGO_TARGET_DIR/$2/release/careerbrew-native" ;; esac'
-tool uv 'exit 0'  # a machine with Python: a program that is not current goes aside
+tool uv 'exit 0'
 P=target/release/careerbrew-native
 build() { bash scripts/build-native.sh "$@"; }
 old() { rc=0; build --check || rc=$?; [ "$rc" = 1 ]; }
@@ -152,6 +152,37 @@ fn the_libraries_of_the_doctor_checks_are_downloaded_and_tried_again() {
         [ "$(cat "$HOME/fetches")" = "$(printf 'fetch --locked\n%.0s' 1 2)" ]; builds 1
         pull; build  # a new Cargo.lock is downloaded again
         [ "$(cat "$HOME/fetches")" = "$(printf 'fetch --locked\n%.0s' 1 2 3)" ]"#,
+    );
+}
+
+#[test]
+fn work_stays_native_during_a_failed_rebuild_and_retry() {
+    shell(
+        r#"
+        build
+        printf '#!/bin/sh\necho "prior $*"\n' >"$P"
+        bash "$REPO/scripts/install-launcher.sh" --native "$PWD"
+        cli="$HOME/.local/bin/careerbrew"
+        [ "$("$cli" work brief)" = 'prior work brief' ]
+        # Observe the launcher inside compilation, with no timing assumptions.
+        mv "$HOME/tools/cargo" "$HOME/tools/compiler"
+        tool cargo 'if [ "$1" = build ]; then
+          "$HOME/.local/bin/careerbrew" day start --update-only --json >"$HOME/start"
+          "$HOME/.local/bin/careerbrew" work brief >"$HOME/brief"
+        fi
+        exec "$HOME/tools/compiler" "$@"'
+        during() {
+          [ "$(cat "$HOME/start")" = 'prior day start --update-only --json' ]
+          [ "$(cat "$HOME/brief")" = 'prior work brief' ]
+          rm "$HOME/start" "$HOME/brief"
+        }
+        pull; touch "$HOME/break-build"
+        says 1 'native program build failed'
+        during; old
+        [ "$("$cli" work brief)" = 'prior work brief' ]
+        rm "$HOME/break-build"
+        build; during; build --check
+        [ "$("$cli" work brief)" = built ]"#,
     );
 }
 
@@ -397,41 +428,10 @@ fn a_read_only_folder_is_reported_with_its_fix() {
 }
 
 #[test]
-fn work_stays_native_during_a_failed_rebuild_and_retry() {
+fn a_failed_build_keeps_the_program_even_with_uv() {
     shell(
         r#"
-        build
-        printf '#!/bin/sh\necho "prior $*"\n' >"$P"
-        bash "$REPO/scripts/install-launcher.sh" --native "$PWD"
-        cli="$HOME/.local/bin/careerbrew"
-        [ "$("$cli" work brief)" = 'prior work brief' ]
-        # Observe the launcher inside compilation, with no timing assumptions.
-        mv "$HOME/tools/cargo" "$HOME/tools/compiler"
-        tool cargo 'if [ "$1" = build ]; then
-          "$HOME/.local/bin/careerbrew" day start --update-only --json >"$HOME/start"
-          "$HOME/.local/bin/careerbrew" work brief >"$HOME/brief"
-        fi
-        exec "$HOME/tools/compiler" "$@"'
-        during() {
-          [ "$(cat "$HOME/start")" = 'prior day start --update-only --json' ]
-          [ "$(cat "$HOME/brief")" = 'prior work brief' ]
-          rm "$HOME/start" "$HOME/brief"
-        }
-        pull; touch "$HOME/break-build"
-        says 1 'native program build failed'
-        during; old
-        [ "$("$cli" work brief)" = 'prior work brief' ]
-        rm "$HOME/break-build"
-        build; during; build --check
-        [ "$("$cli" work brief)" = built ]"#,
-    );
-}
-
-#[test]
-fn a_failed_build_never_leaves_an_old_program_in_use() {
-    shell(
-        r#"
-        build; touch "$HOME/break-build"; pull; says 1 'Python answers'; [ ! -e $P ]
+        build; touch "$HOME/break-build"; pull; says 1 'the program you have stays'; [ -x $P ]
         rm "$HOME/break-build"; build; [ ! -e $P.old ]"#,
     );
 }
@@ -440,8 +440,8 @@ fn a_failed_build_never_leaves_an_old_program_in_use() {
 fn the_wrong_rust_is_one_line_with_both_versions_and_its_own_exit() {
     shell(
         r#"
-        build; old_rust; pull; says 3 "pins Rust $pin, found 1.0.0"
-        [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF scripts/build-native.sh <<<"$out"; [ ! -e $P ]"#,
+        build; cp "$P" "$HOME/installed"; old_rust; pull; says 3 "pins Rust $pin, found 1.0.0"
+        [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF "then run '$PWD/scripts/build-native.sh'" <<<"$out"; cmp "$P" "$HOME/installed""#,
     );
 }
 
@@ -574,10 +574,18 @@ fn the_daily_refresh_rebuilds_or_says_which_rust_it_found() {
         argv.extend(env(temp.path()).map(|(name, value)| format!("{name}={value}")));
         argv.extend(["bash".to_owned(), "scripts/build-native.sh".to_owned()]);
         let root = temp.path().join("checkout");
+        let program = root.join("target/release/careerbrew-native");
+        let previous = fs::read(&program).unwrap();
         let (ok, detail) = careerbrew_setup::preflight::repair_detail(&argv, &root, &[]);
-        let built = root.join("target/release/careerbrew-native").exists();
-        let got = (ok, built, detail.contains("found 1.0.0"));
-        assert_eq!(got, (!old, !old, old), "{detail}");
+        let current = fs::read(&program).unwrap();
+        if old {
+            assert_eq!(current, previous, "{detail}");
+        }
+        assert_eq!(
+            (ok, detail.contains("found 1.0.0")),
+            (!old, old),
+            "{detail}"
+        );
     }
 }
 

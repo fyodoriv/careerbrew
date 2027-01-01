@@ -102,10 +102,6 @@ lock_build() {
 publish_native() {
   local built name dest names digest
   # Copy the entire set before replacing any executable or its source key.
-  if [ -n "$moved" ]; then
-    mv -f "$program.old" "$program" || unwritable
-    aside="; the program you have stays"
-  fi
   mkdir -p target/release && mkdir "target/release/.publish.$$" || unwritable
   stage="target/release/.publish.$$"
   names=()
