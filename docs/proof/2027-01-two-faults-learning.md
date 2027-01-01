@@ -6,9 +6,9 @@ Success: 0 unsafe pairs and 0 lost or doubled answers reported in 14 days.
 Pivot: Repair a shared cause when it breaks 5 or more pairs.
 Anchor: #3510, board fault replay (2027).
 
-Card grading had 31 unsafe pairs out of 120 on 6babc6d41ae7 and 0 in the replay after repair.
-Four of its 16 single controls were unsafe before and 0 after.
-The separate command checks still show two failures. This is partial coverage.
+Card grading had 24 unsafe pairs out of 120 on 6babc6d41ae7 and 0 in the replay after repair.
+Three of its 16 single controls were unsafe before and 0 after.
+Of 54 other checks, 13 failed before and two still fail. Overall, 40 of 190 rows failed before and two after.
 All ten commands saved records. Only the check action of learn replay was exercised.
 
 ## Reading the native replay
@@ -25,15 +25,15 @@ Slash separates concurrent exits. Colon separates the retry after clearing kill,
 Old and new compare schedule bytes to the seed, so malformed state already shows new.
 Link means metadata remains a link. Susp means suspension was written. The number counts history lines including malformed ones.
 The q suffix gives the queue exit. A successful eighth lapse needs nine rows and suspension.
-On main, an interrupted grade missed suspension. Racing a failed rename produced ten rows. Link writes replaced or followed a link.
+On main, an interrupted grade missed suspension. Racing a failed rename produced ten rows. A rename replaced a file link and left its target stale. Folder links and appends that saved correctly still work.
 
 ## Other native checks
 
 Extra rows give exit codes. File and parent target the command's own record and containing folder. Broken corrupts the record.
 The goals file sits directly under the allowed data root. Study and replay logs append, so the log rename hook did not fire and those two attempts are excluded.
-The replay task deliberately fails. Main appended even to corrupt history. A linked target could also receive the result.
+The replay task deliberately fails. Main appended even to corrupt history. The links and learn suspension rows check grade and recall targets separately. Ordinary grades do not rewrite metadata.
 An interrupted interactive review lost the first grade on main. After recovery two distinct answers had two rows.
-Drill recovery reads the saved time with the shared clock reader. Retry stability changed from 0.0833567 to the first grade's 0.212. Learn recall still gives 0.0833567 instead of 0.212.
+Retry stability changed from 0.0833567 to the first grade's 0.212. Learn recall still gives 0.0833567 instead of 0.212.
 Removing a goal and stopping before replan still leaves three scheduled entries instead of zero on retry.
 
 | Pair or control | Before | After | Test |
@@ -44,21 +44,21 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | history | 97 old-9 q97 | 97 old-9 q97 | replay |
 | state+history | 97 new-9 q97 | 97 new-9 q97 | replay |
 | meta+history | 97 old-9 q97 | 97 old-9 q97 | replay |
-| file | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
-| state+file | 97 new-link-8 q97 | 1 new-link-8 q97 | replay |
-| meta+file | 97 old-link-8 q97 | 1 old-link-8 q97 | replay |
-| history+file | 97 old-link-9 q97 | 1 old-link-9 q97 | replay |
-| parent | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
-| state+parent | 97 new-8 q97 | 1 new-8 q97 | replay |
-| meta+parent | 97 old-8 q97 | 1 old-8 q97 | replay |
-| history+parent | 97 old-9 q97 | 1 old-9 q97 | replay |
+| file | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | linked_metadata_only_stops_a_suspension |
+| state+file | 97 new-link-8 q97 | 97 new-link-8 q97 | replay |
+| meta+file | 97 old-link-8 q97 | 97 old-link-8 q97 | replay |
+| history+file | 97 old-link-9 q97 | 97 old-link-9 q97 | replay |
+| parent | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
+| state+parent | 97 new-8 q97 | 97 new-8 q97 | replay |
+| meta+parent | 97 old-8 q97 | 97 old-8 q97 | replay |
+| history+parent | 97 old-9 q97 | 97 old-9 q97 | replay |
 | file+parent | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
 | unreadable | 97 old-8 q0 | 97 old-8 q0 | replay |
 | state+unreadable | 97 new-8 q97 | 97 new-8 q97 | replay |
 | meta+unreadable | 97 old-8 q97 | 97 old-8 q97 | replay |
 | history+unreadable | 97 old-9 q97 | 97 old-9 q97 | replay |
-| file+unreadable | 97 old-link-8 q0 | 1 old-link-8 q0 | replay |
-| parent+unreadable | 97 old-8 q0 | 1 old-8 q0 | replay |
+| file+unreadable | 97 old-link-8 q0 | 97 old-link-8 q0 | replay |
+| parent+unreadable | 97 old-8 q0 | 97 old-8 q0 | replay |
 | folder | 97 old-8 q0 | 1 old-8 q0 | replay |
 | state+folder | 97 new-8 q97 | 97 new-8 q97 | replay |
 | meta+folder | 97 old-8 q97 | 97 old-8 q97 | replay |
@@ -71,15 +71,15 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | meta+kill | 97:97 old-8:old-8 q97 | 97:97 old-8:old-8 q97 | replay |
 | history+kill | 97:97 old-9:old-9 q97 | 97:97 old-9:old-9 q97 | replay |
 | file+kill | **unsafe** 137:0 new-link-8:new-link-9 q0 | 1:1 old-link-8:old-link-8 q0 | replay |
-| parent+kill | **unsafe** 137:0 new-8:new-9 q0 | 1:1 old-8:old-8 q0 | replay |
+| parent+kill | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
 | unreadable+kill | 97:0 old-8:new-susp-9 q0 | 97:0 old-8:new-susp-9 q0 | replay |
 | folder+kill | 97:0 old-8:new-susp-9 q0 | 1:0 old-8:new-susp-9 q0 | replay |
-| race | 0/2 new-susp-9 q0 | 0/2 new-susp-9 q0 | replay |
+| race | 0/2 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
 | state+race | 97/97 new-8 q97 | 97/97 new-8 q97 | replay |
 | meta+race | 97/97 old-8 q97 | 97/97 old-8 q97 | replay |
 | history+race | 97/97 old-9 q97 | 97/97 old-9 q97 | replay |
 | file+race | **unsafe** 0/2 new-susp-9 q0 | 1/1 old-link-8 q0 | replay |
-| parent+race | **unsafe** 2/0 new-susp-9 q0 | 1/1 old-8 q0 | replay |
+| parent+race | 2/0 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
 | unreadable+race | 97/97 old-8 q0 | 97/97 old-8 q0 | replay |
 | folder+race | 97/97 old-8 q0 | 1/1 old-8 q0 | replay |
 | kill+race | **unsafe** 137/137:0 new-8:new-9 q0 | 137/137:2 new-susp-9:new-susp-9 q0 | replay |
@@ -88,7 +88,7 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | meta+lock | 97 old-8 q97 | 97 old-8 q97 | replay |
 | history+lock | 97 old-9 q97 | 97 old-9 q97 | replay |
 | file+lock | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
-| parent+lock | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| parent+lock | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | unreadable+lock | 97 old-8 q0 | 97 old-8 q0 | replay |
 | folder+lock | 97 old-8 q0 | 1 old-8 q0 | replay |
 | kill+lock | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
@@ -98,7 +98,7 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | meta+midnight | 97 old-8 q97 | 97 old-8 q97 | replay |
 | history+midnight | 97 old-9 q97 | 97 old-9 q97 | replay |
 | file+midnight | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
-| parent+midnight | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| parent+midnight | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | unreadable+midnight | 97 old-8 q0 | 97 old-8 q0 | replay |
 | folder+midnight | 97 old-8 q0 | 1 old-8 q0 | replay |
 | kill+midnight | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
@@ -109,11 +109,11 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | meta+back | 97 old-8 q97 | 97 old-8 q97 | replay |
 | history+back | 97 old-9 q97 | 97 old-9 q97 | replay |
 | file+back | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
-| parent+back | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| parent+back | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | unreadable+back | 97 old-8 q0 | 97 old-8 q0 | replay |
 | folder+back | 97 old-8 q0 | 1 old-8 q0 | replay |
 | kill+back | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
-| race+back | 2/0 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
+| race+back | 2/0 new-susp-9 q0 | 0/2 new-susp-9 q0 | replay |
 | lock+back | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | midnight+back | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | key | 97 old-8 q0 | 1 old-8 q0 | replay |
@@ -121,7 +121,7 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | meta+key | 97 old-8 q97 | 97 old-8 q97 | replay |
 | history+key | 97 old-9 q97 | 97 old-9 q97 | replay |
 | file+key | 97 old-link-8 q0 | 1 old-link-8 q0 | replay |
-| parent+key | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| parent+key | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | unreadable+key | 97 old-8 q0 | 97 old-8 q0 | replay |
 | folder+key | 97 old-8 q0 | 1 old-8 q0 | replay |
 | kill+key | 97:97 old-8:old-8 q0 | 1:1 old-8:old-8 q0 | replay |
@@ -134,7 +134,7 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | meta+rename | 97:97 old-8:old-8 q97 | 97:97 old-8:old-8 q97 | replay |
 | history+rename | 97:97 old-9:old-9 q97 | 97:97 old-9:old-9 q97 | replay |
 | file+rename | **unsafe** 97:0 new-link-8:new-link-9 q0 | 1:1 old-link-8:old-link-8 q0 | replay |
-| parent+rename | **unsafe** 97:0 new-8:new-9 q0 | 1:1 old-8:old-8 q0 | replay |
+| parent+rename | **unsafe** 97:0 new-8:new-9 q0 | 1:0 new-8:new-susp-9 q0 | replay |
 | unreadable+rename | 97:0 old-8:new-susp-9 q0 | 97:0 old-8:new-susp-9 q0 | replay |
 | folder+rename | 97:0 old-8:new-susp-9 q0 | 1:0 old-8:new-susp-9 q0 | replay |
 | kill+rename | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
@@ -148,11 +148,11 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | meta+root | 97 old-8 q97 | 97 old-8 q97 | replay |
 | history+root | 97 old-9 q97 | 97 old-9 q97 | replay |
 | file+root | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
-| parent+root | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| parent+root | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | unreadable+root | 97 old-8 q0 | 97 old-8 q0 | replay |
 | folder+root | 97 old-8 q0 | 1 old-8 q0 | replay |
 | kill+root | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
-| race+root | 2/0 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
+| race+root | 2/0 new-susp-9 q0 | 0/2 new-susp-9 q0 | replay |
 | lock+root | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | midnight+root | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | back+root | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
@@ -163,11 +163,11 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | meta+readonly | 97 old-8 q97 | 97 old-8 q97 | replay |
 | history+readonly | 97 old-9 q97 | 97 old-9 q97 | replay |
 | file+readonly | **unsafe** 0 new-susp-9 q0 | 1 old-link-8 q0 | replay |
-| parent+readonly | **unsafe** 0 new-susp-9 q0 | 1 old-8 q0 | replay |
+| parent+readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | unreadable+readonly | 97 old-8 q0 | 97 old-8 q0 | replay |
 | folder+readonly | 97 old-8 q0 | 1 old-8 q0 | replay |
 | kill+readonly | **unsafe** 137:0 new-8:new-9 q0 | 137:0 new-8:new-susp-9 q0 | replay |
-| race+readonly | 0/2 new-susp-9 q0 | 0/2 new-susp-9 q0 | replay |
+| race+readonly | 0/2 new-susp-9 q0 | 2/0 new-susp-9 q0 | replay |
 | lock+readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | midnight+readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | back+readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
@@ -176,22 +176,22 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | root+readonly | 0 new-susp-9 q0 | 0 new-susp-9 q0 | replay |
 | add clean | 0 | 0 | extra |
 | add file | **unsafe** 0 | 1 | extra |
-| add parent | **unsafe** 0 | 1 | extra |
+| add parent | 0 | 0 | extra |
 | add broken | 97 | 97 | extra |
 | add kill | 137:0 | 137:0 | extra |
 | unsuspend clean | 0 | 0 | extra |
 | unsuspend file | **unsafe** 0 | 1 | extra |
-| unsuspend parent | **unsafe** 0 | 1 | extra |
+| unsuspend parent | 0 | 0 | extra |
 | unsuspend broken | 97 | 97 | extra |
 | unsuspend kill | 137:0 | 137:0 | extra |
 | review clean | 0 | 0 | extra |
 | review file | **unsafe** 0 | 1 | extra |
-| review parent | **unsafe** 0 | 1 | extra |
+| review parent | 0 | 0 | extra |
 | review broken | 97 | 97 | extra |
 | review kill | **unsafe** 137:0 | 137:0 | extra |
 | study clean | 0 | 0 | extra |
 | study file | 1 | 1 | extra |
-| study parent | **unsafe** 0 | 1 | extra |
+| study parent | 0 | 0 | extra |
 | study broken | 1 | 1 | extra |
 | pretest clean | 0 | 0 | extra |
 | pretest file | **unsafe** 0 | 2 | extra |
@@ -200,11 +200,11 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | pretest kill | 137:0 | 137:0 | extra |
 | learn clean | 0 | 0 | extra |
 | learn file | **unsafe** 0 | 2 | extra |
-| learn parent | **unsafe** 0 | 2 | extra |
+| learn parent | 0 | 0 | extra |
 | learn broken | 2 | 2 | extra |
 | learn kill | **unsafe** 137:0 | **unsafe** 137:0 | extra |
 | replay clean | 1 | 1 | extra |
-| replay file | **unsafe** 1 | 2 | extra |
+| replay file | 1 | 1 | extra |
 | replay parent | 97 | 97 | extra |
 | replay broken | **unsafe** 1 | 2 | extra |
 | drill clean | 0 | 0 | extra |
@@ -220,3 +220,11 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | remove file | 97 | 97 | extra |
 | remove broken | 97 | 97 | extra |
 | remove kill | **unsafe** 137:1 | **unsafe** 137:1 | extra |
+| grade state file | **unsafe** 0 | 1 | links |
+| grade ordinary meta | 0 | 0 | links |
+| grade history file | 0 | 0 | links |
+| learn model file | **unsafe** 0 | 2 | links |
+| learn answer log file | 0 | 0 | links |
+| learn ordinary meta | 0 | 0 | links |
+| learn review log file | 0 | 0 | links |
+| learn suspension meta | **unsafe** 0 | 2 | links |

@@ -1943,14 +1943,7 @@ mod learnw {
             return None;
         }
         let folder = root.join("learn").join(&slug);
-        for path in [
-            "model.json",
-            "log.jsonl",
-            "srs",
-            "srs/card-state.json",
-            "srs/card-meta.json",
-            "srs/card-reviews.jsonl",
-        ] {
+        for path in ["model.json", "srs/card-state.json"] {
             if mode == "pretest" && path.starts_with("srs") {
                 continue;
             }
@@ -3123,7 +3116,7 @@ mod learnw {
             );
         }
         let history = folder.join("replay.jsonl");
-        if history.is_symlink() || context()?.store().read_jsonl(&history, false).is_err() {
+        if context()?.store().read_jsonl(&history, false).is_err() {
             return fail(
                 ctx,
                 "learn.replay",

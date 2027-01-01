@@ -3087,7 +3087,42 @@ fn interrupted_grade_finishes_once_before_the_queue_or_retry() {
 }
 
 #[test]
-fn linked_deck_and_tutor_leave_the_destination_alone() {
+fn linked_metadata_only_stops_a_suspension() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "linked-suspension",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let tutor = home.data.join("tutor");
+    std::fs::create_dir_all(&tutor).unwrap();
+    let target = home.home.join("metadata");
+    std::fs::write(&target, "{}").unwrap();
+    let meta = tutor.join("card-meta.json");
+    std::os::unix::fs::symlink(&target, &meta).unwrap();
+    let grade = |rating: &str| {
+        common::native_command(&home, &["cards", "grade", PUBLIC_ID, rating])
+            .output()
+            .unwrap()
+    };
+    assert!(grade("easy").status.success());
+    let log = tutor.join("card-reviews.jsonl");
+    let mut history = std::fs::read_to_string(&log).unwrap();
+    let lapse = serde_json::json!({"card": PUBLIC_ID, "lapse": true});
+    history.push_str(&format!("{lapse}\n").repeat(7));
+    std::fs::write(&log, &history).unwrap();
+    let state = tutor.join("card-state.json");
+    let before = std::fs::read(&state).unwrap();
+    let failed = grade("again");
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&failed.stdout).contains("card-meta.json"));
+    assert_eq!(std::fs::read(state).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(log).unwrap(), history);
+    assert!(meta.is_symlink());
+}
+
+#[test]
+fn linked_deck_folders_save_but_file_links_stay_intact() {
     strict(NOW);
     for name in ["tutor", "tutor/decks", "tutor/decks/mine.yaml"] {
         let home = prepare_setup(&Setup {
@@ -3105,10 +3140,13 @@ fn linked_deck_and_tutor_leave_the_destination_alone() {
         }
         std::os::unix::fs::symlink(&target, &path).unwrap();
         let got = common::native_command(&home, SEED[0]).output().unwrap();
-        assert_eq!(got.status.code(), Some(1));
         assert!(path.is_symlink());
         if target.is_dir() {
-            assert_eq!(target.read_dir().unwrap().count(), 0);
+            assert!(got.status.success());
+            assert!(home.data.join("tutor/decks/mine.yaml").is_file());
+        } else {
+            assert_eq!(got.status.code(), Some(1));
+            assert_eq!(std::fs::read_to_string(target).unwrap(), "cards: []\n");
         }
     }
 }

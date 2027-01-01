@@ -634,10 +634,12 @@ pub fn record_locked(
     } else {
         let mut staged = snapshot.clone();
         staged[item_id][PENDING_DRILL] = json!({"row":row,"offsets":offsets});
-        write_json(root, cards_path(), &staged)?;
+        write_json(root, cards_path(), &staged)
+            .map_err(|_| TutorError::value("check tutor/cards.json"))?;
     }
     if history.len() == offsets[0] {
-        append_jsonl(root, attempts_path(), std::slice::from_ref(&row))?;
+        append_jsonl(root, attempts_path(), std::slice::from_ref(&row))
+            .map_err(|_| TutorError::value("check tutor/attempts.jsonl"))?;
     } else if history.get(offsets[0]) != Some(&row) {
         return Err(TutorError::value("check tutor/attempts.jsonl"));
     }
@@ -655,11 +657,13 @@ pub fn record_locked(
             root,
             READY,
             &[json!({"at": stamp_at(at), "readiness": readiness})],
-        )?;
+        )
+        .map_err(|_| TutorError::value("check tutor/readiness.jsonl"))?;
     } else if scores.get(offsets[1]).is_none_or(|s| s["at"] != row["at"]) {
         return Err(TutorError::value("check tutor/readiness.jsonl"));
     }
-    write_json(root, cards_path(), &snapshot)?;
+    write_json(root, cards_path(), &snapshot)
+        .map_err(|_| TutorError::value("check tutor/cards.json"))?;
     drop(schedule);
     emit(
         root,

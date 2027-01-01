@@ -116,47 +116,10 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     if matches!(
         name,
-        "cards.grade"
-            | "cards.review"
-            | "cards.unsuspend"
-            | "cards.add"
-            | "study.answer"
-            | "study.next"
-    ) {
-        args.accept(&["count", "correct", "confidence", "seconds", "deck", "tags"]);
-        let tutor = files.root.join("tutor");
-        if tutor.is_symlink() {
-            return blocked("tutor");
-        }
-        if name.starts_with("study.") {
-            for file in [
-                "study-log.jsonl",
-                "study-plan.json",
-                "study-state.json",
-                "study-model.json",
-            ] {
-                if tutor.join(file).is_symlink() {
-                    return blocked(file);
-                }
-            }
-        }
-        if name != "cards.add" {
-            for file in ["card-state.json", "card-meta.json", "card-reviews.jsonl"] {
-                if tutor.join(file).is_symlink() {
-                    return blocked(file);
-                }
-            }
-        }
-    }
-    if matches!(
-        name,
         "cards.next" | "cards.review" | "cards.unsuspend" | "study.answer" | "study.next"
     ) && pending(&files)
     {
         args.accept(&["count"]);
-        if files.root.join("tutor").is_symlink() {
-            return blocked("tutor");
-        }
         let _lock = careerbrew_vault::lock::acquire_parent(&files.root.join(STATE)).ok()?;
         if let Err(path) = finish_grade(&files) {
             return blocked(path);
@@ -891,8 +854,8 @@ fn cards_add(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     }
     let name = slug(deck);
     let path = files.root.join(format!("tutor/decks/{name}.yaml"));
-    if files.root.join("tutor/decks").is_symlink() || path.is_symlink() {
-        return blocked("decks");
+    if path.is_symlink() {
+        return blocked(&format!("tutor/decks/{name}.yaml"));
     }
     // The `tutor/` lock that a grade and `tutor refresh apply` take, so no
     // card of another session is lost (#3142).
@@ -992,6 +955,9 @@ fn cards_unsuspend(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     };
     set(&mut base, id, Canon::Int(lapses.into()));
     set(&mut pairs, "lapse_base", Canon::Map(base));
+    if meta_path.is_symlink() {
+        return blocked("tutor/card-meta.json");
+    }
     files
         .vault
         .store()
@@ -2964,10 +2930,8 @@ fn pending(files: &Files) -> bool {
 fn finish_grade(files: &Files) -> Result<Option<(String, String)>, &'static str> {
     const META: &str = "tutor/card-meta.json";
     const LOG: &str = "tutor/card-reviews.jsonl";
-    for path in [STATE, META, LOG] {
-        if files.root.join(path).is_symlink() {
-            return Err(path);
-        }
+    if files.root.join(STATE).is_symlink() {
+        return Err(STATE);
     }
     let mut state = files.json(STATE).ok_or(STATE)?;
     let Canon::Map(entries) = &mut state else {
@@ -3008,6 +2972,9 @@ fn finish_grade(files: &Files) -> Result<Option<(String, String)>, &'static str>
         let mut suspended: std::collections::BTreeSet<_> =
             texts(&meta, "suspended").into_iter().collect();
         if suspended.insert(id.clone()) {
+            if files.root.join(META).is_symlink() {
+                return Err(META);
+            }
             let Canon::Map(mut pairs) = meta else {
                 return Err(META);
             };
@@ -3173,7 +3140,10 @@ fn grade_card(
             Canon::List(vec![Canon::Int(reviews.len().into()), row]),
         );
     }
-    if store.write_json(&state_path, &staged).is_err() {
+    if leech && files.root.join("tutor/card-meta.json").is_symlink() {
+        return blocked("tutor/card-meta.json").map(Err);
+    }
+    if state_path.is_symlink() || store.write_json(&state_path, &staged).is_err() {
         return blocked(STATE).map(Err);
     }
     if let Err(path) = finish_grade(files) {

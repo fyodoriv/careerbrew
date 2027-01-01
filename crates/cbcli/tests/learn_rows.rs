@@ -948,30 +948,39 @@ fn damaged_replay_history_stops_before_running_the_task() {
 }
 
 #[test]
-fn linked_learning_schedule_stays_outside_the_project() {
+fn linked_schedule_folder_accepts_reviews_but_state_link_survives() {
     let toy = Toy::staged("linked-schedule");
     let schedule = toy.home.data.join("learn/toy/srs");
     let outside = toy.home.home.join("outside");
     std::fs::rename(&schedule, &outside).unwrap();
     std::os::unix::fs::symlink(&outside, &schedule).unwrap();
-    let (code, said) = toy.run(
-        T0,
-        &[
-            "learn",
-            "answer",
-            "Toy",
-            "queue",
-            "--mode",
-            "recall",
-            "--result",
-            "wrong",
-            "--confidence",
-            "low",
-            "--level",
-            "understand",
-        ],
-    );
+    let answer = || {
+        toy.run(
+            T0,
+            &[
+                "learn",
+                "answer",
+                "Toy",
+                "queue",
+                "--mode",
+                "recall",
+                "--result",
+                "wrong",
+                "--confidence",
+                "low",
+                "--level",
+                "understand",
+            ],
+        )
+    };
+    let (code, said) = answer();
+    assert_eq!(code, 0, "{said}");
+    let state = outside.join("card-state.json");
+    let target = outside.join("original");
+    std::fs::rename(&state, &target).unwrap();
+    std::os::unix::fs::symlink(&target, &state).unwrap();
+    let (code, said) = answer();
     assert_ne!(code, 0);
-    assert!(said.contains("srs"), "{said}");
-    assert!(!outside.join("card-reviews.jsonl").exists());
+    assert!(said.contains("card-state.json"), "{said}");
+    assert!(state.is_symlink());
 }

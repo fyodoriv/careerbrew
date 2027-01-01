@@ -39,7 +39,9 @@ fn retry_keeps_the_first_drill_schedule() {
             .output()
             .unwrap()
         };
-        assert_eq!(answer().status.code(), Some(1));
+        let failed = answer();
+        assert_eq!(failed.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&failed.stdout).contains(file));
         std::fs::remove_dir(lock).unwrap();
         assert!(answer().status.success());
         let schedule: serde_json::Value =
