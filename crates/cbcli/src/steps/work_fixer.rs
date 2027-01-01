@@ -1,0 +1,178 @@
+//! The restart lock owns the turn. The fixer lock guards this data root's journal.
+use super::{work_board, work_restart as restart, Ctx};
+use careerbrew_vault::{atomic::StoreError, clock, lock, store::Store, transfer::Context};
+use careerbrew_workday::{
+    fixer::*,
+    restart::{self as rules, Check, History},
+    task_board::{Board, Kind},
+};
+use chrono::{NaiveDate, Utc};
+use serde_json::{json, Value};
+use std::{io::ErrorKind, time::Instant};
+
+const FILE: &str = "work/fixers.jsonl";
+pub(super) fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<Journal> {
+    match store.read_text_nofollow(&ctx.root.join(FILE), false) {
+        Ok(text) => parse(&text, board),
+        Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => Ok(Journal::new()),
+        _ => Err(BAD),
+    }
+}
+
+fn save(ctx: &Ctx, store: &Store<'_>, row: &Row) -> Check<()> {
+    let line = careerbrew_setup::value::to_canon(&json!(row));
+    store
+        .append_checked_jsonl(&ctx.root.join(FILE), &[line])
+        .map_err(|_| BAD)?;
+    Ok(())
+}
+
+fn now() -> i64 {
+    clock::aware()
+        .map(|t| t.timestamp_millis())
+        .unwrap_or_else(|| Utc::now().timestamp_millis())
+}
+
+fn start(ctx: &Ctx, store: &Store<'_>, board: &Board, row: &mut Row, end: Instant) -> Check<()> {
+    let old = rules::worker(board, row.index)?;
+    if work_board::status(old) != "gone" {
+        return Err(rules::PROCESS);
+    }
+    let path = restart::check(end, old)?;
+    lock::try_with_lock(&ctx.root, &ctx.root.join(work_board::FILE), || {
+        let current = work_board::history(ctx, store).map_err(|_| rules::BAD)?;
+        restart::recheck(ctx, store, &current, row.index, old)?;
+        if Instant::now() >= end || row.day != careerbrew_teacher::today(&ctx.root).to_string() {
+            return Err(rules::TIME);
+        }
+        let at = now();
+        if !row.due(at) {
+            return Err(WAIT);
+        }
+        row.phase = Phase::Pending;
+        row.since = at;
+        save(ctx, store, row)
+    })
+    .map_err(|_| BAD)?
+    .ok_or("The board is busy.")??;
+    let text = prompt(old.task.trim_start_matches("issue:"), &row.reason);
+    row.phase = match restart::launch(end, old, &path, &text) {
+        None => return Ok(()),
+        Some(Ok(id)) => Phase::Started(id),
+        Some(Err(())) => Phase::Refused,
+    };
+    save(ctx, store, row)
+}
+
+pub(super) fn turn(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    board: &Board,
+    history_rows: &History,
+    mut used: bool,
+    end: Instant,
+) -> Check<()> {
+    let file = ctx.root.join(FILE);
+    if !store.sealable(&file) {
+        return Err(BAD);
+    }
+    lock::try_with_lock(&ctx.root, &file, || {
+        let journal = history(ctx, store, board)?;
+        let day = careerbrew_teacher::today(&ctx.root).to_string();
+        let full = journal
+            .values()
+            .filter(|r| r.day == day && r.attempted())
+            .count()
+            >= 4;
+        for (index, record) in restart::returns(board) {
+            let old = journal.get(&record.task);
+            if old.is_some_and(Row::attempted) {
+                continue;
+            }
+            let reason = history_rows
+                .get(&index)
+                .and_then(|e| outcome(&e.state))
+                .unwrap_or_default();
+            let same = old.filter(|o| o.index == index && o.reason == reason);
+            if reason.is_empty() && (old.is_none() || same.is_some()) {
+                continue;
+            }
+            let time = now();
+            let mut row = Row {
+                index,
+                day: day.clone(),
+                since: same.map_or(time, |o| o.since),
+                reason: reason.into(),
+                phase: Phase::Wait(WAIT.into()),
+            };
+            let why = if reason.is_empty() || !row.due(time) {
+                WAIT
+            } else if used {
+                "Another chat used this turn."
+            } else if full {
+                DAILY
+            } else if Instant::now() >= end {
+                rules::TIME
+            } else {
+                match start(ctx, store, board, &mut row, end) {
+                    Ok(()) => {
+                        used = true;
+                        continue;
+                    }
+                    Err(BAD) => return Err(BAD),
+                    Err(reason) => reason,
+                }
+            };
+            row.phase = Phase::Wait(why.into());
+            if same.is_none_or(|o| o.phase != row.phase) {
+                save(ctx, store, &row)?;
+            }
+        }
+        Ok(())
+    })
+    .map_err(|_| BAD)?
+    .unwrap_or(Ok(()))
+}
+
+pub(super) fn measure(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate, report: &mut Value) {
+    for key in ["fixers", "fixers_ok", "fixers_over"] {
+        report[key] = Value::Null;
+    }
+    report["fixers_over_reason"] = json!(BAD);
+    let (Some(first), Ok(vault)) = (since, Context::from_env()) else {
+        return;
+    };
+    let store = vault.store();
+    let Ok(board) = work_board::history(ctx, &store) else {
+        return;
+    };
+    let Ok(rows) = history(ctx, &store, &board) else {
+        return;
+    };
+    let mut ids = vec![];
+    let mut ok = 0;
+    for (task, row) in &rows {
+        let Phase::Started(id) = &row.phase else {
+            continue;
+        };
+        if !(first..=today).contains(&row.day.parse().expect("validated day")) {
+            continue;
+        }
+        ids.push(id);
+        ok += usize::from(board.records()[row.index + 1..].iter().any(|r| {
+            r.task == *task
+                && r.host != "watcher"
+                && matches!(r.kind, Kind::Finished | Kind::Handover)
+        }));
+    }
+    report["fixers"] = json!(ids.len());
+    report["fixers_ok"] = json!(ok);
+    match super::work_measure_chats::fixers_over(&ids, &super::work_measure::chat_reader(&ctx.root))
+    {
+        Ok(n) => {
+            report["fixers_over"] = json!(n);
+            report.as_object_mut().unwrap().remove("fixers_over_reason");
+        }
+        Err(e) => report["fixers_over_reason"] = json!(e),
+    }
+}

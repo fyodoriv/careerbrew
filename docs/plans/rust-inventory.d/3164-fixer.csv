@@ -1,0 +1,3 @@
+crates/workday/src/fixer.rs,keep-native,rust-00,Decide and validate repair attempts (US-107)
+crates/cbcli/src/steps/work_fixer.rs,keep-native,rust-00,Record and start a repair chat (US-107)
+crates/cbcli/tests/common/fixer.rs,keep-native,rust-00,Exercise repair limits with synthetic watchers (US-107)

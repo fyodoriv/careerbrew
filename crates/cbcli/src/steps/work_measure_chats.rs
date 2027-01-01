@@ -261,11 +261,7 @@ impl Coverage {
     }
 }
 
-fn priced(session: &Value, (since, through): Window) -> Reading<(u64, u64, Coverage)> {
-    // AgentsView distinguishes a valid session with no figures from a failed lookup.
-    if session["exit_code"] == 3 {
-        return Ok((0, 0, Coverage::default()));
-    }
+fn complete_rows(session: &Value) -> Reading<&[Value]> {
     if session["exit_code"] != 0 {
         return Err(INCOMPLETE);
     }
@@ -283,6 +279,44 @@ fn priced(session: &Value, (since, through): Window) -> Reading<(u64, u64, Cover
     if usage["breakdown_count"].as_u64() != Some(rows.len() as u64) {
         return Err(INCOMPLETE);
     }
+    Ok(rows)
+}
+
+pub(super) fn fixers_over(
+    ids: &[&String],
+    read: &impl Fn(&[&str]) -> Reading<Value>,
+) -> Reading<usize> {
+    let mut over = 0;
+    usage(ids, read, |_, session| {
+        let rows = complete_rows(session)?;
+        if rows.is_empty() {
+            return Err(INCOMPLETE);
+        }
+        let mut total = 0u64;
+        for row in rows {
+            for key in [
+                "input_tokens",
+                "cache_creation_input_tokens",
+                "output_tokens",
+            ] {
+                total = total
+                    .checked_add(row[key].as_u64().ok_or(INCOMPLETE)?)
+                    .ok_or(BAD)?;
+            }
+        }
+        over += usize::from(total > 100_000);
+        Ok(())
+    })?;
+    Ok(over)
+}
+
+fn priced(session: &Value, (since, through): Window) -> Reading<(u64, u64, Coverage)> {
+    // AgentsView distinguishes a valid session with no figures from a failed lookup.
+    if session["exit_code"] == 3 {
+        return Ok((0, 0, Coverage::default()));
+    }
+    let usage = &session["usage"];
+    let rows = complete_rows(session)?;
     let (mut long, mut total) = (0u64, 0u64);
     let mut coverage = Coverage::default();
     for row in rows {
@@ -961,6 +995,19 @@ mod tests {
                 quote(400, 200_000, 3, "2026-01-07T01:00:00Z")
             ]
         }}]})
+    }
+
+    #[test]
+    fn repair_usage_excludes_cache_reads() {
+        let id = String::from("fixture");
+        for (output, expected) in [(1, 0), (2, 1)] {
+            let reply = json!({"results":[{"requested_id":"fixture","exit_code":0,
+                "usage":{"breakdown_count":1,"breakdown":[{"input_tokens":99998,
+                "cache_creation_input_tokens":1,"output_tokens":output,
+                "cache_read_input_tokens":200000}]}}]});
+            assert_eq!(fixers_over(&[&id], &|_| Ok(reply.clone())), Ok(expected));
+        }
+        assert!(fixers_over(&[&id], &|_| Err(MISSING)).is_err());
     }
 
     #[test]

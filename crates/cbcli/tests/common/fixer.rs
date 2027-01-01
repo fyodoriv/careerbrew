@@ -203,10 +203,15 @@ fn repair_handover_returns_to_plan() {
     look(&h, 40);
     assert_eq!(launches(&h).matches("launch\n").count(), 1);
     assert_eq!(rows(&h).last().unwrap()["kind"], "handover");
-    assert_eq!(
-        serde_json::from_str::<Value>(&list(&h)).unwrap()["returned"],
-        json!([])
-    );
+    assert!(serde_json::from_str::<Value>(&list(&h))
+        .unwrap()
+        .get("returned")
+        .is_none());
+    assert!(output(
+        cmd(&h, "c", NEXT).env("CAREERBREW_NOW", "2026-12-02T18:41:00Z"),
+        0
+    )
+    .contains("handover issue:sample/one#42"));
     let report = measure();
     assert_eq!(report["fixers"], 1);
     assert_eq!(report["fixers_ok"], 1);
@@ -224,7 +229,7 @@ fn exclude_every_wait_even_if_the_next_check_would_pass() {
         FOLDER,
         REMOTE,
         AGENTS,
-        BUSY,
+        "An agent is working in the folder.",
         ISSUE,
         CLOSED,
         BLOCKED,

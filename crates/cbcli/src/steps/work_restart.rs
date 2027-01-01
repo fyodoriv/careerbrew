@@ -122,7 +122,7 @@ fn enabled(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
     Ok(())
 }
 
-fn check(end: Instant, r: &Record) -> Check<String> {
+pub(super) fn check(end: Instant, r: &Record) -> Check<String> {
     let (repo, n) = r
         .task
         .strip_prefix("issue:")
@@ -235,6 +235,29 @@ fn confirm(
     Ok(())
 }
 
+pub(super) fn recheck(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    current: &Board,
+    index: usize,
+    old: &Record,
+) -> Check<()> {
+    let previous = current.records().get(index).ok_or(NEWER)?;
+    if previous.task != old.task || !work_repair::watcher_row(previous) {
+        return Err(NEWER);
+    }
+    let held = worker(current, index)?;
+    if held.process != old.process
+        || held.chat != old.chat
+        || held.host != old.host
+        || work_board::status(held) != "gone"
+    {
+        return Err(PROCESS);
+    }
+    enabled(ctx, store)?;
+    work_repair::inactive(current, held, true).map(|_| ())
+}
+
 fn attempt(
     end: Instant,
     ctx: &Ctx,
@@ -258,22 +281,9 @@ fn attempt(
     let handle = expected.map_err(|_| PLACE)?;
     let ready = lock::try_with_lock(&ctx.root, &ctx.root.join(work_board::FILE), || {
         let current = work_board::history(ctx, store).map_err(|_| BAD)?;
-        let previous = current.records().get(entry.index).ok_or(NEWER)?;
-        if previous.task != old.task || !work_repair::watcher_row(previous) {
-            return Err(NEWER);
-        }
-        let held = worker(&current, entry.index)?;
-        if held.process != old.process
-            || held.chat != old.chat
-            || held.host != old.host
-            || work_board::status(held) != "gone"
-        {
-            return Err(PROCESS);
-        }
-        enabled(ctx, store)?;
-        work_repair::inactive(&current, held, true)?;
+        recheck(ctx, store, &current, entry.index, old)?;
         entry.day = careerbrew_teacher::today(&ctx.root).to_string();
-        limits(&current, rows, held, &entry.day)?;
+        limits(&current, rows, old, &entry.day)?;
         if Instant::now() >= end {
             return Err(TIME);
         }
@@ -299,7 +309,28 @@ fn attempt(
         return Ok(());
     }
     let prompt = prompt(old.task.trim_start_matches("issue:"));
-    let Some(reply) = call(
+    match launch(end, old, &path, &prompt) {
+        None => return Ok(()),
+        Some(Ok(id)) => entry.state = State::Launched(id),
+        Some(Err(())) => {
+            if let Some(h) = &entry.handle {
+                if place(ctx, || work_rank::release(ctx, task, h)).is_err() {
+                    return Ok(());
+                }
+            }
+            entry.state = State::Failed;
+        }
+    }
+    save(ctx, store, entry)
+}
+
+pub(super) fn launch(
+    end: Instant,
+    old: &Record,
+    path: &str,
+    prompt: &str,
+) -> Option<Result<String, ()>> {
+    let reply = call(
         end,
         "orca",
         &[
@@ -312,35 +343,24 @@ fn attempt(
             "--worktree",
             &format!("path:{path}"),
             "--prompt",
-            &prompt,
+            prompt,
             "--json",
         ],
         20,
-    ) else {
-        return Ok(());
-    };
+    )?;
     if reply["ok"] == true {
-        let Some(id) = reply["result"]["outcome"]["sessionId"]
+        let id = reply["result"]["outcome"]["sessionId"]
             .as_str()
-            .filter(|s| !s.is_empty())
-        else {
-            return Ok(());
-        };
-        entry.state = State::Launched(id.into());
+            .filter(|s| !s.is_empty())?;
+        Some(Ok(id.into()))
     } else if reply["ok"] == false && !operation(&reply) {
-        if let Some(h) = &entry.handle {
-            if place(ctx, || work_rank::release(ctx, task, h)).is_err() {
-                return Ok(());
-            }
-        }
-        entry.state = State::Failed;
+        Some(Err(()))
     } else {
-        return Ok(());
+        None
     }
-    save(ctx, store, entry)
 }
 
-fn returns(board: &Board) -> impl Iterator<Item = (usize, &Record)> {
+pub(super) fn returns(board: &Board) -> impl Iterator<Item = (usize, &Record)> {
     board.records().iter().enumerate().filter(|(_, r)| {
         work_repair::watcher_row(r) && board.open_handover(&r.task).is_some_and(|h| h.id == r.id)
     })
@@ -409,7 +429,9 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                 }
             }
         }
-        Ok(())
+        // A busy board can leave an attempt unsaved. Observe only durable outcomes.
+        let rows = history(ctx, store, &board)?;
+        super::work_fixer::turn(ctx, store, &board, &rows, used, end)
     })
     .map_err(|_| BAD)?
     .unwrap_or(Ok(()))
@@ -424,6 +446,7 @@ pub(super) fn list(
     lines: &mut Vec<String>,
 ) {
     let rows = history(ctx, store, board);
+    let fixes = super::work_fixer::history(ctx, store, board);
     let off = enabled(ctx, store).err();
     for (i, r) in returns(board) {
         let status = match rows.as_ref().map(|rows| rows.get(&i).map(|e| &e.state)) {
@@ -442,6 +465,13 @@ pub(super) fn list(
                 format!("not restarted. {reason}")
             }
         };
+        let repair = careerbrew_workday::fixer::status(
+            &fixes,
+            &r.task,
+            i,
+            rows.as_ref().err().copied().or(off),
+            rows.as_ref().ok().and_then(|m| m.get(&i)).map(|e| &e.state),
+        );
         let resource = if show {
             format!("{}@{}", r.task, r.number)
         } else {
@@ -450,14 +480,14 @@ pub(super) fn list(
         let line = if json {
             let mut v = json!({
                 "session":r.chat,"kind":"issue","at":r.at,"number":r.number,
-                "host":r.host,"until":null,"restart":status
+                "host":r.host,"until":null,"restart":status,"repair":repair
             });
             if show {
                 v["resource"] = json!(resource);
             }
             v.to_string()
         } else {
-            format!("  {resource}  {status}\n")
+            format!("  {resource}  {status}  {repair}\n")
         };
         lines.push(line);
     }

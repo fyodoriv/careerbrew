@@ -187,6 +187,7 @@ fn finished(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate) -> Result<usi
 }
 
 pub(super) fn measure(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate, report: &mut Value) {
+    super::work_fixer::measure(ctx, since, today, report);
     let counts = super::work_restart::counts(ctx, since, today);
     report["restarts"] = json!(counts.map(|n| n.0));
     report["restarts_ok"] = json!(counts.map(|n| n.1));
