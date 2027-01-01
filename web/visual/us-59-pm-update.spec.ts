@@ -1,6 +1,17 @@
 import type { DayLogView } from "../src/api";
 import { addDays, expect, open, patch, shot, test, TODAY } from "./helpers";
 
+test("US-59: daily update placement before and after consolidation", async ({ page }) => {
+  await open(page, "dashboard");
+  const dashboard = page.locator('main [data-block="copy-update"], main [data-block="pm-draft-link"]');
+  await shot(dashboard, "dashboard-daily-update");
+  await open(page, "today");
+  const update = page.locator('details[data-section="update"]');
+  if (!(await update.evaluate((el: HTMLDetailsElement) => el.open))) await update.locator("summary").click();
+  await expect(update.getByLabel("PM update")).toBeVisible();
+  await shot(update, "today-daily-update");
+});
+
 // US-59: Copy update next to the day's heading; when the browser refuses the clipboard, the text shows selected to copy.
 test("US-59: Copy update when the browser refuses the clipboard", async ({ page }) => {
   await open(page, "today");
