@@ -156,6 +156,7 @@ function PmReport({ pm, day, fresh }: { pm: DayLogView["pm"]; day: string; fresh
   };
   const reset = async () => {
     hold();
+    clear();
     setBody(pm.draft ?? pm.body);
     await save("");
   };
@@ -169,7 +170,6 @@ function PmReport({ pm, day, fresh }: { pm: DayLogView["pm"]; day: string; fresh
   // This editor arms a repeat after a duplicate warning or an explicit Slack check.
   const [repeat, setRepeat] = useState<Submission | null>(null);
   const again = matches(repeat);
-  useOpened("pm_update", true);
   // A new answer (the fresh one after the page's cached one, issue #142, or a live refresh) brings the server's text.
   // The box takes it, unless it holds typing the server does not have yet: what the owner types is never dropped.
   const [base, setBase] = useState(pm.body);
@@ -203,13 +203,17 @@ function PmReport({ pm, day, fresh }: { pm: DayLogView["pm"]; day: string; fresh
     }
   };
   const { cuts, unknown } = pmCuts(pm, body);
+  // A rejected clipboard attempt offers a selectable snapshot. Only offer it for the current draft.
+  const manualCopyIsCurrent = copied?.ok === false && fresh && copied.text === pmCopyPayload(pm, body).text;
+  const copyResult = copied?.ok || manualCopyIsCurrent ? copied : null;
   return (
     <Section title="Update for your PM" action={<span className="muted small">{longDay(day)}</span>}>
       <About block="pm-update" />
       <label className="sr-only" htmlFor="pm-body">PM update</label>
       <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); typed(e.target.value); setRepeat(null); clear(); }} onBlur={() => { hold(); void save(body); }} />
       <div className="quick-add">
-        <button type="button" className="primary" disabled={!fresh} onClick={() => {
+        <button type="button" className="primary" aria-disabled={!fresh} onClick={() => {
+          if (!fresh) return;
           timeDone("pm_update", "copy");
           const payload = pmCopyPayload(pm, box.current);
           copy(payload.text, payload.html);
@@ -255,7 +259,7 @@ function PmReport({ pm, day, fresh }: { pm: DayLogView["pm"]; day: string; fresh
           <ul className="small">{pm.checks.map((c) => <li key={c.rule + c.line}><strong>{c.fix}</strong>: {c.line}</li>)}</ul>
         </div>
       )}
-      <CopyResult copied={copied} via={pm.via} onClose={clear} />
+      <CopyResult copied={copyResult} via={pm.via} onClose={clear} />
       <ActStatus act={{ busy: false, error: act.error ?? refusal ?? null }} />
       <ActStatus act={{ busy: false, error: deliveryWarning }} />
     </Section>
@@ -477,6 +481,7 @@ function DoneElsewhere({ rows, onDone }: { rows: InboxItem[]; onDone: (v: DayLog
 
 // Today owns the editor and clipboard action. A cached draft stays visible during refresh.
 export function PmUpdate({ log, liveStale = false }: { log: Loadable<DayLogView>; liveStale?: boolean }) {
+  useOpened("pm_update", log.data !== null);
   const fresh = dayLogFresh(log) && !liveStale;
   return (
     <div className="stack" data-block="pm-update" data-daylog-fresh={fresh}>

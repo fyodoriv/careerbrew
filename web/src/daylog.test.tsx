@@ -159,10 +159,10 @@ describe("day log completions (#3375)", () => {
     const button = screen.getByText("Copy update");
     fireEvent.click(button);
     expect.soft(writes).not.toHaveBeenCalled();
-    expect.soft(button).toBeDisabled();
+    expect.soft(button).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText(/new data, refreshing/i)).toBeInTheDocument();
     await act(async () => { refresh(); });
-    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "false");
     fireEvent.click(button);
     expect(writes).toHaveBeenCalledWith("Fixed");
   });
@@ -798,7 +798,7 @@ describe("Copy update beside the draft (US-59)", () => {
     expect(await screen.findByText("your edit · updated 09:05")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy update" }));
     expect(writes).toHaveBeenCalledWith("Daily update 2026-10-19\n\nDone today:\n- Merged the invoice export");
-    expect(await screen.findByRole("status")).toHaveTextContent("Copied, paste it in your email");
+    expect(await screen.findByText("Copied, paste it in your email")).toHaveAttribute("role", "status");
   });
 
   it("copies the PM box's unsaved edit, not the text the server last sent", async () => {
@@ -811,8 +811,8 @@ describe("Copy update beside the draft (US-59)", () => {
   });
 
   async function copyWhenReady() {
-    const button = screen.getByRole("button", { name: "Copy update" });
-    await waitFor(() => expect(button).toBeEnabled());
+    const button = await screen.findByRole("button", { name: "Copy update" });
+    await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "false"));
     fireEvent.click(button);
   }
 

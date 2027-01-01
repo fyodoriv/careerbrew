@@ -62,7 +62,7 @@ test("US-59 has one daily update copy action beside the draft", async ({ page })
   await page.goto(`/#/dashboard&token=${TOKEN}`);
   await expect(page.getByRole("heading", { name: "Right now", exact: true })).toBeVisible();
   await page.evaluate(() => localStorage.removeItem("careerbrew-open"));
-  await expect.soft(copyButton(page), "Dashboard has no daily update copy action").toHaveCount(0);
+  await expect.soft(page.getByRole("button", { name: /^Copy(?: update)?$/ }), "Dashboard has no daily update copy action").toHaveCount(0);
 
   const section = await openDraftFromDashboard(page);
   await expect.soft(section.getByRole("button", { name: /^Copy(?: update)?$/ }), "Today has one copy action").toHaveCount(1);
@@ -337,6 +337,39 @@ async function saveFixtureDraft(page: Page, text: string) {
   const response = await page.request.post("/api/pm/draft", { headers: HEADERS, data: { day: TODAY, text } });
   expect(response.status(), "BLOCKED: fixture draft could not be saved").toBe(200);
 }
+
+test("a refresh keeps keyboard focus and blocks copying until the draft is current", async ({ page }) => {
+  await recordClipboard(page);
+  await setVia(page, "slack");
+  await saveFixtureDraft(page, BILL_DRAFT);
+  await open(page, "Today");
+  const copy = copyButton(page);
+  await copy.focus();
+  await expect(copy).toBeFocused();
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/daylog", async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await saveFixtureDraft(page, DESIGN_DRAFT);
+    await page.evaluate(() => window.dispatchEvent(new Event("careerbrew:changed")));
+    await expect(copy).toBeDisabled();
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    expect(await attempts(page)).toEqual([]);
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await expect(page.getByLabel("PM update")).toHaveValue(DESIGN_DRAFT);
+  await expect(copy).toBeEnabled();
+  await expect(copy).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect((await settledCopy(page)).plain).toBe(DESIGN_PLAIN);
+});
 
 test("reopening the draft blocks stale copy until the new day log arrives", async ({ page }) => {
   const denied = await recordClipboard(page);
