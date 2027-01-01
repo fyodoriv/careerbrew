@@ -212,9 +212,6 @@ fn confirm(
     board: &Board,
     entry: &mut Entry,
 ) -> Check<()> {
-    let State::Launched(id) = &entry.state else {
-        return Ok(());
-    };
     let r = &board.records()[entry.index];
     let Some(old) = board.records()[..entry.index]
         .iter()
@@ -223,7 +220,10 @@ fn confirm(
     else {
         return Err(BAD);
     };
-    if folder(old).is_some_and(|path| working(end, &path, Some(id)) == Ok(true)) {
+    if claimed(board, entry)
+        || matches!(&entry.state, State::Launched(id)
+        if folder(old).is_some_and(|path| working(end, &path, Some(id)) == Ok(true)))
+    {
         if let Some(handle) = &entry.handle {
             if place(ctx, || work_rank::confirm(ctx, key(r), handle)).is_err() {
                 return Ok(());
@@ -356,26 +356,29 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
         let yesterday = today.pred_opt().ok_or(BAD)?.to_string();
         let mut pending: Vec<_> = rows
             .values_mut()
-            .filter(|r| {
-                matches!(r.state, State::Launched(_)) && (r.day == day || r.day == yesterday)
-            })
+            .filter(|r| (r.day == day || r.day == yesterday) && confirmable(&board, r))
             .collect();
         if !pending.is_empty() {
             let i = chrono::Utc::now().timestamp_subsec_nanos() as usize % pending.len();
             confirm(end, ctx, store, &board, pending[i])?;
         }
-        let mut queue: Vec<_> = returns(&board).collect();
+        let mut queue: Vec<_> = returns(&board)
+            .filter(|(i, _)| {
+                rows.get(i)
+                    .is_none_or(|e| matches!(e.state, State::Skip(_)))
+            })
+            .collect();
         queue.sort_by_key(|(index, _)| rows.get(index).map_or(0, |e| e.order));
-        let multiple = queue.len() > 1;
+        let mut unchanged = Vec::new();
         let mut used = false;
         for (index, _) in queue {
             if Instant::now() >= end {
+                for entry in unchanged {
+                    save(ctx, store, &entry)?;
+                }
                 break;
             }
             let prior = rows.get(&index);
-            if prior.is_some_and(|e| !matches!(e.state, State::Skip(_))) {
-                continue;
-            }
             let mut entry = Entry {
                 index,
                 order: 0,
@@ -391,12 +394,13 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
             match result {
                 Ok(()) => used = true,
                 Err(BAD) => return Err(BAD),
-                Err(_) if Instant::now() >= end => break,
                 Err(_) if used && prior.is_some() => continue,
                 Err(reason) => {
                     entry.state = State::Skip(reason.into());
-                    if (multiple && !used) || prior.is_none_or(|e| e.state != entry.state) {
-                        save(ctx, store, &entry)?
+                    if prior.is_none_or(|e| e.state != entry.state) {
+                        save(ctx, store, &entry)?;
+                    } else if !used {
+                        unchanged.push(entry);
                     }
                 }
             }

@@ -45,6 +45,18 @@ pub struct Entry {
 }
 pub type History = BTreeMap<usize, Entry>;
 
+pub fn claimed(board: &Board, entry: &Entry) -> bool {
+    let rows = board.records();
+    rows[entry.index + 1..]
+        .iter()
+        .any(|r| r.kind == Kind::Claim && r.task == rows[entry.index].task)
+}
+
+pub fn confirmable(board: &Board, e: &Entry) -> bool {
+    matches!(e.state, State::Launched(_))
+        || (e.state == State::Pending && e.handle.is_some() && claimed(board, e))
+}
+
 pub fn parse(text: &str, board: &Board) -> Check<History> {
     let mut history = History::new();
     if !text.ends_with('\n') {
@@ -73,7 +85,7 @@ pub fn parse(text: &str, board: &Board) -> Check<History> {
             State::Launched(_) | State::Unavailable | State::Failed => {
                 same && old.is_some_and(|e| e.state == State::Pending)
             }
-            State::Confirmed => same && old.is_some_and(|e| matches!(e.state, State::Launched(_))),
+            State::Confirmed => same && old.is_some_and(|e| confirmable(board, e)),
         };
         if !valid {
             return Err(BAD);

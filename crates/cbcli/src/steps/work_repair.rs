@@ -83,14 +83,19 @@ pub(super) fn inactive(
     }) {
         return Err("The old chat log changed recently.");
     }
-    if board
+    for row in board
         .records()
         .iter()
         .rev()
         .take_while(|r| r.id != held.id)
-        .any(|r| r.chat == held.chat && work_board::status(r) == "alive")
+        .filter(|r| r.chat == held.chat)
     {
-        return Err("The chat has a newer live process.");
+        match work_board::status(row) {
+            "alive" => return Err("The chat has a newer live process."),
+            "gone" => (),
+            _ if restarting => return Err("A newer process for this chat is not proven gone."),
+            _ => (),
+        }
     }
     Ok(now)
 }

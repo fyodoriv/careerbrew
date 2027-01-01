@@ -206,6 +206,123 @@ fn returned_is_separate_and_activity_is_rechecked() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn newer_chat_row_needs_a_proven_exit() {
+    use std::os::unix::ffi::OsStrExt;
+    for missing in [true, false] {
+        let h = returned();
+        // Linux reads the start from /proc/PID/stat as UTF-8. Give this live
+        // stand-in an invalid UTF-8 name to make that evidence unreadable.
+        let path = h.home.join(std::ffi::OsStr::from_bytes(b"worker-\xff"));
+        std::os::unix::fs::symlink("/bin/sleep", &path).unwrap();
+        let mut child = Command::new(path).arg("60").spawn().unwrap();
+        let mut board = rows(&h);
+        let mut next = board[0].clone();
+        next["task"] = "issue:sample/one#43".into();
+        next["id"] = "b3".into();
+        next["process"] = if missing {
+            Value::Null
+        } else {
+            json!({"pid":child.id(),"started_at":"unreadable"})
+        };
+        board.push(next);
+        replace(&h, &board);
+        output(&mut turn(&h), 0);
+        stop(&mut child);
+        assert!(list(&h).contains("A newer process for this chat is not proven gone."));
+        assert!(!h.home.join("launches").exists());
+    }
+}
+
+#[test]
+fn a_fast_finish_confirms_the_saved_place() {
+    for case in ["confirm", "crash", "mismatch"] {
+        let h = fixture("confirm");
+        output(&mut turn(&h), 0);
+        assert!(reserved(&h));
+        if case != "confirm" {
+            let text = stored(&h, FILE_NAME);
+            let mut pending: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+            assert_eq!(pending["state"], "Pending");
+            if case == "mismatch" {
+                pending["handle"] = "stale".into();
+            }
+            journal(&h, &[pending]);
+        }
+        output(&mut cmd(&h, "b", TAKE), 0);
+        output(cmd(&h, "b", &RELEASE[..5]).arg("issue:sample/one#42@2"), 0);
+        let before = fs::read(h.data.join(FILE_NAME)).unwrap();
+        output(&mut turn(&h), 0);
+        assert_eq!(reserved(&h), case == "mismatch");
+        if case == "mismatch" {
+            assert_eq!(before, fs::read(h.data.join(FILE_NAME)).unwrap());
+        } else {
+            assert!(stored(&h, "work/allowance.yaml").contains("started"));
+            assert!(stored(&h, FILE_NAME).contains("Confirmed"));
+            assert!(!list(&h).contains("Cannot read"));
+        }
+    }
+}
+
+fn two_waiting() -> Home {
+    let h = fixture("closed");
+    let mut board = rows(&h);
+    let mut next = board[0].clone();
+    next["task"] = "issue:sample/one#43".into();
+    next["id"] = "b2".into();
+    board.push(next);
+    replace(&h, &board);
+    h
+}
+
+#[test]
+fn unchanged_reasons_keep_the_exact_journal() {
+    let h = two_waiting();
+    output(&mut turn(&h), 0);
+    let before = fs::read(h.data.join(FILE_NAME)).unwrap();
+    assert_eq!(list(&h).matches("The issue is not open.").count(), 2);
+    for _ in 0..2 {
+        output(&mut turn(&h), 0);
+        assert_eq!(before, fs::read(h.data.join(FILE_NAME)).unwrap());
+    }
+}
+
+#[test]
+fn first_check_exhausts_the_turn() {
+    let h = two_waiting();
+    fs::write(h.home.join("case"), "slow").unwrap();
+    let mut watcher = turn(&h)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    while !h.home.join("checked").exists() {
+        assert!(start.elapsed() < Duration::from_secs(8));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Suspend just the synthetic child inside its first GitHub check.
+    // Its monotonic deadline expires before it can check a second issue.
+    let signal = |name: &str| {
+        Command::new("kill")
+            .arg(name)
+            .arg(watcher.id().to_string())
+            .status()
+            .unwrap()
+            .success()
+    };
+    assert!(signal("-STOP"));
+    std::thread::sleep(Duration::from_secs(31));
+    assert!(signal("-CONT"));
+    assert!(watcher.wait().unwrap().success());
+    assert_eq!(fs::read_to_string(h.home.join("checked")).unwrap(), "42\n");
+    fs::write(h.home.join("case"), "ready").unwrap();
+    output(&mut turn(&h), 0);
+    assert!(fs::read_to_string(h.home.join("launches"))
+        .unwrap()
+        .contains("#43 first."));
+}
+
 #[test]
 fn slow_checks_resume_with_oldest_unchecked_issue() {
     let h = fixture("slow");
@@ -220,8 +337,8 @@ fn slow_checks_resume_with_oldest_unchecked_issue() {
     output(&mut turn(&h), 0);
     let seen = fs::read_to_string(h.home.join("checked")).unwrap();
     assert!((1..10).contains(&seen.lines().count()));
-    let checked = list(&h).matches("The issue is not open.").count();
-    assert!(checked > 0 && checked < 10);
+    let checked = stored(&h, FILE_NAME).lines().count();
+    assert_eq!(checked, seen.lines().count());
     fs::write(h.home.join("case"), "ready").unwrap();
     output(&mut turn(&h), 0);
     let launch = fs::read_to_string(h.home.join("launches")).unwrap();
@@ -434,16 +551,16 @@ fn refuses_missing_facts() {
     }
 }
 fn reserved(h: &Home) -> bool {
-    let p = h.data.join("work/allowance.yaml");
+    stored(h, "work/allowance.yaml").contains("reserved")
+}
+fn stored(h: &Home, file: &str) -> String {
+    let p = h.data.join(file);
     let key =
         careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), false)
             .unwrap();
     let keys = |_: bool| Ok(key.trim().to_owned());
     let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
-    store
-        .read_text_nofollow(&p, false)
-        .unwrap()
-        .contains("reserved")
+    store.read_text_nofollow(&p, false).unwrap()
 }
 #[test]
 fn launch_result() {
