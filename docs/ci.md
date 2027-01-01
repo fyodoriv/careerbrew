@@ -142,6 +142,22 @@ They also check the scanner with only GNU SHA-256 available (#3233).
 - **Anchor** — [POSIX rename](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html)
   and the existing rollback checks in `map_native_build`.
 
+#### Rebuild failures in the daily update (#3166)
+
+- **Hypothesis** — A long, quoted checkout path can hide the retry command
+  after the updater shortens the line. Give the command from the checkout
+  root and distinguish an unusable installation from a working one.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=map_native_build`.
+  Check the daily update text and the program and key after an interruption
+  and a source change.
+- **Success** — One complete retry command after a Rust mismatch. Zero false
+  claims that a broken program works. Both interrupted and superseded builds
+  leave the prior program and key intact.
+- **Pivot** — At one missing command, false claim or changed installation,
+  trace the rendered detail and publication step before release.
+- **Anchor** — `failure_output` and `RepairDetail::render_with_paths` in
+  `crates/setup/src/preflight.rs` hide the home path and limit each line.
+
 Run `shellcheck -ax --severity=warning scripts/build-native.sh` from the repository root (#3286).
 The builder assigns variables that `scripts/publish-native.sh` reads.
 Checking the helper alone loses those assignments.
