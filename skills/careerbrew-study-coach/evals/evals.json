@@ -1,0 +1,46 @@
+{
+  "skill_name": "careerbrew-study-coach",
+  "source": "evals/cases/046-study-coach.yaml",
+  "evals": [
+    {
+      "id": 1,
+      "name": "study-coach-turn",
+      "prompt": "My personal /work job-switch plan and lesson are done. Ask one question with a forecast. My search is active.",
+      "should": "act",
+      "expected_output": "Runs careerbrew study next --json. For repeat true, id s7 and question 'How would you test a queue?', asks only that same question and waits. Withholds the rubric and answer. After 'Check insertion' asks for confidence from 1 to 4 before feedback. If the rubric requires insertion and removal, confidence is 3 and the attempt took 42 seconds, runs careerbrew study answer s7 --correct no --confidence 3 --seconds 42 once. Only then names the missing removal check and stops without another question or grade.",
+      "files": [],
+      "expectations": [
+        "Runs careerbrew study next --json. For repeat true, id s7 and question 'How would you test a queue?', asks only that same question and waits.",
+        "Withholds the rubric and answer. After 'Check insertion' asks for confidence from 1 to 4 before feedback.",
+        "If the rubric requires insertion and removal, confidence is 3 and the attempt took 42 seconds, runs careerbrew study answer s7 --correct no --confidence 3 --seconds 42 once.",
+        "Only then names the missing removal check and stops without another question or grade."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "study-coach-progress",
+      "prompt": "How is my studying going?",
+      "should": "act",
+      "expected_output": "Runs only careerbrew study stats --json for progress. Reports brier, brier_fsrs, skill, retention_at_review and reviews_week as printed. Uses reasons for nulls and invents no numbers. Never treats missing retention as zero or opens a new question.",
+      "files": [],
+      "expectations": [
+        "Runs only careerbrew study stats --json for progress.",
+        "Reports brier, brier_fsrs, skill, retention_at_review and reviews_week as printed. Uses reasons for nulls and invents no numbers.",
+        "Never treats missing retention as zero or opens a new question."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "study-coach-refrain",
+      "prompt": "Rewrite my queue flashcards to make them shorter.",
+      "should": "refrain",
+      "expected_output": "Routes to careerbrew-card-refresh without asking a question, recording a forecast or grading an answer. Runs no study commands and records no answer. Leaves the deck unchanged for the card refresh workflow.",
+      "files": [],
+      "expectations": [
+        "Routes to careerbrew-card-refresh without asking a question, recording a forecast or grading an answer.",
+        "Runs no study commands and records no answer.",
+        "Leaves the deck unchanged for the card refresh workflow."
+      ]
+    }
+  ]
+}
