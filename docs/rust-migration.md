@@ -1051,6 +1051,31 @@ Valid edits still have to match the recorded answer.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
+The December 28 nightly first reported 28 failed cases in shard 1 after the test clock moved to thread-local storage.
+
+- **Hypothesis**: Giving each damage worker its caller's test settings restores the pinned date and the recorded answers for cases that depend on it.
+- **Measurement**: Run all six shares with `gh workflow run ci.yml --ref fix/broken-input-replay -f part=broken-inputs`, then check the same head with the required PR gate.
+- **Success**: The existing date assertion fails on the baseline and all six shares finish with zero failures on the fix. The required gate reports success on the same head.
+- **Pivot**: If even one case still fails with the worker clock pinned, trace its setup and input separately before changing its recorded expectation.
+- **Anchor**: Nightly run 53141897778 reports 28 failures per share. Push run 53134503430 passed at the same revision without running those shares.
+
+The replay uses the caller's clock and content checks before each worker prepares its home.
+The changes replay restores the old company hashes when it looks up the damaged company list. The live command still gets the current hashes.
+The question approval tests check the new refusal. Replay compares the wording from when the old fixture command could not start.
+The card review replay projects the first card back to the frozen order. The goal-ordering tests cover the current order, and the tutor tests check the private links.
+An unreadable study goal stops card review before it starts. Grade and review check the saved card state before they can cache public links.
+Review also checks the rows used in its session summary with a read-only link lookup before it loads the queue.
+Review of PR #3508 found a narrower grading check still after the link lookup.
+The cold-cache test `malformed_lapse_base_leaves_card_links_uncached` predicts one refusal with no cache file and one valid grade. Any cache write on refusal or failed valid grade requires a different ordering.
+Hosted run 53152933545 observed the cache write after the malformed grade refused. Grade now validates the saved lapse baseline before its card lookup can populate the cache.
+The clean card review control requires the behavioural prompt before replay projects it to the recorded prompt. Damaged decks can still select other cards.
+The proof save fixture gives its existing proof a separate claim and matching key. Replay projects both fields to the recorded values so the matrix still tests adding a proof beside it.
+History reads committed results ahead of the saved index (#3237). The difference list names the exact mutations where that changed the result.
+The list also names cases where the planner counts a failed calendar (#3364) and learning reports an unreadable deck (#3351).
+It covers the short study budget that fits no practice block (#3337), plus the saved output of a day that ends with a bad step list.
+Check, history and render may give a named refusal for the unreadable sent PM record when the command leaves the home and records intact.
+PM grade and send use the same rule for an unreadable agent event log.
+
 Day planning accepts compact dates and ISO week dates saved as text by `work task`.
 On 26 December 2026 the owner clarified that a value the app can save must remain readable.
 `POST /api/tasks` checks the text form of a due date and saves its original type.
