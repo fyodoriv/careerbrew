@@ -1,6 +1,6 @@
 ---
 name: careerbrew-study-coach
-description: Ask one question with a recall forecast for "next study question", or report "how is my studying going". Don't use for a whole practice round or card edits.
+description: Ask one question with a recall forecast. Use when asked for "next study question" or "how is my studying going". Don't use for a whole practice round or card edits.
 ---
 
 # Study coach
