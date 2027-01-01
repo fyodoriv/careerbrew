@@ -52,6 +52,19 @@ async function show(page: Page, view: "Today" | "Dashboard") {
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 const copyButton = (page: Page) => page.getByRole("button", { name: "Copy update", exact: true });
 
+test("US-59 has one daily update copy action beside the draft", async ({ page }) => {
+  await page.goto(`/#/dashboard&token=${TOKEN}`);
+  await expect(page.getByRole("heading", { name: "Right now", exact: true })).toBeVisible();
+  await expect.soft(copyButton(page), "Dashboard has no daily update copy action").toHaveCount(0);
+
+  await openView(page, "Today");
+  const section = page.locator('details[data-section="update"]');
+  if (!(await section.evaluate((el: HTMLDetailsElement) => el.open))) await section.locator("summary").click();
+  await expect(page.getByLabel("PM update")).toBeVisible();
+  await expect.soft(section.getByRole("button", { name: /^Copy(?: update)?$/ }), "Today has one copy action").toHaveCount(1);
+  await expect(section.getByRole("button", { name: "Copy update", exact: true })).toBeVisible();
+});
+
 test("Copy update on Today copies the body without the subject for Slack, as Slack-ready text", async ({ page }) => {
   await setVia(page, "slack");
   await open(page, "Today");
