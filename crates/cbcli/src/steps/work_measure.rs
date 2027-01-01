@@ -1207,9 +1207,11 @@ fn shared_readings(
     let group = baseline
         .and_then(|b| b.get("cohort"))
         .filter(|v| v.is_array());
-    let board = careerbrew_vault::transfer::Context::from_env()
-        .map_err(|_| "cannot read the encrypted board".to_owned())
-        .and_then(|vault| super::work_board::history(ctx, &vault.store()));
+    let board = work_measure_chats::measurement_board(super::work_brief::legacy(), || {
+        careerbrew_vault::transfer::Context::from_env()
+            .map_err(|_| "cannot read the encrypted board".to_owned())
+            .and_then(|vault| super::work_board::history(ctx, &vault.store()))
+    });
     work_measure_chats::report_stops(
         board,
         window,

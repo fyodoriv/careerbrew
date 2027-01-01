@@ -105,7 +105,6 @@ struct Listed {
 struct Roles {
     // A board claim identifies a worker even when the archive has no role label.
     counts: std::collections::BTreeMap<String, u64>,
-    all_sessions_listed: bool,
     listed: std::collections::BTreeMap<String, Listed>,
     known: u64,
     coordinator: u64,
@@ -404,7 +403,6 @@ fn short_cost(
     if !ids.is_disjoint(long) {
         return Err(BAD);
     }
-    roles.all_sessions_listed = true;
     let mut total = 0u64;
     let mut coverage = Coverage::default();
     usage(&ids.iter().collect::<Vec<_>>(), read, |id, session| {
@@ -421,6 +419,7 @@ fn message_times(
     id: &str,
     count: u64,
     (first, last): Window,
+    assistant_only: bool,
     read: &impl Fn(&[&str]) -> Reading<Value>,
 ) -> Reading<BTreeSet<i64>> {
     let mut times = BTreeSet::new();
@@ -453,11 +452,14 @@ fn message_times(
                 .filter(|n| *n >= next)
                 .ok_or(INCOMPLETE)?;
             next = ordinal.checked_add(1).ok_or(INCOMPLETE)?;
+            seen += 1;
+            if assistant_only && row["role"] != "assistant" {
+                continue;
+            }
             let time = stamp(&row["timestamp"]).ok_or(BAD)?;
             if in_window(time) {
                 times.insert(time);
             }
-            seen += 1;
         }
         if seen >= count && messages.len() < 500 {
             break;
@@ -489,7 +491,7 @@ fn worker_gaps(
     window: Window,
     read: &impl Fn(&[&str]) -> Reading<Value>,
 ) -> Reading<Vec<i64>> {
-    let mut times = message_times(id, count, window, read)?;
+    let mut times = message_times(id, count, window, false, read)?;
     let (Some(&start), Some(&end)) = (times.first(), times.last()) else {
         return Ok(Vec::new());
     };
@@ -542,7 +544,9 @@ fn confirmed_stops(
     if first >= end {
         return Err("no complete days in this window");
     }
-    let mut held = HashMap::<&str, (&str, i64)>::new();
+    // From 4231ee6c9 (2026-12-31 08:02:53 UTC), clearing a process requires proof of exit.
+    const PROVEN_REFRESH_FROM: i64 = 1_798_704_173;
+    let mut held = HashMap::<&str, (&str, i64, bool)>::new();
     let mut latest = HashMap::<&str, i64>::new();
     let mut waiting = HashMap::<&str, usize>::new();
     let mut stops = Vec::<Stop>::new();
@@ -561,11 +565,12 @@ fn confirmed_stops(
             }
         }
         if matches!(row.kind, Kind::Claim | Kind::Finished | Kind::Handover) {
-            if let Some((holder, claimed)) = held.remove(task) {
+            if let Some((holder, claimed, had_process)) = held.remove(task) {
                 // Board::take requires a proven exit to replace another holder directly.
-                // A same-chat refresh and a manual handover carry no such proof.
+                // A refresh with a new process can also happen while the old one lives.
                 let returned = super::work_repair::watcher_row(row);
-                if returned || (row.kind == Kind::Claim && chat != holder) {
+                let cleared = had_process && row.process.is_none() && at >= PROVEN_REFRESH_FROM;
+                if returned || (row.kind == Kind::Claim && (chat != holder || cleared)) {
                     if returned {
                         waiting.insert(task, stops.len());
                     }
@@ -579,12 +584,28 @@ fn confirmed_stops(
                 }
             }
             if row.kind == Kind::Claim {
-                held.insert(task, (chat, at));
+                held.insert(task, (chat, at, row.process.is_some()));
             }
         }
         latest.insert(chat, at);
     }
     Ok(stops)
+}
+
+fn worker_activity(
+    chat: &str,
+    window: Window,
+    archive: Reading<&Archive>,
+    read: &impl Fn(&[&str]) -> Reading<Value>,
+) -> Reading<BTreeSet<i64>> {
+    let count = *archive?.roles.counts.get(chat).ok_or(INCOMPLETE)?;
+    let mut events = if count == 0 {
+        BTreeSet::new()
+    } else {
+        message_times(chat, count, window, true, read)?
+    };
+    events.extend(commit_times(chat, read)?);
+    Ok(events)
 }
 
 fn delays(
@@ -603,27 +624,10 @@ fn delays(
         {
             return Err("damaged board time");
         }
-        let activity = match times.entry(stop.chat) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                let mut events = BTreeSet::new();
-                match archive {
-                    Ok(a) => {
-                        if let Some(&count) = a.roles.counts.get(stop.chat) {
-                            if count > 0 {
-                                events = message_times(stop.chat, count, window, read)?;
-                            }
-                            events.extend(commit_times(stop.chat, read)?);
-                        } else if !a.roles.all_sessions_listed {
-                            return Err(INCOMPLETE);
-                        }
-                    }
-                    Err(MISSING) => (),
-                    Err(reason) => return Err(reason),
-                }
-                entry.insert(events)
-            }
-        };
+        // An incomplete chat has no trustworthy activity. Only its stops use board time.
+        let activity = times.entry(stop.chat).or_insert_with(|| {
+            worker_activity(stop.chat, window, archive, read).unwrap_or_default()
+        });
         let start = activity
             .range(stop.claimed..=stop.confirmed)
             .next_back()
@@ -637,6 +641,16 @@ fn delays(
     Ok((median_minutes(&mut seconds), seconds.len(), fallback))
 }
 
+pub(super) fn measurement_board(
+    legacy: bool,
+    load: impl FnOnce() -> Result<careerbrew_workday::task_board::Board, String>,
+) -> Result<careerbrew_workday::task_board::Board, String> {
+    if legacy {
+        return Err("CAREERBREW_WORK_LEGACY=1 skips the board".into());
+    }
+    load()
+}
+
 pub(super) fn report_stops(
     board: Result<careerbrew_workday::task_board::Board, String>,
     window: Window,
@@ -645,7 +659,7 @@ pub(super) fn report_stops(
     report: &mut Value,
 ) {
     report["stops_scope"] = Value::from(
-        "Only watcher returns and direct replacements of dead holders count. Older unconfirmed stops are excluded.",
+        "Only watcher returns, direct replacements and proven restarts count. Older unconfirmed stops are excluded.",
     );
     match board.and_then(|b| delays(&b, window, archive, read).map_err(str::to_owned)) {
         Ok((minutes, total, fallback)) => {
