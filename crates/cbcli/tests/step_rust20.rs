@@ -37,6 +37,39 @@ fn role_error(setup: &Setup, args: &[&str], label: &str) {
 }
 
 #[test]
+fn corporate_home_refuses_study() {
+    let mut home = common::prepare_setup(&Setup {
+        id: "study-corporate",
+        cli: &[],
+        files: &[PLAIN, CORPORATE],
+    });
+    common::restore(&home);
+    common::native_checkout(&mut home);
+    for (name, args) in [
+        ("study.next", &["study", "next", "--json"][..]),
+        ("study.stats", &["study", "stats", "--json"]),
+        (
+            "study.answer",
+            &[
+                "study",
+                "answer",
+                "s1",
+                "--correct",
+                "yes",
+                "--confidence",
+                "3",
+                "--json",
+            ],
+        ),
+    ] {
+        let out = common::native_command(&home, args).output().unwrap();
+        assert!(!out.status.success(), "{name}");
+        assert!(format!("{out:?}").contains("corporate"), "{name}: {out:?}");
+    }
+    assert!(!home.data.join("tutor/study-log.jsonl").exists());
+}
+
+#[test]
 fn reveal_one_card_after_recall() {
     strict(NOW);
     // Native extension (#776). Python only reveals answers interactively.

@@ -64,21 +64,6 @@ fn read(h: &Home, file: &str) -> String {
     fs::read_to_string(h.data.join("tutor").join(file)).unwrap()
 }
 #[test]
-fn corporate_home_refuses_study() {
-    let h = home("study-corporate");
-    fs::write(h.data.join("machine.yaml"), "role: corporate\n").unwrap();
-    for args in [
-        &["next"][..],
-        &["stats"],
-        &["answer", "s1", "--correct", "yes", "--confidence", "3"],
-    ] {
-        let out = command(&h, args).output().unwrap();
-        assert!(!out.status.success());
-        assert!(format!("{out:?}").contains("corporate"), "{out:?}");
-    }
-    assert!(!h.data.join("tutor/study-log.jsonl").exists());
-}
-#[test]
 fn encrypted_screen_review() {
     let h = home("study-sealed");
     fs::remove_file(h.data.join(".plaintext")).unwrap();

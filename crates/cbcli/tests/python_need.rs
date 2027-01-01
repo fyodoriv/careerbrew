@@ -122,22 +122,6 @@ fn commands() -> Cases {
     // separately. In step_rust15 /synth-missing names a step, not a path.
     for (name, args) in [
         ("actions", &["actions"][..]),
-        // study_coach.rs exercises these through a shared command helper.
-        ("study.next", &["study", "next", "--json"]),
-        (
-            "study.answer",
-            &[
-                "study",
-                "answer",
-                "s1",
-                "--correct",
-                "yes",
-                "--confidence",
-                "3",
-                "--json",
-            ],
-        ),
-        ("study.stats", &["study", "stats", "--json"]),
         // The start itself, not a saved run page or an unknown id.
         ("open", &["open"]),
         ("notify.open", &["notify", "open"]),
