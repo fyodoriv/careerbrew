@@ -429,6 +429,7 @@ pub const PUBLICATION_LOCKS: [&str; 6] = [
 
 /// Intentional difference (#784): moving advice into three loop notes changed
 /// their company hashes. Restore only those pairs in pretty or compact snapshots.
+/// The damaged-input suite may replace the company map with a list of its hashes.
 pub fn before_784_snapshot(text: &str) -> String {
     let mut snapshot = text.to_owned();
     for (company, current, recorded) in [
@@ -439,6 +440,15 @@ pub fn before_784_snapshot(text: &str) -> String {
         for space in ["", " "] {
             let pair = |hash: &str| format!(r#""{company}":{space}"{hash}""#);
             snapshot = snapshot.replace(&pair(current), &pair(recorded));
+            let list = format!(r#""companies":{space}["#);
+            if let Some(start) = snapshot.find(&list).map(|at| at + list.len()) {
+                if let Some(length) = snapshot[start..].find(']') {
+                    let end = start + length;
+                    let restored = snapshot[start..end]
+                        .replace(&format!(r#""{current}""#), &format!(r#""{recorded}""#));
+                    snapshot.replace_range(start..end, &restored);
+                }
+            }
         }
     }
     snapshot

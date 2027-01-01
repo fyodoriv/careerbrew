@@ -21,6 +21,15 @@ pub type Links = BTreeMap<String, Vec<String>>;
 /// takes them from the git history of those files. Without this step a card
 /// that the user learned would come back as a new public card.
 pub fn read(root: &Path, public_dir: &Path) -> Result<Links> {
+    read_links(root, public_dir, true)
+}
+
+/// Read the same links during a check that must leave the store intact.
+pub fn read_only(root: &Path, public_dir: &Path) -> Result<Links> {
+    read_links(root, public_dir, false)
+}
+
+fn read_links(root: &Path, public_dir: &Path, cache: bool) -> Result<Links> {
     if root.join(FILE).exists() {
         let saved = read_json(root, FILE, json!({}))?;
         return Ok(saved
@@ -36,6 +45,9 @@ pub fn read(root: &Path, public_dir: &Path) -> Result<Links> {
     let Some(old) = from_history(public_dir) else {
         return Ok(Links::new());
     };
+    if !cache {
+        return Ok(old);
+    }
     // A store that cannot write now reads the history again next time.
     // Running this copy again is safe, so it does not count as a data change:
     // a web request can still hand over after it.

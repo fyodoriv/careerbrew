@@ -1,5 +1,9 @@
 //! The restart lock owns the turn. The fixer lock guards this data root's journal.
-use super::{work_board, work_restart as restart, Ctx};
+use super::{
+    work_board,
+    work_restart::{self as restart, StartError},
+    Ctx,
+};
 use careerbrew_vault::{atomic::StoreError, clock, lock, store::Store, transfer::Context};
 use careerbrew_workday::{
     fixer::*,
@@ -11,8 +15,9 @@ use serde_json::{json, Value};
 use std::{io::ErrorKind, time::Instant};
 
 const WRITE: &str = "Cannot read or write work/fixers.jsonl.";
-const FILE: &str = "work/fixers.jsonl";
+pub(super) const FILE: &str = "work/fixers.jsonl";
 pub(super) fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<Journal> {
+    restart::journal_path(ctx, FILE, BAD)?;
     match store.read_text_nofollow(&ctx.root.join(FILE), false) {
         Ok(text) => parse(&text, board),
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => Ok(Journal::new()),
@@ -21,10 +26,11 @@ pub(super) fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<Jour
 }
 
 fn save(ctx: &Ctx, store: &Store<'_>, row: &Row) -> Check<()> {
+    restart::journal_path(ctx, FILE, WRITE)?;
     let line = careerbrew_setup::value::to_canon(&json!(row));
     store
         .append_checked_jsonl(&ctx.root.join(FILE), &[line])
-        .map_err(|_| WRITE)?;
+        .map_err(|e| restart::write_error(e, WRITE))?;
     Ok(())
 }
 
@@ -34,10 +40,16 @@ fn now() -> i64 {
         .unwrap_or_else(|| Utc::now().timestamp_millis())
 }
 
-fn start(ctx: &Ctx, store: &Store<'_>, board: &Board, row: &mut Row, end: Instant) -> Check<()> {
+fn start(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    board: &Board,
+    row: &mut Row,
+    end: Instant,
+) -> Result<(), StartError> {
     let old = rules::worker(board, row.index)?;
     if work_board::status(old) != "gone" {
-        return Err(rules::PROCESS);
+        return Err(StartError::Wait(rules::PROCESS));
     }
     let path = restart::check(end, old)?;
     lock::try_with_lock(&ctx.root, &ctx.root.join(work_board::FILE), || {
@@ -47,26 +59,27 @@ fn start(ctx: &Ctx, store: &Store<'_>, board: &Board, row: &mut Row, end: Instan
         if row.day != careerbrew_teacher::today(&ctx.root).to_string()
             || end.saturating_duration_since(Instant::now()).as_secs() < 10
         {
-            return Err(rules::TIME);
+            return Err(StartError::Wait(rules::TIME));
         }
         let at = now();
         if !row.due(at) {
-            return Err(WAIT);
+            return Err(StartError::Wait(WAIT));
         }
         row.phase = Phase::Pending;
         row.since = at;
-        save(ctx, store, row)
+        save(ctx, store, row).map_err(StartError::Journal)
     })
     .map_err(|_| "Cannot lock work/board.jsonl.")?
     .ok_or("The board is busy.")??;
     let text = prompt(old.task.trim_start_matches("issue:"), &row.reason);
     let remaining = end.saturating_duration_since(Instant::now());
     row.phase = match restart::launch(remaining, old, &path, &text) {
+        // A lost reply consumes the turn. Leave Pending on disk.
         None => return Ok(()),
         Some(Ok(id)) => Phase::Started(id),
         Some(Err(())) => Phase::Refused,
     };
-    save(ctx, store, row)
+    save(ctx, store, row).map_err(StartError::Journal)
 }
 
 pub(super) fn turn(
@@ -124,8 +137,8 @@ pub(super) fn turn(
                         used = true;
                         continue;
                     }
-                    Err(WRITE) => return Err(WRITE),
-                    Err(reason) => reason,
+                    Err(StartError::Journal(reason)) => return Err(reason),
+                    Err(StartError::Wait(reason)) => reason,
                 }
             };
             row.phase = Phase::Wait(why.into());
