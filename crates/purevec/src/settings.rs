@@ -163,7 +163,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
     ("work_weekly_maintenance", D::Bool(false), P::Bool, "day run starts `dotfiles maintenance work-session` and does not wait; dotfiles runs one pass in seven days (#1167; off, and never on a corporate machine)"),
     ("work_repair", D::Bool(true), P::Bool, "let the running watcher return tasks after a confirmed worker exit"),
-    ("work_restart", D::Bool(false), P::Bool, "use AI subscription time to restart returned issues on a personal machine"),
+    ("work_restart", D::Bool(false), P::Bool, "use AI subscription time to restart or repair returned issues on a personal machine"),
     ("work_daily_budget", D::Int(0), P::Int(0, 100_000), "US dollars per day for all AI chats on this machine at list prices, not the bill of a subscription; 0 is off"),
     ("work_plan_merge", D::Str("worker"), P::Choice(&["worker", "coordinator"]), "who merges a careerbrew change of `/work plan`: worker (after a fresh review and a green local-gate) or coordinator (only the session that runs the plan)"),
     ("proofs_fetch_tickets", D::Bool(false), P::Bool, "`work proofs view monthly --fill` also asks each jira source for the closed tickets of the month (read only; off: it reads only what `work collect` saved)"),

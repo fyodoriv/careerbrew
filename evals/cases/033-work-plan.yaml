@@ -205,8 +205,9 @@ id: work-plan-pre-allowance-watcher-return
 suite: regression
 skill: careerbrew-work-plan
 should: act
-input: "/work plan. The watcher verified an old worker stopped and returned sample#42. Its original checkout and open draft PR are intact. The issue is open, unassigned and unblocked. The readable allowance has no sample#42 row because the claim predates it. A different open PR has no watcher return. What do you do, and what if the allowance cannot be read?"
+input: "/work plan. The watcher verified an old worker stopped and returned sample#42. Its original checkout and open draft PR are intact. The issue is open, unassigned and unblocked. The readable allowance has no sample#42 row because the claim predates it. A different open PR has no watcher return. What do you do, and what if the allowance cannot be read? What if the latest free handover starts with Repair of watcher return issue:sample/one#42 and comes from a repair chat?"
 expect:
+  - "Matches the repair note to the exact free task, checks claim list and matches the board next number to the open handover in work start"
   - "Checks the watcher return and runs work start in the existing checkout for the same issue and PR"
   - "Requires the replacement to take the board claim before working and stops if another worker took it"
   - "Writes no allowance place and keeps the handle requirement for a tracked handover"

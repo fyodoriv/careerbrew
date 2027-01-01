@@ -58,6 +58,10 @@ fn call(end: Instant, tool: &str, args: &[&str], seconds: u64) -> Option<Value> 
     let limit = end
         .checked_duration_since(Instant::now())?
         .min(Duration::from_secs(seconds));
+    invoke(tool, args, limit)
+}
+
+fn invoke(tool: &str, args: &[&str], limit: Duration) -> Option<Value> {
     let mut cmd = Command::new(tool);
     cmd.args(args)
         .env_remove("GH_HOST")
@@ -122,7 +126,7 @@ fn enabled(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
     Ok(())
 }
 
-fn check(end: Instant, r: &Record) -> Check<String> {
+pub(super) fn check(end: Instant, r: &Record) -> Check<String> {
     let (repo, n) = r
         .task
         .strip_prefix("issue:")
@@ -235,6 +239,29 @@ fn confirm(
     Ok(())
 }
 
+pub(super) fn recheck(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    current: &Board,
+    index: usize,
+    old: &Record,
+) -> Check<()> {
+    let previous = current.records().get(index).ok_or(NEWER)?;
+    if previous.task != old.task || !work_repair::watcher_row(previous) {
+        return Err(NEWER);
+    }
+    let held = worker(current, index)?;
+    if held.process != old.process
+        || held.chat != old.chat
+        || held.host != old.host
+        || work_board::status(held) != "gone"
+    {
+        return Err(PROCESS);
+    }
+    enabled(ctx, store)?;
+    work_repair::inactive(current, held, true).map(|_| ())
+}
+
 fn attempt(
     end: Instant,
     ctx: &Ctx,
@@ -242,7 +269,7 @@ fn attempt(
     board: &Board,
     rows: &History,
     entry: &mut Entry,
-) -> Check<()> {
+) -> Check<bool> {
     let old = worker(board, entry.index)?;
     if work_board::status(old) != "gone" {
         return Err(PROCESS);
@@ -258,22 +285,9 @@ fn attempt(
     let handle = expected.map_err(|_| PLACE)?;
     let ready = lock::try_with_lock(&ctx.root, &ctx.root.join(work_board::FILE), || {
         let current = work_board::history(ctx, store).map_err(|_| BAD)?;
-        let previous = current.records().get(entry.index).ok_or(NEWER)?;
-        if previous.task != old.task || !work_repair::watcher_row(previous) {
-            return Err(NEWER);
-        }
-        let held = worker(&current, entry.index)?;
-        if held.process != old.process
-            || held.chat != old.chat
-            || held.host != old.host
-            || work_board::status(held) != "gone"
-        {
-            return Err(PROCESS);
-        }
-        enabled(ctx, store)?;
-        work_repair::inactive(&current, held, true)?;
+        recheck(ctx, store, &current, entry.index, old)?;
         entry.day = careerbrew_teacher::today(&ctx.root).to_string();
-        limits(&current, rows, held, &entry.day)?;
+        limits(&current, rows, old, &entry.day)?;
         if Instant::now() >= end {
             return Err(TIME);
         }
@@ -296,11 +310,35 @@ fn attempt(
     .transpose()?
     .unwrap_or(false);
     if !ready {
-        return Ok(());
+        return Ok(false);
     }
     let prompt = prompt(old.task.trim_start_matches("issue:"));
-    let Some(reply) = call(
-        end,
+    let Some(remaining) = end.checked_duration_since(Instant::now()) else {
+        return Ok(false);
+    };
+    match launch(remaining, old, &path, &prompt) {
+        None => return Ok(true),
+        Some(Ok(id)) => entry.state = State::Launched(id),
+        Some(Err(())) => {
+            if let Some(h) = &entry.handle {
+                if place(ctx, || work_rank::release(ctx, task, h)).is_err() {
+                    return Ok(true);
+                }
+            }
+            entry.state = State::Failed;
+        }
+    }
+    save(ctx, store, entry)?;
+    Ok(true)
+}
+
+pub(super) fn launch(
+    remaining: Duration,
+    old: &Record,
+    path: &str,
+    prompt: &str,
+) -> Option<Result<String, ()>> {
+    let reply = invoke(
         "orca",
         &[
             "agent",
@@ -312,35 +350,24 @@ fn attempt(
             "--worktree",
             &format!("path:{path}"),
             "--prompt",
-            &prompt,
+            prompt,
             "--json",
         ],
-        20,
-    ) else {
-        return Ok(());
-    };
+        remaining.min(Duration::from_secs(20)),
+    )?;
     if reply["ok"] == true {
-        let Some(id) = reply["result"]["outcome"]["sessionId"]
+        let id = reply["result"]["outcome"]["sessionId"]
             .as_str()
-            .filter(|s| !s.is_empty())
-        else {
-            return Ok(());
-        };
-        entry.state = State::Launched(id.into());
+            .filter(|s| !s.is_empty())?;
+        Some(Ok(id.into()))
     } else if reply["ok"] == false && !operation(&reply) {
-        if let Some(h) = &entry.handle {
-            if place(ctx, || work_rank::release(ctx, task, h)).is_err() {
-                return Ok(());
-            }
-        }
-        entry.state = State::Failed;
+        Some(Err(()))
     } else {
-        return Ok(());
+        None
     }
-    save(ctx, store, entry)
 }
 
-fn returns(board: &Board) -> impl Iterator<Item = (usize, &Record)> {
+pub(super) fn returns(board: &Board) -> impl Iterator<Item = (usize, &Record)> {
     board.records().iter().enumerate().filter(|(_, r)| {
         work_repair::watcher_row(r) && board.open_handover(&r.task).is_some_and(|h| h.id == r.id)
     })
@@ -358,9 +385,18 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
         let today = careerbrew_teacher::today(&ctx.root);
         let day = today.to_string();
         let yesterday = today.pred_opt().ok_or(BAD)?.to_string();
+        // A repair takes its own claim. It cannot prove the restart lived.
+        let repairs = super::work_fixer::history(ctx, store, &board);
         let mut pending: Vec<_> = rows
             .values_mut()
             .filter(|r| (r.day == day || r.day == yesterday) && confirmable(&board, r))
+            .filter(|r| {
+                repairs.as_ref().is_ok_and(|journal| {
+                    journal
+                        .get(&board.records()[r.index].task)
+                        .is_none_or(|repair| repair.index != r.index || !repair.attempted())
+                })
+            })
             .collect();
         if !pending.is_empty() {
             let i = chrono::Utc::now().timestamp_subsec_nanos() as usize % pending.len();
@@ -396,7 +432,12 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                 attempt(end, ctx, store, &board, &rows, &mut entry)
             };
             match result {
-                Ok(()) => used = true,
+                Ok(asked) => {
+                    used = asked;
+                    if !asked {
+                        rows = history(ctx, store, &board)?;
+                    }
+                }
                 Err(BAD) => return Err(BAD),
                 Err(_) if used && prior.is_some() => continue,
                 Err(reason) => {
@@ -409,7 +450,10 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                 }
             }
         }
-        Ok(())
+        // A busy board can leave an attempt unsaved. Observe only durable outcomes.
+        let rows = history(ctx, store, &board)?;
+        let repair_end = Instant::now() + Duration::from_secs(30);
+        super::work_fixer::turn(ctx, store, &board, &rows, used, repair_end)
     })
     .map_err(|_| BAD)?
     .unwrap_or(Ok(()))
@@ -424,6 +468,7 @@ pub(super) fn list(
     lines: &mut Vec<String>,
 ) {
     let rows = history(ctx, store, board);
+    let fixes = super::work_fixer::history(ctx, store, board);
     let off = enabled(ctx, store).err();
     for (i, r) in returns(board) {
         let status = match rows.as_ref().map(|rows| rows.get(&i).map(|e| &e.state)) {
@@ -442,6 +487,13 @@ pub(super) fn list(
                 format!("not restarted. {reason}")
             }
         };
+        let repair = careerbrew_workday::fixer::status(
+            &fixes,
+            &r.task,
+            i,
+            rows.as_ref().err().copied().or(off),
+            rows.as_ref().ok().and_then(|m| m.get(&i)).map(|e| &e.state),
+        );
         let resource = if show {
             format!("{}@{}", r.task, r.number)
         } else {
@@ -450,14 +502,14 @@ pub(super) fn list(
         let line = if json {
             let mut v = json!({
                 "session":r.chat,"kind":"issue","at":r.at,"number":r.number,
-                "host":r.host,"until":null,"restart":status
+                "host":r.host,"until":null,"restart":status,"repair":repair
             });
             if show {
                 v["resource"] = json!(resource);
             }
             v.to_string()
         } else {
-            format!("  {resource}  {status}\n")
+            format!("  {resource}  {status}  {repair}\n")
         };
         lines.push(line);
     }
