@@ -2,7 +2,16 @@
 
 Compare flashcards, drills, coding exercises and interview prep checks in the [ranked feature guide](features.md).
 
-careerbrew has two ways to practise:
+## Study coach (US-130)
+
+On a personal machine, run `careerbrew study next --json`.
+Answer the question before checking the rubric or card.
+Record the result with `careerbrew study answer s1 --correct yes --confidence 3 --seconds 60 --json`.
+Use the ID from your question. Time is optional.
+A miss gets “again”. A correct answer with confidence 1 or 2 gets “hard”, 3 gets “good” and 4 gets “easy”.
+Run `careerbrew study stats --json` to compare your [recall forecasts](study-coach.md).
+
+## Practice modes
 
 - **Drill** (`careerbrew drill`): open questions graded with binary rubrics, for coding, system design and behavioural answers.
 - **Cards** (`careerbrew cards`, web **Practice** view): short question and answer flashcards, for facts and concepts you must recall fast.

@@ -413,6 +413,12 @@ fn damaged_records_of_the_focus_family_are_refused() {
                 "note-title" => ("title", "line 1"),
                 "note-tags" => ("tags", "line 1"),
                 "plan-folder" if args[0] == "work" => ("schedule", "item 1, key schedule"),
+                "work-folder" if args[0] == "work" => {
+                    // Only the PM commands read the saved question window.
+                    let focus = observe_current(&home, args, &Side::Native);
+                    assert_eq!(focus.code, Some(0), "{focus:?}");
+                    continue;
+                }
                 "work-folder" if args[0] == "day" => ("work", "item 1, key work"),
                 "plan-step" => ("title", "item 1, key title"),
                 "tasks-folder" => ("tasks", "item 1, key tasks"),
@@ -1660,31 +1666,29 @@ fn a_home_with_tasks_is_served_for_work_focus() {
         assert!(assert_same(&home, args, true, "rust28c-tasks-kept"));
     }
 
-    // Values this port could read differently go to Python.
-    const REFUSED: &[(&str, &[(&str, &str)])] = &[
-        (
-            "rust28c-tasks-datetime-due",
-            &[(
-                "work/tasks.yaml",
-                "tasks:\n- id: t001\n  title: Synthetic\n  due: 2026-12-01 10:00\n",
-            )],
-        ),
-        (
-            "rust28c-tasks-null-competencies",
-            &[(
-                "work/tasks.yaml",
-                "tasks:\n- id: t001\n  title: Synthetic\n  competencies:\n",
-            )],
-        ),
-    ];
-    for &(id, files) in REFUSED {
-        let home = prepare_setup(&Setup {
-            id,
-            cli: &[],
-            files,
-        });
-        assert_refused(&home, &["work", "focus"], id);
-    }
+    // A saved timestamp adds no date urgency, but the task stays in focus.
+    let home = prepare_setup(&Setup {
+        id: "rust28c-tasks-datetime-due",
+        cli: &[],
+        files: &[(
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Synthetic\n  due: 2026-12-01 10:00\n",
+        )],
+    });
+    let focus = observe(&home, &["work", "focus"], &Side::Native);
+    assert_eq!(focus.code, Some(0), "{focus:?}");
+    assert!(focus.stdout.starts_with("Right now: t001\n"), "{focus:?}");
+
+    let id = "rust28c-tasks-null-competencies";
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[(
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Synthetic\n  competencies:\n",
+        )],
+    });
+    assert_refused(&home, &["work", "focus"], id);
 
     a_home_with_tasks_is_served_for_the_pm_grade_and_send();
     the_owner_terminal_is_served_for_the_pm_grade();

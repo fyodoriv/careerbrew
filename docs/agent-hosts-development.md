@@ -228,6 +228,56 @@ and at most 64 characters including `agentbrew-command-`. The story gate rejects
 new names outside that subset before the own-repo doctor could misidentify them.
 Private plugin names are handled by agentbrew provenance and its generic adapter.
 
+## A ready queue for /work (#3163, #3160)
+
+Prediction against 0546e2aef before changing selection.
+
+- **Hypothesis** — Reading readiness before proposing an issue and carrying the upkeep allowance across starts will leave more time for AI engineering work. The brief currently reads the first open issue. Every small ranking call grants another upkeep slot.
+- **Measurement** — Run `gh pr checks` for the planted blocked and assigned candidates, repeated small batches and emergency cases. Read `careerbrew work measure --step 5 --json` for the share after seven days. Check the share again without the rebuild itself.
+- **Success** — Zero blocked or assigned suggestions. At most one ordinary upkeep start per five weekly slots, including partial batches. Zero slots spent on a preview or repeated receipt. At least 40% goal work after seven days with at least ten completed non-rebuild tasks.
+- **Pivot** — One excluded project starting, one missed emergency or one extra upkeep start stops rollout. Under 20% goal work after seven days calls for reviewing the supply of ready tasks. Missing readings stay unknown.
+- **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163), #3163 and #3195. The owner controls the goals and can correct each label.
+
+### Simultaneous launch attempts (#3163)
+
+- **Hypothesis** — Reserving a place under the data folder lock before launching prevents two coordinators from spending the last upkeep place.
+- **Measurement** — Run the hosted `step_work_rank` suite with competing reservations, a failed launch and a stale confirmation.
+- **Success** — One winner out of two contenders. One retry after release. Zero starts counted before confirmation. Zero stale approvals.
+- **Pivot** — One duplicate launch, one lost retry or one unconfirmed start counted stops rollout.
+- **Anchor** — [Plan queue](agent-commands.md#preview-the-plan-queue-3163). Checking the allowance only after launch can leave a live worker without a receipt.
+
+### Preserve ready work after screening or a partial merge (#3163)
+
+- **Hypothesis** — An unavailable classifier currently writes a fallback upkeep label. The weekly cap then hides linked goal tasks. A merge can also look like completion while the issue stays open. Separating those cases keeps ready work visible.
+- **Measurement** — Run the hosted `step_work_rank` and `step_work_label` suites and the US-3163 story. Compare fallback, explicit owner labels, stopped workers, stale snapshots and a partial delivery.
+- **Success** — Two linked tasks still start without the strong route. Zero owner labels are overridden. Zero held tasks take a preview place. An open issue after a partial delivery gets zero finishes. A stale snapshot never starts a closed task.
+- **Pivot** — Any duplicate launch, bypass of a blocked task or silent loss of a correction stops rollout. Keep the reservation and report the repair.
+- **Anchor** — US-3163 calls for four goal starts per upkeep start. A failed screen gives no evidence that the task is upkeep.
+
+### Rank a local match without private goal text (#3163)
+
+- **Hypothesis** — When the stronger route is absent, a successful local match is discarded. Retaining that match for the same input lets the planner start goal work without copying the owner's goal into a task file.
+- **Measurement** — Run the hosted `step_work_label` suite. Pass the same private snapshot through screening, preview, reservation and start with only a local screen.
+- **Success** — Two matching tasks start as goal work. Zero private goal values in the output. Editing the issue or goal invalidates the match.
+- **Pivot** — If any stale match counts, a failed local screen supplies evidence or an owner correction loses, keep the queue on hold.
+- **Anchor** — US-3163 and the default visibility rule in the work plan.
+
+### Keep goal evidence through a failed retry (#3163)
+
+- **Hypothesis** — A failed local retry rebuilds the fallback row from scratch. Keeping a previous match for the same task text, visibility and goal will prevent a temporary failure from spending an upkeep place. A confirmed start alone cannot prove a worker is still running.
+- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-queue-91dc -f part=native-cli -f suites='step_work_rank step_work_label step_work_measure'`. Compare the first match, a failed retry, changed inputs and a valid negative. Check the warning, no-start reading, place state and refusal reasons.
+- **Success** — Zero lost matches for unchanged inputs, zero stale matches after a change or negative decision and zero false warnings for a matched task. Every tested refusal explains what to check. No worker activity claim from a saved start.
+- **Pivot** — One wrong admission or lost match calls for separate evidence storage. One misleading message calls for tracking the cause closer to the decision.
+- **Anchor** — US-3163 limits weekly upkeep starts. An unreliable retry can stop the next goal task.
+
+### Protect a newer match during an overlapping retry (#3163)
+
+- **Hypothesis** — A failed check that started before a successful local match can overwrite it because the write lock protects only a full model answer. Checking the saved row again under the same lock will keep the newer evidence.
+- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-queue-91dc -f part=native-cli -f suites='step_work_label step_work_rank step_work_measure'`. Save a match during an in-flight check, then fail that check. Include a changed task, an owner decision and a full model decision as controls.
+- **Success** — Zero matches lost to a failed concurrent write, zero stale matches applied to a changed task and zero lost owner decisions.
+- **Pivot** — One lost decision or stale match calls for revision tracking per task.
+- **Anchor** — US-3163 and the local match retry prediction above. A failed check cannot disprove a concurrent successful check.
+
 ## Repository control history
 
 ### Shared repository controls (#303)
@@ -374,6 +424,48 @@ The launcher announced readiness before the child installed its worker check.
 - **Pivot**: One survivor or missed control stops the push. Keep the five-second limit.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## One desktop work panel (US-115, US-124)
+
+Prediction recorded against 97555bc51, before the change.
+
+- **Hypothesis** — A single Today entry point keeps decisions and nested workers visible while each desktop app owns its conversations. The current startup instructions ask for three extra dashboards, and the standalone roster has no paths to the daily plan, job search or practice.
+- **Measurement** — Run `gh pr checks` for the story, browser and desktop checks. On each Mac app, start twice, count panels and extra tabs, follow a worker and reopen one saved draft in Interview Vim. Check the 139 existing stories and old links against the navigation map.
+- **Success** — One panel after two starts, zero extra dashboard tabs, zero duplicate sessions, zero overwritten drafts, all existing stories and links preserved. Jobs and Practice each take one tap on a personal machine. No personal requests run on a corporate machine.
+- **Pivot** — One lost workflow, duplicate, unsafe request or changed draft stops rollout. If a host lacks direct focus, keep its verified destination and explain the remaining action. A simulated host does not prove a live handoff.
+- **Anchor** — The [desktop guide](work-desktop.md), [user stories](user-stories.md) and [agent hosts](agent-hosts.md) define the checks.
+
+### Recover in the existing desktop panel (#3460)
+
+- **Hypothesis** — Expiry falls through to browser sign-in because the panel handles only the initial load. A deleted HTML entry also disables story validation. Using the current session and router keeps recovery in the app and makes the check run on this build.
+- **Measurement** — Run hosted web unit tests, `check-stories` and its negative controls. Reload an isolated desktop panel after expiry. Check that refreshing a lesson or starting the next build preserves work.
+- **Success** — One replacement code after expiry, zero outside windows, all 139 current stories checked and a missing Panel line rejected. No lost drafts.
+- **Pivot** — Any unapproved access, second window, skipped validation or overwritten answer stops rollout. Keep the original chat usable.
+- **Anchor** — US-124 requires one app. US-115 keeps sessions with their tasks.
+
+### Recover in the same panel (#3460)
+
+- **Hypothesis** — An early timeout loses links during a slow restart. A late cookie check can replace a newer sign-in. Offline recovery sends the owner outside the original app.
+- **Measurement** — Run `cd web && npm test -- desktop api.test` on hosted CI. Delay the replacement by three seconds. Complete a cookie check after a new link arrives.
+- **Success** — One coordinator and child after the delay, zero lost sign-ins, zero external browser instructions in an offline panel.
+- **Pivot** — Any missing row or stale session blocks release. Keep the nine-second worker lock wait bounded.
+- **Anchor** — US-30 and US-124 cover updates and one-app recovery.
+
+### Keep work feed repairs in the current app (#3460)
+
+- **Hypothesis** — Two source warnings name one assistant even in another app. Referring to the current work chat lets the owner request either repair without switching apps.
+- **Measurement** — Run `cd web && npm test -- feedHealth` on hosted CI and inspect Today in Orca with no sources set up.
+- **Success** — Each of five warning states keeps the request text. Neither repair asks for a named assistant.
+- **Pivot** — If one warning points outside the current chat or loses the repair request, revise it before release.
+- **Anchor** — US-124 keeps the work day in one app.
+
+### Keep the desktop bridge current during updates (#3460)
+
+- **Hypothesis** — A live panel keeps the daemon running past the idle limit. Checking its build on the next start will load new behavior without losing active worker links or moving the user's draft.
+- **Measurement** — Run the hosted desktop tests with two builds under the same data root. Start the panel twice before and after an update. Inspect the number of tabs, linked workers and draft contents.
+- **Success** — One panel, one current bridge and every active worker after the update. No approved code transfers to a new daemon. Zero outside terminals and zero lost drafts.
+- **Pivot** — A missing link or stale build blocks rollout. Never stop an unrelated process. Give a recovery action in the current app.
+- **Anchor** — US-30 requires background updates and US-124 keeps the session in the calling app.
+
 ## Desktop session panel and interview practice (US-115, US-124)
 
 - **Hypothesis**. A single live view of the existing project records plus host worker locations will let an owner find work across three desktop apps without starting a second session. Routing exercises through the host terminal will preserve answers across repeated starts.
@@ -381,3 +473,37 @@ The launcher announced readiness before the child installed its worker check.
 - **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
 - **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
 - **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
+
+### Recover a refused request inside the panel (#3460)
+
+- **Hypothesis** — Generic errors still suggest opening another browser. A hidden approval tab keeps requesting codes, preventing the desktop service from going idle.
+- **Measurement** — Run hosted `cd web && npm test -- api.test WorkPanel.test`. Refuse a session and an action, disconnect an exercise and switch away from approval for three poll intervals.
+- **Success** — All three panel recoveries direct the owner to the same app. No outside-browser instruction. Zero pairing requests while hidden and one fresh check on return.
+- **Pivot** — Any duplicate request on return, change to plain browser recovery or leaked server detail blocks this approach.
+- **Anchor** — US-124 keeps one panel per active app. Approval codes expire after two minutes.
+
+### Startup during a busy update (#3460)
+
+- **Hypothesis** — One delayed reply can stop startup even if the same daemon is ready immediately afterwards. A terminal confirmation can also report sign-in before the hidden panel collects it.
+- **Measurement** — Run hosted `cd web && npm test -- desktop.test`. Withhold the first ping on a live socket. Let a pending synthetic approval expire before the tab returns.
+- **Success** — Exactly two pings after a timeout, one after a prompt response, zero extra launches and zero repeated approvals. The message says to return within two minutes.
+- **Pivot** — Any repeated write, extra process or false sign-in claim blocks the change.
+- **Anchor** — US-124 keeps one panel on a repeat launch. The service gives the tab two minutes after approval.
+
+### Run the native Today check in its fixture time zone (#3460)
+
+- **Hypothesis** — The no-Python server fixture pins a UTC clock but inherits the machine zone. The planner rejects mismatched offsets before it can build Today or Week. Naming the zone in this fixture should make both responses independent of the host.
+- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-tabs-91dc -f part=native-cli -f suites=step_rust28a`. Open the synthetic native server twice per home with UTC and non-UTC system zones. Check Today and Week on both starts.
+- **Success** — Zero HTTP errors across at least ten starts per zone. The original server, authorization and shutdown assertions must all pass.
+- **Pivot** — One failed response with the fixture zone pinned requires tracing a separate cause. Never relax the response checks.
+- **Anchor** — US-124 opens Today in the same panel after an update. The server check pins 10:00 UTC on 20 November.
+
+**Correction after the clock experiment.** The local reproduction inherited the host zone. The replay did not. Its `oracle::prepare_setup` sets `TZ=UTC` for the server. Both zones passed locally with the explicit fixture setting, but this does not explain the hosted HTTP 500. Keep the original clock setup and test concurrent first requests separately.
+
+### Concurrent first requests for Today (#3460)
+
+- **Hypothesis** — The first Today request can see a missing work directory, then reject the directory that a concurrent builder just created. Treating a concurrent directory creation as success will remove this refusal. The hosted response alone does not identify its cause.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/work-tabs-91dc -f part=native` for the shared directory helper and `gh workflow run ci.yml --ref feat/work-tabs-91dc -f part=native-cli -f suites=step_rust28a` for the server. Compare simultaneous creators of fresh directories with error cases.
+- **Success** — Zero refusals for successful concurrent creation, zero files or broken links accepted as directories, and HTTP 200 from Today and Week with no interpreter.
+- **Pivot** — One failure with valid input requires a separate trace. Do not retry failed HTTP responses to hide them.
+- **Anchor** — US-124 opens Today on first launch. The background day log and the foreground panel can both prepare the same workspace.

@@ -170,7 +170,7 @@ fn a_weekday_off_collects_with_tasks_but_never_plans_or_suggests() {
 }
 
 #[test]
-fn start_without_a_workday_hands_over_before_writing() {
+fn start_without_a_workday_names_the_setting_before_writing() {
     for args in [
         &["start", "--no-web", "--no-watch"][..],
         &["start", "--no-web", "--no-watch", "--no-refresh"],
@@ -185,7 +185,9 @@ fn start_without_a_workday_hands_over_before_writing() {
             .env("CAREERBREW_NATIVE_PYTHON", "none")
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(64), "{args:?}: {out:?}");
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr)
+            .contains("No workdays are set. Add at least one day to work_days"));
         assert_eq!(super::common::data_tree(&h.data()), before);
 
         // The same home must start natively once it has workdays.

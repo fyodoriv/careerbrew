@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
+import { DayLog, EarlierDays, InboxBlock, PmUpdate, SettingsEditor } from "./daylog";
 import { pmEdits, useDayLog } from "./useDayLog";
 import { clearCache, markAllStale } from "./cache";
+import { api } from "./api";
+import { useData } from "./useData";
 
 const view = {
   log: { day: "2026-10-19", tomorrow: "2026-10-20", done: { Shipped: ["Merged the invoice export"] }, planned: ["t002 Backfill old invoices"], blockers: [], questions: ["What was the impact of: invoice export?"], advice: [] },
@@ -15,22 +17,22 @@ const view = {
   history: ["2026-10-19", "2026-10-18"],
 };
 
-it("marks both Today blocks fresh only after the current day log succeeds", async () => {
+it("marks the Today editor fresh only after the current day log succeeds", async () => {
   clearCache();
   const releases: ((response: Response) => void)[] = [];
   vi.stubGlobal("fetch", vi.fn((url: string) => String(url).endsWith("/api/daylog")
     ? new Promise<Response>(resolve => { releases.push(resolve); })
     : Promise.resolve(new Response(JSON.stringify(view), { status: 200 }))));
-  const { container } = render(<DayLogPanel withCopy />);
-  const markers = () => [container.querySelector('[data-block="copy-update"]'), container.querySelector('[data-block="pm-update"]')];
+  const { container } = render(<DayLogPanel />);
+  const freshness = () => container.querySelector('[data-block="pm-update"]')?.getAttribute("data-daylog-fresh");
   await waitFor(() => expect(releases).toHaveLength(1));
-  expect(markers().map(node => node?.getAttribute("data-daylog-fresh"))).toEqual(["false", "false"]);
+  expect(freshness()).toBe("false");
   act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
   await waitFor(() => expect(releases).toHaveLength(2));
   await act(async () => { releases[0](new Response(JSON.stringify(view), { status: 200 })); });
-  expect(markers().map(node => node?.getAttribute("data-daylog-fresh"))).toEqual(["false", "false"]);
+  expect(freshness()).toBe("false");
   await act(async () => { releases[1](new Response(JSON.stringify(view), { status: 200 })); });
-  await waitFor(() => expect(markers().map(node => node?.getAttribute("data-daylog-fresh"))).toEqual(["true", "true"]));
+  await waitFor(() => expect(freshness()).toBe("true"));
   clearCache();
 });
 
@@ -41,11 +43,14 @@ it("does not mark a failed Day log load fresh", () => {
 });
 
 // Today's day-log blocks (issue #146), in Today's order, on their shared reads.
-function DayLogPanel({ withCopy = false }: { withCopy?: boolean }) {
+function DraftPanel() {
+  return <PmUpdate log={useData(api.daylog, [], { live: true })} />;
+}
+
+function DayLogPanel() {
   const day = useDayLog();
   return (
     <>
-      {withCopy && <PmCopyBar log={day.log} />}
       <PmUpdate log={day.log} />
       <InboxBlock type="question" items={day.items} onDone={day.onDone} />
       <InboxBlock type="proposal" items={day.items} onDone={day.onDone} />
@@ -58,6 +63,7 @@ function DayLogPanel({ withCopy = false }: { withCopy?: boolean }) {
 afterEach(async () => {
   // Let unmount saves start with this case's fetch stub before discarding its page state.
   await act(async () => { cleanup(); });
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "clipboard");
 });
@@ -136,11 +142,11 @@ describe("day log completions (#3375)", () => {
     expect(screen.getByText("Send to Slack #updates")).toBeEnabled();
   });
 
-  it("keeps the Dashboard heading but waits for the other tab's edit before copying", async () => {
+  it("keeps the Today editor visible but waits for the other tab’s edit before copying", async () => {
     clearCache();
     const writes = clipboard(async () => {});
     vi.stubGlobal("fetch", async () => Response.json({ ...view, pm: { ...pm, body: "Blocked" } }));
-    const dashboard = render(<DashboardCopyBar />);
+    const dashboard = render(<DraftPanel />);
     await screen.findByText("Monday, Oct 19");
     dashboard.unmount();
     markAllStale();
@@ -148,15 +154,15 @@ describe("day log completions (#3375)", () => {
     vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => {
       refresh = () => resolve(Response.json({ ...view, pm: { ...pm, body: "Fixed" } }));
     }));
-    render(<DashboardCopyBar />);
+    render(<DraftPanel />);
     expect(screen.getByText("Monday, Oct 19")).toBeInTheDocument();
     const button = screen.getByText("Copy update");
     fireEvent.click(button);
     expect.soft(writes).not.toHaveBeenCalled();
-    expect.soft(button).toBeDisabled();
-    expect(screen.getByText("New data, refreshing…")).toBeInTheDocument();
+    expect.soft(button).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/new data, refreshing/i)).toBeInTheDocument();
     await act(async () => { refresh(); });
-    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "false");
     fireEvent.click(button);
     expect(writes).toHaveBeenCalledWith("Fixed");
   });
@@ -197,15 +203,24 @@ describe("daily log panel", () => {
     expect(screen.queryByText(/No task fits yet/)).toBeNull();
   });
 
-  it("opens a Plan row's details: link, project, why, related, history", async () => {
-    const detailed = { ...view, log: { ...view.log, details: { done: { Shipped: [] }, planned: [{ task: "t002", title: "Backfill old invoices", url: "https://jira.example.com/browse/PROJ-9", project: "billing", why: "Placed on the plan by score.", related: ["PROJ-9"], history: [{ at: "2026-10-18T09:00:00", event: "added by user" }] }] } } };
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(detailed), { status: 200 }))));
-    render(<DayLogPanel />);
-    fireEvent.click(await screen.findByText("t002 Backfill old invoices"));
-    expect(screen.getByRole("link", { name: "https://jira.example.com/browse/PROJ-9" })).toBeInTheDocument();
-    expect(screen.getByText("billing")).toBeInTheDocument();
-    expect(screen.getByText("PROJ-9")).toBeInTheDocument();
-    expect(screen.getByText("added by user", { exact: false }).closest("li")).toHaveTextContent("Sun Oct 18 09:00 added by user");
+  it.each([
+    ["2026-10-19T12:00:00Z", "Sun Oct 18 09:00 added by user"],
+    ["2027-01-01T12:00:00Z", "Sun Oct 18, 2026 09:00 added by user"],
+  ])("opens a Plan row's details: link, project, why, related, history at %s", async (now, expectedHistory) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(now));
+      const detailed = { ...view, log: { ...view.log, details: { done: { Shipped: [] }, planned: [{ task: "t002", title: "Backfill old invoices", url: "https://jira.example.com/browse/PROJ-9", project: "billing", why: "Placed on the plan by score.", related: ["PROJ-9"], history: [{ at: "2026-10-18T09:00:00", event: "added by user" }] }] } } };
+      vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(detailed), { status: 200 }))));
+      render(<DayLogPanel />);
+      fireEvent.click(await screen.findByText("t002 Backfill old invoices"));
+      expect(screen.getByRole("link", { name: "https://jira.example.com/browse/PROJ-9" })).toBeInTheDocument();
+      expect(screen.getByText("billing")).toBeInTheDocument();
+      expect(screen.getByText("PROJ-9")).toBeInTheDocument();
+      expect(screen.getByText("added by user", { exact: false }).closest("li")).toHaveTextContent(expectedHistory);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows done and planned work, a PM draft to copy or send, and asks for approval", async () => {
@@ -761,15 +776,15 @@ describe("the suggestions inbox explains itself (issue #147)", () => {
   });
 });
 
-describe("Copy update at the top (issue #145)", () => {
+describe("Copy update beside the draft (US-59)", () => {
   const slackView = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true, edited: false, updated_at: "2026-10-19T15:45-04:00" } };
   const serve = (v: object) => vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(v), { status: 200 }))));
 
   it("copies the body without the subject for Slack in one click, and says so in a toast", async () => {
     serve(slackView);
     const writes = clipboard(() => Promise.resolve());
-    render(<DashboardCopyBar />);
-    expect(await screen.findByRole("heading", { name: "Monday, Oct 19" })).toBeInTheDocument();
+    render(<DraftPanel />);
+    expect(await screen.findByText("Monday, Oct 19")).toBeInTheDocument();
     expect(screen.getByText("generated draft · updated 15:45")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy update" }));
     expect(writes).toHaveBeenCalledWith("Done today:\n- Merged the invoice export");
@@ -779,32 +794,32 @@ describe("Copy update at the top (issue #145)", () => {
   it("puts the subject first for email, and names the owner's edit", async () => {
     serve({ ...view, pm: { ...view.pm, edited: true, updated_at: "2026-10-19T09:05-04:00" } });
     const writes = clipboard(() => Promise.resolve());
-    render(<DashboardCopyBar />);
+    render(<DraftPanel />);
     expect(await screen.findByText("your edit · updated 09:05")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy update" }));
     expect(writes).toHaveBeenCalledWith("Daily update 2026-10-19\n\nDone today:\n- Merged the invoice export");
-    expect(await screen.findByRole("status")).toHaveTextContent("Copied, paste it in your email");
+    expect(await screen.findByText("Copied, paste it in your email")).toHaveAttribute("role", "status");
   });
 
   it("copies the PM box's unsaved edit, not the text the server last sent", async () => {
     serve(slackView);
     const writes = clipboard(() => Promise.resolve());
-    render(<DayLogPanel withCopy />);
+    render(<DayLogPanel />);
     fireEvent.change(await screen.findByLabelText("PM update"), { target: { value: "• billing: [the ledger](https://jira.example.com/browse/BILL-7)" } });
     fireEvent.click(screen.getByRole("button", { name: "Copy update" }));
     expect(writes).toHaveBeenCalledWith("• billing: the ledger <https://jira.example.com/browse/BILL-7>");
   });
 
   async function copyWhenReady() {
-    const button = screen.getByRole("button", { name: "Copy update" });
-    await waitFor(() => expect(button).toBeEnabled());
+    const button = await screen.findByRole("button", { name: "Copy update" });
+    await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "false"));
     fireEvent.click(button);
   }
 
   it("shows the text selected to copy by hand when the browser refuses the clipboard", async () => {
     serve(slackView);
     clipboard(() => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")));
-    render(<DashboardCopyBar />);
+    render(<DraftPanel />);
     await copyWhenReady();
     expect(await screen.findByRole("alert")).toHaveTextContent("The browser did not allow the copy");
     const box = screen.getByLabelText("Update to copy") as HTMLTextAreaElement;
@@ -816,17 +831,17 @@ describe("Copy update at the top (issue #145)", () => {
 
   it("falls back the same way when there is no clipboard API at all", async () => {
     serve(slackView);
-    render(<DashboardCopyBar />);
+    render(<DraftPanel />);
     await copyWhenReady();
     expect(await screen.findByLabelText("Update to copy")).toHaveValue("Done today:\n- Merged the invoice export");
   });
 
-  // Issue #142: the bar is a block like any other: a visible loading label, its own error with the fix and Retry.
+  // Issue #142: the editor reports loading and keeps its own Retry.
   it("warns before copying an old update after a live read fails", async () => {
     clearCache();
     let fail = false;
     vi.stubGlobal("fetch", vi.fn(async () => fail ? new Response(JSON.stringify({ error: "Rebuild failed" }), { status: 500 }) : new Response(JSON.stringify(slackView))));
-    render(<DashboardCopyBar />);
+    render(<DraftPanel />);
     await screen.findByText(/generated draft/);
     fail = true;
     act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
@@ -841,7 +856,7 @@ describe("Copy update at the top (issue #145)", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(fail
       ? new Response(JSON.stringify({ error: "synthetic failure" }), { status: 500 })
       : new Response(JSON.stringify(slackView), { status: 200 }))));
-    render(<DashboardCopyBar />);
+    render(<DraftPanel />);
     expect(screen.getByText("Loading the PM update…")).toBeVisible();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not load the PM update: synthetic failure");
@@ -868,7 +883,7 @@ describe("Why it matters notes (issue #214)", () => {
     render(<DayLogPanel />);
     const notes = await screen.findByText(/for you only: never copied or sent/);
     expect(notes.closest("[data-pm-why]")).toHaveTextContent("billing: Helps the support team; expected: fewer failed exports.");
-    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy update" }));
     expect(writes).toHaveBeenCalledWith("Done today:\n- Merged the invoice export");
     fireEvent.click(screen.getByRole("button", { name: "Send to Slack #billing-pm" }));
     await waitFor(() => expect(posts.some((p) => p.url.includes("/api/pm/send"))).toBe(true));
@@ -892,7 +907,7 @@ describe("Content checks (issue #226)", () => {
     render(<DayLogPanel />);
     const box = (await screen.findByText(/Content checks/)).closest("[data-pm-checks]");
     expect(box).toHaveTextContent("no time estimates: say what is done and what is next: billing: next: backfill, ETA Friday.");
-    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy update" }));
     expect(writes).toHaveBeenCalledWith("Done today:\n- Merged the invoice export");
   });
 

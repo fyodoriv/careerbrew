@@ -6,8 +6,19 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  window.history.replaceState(null, "", "#/dashboard");
+  window.history.replaceState(null, "", "/#/dashboard");
   sessionStorage.clear();
+});
+
+it("shows the storage repair on first desktop sign-in without asking for a code", async () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("synthetic detail", "SecurityError"); });
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  window.history.replaceState(null, "", "/?panel=" + "a".repeat(32) + "#/dashboard");
+  render(<App />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Allow browser storage");
+  expect(document.body).not.toHaveTextContent("synthetic detail");
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("recovers from blocked tab storage without printing the exception", async () => {
@@ -58,5 +69,5 @@ it("offers a way back from a malformed encoded link", async () => {
   render(<App />);
   expect(await screen.findByRole("alert")).toHaveTextContent("This link is broken");
   fireEvent.click(screen.getByText("Retry"));
-  expect(window.location.hash).toBe("#/dashboard");
+  expect(window.location.hash).toBe("#/today");
 });

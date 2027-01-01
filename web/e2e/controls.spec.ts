@@ -5,6 +5,8 @@ import { NOW, OUT, TOKEN } from "../playwright.config";
 import { profession } from "./profession-fixture";
 import { runOwnedVisit, trackPageErrors } from "./controls-route-owner";
 import { inLanes, LANES } from "./lanes";
+import { VIEWS } from "../src/router";
+import { openView } from "./open-view";
 
 // The control inventory (US-72): every input, select, textarea, checkbox, button, form, and button-styled link in
 // every view, by accessible name, with each view's folded parts open, for a personal and a corporate machine.
@@ -145,7 +147,6 @@ const STEPS: Record<string, Record<string, unknown>> = {
 
 const VISITS: Visit[] = [
   { view: "Dashboard", state: "as seeded", hash: "dashboard", ready: heading("Right now") },
-  { view: "Dashboard", state: "the browser refused the clipboard", hash: "dashboard", ready: heading("Right now"), after: refuseCopy("Copy update") },
   {
     view: "Dashboard", state: "an open promise (issue #268)", hash: "dashboard", ready: heading("Commitments (1)"),
     before: (_page, ctx) => ctx.patch("**/api/promises", () => ({ steps: { research: "research it" }, promises: [{ name: "promise-0000abcd", title: "Look into the timeout", to: "Sam", due: "", overdue: false, made_at: STARTED, url: "https://example.com/t", parent: "", next: "research", steps: {}, closed: "" }] })),
@@ -230,7 +231,7 @@ const VISITS: Visit[] = [
     }),
   },
   { view: "Week", state: "as seeded", hash: "week", ready: heading("Plan ahead") },
-  { view: "Command center", state: "as seeded", hash: "search", ready: heading("Next 3 actions"), personal: true },
+  { view: "Command center", state: "as seeded", hash: "search", ready: heading("Target and timeline"), personal: true },
   // The seed has no job-switch file (issue #490): this state opens the shortlist, its cards, the study plan and the
   // measures, so a control added there needs an entry. Plain text links are not inventory controls.
   {
@@ -269,7 +270,7 @@ const VISITS: Visit[] = [
   },
   { view: "Interviews", state: "a company page", hash: "interviews/Datadog", ready: heading("Interview loop: Datadog"), personal: true },
   {
-    view: "Practice", state: "the answer shown", hash: "practice", ready: heading("Progress"), personal: true,
+    view: "Practice", state: "the answer shown", hash: "practice", ready: heading("Progress"),
     after: async (page, snap) => { await snap(); await page.getByRole("button", { name: "Show answer (Space)" }).click(); },
   },
   { view: "Library", state: "a study card open", hash: "library", ready: heading(/Pages \(\d+\)/), personal: true,
@@ -333,12 +334,17 @@ const VISITS: Visit[] = [
       await ctx.fail(VIEW_READ);
     },
     after: async (page, snap) => {
-      const nav = page.getByRole("navigation", { name: "Views" });
-      for (const name of await nav.getByRole("link").allTextContents()) {
-        await nav.getByRole("link", { name, exact: true }).click();
+      const corporate = (await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Jobs", exact: true }).count()) === 0;
+      for (const { id, label: name } of VIEWS.filter((v) => !corporate || !("personalOnly" in v))) {
+        // When every request fails, Jobs cannot render its data-dependent detail link.
+        if (id === "search") await page.goto("/#/search");
+        else await openView(page, name);
         await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
         await expect(page.locator(".skeleton")).toHaveCount(0);
-        await retry(page);
+        if (corporate && id === "practice") {
+          await expect(page.getByRole("link", { name: "Continue your lesson" })).toBeVisible();
+          await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+        } else await retry(page);
         await snap();
       }
     },
@@ -425,7 +431,10 @@ for (const corporate of [false, true]) {
         await v.before?.(page, ctx);
         if (!v.signedOut) await page.goto("about:blank");
         await page.goto(`/#/${v.hash}`);
-        if (corporate && v.personal) {
+        if (corporate && v.hash === "practice") {
+          await expect(page.getByRole("link", { name: "Continue your lesson" })).toBeVisible();
+          await expect(page.getByRole("heading", { name: "Progress" })).toHaveCount(0);
+        } else if (corporate && v.personal) {
           await expect(page.getByRole("status").filter({ hasText: "job-hunt views are personal-only" })).toBeVisible();
         } else {
           await v.ready(page);

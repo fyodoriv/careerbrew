@@ -31,7 +31,10 @@ export default defineConfig({
   use: {
     // A stuck click or page load stops here, not at the longer limit of its test.
     actionTimeout: 60_000, navigationTimeout: 60_000,
-    baseURL: `http://127.0.0.1:${PORT}`, trace: "retain-on-failure", ...devices["Desktop Chrome"],
+    baseURL: `http://127.0.0.1:${PORT}`,
+    // Today folds some sections (web/src/disclosure.tsx). The stories read them, so each page starts with them open;
+    // src/nav.test.tsx covers the folded start.
+    storageState: { cookies: [], origins: [{ origin: `http://127.0.0.1:${PORT}`, localStorage: [{ name: "careerbrew-open", value: "plan,projects,update" }] }] }, trace: "retain-on-failure", ...devices["Desktop Chrome"],
     // a synthetic microphone (a test tone) for voice practice; no real device, no permission prompt
     permissions: ["microphone"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } },
   webServer: [{

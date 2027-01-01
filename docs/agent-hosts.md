@@ -42,7 +42,7 @@ privilege merely because a different host runs it. Never publish personal report
 
 ## Worker and shell controls
 
-Desktop /work uses the [session panel and Interview Vim](work-desktop.md). Plan coordinators check `careerbrew board next` before reading stopped workers’ chats.
+Desktop `/work` and `/work app` share one [local panel](work-desktop.md) and use Interview Vim. Ask before opening another page. Run `careerbrew board next` before reading stopped workers' chats.
 
 `/work grind` selects exposed capabilities. Codex owned-child collaboration
 status/wait/message tools and shell-session polling replace Claude Monitor,

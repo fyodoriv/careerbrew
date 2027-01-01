@@ -622,7 +622,6 @@ fn explain_missing(report: &mut Value, frozen: bool) {
         .collect::<Vec<_>>();
     for key in missing {
         let reason = match key.as_str() {
-            "goal_percent" | "goal_percent_without_rebuild" => "goal attribution awaits #3163",
             "board_text_percent" => "board text measurement is not available",
             _ if frozen => "no saved start value",
             "start_ok_percent" | "work_starts_ok" => {
@@ -1157,12 +1156,13 @@ fn inside(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<f64> {
 fn shared_readings(
     inventory: &Checkouts,
     report: &mut Value,
-    root: &Path,
+    ctx: &Ctx,
     repo: Option<&Path>,
     window: work_measure_chats::Window,
     baseline: Option<&Value>,
 ) {
     use work_measure_chats::{window_reason, Archive, NO_BASELINE, NO_DELIVERY};
+    let read = chat_reader(&ctx.root);
     let (since, through) = window;
     let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
         .filter(|path| !path.is_empty())
@@ -1170,10 +1170,9 @@ fn shared_readings(
         .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")));
     let (delivered, size, chats) = std::thread::scope(|scope| {
         let load = scope.spawn(|| {
-            let read = chat_reader(root);
             let paths = inventory.measured_paths(repo);
             let chats = Archive::load_for(window, None, true, &paths, &read)?;
-            let stuck = chats.stuck(window, repo, &read);
+            let stuck = chats.long_silence(window, repo, &read);
             Ok((chats, stuck))
         });
         let receipt = delivery_receipt(
@@ -1208,10 +1207,23 @@ fn shared_readings(
     let group = baseline
         .and_then(|b| b.get("cohort"))
         .filter(|v| v.is_array());
+    let board = work_measure_chats::measurement_board(super::work_brief::legacy(), || {
+        careerbrew_vault::transfer::Context::from_env()
+            .map_err(|_| "cannot read the encrypted board".to_owned())
+            .and_then(|vault| super::work_board::history(ctx, &vault.store()))
+    });
+    work_measure_chats::report_stops(
+        board,
+        window,
+        chats.as_ref().map(|(a, _)| a).map_err(|e| *e),
+        &read,
+        report,
+    );
+    report["long_silence_minutes"] = json!(NO_DATA);
     let chats = chats.map(|(archive, stuck)| {
         match stuck {
-            Ok(minutes) => report["stuck_minutes"] = json!(minutes),
-            Err(reason) => report["stuck_minutes_reason"] = json!(reason),
+            Ok(minutes) => report["long_silence_minutes"] = json!(minutes),
+            Err(reason) => report["long_silence_minutes_reason"] = json!(reason),
         }
         archive.report_coverage(report);
         archive
@@ -1224,7 +1236,7 @@ fn shared_readings(
         Err(reason) => {
             for key in [
                 "coordinator_percent",
-                "stuck_minutes",
+                "long_silence_minutes",
                 "unpriced_chats",
                 "unpriced_token_percent",
             ] {
@@ -1320,6 +1332,23 @@ fn report(
             "inside_percent",
             inside(&ctx.root, since, today),
         );
+        match super::work_rank::goal_share(ctx, since, today) {
+            Some(Ok((all, other))) => {
+                report["goal_percent"] = json!(all);
+                report["goal_percent_without_rebuild"] = json!(other);
+            }
+            Some(Err(reason)) => {
+                for field in ["goal_percent", "goal_percent_without_rebuild"] {
+                    report[format!("{field}_reason")] = json!(reason);
+                }
+            }
+            None => {
+                for field in ["goal_percent", "goal_percent_without_rebuild"] {
+                    report[format!("{field}_reason")] =
+                        json!(format!("{field}: no plan starts recorded yet"));
+                }
+            }
+        }
         if read_shared {
             let now = careerbrew_teacher::now_utc(&ctx.root);
             let cutoff = step_window.then_some(since);
@@ -1354,7 +1383,7 @@ fn report(
                     shared_readings(
                         &inventory,
                         &mut report,
-                        &ctx.root,
+                        ctx,
                         repo,
                         window,
                         baseline.as_ref(),
@@ -1450,7 +1479,13 @@ fn daily(ctx: &Ctx, today: NaiveDate, report: &Value, mut saved: Value) -> Optio
     let metrics: Map<_, _> = report
         .as_object()?
         .iter()
-        .filter(|(_, value)| value.is_number())
+        .filter(|(name, value)| {
+            value.is_number()
+                && !matches!(
+                    name.as_str(),
+                    "stops" | "board_time_stops" | "long_silence_minutes"
+                )
+        })
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
     let row = rows
@@ -1626,6 +1661,9 @@ fn measure(args: &Parsed, ctx: &Ctx, record_daily: bool) -> Option<Outcome> {
         step,
         baseline,
     );
+    if step == Some(6) && start.is_none() && !super::work_brief::legacy() {
+        super::work_repair::measure(ctx, since, today, &mut report);
+    }
     if step == Some(4) && start.is_none() && !super::work_brief::legacy() {
         match handover_days(ctx, since, today) {
             Ok(days) => report["handover_on_board"] = json!(days),

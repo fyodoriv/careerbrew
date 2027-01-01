@@ -4302,7 +4302,7 @@ fn day_handoff_refuses_what_it_cannot_match() {
     ] {
         assert_same(&flow, args, true, label);
     }
-    // A file name `date.fromisoformat` reads another way, and a float.
+    // A compact date is ignored. Show matches Python without reading the file.
     let odd = Setup {
         id: "handoff-odd",
         cli: &[],
@@ -4311,7 +4311,12 @@ fn day_handoff_refuses_what_it_cannot_match() {
             ("day/handoff-20261119.json", "{\"items\": []}"),
         ],
     };
-    refuses(&prepare_setup(&odd), &["day", "handoff", "show"], label);
+    assert_same(
+        &prepare_setup(&odd),
+        &["day", "handoff", "show"],
+        true,
+        label,
+    );
     let float = Setup {
         id: "handoff-float",
         cli: &[],

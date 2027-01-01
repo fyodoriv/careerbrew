@@ -96,7 +96,7 @@ step() {
     case "$only" in *" $name "*) seen="$seen$name " ;; *) return 0 ;; esac
   fi
   local k; step_key "$name"
-  case "$name" in python-retired | crate-layers | handover-ledger | unit-test-map | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
+  case "$name" in python-retired | crate-layers | handover-ledger | unit-test-map | release-additions | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
   if [ -n "$k" ] && [ "$(cat ".metrics/cache/$name" 2>/dev/null)" = "$k" ]; then
     printf '{"ts":"%s","event":"check.step","name":"%s","seconds":0,"ok":true,"cached":true}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" >> .metrics/events.jsonl
@@ -117,6 +117,7 @@ step docs scripts/check-docs.sh
 step python-retired cargo xtask python-retired
 step handover-ledger cargo xtask handover-ledger
 step unit-test-map cargo xtask check-unit-test-map
+step release-additions cargo xtask check-release-additions
 # rust-27b (#452): these five checks run their native ports in careerbrew-xtask (xtask/tests/fixtures/oracle holds
 # the retired Python scripts' recorded outputs).
 step activation-anchors cargo xtask check-activation-anchors

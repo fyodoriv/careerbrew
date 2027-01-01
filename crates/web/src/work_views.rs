@@ -89,14 +89,8 @@ pub(crate) fn work_projects(ctx: &Context) -> Option<J> {
 /// `paths.sub` makes each folder; a non-folder there goes to Python.
 pub(crate) fn make_dirs(ctx: &Context, dirs: &[&str]) -> Option<()> {
     for dir in dirs {
-        let path = ctx.root.join(dir);
-        if path.is_dir() {
-            continue;
-        }
-        if std::fs::symlink_metadata(&path).is_ok() {
-            return None;
-        }
-        std::fs::create_dir_all(&path).ok()?;
+        // It accepts a folder that exists, even one made this instant.
+        std::fs::create_dir_all(ctx.root.join(dir)).ok()?;
     }
     Some(())
 }
@@ -444,33 +438,6 @@ fn task_projects(ctx: &Context) -> Option<Vec<(String, String)>> {
     Some(linked)
 }
 
-/// `[x["url"] for x in priorities.links(t)]` for links stored as maps.
-fn task_urls(t: &Pairs) -> Option<Vec<String>> {
-    let links: &[Canon] = match mget(t, "links") {
-        None => &[],
-        Some(Canon::List(items)) => items,
-        Some(other) if !truthy(other) => &[],
-        Some(_) => return None,
-    };
-    let mut urls = Vec::new();
-    for raw in links {
-        // A plain text link goes through `parse_link`, which this port does not make.
-        let Canon::Map(x) = raw else { return None };
-        if !unique(x) {
-            return None;
-        }
-        let url = str_or_empty(mget(x, "url"))?;
-        // `[:URL_MAX]`, and `strip()`'s whitespace Rust's `trim` reads another way.
-        if url.chars().count() > 300 || url.contains(|c: char| ('\u{1c}'..='\u{1f}').contains(&c)) {
-            return None;
-        }
-        if !url.trim().is_empty() {
-            urls.push(url);
-        }
-    }
-    Some(urls)
-}
-
 fn evidence_records(ctx: &Context) -> Option<Vec<Canon>> {
     let path = ctx.root.join("work/evidence.jsonl");
     match std::fs::symlink_metadata(&path) {
@@ -589,7 +556,24 @@ fn priority(ctx: &Context) -> Option<J> {
         if !open {
             continue;
         }
-        let urls = task_urls(t)?;
+        match mget(t, "links") {
+            Some(Canon::List(items)) => {
+                for item in items {
+                    match item {
+                        Canon::Str(_) => (),
+                        Canon::Map(fields) if unique(fields) => (),
+                        _ => return None,
+                    }
+                }
+            }
+            Some(other) if truthy(other) => return None,
+            _ => (),
+        }
+        let task = careerbrew_setup::value::from_canon(&Canon::Map(t.clone()));
+        let urls = careerbrew_projects::priorities::links(&task)
+            .into_iter()
+            .map(|link| link["url"].as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()?;
         let title = str_or_empty(mget(t, "title"))?;
         let id = py_str(mget(t, "id")?)?;
         if es.is_empty() {
@@ -1149,5 +1133,39 @@ fn priority_only_reads_evidence_for_ranked_projects() {
         assert_eq!(urls.len(), n - 1);
         assert_eq!(urls["0"], format!("link-{read}"));
         assert_eq!(urls["1"], "link-2");
+    }
+}
+
+#[test]
+fn make_dirs_accepts_a_folder_made_at_the_same_time() {
+    let home = tempfile::tempdir().unwrap();
+    let ctx = crate::views::tests::context_at(home.path());
+    let start = std::sync::Barrier::new(4);
+    // Count refusals, so no thread panics while the others wait at the barrier.
+    let refused: usize = std::thread::scope(|scope| {
+        let run = || {
+            (0..128)
+                .filter(|round| {
+                    let dirs = [format!("a{round}"), format!("b{round}")];
+                    start.wait();
+                    make_dirs(&ctx, &[&dirs[0], &dirs[1]]).is_none()
+                })
+                .count()
+        };
+        let workers: Vec<_> = (0..4).map(|_| scope.spawn(run)).collect();
+        workers.into_iter().map(|w| w.join().unwrap()).sum()
+    });
+    assert_eq!(refused, 0);
+
+    std::fs::write(home.path().join("file"), "kept").unwrap();
+    assert!(make_dirs(&ctx, &["file"]).is_none());
+    assert_eq!(std::fs::read(home.path().join("file")).unwrap(), b"kept");
+    #[cfg(unix)]
+    {
+        let link = home.path().join("link");
+        std::os::unix::fs::symlink("missing", &link).unwrap();
+        assert!(make_dirs(&ctx, &["link"]).is_none());
+        assert_eq!(std::fs::read_link(&link).unwrap(), Path::new("missing"));
+        assert!(!home.path().join("missing").exists());
     }
 }

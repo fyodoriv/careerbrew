@@ -186,6 +186,81 @@ fn pictures(
     Ok(true)
 }
 
+/// The one work panel (US-115, US-124): every story names its place and one
+/// criterion of its own, and every old view link has a home.
+fn panel(text: &str, router: &str, errors: &mut Vec<String>) {
+    let guide = text
+        .split_once("\n## One work panel\n")
+        .map(|(_, rest)| rest.split("\n## ").next().unwrap_or(rest));
+    let Some(guide) = guide else {
+        errors.push("no ## One work panel section in docs/user-stories.md".into());
+        return;
+    };
+    for view in re!(r#"\bid: "([a-z-]+)"[^}\n]*"#).captures_iter(router) {
+        let name = format!("\x60{}\x60", &view[1]);
+        match guide
+            .lines()
+            .find(|l| l.starts_with('|') && l.contains(&name))
+        {
+            None => errors.push(format!(
+                "One work panel: old view {name} has no panel place"
+            )),
+            Some(row) if view[0].contains("personalOnly: true") && !row.contains("blocked") => {
+                errors.push(format!(
+                    "One work panel: personal view {name} must be blocked on a corporate machine"
+                ))
+            }
+            Some(_) => {}
+        }
+    }
+    let mut seen = BTreeMap::<&str, &str>::new();
+    let mut required = BTreeSet::from(["US-115", "US-124"]);
+    for sec in text.split("\n## ").filter(|s| s.starts_with("US-")) {
+        let sid = sec.split(':').next().unwrap_or_default();
+        if !re!(r"(?m)^- \*\*Panel\*\*: (?:Today|Jobs|Practice|Menu|None \([^)\n]{8,}\))$")
+            .is_match(sec)
+        {
+            errors.push(format!(
+                "{sid}: no **Panel** (Today | Jobs | Practice | Menu | None (reason))"
+            ))
+        }
+        let first = re!(r"(?m)^- \*\*Acceptance criteria\*\*:\n  - (Given .+, when .+, then .+)$")
+            .captures(sec)
+            .and_then(|c| c.get(1))
+            .map(|m| m.as_str())
+            .filter(|line| line.contains("panel"));
+        match first {
+            None => errors.push(format!(
+                "{sid}: the first criterion must be 'Given ..., when ..., then ...' about the panel"
+            )),
+            Some(line) => {
+                if let Some(other) = seen.insert(line, sid) {
+                    errors.push(format!("{sid}: repeats the panel criterion of {other}"))
+                }
+            }
+        }
+        if required.remove(sid) {
+            let checks = re!(r"(?m)^  - Given .+, when .+, then .+$")
+                .find_iter(sec)
+                .map(|m| m.as_str())
+                .filter(|line| line.contains("panel"))
+                .collect::<Vec<_>>();
+            for (what, words) in [
+                ("old links", re!(r"old (?:view )?link")),
+                ("role restrictions", re!(r"corporate machine")),
+                ("handoffs", re!(r"original desktop app")),
+            ] {
+                if !checks.iter().any(|line| words.is_match(line)) {
+                    errors.push(format!("{sid}: no panel criterion for {what}"))
+                }
+            }
+        }
+    }
+    for sid in required {
+        errors.push(format!("{sid}: the panel story is missing"))
+    }
+}
+
 pub fn check() -> io::Result<ExitCode> {
     let root = std::env::current_dir()?.canonicalize()?;
     let text = fs::read_to_string("docs/user-stories.md")?;
@@ -319,6 +394,13 @@ pub fn check() -> io::Result<ExitCode> {
                 skill.rsplit('/').next().unwrap()
             ))
         }
+    }
+    // Pre-panel compatibility fixtures have neither tabs nor panel stories.
+    if router.contains("tab:")
+        || text.contains("## One work panel")
+        || text.contains("- **Panel**:")
+    {
+        panel(&text, &router, &mut errors);
     }
     for error in &errors {
         println!("FAIL  {error}")

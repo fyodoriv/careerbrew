@@ -26,7 +26,11 @@
 //! open item other than one goal proposal, a sent update, a cursor or a
 //! snapshot Python reads differently, a change to pivot on.
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
-use crate::steps::rust28c::{watch_source, WatchSource};
+use crate::handover::{watch_blame, WATCH_SUGGESTIONS};
+use crate::steps::rust28c::{
+    daylog::{self, Caller},
+    watch_source, WatchSource,
+};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
 use careerbrew_vault::atomic::StoreError;
@@ -171,13 +175,12 @@ pub(super) const GAP_KEYS: &[&str] = &[
 /// and the ladders, less the example evidence sources. `day inbox` reads more
 /// of them. The source preflight already checked the connector list.
 /// `{day}` is today.
-const INBOX_ABSENT: [&str; 9] = [
+const INBOX_ABSENT: [&str; 8] = [
     "day/{day}.jsonl",
     "work/tasks.yaml",
     "work/feed/events.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
-    "day/suggestions.jsonl",
     "work/projects.yaml",
     "goals.yaml",
     "work/evidence.jsonl",
@@ -229,6 +232,7 @@ pub(super) struct Refresh {
     // One startup or watcher turn, including failed subscription reads.
     snapshot: std::cell::OnceCell<Option<Calendar>>,
     rebuild: Option<Inbox>,
+    caller: Caller,
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
@@ -590,9 +594,10 @@ fn regenerate(
 }
 
 /// The kept work records a watcher turn serves: each one absent, or in the
-/// shape Python writes. `watch_loop::read_as_python` checks them; a caller of
+/// shape Python writes. `watch_loop::check_turn_inputs` checks them; a caller of
 /// `plan_work` without that check hands over with `keeps_work_records`.
-pub(super) const WORK_RECORDS: [&str; 6] = [
+pub(super) const WORK_RECORDS: [&str; 7] = [
+    WATCH_SUGGESTIONS,
     careerbrew_feed::unread::FILE,
     "work/evidence.jsonl",
     "work/feed/events.jsonl",
@@ -614,18 +619,53 @@ pub(super) fn plan_work(
     also: &dyn Fn(&str) -> bool,
     expected_day: Option<&str>,
 ) -> Option<Refresh> {
+    plan_turn(
+        ctx,
+        store,
+        vault,
+        watch_on,
+        also,
+        expected_day,
+        Caller::Watch,
+    )
+}
+
+pub(super) fn plan_start(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<Refresh> {
+    plan_turn(ctx, store, vault, watch_on, also, None, Caller::Start)
+}
+
+fn plan_turn(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
+    also: &dyn Fn(&str) -> bool,
+    expected_day: Option<&str>,
+    caller: Caller,
+) -> Option<Refresh> {
     // The checks of the rebuild: the log and the inbox of `day`.
     let checked = |day: &str, calendar_ok: bool| -> Option<Work> {
-        let wall = crate::steps::rust28c::wall_now(ctx)?;
+        let wall = crate::steps::rust28c::wall_now(ctx)
+            .or_else(|| watch_blame("Cannot confirm the local date"))?;
         // The log is written for the plan's day; midnight between refuses.
-        let logged = chrono::DateTime::from_timestamp_micros(wall)?;
+        let logged = chrono::DateTime::from_timestamp_micros(wall)
+            .or_else(|| watch_blame("Cannot confirm the local date"))?;
         if logged.date_naive().to_string() != day {
-            return None;
+            return watch_blame("Cannot confirm the local date");
         }
-        if calendar_ok && !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
-            return None;
+        if calendar_ok
+            && daylog::save_for_watch(caller, ctx, wall, also, false, &mut "", None) != Some(true)
+        {
+            return watch_blame("Cannot build today's log");
         }
-        let inbox = crate::steps::rust13::watch::plan(ctx, store)?;
+        let inbox = crate::steps::rust13::watch::plan(ctx, store)
+            .or_else(|| watch_blame("Cannot build today's inbox"))?;
         Some(Work {
             inbox,
             wall,
@@ -641,7 +681,7 @@ pub(super) fn plan_work(
         work = Some(checked(day, calendar_ok)?);
         Some(())
     };
-    let mut cycle = plan_as(ctx, store, vault, watch_on, false, &mut early)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, false, caller, &mut early)?;
     // A linked calendar can add a row after preflight even with a saved log.
     if work.is_none()
         && (cycle.added > 0
@@ -668,9 +708,15 @@ pub(super) fn interval_cycle(
         .date_naive()
         .to_string();
     // Reject a date change before a source can start git, even with invalid hours.
-    let mut cycle = plan_as(ctx, store, vault, false, false, &mut |date, _| {
-        (date == day).then_some(())
-    })?;
+    let mut cycle = plan_as(
+        ctx,
+        store,
+        vault,
+        false,
+        false,
+        Caller::Watch,
+        &mut |date, _| (date == day).then_some(()),
+    )?;
     cycle.work = Some(Work {
         inbox,
         wall,
@@ -807,17 +853,20 @@ fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<V
     if read {
         for row in store
             .read_jsonl(&root.join(pm_learn::HISTORY), false)
-            .ok()?
+            .ok()
+            .or_else(|| watch_blame(pm_learn::HISTORY))?
         {
-            text_fields(&row, &["day", "from", "draft", "shown", "body", "saved"])?;
+            text_fields(&row, &["day", "from", "draft", "shown", "body", "saved"])
+                .or_else(|| watch_blame(pm_learn::HISTORY))?;
         }
         let resets = store
             .read_json(&root.join(pm_learn::RESETS), Canon::Null, false)
-            .ok()?;
+            .ok()
+            .or_else(|| watch_blame(pm_learn::RESETS))?;
         match &resets {
             Canon::Null => {}
             Canon::Map(pairs) if pairs.iter().all(|(_, at)| matches!(at, Canon::Str(_))) => {}
-            _ => return None,
+            _ => return watch_blame(pm_learn::RESETS),
         }
     }
     Some(days.into_iter().collect())
@@ -858,8 +907,11 @@ pub(super) fn plan(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+    caller: Caller,
 ) -> Option<Refresh> {
-    plan_as(ctx, store, vault, watch_on, true, &mut |_, _| Some(()))
+    plan_as(ctx, store, vault, watch_on, true, caller, &mut |_, _| {
+        Some(())
+    })
 }
 
 use careerbrew_day::meetings::{Calendar, CalendarRead};
@@ -1126,6 +1178,7 @@ fn plan_as(
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
     quiet: bool,
+    caller: Caller,
     early: &mut dyn FnMut(&str, bool) -> Option<()>,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
@@ -1140,12 +1193,13 @@ fn plan_as(
     let at = crate::steps::rust18::py_now(ctx)?;
     let day = at.date_naive();
     let sent = sent_days(store, root, day)?;
-    let state = read_state(store, root)?;
+    let state =
+        read_state(store, root).or_else(|| watch_blame("Cannot check the inputs for this turn"))?;
     let paused = !watch_on && get_pair(&state, "state") == Some(&key("paused"));
     match get_pair(&state, "cpu_history") {
         None | Some(Canon::List(_)) => {}
         Some(other) if !truthy(other) => {}
-        Some(_) => return None,
+        Some(_) => return watch_blame("cpu_history field"),
     }
     let cursors = match store
         .read_json(&root.join("day/cursors.json"), Canon::Null, false)
@@ -1153,7 +1207,7 @@ fn plan_as(
     {
         Canon::Map(pairs) => pairs,
         other if !truthy(&other) => Vec::new(),
-        _ => return None,
+        _ => return watch_blame("Cannot use the source cursors"),
     };
     let now = wall_now();
     let mut runs = Vec::new();
@@ -1166,14 +1220,14 @@ fn plan_as(
                     Some(Canon::Str(s)) if s.is_empty() => None,
                     Some(Canon::Str(s)) => Some(s.clone()),
                     Some(other) if !truthy(other) => None,
-                    Some(_) => return None,
+                    Some(_) => return watch_blame("Cannot use the source cursors"),
                 },
                 Some(other) if !truthy(other) => None,
-                Some(_) => return None,
+                Some(_) => return watch_blame("Cannot use the source cursors"),
             };
             if let Some(last) = last {
-                let (last, None) = careerbrew_vault::clock::parse(&last).ok()? else {
-                    return None;
+                let Ok((last, None)) = careerbrew_vault::clock::parse(&last) else {
+                    return watch_blame("Cannot use the source cursors");
                 };
                 if gap > 0 && now - last < chrono::Duration::seconds(gap) {
                     continue;
@@ -1298,7 +1352,8 @@ fn plan_as(
     let (rebuild, goal) = if !quiet {
         (None, None)
     } else if absent(&log) || added > 0 || mail.is_some() {
-        let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
+        let (inbox, items) = regenerate(ctx, store, root, &at, day)
+            .or_else(|| watch_blame("Cannot build today's inbox"))?;
         let goal = open_goal(&items)?;
         (Some(inbox), goal)
     } else {
@@ -1319,7 +1374,13 @@ fn plan_as(
         source_errors.push(("feed", "ValueError"));
         Vec::new()
     } else if runs.contains(&"feed") {
-        crate::steps::rust09::populated::turn_sources(ctx, missing)?
+        if careerbrew_web::watch_input::live_sources_problem(store, root).is_some() {
+            unread.push(careerbrew_web::watch_input::LIVE_SOURCES);
+            source_errors.push(("feed", "ValueError"));
+            Vec::new()
+        } else {
+            crate::steps::rust09::populated::turn_sources(ctx, missing)?
+        }
     } else {
         Vec::new()
     };
@@ -1361,6 +1422,7 @@ fn plan_as(
         meetings,
         snapshot: Default::default(),
         rebuild,
+        caller,
         work: None,
         projects,
         backend,
@@ -1872,7 +1934,8 @@ impl Refresh {
                 step_failed(root, "log", "TypeError");
             } else {
                 let mut why = "OSError";
-                let saved = crate::steps::rust28c::daylog::save_for_watch_why(
+                let saved = daylog::save_for_watch(
+                    self.caller,
                     ctx,
                     wall,
                     &also,
@@ -1925,7 +1988,8 @@ impl Refresh {
                 step_failed(root, "log", class);
             } else {
                 let mut why = "OSError";
-                let saved = crate::steps::rust28c::prepare_save(ctx, true, extra)
+                let watched = matches!(self.caller, Caller::Watch);
+                let saved = crate::steps::rust28c::prepare_save(ctx, watched, extra)
                     .and_then(|saved| saved.write_why(ctx, &mut why));
                 if saved.is_none() {
                     step_failed(root, "log", why);

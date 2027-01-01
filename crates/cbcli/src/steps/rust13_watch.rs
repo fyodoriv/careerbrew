@@ -1,7 +1,7 @@
 //! `inbox.regenerate` for a watcher turn in a home with planned tasks,
 //! goals or results (#1665). It adds what `day inbox` leaves to Python in
 //! such a home: the task-done proposals and impact questions of today's
-//! results, the plan proposals of tasks an agent added, and the goal rule of
+//! results, proposals from tasks and installed plugins, and the goal rule of
 //! a saved goal list.
 //!
 //! `plan` reads and merges before any write; `write` merges again under the
@@ -10,6 +10,7 @@ use super::{
     competency_questions, complete_proposals, goal_item, inbox_items, merge_fresh, plain_or_absent,
     saved_ticket, task_list, top_gap, unmapped_task, Field, TicketSearch,
 };
+use crate::handover::{watch_blame, WATCH_SUGGESTIONS, WATCH_TASKS};
 use crate::steps::Ctx;
 use careerbrew_day::inbox::{self, cstr, ctext, Pairs};
 use careerbrew_vault::canon::Canon;
@@ -25,6 +26,7 @@ pub(in crate::steps) struct Inbox {
     lock: PathBuf,
     path: PathBuf,
     fresh: Vec<(String, Pairs)>,
+    plugins: std::ops::Range<usize>,
     /// The tasks behind the plan proposals: (item id, task).
     proposed: Vec<(String, Canon)>,
     /// The class Python's inbox step fails with; nothing is merged then.
@@ -121,12 +123,9 @@ fn noted(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
         if cstr(row, "kind") != Some("note") {
             continue;
         }
-        // `str(None)` is "None"; a number or a list is Python's to print.
         let impact = match super::super::rust14::get(row, "impact") {
-            None => "",
-            Some(Canon::Null) => "None",
-            Some(Canon::Str(impact)) => impact,
-            Some(_) => return None,
+            None => String::new(),
+            Some(value) => careerbrew_day::py_str_ordered(value)?,
         };
         // `e.get("title", "")`: an absent title is empty text.
         let title = match super::super::rust14::get(row, "title") {
@@ -162,12 +161,25 @@ impl Recorded {
         self.titles.push(cstr(task, "title")?.to_owned());
         match super::super::rust14::get(record, "evidence") {
             None => {}
+            Some(Canon::Str(text)) => self.links.extend(text.chars().map(|c| c.to_string())),
+            Some(Canon::Map(entries)) => {
+                self.links
+                    .extend(entries.iter().filter_map(|(k, _)| match k {
+                        Canon::Str(text) => Some(text.clone()),
+                        _ => None,
+                    }))
+            }
             Some(Canon::List(links)) => {
                 for link in links {
-                    let Canon::Str(link) = link else {
-                        return None;
-                    };
-                    self.links.insert(link.clone());
+                    // Only strings can equal a result URL. Python's set
+                    // cannot contain an unhashable list or mapping.
+                    match link {
+                        Canon::Str(text) => {
+                            self.links.insert(text.clone());
+                        }
+                        Canon::List(_) | Canon::Map(_) => return None,
+                        _ => {}
+                    }
                 }
             }
             Some(_) => return None,
@@ -283,7 +295,7 @@ pub(super) fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Op
             )
     };
     if !queue.iter().all(readable) {
-        return None;
+        return watch_blame(crate::handover::WATCH_GOAL_DATE);
     }
     for goal in &queue {
         match super::super::rust14::get(goal, "date") {
@@ -320,7 +332,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     let today = day.to_string();
     let path = root.join("day/inbox.json");
     let lock = root.join("day/inbox.lock");
-    if !plain_or_absent(&lock) || !super::super::rust16::suggestion_rows(store, root)?.is_empty() {
+    if !plain_or_absent(&lock) {
         return None;
     }
     // `feed_rule_proposals` reads the notices, so `candidates` stops there.
@@ -338,6 +350,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
             lock,
             path,
             fresh: Vec::new(),
+            plugins: 0..0,
             proposed: Vec::new(),
             failed,
             tickets: None,
@@ -365,26 +378,19 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     let mut tracked = Vec::new();
     let mut recorded = Recorded::default();
     let mut unmapped = Vec::new();
-    for task in task_list(store, &root.join("work/tasks.yaml"), true)? {
+    for task in
+        task_list(store, &root.join(WATCH_TASKS), true).or_else(|| watch_blame(WATCH_TASKS))?
+    {
         let task = Canon::Map(task);
         let status = match super::super::rust14::get(&task, "status") {
             None => "open",
             Some(_) => cstr(&task, "status")?,
         };
-        recorded.add(&task)?;
+        recorded
+            .add(&task)
+            .or_else(|| watch_blame(crate::handover::WATCH_IMPACT))?;
         if status == "proposed" {
-            let tid = cstr(&task, "id")?;
-            // As `day inbox`: an agent's task with the id careerbrew gave it.
-            if cstr(&task, "source")? != "agent"
-                || !tid
-                    .strip_prefix('t')
-                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            {
-                return None;
-            }
-            let title = cstr(&task, "title")?;
-            let why = cstr(&task, "why")?;
-            let (id, fields) = inbox::agent_task_item(tid, title, why, &terms).ok()?;
+            let (id, fields) = super::proposed_task(&task, &terms)?;
             proposed.push((id.clone(), task.clone()));
             planned.push((id, fields));
         }
@@ -442,6 +448,8 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     }
     fresh.extend(planned);
     fresh.extend(feed_rules(store, root)?);
+    let plugins_at = fresh.len();
+    fresh.extend(super::plugin_items(store, root).or_else(|| watch_blame(WATCH_SUGGESTIONS))?);
     let tickets_at = fresh.len();
     let (proposals, saved_refs, has_projects) = super::project_sources(store, root, &terms)?;
     let refs = has_projects.then_some(&saved_refs);
@@ -507,6 +515,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
         lock,
         path,
         fresh,
+        plugins: plugins_at..tickets_at,
         proposed,
         failed: None,
         tickets: None,
@@ -550,12 +559,12 @@ impl Inbox {
             _ => super::DEFAULT_QUESTIONS_PER_DAY,
         };
         let mut items = merge_fresh(stored, &fresh, resets, &created, at.to_utc(), budget)?;
-        // Only a plan proposal and an assigned ticket are asks here.
+        // Check the same asks as day inbox.
         let off = setting("inbox_expire_done") == Some(&Canon::Bool(false));
         let asks = !self.proposed.is_empty()
             || items
                 .iter()
-                .any(|item| cstr(item, "kind") == Some("new-task"));
+                .any(|item| matches!(cstr(item, "kind"), Some("new-task" | "plugin")));
         let (expired, maybe) = if off || !asks {
             (0, 0)
         } else {
@@ -607,6 +616,10 @@ impl Inbox {
             expired,
             maybe,
         } = careerbrew_vault::lock::with_exact_lock(&self.lock, || {
+            // A purge can finish while the ticket request is in flight.
+            // Tickets were inserted immediately after this range.
+            let plugins = super::plugin_items(store, &ctx.root).ok_or("ValueError")?;
+            fresh.splice(self.plugins.clone(), plugins);
             let merged = self
                 .merged(ctx, store, fresh, keep_tickets)
                 .ok_or("ValueError")?;

@@ -1789,8 +1789,9 @@ pub(crate) mod work {
     /// resources in full where business data shows and hidden elsewhere.
     pub(super) fn claim_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let show = show_work_records(ctx, args.flag("json"))?;
+        let mut returned = Vec::new();
         let (issues, stderr, code) =
-            match super::super::work_board::list(ctx, show, args.flag("json")) {
+            match super::super::work_board::list(ctx, show, args.flag("json"), &mut returned) {
                 Ok(rows) => (rows, String::new(), 0),
                 Err(msg) => (Vec::new(), format!("{msg}\n"), 1),
             };
@@ -1832,9 +1833,14 @@ pub(crate) mod work {
             }
         }
         let mut out = String::new();
+        let extra = if args.flag("json") && !returned.is_empty() {
+            format!(", \"returned\": [{}]", returned.join(", "))
+        } else {
+            String::new()
+        };
         if args.flag("json") && show {
             full.extend(issues);
-            return finish(format!("{{\"claims\": [{}]}}\n", full.join(", ")));
+            return finish(format!("{{\"claims\": [{}]{extra}}}\n", full.join(", ")));
         }
         if args.flag("json") {
             out.push_str("{\"claims\": [");
@@ -1856,7 +1862,7 @@ pub(crate) mod work {
                 }
                 out.push_str(issue);
             }
-            out.push_str("]}\n");
+            out.push_str(&format!("]{extra}}}\n"));
             return finish(out);
         }
         for (i, [session, _, until, kind]) in rows.iter().enumerate() {
@@ -1871,6 +1877,10 @@ pub(crate) mod work {
             out.push_str(issue);
         }
         out.push_str(&format!("claims: {} held\n", rows.len() + issues.len()));
+        if !returned.is_empty() {
+            out.push_str("returned issues:\n");
+            out.extend(returned);
+        }
         finish(out)
     }
 

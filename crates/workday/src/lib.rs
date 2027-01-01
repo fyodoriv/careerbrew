@@ -8,6 +8,8 @@ pub mod budget;
 pub mod gate;
 pub mod morning;
 pub mod questions;
+pub mod repair;
+pub mod restart;
 pub mod stages;
 pub mod status;
 pub mod steps;

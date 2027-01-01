@@ -2334,6 +2334,9 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
     (", label, teacher, tokens,", ", label, tokens,"),
     ("    teacher             open today's teaching chat beside the work\n", ""),
     // #3162 adds a native-only group.
+    (",work,study,board,",",work,board,"),
+    (", work, study, board,",", work, board,"),
+    ("    study               practise interview questions\n",""),
     (",work,board,ladder,", ",work,ladder,"),
     (", work, board, ladder,", ", work, ladder,"),
     ("    board               messages for workers\n", ""),
@@ -2361,6 +2364,10 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
 
 /// Pages of commands that only the native program has.
 pub const NEWER_PAGES: &[&str] = &[
+    "study",
+    "study next",
+    "study answer",
+    "study stats",
     "day budget",
     "day question due",
     "jobs levels-sign-in",

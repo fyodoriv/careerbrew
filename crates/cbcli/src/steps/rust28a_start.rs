@@ -340,17 +340,22 @@ fn unedited(
     let mut own_terms = false;
     for (rel, text) in examples {
         let path = root.join(rel);
-        if std::fs::symlink_metadata(&path).is_err() {
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
             missing.push((rel.clone(), text.clone()));
             continue;
-        }
+        };
         // The cycle checks mail only when due. The planner checks its calendar.
         if matches!(rel.as_str(), "mail.yaml" | "day/calendars.yaml")
             || (skip_collection && rel == "work/sources.yaml")
         {
             continue;
         }
-        let held = store.read_text(&path, None, false).ok()?;
+        let held = store.read_text(&path, None, false).ok().or_else(|| {
+            if meta.is_symlink() || meta.is_dir() {
+                return crate::handover::watch_blame("data file or folder is a link");
+            }
+            None
+        })?;
         if held.as_deref() == Some(text.as_str()) {
             continue;
         }
@@ -392,6 +397,11 @@ fn supported_sources(text: &str) -> bool {
 /// The files a served home may hold besides the ones `prepare_save` knows.
 fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     rel == ".plaintext"
+        || matches!(rel, "work/live-sources.yaml" | "work/update-chat.json"
+            | "jobs/search-plan.json" | "jobs/target.yaml")
+        || ((rel.starts_with("work/agents/") || rel.starts_with("work/live/"))
+            && rel != "work/agents/events.jsonl"
+            && crate::steps::rust15::day_input(rel))
         || matches!(rel, "changes/events.jsonl" | "changes/.events.jsonl.lock")
         || refresh::pivot_results(root, rel)
         || refresh::replan_file(rel)
@@ -403,7 +413,7 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || rel == "jobs/search.json"
         || crate::steps::rust15::pm_history_file(rel)
         || rel == "work/update-success.json"
-        || handoff_file(rel)
+        || (rel.starts_with("day/handoff-") && crate::steps::rust15::day_input(rel))
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
@@ -420,15 +430,8 @@ fn machine_file(rel: &str) -> bool {
         && careerbrew_setup::machine::info().is_ok_and(|info| info.is_object())
 }
 
-/// `day/handoff-<day>.json`.
-fn handoff_file(rel: &str) -> bool {
-    rel.strip_prefix("day/handoff-")
-        .and_then(|name| name.strip_suffix(".json"))
-        .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok())
-}
-
 /// The day and item count of the newest handoff written before today.
-/// None (refuse) for a handoff file Python could read another way.
+/// Ignore undated names. Refuse if an earlier handoff cannot be read.
 fn earlier_handoff(ctx: &Ctx, store: &Store<'_>) -> Option<Option<(String, usize)>> {
     let wall = crate::steps::rust28c::wall_now(ctx)?;
     let today = crate::steps::rust28c::wall_day(wall);
@@ -496,7 +499,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => false,
     };
     if no_workdays {
-        return None;
+        args.accept(&["no_refresh", "no_watch", "no_web"]);
+        return Some(crate::steps::rust23::watch_damage::stop(
+            "No workdays are set. Add at least one day to work_days in Settings, then run careerbrew start again.".into(),
+        ));
     }
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
@@ -652,7 +658,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return None;
             }
             let watching = ready.watch_plan.is_some();
-            Some(refresh::plan(ctx, &store, &vault, watching)?)
+            Some(refresh::plan(
+                ctx,
+                &store,
+                &vault,
+                watching,
+                crate::steps::rust28c::daylog::Caller::Start,
+            )?)
         };
         let goal = match cycle.as_mut() {
             Some(plan) => plan.page_goal(&store, &root)?,

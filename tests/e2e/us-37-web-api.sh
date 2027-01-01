@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # e2e: weight: 120  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
 # e2e: serial: its step_rust28a cases start target/debug/careerbrew-native, which another story's cargo build replaces (#2767).
-# US-37: the web app's API is local-only: token required, foreign Host refused, job views blocked on corporate machines (and their sidebar group hidden), responses never cached or framed;
+# US-37: the web app's API is local-only: token required, foreign Host refused, job views blocked on corporate machines (and the Jobs tab hidden), responses never cached or framed;
 # `careerbrew open` stops a careerbrew server on its port that nothing tracks and opens a working link (issue #118).
 source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel
@@ -46,9 +46,9 @@ cd "$ROOT/web"
 # The seed saves its backend in settings. The later CLI check owns a separate home.
 mkdir -p "$SCRATCH/browser"
 : > "$SCRATCH/browser/.data.careerbrew-test-owner"
-out="$(CAREERBREW_HOME="$SCRATCH/browser/data" npx playwright test --reporter=line -g "refuses requests without the token|corporate machine: the Job search group|Slack setup blocks sending without a connector" 2>&1)" || { echo "$out"; fail "browser-side token, corporate sidebar and disconnected Slack checks"; }
+out="$(CAREERBREW_HOME="$SCRATCH/browser/data" npx playwright test --reporter=line -g "refuses requests without the token|corporate machine: the Job search group|Slack setup blocks sending without a connector" 2>&1)" || { echo "$out"; fail "browser-side token, corporate panel and disconnected Slack checks"; }
 expect "$out" "3 passed" "no token, no data; no blocked group on a corporate machine; no send without a connector"
-[ -s "$CAREERBREW_E2E_OUT/corporate-sidebar.png" ] || fail "screenshot of the corporate sidebar"
+[ -s "$CAREERBREW_E2E_OUT/corporate-panel.png" ] || fail "screenshot of the corporate panel"
 # careerbrew open: starts the app on its port and hands the signed-in link to the browser, never to stdout
 cd "$ROOT"
 cb init >/dev/null

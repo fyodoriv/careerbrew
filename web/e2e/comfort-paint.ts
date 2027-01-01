@@ -124,6 +124,8 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
     elements.forEach((element, id) => {
       element.setAttribute("data-paint-target", String(id));
       element.style.setProperty("-webkit-text-fill-color", "transparent", "important");
+      // An underline belongs to the foreground too. Its pixels can fall inside the text range.
+      element.style.setProperty("text-decoration-color", "transparent", "important");
       element.style.setProperty("text-shadow", "none", "important");
     });
     groups.forEach((group, id) => group.setAttribute("data-paint-group", String(id)));

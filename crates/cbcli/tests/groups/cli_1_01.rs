@@ -4,6 +4,8 @@
 mod board;
 #[path = "../checkup_history.rs"]
 mod checkup_history;
+#[path = "../day_inputs.rs"]
+mod day_inputs;
 #[path = "../day_next_urgent.rs"]
 mod day_next_urgent;
 #[path = "../day_start_gate.rs"]
@@ -12,6 +14,8 @@ mod day_start_gate;
 mod gains_connect_proofs;
 #[path = "../goal_rules.rs"]
 mod goal_rules;
+#[path = "../handover_sentences.rs"]
+mod handover_sentences;
 #[path = "../icloud_backup_and_drafts.rs"]
 mod icloud_backup_and_drafts;
 #[path = "../map_2088_339.rs"]

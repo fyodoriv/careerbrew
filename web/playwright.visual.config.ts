@@ -49,6 +49,9 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
+    // Today folds some sections (web/src/disclosure.tsx). The stories read them, so each page starts with them open;
+    // src/nav.test.tsx covers the folded start.
+    storageState: { cookies: [], origins: [{ origin: `http://127.0.0.1:${PORT}`, localStorage: [{ name: "careerbrew-open", value: "plan,projects,update" }] }] },
     trace: "retain-on-failure",
     locale: "en-US",
     timezoneId: VISUAL_TZ,

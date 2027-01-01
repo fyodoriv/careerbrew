@@ -6,6 +6,7 @@ import type { Teach } from "../src/api";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { disconnectedSlackServer, isolatedServer } from "./pm-slack-fixture";
+import { openView } from "./open-view";
 
 // US-72: every control does what it says. Each test drives controls the other files do not reach and checks the
 // real effect: the server's state (read back through the API), the view, or an error that names the fix.
@@ -50,7 +51,7 @@ test.afterEach(async ({ page }) => {
   expect((page as unknown as { __errors: string[] }).__errors).toEqual([]);
 });
 
-const go = (page: Page, name: string) => page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true }).click();
+const go = openView;
 const body = (r: Request) => r.postDataJSON() as Record<string, unknown>;
 
 // ---------- Week ----------
@@ -269,8 +270,8 @@ test("Today: the PM draft keeps your edits, Reset to draft brings the draft back
   await page.reload();
   await expect(box).toHaveValue("Shipped the inventory.\nNext: the coverage map.");
 
-  await page.getByRole("button", { name: "Copy", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Copy update", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Copied/ })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(copyText({ subject, via }, "Shipped the inventory.\nNext: the coverage map."));
 
   await page.getByRole("button", { name: "Reset to draft" }).click();
@@ -281,30 +282,22 @@ test("Today: the PM draft keeps your edits, Reset to draft brings the draft back
   await expect(page.getByRole("button", { name: "Reset to draft" })).toHaveCount(0);
 });
 
-test("Today and Dashboard: a refused clipboard shows the update to copy by hand, and Close hides it", async ({ page }) => {
+test("Today: a refused clipboard shows the update to copy by hand, and Close hides it", async ({ page }) => {
   const pm = await freshDraft(page);
   const text = copyText(pm, pm.draft);
   await page.addInitScript(() => {
     navigator.clipboard.writeText = () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError"));
   });
   await page.reload();
-  const refused = page.getByRole("alert").filter({ hasText: "The browser did not allow the copy" });
-  for (const view of ["Dashboard", "Today"]) {
-    await go(page, view);
-    await page.getByRole("button", { name: "Copy update", exact: true }).click();
-    await expect(refused).toBeVisible();
-    await expect(page.getByLabel("Update to copy")).toHaveValue(text);
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByLabel("Update to copy")).toHaveCount(0);
-    await expect(refused).toHaveCount(0);
-  }
-  // The Copy button under Today's draft falls back the same way, inside its section.
+  await go(page, "Today");
   const section = page.getByRole("region", { name: "Update for your PM" });
-  await section.getByRole("button", { name: "Copy", exact: true }).click();
+  await section.getByRole("button", { name: "Copy update", exact: true }).click();
+  const refused = section.getByRole("alert").filter({ hasText: "The browser did not allow the copy" });
+  await expect(refused).toBeVisible();
   await expect(section.getByLabel("Update to copy")).toHaveValue(text);
   await section.getByRole("button", { name: "Close", exact: true }).click();
   await expect(section.getByLabel("Update to copy")).toHaveCount(0);
-  await expect(section.getByRole("button", { name: "Copied", exact: true })).toHaveCount(0);
+  await expect(refused).toHaveCount(0);
 });
 
 test("Today: Send to Slack posts the update, and the email choice opens a mail draft", async ({ page }) => {
@@ -346,6 +339,7 @@ test("Today: Slack setup blocks sending without a connector", async ({ page }, i
       return route.continue();
     });
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => localStorage.setItem("careerbrew-open", "plan,projects,update"));
     await page.goto(`${fixture.origin}/#token=${TOKEN}`);
     await go(page, "Today");
     const pm = page.getByRole("region", { name: "Update for your PM" });

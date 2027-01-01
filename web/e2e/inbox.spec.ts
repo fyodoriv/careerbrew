@@ -7,6 +7,7 @@ import { NOW, OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
 import type { InboxGroup, InboxItem } from "../src/api";
 import { ABOUT, VIEW_BLOCKS } from "../src/order";
 import { VIEWS } from "../src/router";
+import { openView } from "./open-view";
 
 // US-74, issue #147: the suggestions inbox is clear to a new user. Each row shows where it came from, a link, and
 // what Accept and Dismiss will do; alike rows form one group with Accept all (asks first), Review each, and Dismiss
@@ -27,7 +28,7 @@ async function action(page: Page, name: string, values: Record<string, unknown>,
 }
 const agentTask = (page: Page, title: string, why: string, link: string) => action(page, "work.task", { title, source: "agent", why, link: [link] });
 const openTitles = async (page: Page) => (await get<{ tasks: { title: string }[] }>(page, "/api/work")).tasks.map((t) => t.title);
-const go = (page: Page, name: string) => page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true }).click();
+const go = openView;
 const suggests = (page: Page) => page.locator('main [data-block="suggestions"]');
 
 test.beforeEach(async ({ page }) => {
@@ -183,6 +184,20 @@ test("every view: each block says What is this?, and opens one or two sentences 
       await about.locator("summary").click();
       await expect(about.locator("p"), `${v.label}: ${id}`).toHaveText(ABOUT[id]);
     }
+  }
+});
+
+test("Today: Hide checklist keeps setup out of the way on both views", async ({ page }) => {
+  await go(page, "Today");
+  const first = page.locator('main [data-block="first-run"]');
+  try {
+    await first.getByRole("button", { name: "Hide checklist" }).click();
+    await expect(first).toHaveCount(0);
+    await go(page, "Dashboard");
+    await expect(page.getByRole("heading", { name: "Right now" })).toBeVisible();
+    await expect(first).toHaveCount(0);
+  } finally {
+    await action(page, "config.unset", { key: "first_run_checklist" });
   }
 });
 

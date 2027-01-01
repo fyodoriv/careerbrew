@@ -18,6 +18,7 @@ import { CopyResult } from "./copy";
 import { useCopy } from "./useCopy";
 import { timeDone, useOpened } from "./timing";
 import { CachedNote, DataTable, Empty, RefreshError, Section, State } from "./views";
+import { Decision } from "./disclosure";
 
 // The daily log: done today, plan for tomorrow, the PM draft (copy or send), and what careerbrew needs from you.
 
@@ -25,40 +26,7 @@ function mailto(to: string, subject: string, body: string): string {
   return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-// The PM box's current text per day while Today shows it. Lifecycle: module scope of this browser page; PmReport
-// sets the entry on every keystroke and deletes it when the box unmounts, so the map is empty on every other view.
-// The top Copy update button reads it, so a copy right after an edit copies the edit, before the save on blur lands.
-const pmBoxText = new Map<string, string>();
-
 const dayLogFresh = (q: Loadable<DayLogView>) => q.data !== null && !q.loading && !q.error && q.cached === null;
-
-// Dashboard has no PM box, so it needs its own day-log read.
-export function DashboardCopyBar() {
-  const log = useData(api.daylog, [], { live: true });
-  // Today already has this warning in the editor. Dashboard has only the copy bar.
-  return <><RefreshError q={log} label="the PM update" /><PmCopyBar log={log} dashboard /></>;
-}
-
-// On Today the heading and PM box share one answer, including its cache status.
-export function PmCopyBar({ log: q, dashboard = false }: { log: Loadable<DayLogView>; dashboard?: boolean }) {
-  const { copied, copy, clear } = useCopy();
-  const d = q.data;
-  useOpened("pm_update", d !== null);
-  return (
-    <div className="day-head" data-block="copy-update" data-daylog-fresh={dayLogFresh(q)}>
-      <h2>{d ? longDay(d.log.day) : "Today"}</h2>
-      <button type="button" className="primary" disabled={!d || (dashboard && !dayLogFresh(q))} onClick={() => { if (!d) return; timeDone("pm_update", "copy"); const payload = pmCopyPayload(d.pm, dashboard ? d.pm.body : pmBoxText.get(d.log.day) ?? d.pm.body); copy(payload.text, payload.html); }}>Copy update</button>
-      {dashboard && d && q.loading && <span role="status" className="muted small">New data, refreshing…</span>}
-      {d ? (
-        <span className="muted small" data-pm-source={d.pm.edited ? "edit" : "draft"}>
-          {d.pm.edited ? "your edit" : "generated draft"}{d.pm.updated_at ? ` · updated ${hhmm(d.pm.updated_at)}` : ""}
-        </span>
-      ) : <State q={q} label="the PM update" compact>{() => null}</State>}
-      <CopyResult copied={copied} via={d?.pm.via ?? "slack"} onClose={clear} />
-      <About block="copy-update" />
-    </div>
-  );
-}
 
 function scanPmLabel(content: string, spellings: Map<string, string>, present: Set<string>): boolean {
   const colon = content.indexOf(":");
@@ -116,7 +84,7 @@ function cutDate({ date_basis, recorded_at, report_day }: PmCutCandidate): strin
   return "Date unavailable";
 }
 
-function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
+function PmReport({ pm, day, fresh }: { pm: DayLogView["pm"]; day: string; fresh: boolean }) {
   const [previous] = useState(() => pmEdits.get(day));
   const [body, setBody] = useState(previous?.text ?? pm.body);
   const [refusal, setRefusal] = useState(previous?.error);
@@ -188,6 +156,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   };
   const reset = async () => {
     hold();
+    clear();
     setBody(pm.draft ?? pm.body);
     await save("");
   };
@@ -201,7 +170,6 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   // This editor arms a repeat after a duplicate warning or an explicit Slack check.
   const [repeat, setRepeat] = useState<Submission | null>(null);
   const again = matches(repeat);
-  useOpened("pm_update", true);
   // A new answer (the fresh one after the page's cached one, issue #142, or a live refresh) brings the server's text.
   // The box takes it, unless it holds typing the server does not have yet: what the owner types is never dropped.
   const [base, setBase] = useState(pm.body);
@@ -213,10 +181,6 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       setSaved(pm.edited ? "Your edits are saved for this day." : null);
     }
   }
-  useEffect(() => {
-    pmBoxText.set(day, body);
-    return () => { pmBoxText.delete(day); };
-  }, [day, body]);
   const slackReady = Boolean(pm.to) && pm.slack_configured === true;
   const checkSlack = Boolean(receipt?.warning || sendAct.error?.endsWith(uncertain));
   const deliveryWarning = receipt?.warning
@@ -239,14 +203,24 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
     }
   };
   const { cuts, unknown } = pmCuts(pm, body);
+  // A rejected clipboard attempt offers a selectable snapshot. Only offer it for the current draft.
+  const manualCopyIsCurrent = copied?.ok === false && fresh && copied.text === pmCopyPayload(pm, body).text;
+  const copyResult = copied?.ok || manualCopyIsCurrent ? copied : null;
   return (
-    <Section title="Update for your PM" action={<span className="muted small">a draft: edit it, then copy or send</span>}>
-      {/* under the card's title, not above the card: there it stacked under Copy update's own line */}
+    <Section title="Update for your PM" action={<span className="muted small">{longDay(day)}</span>}>
       <About block="pm-update" />
       <label className="sr-only" htmlFor="pm-body">PM update</label>
       <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); typed(e.target.value); setRepeat(null); clear(); }} onBlur={() => { hold(); void save(body); }} />
       <div className="quick-add">
-        <button type="button" onClick={() => { timeDone("pm_update", "copy"); const payload = pmCopyPayload(pm, body); copy(payload.text, payload.html); }}>{copied?.ok ? "Copied" : "Copy"}</button>
+        <button type="button" className="primary" aria-disabled={!fresh} onClick={() => {
+          if (!fresh) return;
+          timeDone("pm_update", "copy");
+          const payload = pmCopyPayload(pm, box.current);
+          copy(payload.text, payload.html);
+        }}>Copy update</button>
+        <span className="muted small" data-pm-source={pm.edited ? "edit" : "draft"}>
+          {pm.edited ? "your edit" : "generated draft"}{pm.updated_at ? ` · updated ${hhmm(pm.updated_at)}` : ""}
+        </span>
         {pm.via === "slack" ? (
           <>
             {receipt && !sent && <span role="status" className="muted small">Changes not sent</span>}
@@ -285,7 +259,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
           <ul className="small">{pm.checks.map((c) => <li key={c.rule + c.line}><strong>{c.fix}</strong>: {c.line}</li>)}</ul>
         </div>
       )}
-      <CopyResult copied={copied} via={pm.via} onClose={clear} />
+      <CopyResult copied={copyResult} via={pm.via} onClose={clear} />
       <ActStatus act={{ busy: false, error: act.error ?? refusal ?? null }} />
       <ActStatus act={{ busy: false, error: deliveryWarning }} />
     </Section>
@@ -505,14 +479,13 @@ function DoneElsewhere({ rows, onDone }: { rows: InboxItem[]; onDone: (v: DayLog
   );
 }
 
-// Issue #146: Today shows the day log's parts as blocks of their own, in the order the owner acts on them (the PM
-// update near the top, the asks, then the log). They share the reads of `useDayLog` (useDayLog.ts).
-
-// The PM update draft: second on Today, under Copy update.
-export function PmUpdate({ log }: { log: Loadable<DayLogView> }) {
+// Today owns the editor and clipboard action. A cached draft stays visible during refresh.
+export function PmUpdate({ log, liveStale = false }: { log: Loadable<DayLogView>; liveStale?: boolean }) {
+  useOpened("pm_update", log.data !== null);
+  const fresh = dayLogFresh(log) && !liveStale;
   return (
-    <div className="stack" data-block="pm-update" data-daylog-fresh={dayLogFresh(log)}>
-      <State q={log} label="the PM update" reserveNote>{(d) => <PmReport key={d.log.day} pm={d.pm} day={d.log.day} />}</State>
+    <div className="stack" data-block="pm-update" data-daylog-fresh={fresh}>
+      <State q={log} label="the PM update" reserveNote>{(d) => <PmReport key={d.log.day} pm={d.pm} day={d.log.day} fresh={fresh} />}</State>
     </div>
   );
 }
@@ -561,7 +534,7 @@ const SORTS: Sort<Entry>[] = [
 
 // careerbrew's questions or its suggestions, one page at a time, best first (what you accept, then oldest). Suggestions: what the inbox is, groups
 // of alike rows, filters by kind, project, and priority, a sort, and the ones done elsewhere (issue #147).
-export function InboxBlock({ type, items, onDone }: { type: "question" | "proposal"; items: Loadable<InboxView>; onDone: (v: DayLogView) => void }) {
+export function InboxBlock({ type, items, onDone, compact }: { type: "question" | "proposal"; items: Loadable<InboxView>; onDone: (v: DayLogView) => void; compact?: boolean }) {
   const b = INBOX[type];
   const rows = items.data?.inbox.filter((i) => i.type === type) ?? [];
   useOpened("inbox", type === "proposal" && rows.length > 0);
@@ -576,7 +549,11 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
     return next;
   });
   const kept = items.data ? Object.entries(drafts).filter(([id, d]) => !d.sending && d.text.trim() && !rows.some((r) => r.id === id)) : [];
+  const empty = !!items.data && !items.error && !rows.length && !kept.length && !items.data.expired?.length && !Object.values(outcomes).some(Boolean);
   return (
+    <Decision label={b.title} empty={empty} lists={type === "proposal" ? [b.block, "done-elsewhere"] : [b.block]}
+      alert={!!items.error || kept.length > 0 || Object.values(outcomes).some((o) => !!o?.result.failed.length)}
+      preview={compact ? { count: items.data ? rows.length : undefined, items: rows.slice(0, 2).map((i) => ({ key: i.id, text: i.what ?? i.text })) } : undefined}>
     <Section title={items.data ? `${b.title} (${rows.length})` : b.title} block={b.block}>
       {type === "proposal" && <p className="explainer">{EXPLAINER}</p>}
       <State q={items} label={b.label}>
@@ -605,6 +582,7 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
       </State>
       {kept.length > 0 && <ul className="rows">{kept.map(([id, d]) => <KeptAnswer key={id} draft={d} onDiscard={() => setDraft(id, () => null)} />)}</ul>}
     </Section>
+    </Decision>
   );
 }
 

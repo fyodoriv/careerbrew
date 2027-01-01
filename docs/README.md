@@ -37,6 +37,7 @@ One row per doc: the question it answers and who reads it.
 | [indie.md](indie.md) | How do I run my own projects as income bets with `/work indie`, and how do the indie and work-day tracks of `/work` improve each other? | personal |
 | [proofs.md](proofs.md) | How do I keep judged proofs of my work in one durable store, and how do I save, import, query and correct them? | both |
 | [practice.md](practice.md) | How do flashcards work, and which learning research backs each step? | both |
+| [study-coach.md](study-coach.md) | How does the coach choose a question and measure recall? | both |
 | [web.md](web.md) | How do I open the web app, what does each view show, and how is it built? | both |
 | [rust-migration.md](rust-migration.md) | How does careerbrew move from Python to Rust, step by step, how is each step measured, and where does it stand now? New intentional differences: one file for each issue in docs/rust-migration.d/. | both |
 | [design/](design/) | What did the Hallmark design audit find before and after the restyle, and why does each kept finding stay? | both |

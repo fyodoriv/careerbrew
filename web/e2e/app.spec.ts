@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { NOW, OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
 import { shortDay } from "../src/dates";
+import { openView, MENU } from "./open-view";
 
 // Dates come from the server's pinned clock, never a literal, and a check that only holds on a workday
 // asks isWorkday first, so the suite passes on any day, weekends included.
@@ -28,7 +29,7 @@ const views = [
   { name: "Standup", heading: "Order export", text: /^Since \w{3} \w{3} \d{1,2}, 10:00 \(\w{3} \w{3} \d{1,2} standup\) until / },
   { name: "Notifications", heading: /^Open \(\d+\)$/, text: /PagerDuty: a page is assigned to you/ },
   { name: "Week", heading: "Plan ahead", text: /Mon/ },
-  { name: "Command center", heading: "Target and timeline", text: /Next 3 actions/ },
+  { name: "Command center", heading: "Target and timeline", text: /Latest openings/ },
   { name: "Job hunt", heading: "Season strategy", text: /Dream companies/ },
   { name: "Interviews", heading: /Shared patterns across \d+ companies/, text: /Typical order/ },
   { name: "Practice", heading: "Progress", text: /due now|No reviews yet/ },
@@ -46,6 +47,7 @@ test.beforeEach(async ({ page }) => {
   // The console names no address, so a failed request says which route broke (#2767).
   page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`));
   (page as unknown as { __errors: string[] }).__errors = errors;
+  await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   await page.goto(`/#token=${TOKEN}`);
 });
 
@@ -55,7 +57,7 @@ test.afterEach(async ({ page }) => {
 
 test("every view opens from the navigation and shows its data", async ({ page }) => {
   for (const v of views) {
-    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: v.name, exact: true }).click();
+    await openView(page, v.name);
     await expect(page.getByRole("heading", { level: 1, name: v.name })).toBeVisible();
     await expect(page.getByRole("heading", { name: v.heading })).toBeVisible();
     await expect(page.getByText(v.text).first()).toBeVisible();
@@ -64,6 +66,7 @@ test("every view opens from the navigation and shows its data", async ({ page })
 });
 
 test("Dashboard shows the best action and why for all 7 horizons", async ({ page }) => {
+  await openView(page, "Dashboard");
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   const cards = page.locator("[data-horizon]");
   await expect(cards).toHaveCount(7);
@@ -104,7 +107,7 @@ test("Today shows the next step, meetings from the calendar, and the results lis
 });
 
 test("Week plans ahead: a new task lands in the schedule", async ({ page }) => {
-  await page.getByRole("link", { name: "Week", exact: true }).click();
+  await openView(page, "Week");
   await expect(page.getByRole("article").first()).toBeVisible();
   await page.getByLabel("New task").fill("Prepare the Q4 roadmap review");
   await page.getByLabel("Hours").fill("1");
@@ -118,7 +121,7 @@ test("Week plans ahead: a new task lands in the schedule", async ({ page }) => {
 });
 
 test("Interviews: a company page shows its loop, AI policy, tips, and sources", async ({ page }) => {
-  await page.getByRole("link", { name: "Interviews", exact: true }).click();
+  await openView(page, "Interviews");
   await page.getByRole("link", { name: "Datadog", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Interview loop: Datadog" })).toBeVisible();
   await expect(page.getByText(/AI tools:/)).toBeVisible();
@@ -130,7 +133,7 @@ test("Interviews: a company page shows its loop, AI policy, tips, and sources", 
 });
 
 test("Interviews: any company opens a derived loop with shared AI guidance", async ({ page }) => {
-  await page.getByRole("link", { name: "Interviews", exact: true }).click();
+  await openView(page, "Interviews");
   await page.getByLabel("Any company").fill("data");
   await expect(page.getByRole("link", { name: "Datadog", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Stripe", exact: true })).toHaveCount(0);
@@ -188,7 +191,7 @@ test("Practice renders a UTC review on its Pacific day", async ({ browser, baseU
 });
 
 test("Library: pages are grouped, filterable, and open", async ({ page }) => {
-  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await openView(page, "Library");
   await expect(page.getByRole("heading", { name: "Job search plan" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Interview stories" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Job notes" })).toBeVisible();
@@ -225,36 +228,46 @@ test("corporate machine: the Job search group never shows and its endpoints are 
   });
   await page.reload();
   const nav = page.getByRole("navigation", { name: "Views" });
-  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Job hunt", exact: true })).toHaveCount(0);  // role still loading
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Jobs", exact: true })).toHaveCount(0);  // role still loading
   release();
   await expect(nav.getByRole("link", { name: "Today", exact: true })).toBeVisible();
-  await expect(nav.locator(".nav-label")).toHaveText(["Plan", "System"]);
-  for (const name of ["Command center", "Job hunt", "Interviews", "Practice", "Library"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
-  await page.screenshot({ path: `${OUT}/corporate-sidebar.png`, fullPage: true });
-  for (const [id, label] of [["search", "Command center"], ["jobs", "Job hunt"], ["interviews", "Interviews"], ["practice", "Practice"], ["library", "Library"]]) {
+  await page.getByRole("button", { name: MENU }).click();
+  await expect(nav.locator(".nav-label")).toHaveText(["History and plans", "Work evidence", "Tools and settings"]);
+  await expect(nav.getByRole("link", { name: "Practice", exact: true })).toBeVisible();
+  for (const name of ["Jobs", "Indie"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
+  for (const name of ["Command center", "Interviews", "Library"]) await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+  await page.screenshot({ path: `${OUT}/corporate-panel.png`, fullPage: true });
+  for (const [id, label] of [["search", "Command center"], ["jobs", "Job hunt"], ["interviews", "Interviews"], ["library", "Library"]]) {
     await page.evaluate((h) => (window.location.hash = h), `#/${id}`);
     await expect(page.getByRole("heading", { level: 1, name: label })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "job-hunt views are personal-only" })).toBeVisible();
   }
+  // Practice stays on a corporate machine with the general lesson only: no cards and no study hours are asked for.
+  await page.evaluate(() => (window.location.hash = "#/practice"));
+  await expect(page.getByRole("link", { name: "Continue your lesson" })).toHaveAttribute("href", "#/teach");
   expect(jobCalls).toEqual([]);
 });
 
-test("sidebar groups: Work under Plan, Review under System, and Actions says what it does (issue #66)", async ({ page }) => {
+test("the panel: three tabs, detail links under each, and history, tools and settings behind the menu (US-124)", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Views" });
-  await expect(nav.locator(".nav-label")).toHaveText(["Plan", "Job search", "System"]);
+  await expect(nav.getByRole("link")).toHaveText(["Today", "Jobs", "Practice"]);
+  await expect(page.getByRole("navigation", { name: "More in Today" }).getByRole("link")).toHaveText(["Standup", "Notifications"]);
+  await page.getByRole("button", { name: MENU }).click();
   const links = (group: string) => nav.locator(".nav-group").filter({ has: page.locator(".nav-label", { hasText: group }) }).getByRole("link");
-  await expect(links("Plan")).toHaveText(["Dashboard", "Teach me", "Today", "Work day", "Standup", "Notifications", "Goals", "Week", "Indie", "Work"]);
-  await expect(links("Job search")).toHaveText(["Command center", "Job hunt", "Interviews", "Practice", "Library"]);
-  await expect(links("System")).toHaveText(["Review", "Reports", "Actions", "Setup"]);
-  await page.screenshot({ path: `${OUT}/sidebar-groups.png` });
+  await expect(links("History and plans")).toHaveText(["Dashboard", "Goals", "Week", "Review", "Reports"]);
+  await expect(links("Work evidence")).toHaveText(["Work"]);
+  await expect(links("Tools and settings")).toHaveText(["Indie", "Actions", "Setup"]);
+  await page.screenshot({ path: `${OUT}/panel-menu.png` });
   await nav.getByRole("link", { name: "Actions", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Actions" })).toBeVisible();
   await expect(page.locator(".page-head .muted")).toHaveText(/^Run any careerbrew command from the browser/);
+  await page.getByRole("link", { name: "← Back to Today" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
 });
 
 test("Work shows the projects imported from a sheet as a tree, with parents and links (issue #69)", async ({ page }) => {
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Work", exact: true }).click();
+  await openView(page, "Work");
   const projects = page.getByRole("region", { name: "Projects" });
   const rows = projects.locator("li");
   await expect(rows).toHaveCount(6);
@@ -270,7 +283,7 @@ test("Work shows the projects imported from a sheet as a tree, with parents and 
 });
 
 test("Work: the watch list shows one section per active project, 5 per page (issue #172)", async ({ page }) => {
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Work", exact: true }).click();
+  await openView(page, "Work");
   const watch = page.getByRole("region", { name: "Watch list", exact: true });
   const sections = watch.locator("section.watched-project");
   await expect(sections).toHaveCount(5);
@@ -284,7 +297,7 @@ test("Work: the watch list shows one section per active project, 5 per page (iss
 });
 
 test("Reports: the newest run page shows Done, Blockers, and Next in a sandboxed frame (run pages)", async ({ page }) => {
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Reports", exact: true }).click();
+  await openView(page, "Reports");
   const list = page.getByRole("region", { name: /Run pages \(\d+\)/ });
   await expect(list.getByRole("link").first()).toHaveAttribute("aria-current", "page");
   const frame = page.locator("iframe.report-frame");
@@ -302,7 +315,7 @@ test("Reports: the newest run page shows Done, Blockers, and Next in a sandboxed
 });
 
 test("Job hunt shows the Notion jobs board with stages", async ({ page }) => {
-  await page.getByRole("link", { name: "Job hunt", exact: true }).click();
+  await openView(page, "Job hunt");
   const board = page.getByRole("region", { name: /Jobs board from Notion/ });
   await expect(board).toBeVisible();
   await expect(board.getByText("No: Onsite")).toBeVisible();
@@ -324,10 +337,8 @@ async function sideways(page: Page): Promise<string[]> {
   });
 }
 
-// On a phone (760 px or less) the views sit behind the Menu button; on a wider screen the sidebar shows them.
 async function navTo(page: Page, name: string) {
-  if (page.viewportSize()!.width <= 760) await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true }).click();
+  await openView(page, name);
 }
 
 const fitPages: { name: string; open: (page: Page) => Promise<void> }[] = [
@@ -371,13 +382,13 @@ for (const [width, height] of [[375, 812], [768, 1024], [1280, 800]]) {
 }
 
 test("Teach me: confirm a lesson, then solve an exercise with tests, time, and a graded result", async ({ page }) => {
-  await page.getByRole("link", { name: "Teach me", exact: true }).click();
+  await openView(page, "Teach me");
   await expect(page.getByRole("heading", { name: "Set a goal first" })).toBeVisible();  // #54: no lesson without a goal
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Goals", exact: true }).click();  // the callout links Goals too
+  await openView(page, "Goals");  // the callout links Goals too
   await page.getByLabel("Goal title").fill("Practice");
   await page.getByRole("button", { name: "Save and re-plan" }).click();
   await expect(page.getByRole("status")).toContainText("Practice");
-  await page.getByRole("link", { name: "Teach me", exact: true }).click();
+  await openView(page, "Teach me");
   await expect(page.getByRole("heading", { name: /^Lesson: / })).toBeVisible();
   await page.getByLabel("Explain it back").fill("Use a hash set to check if I have seen a value in O(1).");
   await page.getByRole("button", { name: "I understand it" }).click();
@@ -404,12 +415,12 @@ async function clearGoals(page: import("@playwright/test").Page) {
 
 test("Teach me: runs a whole flashcard session, one card per step", async ({ page }) => {
   await clearGoals(page);
-  await page.getByRole("link", { name: "Goals", exact: true }).click();
+  await openView(page, "Goals");
   await page.getByLabel("Goal kind").selectOption("promotion");
   await page.getByLabel("Goal title").fill("Promotion packet");
   await page.getByRole("button", { name: "Save and re-plan" }).click();
   await expect(page.getByRole("status")).toContainText("Promotion packet");
-  await page.getByRole("link", { name: "Teach me", exact: true }).click();
+  await openView(page, "Teach me");
   const before = Number((await page.getByRole("group", { name: "Steps" }).innerText()).replace(/\D/g, ""));  // earlier tests also log steps today
   const seen = new Set<string>();
   for (let i = 0; i < 3; i++) {
@@ -429,9 +440,8 @@ test("Teach me: runs a whole flashcard session, one card per step", async ({ pag
 });
 
 test("Goals: only the owner sets them, and the day re-plans at once", async ({ page }) => {
-  await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   await clearGoals(page);
-  await page.getByRole("link", { name: "Goals", exact: true }).click();
+  await openView(page, "Goals");
   await page.getByLabel("Goal kind").selectOption("learn");
   await page.getByLabel("Goal title").fill("Learn hashing");
   await page.getByLabel("Topics").fill("arrays and hashing");
@@ -476,7 +486,7 @@ test("Goals: a corporate machine offers the growth goal, and the owner saves it"
     return route.fulfill({ response: res, json: { ...(await res.json()), role: "corporate" } });
   });
   await page.reload();
-  await page.getByRole("link", { name: "Goals", exact: true }).click();
+  await openView(page, "Goals");
   await page.getByRole("button", { name: "Fill in this goal" }).click();
   await expect(page.getByLabel("Goal title")).toHaveValue("Grow into AI engineering");
   await expect(page.getByLabel("Topics")).toHaveValue("ai engineering");
@@ -488,7 +498,7 @@ test("Goals: a corporate machine offers the growth goal, and the owner saves it"
 });
 
 test("Job hunt: careerbrew suggests, the owner chooses", async ({ page }) => {
-  await page.getByRole("link", { name: "Job hunt", exact: true }).click();
+  await openView(page, "Job hunt");
   await expect(page.getByRole("heading", { name: "Suggestions: you choose" })).toBeVisible();
   await page.getByRole("button", { name: /^Choose Northwind as dream$/ }).first().click();
   const dream = page.getByRole("region", { name: "Dream companies" });
@@ -501,7 +511,7 @@ test("the API refuses requests without the token", async ({ request }) => {
 });
 
 test("Actions: every CLI action runs from the web app with a generated form", async ({ page }) => {
-  await page.getByRole("link", { name: "Actions", exact: true }).click();
+  await openView(page, "Actions");
   await expect(page.getByRole("heading", { name: /Actions \(\d{3}\)/ })).toBeVisible();
   await page.getByLabel("Filter actions").fill("config.set");
   await page.getByRole("button", { name: "Config set" }).click();
@@ -525,7 +535,7 @@ test("Today keeps the daily log: done, plan, PM draft to copy or send, and goal 
   await expect(draft).not.toHaveValue(/\bt\d{3}\b/);
   await draft.fill("Done today:\n- Shipped the order export");
   await expect(page.getByRole("button", { name: "Send to Slack" })).toBeDisabled();  // Slack is the default; no destination set yet
-  await expect(page.getByText(/config set pm_slack/)).toBeVisible();
+  await expect(page.getByText("careerbrew config set pm_slack #channel-or-member-id", { exact: true })).toBeVisible();
   const goal = page.getByRole("button", { name: "Approve goal" });
   await expect(goal).toBeVisible();
   const suggests = page.getByRole("region", { name: /careerbrew suggests/ });  // issue #62: what, why, and what each button changes
@@ -535,7 +545,7 @@ test("Today keeps the daily log: done, plan, PM draft to copy or send, and goal 
   await goal.click();
   await expect(page.getByRole("button", { name: "Approve goal" })).toHaveCount(0);
   await page.screenshot({ path: `${OUT}/daily-log.png`, fullPage: true });
-  await page.getByRole("link", { name: "Setup", exact: true }).click();
+  await openView(page, "Setup");
   await expect(page.getByRole("region", { name: "Settings" })).toContainText("pm_email");
 });
 
@@ -549,7 +559,7 @@ test("Today: click a Done row to see why it is there and its history (issue #61)
 });
 
 test("Interviews: practice by voice records an answer, transcribes it locally, and grades it", async ({ page }) => {
-  await page.getByRole("link", { name: "Interviews", exact: true }).click();
+  await openView(page, "Interviews");
   const voice = page.getByRole("region", { name: "Practice by voice" });
   await expect(voice.getByRole("button", { name: "Read question aloud" })).toBeVisible();
   await voice.getByRole("button", { name: "Record answer" }).click();
@@ -577,9 +587,9 @@ test("cross-host help names the published skill and supported transcript hosts",
   await page.goto("/#/interviews/Synthetic");
   await expect(page.getByText(/Add one with the careerbrew-company-research skill/)).toBeVisible();
   await page.route("**/api/library", (route) => route.fulfill({ json: { pages: [] } }));
-  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await openView(page, "Library");
   await expect(page.getByText("Nothing imported yet. Ask your agent to run the careerbrew-notion-import skill.")).toBeVisible();
-  await page.getByRole("link", { name: "Actions", exact: true }).click();
+  await openView(page, "Actions");
   await page.getByLabel("Filter actions").fill("work.feed.transcript");
   await page.getByRole("button", { name: "Work feed transcript", exact: true }).click();
   await expect(page.getByLabel("file", { exact: true })).toHaveAttribute("placeholder", "Claude/Codex JSONL");

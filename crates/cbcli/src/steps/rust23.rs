@@ -169,6 +169,11 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut out = say(&format!(
         "state: {mode}  running: {running}  pid: {pid}  code reloads: {reloads}"
     ));
+    if mode == "on" && running == "False" {
+        out.push_str(&say(
+            "The watcher is on, but no process runs it. Run `careerbrew day watch on` to start it.",
+        ));
+    }
     if stopped {
         out.push_str(&say(
             "No process holds the watcher lock. Run `careerbrew day watch on` to restart it. This also ends the pause.",

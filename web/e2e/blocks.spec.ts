@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
+import { openView } from "./open-view";
 
 // Issue #142, in every view: each block shows a visible loading label at once, fails on its own with Retry and
 // the fix (the page never goes blank), shows its last data at once after a reload while it refreshes, and keeps
@@ -115,14 +116,14 @@ interface LoadingSample {
   timeOrigin: number;
 }
 
-// Click a sidebar link and time the browser's hashchange delivery and the first visible loading label on the
+// Follow a view's link (or set its address, when this page has no link to it) and time the browser's hashchange delivery and the first visible loading label on the
 // browser clock. `baselineMs` appends and lays out a hidden node in the same page, so a slow-runner miss can be
 // compared with the page's own layout cost. A 0 ms timer resolves after the queued hashchange task, even when
 // the label commits before it.
 function measureLoading(page: Page, id: string, view: string, open: number): Promise<LoadingSample> {
   return page.evaluate(({ id, view, open }) => new Promise<LoadingSample>((resolve) => {
     const main = document.querySelector("main")!;
-    const link = document.querySelector<HTMLAnchorElement>(`nav a[href="#/${id}"]`)!;
+    const link = document.querySelector<HTMLAnchorElement>(`nav a[href="#/${id}"]`);
     const probe = document.createElement("span");
     probe.textContent = " ";
     probe.style.cssText = "position:absolute;visibility:hidden";
@@ -147,7 +148,8 @@ function measureLoading(page: Page, id: string, view: string, open: number): Pro
     });
     observer.observe(main, { childList: true, subtree: true, characterData: true, attributes: true });
     const opened = performance.now();
-    link.click();
+    if (link) link.click();
+    else window.location.hash = `#/${id}`;
   }), { id, view, open });
 }
 
@@ -169,7 +171,7 @@ for (const v of VIEWS) {
       if (new URL(req.url()).pathname === `/api/${v.id}`) apiReads.push(req.timing().startTime);
     });
     await page.goto(`/#/${start}&token=${TOKEN}`);
-    await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: v.name, exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Views" })).toBeVisible();
     await expect(page.locator("main .skeleton")).toHaveCount(0);
 
     // 1. Loading: a visible "Loading …" label within 100 ms of opening the view.
@@ -187,7 +189,7 @@ for (const v of VIEWS) {
 
     if (v.id === "goals") {
       // Issue #311: 20 cold-cache opens of Goals. Drop both the tab's copy and the in-memory Map (via a reload
-      // onto Review, with reads passing) so each sidebar click mounts Goals with no cached answer.
+      // onto Review, with reads passing) so each open mounts Goals with no cached answer.
       for (let open = 2; open <= 20; open++) {
         reads.release("pass");
         await page.evaluate(() => {
@@ -195,7 +197,7 @@ for (const v of VIEWS) {
           window.location.hash = "#/review";
         });
         await page.reload();
-        await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: v.name, exact: true })).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Views" })).toBeVisible();
         await expect(page.getByText(/Estimate ratio/).first()).toBeVisible();
         await expect(page.locator("main .skeleton")).toHaveCount(0);
         reads.hold();
@@ -311,11 +313,10 @@ for (const v of ONE_BLOCK) {
 // once and says that new data is coming; the fresh data then replaces it.
 test("a view switch after /api/changes moved shows the last data and says new data is coming", async ({ page }) => {
   const reads = await holdReads(page);
-  const nav = page.getByRole("navigation", { name: "Views" });
   await page.goto(`/#/goals&token=${TOKEN}`);
   await expect(page.getByText(/The nearest goal still ahead/).first()).toBeVisible();
   await expect(page.locator("main .skeleton")).toHaveCount(0);
-  await nav.getByRole("link", { name: "Week", exact: true }).click();
+  await openView(page, "Week");
   await expect(page.getByRole("heading", { level: 1, name: "Week" })).toBeVisible();
   await expect(page.locator("main .skeleton")).toHaveCount(0);
 
@@ -330,7 +331,7 @@ test("a view switch after /api/changes moved shows the last data and says new da
   }));
 
   reads.hold();
-  await nav.getByRole("link", { name: "Goals", exact: true }).click();
+  await page.evaluate(() => { window.location.hash = "#/goals"; });
   await expect(page.getByText(/The nearest goal still ahead/).first()).toBeVisible();
   await expect(page.locator("main .updated").first()).toHaveText(/^Updated \d{2}:\d{2} · new data, refreshing…$/);
   reads.release("pass");

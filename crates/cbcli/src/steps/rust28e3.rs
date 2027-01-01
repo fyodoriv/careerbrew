@@ -498,7 +498,8 @@ fn owed(ctx: &Ctx, vault: &Context) -> Option<Option<Owed>> {
     }
     let week = week_of(Clock::now(&ctx.root)?.date());
     let name = format!("weekly-{week}.json");
-    let dir = out_dir()?;
+    let dir =
+        out_dir().or_else(|| crate::handover::watch_blame("Cannot use the metrics folder"))?;
     if Path::new(&dir).join(&name).exists() {
         return Some(None);
     }

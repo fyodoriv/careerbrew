@@ -204,5 +204,3 @@ agent-skill,skills/careerbrew-meeting-deck/SKILL.md,skills/careerbrew-meeting-de
 embedded,skills/careerbrew-meeting-deck/references/deck.html,<script>,rust-27
 workflow-run,.github/workflows/day-sync-probe.yml,run: bash scripts/day-sync-probe.sh,rust-27
 embedded,tests/e2e/us-3160-work-brief.sh,"argv=""$(PATH=""$SCRATCH/bin:$PATH"" bash -c ""${out%%$'\n'*}"")""",rust-27
-embedded,web/src/desktop/panel.html,<script>,rust-25
-embedded,web/src/desktop/server.ts,"const body = page.toString().split(""<script>"")[1].split(""</script>"")[0];",rust-25

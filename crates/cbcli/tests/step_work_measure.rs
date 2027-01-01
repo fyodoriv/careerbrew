@@ -1564,8 +1564,8 @@ fn brief_home() -> common::Home {
         &mut home,
         &[(
             "gh",
-            r#"test "$*" = "issue list --repo sample/project --state open --label roadmap --limit 1 --json number" || exit 1
-echo '[{"number":42}]'"#,
+            r#"test "$*" = "issue list --repo sample/project --state open --label roadmap --limit 100 --json number,labels,assignees" || exit 1
+echo '[{"number":42,"labels":[],"assignees":[]}]'"#,
         )],
     );
     home
@@ -1908,6 +1908,45 @@ fn brief_next_step_follows_live_status() {
 }
 
 #[test]
+fn brief_suggests_only_a_ready_plan_issue() {
+    const FAILED: &str = "Plan lookup unavailable.";
+    let taken = r#"{"number":9,"labels":[{"name":"blocked"}],"assignees":[]},
+        {"number":8,"labels":[],"assignees":[{"login":"example"}]}"#;
+    let ready = r#"{"number":7,"labels":[{"name":"tasks.md"}],"assignees":[]},
+        {"number":6,"labels":[],"assignees":[]}"#;
+    let full = vec![r#"{"number":8,"labels":[{"name":"blocked"}],"assignees":[]}"#; 100].join(",");
+    for (answer, expected) in [
+        (format!("echo '[{taken},{ready}]'"), Some("open issue #7 ")),
+        (format!("echo '[{taken}]'"), Some("Check current workers")),
+        ("echo '[]'".into(), None),
+        (format!("echo '[{full}]'"), Some("Plan lookup incomplete")),
+        (r#"echo '[{"number":5}]'"#.into(), Some(FAILED)),
+        (
+            r#"echo '[{"number":4,"labels":[{}],"assignees":[]}]'"#.into(),
+            Some(FAILED),
+        ),
+        ("echo canary".into(), Some(FAILED)),
+        ("exit 1".into(), Some(FAILED)),
+        ("exec sleep 30".into(), Some(FAILED)),
+    ] {
+        let mut home = brief_home();
+        let answer = format!(
+            r#"[ "$*" = "issue list --repo sample/project --state open --label roadmap --limit 100 --json number,labels,assignees" ] || exit 1
+{answer}"#
+        );
+        common::fake_tools(&mut home, &[("gh", &answer)]);
+        let text = brief(&home, "", false);
+        match expected {
+            Some(part) => assert!(text.contains(part), "{answer}: {text}"),
+            None => assert!(
+                !text.contains("open issue #") && !text.contains(FAILED),
+                "{answer}: {text}"
+            ),
+        }
+    }
+}
+
+#[test]
 fn brief_unconfigured_never_probes_gh() {
     let mut home = brief_home();
     common::fake_tools(
@@ -2151,7 +2190,7 @@ fn duplicate_rows_cannot_override_a_block_and_upkeep_has_a_ceiling() {
         {"number":2,"assignees":["owner"]},{"number":3,"state":"closed"},
         {"number":4,"goal_link":"  "},{"number":5},{"number":6}]}]);
     assert_eq!(numbers(&rank(&home, data.clone(), "6", true)), [4]);
-    assert_eq!(numbers(&rank(&home, data, "10", false)), [4, 5]);
+    assert_eq!(numbers(&rank(&home, data, "10", false)), [4]);
     let goals: Vec<_> = (1..=6)
         .map(|number| json!({"number":number,"goal_link":"canary"}))
         .collect();
@@ -3175,6 +3214,77 @@ echo '{"weeks":[{"start":"2026-12-21","complete":true,"owner_minutes_source":"me
         "indie_roots: ~/projects\nindie_repos: elsewhere\n",
     );
     assert_eq!(measure(&home)["owner_minutes_week"], "no data");
+}
+
+#[test]
+fn goal_share_without_recorded_starts_says_so() {
+    let report = measure(&fixture());
+    for key in ["goal_percent", "goal_percent_without_rebuild"] {
+        assert_eq!(report[key], "no data", "{key}");
+        assert_eq!(
+            report[format!("{key}_reason")],
+            format!("{key}: no plan starts recorded yet")
+        );
+    }
+}
+
+#[test]
+fn watcher_returns_need_a_later_finish_and_never_certify_a_worker_handover() {
+    let h = fixture();
+    strict("2026-12-30T12:00:00+00:00");
+    deploy(&h, 6);
+    let missing = step_report(&h, "6", None);
+    assert_eq!(missing["repairs_ok"], "no data");
+    assert!(missing["repairs_ok_reason"]
+        .as_str()
+        .unwrap()
+        .contains("board"));
+    let mut rows = String::new();
+    let mut id = 0;
+    for issue in 1..=5 {
+        for (kind, number, chat, host, text) in [
+            ("claim", 1, "a", "codex", ""),
+            if issue == 5 {
+                ("handover", 1, "a", "codex", "checkpoint")
+            } else {
+                (
+                    "handover",
+                    1,
+                    "@watcher",
+                    "watcher",
+                    "The worker process ended. Return this task to the queue.",
+                )
+            },
+            ("claim", 2, "b", "codex", ""),
+            ("finished", 2, "b", "codex", ""),
+        ] {
+            if issue == 4 && number == 2 {
+                break;
+            }
+            id += 1;
+            let row = json!({"id":format!("b{id}"),"kind":kind,"task":format!("issue:sample/one#{issue}"),
+                "number":number,"chat":chat,"host":host,"process":null,"at":"2026-12-03T12:00:00Z","text":text,"answers":null});
+            rows.push_str(&format!("{row}\n"));
+        }
+    }
+    seed(&h, "work/board.jsonl", &rows);
+    assert_eq!(step_report(&h, "6", None)["repairs_ok"], 3);
+    // The fourth issue returns twice before one finish.
+    for (kind, number, chat, host, text) in [
+        ("claim", 2, "b", "codex", ""),
+        ("handover", 2, "@watcher", "watcher", "Worker stopped."),
+        ("claim", 3, "c", "codex", ""),
+        ("finished", 3, "c", "codex", ""),
+    ] {
+        id += 1;
+        let row = json!({"id":format!("b{id}"),"kind":kind,"task":"issue:sample/one#4",
+            "number":number,"chat":chat,"host":host,"process":null,"at":"2026-12-03T12:00:00Z","text":text,"answers":null});
+        rows.push_str(&format!("{row}\n"));
+    }
+    seed(&h, "work/board.jsonl", &rows);
+    assert_eq!(step_report(&h, "6", None)["repairs_ok"], 5);
+    deploy(&h, 4);
+    assert_eq!(step_report(&h, "4", None)["handover_on_board"], 0);
 }
 
 #[test]
