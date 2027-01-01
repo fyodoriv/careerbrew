@@ -60,6 +60,8 @@ An open panel keeps its daemon running, so each `start` checks the daemon's Node
 2. The new daemon checks every link and window again. A rejected one is dropped with a message: register that worker again.
 3. Sign-in codes, pending approvals and row keys are not handed over. A tab that waits for approval shows a new code.
 
+The first Orca exercise after a background update also checks whether an existing panel supports the shared terminal lock. For a panel that predates the lock, the adapter uses `lsof` on that one private socket to identify its process before handover. An older panel can finish a request it already accepted. The new adapter waits up to two seconds for it to exit before opening a terminal. New requests also reserve the previous lock path with a link to a private folder. The last request removes the link. After a crash the next request can recognize that link even if the folder is empty. This keeps an older command that was waiting from starting a second editor. The older command left no owner marker, so its lock alone cannot prove that it has stopped, even after 90 seconds. If the process is still busy, cannot be identified or holds the previous lock, check for an existing Interview Vim terminal first. The command stays available in the same app. A drill without a running panel starts no service.
+
 The `track` and `end` commands wait up to nine seconds for this data folder’s replacement lock. Retry a command that times out. The replacement has eight seconds to start. If it does not start, the links are gone: register the workers again. If a daemon cannot hand over, it keeps running and `start` says how to recover. Drafts are files, so no update changes them.
 
 ## Register locations
@@ -75,6 +77,8 @@ In these examples `panel` means `node "$(careerbrew where)/web/src/desktop/work.
 
 Use this for **every coding exercise** in /work, including drills. Keep the problem in the chat and let the owner write the answer. Never open an outside terminal.
 
+- In Orca, Practice and the chat command look for the same terminal when the workspace, data folder and exercise match. If both start together, the second request selects the terminal created by the first. Both keep the saved draft. Another workspace or draft can open without waiting.
+- The launch lock covers draft creation and the terminal lookup and request. It ends when the request returns or fails. After an interruption, the next request can recover a marked lock at least 90 seconds old once the process that held it has exited.
 - The Practice button opens the current coding exercise on a personal machine. If the current step is something else, it opens a reusable scratch file called `practice.py`. An unavailable teacher still reports an error.
 - After loading a new step, wait for the machine check to finish. The grading instruction names the new exercise. Check that name before submitting.
 - For a current `teach next --json` exercise run `panel exercise`. It uses only the exercise id and starter or saved draft. It never opens a reference solution. The button on Teach me also sends the exercise on screen. If the lesson moved on, nothing opens: press **Load the current step**.
