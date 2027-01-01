@@ -1132,7 +1132,7 @@ fn december_repair_rejects_a_failed_version_with_matching_output() {
         .unwrap();
     assert!(!out.status.success(), "{out:?}");
     assert!(
-        text(&out).contains("repaired launcher version check failed"),
+        text(&out).contains("repaired launcher version check failed: expected exit 0 'fixture-version', got 7 'fixture-version'"),
         "{out:?}"
     );
     assert!(out.stdout.is_empty());

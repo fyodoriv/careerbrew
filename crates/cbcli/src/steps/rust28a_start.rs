@@ -478,6 +478,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         args.accept(&["no_refresh", "no_watch", "no_web"]);
         return Some(stop);
     }
+    if !args.flag("no_refresh") && root.join("work/team.yaml").is_symlink() {
+        return crate::steps::rust15::linked_input();
+    }
     let problem = if args.flag("no_refresh") {
         careerbrew_web::watch_input::plugin_problem(&vault)
     } else {

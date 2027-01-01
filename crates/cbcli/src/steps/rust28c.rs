@@ -294,31 +294,12 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let day = day_plan.day;
     if grading || sender {
         // Looking up a sent day can log an invalid receipt. Refuse links first.
-        use careerbrew_day::pm_learn;
         let previous = match cfg.inputs.previous_workdays(day.0).next() {
             Some(date) => Day(date),
             None if grading => day.plus(-1),
             None => return None,
         }
         .to_string();
-        if ctx
-            .root
-            .join(pm_learn::sent_relative(&previous))
-            .is_symlink()
-        {
-            if grading {
-                return super::rust15::linked_input();
-            }
-            args.accept(&["again"]);
-            let mut stop = super::rust16::fail(
-                "cannot read the previous workday's sent PM update; restore it from a good backup before sending",
-                "US-59",
-            );
-            stop.emit_event = false;
-            return super::said(stop, &terms, super::Said::One);
-        }
-        // Leave refusals to the normal sender checks and home walk. In
-        // particular, a linked draft has a different exit code on send.
         let reader = if grading {
             DayReader::Grade
         } else {
@@ -331,16 +312,33 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             false,
             false,
             false,
-            Some(reader),
+            Some((reader, day)),
         )
-        .is_some()
+        .is_none()
         {
-            careerbrew_day::promises::view::sent_day(&ctx.root, today.parse().ok()?, &|date| {
-                daylog::is_workday(&cfg.inputs.days, date)
-            })
-            .to_string()
-        } else {
             previous
+        } else {
+            match careerbrew_day::promises::view::sent_lookup(
+                &ctx.root,
+                today.parse().ok()?,
+                &|date| daylog::is_workday(&cfg.inputs.days, date),
+                true,
+            ) {
+                Ok(date) => date.to_string(),
+                Err(careerbrew_day::promises::view::LinkedInput::Other) => {
+                    return super::rust15::linked_input()
+                }
+                Err(_) if grading => return super::rust15::linked_input(),
+                Err(_) => {
+                    args.accept(&["again"]);
+                    let mut stop = super::rust16::fail(
+                        "cannot read the previous workday's sent PM update; restore it from a good backup before sending",
+                        "US-59",
+                    );
+                    stop.emit_event = false;
+                    return super::said(stop, &terms, super::Said::One);
+                }
+            }
         };
         if let Some(stop) = super::rust15::pm_input_stop(&ctx.root, &prior) {
             args.accept(&["again", "via", "record", "json"]);
@@ -1646,9 +1644,11 @@ fn python_reads(root: &Path, files: &[String]) -> Option<()> {
     // A goal makes Python read the exercise records, and a job-search goal
     // with a saved job-switch plan the search settings.
     let goal = files.iter().any(|rel| rel == GOALS);
-    let switch = files
-        .iter()
-        .any(|rel| rel.starts_with("out/reports/job-switch-"));
+    let switch = goal
+        && files
+            .iter()
+            .any(|rel| rel.starts_with("out/reports/job-switch-"))
+        && DayReader::Plan.opens_link(root, "jobs/search.json", careerbrew_teacher::today(root));
     for rel in files {
         let path = root.join(rel);
         let ok = match rel.as_str() {
@@ -2266,7 +2266,7 @@ fn home(
         skip_plugins,
         replan,
         linked_folders,
-        reader,
+        reader.map(|r| (r, day)),
     )?;
     python_reads(root, &files)?;
     let mut kept = false;
@@ -3565,12 +3565,13 @@ fn walk(
     skip_plugins: bool,
     replan: bool,
     linked_folders: bool,
-    reader: Option<DayReader>,
+    reader: Option<(DayReader, Day)>,
 ) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        if super::rust15::day_input(rel) && reader.is_some_and(|r| !r.reads(rel) || r.deferred(rel))
+        if super::rust15::day_input(rel)
+            && reader.is_some_and(|(r, _)| !r.reads(rel) || r.deferred(rel))
         {
             continue;
         }
@@ -3587,6 +3588,13 @@ fn walk(
             let rel = path.strip_prefix(root).ok()?.to_str()?;
             if !super::rust15::day_input(rel) && !super::rust15::day_folder(rel, &path) {
                 continue;
+            }
+            if let Some((r, day)) = reader {
+                if super::rust15::day_input(rel)
+                    && !r.opens_link(root, rel, day.to_string().parse().ok()?)
+                {
+                    continue;
+                }
             }
             let settings = rel == "settings.yaml" && path.is_file();
             let kept = linked_folders
@@ -4240,7 +4248,11 @@ pub(crate) fn prepare_save(
         day_plan.day,
         true,
         false,
-        watched.then_some(DayReader::Log),
+        Some(if watched {
+            DayReader::Log
+        } else {
+            DayReader::Start
+        }),
         extra,
         SavedPlan::Read,
         false,

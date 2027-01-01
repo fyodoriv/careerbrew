@@ -336,7 +336,16 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
         return None;
     }
     // `feed_rule_proposals` reads the notices, so `candidates` stops there.
-    let failed = if broken_notices(store, root) {
+    let suggestions = root.join(WATCH_SUGGESTIONS);
+    if suggestions.is_symlink() && !crate::handover::checking_watch_inputs() {
+        return crate::steps::rust15::linked_input();
+    }
+    let failed = if broken_notices(store, root)
+        || (!crate::handover::checking_watch_inputs()
+            && suggestions.is_file()
+            && !suggestions.is_symlink()
+            && store.read_jsonl(&suggestions, false).is_err())
+    {
         Some("JSONDecodeError")
     } else if careerbrew_web::watch_input::invalid_rules(store, root)
         || careerbrew_web::watch_input::invalid_sources(store, root).is_some()
