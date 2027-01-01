@@ -35,7 +35,7 @@ function sourceDescription(source: SourceHealth) {
 function RepairRequest({ status, missingFile }: { status: SourceHealthStatus; missingFile?: boolean }) {
   if (missingFile) return <p>Recent work may be missing from Today and Standup. Restore the missing file, then run <code>careerbrew work live cycle</code>.</p>;
   const request = status === "missing" ? "Set up my Careerbrew work feed." : status === "stopped" ? "Start refreshing my Careerbrew work feed." : "Check and refresh my Careerbrew work sources.";
-  return <p>Recent work may be missing from Today and Standup. Ask Claude: “{request}”</p>;
+  return <p>Recent work may be missing from Today and Standup. In your work chat, ask “{request}”</p>;
 }
 
 export function FeedHealthNotice({ data, loading = false, error = null, onRetry }: { data: FeedHealth | null; loading?: boolean; error?: string | null; onRetry?: () => void }) {
@@ -59,7 +59,7 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry 
     {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {source.note ?? sourceDescription(source)}</li>)}</ul>}
     {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}
     {warning && <RepairRequest status={valid.status} missingFile={missingFile} />}
-    {valid.row_review.status !== "current" && <p>Row facts {valid.row_review.status === "due" ? `were supplied ${age(valid.row_review.age_seconds)}; review is due` : "have an unknown review time"}. Ask Claude to check the saved row facts before updating them. New activity does not review them.</p>}
+    {valid.row_review.status !== "current" && <p>Row facts {valid.row_review.status === "due" ? `were supplied ${age(valid.row_review.age_seconds)}; review is due` : "have an unknown review time"}. In your work chat, ask for a review of the saved row facts before updating them. New activity does not review them.</p>}
   </section>;
 }
 

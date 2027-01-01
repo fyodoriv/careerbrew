@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { NOW, OUT, TOKEN } from "../playwright.config";
+import { openView } from "./open-view";
 
 // Issue #74: every notification is actionable in the web app, with the same actions as a clickable
 // pop-up (Open, Accept or Dismiss for a suggestion, Snooze), and a pop-up click's deep link lands on it.
@@ -22,7 +23,7 @@ test.afterEach(async ({ page }) => {
   expect((page as unknown as { __errors: string[] }).__errors).toEqual([]);
 });
 
-const go = (page: Page, name: string) => page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true }).click();
+const go = openView;
 const agentTask = (page: Page) => page.locator('[data-kind="suggestion"]').filter({ hasText: "an agent proposes a task" });
 
 test("a pop-up click's deep link opens that notification, and the token leaves the address bar", async ({ page }) => {

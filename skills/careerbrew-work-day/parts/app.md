@@ -2,19 +2,19 @@
 description: Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next
 ---
 
-Run every command and resolve all relative paths from the folder printed by `careerbrew where`. For desktop worker navigation or Interview Vim, follow `docs/work-desktop.md`.
+Work from the folder printed by `careerbrew where`. Run `careerbrew` for the watcher, web app and refresh.
 
-Run `careerbrew` to start the day watcher, local web app and one refresh.
+In Claude Code Desktop, Codex Desktop and Orca, reuse the panel. Follow Dashboards in `skills/careerbrew-work-day/tracks.md` and `docs/work-desktop.md` for Interview Vim. Open pages only on request.
 
-When the owner supplies a name or employer for setup, use `careerbrew data set profile.yaml --name "<name>" --employer "<employer>"` without an editor. Leave out an option that was not supplied. Process listings and shell history can show the values: never use this action for secrets.
+For a supplied name or employer, use `careerbrew data set profile.yaml --name "<name>" --employer "<employer>"` without an editor. Omit what was not supplied. Process listings and shell history show values: never pass secrets.
 
 Without a `page:` line (e.g. `run_pages` off), skip the report steps. Use only the current output for counts, blockers and next actions. Ask what to do next.
 
 With a new page, follow these steps.
 
 1. Read `careerbrew report latest --run start --json` for counts, ids, statuses and Next commands. Never read the personal page file yourself.
-2. Show the user the page with `careerbrew open --report start`. Never publish it as an Artifact.
-3. In two or three lines: the web app address (the Done item `web`), today's counts (done today, planned for tomorrow), and the blockers (overdue tasks) with their fix.
+2. Outside those apps, or when asked, show it with `careerbrew open --report start`. Never publish it as an Artifact.
+3. In two or three lines: the web app address (Done item `web`; not beside a panel), today's counts (done today, planned for tomorrow), and blockers (overdue tasks) with their fix.
 4. Ask the user which next actions to take, with the page's Next items as the options (each option: its label and its command; offer the first four). Then act on the answer:
    - an open question: ask it in plain words, then apply the answer with `careerbrew day answer <id> "<answer>"`. Never invent an answer.
    - an open proposal: say what it would change; apply it only when the user says yes (`careerbrew day accept <id>`, or `day dismiss <id>`). Goal proposals are approved in the web app only: point the user to the Today view.
@@ -30,7 +30,7 @@ On a personal machine, set study hours with `jobs search-start --hours-per-week 
 
 For "what does this level pay at X?": the `levels` MCP server. For pay by city, or if a move pays more: `careerbrew-job-market`. To find, filter or score jobs: `careerbrew-job-hunt` (`careerbrew ops run scan`, `careerbrew ops mode oferta`).
 
-Long runs (`review`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`, `plugin new`) that print `page:` end the same way. Read `careerbrew report latest --json`, open the page with `careerbrew open --report latest`, and ask which Next item to take.
+Long runs (`review`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`, `plugin new`) that print `page:` end the same way. Read `careerbrew report latest --json`, show the page as in step 2 (`--report latest`), and ask which Next item to take.
 
 Usage counts: when the user asks about usage data, or wants it on or off, run `careerbrew telemetry status`; run `telemetry on` only after they say yes, `telemetry off` at once. Never answer the consent question for them. Keys (`posthog_key`, `posthog_personal_key`) are typed by the owner with `careerbrew secret set`, never in chat. Details: `docs/observability.md` "Field telemetry".
 

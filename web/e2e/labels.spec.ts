@@ -14,8 +14,7 @@ const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage"
 // English words a view writes itself ("now" on a badge, an action named "open", a "note" count) read as words.
 // "careerbrew" is the product name; here it is also a checkout folder in a setting.
 const PLAIN_WORDS = new Set(["none", "unknown", "yes", "no", "now", "open", "note", "careerbrew"]);
-// Words one view writes itself: the Getting started list marks a finished step "done".
-const OWN_WORDS = new Set(["dashboard: done"]);
+
 const ID = /^[a-z][a-z0-9._-]{1,59}$/;
 const VERSION = /^v\d+(\.\d+)*$/;
 
@@ -45,6 +44,8 @@ function texts(page: Page): Promise<string[]> {
       if (parent.closest("code, pre, kbd, textarea, script, style")) continue;
       if (!parent.closest("option") && !parent.checkVisibility()) continue;
       const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+      // The checklist marks completed steps on both Today and Dashboard.
+      if (text === "done" && parent.matches('[data-block="first-run"] li[data-done="yes"] > .tag')) continue;
       if (text) out.push(text);
     }
     return out;
@@ -102,7 +103,7 @@ test("Labels: no view shows an id as text", async ({ page }) => {
   await Promise.race([Promise.all(reads), page.waitForTimeout(10_000)]);
   // Read the ids after every view: a view may show an id that only another view's answer named.
   for (const [view, list] of seen) for (const text of list) for (const id of shownIds(text, ids)) {
-    if (!OWN_WORDS.has(`${view}: ${id}`)) found.set(`${view}: ${id}`, text.slice(0, 80));
+    found.set(`${view}: ${id}`, text.slice(0, 80));
   }
   expect(ids.words.size).toBeGreaterThan(20);
   console.log(`visible ids: ${found.size}`);

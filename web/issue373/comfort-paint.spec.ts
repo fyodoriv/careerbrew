@@ -3,6 +3,7 @@ import { MODES, open, record, state, test, typeUnlabelled } from "../e2e/comfort
 import { measurePaint } from "../e2e/comfort-paint";
 
 const CONTROLS = [
+  { text: "fixed underlined pass", verdict: "pass", min: 20.9, max: 21.1 },
   { text: "fixed simple pass", verdict: "pass", min: 20.9, max: 21.1 },
   { text: "fixed gradient pass", verdict: "pass", min: 4.5, max: 5 },
   { text: "fixed gradient fail", verdict: "fail", min: 1, max: 1.01 },
@@ -23,6 +24,7 @@ async function calibrate(page: Parameters<typeof measurePaint>[0]) {
     const fixture = document.createElement("section");
     fixture.setAttribute("data-paint-controls", "");
     fixture.innerHTML = `
+      <div style="background:#fff;color:#000;text-decoration:underline #000 2px">fixed underlined pass</div>
       <div style="background:#fff;color:#000">fixed simple pass</div>
       <div style="width:max-content;padding:0 2px;background:linear-gradient(90deg,#fff 0%,#767676 calc(100% - 4px));color:#000">fixed gradient pass</div>
       <div style="width:max-content;padding:0 2px;background:linear-gradient(90deg,#fff 0%,#000 calc(100% - 4px));color:#000">fixed gradient fail</div>
@@ -67,15 +69,18 @@ for (const mode of MODES) {
       await expect(send).toBeDisabled();
       const sendText = (await send.innerText()).trim();
       const controls = await calibrate(page);
-      const measured = await measurePaint(page);
+      // Typing scrolls to the editor. Start each full-page scan with the tab bar at its own position.
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      const measured = await measurePaint(page, ".app");
       record(info, `${phase}-paint.json`, { controls, measured });
       expect(measured.length).toBeGreaterThan(20);
       const disabledSend = measured.filter((item) => item.disabledButton && item.text === sendText);
       expect(disabledSend, "the native disabled Send button is in the denominator").toHaveLength(1);
-      if (mode.id.startsWith("desktop")) {
-        const gradientText = measured.filter((item) => item.gradientAncestor && !item.disabledButton);
-        expect(gradientText.length, "desktop gradient text remains in the denominator").toBeGreaterThanOrEqual(7);
-      }
+      const tabs = await page.locator("header .tabs a").allTextContents();
+      expect(tabs).toEqual(expect.arrayContaining(["Today", "Practice"]));
+      expect(measured.map((item) => item.text)).toEqual(expect.arrayContaining(tabs));
+      expect(controls.filter((item) => item.gradientAncestor).map((item) => item.text))
+        .toEqual(expect.arrayContaining(["fixed gradient pass", "fixed gradient fail"]));
       expect(measured.filter((item) => item.verdict === "unknown"), "no unsupported composition becomes a pass").toEqual([]);
       expect(measured.filter((item) => item.verdict === "fail"), "every measured text composition meets 4.5:1").toEqual([]);
       expect(state(), "read-only paint measurement changed synthetic state").toEqual(before);
