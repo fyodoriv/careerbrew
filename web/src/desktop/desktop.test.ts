@@ -399,7 +399,7 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
   });
 }, 15000);
 
-it.each(["normal", "interrupted"])("shares one Orca terminal for the same draft after a %s launch", async state => {
+it.each(["normal", "terminal", "interrupted"])("shares one Orca terminal for the same draft (%s)", async state => {
   await lessons(["private"], async ({ home, log, open }) => {
     const file = exerciseFile(home, "bee", "saved draft\n");
     const bin = join(home, "bin");
@@ -409,6 +409,7 @@ it.each(["normal", "interrupted"])("shares one Orca terminal for the same draft 
 echo "$*" >>"$HOME/orca.log"
 case "$1 $2" in
   "agent show") result='{"places":[{"worktreeId":"tree"}]}' ;;
+  "worktree show") result='{"worktree":{"id":"tree"}}' ;;
   "terminal list")
     if [ -e "$HOME/created" ]; then
       result='{"terminals":[{"handle":"one","title":"Interview Vim · bee"}]}'
@@ -429,8 +430,9 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
     const env = { HOME:home, CAREERBREW_HOME:join(home, "checkout/private"),
       PATH:bin + ":/usr/bin:/bin", ORCA_AGENT_SESSION_ID:a };
     const work = join(__dirname, "work.ts");
-    if (state === "normal") {
-      await Promise.all([promisify(execFile)(process.execPath, [work, "exercise"], { env }), open("private", {})]);
+    if (state !== "interrupted") {
+      const caller = state === "terminal" ? { ...env, ORCA_AGENT_SESSION_ID:undefined, ORCA_TERMINAL_HANDLE:"t" } : env;
+      await Promise.all([promisify(execFile)(process.execPath, [work, "exercise"], { env:caller }), open("private", {})]);
     } else {
       // Both processes can see the abandoned lock before either removes it.
       // Synchronize their reads of the old timestamp without delaying cleanup.
@@ -466,6 +468,7 @@ syncBuiltinESMExports();
         ["--import", barrier, work, "exercise"], { env:{ ...env, SIDE } })));
       expect(["reader-0", "reader-1"].every(name => existsSync(join(home, name)))).toBe(true);
       expect(both.map(result => result.status)).toEqual(["fulfilled", "fulfilled"]);
+      expect(existsSync(join(dir, "practice-" + key + ".opening"))).toBe(false);
     }
     const requests = log().split("\n");
     expect(requests.filter(line => line.startsWith("terminal create "))).toHaveLength(1);

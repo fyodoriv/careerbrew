@@ -2,7 +2,7 @@
 // career data. Host-specific commands stay outside the browser.
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { connect } from "node:net";
 import { homedir } from "node:os";
@@ -11,13 +11,11 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
-import { checkout, claudeTarget, dataRoot, orca, workspace } from "./host.ts";
+import { checkout, claudeTarget, dataRoot, desktopDir, launch, orca, privateDir, workspace } from "./host.ts";
 import { draftFile, draftScope, edit, exercise } from "./interview.ts";
 import { BUILD, serve } from "./server.ts";
 
-const state = join(homedir(), ".local/state/careerbrew/desktop");
-
-export { dataRoot };
+export { dataRoot, privateDir };
 
 // One socket per data root. `location` in crates/web/src/desktop.rs agrees.
 export function target(root: string, home = homedir()) {
@@ -29,14 +27,6 @@ export function target(root: string, home = homedir()) {
   return { root, id, dir, path: join(dir, name) };
 }
 type Target = ReturnType<typeof target>;
-
-export function privateDir(dir: string) {
-  mkdirSync(dir, { mode: 0o700, recursive: true });
-  const stat = lstatSync(dir);
-  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077)) {
-    throw new Error("The desktop folder is not private.");
-  }
-}
 
 function current() {
   const found = target(dataRoot(process.env, checkout));
@@ -171,7 +161,7 @@ type Tab = { url: string; browserPageId: string; title?: string };
 
 // The released socket belongs to the home directory, with no data-root id.
 // It returns the panel address and takes changes, but cannot export worker links.
-const releasedSocket = join(state, "panel.sock");
+const releasedSocket = join(desktopDir, "panel.sock");
 
 // One socket file is one released bridge process.
 function bridge() {
@@ -215,7 +205,7 @@ async function released(input: object = { op: "start" }, only?: string) {
 }
 
 // The owner's answer that one released bridge belongs to one data folder.
-const answerFile = join(state, "released-root.json");
+const answerFile = join(desktopDir, "released-root.json");
 const answerFor = (to: Target, seen: string) => to.id + " " + seen;
 
 // The bridge the owner confirmed for this data folder, while it still listens.
@@ -279,27 +269,6 @@ async function show(origin: string, key: string, tree?: string) {
   // A second link sent as a prompt can open a second pane, so say when not to.
   return "If the panel is already open in this app’s browser pane, reuse it and do not repeat the link. "
     + "Otherwise open it there once: " + url;
-}
-
-// Serialize panel and terminal creation separately. Worker changes share
-// the data root's replacement lock only while its daemon is moving.
-// Drop an interrupted launch lock after 90 s.
-async function launch<T>(name: string, run: () => Promise<T>) {
-  privateDir(state);
-  const lock = join(state, name + ".opening");
-  for (let n = 0; n < 60; n++) {
-    try {
-      mkdirSync(lock);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const file = lstatSync(lock, { throwIfNoEntry: false });
-      if (file && Date.now() - file.mtimeMs > 90000) rmdirSync(lock);
-      await sleep(150);
-      continue;
-    }
-    try { return await run(); } finally { rmdirSync(lock); }
-  }
-  throw new Error("Another launch is still in progress.");
 }
 
 // An agent running inside Orca can also have a Codex or Claude id.
@@ -380,7 +349,7 @@ async function claimReleased() {
     process.exitCode = 1;
     return;
   }
-  privateDir(state);
+  privateDir(desktopDir);
   writeFileSync(answerFile, answerFor(to, seen), { mode: 0o600 });
   console.log("Worker changes from this data folder now go to the released panel.");
 }
@@ -405,20 +374,13 @@ async function main([op, ...args]: string[]) {
   process.umask(0o077);
   if (op === "serve") {
     const to = current();
-    return serve(to.path, to.id, (...args) => {
-      // Only Orca can create a terminal here. Share the command's lock
-      // across the terminal lookup and creation, including daemon restarts.
-      const [, window] = args;
-      if (window.host !== "orca" || !window.tree) return exercise(...args);
-      return launch("practice", () => exercise(...args));
-    });
+    return serve(to.path, to.id);
   }
   if (op === "exercise" || (op === "practice" && args.length === 1)) {
-    return launch("practice", async () => {
-      const window = caller().host === "orca"
-        ? { host: "orca" as const, tree: await workspace().catch(() => undefined) } : {};
-      console.log((await exercise(op === "practice" ? args[0] : undefined, window)).message);
-    });
+    const window = caller().host === "orca"
+      ? { host: "orca" as const, tree: await workspace().catch(() => undefined) } : {};
+    console.log((await exercise(op === "practice" ? args[0] : undefined, window)).message);
+    return;
   }
   if (op === "start") return launch("panel", start);
   if (op === "approve" && !args.length) return approve();

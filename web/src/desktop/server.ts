@@ -70,7 +70,6 @@ export function panel(open: typeof exercise = exercise, identity = "", reads = s
   const binding = (r: Row) => [r.id, r.host, r.target].join("/");
   let cache: Promise<Row[]> | undefined;
   let readAt = 0;
-  let opening: Promise<unknown> = Promise.resolve();
   let retired = false;
   function snapshot(fresh = false) {
     if (!cache || fresh || Date.now() - readAt > 4500) {
@@ -134,11 +133,7 @@ export function panel(open: typeof exercise = exercise, identity = "", reads = s
     } else if (input.op === "vim") {
       const expected = input.expected;
       if (expected !== undefined && !validExercise(expected)) throw new Error("Invalid exercise.");
-      // Two clicks must not both see no practice terminal.
-      const next = opening.catch(() => undefined)
-        .then(() => open(input.general ? "practice" : undefined, windows.get(String(input.window)) ?? {}, expected, true));
-      opening = next;
-      return await next;
+      return await open(input.general ? "practice" : undefined, windows.get(String(input.window)) ?? {}, expected, true);
     } else throw new Error("Unknown operation.");
     return {};
   };
@@ -176,7 +171,7 @@ export function listen(path: string, handle: ReturnType<typeof panel>) {
   return server;
 }
 
-export function serve(path: string, identity: string, open: typeof exercise) {
+export function serve(path: string, identity: string) {
   // Concurrent starts race only to bind the socket. The loser exits.
-  listen(path, panel(open, identity, source, BUILD)).on("error", () => process.exit(1));
+  listen(path, panel(exercise, identity, source, BUILD)).on("error", () => process.exit(1));
 }
