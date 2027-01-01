@@ -44,7 +44,9 @@ fn start(ctx: &Ctx, store: &Store<'_>, board: &Board, row: &mut Row, end: Instan
         let current =
             work_board::history(ctx, store).map_err(|_| "Cannot read work/board.jsonl.")?;
         restart::recheck(ctx, store, &current, row.index, old)?;
-        if Instant::now() >= end || row.day != careerbrew_teacher::today(&ctx.root).to_string() {
+        if row.day != careerbrew_teacher::today(&ctx.root).to_string()
+            || end.saturating_duration_since(Instant::now()).as_secs() < 10
+        {
             return Err(rules::TIME);
         }
         let at = now();
@@ -58,9 +60,7 @@ fn start(ctx: &Ctx, store: &Store<'_>, board: &Board, row: &mut Row, end: Instan
     .map_err(|_| "Cannot lock work/board.jsonl.")?
     .ok_or("The board is busy.")??;
     let text = prompt(old.task.trim_start_matches("issue:"), &row.reason);
-    let Some(remaining) = end.checked_duration_since(Instant::now()) else {
-        return Ok(());
-    };
+    let remaining = end.saturating_duration_since(Instant::now());
     row.phase = match restart::launch(remaining, old, &path, &text) {
         None => return Ok(()),
         Some(Ok(id)) => Phase::Started(id),
@@ -145,7 +145,7 @@ pub(super) fn measure(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate, rep
     }
     report["fixers_over_reason"] = json!(BAD);
     let Some(first) = since else {
-        report["fixers_over_reason"] = json!("No step 6 deployment date.");
+        report["fixers_over_reason"] = json!("No readable step 6 deployment date.");
         return;
     };
     let Ok(vault) = Context::from_env() else {
@@ -189,25 +189,30 @@ pub(super) fn report_usage(
             continue;
         }
         started += 1;
-        let after = &board.records()[row.index + 1..];
-        if let Some(claim) = after.iter().find(|r| {
+        let mut after = board.records()[row.index + 1..].iter();
+        if let Some(claim) = after.find(|r| {
             r.task == *task
                 && r.host != "watcher"
                 && r.kind == Kind::Claim
-                && clock::aware_at(&r.at).is_some_and(|t| t.timestamp_millis() >= row.since)
+                && clock::aware_at(&r.at).is_some_and(|t| {
+                    (row.since..=row.since.saturating_add(30 * 60 * 1000))
+                        .contains(&t.timestamp_millis())
+                })
         }) {
             ids.push(&claim.chat);
+            ok += usize::from(after.any(|r| {
+                r.task == *task
+                    && r.chat == claim.chat
+                    && r.host != "watcher"
+                    && matches!(r.kind, Kind::Finished | Kind::Handover)
+            }));
         }
-        ok += usize::from(after.iter().any(|r| {
-            r.task == *task
-                && r.host != "watcher"
-                && matches!(r.kind, Kind::Finished | Kind::Handover)
-        }));
     }
     report["fixers"] = json!(started);
     report["fixers_ok"] = json!(ok);
     if ids.len() != started {
-        report["fixers_over_reason"] = json!("No claim after the repair chat started.");
+        report["fixers_over_reason"] =
+            json!("No repair claim within 30 minutes of the saved attempt.");
         return;
     }
     match super::work_measure_chats::fixers_over(&ids, read) {

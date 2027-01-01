@@ -261,6 +261,27 @@ fn repair_has_time_even_after_slow_restart_checks() {
 }
 
 #[test]
+fn short_launch_budget_preserves_the_only_attempt() {
+    let h = returned();
+    competitors(&h, 5);
+    let entries: Vec<_> = (0..6)
+        .map(|i| json!({"index":2*i+1,"day":"2026-12-02","state":"Pending"}))
+        .collect();
+    journal(&h, &entries);
+    look(&h, 0);
+    let gh = h.home.join("gh");
+    let fake = fs::read_to_string(&gh).unwrap().replace("slow:issue*)",r#"slow:issue*) if test "$3" = 47; then echo '{"state":"OPEN","labels":[],"assignees":[]}'; exit 0; fi;"#);
+    fs::write(gh, fake).unwrap();
+    fs::write(h.home.join("case"), "slow").unwrap();
+    look(&h, 15);
+    assert_eq!(launches(&h), "");
+    assert!(list(&h).contains("This turn ran out of time. A later turn tries again."));
+    for line in stored(&h, FILE_FIX).lines() {
+        assert!(serde_json::from_str::<Value>(line).unwrap()["phase"]["Wait"].is_string());
+    }
+}
+
+#[test]
 fn fixer_lock_failure_names_write_access() {
     let h = returned();
     plant(&h, json!("Failed"));
@@ -274,7 +295,7 @@ fn missing_step_date_is_not_journal_damage() {
     let h = due();
     assert_eq!(
         measure(&h)["fixers_over_reason"],
-        "No step 6 deployment date."
+        "No readable step 6 deployment date."
     );
 }
 
@@ -300,8 +321,50 @@ fn missing_provider_claim_keeps_both_counts() {
     assert!(report["fixers_over"].is_null());
     assert_eq!(
         report["fixers_over_reason"],
-        "No claim after the repair chat started."
+        "No repair claim within 30 minutes of the saved attempt."
     );
+}
+
+#[test]
+fn only_the_timely_claimant_can_complete_a_repair() {
+    for (minute, takeover, expected) in [(31, false, 0), (30, true, 0), (30, false, 1)] {
+        let h = due();
+        deployment(&h);
+        look(&h, 15);
+        output(
+            cmd(&h, "alpha", TAKE).env(
+                "CAREERBREW_NOW",
+                format!("2026-12-02T18:{}:00Z", 15 + minute),
+            ),
+            0,
+        );
+        let mut board = rows(&h);
+        let mut last = board.last().unwrap().clone();
+        if takeover {
+            last["id"] = json!("b4");
+            last["chat"] = json!("beta");
+            last["number"] = json!(3);
+            last["at"] = json!("2026-12-02T18:47:00Z");
+            board.push(last.clone());
+        }
+        last["id"] = json!(format!("b{}", board.len() + 1));
+        last["kind"] = json!("handover");
+        last["at"] = json!("2026-12-02T18:50:00Z");
+        last["process"] = Value::Null;
+        last["text"] = json!("Resume the draft.");
+        board.push(last);
+        replace(&h, &board);
+        let report = measure(&h);
+        assert_eq!(report["fixers"], 1);
+        assert_eq!(report["fixers_ok"], expected);
+        if minute == 31 {
+            assert!(report["fixers_over"].is_null());
+            assert_eq!(
+                report["fixers_over_reason"],
+                "No repair claim within 30 minutes of the saved attempt."
+            );
+        }
+    }
 }
 
 #[test]
