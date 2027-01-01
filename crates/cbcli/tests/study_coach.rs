@@ -121,6 +121,66 @@ fn one_grade_per_ask() {
     assert_eq!(run(&h, &["stats"])["model"]["n"], 20);
 }
 #[test]
+fn unavailable_question_closes_without_grading() {
+    for reason in ["suspended", "removed", "missing screen"] {
+        let h = home("study-close");
+        let tutor = h.data.join("tutor");
+        append(&h, ask(1));
+        let grade = |id| ["answer", id, "--correct", "yes", "--confidence", "3"];
+        run(&h, &grade("s1"));
+        let mut open = ask(2);
+        if reason == "missing screen" {
+            open["item"] = json!("screen:retired");
+            open["source"] = json!("screen");
+            open["group"] = json!("screen");
+        }
+        append(&h, open);
+        if reason != "missing screen" {
+            assert_eq!(run(&h, &["next"])["id"], "s2");
+            if reason == "suspended" {
+                fs::write(tutor.join("card-meta.json"), r#"{"suspended":["c1"]}"#).unwrap();
+            } else {
+                fs::remove_file(tutor.join("decks/sample.yaml")).unwrap();
+            }
+        }
+        let before = run(&h, &["stats"]);
+        let unchanged = || {
+            [
+                "card-state.json",
+                "card-reviews.jsonl",
+                "study-model.json",
+                "study-plan.json",
+            ]
+            .map(|file| read(&h, file))
+        };
+        let files = unchanged();
+        let next = run(&h, &["next"]);
+        assert_eq!(next["id"], "s3");
+        assert_eq!(next["repeat"], false);
+        assert_eq!(run(&h, &["next"])["id"], "s3");
+        let log = read(&h, "study-log.jsonl");
+        let close: Value = serde_json::from_str(log.lines().nth(3).unwrap()).unwrap();
+        assert_eq!(close["kind"], "close");
+        assert_eq!(close["id"], "s2");
+        assert_eq!(
+            close["reason"],
+            if reason == "suspended" {
+                "suspended"
+            } else {
+                "removed"
+            }
+        );
+        let out = command(&h, &grade("s2")).output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(format!("{out:?}").contains("This question was closed. Run careerbrew study next."));
+        assert_eq!(read(&h, "study-log.jsonl"), log);
+        assert_eq!(run(&h, &["stats"]), before);
+        assert_eq!(unchanged(), files);
+        run(&h, &grade("s3"));
+        assert_eq!(run(&h, &["stats"])["answered"], 2);
+    }
+}
+#[test]
 fn interrupted_grade() {
     let h = home("study-stop");
     append(&h, ask(1));

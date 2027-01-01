@@ -17,6 +17,8 @@ Part 2 adds the coaching skill and the prompts in `/work`.
 
 Use the [practice commands](practice.md#study-coach-us-130).
 An unanswered question keeps its ID and both forecasts.
+If its card is suspended or its item disappears, `study next` logs a closure and asks a new question.
+Closing a question leaves the schedule, model and answer count unchanged.
 Without a search start date, the phase is null and the first mix guides selection.
 
 | Days from start | Phase | Screen | Behavioral | Design | Coding |

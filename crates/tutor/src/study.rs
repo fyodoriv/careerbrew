@@ -53,6 +53,7 @@ struct Pair {
 }
 struct Session {
     done: Vec<Pair>,
+    closed: Vec<String>,
     open: Option<Value>,
     w: [f64; 4],
     at: Time,
@@ -69,6 +70,10 @@ fn vector(v: &Value) -> Result<[f64; 4]> {
     serde_json::from_value(v.clone()).map_err(|_| invalid())
 }
 impl Session {
+    fn question_id(&self) -> String {
+        format!("s{}", self.done.len() + self.closed.len() + 1)
+    }
+
     fn load(root: &Path, at: Time) -> Result<Self> {
         let settings = read(root, "jobs/search.json", json!({}))?;
         let start = settings["started"]
@@ -78,6 +83,7 @@ impl Session {
             .map_err(|_| damaged("jobs/search.json"))?;
         let mut s = Self {
             done: vec![],
+            closed: vec![],
             open: None,
             w: START,
             at,
@@ -90,7 +96,7 @@ impl Session {
         for raw in rows {
             let row = from_canon(&raw);
             time(&row)?;
-            if row["id"] != format!("s{}", s.done.len() + 1) {
+            if row["id"] != s.question_id() {
                 return Err(invalid());
             }
             if row["kind"] == "ask" && s.open.is_none() {
@@ -107,6 +113,11 @@ impl Session {
                 s.open = Some(row);
             } else if row["kind"] == "answer" {
                 s.record(row)?
+            } else if row["kind"] == "close"
+                && matches!(row["reason"].as_str(), Some("removed" | "suspended"))
+                && s.open.take().is_some()
+            {
+                s.closed.push(s.question_id());
             } else {
                 return Err(invalid());
             }
@@ -245,7 +256,7 @@ impl Session {
         out
     }
 
-    fn next(&self, root: &Path, public: &Path, screen: &Path, states: &Value) -> Result<Value> {
+    fn next(&mut self, root: &Path, public: &Path, screen: &Path, states: &Value) -> Result<Value> {
         let mut pool = vec![];
         let suspended = cards::suspended(root)?;
         let deck = cards::states(root)?;
@@ -269,6 +280,26 @@ impl Session {
                 _ => "coding",
             };
             pool.push((format!("card:{id}"), group, item, deck.get(&id).cloned()));
+        }
+        if let Some(q) = &self.open {
+            if !pool.iter().any(|(key, ..)| q["item"] == *key) {
+                let reason = if q["item"]
+                    .as_str()
+                    .and_then(|key| key.strip_prefix("card:"))
+                    .is_some_and(|id| suspended.contains(id))
+                {
+                    "suspended"
+                } else {
+                    "removed"
+                };
+                let id = self.question_id();
+                append(
+                    root,
+                    &json!({"kind":"close","id":id,"at":self.at.to_rfc3339(),"reason":reason}),
+                )?;
+                self.closed.push(id);
+                self.open = None;
+            }
         }
         let plan = self.plan();
         let gap =
@@ -318,7 +349,7 @@ impl Session {
                 streak.min(3) as f64 / 3.,
                 if lapse { 1. } else { 0. },
             ];
-            let ask = json!({"kind":"ask","id":format!("s{}",self.done.len()+1),"at":self.at.to_rfc3339(),"item":key,"source":if g=="screen"{"screen"}else{"card"},"group":g,"topic":item["topic"],"phase":plan["phase"],"answers_before":n,"p":round(predict(self.w,x)),"p_fsrs":round(p),"x":x});
+            let ask = json!({"kind":"ask","id":self.question_id(),"at":self.at.to_rfc3339(),"item":key,"source":if g=="screen"{"screen"}else{"card"},"group":g,"topic":item["topic"],"phase":plan["phase"],"answers_before":n,"p":round(predict(self.w,x)),"p_fsrs":round(p),"x":x});
             append(root, &ask)?;
             ask
         };
@@ -400,6 +431,14 @@ pub fn run(
         || !plan["share_week"].is_object()
     {
         return Err(damaged(PLAN));
+    }
+    if grade
+        .as_ref()
+        .is_some_and(|g| s.closed.iter().any(|id| id == g.id))
+    {
+        return Err(TutorError::value(
+            "This question was closed. Run careerbrew study next.",
+        ));
     }
     if applied < s.done.len() as u64 {
         finish(root, &s, &mut states)?;
