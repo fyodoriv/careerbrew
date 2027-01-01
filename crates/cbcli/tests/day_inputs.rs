@@ -538,17 +538,16 @@ fn linked_inputs_keep_main_stops_before_any_write() {
     let sent = "day/pm-sent-2026-12-02.md";
     let receipt = "day/pm-sent-receipt-2026-12-02.json";
     let grade = ["day", "pm-grade"];
-    // Use earlier dates so current-day validation does not stop before the walker.
     let end = ["day", "end"];
     for (args, rel, text, code) in [
-        (end, "day/handoff-2026-12-02.json", None, 64),
-        (end, "day/log-2026-12-02.md", None, 64),
+        (end, "day/handoff-2026-12-03.json", None, 2),
+        (end, "day/log-2026-12-03.md", None, 64),
         (end, "day/plan-2026-12-02.json", None, 64),
-        (end, "day/pm-2026-12-02.md", None, 64),
-        (end, "day/work-2026-12-02.json", None, 64),
+        (end, "day/pm-2026-12-03.md", None, 64),
+        (end, "day/work-2026-12-03.json", None, 2),
         (end, "day/pm-edits.jsonl", None, 64),
         (end, "day/pm-resets.json", None, 64),
-        (["day", "send"], "day/pm-sending-2026-12-02.json", None, 64),
+        (["day", "send"], "day/pm-sending-2026-12-03.json", None, 64),
         (["day", "next"], feed, Some("{}"), 64),
         (["work", "focus"], feed, Some("{}"), 64),
         (["day", "next"], feed, Some("[1]"), 64),
@@ -577,10 +576,26 @@ fn linked_inputs_keep_main_stops_before_any_write() {
             put(&h, "settings.yaml", &format!("{SETTINGS}pm_slack: demo\n"));
             put(&h, "day/pm-shown-2026-12-02.json", r#"{"shown":"Draft"}"#);
         }
-        let before = common::data_tree(&h.data);
+        let mut expected = common::data_tree(&h.data);
         let out = run(&h, &args);
         assert_eq!(out.status.code(), Some(code), "{args:?} {rel} {out:?}");
-        assert_eq!(common::data_tree(&h.data), before, "{args:?} {rel}");
+        if args == end && code == 2 {
+            assert_eq!(String::from_utf8_lossy(&out.stdout).trim(),
+                format!("error: cannot read {rel}; fix it with `careerbrew data edit {rel}` or restore it from a good backup (breaks US-59)"));
+            let log = h.data.join("logs/events.jsonl");
+            let bytes = fs::read(&log).unwrap();
+            let event: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(event["event"], "cli.run");
+            if !expected
+                .iter()
+                .any(|(path, _)| path == &h.data.join("logs"))
+            {
+                expected.push((h.data.join("logs"), vec![]));
+            }
+            expected.push((log, bytes));
+            expected.sort();
+        }
+        assert_eq!(common::data_tree(&h.data), expected, "{args:?} {rel}");
         assert_eq!(fs::read_to_string(&target).ok().as_deref(), text);
         if args == ["day", "send"] && rel == sent {
             assert_eq!(String::from_utf8_lossy(&out.stdout).trim(),

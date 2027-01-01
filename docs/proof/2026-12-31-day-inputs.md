@@ -66,7 +66,7 @@ A lock or output written without reading its contents does not count.
 | `day/D.jsonl` | – | R³ | R³ | R | R | R | R | – | – | – | – | – | – |
 | `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 
-¹ Commands ignore links at records they do not read. Link refusals leave files unchanged except that sending with a linked current draft can still log the final `cli.run` event, as on main. These cases exit 64.
+¹ Commands ignore links at records they do not read. The marked cases exit 64. Link refusals leave files unchanged except for the final `cli.run` event when sending with a linked current draft or running `day end` with a linked current handoff or work record, as on main.
 ² Send keeps exit 2 and its existing message for a linked previous sent update, even with a malformed receipt.
 ³ Next and focus name today’s unreadable log and exit 1. A link or folder keeps exit 64.
 
@@ -82,7 +82,7 @@ Render checks work/update-chat.json for stale output. It tolerates damaged JSON 
 Only start reads work/update-success.json.
 The startup test checks 38 fixed names and 20 samples in both modes without Python (116 cases).
 The stray file test compares 16 names across 7 commands with a clean home (112 cases).
-The link test checks the exit code, data folder and target for 20 refusals.
+The link test checks the exit code, data folder and target for 20 refusals. The two current handoff and work links make `day end` exit 2 and name the unreadable file.
 Python stops at `day/handoff-old.json` with “Invalid isoformat string”. Native commands ignore it because it has no valid date.
 With an empty work week, PM grading uses yesterday and exits 0. Sending keeps exit 64.
 Start with refresh, web and watch disabled skips work/live-sources.yaml when building the day log.
