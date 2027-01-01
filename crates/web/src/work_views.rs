@@ -438,33 +438,6 @@ fn task_projects(ctx: &Context) -> Option<Vec<(String, String)>> {
     Some(linked)
 }
 
-/// `[x["url"] for x in priorities.links(t)]` for links stored as maps.
-fn task_urls(t: &Pairs) -> Option<Vec<String>> {
-    let links: &[Canon] = match mget(t, "links") {
-        None => &[],
-        Some(Canon::List(items)) => items,
-        Some(other) if !truthy(other) => &[],
-        Some(_) => return None,
-    };
-    let mut urls = Vec::new();
-    for raw in links {
-        // A plain text link goes through `parse_link`, which this port does not make.
-        let Canon::Map(x) = raw else { return None };
-        if !unique(x) {
-            return None;
-        }
-        let url = str_or_empty(mget(x, "url"))?;
-        // `[:URL_MAX]`, and `strip()`'s whitespace Rust's `trim` reads another way.
-        if url.chars().count() > 300 || url.contains(|c: char| ('\u{1c}'..='\u{1f}').contains(&c)) {
-            return None;
-        }
-        if !url.trim().is_empty() {
-            urls.push(url);
-        }
-    }
-    Some(urls)
-}
-
 fn evidence_records(ctx: &Context) -> Option<Vec<Canon>> {
     let path = ctx.root.join("work/evidence.jsonl");
     match std::fs::symlink_metadata(&path) {
@@ -583,7 +556,24 @@ fn priority(ctx: &Context) -> Option<J> {
         if !open {
             continue;
         }
-        let urls = task_urls(t)?;
+        match mget(t, "links") {
+            Some(Canon::List(items)) => {
+                for item in items {
+                    match item {
+                        Canon::Str(_) => (),
+                        Canon::Map(fields) if unique(fields) => (),
+                        _ => return None,
+                    }
+                }
+            }
+            Some(other) if truthy(other) => return None,
+            _ => (),
+        }
+        let task = careerbrew_setup::value::from_canon(&Canon::Map(t.clone()));
+        let urls = careerbrew_projects::priorities::links(&task)
+            .into_iter()
+            .map(|link| link["url"].as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()?;
         let title = str_or_empty(mget(t, "title"))?;
         let id = py_str(mget(t, "id")?)?;
         if es.is_empty() {

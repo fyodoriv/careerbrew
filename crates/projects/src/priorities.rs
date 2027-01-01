@@ -57,15 +57,20 @@ pub fn parse_link(value: &str) -> Value {
 pub fn parse_link_with_terms(value: &str, terms: &[String]) -> Value {
     use careerbrew_policy::outputs::{cut, uncut};
     let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
-    if is_web(&value) {
-        return json!({"label": "", "url": uncut(&value, 300, terms)});
+    let (label, url) = link_parts(&value);
+    json!({"label": cut(label, 80, terms), "url": uncut(url, 300, terms)})
+}
+
+fn link_parts(value: &str) -> (&str, &str) {
+    if is_web(value) {
+        return ("", value);
     }
     if let Some((label, rest)) = value.split_once('=') {
         if !label.trim().is_empty() && is_web(rest) {
-            return json!({"label": cut(label.trim(), 80, terms), "url": uncut(rest.trim(), 300, terms)});
+            return (label.trim(), rest.trim());
         }
     }
-    json!({"label": "", "url": uncut(&value, 300, terms)})
+    ("", value)
 }
 
 /// `priorities._short`: the host and the last path part, as `urlsplit` reads
@@ -97,19 +102,54 @@ fn short(url: &str) -> String {
 }
 
 pub fn links(task: &Value) -> Vec<Value> {
+    read_links(task, None)
+}
+
+/// Check the full label and address before parsing can shorten a text link.
+/// Only an over-limit field needs the request's redaction terms.
+pub fn display_links<'a>(
+    task: &Value,
+    terms: impl FnOnce() -> Option<&'a [String]>,
+) -> Option<Vec<Value>> {
+    let needs_terms = |label: &str, url: &str| {
+        !url.trim().is_empty()
+            && (url.chars().nth(300).is_some()
+                || label.chars().nth(80).is_some()
+                || (label.is_empty() && short(url).chars().nth(80).is_some()))
+    };
+    for link in task["links"].as_array().into_iter().flatten() {
+        let long = if let Some(value) = link.as_str() {
+            let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+            let (label, url) = link_parts(&value);
+            needs_terms(label, url)
+        } else {
+            needs_terms(&text(field(link, "label")), &text(field(link, "url")))
+        };
+        if long {
+            return Some(read_links(task, Some(terms()?)));
+        }
+    }
+    Some(links(task))
+}
+
+fn read_links(task: &Value, display: Option<&[String]>) -> Vec<Value> {
+    use careerbrew_policy::outputs::{cut, uncut};
     let mut out = Vec::new();
     for raw in task["links"].as_array().into_iter().flatten() {
         let link = if raw.is_string() {
-            parse_link(&text(Some(raw)))
+            parse_link_with_terms(&text(Some(raw)), display.unwrap_or_default())
         } else {
             raw.clone()
         };
         let url = text(field(&link, "url"));
         if !url.trim().is_empty() {
             let label = text(field(&link, "label"));
-            out.push(
-                json!({"label": if label.is_empty() { short(&url) } else { label }, "url": url}),
-            );
+            let label = if label.is_empty() { short(&url) } else { label };
+            if let Some(terms) = display {
+                out.push(json!({"label":cut(&label, 80, terms), "url":uncut(&url, 300, terms)}));
+            } else {
+                out.push(json!({"label":label, "url":url}));
+            }
         }
     }
     out
