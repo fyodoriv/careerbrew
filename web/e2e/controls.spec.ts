@@ -147,7 +147,6 @@ const STEPS: Record<string, Record<string, unknown>> = {
 
 const VISITS: Visit[] = [
   { view: "Dashboard", state: "as seeded", hash: "dashboard", ready: heading("Right now") },
-  { view: "Dashboard", state: "the browser refused the clipboard", hash: "dashboard", ready: heading("Right now"), after: refuseCopy("Copy update") },
   {
     view: "Dashboard", state: "an open promise (issue #268)", hash: "dashboard", ready: heading("Commitments (1)"),
     before: (_page, ctx) => ctx.patch("**/api/promises", () => ({ steps: { research: "research it" }, promises: [{ name: "promise-0000abcd", title: "Look into the timeout", to: "Sam", due: "", overdue: false, made_at: STARTED, url: "https://example.com/t", parent: "", next: "research", steps: {}, closed: "" }] })),

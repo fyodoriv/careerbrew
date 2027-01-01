@@ -1,12 +1,10 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { NOW, OUT, TOKEN } from "../playwright.config";
-import { longDay } from "../src/dates";
 import { openView } from "./open-view";
 
-// US-59, issue #145: a Copy update button next to the day's heading, at the top of Today and Dashboard, copies the
-// PM update in one click: the body only when pm_send_via is slack, the subject line first when it is email.
-// Bullets and indentation stay, with delimited URLs in the plain fallback.
+// US-59: Dashboard opens the draft in Today. One button copies the editor's current text.
+// Slack gets the body and email puts the subject first. The plain fallback keeps bullets, indentation and links.
 
 const TODAY = NOW.slice(0, 10);
 const HEADERS = { "X-Careerbrew-Token": TOKEN };
@@ -39,30 +37,37 @@ async function open(page: Page, view: "Today" | "Dashboard") {
   await show(page, view);
 }
 
-// The day's heading can come from the page's cached day log (issue #142). On Today the PM card then shows an
-// refresh note above the box. The space stays after refresh (#1032). Wait for fresh content before copying.
 async function show(page: Page, view: "Today" | "Dashboard") {
   await openView(page, view);
-  await expect(page.getByRole("heading", { level: 2, name: longDay(TODAY) })).toBeVisible();
-  for (const block of view === "Today" ? ["copy-update", "pm-update"] : ["copy-update"]) {
-    await expect(page.locator(`[data-block="${block}"]`)).toHaveAttribute("data-daylog-fresh", "true");
-  }
+  if (view === "Today") await expect(page.locator('[data-block="pm-update"]')).toHaveAttribute("data-daylog-fresh", "true");
+}
+
+async function openDraftFromDashboard(page: Page) {
+  const link = page.getByRole("link", { name: "Open daily update", exact: true });
+  await link.focus();
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
+  const section = page.locator('details[data-section="update"]');
+  await expect(section).toHaveAttribute("open", "");
+  await expect(section.locator("summary")).toBeFocused();
+  await expect(page.getByLabel("PM update")).toBeVisible();
+  return section;
 }
 
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 const copyButton = (page: Page) => page.getByRole("button", { name: "Copy update", exact: true });
 
 test("US-59 has one daily update copy action beside the draft", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/#/dashboard&token=${TOKEN}`);
   await expect(page.getByRole("heading", { name: "Right now", exact: true })).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem("careerbrew-open"));
   await expect.soft(copyButton(page), "Dashboard has no daily update copy action").toHaveCount(0);
 
-  await openView(page, "Today");
-  const section = page.locator('details[data-section="update"]');
-  if (!(await section.evaluate((el: HTMLDetailsElement) => el.open))) await section.locator("summary").click();
-  await expect(page.getByLabel("PM update")).toBeVisible();
+  const section = await openDraftFromDashboard(page);
   await expect.soft(section.getByRole("button", { name: /^Copy(?: update)?$/ }), "Today has one copy action").toHaveCount(1);
-  await expect(section.getByRole("button", { name: "Copy update", exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Copy update", exact: true })).toBeEnabled();
+  await expect(section.locator("summary")).toBeInViewport();
 });
 
 test("Copy update on Today copies the body without the subject for Slack, as Slack-ready text", async ({ page }) => {
@@ -88,10 +93,11 @@ test("Copy update on Today copies the body without the subject for Slack, as Sla
   await expect(page.locator("[data-pm-source]")).toHaveText(/^generated draft · /);
 });
 
-test("Copy update on Dashboard puts the subject first for email", async ({ page }) => {
+test("Copy update after opening the draft from Dashboard puts the subject first for email", async ({ page }) => {
   await setVia(page, "email");
   try {
     await open(page, "Dashboard");
+    await openDraftFromDashboard(page);
     const pm = (await (await page.request.get("/api/daylog", { headers: HEADERS })).json()).pm as { subject: string; body: string };
     expect(pm.subject).toBe(`Daily update ${TODAY}`);
     await copyButton(page).click();
@@ -292,25 +298,43 @@ async function saveFixtureDraft(page: Page, text: string) {
   expect(response.status(), "BLOCKED: fixture draft could not be saved").toBe(200);
 }
 
-test("Today opens with the PM box in its final place, after the cached day log is replaced (issue #864)", async ({ page }) => {
-  await page.goto(`/#token=${TOKEN}`);
-  await expect(page.locator('[data-block="copy-update"]')).toHaveAttribute("data-daylog-fresh", "true");  // Dashboard filled the cache
+test("reopening the draft blocks stale copy until the new day log arrives", async ({ page }) => {
+  const denied = await recordClipboard(page);
+  await setVia(page, "slack");
+  await saveFixtureDraft(page, BILL_DRAFT);
+  await open(page, "Today");
+  await expect(page.getByLabel("PM update")).toHaveValue(BILL_DRAFT);
+  await openView(page, "Dashboard");
+  await saveFixtureDraft(page, DESIGN_DRAFT);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/daylog", async (route) => {
-    if (route.request().method() === "GET") await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (route.request().method() === "GET") await held;
     await route.continue();
   });
-  await show(page, "Today");
-  const block = page.locator('[data-block="pm-update"]');
-  expect(await block.getAttribute("data-daylog-fresh")).toBe("true");
-  expect(await block.locator(".updated").count()).toBe(0);  // no "refreshing…" note left to vanish above the box
+  try {
+    await openDraftFromDashboard(page);
+    await expect(page.getByLabel("PM update")).toHaveValue(BILL_DRAFT);
+    await expect(copyButton(page)).toBeDisabled();
+    await expect(page.locator('[data-block="pm-update"]')).toHaveAttribute("data-daylog-fresh", "false");
+    expect(await attempts(page)).toEqual([]);
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await expect(page.getByLabel("PM update")).toHaveValue(DESIGN_DRAFT);
+  await copyButton(page).click();
+  expect((await settledCopy(page)).plain).toBe(DESIGN_PLAIN);
+  expect(denied).toEqual([]);
 });
 
-test("PM rich Copy #376 P01 Today inline Copy preserves the parenthesized link", async ({ page }, info) => {
+test("PM rich Copy #376 P01 Today Copy update preserves the parenthesized link", async ({ page }, info) => {
   const denied = await recordClipboard(page);
   await setVia(page, "slack");
   await open(page, "Today");
   await page.getByLabel("PM update").fill(BILL_DRAFT);
-  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await copyButton(page).click();
   const copied = await settledCopy(page);
   const html = copied.html ? await inspectHtml(page, copied.html) : null;
   expect(denied, "BLOCKED: unexpected request").toEqual([]);
@@ -322,11 +346,12 @@ test("PM rich Copy #376 P01 Today inline Copy preserves the parenthesized link",
   });
 });
 
-test("PM rich Copy #376 P02 Dashboard header Copy preserves balanced destination parentheses", async ({ page }, info) => {
+test("PM rich Copy #376 P02 Copy update reached from Dashboard preserves balanced destination parentheses", async ({ page }, info) => {
   const denied = await recordClipboard(page);
   await setVia(page, "slack");
   await saveFixtureDraft(page, DESIGN_DRAFT);
   await open(page, "Dashboard");
+  await openDraftFromDashboard(page);
   await expect(page.locator("[data-pm-source]")).toHaveAttribute("data-pm-source", "edit");
   await copyButton(page).click();
   const copied = await settledCopy(page);
@@ -347,7 +372,7 @@ test("PM rich Copy #376 C01 no-link Slack copy keeps bullets and indentation", a
   await open(page, "Today");
   const plain = "• Billing: draft\n    ◦ next: review";
   await page.getByLabel("PM update").fill(plain);
-  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await copyButton(page).click();
   expect((await settledCopy(page)).plain).toBe(plain);
   expect(denied).toEqual([]);
 });
@@ -358,7 +383,7 @@ test("PM rich Copy #376 C02 email stays on the existing subject and plain-body p
   try {
     await open(page, "Today");
     await page.getByLabel("PM update").fill(BILL_DRAFT);
-    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await copyButton(page).click();
     expect(await settledCopy(page)).toEqual({ method: "plain", accepted: true, plain: `Daily update ${TODAY}\n\n${BILL_BEFORE}` });
     expect(denied).toEqual([]);
   } finally {
@@ -371,7 +396,7 @@ test("PM rich Copy #376 C03 clipboard fallback preserves selected manual text", 
   await setVia(page, "slack");
   await saveFixtureDraft(page, BILL_DRAFT);
   for (const mode of COPY_AFTER ? ["missing-rich", "reject-rich", "reject-both"] as const : ["reject-both"] as const) {
-    await open(page, "Dashboard");
+    await open(page, "Today");
     await policy(page, mode);
     await copyButton(page).click();
     if (mode === "reject-both") {
@@ -397,7 +422,7 @@ if (COPY_AFTER) {
     await open(page, "Today");
     const inert = '[bad](javascript:alert(1)) [credentials](https://name:sample@example.com/path) <img src="https://example.com/pixel"> ![image](https://example.com/image) `[literal](https://example.com/code)`';
     await page.getByLabel("PM update").fill(`[safe](${BILL}) ${inert}`);
-    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await copyButton(page).click();
     const copied = await settledCopy(page);
     expect(copied.plain).toBe(`safe <${BILL}> ${inert}`);
     const html = copied.html ? await inspectHtml(page, copied.html) : null;

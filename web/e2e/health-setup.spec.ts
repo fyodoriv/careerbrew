@@ -53,9 +53,11 @@ test("source-health baseline rechecks both pages while either is pending", async
 });
 
 test("cached Today data stays unready while its own fresh request is held", async ({ page }) => {
-  await page.goto(`/#/dashboard&token=${TOKEN}`);
-  const copy = page.locator('[data-block="copy-update"]');
-  await expect(copy).toHaveAttribute("data-daylog-fresh", "true");
+  await page.goto(`/#/today&token=${TOKEN}`);
+  const editor = page.locator('[data-block="pm-update"]');
+  await expect(editor).toHaveAttribute("data-daylog-fresh", "true");
+  await page.goto("/#/dashboard");
+  await expect(page.getByRole("link", { name: "Open daily update" })).toBeVisible();
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
   let requests = 0;
@@ -69,14 +71,12 @@ test("cached Today data stays unready while its own fresh request is held", asyn
   let ready: Promise<void> | undefined;
   try {
     await page.goto("/#/today");
-    // Both Today cards share one request (#1032).
+    // Ignore the probe and require the current editor’s own request.
     await expect.poll(() => requests).toBeGreaterThanOrEqual(1);
     ready = waitForTodayDayLogs(page, [tracker]).then(() => { baselineReady = true; });
     await page.evaluate(async token => { const response = await fetch("/api/daylog", { headers: { "X-Careerbrew-Token": token, "X-Careerbrew-Test-Probe": "1" } }); await response.json(); }, TOKEN);
     await expect.poll(() => requests).toBeGreaterThanOrEqual(2);
-    const markers = page.locator('[data-block="copy-update"], [data-block="pm-update"]');
-    await expect(markers).toHaveCount(2);
-    expect(await markers.evaluateAll(nodes => nodes.some(node => node.getAttribute("data-daylog-fresh") !== "true"))).toBe(true);
+    await expect(editor).toHaveAttribute("data-daylog-fresh", "false");
     expect(baselineReady).toBe(false);
   } finally {
     release();
