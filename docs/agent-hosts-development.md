@@ -536,6 +536,20 @@ Prediction recorded against 97555bc51, before the change.
   a changed byte or one removal of a previous command’s lock.
 - **Anchor** — US-46 and both reviews of #3521 on a3d2f17dd.
 
+### Recover an interrupted compatibility lock (#3521)
+
+- **Hypothesis** — A crash can leave a new empty directory that looks like
+  an older command’s lock. Publishing a distinct link in one operation
+  should prevent older directory removal and let the next request recover.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Interrupt a real command at publication or final release. Age its locks
+  and request the exercise again. Try removing the published path as an
+  older directory owner would.
+- **Success** — Two recoveries, zero successful removals by an older caller,
+  one terminal per draft and no changed answers.
+- **Pivot** — One stranded lock, duplicate creation or lost answer stops rollout.
+- **Anchor** — US-46 and both reviews of #3521 on 395480b5f.
+
 ### Recover a refused request inside the panel (#3460)
 
 - **Hypothesis** — Generic errors still suggest opening another browser. A hidden approval tab keeps requesting codes, preventing the desktop service from going idle.
