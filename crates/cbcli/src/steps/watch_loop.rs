@@ -766,9 +766,9 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
         || rel.starts_with("day/pm-")
-        // Only the updater reads its stamp. The watcher uses search.json,
-        // never the career center's target or weekly plan.
-        || rel == "work/update-success.json"
+        // A watch turn reads neither the startup stamp nor the render record.
+        || matches!(rel, "work/update-success.json" | "work/update-chat.json")
+        // The watcher uses search.json, never the career center's target or weekly plan.
         || matches!(rel, "jobs/daily-scan.json" | "jobs/inbox.jsonl" | "jobs/target.yaml" | "jobs/search-plan.json")
         || rel.starts_with("career-ops/")
         // The weekly numbers keep their machine id and review rows.
@@ -877,9 +877,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
             ..crate::steps::rust23::watch_damage::stop(problem)
         });
     }
-    if let Some(problem) =
-        crate::steps::rust23::watch_damage::manual_files(&vault.store(), &ctx.root)
-    {
+    if let Some(problem) = crate::steps::rust23::watch_damage::manual_files(&vault.store(), ctx) {
         handover::clear_blame();
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
@@ -1689,7 +1687,7 @@ fn every_day_input_has_a_watch_decision() {
     fs::create_dir(&root).unwrap();
     fs::write(root.join(".plaintext"), "").unwrap();
     let samples = [
-        "plugins/sample.yaml",
+        "plugins/sample/plugin.yaml",
         "ladders/sample.yaml",
         "work/agents/events.jsonl",
         "work/live/state.json",
@@ -1702,7 +1700,7 @@ fn every_day_input_has_a_watch_decision() {
         "out/reports/job-switch-sample.json",
     ];
     // Without a lock the watcher cannot verify plugin inputs.
-    let refused = ["plugins/sample.yaml"];
+    let refused = ["plugins/sample/plugin.yaml"];
     let extra = |rel: &str| work_extra(&root, &[], rel);
     for rel in rust15::DAY_INPUTS
         .iter()

@@ -610,6 +610,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
             ending: true,
             team: true,
             clock_end: by_clock,
+            reader: (!by_clock).then_some(super::DayReader::End),
             // A watch pass has already validated the cycle fields. The end
             // uses the same declared steps to build its final plan.
             daily: true,

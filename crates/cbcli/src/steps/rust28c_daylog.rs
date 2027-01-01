@@ -303,6 +303,7 @@ fn unread_by_web_log(relative: &str) -> bool {
         "jobs/notion-board.json"
             | "out/standup.html"
             | "review.jsonl"
+            | "work/live-sources.yaml"
             | "work/standup-notes.json"
             | "work/standup.json"
     ) || ["career-ops/", "library/", "prep/", "tutor/decks/"]
@@ -518,6 +519,7 @@ fn log_home_inputs(
     day: super::Day,
     calendars: bool,
     web: bool,
+    reader: Option<super::DayReader>,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<super::Home> {
     home(
@@ -525,6 +527,7 @@ fn log_home_inputs(
         day,
         true,
         true,
+        reader,
         &|rel| {
             matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
         || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
@@ -570,7 +573,7 @@ pub(in crate::steps) fn accepts_watch_inputs(
     also: &dyn Fn(&str) -> bool,
 ) -> bool {
     let day = super::Day(plan::due_days("2026-12-03", 0).unwrap());
-    log_home_inputs(root, day, true, false, also).is_some()
+    log_home_inputs(root, day, true, false, None, also).is_some()
 }
 
 fn save<T>(
@@ -649,6 +652,13 @@ fn save<T>(
         View::Log(day) => *day,
         _ => None,
     };
+    let reader = match &view {
+        View::Grading(_) => Some(super::DayReader::Grade),
+        View::Log(_) | View::Watch(..) | View::CheckWatch => Some(super::DayReader::Log),
+        View::Sending(_) => Some(super::DayReader::Send),
+        View::End { .. } => Some(super::DayReader::End),
+        _ => None,
+    };
     let cfg = match view {
         View::Grading(cfg) | View::Sending(cfg) | View::End { cfg: Some(cfg), .. } => *cfg,
         _ => read_cfg()?,
@@ -691,8 +701,16 @@ fn save<T>(
     };
     let report_clock = other_clock.as_ref().unwrap_or(&today);
     let day = report_clock.day.0;
-    let load_home =
-        |day| log_home_inputs(root, day, calendars || today.remote_calendars, web, also);
+    let load_home = |day| {
+        log_home_inputs(
+            root,
+            day,
+            calendars || today.remote_calendars,
+            web,
+            reader,
+            also,
+        )
+    };
     let log_home = load_home(report_clock.day)?;
     // Both hand-overs come before the plan, which may fetch a calendar.
     let questions = log_home.questions.as_deref()?;

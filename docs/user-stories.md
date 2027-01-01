@@ -3244,6 +3244,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given a merged PR on an issue that stays open, when I continue it, then no finish is recorded and the task keeps its place.
   - Given a stopped worker with an open PR, when I continue from the same checkout with its latest handle, then the task keeps its original start day. A fresh reservation still excludes it.
   - Given a verified watcher return with an open PR from before the allowance and confirmed absence of a row, when the next worker continues the same checkout, then it takes the board claim once and writes no allowance place.
+  - Given automatic restarts on a personal machine, when two watchers see the same eligible return, then only one starts a chat. A missing check leaves the reason in the claim list. A timeout or unclear reply holds the place for manual review. Returned tasks appear separately from held claims.
   - Given an assigned issue, when I reserve it, then it stays blocked until its assignee unassigns it.
   - Given active work, when I preview, then it is listed apart and takes no slot for new tasks.
   - Given ten finished tasks outside the rebuild, when I measure, then I see the goal share with and without the rebuild. With fewer, it stays `no data`.

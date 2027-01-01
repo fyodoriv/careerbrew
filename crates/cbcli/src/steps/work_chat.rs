@@ -43,7 +43,7 @@ pub(super) fn save_error(action: &str, error: StoreError) -> String {
     format!("Cannot {action}: {reason}. {KEEP}")
 }
 
-fn regular(path: &Path) -> Option<File> {
+pub(super) fn regular(path: &Path) -> Option<File> {
     if !path.symlink_metadata().ok()?.is_file() {
         return None;
     }

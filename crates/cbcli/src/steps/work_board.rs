@@ -460,7 +460,12 @@ fn listing_from_ps<'a>(board: &'a Board, output: Option<&str>) -> repair::Plan<'
     })
 }
 
-pub(super) fn list(ctx: &Ctx, show: bool, json: bool) -> Result<Vec<String>> {
+pub(super) fn list(
+    ctx: &Ctx,
+    show: bool,
+    json: bool,
+    returned: &mut Vec<String>,
+) -> Result<Vec<String>> {
     let path = ctx.root.join(FILE);
     if !path.try_exists().map_err(|e| error("read", e.into()))? {
         return Ok(vec![]);
@@ -499,6 +504,9 @@ pub(super) fn list(ctx: &Ctx, show: bool, json: bool) -> Result<Vec<String>> {
             format!("  {resource}  session {}  since {}{hint}\n", r.chat, r.at)
         };
         lines.push(line);
+    }
+    if plan.is_some() {
+        super::work_restart::list(ctx, &vault.store(), &board, show, json, returned);
     }
     Ok(lines)
 }

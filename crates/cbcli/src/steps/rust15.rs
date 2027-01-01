@@ -1497,7 +1497,7 @@ const INIT_KEYS: [&str; 3] = ["ladder", "target_level", "backup_targets"];
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
-    plan_home_with(root, dir, None, &|rel| shared_home_file(root, rel))
+    plan_home_with(root, dir, None, None, &|rel| shared_home_file(root, rel))
 }
 
 /// The files a home in daily use may hold beside the inputs of `plan.build`:
@@ -1512,12 +1512,13 @@ pub(super) fn shared_home_file(root: &Path, rel: &str) -> bool {
 
 /// True for a folder that can hold a file a day command reads. The walkers
 /// open no other folder, so nothing in one can stop the day.
-pub(super) fn day_folder(rel: &str) -> bool {
+pub(super) fn day_folder(rel: &str, path: &Path) -> bool {
     matches!(
         rel,
         "day" | "growth" | "jobs" | "out" | "out/reports" | "tutor" | "work"
     ) || matches!(rel, "work/agents" | "work/feed" | "work/live")
-        || matches!(rel.split('/').next(), Some("ladders" | "plugins"))
+        || matches!(rel, "ladders" | "plugins")
+        || rel.starts_with("plugins/") && path.is_dir()
 }
 
 pub(super) const BOARD_FILES: &[&str] = &["work/board.jsonl", "work/.board.jsonl.lock"];
@@ -1544,7 +1545,7 @@ pub(super) const DAY_INPUTS: &[&[&str]] = &[
         "work/standup.json",
         "work/tasks.yaml",
         "work/team.yaml",
-        "work/update-success.json",
+        "work/update-chat.json",
         "work/feed/direct-cycle.json",
         "work/feed/events.jsonl",
         "work/feed/feed-cycle.json",
@@ -1578,43 +1579,164 @@ pub(super) fn day_input(rel: &str) -> bool {
     };
     let records = |rest: &str| rest.ends_with(".json") || rest.ends_with(".jsonl");
     match folder {
-        "plugins" | "ladders" => true,
+        "plugins" => name.contains('/'),
+        "ladders" => {
+            !name.contains('/')
+                && name
+                    .strip_suffix(".yaml")
+                    .is_some_and(|stem| !stem.is_empty())
+        }
         "work" => ["agents/", "live/"]
             .iter()
             .any(|sub| name.strip_prefix(sub).is_some_and(records)),
-        "day" if !sync_copy(name) => {
-            ["handoff-", "log-", "plan-", "pm-", "work-"]
-                .iter()
-                .any(|prefix| name.starts_with(prefix))
-                || name.strip_suffix(".jsonl").is_some_and(day_form)
-        }
+        "day" => matches!(name, "pm-edits.jsonl" | "pm-resets.json") || dated_input(name),
         "out" => name.starts_with("reports/job-switch-"),
         _ => false,
     }
 }
 
-/// A copy a sync program leaves beside a dated day file, such as
-/// `log-2026-12-27 2.md`: more follows the date. No day command reads it.
-fn sync_copy(name: &str) -> bool {
-    // Only the matching prefix is followed by a date.
-    [
-        "log-",
-        "plan-",
-        "pm-",
-        "pm-sending-",
-        "pm-sent-",
-        "pm-sent-outcome-",
-        "pm-sent-receipt-",
-        "pm-shown-",
-        "work-",
-        "handoff-",
-    ]
-    .iter()
-    .filter_map(|prefix| name.strip_prefix(prefix))
-    .any(|rest| {
-        rest.get(..10).is_some_and(day_form)
-            && !matches!(rest.get(10..), Some(".json" | ".jsonl" | ".md"))
-    })
+/// Which records participate in each full reader (#3494). Shortcuts keep
+/// their stricter preconditions so a record can still select the full reader.
+/// A due feed turn owns live inputs, even when it runs beside a day step.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DayReader {
+    Plan,
+    Next,
+    Focus,
+    Log,
+    Grade,
+    Send,
+    End,
+    Workday,
+    Render,
+    Run,
+}
+
+impl DayReader {
+    pub(super) fn reads(self, rel: &str) -> bool {
+        use DayReader::*;
+        let workday = matches!(self, Workday | Render | Run);
+        let pm = matches!(self, Grade | Send | End);
+        let report = pm || self == Log;
+        let watch = self == Log && crate::handover::checking_watch_inputs();
+        match rel {
+            "work/live-sources.yaml"
+            | "work/standup.json"
+            | "work/feed/direct-cycle.json"
+            | "work/feed/feed-cycle.json" => false,
+            // A turn regenerates the inbox. A standalone log only ranks saved questions.
+            "day/suggestions.jsonl" => watch,
+            "day/signal-resets.json" => report,
+            // Workday plans can recover a shown update from the feed. A free
+            // window in next or focus can use events to suggest an open ask.
+            "work/feed/originals.jsonl" => report || workday,
+            "work/feed/events.jsonl" => report || workday || matches!(self, Next | Focus),
+            "day/inbox.json" => report || self == Run,
+            "work/sessions.json" | "work/agents/events.jsonl" => pm || workday,
+            // Manual turns check both paths before learning from sent updates.
+            "day/pm-edits.jsonl" | "day/pm-resets.json" => pm || watch,
+            "day/loops.json" | "day/work-history.json" => workday || self == End,
+            "work/update-chat.json" => self == Render,
+            "growth/days.jsonl" => matches!(self, Run | End),
+            "work/team.yaml" => self == Run,
+            "goals.yaml" | "work/projects.yaml" => true,
+            "jobs/search.json" => !unread_search(rel),
+            // Manual turns list the board and refuse a folder in its place.
+            _ if BOARD_FILES.contains(&rel) => watch,
+            _ if rel.starts_with("work/live/") || rel.starts_with("work/agents/") => false,
+            _ if rel.starts_with("ladders/") => !workday && rel.ends_with(".yaml"),
+            _ if rel.starts_with("out/reports/job-switch-") => !workday,
+            _ if rel.starts_with("day/pm-sending-") => self == Send,
+            _ if pm_plan_file(rel) => pm || workday,
+            _ if dated_day_file(rel, "work-", ".json") => pm || workday || watch,
+            _ if dated_day_file(rel, "pm-shown-", ".json") => pm || workday,
+            _ if rel.starts_with("day/pm-") => pm,
+            _ if rel.starts_with("day/log-") => report,
+            _ if rel.starts_with("day/handoff-") => self == End,
+            _ if dated_day_file(rel, "", ".jsonl") => self != Plan && !workday,
+            _ if matches!(rel, ".plaintext" | "settings.yaml" | "machine.yaml")
+                || super::rust28c::output_terms_file(rel)
+                || plugin_file(rel) =>
+            {
+                true
+            }
+            _ => {
+                !workday
+                    || self == Run
+                        && matches!(
+                            rel,
+                            "metrics.jsonl" | "work/evidence.jsonl" | "work/tasks.yaml"
+                        )
+            }
+        }
+    }
+
+    // Defer even the file type until the hint or PM lookup needs this record.
+    pub(super) fn deferred(self, rel: &str) -> bool {
+        match self {
+            Self::Next | Self::Focus => rel == "work/feed/events.jsonl",
+            Self::Render if rel == "work/update-chat.json" => true,
+            Self::Run | Self::Render | Self::Workday => {
+                matches!(rel, "work/feed/events.jsonl" | "work/feed/originals.jsonl")
+                    || dated_day_file(rel, "pm-shown-", ".json")
+            }
+            _ => false,
+        }
+    }
+
+    /// The planner, PM snapshot, draft and send readers validate their own data.
+    /// Their inputs need no second shape check in the directory walker.
+    pub(super) fn handled(self, rel: &str) -> bool {
+        (self == Self::End && rel.starts_with("ladders/") && super::rust28c::output_terms_file(rel))
+            || pm_plan_file(rel)
+            || dated_day_file(rel, "pm-", ".md")
+            || dated_day_file(rel, "pm-shown-", ".json")
+            || (self == Self::Send && dated_day_file(rel, "pm-sending-", ".json"))
+            || matches!(
+                rel,
+                "day/pm-edits.jsonl"
+                    | "day/pm-resets.json"
+                    | "day/signal-resets.json"
+                    | "work/feed/originals.jsonl"
+                    | "work/agents/events.jsonl"
+            )
+            || matches!(
+                rel,
+                "jobs/target.yaml"
+                    | "jobs/search-plan.json"
+                    | "tutor/exercise-attempts.jsonl"
+                    | "tutor/synced-solved.json"
+                    | "work/outlook-auth.json"
+            )
+            || rel.starts_with("out/reports/job-switch-")
+    }
+}
+
+fn dated_input(name: &str) -> bool {
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    let Some((prefix, day)) = stem.split_at_checked(stem.len().saturating_sub(10)) else {
+        return false;
+    };
+    matches!(
+        (extension, prefix),
+        (
+            "json",
+            "handoff-"
+                | "plan-"
+                | "work-"
+                | "pm-sending-"
+                | "pm-sent-outcome-"
+                | "pm-sent-receipt-"
+                | "pm-shown-"
+        ) | ("md", "log-" | "pm-" | "pm-sent-")
+            | ("jsonl", "")
+    ) && input_date(day)
+}
+
+fn input_date(day: &str) -> bool {
+    day_form(day) && !day.starts_with("0000") && day.parse::<chrono::NaiveDate>().is_ok()
 }
 
 /// A copy a sync tool leaves beside a handoff, such as
@@ -1623,7 +1745,8 @@ fn sync_copy(name: &str) -> bool {
 pub(super) fn handoff_copy(rel: &str) -> bool {
     rel.strip_prefix("day/handoff-")
         .and_then(|rest| rest.strip_suffix(".json"))
-        .is_some_and(|stem| stem.len() > 10)
+        .and_then(|stem| stem.split_at_checked(10))
+        .is_some_and(|(day, suffix)| !suffix.is_empty() && input_date(day))
 }
 
 /// The inputs that `plan.build` and the commands on it never open, except the
@@ -1715,7 +1838,7 @@ fn stores_ok(root: &Path) -> bool {
 }
 
 /// `agents.load` reads each row as a mapping.
-fn agent_events_ok(root: &Path) -> bool {
+pub(super) fn agent_events_ok(root: &Path) -> bool {
     let rel = root.join("work/agents/events.jsonl");
     if !rel.exists() {
         return true;
@@ -1807,8 +1930,7 @@ fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
 // The dispatcher checks plugin steps and resources. Keep the separate
 // day start and day run callers on their own original input set.
 pub(super) fn used_day_file(rel: &str) -> bool {
-    rel == "work/update-success.json"
-        || rel == "day/work-history.json"
+    matches!(rel, "work/update-chat.json" | "day/work-history.json")
         || session_file_ok(rel)
         || start_file_ok(rel)
         || end_first::end_file_ok(rel)
@@ -1877,16 +1999,20 @@ fn plan_home_with(
     root: &Path,
     dir: &Path,
     linked_day: Option<&Path>,
+    reader: Option<DayReader>,
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok().at(Stage::FOLDER)? {
         let path = entry.ok()?.path();
         let rel = path.strip_prefix(root).ok()?.to_str()?;
+        if day_input(rel) && reader.is_some_and(|r| !r.reads(rel) || r.deferred(rel)) {
+            continue;
+        }
         let Some(mut meta) = super::day_entry(&path).ok().at(Stage::FILE_METADATA)? else {
             continue;
         };
         if meta.file_type().is_symlink() {
-            if !day_input(rel) && !day_folder(rel) {
+            if !day_input(rel) && !day_folder(rel, &path) {
                 continue;
             }
             if rel == "settings.yaml" && path.is_file() {
@@ -1897,7 +2023,7 @@ fn plan_home_with(
             {
                 return None;
             } else {
-                plan_home_with(root, &path, linked_day, extra)?;
+                plan_home_with(root, &path, linked_day, reader, extra)?;
                 continue;
             }
         }
@@ -1911,13 +2037,14 @@ fn plan_home_with(
             {
                 return None;
             }
-            if day_folder(rel) && Some(path.as_path()) != linked_day {
-                plan_home_with(root, &path, linked_day, extra)?;
+            if day_folder(rel, &path) && Some(path.as_path()) != linked_day {
+                plan_home_with(root, &path, linked_day, reader, extra)?;
             }
             continue;
         }
         if day_input(rel)
             && !handoff_copy(rel)
+            && !reader.is_some_and(|r| r.handled(rel))
             && !plan_file_ok(rel)
             && !initial_list_ok(root, rel)
             && !extra(rel)
@@ -2286,6 +2413,7 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
+            reader: Some(DayReader::Run),
             read_unmarked: true,
             empty_days: true,
             team: true,
@@ -2321,6 +2449,7 @@ fn writable_plan(ctx: &Ctx, team: bool, question_sources: bool) -> Option<Plan> 
 
 fn day_opts() -> Opts {
     Opts {
+        reader: Some(DayReader::Workday),
         used: true,
         records: true,
         daily: true,
@@ -2335,6 +2464,7 @@ fn day_opts() -> Opts {
 /// What a command lets `plan_with` accept beyond `plan`'s home.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Opts {
+    pub(super) reader: Option<DayReader>,
     /// A plan reader can open sealed records even when the process sets
     /// encryption off and the folder has no plaintext marker.
     pub(super) read_unmarked: bool,
@@ -2423,7 +2553,8 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     } else {
         None
     };
-    plan_home_with(root, root, linked_day.as_deref(), &|rel| {
+    let reader = opts.reader;
+    plan_home_with(root, root, linked_day.as_deref(), reader, &|rel| {
         (opts.started && start_file_ok(rel))
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && (end_first::end_file_ok(rel) || end_first::configured_file(rel)))
@@ -2653,6 +2784,22 @@ pub(super) fn plugin_steps(installed: &[Installed]) -> Vec<(String, Value)> {
         .collect()
 }
 
+pub(super) fn unread_record(rel: &str) -> Outcome {
+    super::rust28c::damaged_stop(format!("Cannot read {rel}. Restore it from a good backup."))
+}
+
+pub(super) fn pm_input_stop(root: &Path, prior: &str) -> Option<Outcome> {
+    let rel = careerbrew_day::pm_learn::damaged_input(root, prior)?;
+    if rel == careerbrew_day::pm_learn::sent_relative(prior) {
+        let mut stop = super::rust28c::damaged_stop(format!(
+            "Cannot read the previous workday's sent PM update ({rel}). Restore it from a good backup before sending."
+        ));
+        stop.code = 2;
+        return Some(stop);
+    }
+    Some(unread_record(&rel))
+}
+
 /// Read the plan's PM inputs under the previous workday's sent-day lock
 /// and then the feed lock, as `pm_promises.view` does.
 pub(super) fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
@@ -2792,6 +2939,9 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // the corporate one with its never-push rule, is not this function's.
     personal_role(root)?;
     let plan = plan(ctx)?;
+    if let Some(stop) = pm_input_stop(root, &plan.prior) {
+        return Some(stop);
+    }
     let day = careerbrew_workday::today();
     let at = careerbrew_workday::now();
     let mut sources = Vec::new();
@@ -2943,6 +3093,9 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         Err(_) => return None,
     };
+    if let Some(stop) = pm_input_stop(root, &plan.prior) {
+        return Some(stop);
+    }
     // `workflow_check.plugin_preflight`: before the gate's writes.
     let findings = super::rust28b::day::plugin_preflight(ctx, &plan).at(Stage::PLUGIN_CHECKS)?;
     let day = careerbrew_workday::today();
@@ -3784,7 +3937,7 @@ fn question_recheck(
     }
     let ordinary_home = plan_home_ok(root, root).is_some();
     if !ordinary_home {
-        plan_home_with(root, root, None, &|rel| {
+        plan_home_with(root, root, None, None, &|rel| {
             plugin_file(rel) || used_day_file(rel) || review_file(rel)
         })?;
     }
@@ -4368,12 +4521,16 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
             stamped: true,
             used: true,
             records: true,
+            reader: Some(DayReader::Render),
             pages_off: !pages,
             extra_rows: true,
             team: true,
             ..Opts::default()
         },
     )?;
+    if let Some(stop) = pm_input_stop(root, &plan.prior) {
+        return Some(stop);
+    }
     let day = careerbrew_workday::today();
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let flags = careerbrew_workexec::timing::flags(root, &rows, day).ok()?;
@@ -4483,6 +4640,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Opts {
             ended: true,
             ending: true,
+            reader: Some(DayReader::End),
             team: true,
             daily: true,
             used: true,
