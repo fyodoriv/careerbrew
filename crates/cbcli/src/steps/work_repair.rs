@@ -36,35 +36,20 @@ fn hand_back(
     {
         return Ok(None);
     }
-    let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
-    if work_chat::log(&held.chat, &held.host)
-        .and_then(|p| p.metadata().ok()?.modified().ok())
-        .is_some_and(|mtime| {
-            now - chrono::DateTime::<Utc>::from(mtime) < chrono::Duration::minutes(10)
-        })
-    {
+    let Ok(now) = inactive(board, held, false) else {
         return Ok(None);
-    }
-    let mut answers = None;
-    let mut newer = true;
-    for row in board.records().iter().rev().filter(|r| r.chat == held.chat) {
-        if row.id == held.id {
-            newer = false;
-        }
-        if newer && work_board::status(row) == "alive" {
-            return Ok(None);
-        }
-        if answers.is_none()
-            && row.task == task
-            && row.kind.message()
-            && !matches!(row.kind, Kind::Question | Kind::ReviewRequest)
-        {
-            answers = Some(row.id.clone());
-        }
-        if !newer && answers.is_some() {
-            break;
-        }
-    }
+    };
+    let answers = board
+        .records()
+        .iter()
+        .rev()
+        .find(|row| {
+            row.chat == held.chat
+                && row.task == task
+                && row.kind.message()
+                && !matches!(row.kind, Kind::Question | Kind::ReviewRequest)
+        })
+        .map(|row| row.id.clone());
     if board.authorize(task, WATCHER, None, kind, answers.as_deref(), true)? != number {
         return Ok(None);
     }
@@ -82,7 +67,40 @@ fn hand_back(
     }))
 }
 
-fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize) -> Result<(), ()> {
+pub(super) fn inactive(
+    board: &Board,
+    held: &Record,
+    restarting: bool,
+) -> Result<chrono::DateTime<Utc>, &'static str> {
+    let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
+    let changed =
+        work_chat::log(&held.chat, &held.host).and_then(|p| p.metadata().ok()?.modified().ok());
+    if restarting && changed.is_none() {
+        return Err(careerbrew_workday::restart::FOLDER);
+    }
+    if changed.is_some_and(|mtime| {
+        now - chrono::DateTime::<Utc>::from(mtime) < chrono::Duration::minutes(10)
+    }) {
+        return Err("The old chat log changed recently.");
+    }
+    for row in board
+        .records()
+        .iter()
+        .rev()
+        .take_while(|r| r.id != held.id)
+        .filter(|r| r.chat == held.chat)
+    {
+        match work_board::status(row) {
+            "alive" => return Err("The chat has a newer live process."),
+            "gone" => (),
+            _ if restarting => return Err("A newer process for this chat is not proven gone."),
+            _ => (),
+        }
+    }
+    Ok(now)
+}
+
+fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize, log: fn(&str)) -> Result<(), ()> {
     let path = ctx.root.join(work_board::FILE);
     if work_brief::legacy() || !path.try_exists().map_err(|_| ())? {
         return Ok(());
@@ -123,6 +141,11 @@ fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize) -> Result<(), ()> 
         write.map_err(|_| ())?;
         *returned += usize::from(changed);
     }
+    if settings.get("work_restart").and_then(Value::as_bool) == Some(true) {
+        if let Err(reason) = super::work_restart::turn(ctx, store) {
+            log(reason);
+        }
+    }
     Ok(())
 }
 
@@ -130,7 +153,7 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>, log: fn(&str)) {
     // One warning per watcher process, including consecutive damaged turns.
     static WARNED: AtomicBool = AtomicBool::new(false);
     let mut returned = 0;
-    if repair(ctx, store, &mut returned).is_err() && !WARNED.swap(true, Ordering::Relaxed) {
+    if repair(ctx, store, &mut returned, log).is_err() && !WARNED.swap(true, Ordering::Relaxed) {
         log("watcher: cannot return tasks. Check encryption and settings, then run careerbrew work claim list.");
     }
     if returned > 0 {
@@ -164,6 +187,9 @@ fn finished(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate) -> Result<usi
 }
 
 pub(super) fn measure(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate, report: &mut Value) {
+    let counts = super::work_restart::counts(ctx, since, today);
+    report["restarts"] = json!(counts.map(|n| n.0));
+    report["restarts_ok"] = json!(counts.map(|n| n.1));
     match finished(ctx, since, today) {
         Ok(n) => report["repairs_ok"] = json!(n),
         Err(reason) => report["repairs_ok_reason"] = json!(reason),

@@ -228,7 +228,7 @@ pub(super) fn ranking(ctx: &Ctx) -> Result<Value, &'static str> {
 
 /// One encrypted row per task, keyed `project#number`. `reserved` marks a
 /// launch in progress and `started` a proven one. `handle` names the attempt.
-const STARTS: &str = "work/allowance.yaml";
+pub(super) const STARTS: &str = "work/allowance.yaml";
 const BAD_STARTS: &str =
     "Check work/allowance.yaml with careerbrew data show work/allowance.yaml --keys before retrying.";
 /// The plan's own issues in careerbrew. Their work is the rebuild (#3158).
@@ -359,8 +359,49 @@ fn receipt(key: &str, row: &Value, recorded: bool) -> Value {
 
 const STALE: &str = "this handle does not hold the task's place. Nothing changed.";
 
+pub(super) fn current_place(ctx: &Ctx, key: &str) -> Result<Option<String>, &'static str> {
+    let rows = starts(ctx)?;
+    rows.get(key)
+        .map(|row| {
+            row["handle"]
+                .as_str()
+                .filter(|h| !h.is_empty())
+                .map(str::to_owned)
+                .ok_or(STALE)
+        })
+        .transpose()
+}
+
+/// A continuation reuses the saved match. Never run the goal screen here.
+pub(super) fn continue_place(
+    ctx: &Ctx,
+    key: &str,
+    expected: Option<&str>,
+    next: Option<&str>,
+) -> Result<Value, String> {
+    change_starts(ctx, |rows| {
+        let Some(row) = rows.get_mut(key) else {
+            return if expected.is_none() {
+                Ok(Value::Null)
+            } else {
+                Err(STALE.into())
+            };
+        };
+        if expected.is_none()
+            || row["handle"].as_str() != expected
+            || row.get("reserved").is_some()
+            || row.get("finished").is_some()
+        {
+            return Err(STALE.into());
+        }
+        row["reserved"] = json!(careerbrew_teacher::today(&ctx.root).to_string());
+        row["handle"] = json!(next.ok_or(STALE)?);
+        Ok(Value::Null)
+    })
+}
+
 /// The launch was proven `working`. A repeat with the same handle adds nothing.
-fn confirm(ctx: &Ctx, task: &str, handle: &str) -> Result<Value, String> {
+pub(super) fn confirm(ctx: &Ctx, task: &str, handle: &str) -> Result<Value, String> {
     let (name, number) = task_key(task)?;
     let key = format!("{name}#{number}");
     let today = careerbrew_teacher::today(&ctx.root);
@@ -378,7 +419,7 @@ fn confirm(ctx: &Ctx, task: &str, handle: &str) -> Result<Value, String> {
 }
 
 /// The launch failed. A proven earlier start keeps its used place.
-fn release(ctx: &Ctx, task: &str, handle: &str) -> Result<Value, String> {
+pub(super) fn release(ctx: &Ctx, task: &str, handle: &str) -> Result<Value, String> {
     let (name, number) = task_key(task)?;
     let key = format!("{name}#{number}");
     change_starts(ctx, |rows| {

@@ -1,0 +1,490 @@
+//! Restart journal lock serializes watcher turns. Only the final local recheck
+//! and reservation need the board lock. Never wait for Orca or GitHub there.
+use super::{work_board, work_chat, work_rank, work_repair, Ctx};
+use careerbrew_vault::{atomic::StoreError, lock, store::Store, transfer::Context};
+use careerbrew_workday::{
+    restart::*,
+    task_board::{Board, Kind, Record},
+};
+use chrono::NaiveDate;
+use serde_json::{json, Value};
+use std::{
+    io::{BufRead, BufReader, ErrorKind, Read},
+    process::Command,
+    time::{Duration, Instant},
+};
+
+const FILE: &str = "work/restarts.jsonl";
+fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<History> {
+    match store.read_text_nofollow(&ctx.root.join(FILE), false) {
+        Ok(text) => parse(&text, board),
+        Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => Ok(History::new()),
+        _ => Err(BAD),
+    }
+}
+
+fn save(ctx: &Ctx, store: &Store<'_>, entry: &Entry) -> Check<()> {
+    let row = careerbrew_setup::value::to_canon(&json!(entry));
+    store
+        .append_checked_jsonl(&ctx.root.join(FILE), &[row])
+        .map_err(|_| BAD)?;
+    Ok(())
+}
+
+fn folder(r: &Record) -> Option<String> {
+    let file = work_chat::regular(&work_chat::log(&r.chat, &r.host)?)?;
+    for line in BufReader::new(file.take(4 * 1024 * 1024)).lines() {
+        let v: Value = serde_json::from_str(&line.ok()?).ok()?;
+        let path = if r.host == "claude" && v["sessionId"] == r.chat {
+            &v["cwd"]
+        } else if r.host == "codex" && v["type"] == "session_meta" && v["payload"]["id"] == r.chat {
+            &v["payload"]["cwd"]
+        } else {
+            continue;
+        };
+        if let Some(s) = path.as_str() {
+            let p = std::path::Path::new(s);
+            return p
+                .is_absolute()
+                .then(|| p.canonicalize().ok()?.into_os_string().into_string().ok())
+                .flatten()
+                .filter(|p| std::path::Path::new(p).is_dir());
+        }
+    }
+    None
+}
+
+fn call(end: Instant, tool: &str, args: &[&str], seconds: u64) -> Option<Value> {
+    let limit = end
+        .checked_duration_since(Instant::now())?
+        .min(Duration::from_secs(seconds));
+    let mut cmd = Command::new(tool);
+    cmd.args(args)
+        .env_remove("GH_HOST")
+        .env_remove("GH_REPO")
+        .env("GH_PROMPT_DISABLED", "1");
+    let (status, text) = careerbrew_sources::transport::quiet_group(cmd, limit)?;
+    if !status.success() && !args.starts_with(&["agent", "launch"]) {
+        return None;
+    }
+    Some(serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+fn working(end: Instant, path: &str, session: Option<&str>) -> Check<bool> {
+    let v = call(
+        end,
+        "orca",
+        &[
+            "agent",
+            "list",
+            "--worktree",
+            &format!("path:{path}"),
+            "--state",
+            "working",
+            "--json",
+        ],
+        5,
+    )
+    .ok_or(AGENTS)?;
+    if v["ok"] != true || v["result"]["truncated"] != false {
+        return Err(AGENTS);
+    }
+    let agents = v["result"]["agents"].as_array().ok_or(AGENTS)?;
+    Ok(match session {
+        None => !agents.is_empty(),
+        Some(id) => agents
+            .iter()
+            .any(|a| a["orcaSessionId"] == id && a["state"] == "working"),
+    })
+}
+
+fn key(r: &Record) -> &str {
+    r.task.rsplit('/').next().unwrap_or_default()
+}
+fn enabled(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
+    let settings =
+        work_rank::read_config(ctx, "settings.yaml").ok_or("Cannot read restart settings.")?;
+    if settings["work_restart"] != true || settings.get("work_repair").is_some_and(|v| v != true) {
+        return Err("Restarts are off.");
+    }
+    if !super::rust19::personal(ctx)
+        || super::rust18::peek_map_yaml(&ctx.root.join("machine.yaml"))
+            .is_none_or(|m| m.get("role").is_some_and(|role| role != "personal"))
+    {
+        return Err("A personal machine is required.");
+    }
+    if !store.encryption_enabled() {
+        return Err("Data encryption is off.");
+    }
+    if !store.sealable(&ctx.root.join(FILE)) {
+        return Err("Cannot seal the restart journal.");
+    }
+    Ok(())
+}
+
+fn check(end: Instant, r: &Record) -> Check<String> {
+    let (repo, n) = r
+        .task
+        .strip_prefix("issue:")
+        .and_then(|s| s.split_once('#'))
+        .ok_or(REMOTE)?;
+    let v = call(
+        end,
+        "gh",
+        &[
+            "issue",
+            "view",
+            n,
+            "--repo",
+            repo,
+            "--json",
+            "state,labels,assignees",
+        ],
+        5,
+    )
+    .ok_or("Cannot run gh to check the issue.")?;
+    issue(&v, || {
+        Some(
+            call(end, "gh", &["api", "user"], 5)?["login"]
+                .as_str()?
+                .to_owned(),
+        )
+    })?;
+    quota(
+        &call(end, "orca", &["account", "list", "--json"], 5)
+            .ok_or("Cannot run orca to read weekly usage.")?,
+        &r.host,
+    )?;
+    let path = folder(r).ok_or(FOLDER)?;
+    let mut git = Command::new("git");
+    for (k, _) in std::env::vars_os() {
+        if k.to_string_lossy().starts_with("GIT_") {
+            git.env_remove(k);
+        }
+    }
+    if !std::path::Path::new(&path).join(".git").exists() {
+        return Err(REMOTE);
+    }
+    git.current_dir(&path)
+        .args(["config", "--local", "--get", "remote.origin.url"]);
+    let (status, url) = careerbrew_sources::transport::quiet_group(
+        git,
+        end.saturating_duration_since(Instant::now())
+            .min(Duration::from_secs(5)),
+    )
+    .ok_or(REMOTE)?;
+    let url = url.trim().trim_end_matches('/');
+    let slug = url.strip_suffix(".git").unwrap_or(url);
+    if !status.success()
+        || ![
+            "https://github.com/",
+            "git@github.com:",
+            "ssh://git@github.com/",
+            "ssh://git@github.com:22/",
+            "ssh://git@ssh.github.com:443/",
+        ]
+        .iter()
+        .any(|prefix| {
+            slug.strip_prefix(prefix)
+                .is_some_and(|s| s.eq_ignore_ascii_case(repo))
+        })
+    {
+        return Err(REMOTE);
+    }
+    if working(end, &path, None)? {
+        return Err(BUSY);
+    }
+    Ok(path)
+}
+
+fn place<T>(ctx: &Ctx, f: impl FnOnce() -> Result<T, String>) -> Check<T> {
+    lock::try_with_lock(&ctx.root, &ctx.root.join(work_rank::STARTS), f)
+        .ok()
+        .flatten()
+        .and_then(Result::ok)
+        .ok_or(PLACE)
+}
+
+fn confirm(
+    end: Instant,
+    ctx: &Ctx,
+    store: &Store<'_>,
+    board: &Board,
+    entry: &mut Entry,
+) -> Check<()> {
+    let r = &board.records()[entry.index];
+    let Some(old) = board.records()[..entry.index]
+        .iter()
+        .rev()
+        .find(|p| p.task == r.task && p.kind == Kind::Claim)
+    else {
+        return Err(BAD);
+    };
+    if claimed(board, entry)
+        || matches!(&entry.state, State::Launched(id)
+        if folder(old).is_some_and(|path| working(end, &path, Some(id)) == Ok(true)))
+    {
+        if let Some(handle) = &entry.handle {
+            if place(ctx, || work_rank::confirm(ctx, key(r), handle)).is_err() {
+                return Ok(());
+            }
+        }
+        entry.state = State::Confirmed;
+        save(ctx, store, entry)?;
+    }
+    Ok(())
+}
+
+fn attempt(
+    end: Instant,
+    ctx: &Ctx,
+    store: &Store<'_>,
+    board: &Board,
+    rows: &History,
+    entry: &mut Entry,
+) -> Check<()> {
+    let old = worker(board, entry.index)?;
+    if work_board::status(old) != "gone" {
+        return Err(PROCESS);
+    }
+    limits(board, rows, old, &entry.day)?;
+    let task = key(old);
+    let expected = work_rank::current_place(ctx, task);
+    let path = check(end, old);
+    if Instant::now() >= end {
+        return Err(TIME);
+    }
+    let path = path?;
+    let handle = expected.map_err(|_| PLACE)?;
+    let ready = lock::try_with_lock(&ctx.root, &ctx.root.join(work_board::FILE), || {
+        let current = work_board::history(ctx, store).map_err(|_| BAD)?;
+        let previous = current.records().get(entry.index).ok_or(NEWER)?;
+        if previous.task != old.task || !work_repair::watcher_row(previous) {
+            return Err(NEWER);
+        }
+        let held = worker(&current, entry.index)?;
+        if held.process != old.process
+            || held.chat != old.chat
+            || held.host != old.host
+            || work_board::status(held) != "gone"
+        {
+            return Err(PROCESS);
+        }
+        enabled(ctx, store)?;
+        work_repair::inactive(&current, held, true)?;
+        entry.day = careerbrew_teacher::today(&ctx.root).to_string();
+        limits(&current, rows, held, &entry.day)?;
+        if Instant::now() >= end {
+            return Err(TIME);
+        }
+        entry.handle = handle
+            .as_ref()
+            .map(|_| uuid::Uuid::new_v4().simple().to_string());
+        save(ctx, store, entry)?;
+        if place(ctx, || {
+            work_rank::continue_place(ctx, task, handle.as_deref(), entry.handle.as_deref())
+        })
+        .is_err()
+        {
+            entry.state = State::Unavailable;
+            save(ctx, store, entry)?;
+            return Ok(false);
+        }
+        Ok(true)
+    })
+    .map_err(|_| BAD)?
+    .transpose()?
+    .unwrap_or(false);
+    if !ready {
+        return Ok(());
+    }
+    let prompt = prompt(old.task.trim_start_matches("issue:"));
+    let Some(reply) = call(
+        end,
+        "orca",
+        &[
+            "agent",
+            "launch",
+            "--surface",
+            "chat",
+            "--agent",
+            &old.host,
+            "--worktree",
+            &format!("path:{path}"),
+            "--prompt",
+            &prompt,
+            "--json",
+        ],
+        20,
+    ) else {
+        return Ok(());
+    };
+    if reply["ok"] == true {
+        let Some(id) = reply["result"]["outcome"]["sessionId"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(());
+        };
+        entry.state = State::Launched(id.into());
+    } else if reply["ok"] == false && !operation(&reply) {
+        if let Some(h) = &entry.handle {
+            if place(ctx, || work_rank::release(ctx, task, h)).is_err() {
+                return Ok(());
+            }
+        }
+        entry.state = State::Failed;
+    } else {
+        return Ok(());
+    }
+    save(ctx, store, entry)
+}
+
+fn returns(board: &Board) -> impl Iterator<Item = (usize, &Record)> {
+    board.records().iter().enumerate().filter(|(_, r)| {
+        work_repair::watcher_row(r) && board.open_handover(&r.task).is_some_and(|h| h.id == r.id)
+    })
+}
+
+pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
+    let file = ctx.root.join(FILE);
+    let end = Instant::now() + Duration::from_secs(30);
+    if enabled(ctx, store).is_err() {
+        return Ok(());
+    }
+    lock::try_with_lock(&ctx.root, &file, || {
+        let board = work_board::history(ctx, store).map_err(|_| BAD)?;
+        let mut rows = history(ctx, store, &board)?;
+        let today = careerbrew_teacher::today(&ctx.root);
+        let day = today.to_string();
+        let yesterday = today.pred_opt().ok_or(BAD)?.to_string();
+        let mut pending: Vec<_> = rows
+            .values_mut()
+            .filter(|r| (r.day == day || r.day == yesterday) && confirmable(&board, r))
+            .collect();
+        if !pending.is_empty() {
+            let i = chrono::Utc::now().timestamp_subsec_nanos() as usize % pending.len();
+            confirm(end, ctx, store, &board, pending[i])?;
+        }
+        let mut queue: Vec<_> = returns(&board)
+            .filter(|(i, _)| {
+                rows.get(i)
+                    .is_none_or(|e| matches!(e.state, State::Skip(_)))
+            })
+            .collect();
+        queue.sort_by_key(|(index, _)| rows.get(index).map_or(0, |e| e.order));
+        let mut unchanged = Vec::new();
+        let mut used = false;
+        for (index, _) in queue {
+            if Instant::now() >= end {
+                for entry in unchanged {
+                    save(ctx, store, &entry)?;
+                }
+                break;
+            }
+            let prior = rows.get(&index);
+            let mut entry = Entry {
+                index,
+                order: 0,
+                day: day.clone(),
+                handle: None,
+                state: State::Pending,
+            };
+            let result = if used {
+                Err(LATER)
+            } else {
+                attempt(end, ctx, store, &board, &rows, &mut entry)
+            };
+            match result {
+                Ok(()) => used = true,
+                Err(BAD) => return Err(BAD),
+                Err(_) if used && prior.is_some() => continue,
+                Err(reason) => {
+                    entry.state = State::Skip(reason.into());
+                    if prior.is_none_or(|e| e.state != entry.state) {
+                        save(ctx, store, &entry)?;
+                    } else if !used {
+                        unchanged.push(entry);
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
+    .map_err(|_| BAD)?
+    .unwrap_or(Ok(()))
+}
+
+pub(super) fn list(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    board: &Board,
+    show: bool,
+    json: bool,
+    lines: &mut Vec<String>,
+) {
+    let rows = history(ctx, store, board);
+    let off = enabled(ctx, store).err();
+    for (i, r) in returns(board) {
+        let status = match rows.as_ref().map(|rows| rows.get(&i).map(|e| &e.state)) {
+            Err(_) => format!("not restarted. {BAD}"),
+            Ok(Some(State::Confirmed)) => "restarted".into(),
+            Ok(Some(State::Unavailable)) => format!("not restarted. {PLACE}"),
+            Ok(Some(State::Launched(_) | State::Pending)) => {
+                "unknown. Check Orca before releasing the place.".into()
+            }
+            Ok(Some(State::Failed)) => "not restarted. Orca refused the launch.".into(),
+            Ok(other) => {
+                let reason = off.unwrap_or(match other {
+                    Some(State::Skip(s)) => s.as_str(),
+                    _ => "Waiting for the next watcher turn.",
+                });
+                format!("not restarted. {reason}")
+            }
+        };
+        let resource = if show {
+            format!("{}@{}", r.task, r.number)
+        } else {
+            "issue:(hidden)".into()
+        };
+        let line = if json {
+            let mut v = json!({
+                "session":r.chat,"kind":"issue","at":r.at,"number":r.number,
+                "host":r.host,"until":null,"restart":status
+            });
+            if show {
+                v["resource"] = json!(resource);
+            }
+            v.to_string()
+        } else {
+            format!("  {resource}  {status}\n")
+        };
+        lines.push(line);
+    }
+}
+
+pub(super) fn counts(
+    ctx: &Ctx,
+    since: Option<NaiveDate>,
+    today: NaiveDate,
+) -> Option<(usize, usize)> {
+    let vault = Context::from_env().ok()?;
+    let store = vault.store();
+    let board = work_board::history(ctx, &store).ok()?;
+    let mut total = 0;
+    let mut done = 0;
+    for row in history(ctx, &store, &board).ok()?.values() {
+        if matches!(row.state, State::Launched(_) | State::Confirmed)
+            && (since?..=today).contains(&row.day.parse::<NaiveDate>().ok()?)
+        {
+            total += 1;
+            let records = board.records();
+            done += usize::from(
+                records[row.index + 1..]
+                    .iter()
+                    .any(|r| r.kind == Kind::Finished && r.task == records[row.index].task),
+            );
+        }
+    }
+    Some((total, done))
+}
