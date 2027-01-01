@@ -966,7 +966,7 @@ pub fn review_in(
 ) -> Result<Value> {
     fsrs::rating_of(rating)?;
     let _review = careerbrew_vault::lock::acquire_parent(&root.join(files.state))?;
-    let (next, row, _) = prepare(root, files, topic, id, rating, at, seconds)?;
+    let (next, row, _) = prepare::<false>(root, files, topic, id, rating, at, seconds)?;
     publish(root, files, &next, &row, None)?;
     Ok(row)
 }
@@ -981,7 +981,7 @@ pub(crate) fn deck() -> ReviewFiles<'static> {
 
 /// Caller holds the deck directory lock through publication. Study records
 /// this exact result before writing either file, including the fuzz draw.
-pub(crate) fn prepare(
+pub(crate) fn prepare<const STUDY: bool>(
     root: &Path,
     files: &ReviewFiles,
     topic: &str,
@@ -1017,7 +1017,7 @@ pub(crate) fn prepare(
         &crate::context()?.store(),
         &root.join(files.reviews),
         true,
-        |h| (!h.invalid_row).then(|| h.lapses.get(id).copied().unwrap_or_default()),
+        |h| (!STUDY || !h.invalid_row).then(|| h.lapses.get(id).copied().unwrap_or_default()),
     )
     .map_err(|_| damaged(files.reviews))?
     .ok_or_else(|| damaged(files.reviews))?

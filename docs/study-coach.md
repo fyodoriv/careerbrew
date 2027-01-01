@@ -51,6 +51,6 @@ A missing measurement has a null value and a reason.
 
 The first saved answer wins.
 The next study command that can write finishes that answer first, even if it then refuses the new request.
-A refusal makes no further changes.
+A refusal makes no further changes to study or card records.
 Stats reads the record without taking a lock or repairing files.
 If a file is damaged, restore the named file before trying again.

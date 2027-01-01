@@ -445,18 +445,28 @@ fn ordinary_review_checks_history_before_writing_state() {
     let id = deck[0]["id"].as_str().unwrap();
     review(&d, id, "good", t0());
     let path = d.root.join("tutor/card-state.json");
-    let before = std::fs::read(&path).unwrap();
-    for bad in ["7", "[]", "{"] {
+    for (day, bad) in [(2, "7\n"), (4, "[]\n"), (6, "{")] {
+        let before = std::fs::read(&path).unwrap();
         careerbrew_tutor::write_text(&d.root, "tutor/card-reviews.jsonl", bad).unwrap();
-        let err = cards::review(
+        let result = cards::review(
             &d.root,
             &d.public,
             id,
             "easy",
-            t0() + Duration::days(2),
+            t0() + Duration::days(day),
             None,
-        )
-        .unwrap_err();
+        );
+        if bad != "{" {
+            let grade = result.unwrap();
+            assert_eq!(grade["rating"], "easy");
+            assert_eq!(grade["lapses"], 0);
+            assert_ne!(std::fs::read(&path).unwrap(), before);
+            let history = cards::reviews(&d.root).unwrap();
+            assert_eq!(history.len(), 2);
+            assert_eq!(history[1], grade);
+            continue;
+        }
+        let err = result.unwrap_err();
         assert!(err.message.contains("card-reviews.jsonl"));
         assert_eq!(std::fs::read(&path).unwrap(), before);
     }

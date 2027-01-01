@@ -524,7 +524,7 @@ pub fn run(
     let (next, review, previous) = if source == "card" {
         cards::study_suspended(root)?;
         cards::study_states(root)?;
-        let (state, mut row, previous) = cards::prepare(
+        let (state, mut row, previous) = cards::prepare::<true>(
             root,
             &cards::deck(),
             ask["topic"].as_str().unwrap_or_default(),

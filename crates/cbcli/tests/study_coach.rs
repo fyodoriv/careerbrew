@@ -281,6 +281,11 @@ fn local_study_keeps_native_card_times_in_utc() {
 fn ordinary_review_wins_during_recovery() {
     let h = home("study-newer");
     append(&h, ask(1));
+    refused(
+        &h,
+        &["answer", "bad", "--correct", "yes", "--confidence", "2"],
+        "Unknown question. Run careerbrew study next.",
+    );
     run(&h, GRADE);
     for file in [
         "card-state.json",
@@ -481,6 +486,18 @@ fn interrupted_grade() {
     assert_eq!(read(&h, "card-state.json"), schedule);
     assert_eq!(read(&h, "card-reviews.jsonl").lines().count(), 1);
     assert_eq!(run(&h, &["stats"])["model"]["n"], 1);
+}
+
+#[test]
+fn study_rejects_non_object_history() {
+    let h = home("study-history");
+    append(&h, ask(1));
+    fs::write(h.data.join("tutor/card-reviews.jsonl"), "7\n").unwrap();
+    refused(
+        &h,
+        GRADE,
+        "Check tutor/card-reviews.jsonl before continuing.",
+    );
 }
 
 #[test]
