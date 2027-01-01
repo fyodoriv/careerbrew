@@ -478,6 +478,21 @@ Prediction recorded against 97555bc51, before the change.
 - **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
 - **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
 
+### Open one Interview Vim terminal from chat and Practice (US-46, US-124)
+
+- **Hypothesis** — Two paths can each see an empty terminal list. Sharing
+  the launch lock should let the second request find the first terminal.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Use the desktop test with the local server, a command process and a
+  synthetic Orca workspace. Count terminal creations and switches, then
+  compare the existing answer before and after both requests.
+- **Success** — Two requests for one exercise create one terminal, select
+  it once and leave every byte of the draft intact.
+- **Pivot** — Stop on one duplicate, a missed return or a changed draft.
+  Inspect the workspace and exercise identity before changing the retry time.
+- **Anchor** — [Interview Vim](work-desktop.md#interview-vim) and the
+  repeat-start promise in [US-46](user-stories.md).
+
 ### Recover a refused request inside the panel (#3460)
 
 - **Hypothesis** — Generic errors still suggest opening another browser. A hidden approval tab keeps requesting codes, preventing the desktop service from going idle.
