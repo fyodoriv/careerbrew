@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 44 workflows, 298 registered actions, 19 web views, 139 user stories, 41 skills and 4 repo-owned agent commands.
+Snapshot coverage is 44 workflows, 305 registered actions, 19 web views, 140 user stories, 42 skills and 1 repo-owned agent command.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -630,7 +630,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 - **Actions** — `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
 - **Web views** — `practice`
 - **Stories** — `US-39`, `US-44`, `US-130`
-- **Skills** — `careerbrew-card-explainer`
+- **Skills** — `careerbrew-card-explainer`, `careerbrew-study-coach`
 
 <a name="goals"></a>
 ### Goals, teacher and learning feedback

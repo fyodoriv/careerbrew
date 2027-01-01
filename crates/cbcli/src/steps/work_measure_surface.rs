@@ -442,6 +442,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "cards.public-check",
             "practice",
             "careerbrew-card-explainer",
+            "careerbrew-study-coach",
         ],
     ),
     (
