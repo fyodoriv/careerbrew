@@ -419,6 +419,27 @@ fn previous_sent_text_and_todays_shown_folder_stop_before_writes() {
 }
 
 #[test]
+fn start_accepts_each_pm_and_live_source_sample() {
+    common::strict_here(TODAY);
+    let samples: Value = serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    for rel in [
+        "day/pm-2026-12-03.md",
+        "day/pm-edits.jsonl",
+        "day/pm-resets.json",
+        "day/pm-sent-2026-12-02.md",
+        "day/pm-sent-outcome-2026-12-02.json",
+        "day/pm-sent-receipt-2026-12-02.json",
+        "day/pm-shown-2026-12-02.json",
+        "work/live-sources.yaml",
+    ] {
+        let h = home();
+        put(&h, rel, samples[rel].as_str().unwrap());
+        let out = run(&h, &["start", "--no-refresh", "--no-web", "--no-watch"]);
+        assert_eq!(out.status.code(), Some(0), "{rel} {out:?}");
+    }
+}
+
+#[test]
 fn next_and_focus_name_a_broken_log() {
     common::strict_here(TODAY);
     for args in [["day", "next"], ["work", "focus"]] {
