@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useHashState } from "./router";
 
 // Which sections the owner keeps open. Scope: this browser profile (localStorage), until the owner closes them.
@@ -27,15 +27,25 @@ function useLinked(lists: readonly string[]) {
 
 // A closed section reads nothing. Once opened it stays mounted, so closing it keeps a typed draft.
 // `lists` names the paged lists inside: a link to one of their pages opens the section.
-export function Disclosure({ id, title, lists = [], children }: { id: string; title: string; lists?: readonly string[]; children: ReactNode }) {
+export function Disclosure({ id, title, lists = [], focusSummary = false, children }: {
+  id: string; title: string; lists?: readonly string[]; focusSummary?: boolean; children: ReactNode;
+}) {
   const linked = useLinked(lists);
-  const [open, setOpen] = useState(() => linked || stored().includes(id));
+  const summary = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(() => focusSummary || linked || stored().includes(id));
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
     if (!linked) return;
     setOpen(true);
     setMounted(true);
   }, [linked]);
+  useEffect(() => {
+    if (!focusSummary) return;
+    setOpen(true);
+    setMounted(true);
+    summary.current?.focus({ preventScroll: true });
+    summary.current?.scrollIntoView?.({ block: "center" });
+  }, [focusSummary]);
   return (
     <details className="disclosure" data-section={id} open={open} onToggle={(e) => {
       const now = e.currentTarget.open;
@@ -44,7 +54,7 @@ export function Disclosure({ id, title, lists = [], children }: { id: string; ti
       if (now) setMounted(true);
       remember(id, now);
     }}>
-      <summary>{title}</summary>
+      <summary ref={summary}>{title}</summary>
       {mounted && <div className="stack">{children}</div>}
     </details>
   );

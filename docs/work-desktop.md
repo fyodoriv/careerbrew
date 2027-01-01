@@ -16,6 +16,8 @@ node "$(careerbrew where)/web/src/desktop/work.ts" start
 - Use only the app you are in. Never start another desktop app or Chrome for the panel. A click on a worker row is the one action that switches apps.
 - The `panel=` value in the link's query names the window. Every view keeps it, so the tab is found again, also after the daemon restarts. It grants no access.
 
+In Today, open **Daily update** to edit, copy or send the current draft. **Open daily update** in Dashboard takes you to the same section. **Copy update** stays beside the draft and waits for the current day log.
+
 ## First sign-in
 
 A browser that is already signed in opens the app at once. A signed-out one shows a ten-character code in the same tab, also after the sign-in expires or is rotated. The panel has no button that opens another browser. The owner runs this in the app's terminal and types the code:
