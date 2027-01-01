@@ -4,7 +4,7 @@ use crate::{args::Parsed, Outcome};
 use careerbrew_vault::{atomic::StoreError, clock, lock, store::Store, transfer::Context};
 use careerbrew_workday::repair::{self, State};
 use careerbrew_workday::task_board::{Board, Kind, Process, Record, Take};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use std::{io::ErrorKind, path::Path, process::Command};
 
@@ -18,7 +18,9 @@ fn error(action: &str, err: StoreError) -> String {
     let reason = match err {
         StoreError::Io(e) => match e.kind() {
             ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-                return format!("Cannot {action} the board. Run this command outside the sandbox.")
+                return format!(
+                    "Cannot {action} the board. Check permissions on {FILE} and its folder, or run this command outside the sandbox."
+                )
             }
             kind => kind.to_string(),
         },
@@ -30,7 +32,7 @@ fn error(action: &str, err: StoreError) -> String {
         StoreError::Utf8 | StoreError::Codec(_) if action == "read" => return DAMAGED.into(),
         StoreError::Utf8 | StoreError::Codec(_) => "encoding failed".into(),
     };
-    format!("Cannot {action} the board: {reason}.")
+    format!("Cannot {action} the board: {reason}. Check {FILE} and available space.")
 }
 fn caller() -> Result<String> {
     careerbrew_sessions::app::calling()
@@ -121,6 +123,7 @@ fn read(store: &Store<'_>, path: &Path) -> Result<Board> {
     snapshot(store, path).map(|(board, _)| board)
 }
 fn snapshot(store: &Store<'_>, path: &Path) -> Result<(Board, String)> {
+    work_chat::check_path(path)?;
     let mut b = Board::default();
     let text = match store.read_text_nofollow(path, false) {
         Ok(s) => s,
@@ -159,7 +162,8 @@ pub(super) fn github_repo() -> Option<String> {
 
 pub(super) fn summary(ctx: &Ctx, issue: i64, terms: &[String]) -> Option<String> {
     let task = task(&format!("issue:{}#{issue}", github_repo()?)).ok()?;
-    if matches!(ctx.root.join(FILE).try_exists(), Ok(false)) {
+    let path = ctx.root.join(FILE);
+    if work_chat::check_path(&path).is_ok() && matches!(path.try_exists(), Ok(false)) {
         return None;
     }
     if careerbrew_policy::outputs::redact(&task, terms) != task {
@@ -203,6 +207,7 @@ pub(super) fn delivery_record<'a>(
     task: &str,
     chat: &str,
     host: &str,
+    saved: Option<DateTime<Utc>>,
 ) -> Option<&'a Record> {
     let mut finished = None;
     for r in board.records().iter().rev().filter(|r| r.task == task) {
@@ -210,7 +215,11 @@ pub(super) fn delivery_record<'a>(
             if matches!(r.kind, Kind::Claim | Kind::Handover) {
                 return finished.or(Some(r));
             }
-        } else if r.kind == Kind::Finished {
+        } else if r.kind == Kind::Finished
+            && clock::aware_at(&r.at)
+                .zip(saved)
+                .is_some_and(|(at, saved)| at >= saved)
+        {
             finished = Some(r);
         }
     }
@@ -224,16 +233,18 @@ pub(super) fn handover(
     name: &str,
     notes: &Path,
     rows: &mut [Value],
-    repeated: bool,
+    repeated: Option<DateTime<Utc>>,
+    receipt: &mut String,
 ) -> Result<Option<&'static str>> {
     let chat = writer()?;
     let task = task(name)?;
     let task = task.as_str();
     check_task_name(ctx, task)?;
     let path = ctx.root.join(FILE);
+    work_chat::check_path(&path)?;
     lock::with_lock(&path, || -> Result<Option<&'static str>> {
         let (mut board, mut raw) = snapshot(store, &path)?;
-        if repeated && delivery_record(&board, task, &chat, rows[0]["host"].as_str().ok_or(DAMAGED)?)
+        if delivery_record(&board, task, &chat, rows[0]["host"].as_str().ok_or(DAMAGED)?, repeated)
             .is_some_and(|r| r.kind == Kind::Finished)
         {
             return Ok(Some("Another chat finished this task after you saved this note. Nothing was posted again. To offer the task again, save a new text."));
@@ -253,7 +264,7 @@ pub(super) fn handover(
             return store
                 .write_text(notes, &json!(rows).to_string())
                 .map(|()| None)
-                .map_err(|_| "Board record saved. Could not save the chat note.".into());
+                .map_err(|e| format!("Existing board record unchanged. {}", work_chat::save_error("refresh the note", e)));
         }
         let number = match take {
             Take::Mine(n) => n,
@@ -265,7 +276,7 @@ pub(super) fn handover(
             }
             Take::Busy => {
                 let r = holder.ok_or(DAMAGED)?;
-                return Err(format!("Claim held by {} since {}.", r.host, r.at));
+                return Err(format!("Claim held by {} {} since {}. Wait for a handover.", r.host, r.chat.get(..8).unwrap_or(&r.chat), r.at));
             }
         };
         board.authorize(task, &chat, Some(number), Kind::Handover, None, false)?;
@@ -278,6 +289,8 @@ pub(super) fn handover(
             return Err("Enable encryption to save the board.".into());
         }
         let encoded = json!(rows).to_string();
+        work_chat::check_path(&path)?;
+        work_chat::check_path(notes)?;
         // Publish the note before releasing the claim. After a crash between
         // renames the holder can retry here with the same claim number.
         if let Err(e) = store.write_text_pair((notes, &encoded), (&path, &raw)) {
@@ -287,12 +300,13 @@ pub(super) fn handover(
                 Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => "not saved",
                 Err(_) => "unverified",
             };
-            return Err(format!(
-                "{} Board record {}, chat note {}.",
-                error("write", e),
-                saved(&path, &raw),
-                saved(notes, &encoded)
-            ));
+            let board = saved(&path, &raw);
+            let note = saved(notes, &encoded);
+            if board == "saved" && note == "saved" {
+                return Ok(None);
+            }
+            *receipt = format!("Board record {board}, chat note {note}.");
+            return Err(work_chat::save_error("save the note and board", e));
         }
         Ok(None)
     })
@@ -304,23 +318,26 @@ pub(super) fn change(
     decide: impl FnOnce(&Board) -> Result<(Option<Record>, String, i32)>,
 ) -> Reply {
     let path = ctx.root.join(FILE);
+    let unsaved = |e: String| format!("{e} Nothing was saved.");
+    work_chat::check_path(&path).map_err(unsaved)?;
     lock::with_lock(&path, || {
-        let vault = Context::from_env().map_err(|_| SETTINGS)?;
+        let vault = Context::from_env().map_err(|_| unsaved(SETTINGS.into()))?;
         let store = vault.store();
-        let b = read(&store, &path)?;
+        let b = read(&store, &path).map_err(unsaved)?;
         let (row, line, code) = decide(&b)?;
         if let Some(r) = row {
+            work_chat::check_path(&path).map_err(unsaved)?;
             if !store.encryption_enabled() || !store.sealable(&path) {
-                return Err("Enable encryption to save the board.".into());
+                return Err(unsaved("Enable encryption to save the board.".into()));
             }
             let row = careerbrew_setup::value::to_canon(&json!(r));
             store
                 .append_checked_jsonl(&path, &[row])
-                .map_err(|e| error("write", e))?;
+                .map_err(|e| unsaved(error("write", e)))?;
         }
         Ok((line, code))
     })
-    .map_err(|e| error("write", e.into()))?
+    .map_err(|e| unsaved(error("write", e.into())))?
 }
 pub(super) fn outcome(result: Reply) -> Outcome {
     let (stdout, stderr, code) = match result {
@@ -467,6 +484,7 @@ pub(super) fn list(
     returned: &mut Vec<String>,
 ) -> Result<Vec<String>> {
     let path = ctx.root.join(FILE);
+    work_chat::check_path(&path)?;
     if !path.try_exists().map_err(|e| error("read", e.into()))? {
         return Ok(vec![]);
     }
@@ -522,8 +540,14 @@ fn inactive(board: &Board, r: &Record) -> bool {
         return true;
     }
     let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
-    if let Some(path) = work_chat::log(&r.chat, &r.host) {
-        return path
+    let Ok(log) = work_chat::checked_log(&r.chat, &r.host) else {
+        return false;
+    };
+    if let Some(path) = log {
+        let Some(file) = work_chat::regular(&path) else {
+            return false;
+        };
+        return file
             .metadata()
             .and_then(|m| m.modified())
             .is_ok_and(|modified| {
@@ -552,7 +576,15 @@ fn add(args: &Parsed, ctx: &Ctx) -> Reply {
         let exceptional = kind == Kind::Handover
             && b.holder(&task)
                 .is_some_and(|r| r.chat != chat && inactive(b, r));
-        let number = b.authorize(&task, &chat, n, kind, answers, exceptional)?;
+        let number = b
+            .authorize(&task, &chat, n, kind, answers, exceptional)
+            .map_err(|e| {
+                if kind == Kind::Handover {
+                    format!("{e} Check the holder with work claim list.")
+                } else {
+                    e.to_string()
+                }
+            })?;
         let mut r = record(b, &chat, &task, kind, number);
         r.text = text;
         r.answers = answers.map(str::to_owned);
@@ -714,7 +746,7 @@ fn board_errors_name_the_operation_without_showing_private_details() {
     assert_eq!(error("read", StoreError::Utf8), DAMAGED);
     assert_eq!(
         error("read", io(ErrorKind::PermissionDenied)),
-        "Cannot read the board. Run this command outside the sandbox."
+        "Cannot read the board. Check permissions on work/board.jsonl and its folder, or run this command outside the sandbox."
     );
     let full = error("write", io(ErrorKind::StorageFull));
     assert!(full.contains("write") && full.contains(&ErrorKind::StorageFull.to_string()));

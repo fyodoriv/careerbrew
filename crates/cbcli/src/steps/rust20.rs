@@ -660,17 +660,17 @@ fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
 /// only when a file fails its checks before the first prompt.
 fn cards_review(args: &Parsed, files: &Files, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let count = args.int("count")?;
+    // Some review rows need fields read only by the session summary.
+    stats(files, false)?;
     let mut first = if count > 0 {
-        let rows = queue_rows(files, 1)?;
-        // Every file a grade reads, before the first prompt.
+        // Check the saved review before loading or caching the public links.
         clock_ok(files)?;
         lapse_base(&files.meta()?)?;
         card_states(files)?;
-        Some(rows)
+        Some(queue_rows(files, 1)?)
     } else {
         None
     };
-    stats(files)?;
     let show = |text: &str| {
         use std::io::Write;
         let mut out = std::io::stdout().lock();
@@ -745,7 +745,7 @@ fn cards_review(args: &Parsed, files: &Files, ctx: &Ctx, terms: &[String]) -> Op
         say(&format!("next review {}{suffix}", graded.due_day));
         done += 1;
     }
-    let Some((_, due_now, reviewed_today)) = stats(files) else {
+    let Some((_, due_now, reviewed_today)) = stats(files, true) else {
         return stopped();
     };
     say(&format!(
@@ -997,13 +997,13 @@ fn micros_of(stamp: &str) -> Option<i64> {
 /// is checked first; a shape where Python would crash or read differently
 /// refuses.
 fn cards_stats(files: &Files) -> Option<Outcome> {
-    let (out, _, _) = stats(files)?;
+    let (out, _, _) = stats(files, true)?;
     ok(out, 0)
 }
 
 /// `cards.stats()` as `cmd_cards_stats` prints it, with the `due_now` and
 /// `reviewed_today` counts `cmd_cards_review` prints.
-fn stats(files: &Files) -> Option<(String, usize, usize)> {
+fn stats(files: &Files, cache_links: bool) -> Option<(String, usize, usize)> {
     let public = public_dir()?;
     files.decks_ok()?;
     files.public_ok(&public)?;
@@ -1038,7 +1038,12 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
         .values()
         .flat_map(|(_, question)| lookup_keys(question))
         .collect();
-    let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
+    let links = if cache_links {
+        careerbrew_tutor::links::read(&files.root, &public)
+    } else {
+        careerbrew_tutor::links::read_only(&files.root, &public)
+    }
+    .ok()?;
     let mut public_cards = Vec::new();
     for path in yaml_files(&public)? {
         public_cards.extend(rows_of(&repo_yaml(&path)?, "cards")?);
@@ -2914,6 +2919,13 @@ fn grade_card(
         // `r["card"]` on every row, and `lapse` read as a truth value.
         text(row, "card")?;
     }
+    // A bad state must stop the grade before a reader caches public links.
+    let mut states = card_states(files)?;
+    let base = match lapse_base(&meta)?.and_then(|base| get(base, id)) {
+        None => None,
+        Some(Canon::Int(value)) => Some(value.to_string().parse::<i64>().ok()?),
+        Some(_) => return None,
+    };
     let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
     let Some(card) = cards.get(id) else {
         return ctx
@@ -2930,12 +2942,6 @@ fn grade_card(
             )
             .map(Err);
     }
-    let base = match lapse_base(&meta)?.and_then(|base| get(base, id)) {
-        None => None,
-        Some(Canon::Int(value)) => Some(value.to_string().parse::<i64>().ok()?),
-        Some(_) => return None,
-    };
-    let mut states = card_states(files)?;
     let now = careerbrew_tutor::now();
     let at = now.timestamp() * 1_000_000 + i64::from(now.timestamp_subsec_micros());
     let old = states

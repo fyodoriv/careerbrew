@@ -229,6 +229,56 @@ fn competitors(h: &Home, count: usize) {
 }
 
 #[test]
+fn read_only_restart_file_accepts_a_skip_before_a_due_repair() {
+    let h = due();
+    competitors(&h, 1);
+    fs::write(h.home.join("case"), "closed-43").unwrap();
+    fs::set_permissions(h.data.join(FILE_NAME), fs::Permissions::from_mode(0o444)).unwrap();
+    look(&h, 15);
+    assert_eq!(launches(&h).matches("launch\n").count(), 1);
+    assert_eq!(status(&h), "repair chat started");
+    let journal = stored(&h, FILE_NAME);
+    let entry: Value = serde_json::from_str(journal.lines().next_back().unwrap()).unwrap();
+    assert_eq!(entry["index"], 3);
+    assert_eq!(entry["state"]["Skip"], "The issue is not open.");
+}
+
+#[test]
+fn read_only_restart_history_allows_an_independent_repair() {
+    let h = due();
+    let path = h.data.join(FILE_NAME);
+    let before = fs::read(&path).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+    look(&h, 15);
+    assert_eq!(status(&h), "repair chat started");
+    assert_eq!(fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn lost_launch_reply_keeps_the_attempt_and_updates_the_next_claim() {
+    let h = returned();
+    competitors(&h, 1);
+    journal(
+        &h,
+        &[
+            json!({"index":1,"day":"2026-12-02","state":"Pending"}),
+            json!({"index":3,"day":"2026-12-02","state":"Pending"}),
+        ],
+    );
+    look(&h, 0);
+    fs::write(h.home.join("case"), "silent").unwrap();
+    look(&h, 15);
+    let mut phases = std::collections::BTreeMap::new();
+    for line in stored(&h, FILE_FIX).lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        phases.insert(row["index"].as_u64().unwrap(), row["phase"].clone());
+    }
+    assert_eq!(phases[&1], "Pending");
+    assert_eq!(phases[&3], json!({"Wait":"Another chat used this turn."}));
+    assert_eq!(launches(&h).matches("launch\n").count(), 1);
+}
+
+#[test]
 fn unavailable_place_leaves_a_launch_for_repair() {
     let h = due();
     competitors(&h, 1);
@@ -278,6 +328,111 @@ fn short_launch_budget_preserves_the_only_attempt() {
     assert!(list(&h).contains("This turn ran out of time. A later turn tries again."));
     for line in stored(&h, FILE_FIX).lines() {
         assert!(serde_json::from_str::<Value>(line).unwrap()["phase"]["Wait"].is_string());
+    }
+}
+
+#[test]
+fn journal_guards_survive_a_day_change() {
+    use std::os::unix::fs::symlink;
+    for fixing in [false, true] {
+        for (fault, reason) in [
+            ("suffix", "Cannot read"),
+            ("file", "link"),
+            ("folder", "link"),
+            ("lock", "Waiting"),
+            ("label", "Cannot check the GitHub issue."),
+        ] {
+            let h = if fixing { due() } else { returned() };
+            if !fixing {
+                journal(
+                    &h,
+                    &[json!({"index":1,"day":"2026-12-02","state":{"Skip":"Waiting."}})],
+                );
+            }
+            let file = h.data.join(if fixing { FILE_FIX } else { FILE_NAME });
+            if fault == "suffix" {
+                let mut bytes = fs::read(&file).unwrap();
+                bytes.push(b'!');
+                fs::write(&file, bytes).unwrap();
+            }
+            let before = fs::read(&file).unwrap();
+            let mut hold = None;
+            match fault {
+                "suffix" => (),
+                "lock" => {
+                    let lock = fs::File::create(careerbrew_vault::lock::lock_path(&file)).unwrap();
+                    lock.lock().unwrap();
+                    hold = Some(lock);
+                }
+                "label" => fs::write(h.home.join("case"), "blank").unwrap(),
+                _ => {
+                    let path = match fault {
+                        "file" => file.clone(),
+                        "folder" => h.data.join("work"),
+                        _ => unreachable!(),
+                    };
+                    let moved = path.with_extension("saved");
+                    fs::rename(&path, &moved).unwrap();
+                    symlink(moved, path).unwrap();
+                }
+            }
+            fs::write(h.data.join("day/plan-2026-12-03.json"), "{}").unwrap();
+            output(turn(&h).env("CAREERBREW_NOW", "2026-12-03T00:01:00Z"), 0);
+            assert_eq!(launches(&h), "", "{fault}, fixing={fixing}");
+            let result = list(&h);
+            assert!(result.contains(reason), "{fault}: {result}");
+            if fault == "suffix" {
+                let key = if fixing { "repair" } else { "restart" };
+                let parsed: Value = serde_json::from_str(&result).unwrap();
+                let state = parsed["returned"][0][key].as_str().unwrap();
+                assert!(
+                    state.contains("unknown. Check Orca before releasing the place."),
+                    "{state}"
+                );
+            }
+            if fault != "label" {
+                assert_eq!(fs::read(file).unwrap(), before);
+            }
+            drop(hold);
+            if fault == "lock" {
+                output(turn(&h).env("CAREERBREW_NOW", "2026-12-03T00:02:00Z"), 0);
+                assert_eq!(launches(&h).matches("launch\n").count(), 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn linked_data_root_allows_both_kinds_of_launch() {
+    for fixing in [false, true] {
+        let h = if fixing { due() } else { returned() };
+        // Linked roots ignore the test clock. Make the previous look old on any runner.
+        if fixing {
+            let mut first: Value = serde_json::from_str(stored(&h, FILE_FIX).trim()).unwrap();
+            first["since"] = json!(1);
+            let key = careerbrew_vault::synthetic::key_for_data(
+                &h.data,
+                std::path::Path::new(&h.key),
+                false,
+            )
+            .unwrap();
+            fs::write(
+                h.data.join(FILE_FIX),
+                careerbrew_vault::seal(key.trim(), format!("{first}\n").as_bytes()).unwrap(),
+            )
+            .unwrap();
+        }
+        let day = chrono::Utc::now().date_naive();
+        fs::write(h.data.join(format!("day/plan-{day}.json")), "{}").unwrap();
+        let moved = h.data.with_extension("saved");
+        fs::rename(&h.data, &moved).unwrap();
+        std::os::unix::fs::symlink(moved, &h.data).unwrap();
+        look(&h, 15);
+        assert_eq!(
+            launches(&h).matches("launch\n").count(),
+            1,
+            "fixing={fixing}"
+        );
     }
 }
 

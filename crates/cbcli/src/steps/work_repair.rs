@@ -102,7 +102,14 @@ pub(super) fn inactive(
 
 fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize, log: fn(&str)) -> Result<(), ()> {
     let path = ctx.root.join(work_board::FILE);
-    if work_brief::legacy() || !path.try_exists().map_err(|_| ())? {
+    if work_brief::legacy() {
+        return Ok(());
+    }
+    if let Err(reason) = super::work_restart::work_folder(ctx) {
+        log(reason);
+        return Ok(());
+    }
+    if !path.try_exists().map_err(|_| ())? {
         return Ok(());
     }
     let settings = store

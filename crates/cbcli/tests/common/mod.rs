@@ -382,6 +382,7 @@ pub const PUBLICATION_LOCKS: [&str; 6] = [
 
 /// Intentional difference (#784): moving advice into three loop notes changed
 /// their company hashes. Restore only those pairs in pretty or compact snapshots.
+/// The damaged-input suite may replace the company map with a list of its hashes.
 pub fn before_784_snapshot(text: &str) -> String {
     let mut snapshot = text.to_owned();
     for (company, current, recorded) in [
@@ -392,6 +393,15 @@ pub fn before_784_snapshot(text: &str) -> String {
         for space in ["", " "] {
             let pair = |hash: &str| format!(r#""{company}":{space}"{hash}""#);
             snapshot = snapshot.replace(&pair(current), &pair(recorded));
+            let list = format!(r#""companies":{space}["#);
+            if let Some(start) = snapshot.find(&list).map(|at| at + list.len()) {
+                if let Some(length) = snapshot[start..].find(']') {
+                    let end = start + length;
+                    let restored = snapshot[start..end]
+                        .replace(&format!(r#""{current}""#), &format!(r#""{recorded}""#));
+                    snapshot.replace_range(start..end, &restored);
+                }
+            }
         }
     }
     snapshot
@@ -2566,4 +2576,51 @@ pub fn before_short_study(mut output: String) -> String {
         output = output.replace(now, was);
     }
     output
+}
+
+pub fn checkup_architecture() -> (String, String) {
+    let cpu = match std::env::consts::ARCH {
+        "aarch64" if cfg!(target_os = "macos") => "arm64",
+        arch => arch,
+    };
+    (
+        format!("Rust architecture {cpu} on {cpu} hardware"),
+        format!("venv architecture {cpu} on {cpu} hardware"),
+    )
+}
+
+pub fn day_start_rows() -> [(String, &'static str); 4] {
+    // Intentional difference (#2767). Match only the complete advisory in
+    // terminal text, fresh JSON, reloaded JSON and the indented day file.
+    // step_day_seeded checks the native response without these aliases.
+    [
+        (
+            "  warn  python3 missing: Only Python practice exercises need Python 3.\n".into(),
+            "  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n",
+        ),
+        (
+            r#"{"check": "python3", "value": "missing", "ok": true, "status": "warn", "safe": "Only Python practice exercises need Python 3."}"#.into(),
+            r#"{"check": "python3", "value": "missing", "ok": false, "status": "fail", "safe": "python3 is missing: restore it on PATH or use the project's verified interpreter"}"#,
+        ),
+        (
+            r#"{"check": "python3", "ok": true, "safe": "Only Python practice exercises need Python 3.", "status": "warn", "value": "missing"}"#.into(),
+            r#"{"check": "python3", "ok": false, "safe": "python3 is missing: restore it on PATH or use the project's verified interpreter", "status": "fail", "value": "missing"}"#,
+        ),
+        (
+            r#"{
+        "check": "python3",
+        "ok": true,
+        "safe": "Only Python practice exercises need Python 3.",
+        "status": "warn",
+        "value": "missing"
+      }"#.into(),
+            r#"{
+        "check": "python3",
+        "ok": false,
+        "safe": "python3 is missing: restore it on PATH or use the project's verified interpreter",
+        "status": "fail",
+        "value": "missing"
+      }"#,
+        ),
+    ]
 }

@@ -450,9 +450,14 @@ fn fixture(case: &str) -> Home {
 set -eu
 cd "$HOME"
 echo "$1 $2" >> calls
+if test "$(cat case):$1:${3-}" = closed-43:issue:43; then
+ echo '{"state":"CLOSED","labels":[],"assignees":[]}'
+ exit 0
+fi
 case "$(cat case):$1 $2" in
  slow:issue*) echo "$3" >> checked; sleep 4; echo '{"state":"CLOSED"}' ;;
  pair:issue*) touch entered; for i in $(seq 1 300); do test ! -f done || break; sleep .01; done; echo '{"state":"OPEN","labels":[],"assignees":[]}' ;;
+ blank:issue*) echo '{"state":"OPEN","labels":[{"name":""}],"assignees":[]}' ;;
  closed:issue*) echo '{"state":"CLOSED","labels":[],"assignees":[]}' ;;
  blocked:issue*) echo '{"state":"OPEN","labels":[{"name":"blocked"}],"assignees":[]}' ;;
  assigned:issue*) echo '{"state":"OPEN","labels":[],"assignees":[{"login":"other"}]}' ;;
@@ -468,6 +473,7 @@ case "$(cat case):$1 $2" in
  *:agent\ launch)
  printf '%s\n' "$@" >> launches
  case "$(cat case)" in
+ silent) exit 0 ;;
  failed) echo '{"ok":false}' ;;
  text) echo unreadable ;;
  operation) echo '{"ok":false,"error":{"retry":{"operationId":"op"}}}' ;;

@@ -15,6 +15,7 @@ pub const REMOTE: &str = "The checkout does not match the project.";
 pub const AGENTS: &str = "Cannot check agents in the folder.";
 pub const BUSY: &str = "An agent is working in the folder.";
 pub const ISSUE: &str = "Cannot check the GitHub issue.";
+pub const UNKNOWN_LAUNCH: &str = "unknown. Check Orca before releasing the place.";
 pub const CLOSED: &str = "The issue is not open.";
 pub const BLOCKED: &str = "The issue is blocked.";
 pub const ASSIGNED: &str = "Someone else holds the issue.";
@@ -131,11 +132,11 @@ pub fn issue(v: &Value, viewer: impl FnOnce() -> Option<String>) -> Check<()> {
         return Err(CLOSED);
     }
     for label in v["labels"].as_array().ok_or(ISSUE)? {
-        if label["name"]
-            .as_str()
-            .ok_or(ISSUE)?
-            .eq_ignore_ascii_case("blocked")
-        {
+        let name = label["name"].as_str().ok_or(ISSUE)?.trim();
+        if name.is_empty() {
+            return Err(ISSUE);
+        }
+        if name.eq_ignore_ascii_case("blocked") {
             return Err(BLOCKED);
         }
     }

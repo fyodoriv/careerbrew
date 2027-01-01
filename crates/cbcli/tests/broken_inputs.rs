@@ -337,6 +337,17 @@ fn home_of(case: &Case) -> Home {
         let repo = h.home.join("sample-repo");
         common::with_env(&mut h, "CAREERBREW_NATIVE_REPO", repo.to_str().unwrap());
     }
+    if case.name == "work.proofs.save" {
+        // The old writer treated the seeded p1 as separate from the proof
+        // it saved. Give p1 its own claim and matching key.
+        let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
+        let store = Store::new(&h.data, true, &keys);
+        let path = h.data.join(damage::PROOF_STORE);
+        let original = store.read_text(&path, None, false).unwrap().unwrap();
+        let fixture = damage::proof_with_distinct_claim(&original);
+        store.write_text(&path, &fixture).unwrap();
+        save_snapshot(&h);
+    }
     if case.name == "changes" {
         // An empty snapshot makes every ladder new, and that hands over.
         let done = common::observe(&h, &["changes"], &common::Side::Native);
@@ -460,6 +471,49 @@ fn every_known_row_names_a_command_and_an_issue() {
             "known.csv: a row needs an issue: {line}"
         );
     }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn malformed_lapse_base_leaves_card_links_uncached() {
+    common::strict(NOW);
+    let grade = named("cards.grade");
+    let meta = "tutor/card-meta.json";
+    let cache = "tutor/public-links.json";
+
+    let valid = home_with(&[(meta, r#"{"lapse_base":{"mine-085dc80f98":2}}"#)], true);
+    assert!(!valid.data.join(cache).exists());
+    let got = common::observe(&valid, grade.args, &common::Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    assert!(got.stdout.contains("good; next review"));
+    assert!(
+        valid.data.join(cache).is_file(),
+        "control must warm the cache"
+    );
+
+    let bad = home_with(
+        &[(meta, r#"{"lapse_base":{"mine-085dc80f98":"bad"}}"#)],
+        true,
+    );
+    assert!(!bad.data.join(cache).exists());
+    let got = common::observe(&bad, grade.args, &common::Side::Native);
+    assert_eq!(got.code, Some(64), "{}", got.stdout);
+    assert!(
+        !bad.data.join(cache).exists(),
+        "refused grade wrote the link cache"
+    );
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn damage_workers_build_homes_with_the_pinned_clock() {
+    common::strict(NOW);
+    let case = named("changes");
+    let run = damage::run(case, 2, &|| {
+        assert_eq!(common::pinned_now().as_deref(), Some(NOW));
+        home_of(case)
+    });
+    assert!(run.found.is_empty());
 }
 
 #[test]
