@@ -26,9 +26,8 @@ const MAX: usize = 2000;
 const KEEP: &str = "Keep the handover text in the temporary file.";
 type Result<T> = std::result::Result<T, String>;
 
-// An atomic rename can replace even a read-only file. Check the destination
-// before creating sibling locks and again under the writer lock.
-pub(super) fn check_path(path: &Path, writing: bool) -> Result<()> {
+// Check the destination before creating sibling locks and again under the writer lock.
+pub(super) fn check_path(path: &Path) -> Result<()> {
     let folder = path.parent().ok_or(DAMAGED)?;
     let root = folder.parent().ok_or(DAMAGED)?;
     // All commands follow the configured data root, even on another disk.
@@ -42,9 +41,6 @@ pub(super) fn check_path(path: &Path, writing: bool) -> Result<()> {
                 return Err(format!(
                     "Unexpected file type at {name}. Restore the original path."
                 ))
-            }
-            Ok(m) if writing && part == path && m.permissions().readonly() => {
-                return Err(format!("{name} is read-only. Check its permissions or run this command outside the sandbox."))
             }
             Ok(_) => (),
             Err(e) if e.kind() == ErrorKind::NotFound => break,
@@ -224,7 +220,13 @@ pub(super) fn log(id: &str, name: &str) -> Option<PathBuf> {
     let _ = find_logs(id, name, &mut paths);
     paths
         .into_iter()
-        .filter_map(|p| Some((regular(&p)?.metadata().ok()?.modified().ok()?, p)))
+        .filter_map(|p| {
+            let meta = p.symlink_metadata().ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            Some((meta.modified().ok()?, p))
+        })
         .max()
         .map(|(_, p)| p)
 }
@@ -340,7 +342,7 @@ pub(super) fn saved_notes(
     store: &careerbrew_vault::store::Store<'_>,
 ) -> Result<Vec<Value>> {
     let path = ctx.root.join(FILE);
-    check_path(&path, false)?;
+    check_path(&path)?;
     let rows: Vec<Value> = match store.read_text_nofollow(&path, false) {
         Ok(raw) => serde_json::from_str(&raw).map_err(|_| DAMAGED)?,
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => vec![],
@@ -412,7 +414,7 @@ fn notes(
         },
     };
     let path = ctx.root.join(FILE);
-    check_path(&path, writing)?;
+    check_path(&path)?;
     if !writing && task.is_none() && !path.try_exists().map_err(|_| DAMAGED)? {
         return Ok((Delivery::Pending, Value::Null));
     }
@@ -422,10 +424,12 @@ fn notes(
             return Err(format!("The encryption key is missing, so neither the note nor a new board record was saved. {KEEP}"));
         }
         let store = vault.store();
-        if writing {
-            check_path(&path, true)?;
-        }
         let mut rows = saved_notes(ctx, &store)?;
+        let near_limit = |r: &Value| {
+            r["tokens"]
+                .as_u64()
+                .is_some_and(|n| n.saturating_mul(5) >= limit * 4)
+        };
         // Without --issue, check this chat's latest local handover too.
         // The note may have reached disk just before the writer stopped.
         let implicit = chat
@@ -433,7 +437,10 @@ fn notes(
             .and_then(|c| {
                 let name = work_board::github_repo()?;
                 let row = rows.iter().find(|r| {
-                    r["repository"] == name && r["chat"] == c.id && r["host"] == c.host
+                    r["repository"] == name
+                        && r["chat"] == c.id
+                        && r["host"] == c.host
+                        && near_limit(r)
                 })?;
                 Some((name, row["issue"].as_i64()?))
             });
@@ -499,9 +506,7 @@ fn notes(
                 r["chat"] == c.id
                     && r["host"] == c.host
                     && (issue.is_none() || same(r))
-                    && r["tokens"]
-                        .as_u64()
-                        .is_some_and(|n| n.saturating_mul(5) >= limit * 4)
+                    && near_limit(r)
             })
         });
         let previous = rows.iter().find(|r| same(r)).map_or(

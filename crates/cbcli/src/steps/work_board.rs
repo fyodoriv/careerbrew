@@ -123,7 +123,7 @@ fn read(store: &Store<'_>, path: &Path) -> Result<Board> {
     snapshot(store, path).map(|(board, _)| board)
 }
 fn snapshot(store: &Store<'_>, path: &Path) -> Result<(Board, String)> {
-    work_chat::check_path(path, false)?;
+    work_chat::check_path(path)?;
     let mut b = Board::default();
     let text = match store.read_text_nofollow(path, false) {
         Ok(s) => s,
@@ -163,7 +163,7 @@ pub(super) fn github_repo() -> Option<String> {
 pub(super) fn summary(ctx: &Ctx, issue: i64, terms: &[String]) -> Option<String> {
     let task = task(&format!("issue:{}#{issue}", github_repo()?)).ok()?;
     let path = ctx.root.join(FILE);
-    if work_chat::check_path(&path, false).is_ok() && matches!(path.try_exists(), Ok(false)) {
+    if work_chat::check_path(&path).is_ok() && matches!(path.try_exists(), Ok(false)) {
         return None;
     }
     if careerbrew_policy::outputs::redact(&task, terms) != task {
@@ -241,7 +241,7 @@ pub(super) fn handover(
     let task = task.as_str();
     check_task_name(ctx, task)?;
     let path = ctx.root.join(FILE);
-    work_chat::check_path(&path, false)?;
+    work_chat::check_path(&path)?;
     lock::with_lock(&path, || -> Result<Option<&'static str>> {
         let (mut board, mut raw) = snapshot(store, &path)?;
         if delivery_record(&board, task, &chat, rows[0]["host"].as_str().ok_or(DAMAGED)?, repeated)
@@ -289,8 +289,8 @@ pub(super) fn handover(
             return Err("Enable encryption to save the board.".into());
         }
         let encoded = json!(rows).to_string();
-        work_chat::check_path(&path, true)?;
-        work_chat::check_path(notes, true)?;
+        work_chat::check_path(&path)?;
+        work_chat::check_path(notes)?;
         // Publish the note before releasing the claim. After a crash between
         // renames the holder can retry here with the same claim number.
         if let Err(e) = store.write_text_pair((notes, &encoded), (&path, &raw)) {
@@ -319,14 +319,14 @@ pub(super) fn change(
 ) -> Reply {
     let path = ctx.root.join(FILE);
     let unsaved = |e: String| format!("{e} Nothing was saved.");
-    work_chat::check_path(&path, false).map_err(unsaved)?;
+    work_chat::check_path(&path).map_err(unsaved)?;
     lock::with_lock(&path, || {
         let vault = Context::from_env().map_err(|_| unsaved(SETTINGS.into()))?;
         let store = vault.store();
         let b = read(&store, &path).map_err(unsaved)?;
         let (row, line, code) = decide(&b)?;
         if let Some(r) = row {
-            work_chat::check_path(&path, true).map_err(unsaved)?;
+            work_chat::check_path(&path).map_err(unsaved)?;
             if !store.encryption_enabled() || !store.sealable(&path) {
                 return Err(unsaved("Enable encryption to save the board.".into()));
             }
@@ -484,7 +484,7 @@ pub(super) fn list(
     returned: &mut Vec<String>,
 ) -> Result<Vec<String>> {
     let path = ctx.root.join(FILE);
-    work_chat::check_path(&path, false)?;
+    work_chat::check_path(&path)?;
     if !path.try_exists().map_err(|e| error("read", e.into()))? {
         return Ok(vec![]);
     }

@@ -764,6 +764,20 @@ fn finish_second_claim(h: &Home) {
 }
 
 #[test]
+fn early_note_on_finished_issue_does_not_cover_next_issue() {
+    let h = home();
+    chat(&h, CODEX, "alpha", 119999);
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    output(native_command(&h, TAKE).env(CODEX, "beta"), 0);
+    finish_second_claim(&h);
+    chat(&h, CODEX, "alpha", 150001);
+    assert_eq!(
+        report(&mut cmd(&h, CODEX, "alpha"), 1)["state"],
+        "hand_over"
+    );
+}
+
+#[test]
 fn newer_claim_allows_the_same_text_after_another_chat_finished() {
     let h = home();
     chat(&h, CODEX, "alpha", 150001);
@@ -1019,7 +1033,7 @@ fn linked_data_root_supports_handover_and_claims() {
 }
 
 #[test]
-fn paired_save_refuses_links_and_read_only_records() {
+fn paired_save_refuses_links_and_replaces_read_only_files() {
     use std::os::unix::fs::{symlink, PermissionsExt};
     let h = home();
     chat(&h, CODEX, "alpha", 160001);
@@ -1047,13 +1061,6 @@ fn paired_save_refuses_links_and_read_only_records() {
         fs::rename(target, &path).unwrap();
         assert!(error.contains("link"), "{error}");
     }
-    for name in [BOARD, NOTES] {
-        let path = h.data.join(name);
-        let mode = fs::metadata(&path).unwrap().permissions();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
-        assert!(attempt().contains(name));
-        fs::set_permissions(path, mode).unwrap();
-    }
     let board = h.data.join(BOARD);
     fs::set_permissions(&board, fs::Permissions::from_mode(0o444)).unwrap();
     let notes = h.data.join(NOTES);
@@ -1063,4 +1070,16 @@ fn paired_save_refuses_links_and_read_only_records() {
     let error = attempt();
     assert!(error.contains(NOTES) && error.contains("link"), "{error}");
     assert!(notes.is_symlink());
+    fs::remove_file(&notes).unwrap();
+    fs::rename(original, &notes).unwrap();
+    for (name, issue) in [(BOARD, "43"), (NOTES, "44")] {
+        fs::set_permissions(h.data.join(name), fs::Permissions::from_mode(0o444)).unwrap();
+        fs::write(h.home.join("note"), name).unwrap();
+        output(
+            cmd(&h, CODEX, "alpha").args(["--issue", issue, "--handover", "note"]),
+            0,
+        );
+        let read = report(cmd(&h, CODEX, "alpha").args(["--issue", issue]), 0);
+        assert_eq!(read["handover"]["text"], name);
+    }
 }

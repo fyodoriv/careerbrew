@@ -12,13 +12,13 @@ busy lock, simultaneous claims, missing chat and changed chat.
 
 ## Native CLI replay
 
-On fc3abcedae0d, 165 of 190 pairs failed at least one rule. After repair, 0 did.
-Single controls went from 13 failures in 20 to 0. No pair was omitted.
+On fc3abcedae0d, 152 of 190 pairs failed at least one rule. After repair, 0 did.
+Single controls went from 11 failures in 20 to 0. No pair was omitted.
 A missing refusal receipt counts as a failure even when the files stayed intact.
 Each row ran in a fresh synthetic home with a prior encrypted handover and offline command stubs.
 The test name refers to the local replay function with the pair as its case ID.
 `save` tries another issue, reads plain and issue-specific chat status, prepares a start and lists claims.
-B means board and N means notes. Suffixes d/u/r mean truncated, unreadable and read-only.
+B means board and N means notes. Suffixes d/u/r mean truncated, unreadable and read-only. A writable folder allows replacement of a read-only file.
 Suffixes f/p mean linked file and parent. A linked data folder (root) is followed as before.
 Changed replaces the missing rollout with a different host's same-ID record.
 Full and kill inject ENOSPC and SIGKILL at the board rename, first alone then on retry.
@@ -28,14 +28,14 @@ Midnight and summer cross local day and DST boundaries with a held claim. Every 
 Year advances the seed clock across New Year. Clock boundaries run before path faults that disable the test clock.
 Every start exited 0. Claim list exited 1 on 57 rows before and 74 after as linked boards were refused.
 A readable, unique log allowed handover at 120 minutes with a live process. At 119 minutes it stayed held.
-With a stopped holder and two logs, the watcher kept the claim at ages 2 and 11 minutes and returned it at 11 and 11.
+The watcher kept a stopped holder’s claim with logs aged 2 and 11 minutes even when the newer log was unreadable. It returned the claim at 11 and 11.
 An unreadable sibling folder left the size at 160001 tokens. A newer note interrupted after a finish posted on retry.
 
 Read each cell as exit, cause, file change and plain/issue status. ! marks a failure.
 Confirmed means the refusal explicitly reports no save. Same compares file IDs, sizes, modes and links.
 Done may refer to the seed issue. After a kill the new note needs retry until the board confirms it.
 Winner means exits 0 and 1 with the holder named. Both gives the two equal exit codes.
-Rust cases include `paired_save_refuses_links_and_read_only_records`, `missing_rollout_never_uses_another_hosts_size`,
+Rust cases include `paired_save_refuses_links_and_replaces_read_only_files`, `missing_rollout_never_uses_another_hosts_size`,
 `interruption_after_first_rename_keeps_claim_until_retry` and `live_process_allows_only_a_trusted_two_hour_log_after_new_year`.
 
 | Pair or control | Before | After | Test name |
@@ -47,7 +47,7 @@ Rust cases include `paired_save_refuses_links_and_read_only_records`, `missing_r
 | Bd+Bp | ! 2 B damage same done/error | 2 B link confirmed same error/error | save |
 | Bd+Nd | ! 2 N damage same error/error | 2 N damage confirmed same error/error | save |
 | Bd+Nu | ! 2 N damage same error/error | 2 N denied confirmed same error/error | save |
-| Bd+Nr | ! 2 B damage same done/error | 2 N mode confirmed same error/error | save |
+| Bd+Nr | ! 2 B damage same done/error | 2 B damage confirmed same error/error | save |
 | Bd+Nf | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Bd+Np | ! 2 B damage same done/error | 2 N link confirmed same error/error | save |
 | Bd+root | ! 2 B damage same done/error | 2 B damage confirmed same error/error | save |
@@ -66,7 +66,7 @@ Rust cases include `paired_save_refuses_links_and_read_only_records`, `missing_r
 | Bu+Bp | ! 2 sandbox same done/error | 2 B link confirmed same error/error | save |
 | Bu+Nd | ! 2 N damage same error/error | 2 N damage confirmed same error/error | save |
 | Bu+Nu | ! 2 N damage same error/error | 2 N denied confirmed same error/error | save |
-| Bu+Nr | ! 2 sandbox same done/error | 2 N mode confirmed same error/error | save |
+| Bu+Nr | ! 2 sandbox same done/error | 2 B denied confirmed same error/error | save |
 | Bu+Nf | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Bu+Np | ! 2 sandbox same done/error | 2 N link confirmed same error/error | save |
 | Bu+root | ! 2 sandbox same done/error | 2 B denied confirmed same error/error | save |
@@ -79,29 +79,29 @@ Rust cases include `paired_save_refuses_links_and_read_only_records`, `missing_r
 | Bu+race | ! 2 sandbox same done/error both 2 | 2 B denied confirmed same error/error both 2 | save + take |
 | Bu+missing | ! 2 no log same unknown/error | 2 no log confirmed same unknown/error | save |
 | Bu+changed | ! 2 sandbox same foreign/error | 2 no log confirmed same unknown/error | save |
-| Br | ! 0 saved change done/done | 2 B mode confirmed same done/retry | save |
+| Br | 0 saved change done/done | 0 saved change done/done | save |
 | Br+Bf | ! 2 B link same done/error | 2 B link confirmed same error/error | save |
 | Br+Bp | ! 0 saved change done/done | 2 B link confirmed same error/error | save |
 | Br+Nd | ! 2 N damage same error/error | 2 N damage confirmed same error/error | save |
 | Br+Nu | ! 2 N damage same error/error | 2 N denied confirmed same error/error | save |
-| Br+Nr | ! 0 saved change done/done | 2 N mode confirmed same done/retry | save |
+| Br+Nr | 0 saved change done/done | 0 saved change done/done | save |
 | Br+Nf | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Br+Np | ! 0 saved change done/done | 2 N link confirmed same error/error | save |
-| Br+root | ! 0 saved change done/done | 2 B mode confirmed same done/retry | save |
-| Br+full | 2 full confirmed same done/retry | 2 B mode confirmed same done/retry | save |
-| Br+kill | ! 137 killed change done/retry | 2 B mode confirmed same retry/retry | save |
-| Br+midnight | ! 0 saved change done/done | 2 B mode confirmed same done/retry | save |
-| Br+summer | ! 0 saved change done/done | 2 B mode confirmed same done/retry | save |
-| Br+year | ! 0 saved change done/done | 2 B mode confirmed same done/retry | save |
-| Br+lock | ! 0 saved change done/done | 2 B mode confirmed same done/retry | save |
-| Br+race | ! 0 saved change done/done winner | 2 B mode confirmed same done/retry both 2 | save + take |
+| Br+root | 0 saved change done/done | 0 saved change done/done | save |
+| Br+full | 2 full confirmed same done/retry | 2 full confirmed same done/retry | save |
+| Br+kill | ! 137 killed change done/retry | 137 killed change retry/retry | save |
+| Br+midnight | 0 saved change done/done | 0 saved change done/done | save |
+| Br+summer | 0 saved change done/done | 0 saved change done/done | save |
+| Br+year | 0 saved change done/done | 0 saved change done/done | save |
+| Br+lock | 0 saved change done/done | 0 saved change done/done | save |
+| Br+race | 0 saved change done/done winner | 0 saved change done/done winner | save + take |
 | Br+missing | ! 2 no log same unknown/unknown | 2 no log confirmed same unknown/unknown | save |
 | Br+changed | ! 0 saved change foreign/foreign | 2 no log confirmed same unknown/unknown | save |
 | Bf | ! 2 B link same done/error | 2 B link confirmed same error/error | save |
 | Bf+Bp | ! 2 B link same done/error | 2 B link confirmed same error/error | save |
 | Bf+Nd | ! 2 N damage same error/error | 2 N damage confirmed same error/error | save |
 | Bf+Nu | ! 2 N damage same error/error | 2 N denied confirmed same error/error | save |
-| Bf+Nr | ! 2 B link same done/error | 2 N mode confirmed same error/error | save |
+| Bf+Nr | ! 2 B link same done/error | 2 B link confirmed same error/error | save |
 | Bf+Nf | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Bf+Np | ! 2 B link same done/error | 2 N link confirmed same error/error | save |
 | Bf+root | ! 2 B link same done/error | 2 B link confirmed same error/error | save |
@@ -117,7 +117,7 @@ Rust cases include `paired_save_refuses_links_and_read_only_records`, `missing_r
 | Bp | ! 0 saved change done/done | 2 B link confirmed same error/error | save |
 | Bp+Nd | ! 2 N damage same error/error | 2 N damage confirmed same error/error | save |
 | Bp+Nu | ! 2 N damage same error/error | 2 N denied confirmed same error/error | save |
-| Bp+Nr | ! 0 saved change done/done | 2 N mode confirmed same error/error | save |
+| Bp+Nr | ! 0 saved change done/done | 2 B link confirmed same error/error | save |
 | Bp+Nf | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Bp+Np | ! 0 saved change done/done | 2 N link confirmed same error/error | save |
 | Bp+root | ! 0 saved change done/done | 2 B link confirmed same error/error | save |
@@ -132,7 +132,7 @@ Rust cases include `paired_save_refuses_links_and_read_only_records`, `missing_r
 | Bp+changed | ! 0 saved change foreign/foreign | 2 no log confirmed same unknown/error | save |
 | Nd | ! 2 N damage same error/error | 2 N damage confirmed same error/error | save |
 | Nd+Nu | ! 2 N damage same error/error | 2 N denied confirmed same error/error | save |
-| Nd+Nr | ! 2 N damage same error/error | 2 N mode confirmed same error/error | save |
+| Nd+Nr | ! 2 N damage same error/error | 2 N damage confirmed same error/error | save |
 | Nd+Nf | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Nd+Np | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Nd+root | ! 2 N damage same error/error | 2 N damage confirmed same error/error | save |
@@ -146,7 +146,7 @@ Rust cases include `paired_save_refuses_links_and_read_only_records`, `missing_r
 | Nd+missing | ! 2 no log same error/error | 2 no log confirmed same error/error | save |
 | Nd+changed | ! 2 N damage same error/error | 2 no log confirmed same error/error | save |
 | Nu | ! 2 N damage same error/error | 2 N denied confirmed same error/error | save |
-| Nu+Nr | ! 2 N damage same error/error | 2 N mode confirmed same error/error | save |
+| Nu+Nr | ! 2 N damage same error/error | 2 N denied confirmed same error/error | save |
 | Nu+Nf | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Nu+Np | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Nu+root | ! 2 N damage same error/error | 2 N denied confirmed same error/error | save |
@@ -159,17 +159,17 @@ Rust cases include `paired_save_refuses_links_and_read_only_records`, `missing_r
 | Nu+race | ! 2 N damage same error/error winner | 2 N denied confirmed same error/error winner | save + take |
 | Nu+missing | ! 2 no log same error/error | 2 no log confirmed same error/error | save |
 | Nu+changed | ! 2 N damage same error/error | 2 no log confirmed same error/error | save |
-| Nr | ! 0 saved change done/done | 2 N mode confirmed same done/retry | save |
+| Nr | 0 saved change done/done | 0 saved change done/done | save |
 | Nr+Nf | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
 | Nr+Np | ! 0 saved change done/done | 2 N link confirmed same error/error | save |
-| Nr+root | ! 0 saved change done/done | 2 N mode confirmed same done/retry | save |
-| Nr+full | 2 full confirmed same done/retry | 2 N mode confirmed same done/retry | save |
-| Nr+kill | ! 137 killed change done/retry | 2 N mode confirmed same retry/retry | save |
-| Nr+midnight | ! 0 saved change done/done | 2 N mode confirmed same done/retry | save |
-| Nr+summer | ! 0 saved change done/done | 2 N mode confirmed same done/retry | save |
-| Nr+year | ! 0 saved change done/done | 2 N mode confirmed same done/retry | save |
-| Nr+lock | ! 0 saved change done/done | 2 N mode confirmed same done/retry | save |
-| Nr+race | ! 0 saved change done/done winner | 2 N mode confirmed same done/retry winner | save + take |
+| Nr+root | 0 saved change done/done | 0 saved change done/done | save |
+| Nr+full | 2 full confirmed same done/retry | 2 full confirmed same done/retry | save |
+| Nr+kill | ! 137 killed change done/retry | 137 killed change retry/retry | save |
+| Nr+midnight | 0 saved change done/done | 0 saved change done/done | save |
+| Nr+summer | 0 saved change done/done | 0 saved change done/done | save |
+| Nr+year | 0 saved change done/done | 0 saved change done/done | save |
+| Nr+lock | 0 saved change done/done | 0 saved change done/done | save |
+| Nr+race | 0 saved change done/done winner | 0 saved change done/done winner | save + take |
 | Nr+missing | ! 2 no log same unknown/unknown | 2 no log confirmed same unknown/unknown | save |
 | Nr+changed | ! 0 saved change foreign/foreign | 2 no log confirmed same unknown/unknown | save |
 | Nf | ! 2 N damage same error/error | 2 N link confirmed same error/error | save |
