@@ -261,6 +261,15 @@ fn repair_has_time_even_after_slow_restart_checks() {
 }
 
 #[test]
+fn fixer_lock_failure_names_write_access() {
+    let h = returned();
+    plant(&h, json!("Failed"));
+    fs::create_dir(h.data.join("work/.fixers.jsonl.lock")).unwrap();
+    assert!(output(&mut at(&h, 0), 0).contains("Cannot read or write work/fixers.jsonl."));
+    assert!(!h.data.join(FILE_FIX).exists());
+}
+
+#[test]
 fn missing_step_date_is_not_journal_damage() {
     let h = due();
     assert_eq!(
@@ -303,11 +312,11 @@ fn repair_handover_returns_to_plan() {
     fs::write(h.home.join("note"),"Repair of watcher return issue:sample/one#42\nNo cause found. No changes. Resume the draft.").unwrap();
     assert_eq!(measure(&h)["fixers_ok"], 0);
     output(
-        cmd(&h, "b", TAKE).env("CAREERBREW_NOW", "2026-12-02T18:16:00Z"),
+        cmd(&h, "alpha", TAKE).env("CAREERBREW_NOW", "2026-12-02T18:16:00Z"),
         0,
     );
     output(
-        add(&h, "b", "handover", "issue:sample/one#42@2")
+        add(&h, "alpha", "handover", "issue:sample/one#42@2")
             .env("CAREERBREW_NOW", "2026-12-02T18:17:00Z"),
         0,
     );
@@ -352,7 +361,7 @@ fn repair_handover_returns_to_plan() {
         .env("CAREERBREW_NOW", "2026-12-02T18:41:00Z"),
         0,
     );
-    assert!(recipe.contains("Open handover: 2026-12-02 codex @2"));
+    assert!(recipe.contains("Open handover: 2026-12-02 claude @2"));
     let skill = include_str!("../../../../skills/careerbrew-work-plan/SKILL.md");
     assert!(skill.contains("Repair of watcher return issue:OWNER/PROJECT#N"));
     let report = measure(&h);
