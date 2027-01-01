@@ -11,8 +11,9 @@ use serde_json::{json, Value};
 use std::{io::ErrorKind, time::Instant};
 
 const WRITE: &str = "Cannot read or write work/fixers.jsonl.";
-const FILE: &str = "work/fixers.jsonl";
+pub(super) const FILE: &str = "work/fixers.jsonl";
 pub(super) fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<Journal> {
+    restart::journal_path(ctx, FILE, false, BAD)?;
     match store.read_text_nofollow(&ctx.root.join(FILE), false) {
         Ok(text) => parse(&text, board),
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => Ok(Journal::new()),
@@ -21,10 +22,11 @@ pub(super) fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<Jour
 }
 
 fn save(ctx: &Ctx, store: &Store<'_>, row: &Row) -> Check<()> {
+    restart::journal_path(ctx, FILE, true, WRITE)?;
     let line = careerbrew_setup::value::to_canon(&json!(row));
     store
         .append_checked_jsonl(&ctx.root.join(FILE), &[line])
-        .map_err(|_| WRITE)?;
+        .map_err(|e| restart::write_error(e, WRITE))?;
     Ok(())
 }
 
@@ -83,6 +85,12 @@ pub(super) fn turn(
     }
     lock::try_with_lock(&ctx.root, &file, || {
         let journal = history(ctx, store, board)?;
+        if file
+            .symlink_metadata()
+            .is_ok_and(|m| m.permissions().readonly())
+        {
+            return Err("The journal is read-only.");
+        }
         let day = careerbrew_teacher::today(&ctx.root).to_string();
         let full = journal
             .values()
@@ -124,7 +132,7 @@ pub(super) fn turn(
                         used = true;
                         continue;
                     }
-                    Err(WRITE) => return Err(WRITE),
+                    Err(reason) if row.attempted() => return Err(reason),
                     Err(reason) => reason,
                 }
             };

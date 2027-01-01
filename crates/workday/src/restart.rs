@@ -131,11 +131,11 @@ pub fn issue(v: &Value, viewer: impl FnOnce() -> Option<String>) -> Check<()> {
         return Err(CLOSED);
     }
     for label in v["labels"].as_array().ok_or(ISSUE)? {
-        if label["name"]
-            .as_str()
-            .ok_or(ISSUE)?
-            .eq_ignore_ascii_case("blocked")
-        {
+        let name = label["name"].as_str().ok_or(ISSUE)?.trim();
+        if name.is_empty() {
+            return Err(ISSUE);
+        }
+        if name.eq_ignore_ascii_case("blocked") {
             return Err(BLOCKED);
         }
     }

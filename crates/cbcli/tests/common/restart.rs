@@ -453,6 +453,7 @@ echo "$1 $2" >> calls
 case "$(cat case):$1 $2" in
  slow:issue*) echo "$3" >> checked; sleep 4; echo '{"state":"CLOSED"}' ;;
  pair:issue*) touch entered; for i in $(seq 1 300); do test ! -f done || break; sleep .01; done; echo '{"state":"OPEN","labels":[],"assignees":[]}' ;;
+ blank:issue*) echo '{"state":"OPEN","labels":[{"name":""}],"assignees":[]}' ;;
  closed:issue*) echo '{"state":"CLOSED","labels":[],"assignees":[]}' ;;
  blocked:issue*) echo '{"state":"OPEN","labels":[{"name":"blocked"}],"assignees":[]}' ;;
  assigned:issue*) echo '{"state":"OPEN","labels":[],"assignees":[{"login":"other"}]}' ;;

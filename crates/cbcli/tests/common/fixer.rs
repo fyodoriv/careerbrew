@@ -282,6 +282,75 @@ fn short_launch_budget_preserves_the_only_attempt() {
 }
 
 #[test]
+fn journal_guards_survive_a_day_change() {
+    use std::os::unix::fs::symlink;
+    for fixing in [false, true] {
+        for (fault, reason) in [
+            ("suffix", "Cannot read"),
+            ("file", "link"),
+            ("folder", "link"),
+            ("root", "link"),
+            ("readonly", "read-only"),
+            ("lock", "busy"),
+            ("label", "Cannot check the GitHub issue."),
+        ] {
+            let h = if fixing { due() } else { returned() };
+            if !fixing {
+                journal(
+                    &h,
+                    &[json!({"index":1,"day":"2026-12-02","state":{"Skip":"Waiting."}})],
+                );
+            }
+            let file = h.data.join(if fixing { FILE_FIX } else { FILE_NAME });
+            if fault == "suffix" {
+                let mut bytes = fs::read(&file).unwrap();
+                bytes.push(b'!');
+                fs::write(&file, bytes).unwrap();
+            }
+            let before = fs::read(&file).unwrap();
+            let mut hold = None;
+            match fault {
+                "suffix" => (),
+                "readonly" => {
+                    fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap()
+                }
+                "lock" => {
+                    let lock = fs::File::create(careerbrew_vault::lock::lock_path(&file)).unwrap();
+                    lock.lock().unwrap();
+                    hold = Some(lock);
+                }
+                "label" => fs::write(h.home.join("case"), "blank").unwrap(),
+                _ => {
+                    let path = match fault {
+                        "file" => file.clone(),
+                        "folder" => h.data.join("work"),
+                        _ => h.data.clone(),
+                    };
+                    let moved = path.with_extension("saved");
+                    fs::rename(&path, &moved).unwrap();
+                    symlink(moved, path).unwrap();
+                }
+            }
+            // A linked root disables the synthetic clock. Supply today's plan too.
+            for day in [
+                "2026-12-03".to_string(),
+                chrono::Utc::now().date_naive().to_string(),
+            ] {
+                fs::write(h.data.join(format!("day/plan-{day}.json")), "{}").unwrap();
+            }
+            output(turn(&h).env("CAREERBREW_NOW", "2026-12-03T00:01:00Z"), 0);
+            assert_eq!(launches(&h), "", "{fault}, fixing={fixing}");
+            let result = list(&h);
+            assert!(result.contains(reason), "{fault}: {result}");
+            if fault != "label" {
+                assert_eq!(fs::read(file).unwrap(), before);
+            }
+            drop(hold);
+        }
+    }
+}
+
+#[test]
 fn fixer_lock_failure_names_write_access() {
     let h = returned();
     plant(&h, json!("Failed"));

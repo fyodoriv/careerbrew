@@ -15,7 +15,94 @@ use std::{
 };
 
 const FILE: &str = "work/restarts.jsonl";
+const WRITE: &str = "Cannot write work/restarts.jsonl.";
+const FULL: &str = "The disk is full. Cannot save the chat attempt.";
+const LINK: &str = "The journal path contains a link.";
+const READ_ONLY: &str = "The journal is read-only.";
+
+pub(super) fn folders(ctx: &Ctx) -> Check<()> {
+    for path in [&ctx.root, &ctx.root.join("work")] {
+        match path.symlink_metadata() {
+            Ok(m) if m.is_symlink() => return Err(LINK),
+            Ok(m) if m.is_dir() => (),
+            Err(e) if e.kind() == ErrorKind::NotFound => (),
+            _ => return Err("Cannot check the work folder."),
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn journal_path(ctx: &Ctx, name: &str, writing: bool, bad: &'static str) -> Check<()> {
+    folders(ctx)?;
+    let path = ctx.root.join(name);
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Ok(m) if m.is_symlink() => Err(LINK),
+        Ok(m) if m.is_file() => {
+            if writing && m.permissions().readonly() {
+                return Err(READ_ONLY);
+            }
+            // The compatibility reader accepts a suffix after base64 padding.
+            // Replacing that record would silently discard the suffix.
+            use base64::{engine::general_purpose::URL_SAFE, Engine};
+            let mut raw = Vec::new();
+            work_chat::regular(&path)
+                .ok_or(bad)?
+                .read_to_end(&mut raw)
+                .map_err(|_| bad)?;
+            if let Some(token) = raw.strip_prefix(careerbrew_vault::MAGIC) {
+                URL_SAFE.decode(token).map_err(|_| bad)?;
+            }
+            Ok(())
+        }
+        _ => Err(bad),
+    }
+}
+
+pub(super) fn write_error(error: StoreError, fallback: &'static str) -> &'static str {
+    match error {
+        StoreError::Io(e) if e.kind() == ErrorKind::StorageFull => FULL,
+        _ => fallback,
+    }
+}
+
+#[test]
+fn full_disk_is_a_write_failure_in_either_journal() {
+    for fallback in [WRITE, "Cannot read or write work/fixers.jsonl."] {
+        let error = StoreError::Io(std::io::Error::from_raw_os_error(libc::ENOSPC));
+        assert_eq!(write_error(error, fallback), FULL);
+    }
+}
+
+fn obstacle(ctx: &Ctx, name: &str) -> Option<&'static str> {
+    let path = ctx.root.join(name);
+    if path
+        .symlink_metadata()
+        .is_ok_and(|m| m.permissions().readonly())
+    {
+        return Some(READ_ONLY);
+    }
+    if let Some(lock) = work_chat::regular(&lock::lock_path(&path)) {
+        match lock.try_lock_shared() {
+            Ok(()) => (),
+            Err(std::fs::TryLockError::WouldBlock) => return Some("The journal is busy."),
+            Err(_) => return Some("Cannot check the journal lock."),
+        }
+    }
+    // A failed append leaves no record. Report only a current shortage.
+    use std::os::fd::AsRawFd;
+    let folder = std::fs::File::open(path.parent()?).ok()?;
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: the directory stays open and we read the output only on success.
+    unsafe {
+        (libc::fstatvfs(folder.as_raw_fd(), stats.as_mut_ptr()) == 0
+            && stats.assume_init().f_bavail == 0)
+            .then_some(FULL)
+    }
+}
+
 fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<History> {
+    journal_path(ctx, FILE, false, BAD)?;
     match store.read_text_nofollow(&ctx.root.join(FILE), false) {
         Ok(text) => parse(&text, board),
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => Ok(History::new()),
@@ -24,10 +111,11 @@ fn history(ctx: &Ctx, store: &Store<'_>, board: &Board) -> Check<History> {
 }
 
 fn save(ctx: &Ctx, store: &Store<'_>, entry: &Entry) -> Check<()> {
+    journal_path(ctx, FILE, true, WRITE)?;
     let row = careerbrew_setup::value::to_canon(&json!(entry));
     store
         .append_checked_jsonl(&ctx.root.join(FILE), &[row])
-        .map_err(|_| BAD)?;
+        .map_err(|e| write_error(e, WRITE))?;
     Ok(())
 }
 
@@ -382,6 +470,12 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
     lock::try_with_lock(&ctx.root, &file, || {
         let board = work_board::history(ctx, store).map_err(|_| BAD)?;
         let mut rows = history(ctx, store, &board)?;
+        if file
+            .symlink_metadata()
+            .is_ok_and(|m| m.permissions().readonly())
+        {
+            return Err(READ_ONLY);
+        }
         let today = careerbrew_teacher::today(&ctx.root);
         let day = today.to_string();
         let yesterday = today.pred_opt().ok_or(BAD)?.to_string();
@@ -438,7 +532,7 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
                         rows = history(ctx, store, &board)?;
                     }
                 }
-                Err(BAD) => return Err(BAD),
+                Err(reason @ (BAD | WRITE | FULL | LINK | READ_ONLY)) => return Err(reason),
                 Err(_) if used && prior.is_some() => continue,
                 Err(reason) => {
                     entry.state = State::Skip(reason.into());
@@ -455,7 +549,7 @@ pub(super) fn turn(ctx: &Ctx, store: &Store<'_>) -> Check<()> {
         let repair_end = Instant::now() + Duration::from_secs(30);
         super::work_fixer::turn(ctx, store, &board, &rows, used, repair_end)
     })
-    .map_err(|_| BAD)?
+    .map_err(|_| WRITE)?
     .unwrap_or(Ok(()))
 }
 
@@ -469,10 +563,18 @@ pub(super) fn list(
 ) {
     let rows = history(ctx, store, board);
     let fixes = super::work_fixer::history(ctx, store, board);
-    let off = enabled(ctx, store).err();
+    let off = enabled(ctx, store)
+        .err()
+        .or_else(|| rows.as_ref().ok().and_then(|_| obstacle(ctx, FILE)));
+    let repair_off = rows.as_ref().err().copied().or(off).or_else(|| {
+        fixes
+            .as_ref()
+            .ok()
+            .and_then(|_| obstacle(ctx, super::work_fixer::FILE))
+    });
     for (i, r) in returns(board) {
         let status = match rows.as_ref().map(|rows| rows.get(&i).map(|e| &e.state)) {
-            Err(_) => format!("not restarted. {BAD}"),
+            Err(reason) => format!("not restarted. {reason}"),
             Ok(Some(State::Confirmed)) => "restarted".into(),
             Ok(Some(State::Unavailable)) => format!("not restarted. {PLACE}"),
             Ok(Some(State::Launched(_) | State::Pending)) => {
@@ -491,7 +593,7 @@ pub(super) fn list(
             &fixes,
             &r.task,
             i,
-            rows.as_ref().err().copied().or(off),
+            repair_off,
             rows.as_ref().ok().and_then(|m| m.get(&i)).map(|e| &e.state),
         );
         let resource = if show {
