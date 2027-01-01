@@ -1028,6 +1028,8 @@ fn refusals_retry_at_the_base_interval() {
 }
 
 fn refused_turn() -> Turn {
+    // The next turn on this thread must not inherit this refusal.
+    handover::clear_blame();
     log(careerbrew_web::refusal::lines("day.watch", "route", None).trim_end());
     Turn::Refused
 }
@@ -1582,7 +1584,7 @@ fn every_day_input_has_a_watch_decision() {
         assert!(result.status.success(), "{result:?}");
         return;
     }
-    let root = PathBuf::from(std::env::var_os("CAREERBREW_HOME").unwrap());
+    let root = std::path::PathBuf::from(std::env::var_os("CAREERBREW_HOME").unwrap());
     fs::create_dir(&root).unwrap();
     fs::write(root.join(".plaintext"), "").unwrap();
     let samples = [
@@ -1639,15 +1641,15 @@ fn a_refused_background_turn_leaves_no_cause_for_the_next_refusal() {
             reason: Default::default(),
         };
         let vault = careerbrew_vault::transfer::Context::from_env().unwrap();
-        let lock = hold_lock(&ctx.root, Duration::ZERO).unwrap();
+        let _lock = hold_lock(&ctx.root, Duration::ZERO).unwrap();
         // Seed the thread so this catches a missing clear even outside manual
         // preflight. The full loop retries refused cycles indefinitely.
         let cause = "cpu_history field";
         handover::blame::<()>(cause);
-        assert_eq!(
-            cycle(&ctx, &vault, Some(1), &lock, &pop_up, &mut Vec::new()),
-            None
-        );
+        assert!(matches!(
+            cycle(&ctx, &vault, Some(1), &pop_up, &mut Vec::new()),
+            Some(Turn::Refused)
+        ));
         assert!(!crate::handover::blamed());
         let next = crate::handover::refuse("day.watch", "redaction");
         assert!(next.stderr.contains("redaction rules or error text"));
@@ -1670,7 +1672,6 @@ fn a_refused_background_turn_leaves_no_cause_for_the_next_refusal() {
         .env("HOME", dir.path())
         .env("CAREERBREW_HOME", &root)
         .env("CAREERBREW_NOW", "2026-12-03T10:00:00")
-        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .env("TZ", "UTC")
         .output()
         .unwrap();
