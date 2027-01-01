@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
@@ -418,7 +418,7 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
   });
 }, 15000);
 
-it.each(["normal", "terminal", "interrupted", "update", "queued"])("shares one Orca terminal for the same draft (%s)", async state => {
+it.each(["normal", "terminal", "interrupted", "update", "queued", "claim", "release", "old removal"])("shares one Orca terminal for the same draft (%s)", async state => {
   await lessons(["private"], async ({ home, log, open }) => {
     const file = exerciseFile(home, "bee", "saved draft\n");
     const bin = join(home, "bin");
@@ -449,7 +449,58 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
     const env = { HOME:home, CAREERBREW_HOME:join(home, "checkout/private"),
       PATH:bin + ":/usr/bin:/bin", ORCA_AGENT_SESSION_ID:a };
     const work = join(__dirname, "work.ts");
-    if (state === "queued") {
+    if (state === "claim" || state === "release" || state === "old removal") {
+      // Interrupt the actual publication or final member removal. The old
+      // command uses rmdir on the path after reading an obsolete timestamp.
+      const hook = join(home, "interrupt.mjs");
+      writeFileSync(hook, `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const dir = process.env.HOME + "/.local/state/careerbrew/desktop/";
+const lock = dir + "practice.opening";
+function published(path) {
+  if (path !== lock) return;
+  if (process.env.STOP === "claim") process.exit(77);
+  if (process.env.STOP === "old removal") {
+    try { fs.rmdirSync(lock); } catch { return; }
+    fs.writeFileSync(process.env.HOME + "/removed", "");
+    process.exit(78);
+  }
+}
+const mkdir = fs.mkdirSync, link = fs.symlinkSync, remove = fs.rmdirSync;
+fs.mkdirSync = (path, ...args) => {
+  const result = mkdir(path, ...args);
+  published(path);
+  return result;
+};
+fs.symlinkSync = (source, path, ...args) => {
+  const result = link(source, path, ...args);
+  published(path);
+  return result;
+};
+fs.rmdirSync = (path, ...args) => {
+  const result = remove(path, ...args);
+  if (process.env.STOP === "release" && (path.startsWith(lock + "/") ||
+      path.startsWith(dir + "practice.members/"))) process.exit(77);
+  return result;
+};
+syncBuiltinESMExports();
+`);
+      const cmd = promisify(execFile)(process.execPath, ["--import", hook, work, "exercise"], { env:{ ...env, STOP:state } });
+      if (state === "old removal") {
+        await cmd.catch(() => undefined);
+        expect(existsSync(join(home, "removed"))).toBe(false);
+      } else {
+        await expect(cmd).rejects.toMatchObject({ code:77 });
+        const dir = join(home, ".local/state/careerbrew/desktop");
+        for (const name of readdirSync(dir)) {
+          const path = join(dir, name);
+          if (!lstatSync(path).isDirectory()) continue;
+          for (const entry of readdirSync(path)) utimesSync(join(path, entry), 1, 1);
+          utimesSync(path, 1, 1);
+        }
+      }
+      await open("private", {});
+    } else if (state === "queued") {
       // Release the old command at its first mkdir only when the panel
       // has already read an empty terminal list.
       const barrier = join(home, "queued.mjs");
@@ -508,10 +559,10 @@ syncBuiltinESMExports();
       expect(both.map(result => result.status)).toEqual(["fulfilled", "fulfilled"]);
       expect(existsSync(join(dir, "practice-" + key + ".opening"))).toBe(false);
     }
-    expect(existsSync(join(home, ".local/state/careerbrew/desktop/practice.opening"))).toBe(false);
+    expect(lstatSync(join(home, ".local/state/careerbrew/desktop/practice.opening"), { throwIfNoEntry:false })).toBeUndefined();
     const requests = log().split("\n");
     expect(requests.filter(line => line.startsWith("terminal create "))).toHaveLength(1);
-    expect(requests.filter(line => line.startsWith("terminal switch --terminal one "))).toHaveLength(1);
+    expect(requests.filter(line => line.startsWith("terminal switch --terminal one "))).toHaveLength(state === "claim" ? 0 : 1);
     expect(readFileSync(file, "utf8")).toBe("saved draft\n");
   }, state === "update");
 }, 15000);
