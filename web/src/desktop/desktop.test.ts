@@ -367,6 +367,46 @@ it("opens no editor when the displayed exercise is no longer current", async () 
   });
 }, 30000);
 
+it("shares one Orca terminal when Practice and a chat command open the same draft", async () => {
+  await lessons(["private"], async ({ home, log, open }) => {
+    const file = exerciseFile(home, "bee", "saved draft\n");
+    const bin = join(home, "bin");
+    // Pause the first empty snapshot until the other caller sees it, or until
+    // the first caller must finish by itself because the launches are serialized.
+    writeFileSync(join(bin, "orca"), `#!/bin/sh
+echo "$*" >>"$HOME/orca.log"
+case "$1 $2" in
+  "agent show") result='{"places":[{"worktreeId":"tree"}]}' ;;
+  "terminal list")
+    if [ -e "$HOME/created" ]; then
+      result='{"terminals":[{"handle":"one","title":"Interview Vim · bee"}]}'
+    else
+      if mkdir "$HOME/first" 2>/dev/null; then
+        for i in $(seq 25); do [ ! -e "$HOME/second" ] || break; sleep 0.02; done
+      else
+        touch "$HOME/second"
+      fi
+      result='{"terminals":[]}'
+    fi ;;
+  "terminal create") touch "$HOME/created"; result='{"terminal":{"handle":"one"}}' ;;
+  "terminal switch") result='{"focus":{"navigated":true}}' ;;
+  *) exit 1 ;;
+esac
+echo "{\\"ok\\":true,\\"result\\":$result}"
+`);
+    const env = { HOME:home, CAREERBREW_HOME:join(home, "checkout/private"),
+      PATH:bin + ":/usr/bin:/bin", ORCA_AGENT_SESSION_ID:a };
+    await Promise.all([
+      promisify(execFile)(process.execPath, [join(__dirname, "work.ts"), "exercise"], { env }),
+      open("private", { expected:"bee" }),
+    ]);
+    const requests = log().split("\n");
+    expect(requests.filter(line => line.startsWith("terminal create "))).toHaveLength(1);
+    expect(requests.filter(line => line.startsWith("terminal switch --terminal one "))).toHaveLength(1);
+    expect(readFileSync(file, "utf8")).toBe("saved draft\n");
+  });
+}, 15000);
+
 it("keeps the drafts and terminals of two data roots apart", async () => {
   await lessons(["private", "work", "other"], async ({ home, log, open }) => {
     for (const name of ["private", "work", "other"]) await open(name, {});
