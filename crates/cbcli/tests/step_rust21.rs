@@ -1848,4 +1848,30 @@ fn retry_removed_goal_rebuilds_the_day_after_a_denied_write() {
     assert_eq!(run(&remove), Some(0));
     assert_eq!(blocks(), 0);
     assert_eq!(run(&remove), Some(1));
+
+    let dated = [
+        "goals",
+        "set",
+        "New",
+        "--kind",
+        "learn",
+        "--date",
+        "2026-11-20",
+    ];
+    let original = day.metadata().unwrap().permissions();
+    std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let failed = run(&dated);
+    std::fs::set_permissions(&day, original).unwrap();
+    assert_eq!(failed, Some(1));
+    let tomorrow = || {
+        common::native_command(&home, &dated)
+            .env("CAREERBREW_NOW", "2026-11-21T09:00:00")
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    assert_eq!(tomorrow(), Some(0));
+    assert!(day.join("plan-2026-11-21.json").is_file());
+    assert_eq!(tomorrow(), Some(1));
 }

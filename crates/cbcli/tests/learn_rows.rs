@@ -996,7 +996,11 @@ fn linked_schedule_folder_accepts_reviews_but_state_link_survives() {
 
 #[test]
 fn interrupted_recall_keeps_the_original_grade_across_midnight() {
-    let toy = Toy::staged("retry-recall");
+    let toy = Toy::bare("retry-recall");
+    std::fs::create_dir_all(&toy.home.data).unwrap();
+    std::fs::write(toy.home.data.join(".plaintext"), "").unwrap();
+    toy.start_repo();
+    toy.import(&[QUEUE]);
     let project = toy.home.data.join("learn/toy");
     let state = project.join("srs/card-state.json");
     let args = [

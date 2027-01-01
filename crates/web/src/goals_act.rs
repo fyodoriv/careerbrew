@@ -485,6 +485,27 @@ fn with_upcoming(data: &Saved, value: &Value) -> Option<Vec<Value>> {
     Some(queue)
 }
 
+/// A date can expire between saving the queue and retrying the plan.
+/// Never insert a new goal on this path.
+pub fn resume_dated_goal(
+    ctx: &Context,
+    repo: &Path,
+    goal: &Value,
+) -> Option<Result<String, (u16, String)>> {
+    let teacher = teacher(repo)?;
+    if teacher.root != ctx.root {
+        return None;
+    }
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("goals.yaml")).ok()?;
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    resume_plan(
+        ctx,
+        &teacher,
+        &now,
+        &format!("# careerbrew pending set {goal}\n"),
+    )
+}
+
 /// Owner CLI edits use the same planner and commit as the Goals page.
 /// A refusal is possible only before the first write.
 pub fn set_owner_goal(
@@ -502,6 +523,10 @@ pub fn set_owner_goal(
     let path = ctx.root.join("goals.yaml");
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, now.date_naive())?;
+    let marker = format!("# careerbrew pending set {goal}\n");
+    if let Some(answer) = resume_plan(ctx, &teacher, &now, &marker) {
+        return Some(answer);
+    }
     let queue = data
         .queue
         .iter()
@@ -530,6 +555,7 @@ pub fn set_owner_goal(
         },
         &rows,
         &now,
+        Some(&marker),
         after_save,
         |saved, _, study| {
             let Some(upcoming) = &saved.upcoming else {
@@ -586,6 +612,10 @@ pub fn remove_owner_goal(
     let path = ctx.root.join("goals.yaml");
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, now.date_naive())?;
+    let marker = format!("# careerbrew pending remove {}\n", Value::from(name));
+    if let Some(answer) = resume_plan(ctx, &teacher, &now, &marker) {
+        return Some(answer.map(Ok));
+    }
     let words =
         |s: &str| careerbrew_tutor::casefold(&s.split_whitespace().collect::<Vec<_>>().join(" "));
     let titles = data
@@ -621,6 +651,7 @@ pub fn remove_owner_goal(
         || reload_queue(ctx, &data, &now),
         &rows,
         &now,
+        Some(&marker),
         || {},
         |saved, _, _| {
             let next = match &saved.upcoming {
@@ -812,6 +843,7 @@ fn set_queue(
         },
         &rows,
         now,
+        None,
         || {
             if let Some(count) = long_count {
                 updated(ctx, "long_term", count);
@@ -993,12 +1025,38 @@ pub fn prepare_inbox_goal(
     })
 }
 
+// The queue and this comment share one atomic rename. A retry finishes
+// today's plan under the same directory lock without editing history again.
+fn resume_plan(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    now: &DateTime<FixedOffset>,
+    marker: &str,
+) -> Option<Result<String, (u16, String)>> {
+    let path = ctx.root.join("goals.yaml");
+    let text = ctx.store().read_text(&path, None, false).ok()??;
+    let clean = text.strip_prefix(marker)?;
+    Some(finish_plan(
+        ctx,
+        teacher,
+        now,
+        Some((&text, clean)),
+        |_, _, study| {
+            Some(format!(
+                "Goal change already saved. Today re-planned: {study} study block(s) first."
+            ))
+        },
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn apply_queue<T>(
     ctx: &Context,
     teacher: &careerbrew_teacher::Ctx,
     read_for_save: impl FnOnce() -> Option<Saved>,
     queue: &[Value],
     now: &DateTime<FixedOffset>,
+    marker: Option<&str>,
     after_save: impl FnOnce(),
     respond: impl FnOnce(&Saved, J, usize) -> Option<T>,
 ) -> Option<Result<T, (u16, String)>> {
@@ -1010,18 +1068,31 @@ fn apply_queue<T>(
         })?;
     let path = ctx.root.join("goals.yaml");
     let count = data.queue.len();
-    if let Err(e) = save(ctx, &path, &text) {
+    let marked = marker.map(|prefix| format!("{prefix}{text}"));
+    if let Err(e) = save(ctx, &path, marked.as_deref().unwrap_or(&text)) {
         return Some(Err(e));
     }
     updated(ctx, "upcoming", count);
     after_save();
-    // A refusal after the save would repeat the edit.
-    let Some(saved) = load(ctx, &path, now.date_naive()) else {
-        return Some(Err(failed()));
-    };
-    let Some(plan) = day_plan(ctx, teacher, now) else {
-        return Some(Err(failed()));
-    };
+    Some(finish_plan(
+        ctx,
+        teacher,
+        now,
+        marked.as_deref().map(|raw| (raw, text.as_str())),
+        respond,
+    ))
+}
+
+fn finish_plan<T>(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    now: &DateTime<FixedOffset>,
+    pending: Option<(&str, &str)>,
+    respond: impl FnOnce(&Saved, J, usize) -> Option<T>,
+) -> Result<T, (u16, String)> {
+    let path = ctx.root.join("goals.yaml");
+    let saved = load(ctx, &path, now.date_naive()).ok_or_else(failed)?;
+    let plan = day_plan(ctx, teacher, now).ok_or_else(failed)?;
     // `calendar.events_for` logs each calendar it cannot read.
     for note in &plan.errors {
         if let Some((kind, error)) = careerbrew_day::meetings::damage::event_fields(note) {
@@ -1035,19 +1106,29 @@ fn apply_queue<T>(
             );
         }
     }
-    let Some(answer) = respond(&saved, plan.answer, plan.study) else {
-        return Some(Err(failed()));
-    };
-    Some(
-        save_replan(
-            ctx,
-            &plan.path,
-            plan.write.as_ref(),
-            plan.blocks,
-            plan.meetings,
-        )
-        .map(|()| answer),
-    )
+    let answer = respond(&saved, plan.answer, plan.study).ok_or_else(failed)?;
+    save_replan(
+        ctx,
+        &plan.path,
+        plan.write.as_ref(),
+        plan.blocks,
+        plan.meetings,
+    )?;
+    if let Some((marked, clean)) = pending {
+        // An older writer can replace the queue without taking our lock.
+        let mut unreadable = false;
+        ctx.store()
+            .write_text_checked(&path, clean, |store| {
+                let current = store.read_text(&path, None, false);
+                unreadable = current.is_err();
+                current.ok().flatten().as_deref() == Some(marked)
+            })
+            .map_err(|_| failed())?;
+        if unreadable {
+            return Err(failed());
+        }
+    }
+    Ok(answer)
 }
 
 fn save_replan(

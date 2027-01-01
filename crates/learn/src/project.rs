@@ -992,8 +992,10 @@ fn brier(rows: &[Value]) -> Value {
     ))
 }
 
-/// Rates one card of a project deck: (concept, rating, at, seconds).
-pub type Review<'a> = dyn Fn(&str, &str, DateTime<FixedOffset>, Option<i64>) -> Result<Value> + 'a;
+/// The project lock protects this field until both logs contain the answer.
+pub const PENDING_ANSWER: &str = "_careerbrew_pending_answer_v1";
+pub type Review<'a> =
+    dyn Fn(&str, &str, DateTime<FixedOffset>, Option<i64>, &mut Value) -> Result<Value> + 'a;
 
 #[allow(clippy::too_many_arguments)]
 pub fn answer(
@@ -1009,7 +1011,17 @@ pub fn answer(
     at: Option<DateTime<FixedOffset>>,
 ) -> Result<Value> {
     let folder = folder(root, project);
-    let review = |concept: &str, rating: &str, at: DateTime<FixedOffset>, seconds: Option<i64>| {
+    let review = |concept: &str,
+                  rating: &str,
+                  at: DateTime<FixedOffset>,
+                  seconds: Option<i64>,
+                  model: &mut Value| {
+        if model[PENDING_ANSWER].get("review").is_some() {
+            return Err(error(
+                "ValueError",
+                "retry the pending model.json answer with learn answer",
+            ));
+        }
         cards::review(root, &folder, concept, rating, at, seconds)
     };
     answer_with(
@@ -1074,7 +1086,54 @@ pub fn answer_with(
     let found = by_id.get(concept).ok_or_else(unknown)?;
     let mut model = model(root, project)?;
     let key = subject(found);
-    let history = current_rows(&concepts, &log(root, project)?)
+    let answers = log(root, project)?;
+    let request = json!([concept, key, result, confidence, level, mode, kind, seconds]);
+    let model_file = format!("learn/{}/model.json", slug(project));
+    let finish = |mut model: Value, row: Value, position: usize| -> Result<Value> {
+        if answers.len() == position {
+            append_jsonl(
+                root,
+                &format!("learn/{}/log.jsonl", slug(project)),
+                std::slice::from_ref(&row),
+            )
+            .map_err(|_| error("OSError", "check log.jsonl and retry the answer"))?;
+        } else if answers.get(position) != Some(&row) {
+            return Err(error(
+                "ValueError",
+                "check log.jsonl before retrying the answer",
+            ));
+        }
+        model
+            .as_object_mut()
+            .expect("project model")
+            .remove(PENDING_ANSWER);
+        write_json(root, &model_file, &model)
+            .map_err(|_| error("OSError", "check model.json and retry the answer"))?;
+        Ok(row)
+    };
+    if let Some(pending) = model.get(PENDING_ANSWER) {
+        let invalid = || {
+            error(
+                "ValueError",
+                "check model.json and retry the original answer",
+            )
+        };
+        if pending["request"] != request || !pending["review"].is_object() {
+            return Err(invalid());
+        }
+        let position = pending["position"].as_u64().ok_or_else(invalid)? as usize;
+        let mut row = pending["answer"].clone();
+        if row["concept"] != concept || position > answers.len() {
+            return Err(invalid());
+        }
+        let rating = pending["review"]["rating"]
+            .as_str()
+            .ok_or_else(invalid)?
+            .to_owned();
+        row["leech"] = review(concept, &rating, at, seconds, &mut model)?["leech"].clone();
+        return finish(model, row, position);
+    }
+    let history = current_rows(&concepts, &answers)
         .remove(concept)
         .unwrap_or_default();
     // Cap mastery credit at a real question. Keep the reported difficulty
@@ -1159,6 +1218,7 @@ pub fn answer_with(
             {"kind": "+7d", "due": stamp_at(at + Duration::days(7))}
         ]);
     }
+    row["mastered"] = json!(mastered_now);
     if mode != "pretest" {
         let rating = if ["wrong", "dontknow"].contains(&result) {
             "again"
@@ -1174,10 +1234,17 @@ pub fn answer_with(
         if cards::is_suspended(root, &cards_root, concept)? {
             cards::unsuspend(root, &cards_root, concept)?;
         }
-        row["leech"] = json!(review(concept, rating, at, seconds)?["leech"]);
+        model[PENDING_ANSWER] = json!({"request":request, "position":answers.len(), "answer":row});
+        row["leech"] = review(concept, rating, at, seconds, &mut model)?["leech"].clone();
+        if model[PENDING_ANSWER].get("review").is_some() {
+            return finish(model, row, answers.len());
+        }
+        model
+            .as_object_mut()
+            .expect("project model")
+            .remove(PENDING_ANSWER);
     }
     write_json(root, &format!("learn/{}/model.json", slug(project)), &model)?;
-    row["mastered"] = json!(mastered_now);
     append_jsonl(
         root,
         &format!("learn/{}/log.jsonl", slug(project)),
