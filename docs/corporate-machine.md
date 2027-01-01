@@ -91,10 +91,10 @@ cd ~/apps/careerbrew && scripts/build-native.sh
 After that, the daily refresh rebuilds the program and the web app's pages
 (`scripts/build-web.sh`) after each pull that changes them. The first build
 can take up to 30 minutes: run the refresh in the background, and go on when its
-top-level `ok` is true. A failed build runs again at the next refresh. A failed build never
-stops the work day: Python answers, and `scripts/doctor.sh` and
-`careerbrew machine ready` show the fix. The build may need network access to
-your crate registry for new crates.
+top-level `ok` is true. The build may need access to your crate registry.
+If a refresh fails, keep using the previous working program and check
+`scripts/doctor.sh` or `careerbrew machine ready` for the repair step.
+The next refresh tries the build again.
 
 The installer writes a work-only `profile.yaml`, with no salary or job-search fields.
 Set `name` and `employer` with `careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"`, or use `careerbrew data edit profile.yaml` in a terminal. Replace the placeholders with your own values. Both become leak terms. Command arguments can appear in local process listings and shell history; do not use this action for secrets.

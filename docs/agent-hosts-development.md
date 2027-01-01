@@ -99,6 +99,10 @@ If a tooling checkout stays on its last version, `kept_details` gives the reason
 Invalid checkout settings stop the stamped start with a native explanation. If validation rejects the checkout list before the update starts, the JSON includes the repair command and zero elapsed seconds.
 
 The program, dependencies, launcher and web repairs run together.
+The launcher keeps using the installed program while its replacement builds.
+If compilation stops or the source changes, the previous program and build key stay together.
+The next update retries the build. If the installed program cannot start either,
+fix the reported problem and run `scripts/build-native.sh` from the checkout root.
 Plugin refresh waits for the native program and its environment. Agent sync follows plugin deployment.
 The JSON keeps the redacted checkout and repair details, names failed parts in `kept` and gives a next step.
 
