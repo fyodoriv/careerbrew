@@ -143,6 +143,7 @@ __pycache__/
 !/crates/tutor/src/
 /crates/tutor/src/*
 !/crates/tutor/src/links.rs
+!/crates/tutor/src/study.rs
 !/crates/tutor/src/refresh.rs
 !/crates/tutor/src/refresh/
 /crates/tutor/src/refresh/*

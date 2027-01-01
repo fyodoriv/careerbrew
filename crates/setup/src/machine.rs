@@ -17,6 +17,7 @@ const PERSONAL_ONLY: &[&str] = &[
     "interview-patterns",
     "prep",
     "cards",
+    "study",
     "library",
     "import",
     "indie",

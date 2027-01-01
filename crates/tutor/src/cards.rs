@@ -546,7 +546,7 @@ pub fn scheduled(root: &Path) -> Result<BTreeSet<String>> {
     Ok(states(root)?.into_keys().collect())
 }
 
-fn suspended(root: &Path) -> Result<BTreeSet<String>> {
+pub(crate) fn suspended(root: &Path) -> Result<BTreeSet<String>> {
     suspended_at(root, meta_path())
 }
 
@@ -885,11 +885,7 @@ pub fn review(
     let card = cards
         .get(id)
         .ok_or_else(|| TutorError::new("KeyError", format!("unknown card {id}")))?;
-    let files = ReviewFiles {
-        state: state_path(),
-        reviews: reviews_path(),
-        meta: meta_path(),
-    };
+    let files = deck();
     let topic = text(field(card, "topic"));
     review_in(root, &files, &topic, id, rating, at, seconds)
 }
@@ -911,15 +907,39 @@ pub fn review_in(
     at: DateTime<FixedOffset>,
     seconds: Option<i64>,
 ) -> Result<Value> {
-    let rating_number = fsrs::rating_of(rating)?;
     let _review = careerbrew_vault::lock::acquire_parent(&root.join(files.state))?;
+    let (next, row) = prepare(root, files, topic, id, rating, at, seconds)?;
+    publish(root, files, &next, &row)?;
+    Ok(row)
+}
+
+pub(crate) fn deck() -> ReviewFiles<'static> {
+    ReviewFiles {
+        state: state_path(),
+        reviews: reviews_path(),
+        meta: meta_path(),
+    }
+}
+
+/// Caller holds the deck directory lock through publication. Study records
+/// this exact result before writing either file, including the fuzz draw.
+pub(crate) fn prepare(
+    root: &Path,
+    files: &ReviewFiles,
+    topic: &str,
+    id: &str,
+    rating: &str,
+    at: DateTime<FixedOffset>,
+    seconds: Option<i64>,
+) -> Result<(CardState, Value)> {
+    let rating_number = fsrs::rating_of(rating)?;
     if suspended_at(root, files.meta)?.contains(id) {
         return Err(TutorError::value(format!(
             "card {id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {id}`"
         )));
     }
     crate::check_entries(root, files.state)?;
-    let mut states = states_at(root, files.state)?;
+    let states = states_at(root, files.state)?;
     let first = !states.contains_key(id);
     let lapse = rating == "again"
         && !first
@@ -935,8 +955,6 @@ pub fn review_in(
         }
     };
     let next = fsrs::fuzz(fsrs::next_state(old, rating_number, at)?, at)?;
-    states.insert(id.to_owned(), next);
-    write_json(root, files.state, &fsrs::states_json(&states))?;
     let lapses = with_history(
         &crate::context()?.store(),
         &root.join(files.reviews),
@@ -952,34 +970,48 @@ pub fn review_in(
         base.saturating_add(LEECH_LAPSES as i64 / 2)
     });
     let leech = lapse && lapses as i64 >= threshold;
-    if leech {
-        let mut meta = meta;
-        let ids = suspended_at(root, files.meta)?
-            .into_iter()
-            .chain([id.to_owned()])
-            .collect::<BTreeSet<_>>();
-        meta["suspended"] = json!(ids.into_iter().collect::<Vec<_>>());
-        write_json(root, files.meta, &meta)?;
-    }
     let row = json!({
         "card": id,
         "topic": topic,
         "rating": rating,
         "first": first,
         "at": stamp_at(at),
-        "due": stamp_at(states[id].due),
+        "due": stamp_at(next.due),
         "seconds": seconds,
         "lapse": lapse,
         "lapses": lapses,
         "leech": leech,
     });
-    append_jsonl(root, files.reviews, std::slice::from_ref(&row))?;
+    Ok((next, row))
+}
+
+pub(crate) fn publish(
+    root: &Path,
+    files: &ReviewFiles,
+    next: &CardState,
+    row: &Value,
+) -> Result<()> {
+    let id = text(field(row, "card"));
+    let mut states = states_at(root, files.state)?;
+    if states.get(&id).map(CardState::to_json).as_ref() != Some(&next.to_json()) {
+        states.insert(id.clone(), next.clone());
+        write_json(root, files.state, &fsrs::states_json(&states))?;
+    }
+    if row["leech"] == true {
+        let mut meta = read_json(root, files.meta, json!({}))?;
+        let mut ids = suspended_at(root, files.meta)?;
+        if ids.insert(id) {
+            meta["suspended"] = json!(ids);
+            write_json(root, files.meta, &meta)?;
+        }
+    }
+    append_jsonl(root, files.reviews, std::slice::from_ref(row))?;
     emit(
         root,
         "cards.review",
-        vec![("status", Canon::Str(rating.into()))],
+        vec![("status", Canon::Str(text(field(row, "rating"))))],
     )?;
-    Ok(row)
+    Ok(())
 }
 
 pub fn suspend(root: &Path, public_dir: &Path, id: &str) -> Result<()> {

@@ -9,7 +9,7 @@ use std::{
 };
 
 fn home(id: &'static str) -> Home {
-    let h = prepare_setup(&Setup {
+    let mut h = prepare_setup(&Setup {
         id,
         cli: &[],
         files: &[
@@ -21,6 +21,7 @@ fn home(id: &'static str) -> Home {
         ],
     });
     restore(&h);
+    native_checkout(&mut h);
     h
 }
 const AT: &str = "2026-03-02T12:00:00+00:00";
@@ -56,10 +57,58 @@ fn ask(i: usize) -> Value {
     json!({"kind":"ask","id":format!("s{i}"),"source":"card","item":"card:c1","topic":"x","group":"coding","at":AT,"p":0.75,"p_fsrs":0.5,"x":[1,0,0,0],"answers_before":i-1})
 }
 fn answer(i: usize) -> Value {
-    json!({"kind":"answer","id":format!("s{i}"),"at":AT,"confidence":3,"correct":i%4!=0,"rating":if i%4==0 {"again"}else{"good"},"seconds":60})
+    let correct = !i.is_multiple_of(4);
+    json!({"kind":"answer","id":format!("s{i}"),"at":AT,"confidence":3,"correct":correct,"rating":if correct {"good"}else{"again"},"seconds":60})
 }
 fn read(h: &Home, file: &str) -> String {
     fs::read_to_string(h.data.join("tutor").join(file)).unwrap()
+}
+#[test]
+fn corporate_home_refuses_study() {
+    let h = home("study-corporate");
+    fs::write(h.data.join("machine.yaml"), "role: corporate\n").unwrap();
+    for args in [
+        &["next"][..],
+        &["stats"],
+        &["answer", "s1", "--correct", "yes", "--confidence", "3"],
+    ] {
+        let out = command(&h, args).output().unwrap();
+        assert!(!out.status.success());
+        assert!(format!("{out:?}").contains("corporate"), "{out:?}");
+    }
+    assert!(!h.data.join("tutor/study-log.jsonl").exists());
+}
+#[test]
+fn encrypted_screen_review() {
+    let h = home("study-sealed");
+    fs::remove_file(h.data.join(".plaintext")).unwrap();
+    let q = run(&h, &["next"]);
+    assert_eq!(q["source"], "screen");
+    run(
+        &h,
+        &[
+            "answer",
+            "s1",
+            "--correct",
+            "yes",
+            "--confidence",
+            "3",
+            "--seconds",
+            "60",
+        ],
+    );
+    for file in [
+        "study-log.jsonl",
+        "study-plan.json",
+        "study-model.json",
+        "study-state.json",
+    ] {
+        let bytes = fs::read(h.data.join("tutor").join(file)).unwrap();
+        assert!(bytes.starts_with(careerbrew_vault::MAGIC), "{file}");
+    }
+    let stats = run(&h, &["stats"]);
+    assert_eq!(stats["reviews_week"], 1);
+    assert_eq!(stats["minutes_per_workday"], 0.1);
 }
 #[test]
 fn one_grade_per_ask() {
@@ -90,7 +139,19 @@ fn one_grade_per_ask() {
 fn interrupted_grade() {
     let h = home("study-stop");
     append(&h, ask(1));
-    append(&h, answer(1));
+    run(
+        &h,
+        &["answer", "s1", "--correct", "yes", "--confidence", "3"],
+    );
+    let log = read(&h, "study-log.jsonl");
+    for file in [
+        "card-state.json",
+        "card-reviews.jsonl",
+        "study-model.json",
+        "study-plan.json",
+    ] {
+        fs::remove_file(h.data.join("tutor").join(file)).unwrap();
+    }
     assert_eq!(run(&h, &["stats"])["answered"], 1);
     assert!(!h.data.join("tutor/card-state.json").exists());
     let next = run(&h, &["next"]);
@@ -100,12 +161,13 @@ fn interrupted_grade() {
     for file in ["card-reviews.jsonl", "study-model.json", "study-plan.json"] {
         fs::remove_file(h.data.join("tutor").join(file)).unwrap();
     }
-    fs::write(
-        h.data.join("tutor/study-log.jsonl"),
-        format!("{}\n{}\n", ask(1), answer(1)),
-    )
-    .unwrap();
+    fs::write(h.data.join("tutor/study-log.jsonl"), &log).unwrap();
     assert_eq!(run(&h, &["next"])["id"], next["id"]);
+    // The review made it to history but the model and plan did not.
+    for file in ["study-model.json", "study-plan.json"] {
+        fs::remove_file(h.data.join("tutor").join(file)).unwrap();
+    }
+    fs::write(h.data.join("tutor/study-log.jsonl"), log).unwrap();
     run(&h, &["next"]);
     assert_eq!(read(&h, "card-state.json"), schedule);
     assert_eq!(read(&h, "card-reviews.jsonl").lines().count(), 1);
@@ -147,7 +209,9 @@ fn damage_stops_before_writes() {
 #[test]
 fn phase_and_cold_start() {
     let h = home("study-start");
+    fs::remove_dir_all(h.data.join("tutor")).unwrap();
     let empty = run(&h, &["stats"]);
+    assert!(!h.data.join("tutor").exists());
     for key in [
         "brier",
         "brier_fsrs",
@@ -175,6 +239,7 @@ fn phase_and_cold_start() {
         .unwrap();
         assert_eq!(run(&h, &["stats"])["plan"]["phase"], phase);
     }
+    fs::remove_file(h.data.join("jobs/search.json")).unwrap();
     let q = run(&h, &["next"]);
     assert_eq!(q["p"], q["p_fsrs"]);
     assert_eq!(q["source"], "screen");

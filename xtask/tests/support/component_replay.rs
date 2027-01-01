@@ -432,6 +432,7 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             let text = without(&text, r#""work.chat","#, r#""command_names""#);
             // #3162 adds a top-level command as well as its two subcommands.
             let text = without(&text, r#""board","board.add","board.next","#, r#""command_names""#);
+            let text = without(&text, r#""study","study.answer","study.next","study.stats","#, r#""command_names""#);
             let text = without(&text, r#""work.measure","#, r#""command_names""#);
             let text = without(&text, r#""work.rank","#, r#""command_names""#);
             let text = without(&text, r#""work.label","#, r#""command_names""#);

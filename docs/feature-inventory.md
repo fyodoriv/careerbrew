@@ -366,6 +366,7 @@ A dated day log keeps a saved log or builds the requested day if its log is miss
 
 **Setup (1/5)** — A company, stage, interview context or story.
 
+- [US-130](study-coach.md) combines cards and screen questions and measures recall.
 - **Panel** — Practice
 - **Behavioral check** — Six complete stories covering four distinct competencies.
 - **Actions** — `prep.check`, `prep.story`, `jobs.interview-gaps`
@@ -623,9 +624,9 @@ Native task changes report damaged records and invalid lock paths with a repair 
 - Practice and `cards next` put goal topics first among new cards, after due reviews.
 - After recall, use `cards next --answer ID` to reveal one answer without grading.
 - **Panel** — Practice
-- **Actions** — `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
+- **Actions** — `study.next`, `study.answer`, `study.stats`, `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
 - **Web views** — `practice`
-- **Stories** — `US-39`, `US-44`
+- **Stories** — `US-39`, `US-44`, `US-130`
 - **Skills** — `careerbrew-card-explainer`
 
 <a name="goals"></a>

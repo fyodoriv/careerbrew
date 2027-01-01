@@ -54,6 +54,9 @@ mod import;
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust20.rs`.
 pub const COMMANDS: &[&str] = &[
+    "study.next",
+    "study.answer",
+    "study.stats",
     "cards.next",
     "cards.grade",
     "cards.add",
@@ -112,6 +115,39 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let out = match name {
+        "study.next" | "study.answer" | "study.stats" => {
+            use careerbrew_tutor::study;
+            let grade = if name == "study.answer" {
+                Some(study::Grade {
+                    id: args.text("id")?,
+                    correct: args.text("correct")? == "yes",
+                    confidence: args.int("confidence")?,
+                    seconds: args.int("seconds"),
+                })
+            } else {
+                None
+            };
+            let json = args.flag("json");
+            let result = study::run(
+                &files.root,
+                &public_dir()?,
+                &repo()?.join("knowledge/study/screen.yaml"),
+                name == "study.stats",
+                grade,
+            );
+            let mut out = match result {
+                Ok(value) if json => ok(format!("{value}\n"), 0),
+                Ok(value) => ok(format!("{value:#}\n"), 0),
+                Err(error) => Some(Outcome {
+                    code: 1,
+                    stderr: format!("{}\n", error.message),
+                    stdout: String::new(),
+                    emit_event: true,
+                }),
+            }?;
+            out.emit_event = name != "study.stats" && out.code == 0;
+            Some(out)
+        }
         "cards.public-check" => public_check(),
         "cards.next" if args.text("answer").is_some() => {
             return card_answer(args, &files, &terms);
@@ -137,7 +173,10 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // `--json` there is a plain `print`.
         "cards.explain-queue" if args.flag("json") => return Some(out),
         // One `say` text: one line after a write, a page, or a JSON text.
-        "cards.add"
+        "study.next"
+        | "study.answer"
+        | "study.stats"
+        | "cards.add"
         | "cards.grade"
         | "cards.unsuspend"
         | "cards.explain-queue"
