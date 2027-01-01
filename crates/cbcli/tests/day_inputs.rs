@@ -834,6 +834,39 @@ fn pm_refuses_linked_outcome_before_logging_bad_receipt() {
 }
 
 #[test]
+fn slack_send_checks_sent_state_before_logging_a_bad_receipt() {
+    common::strict_here(TODAY);
+    for rel in [
+        "day/pm-sending-2026-12-03.json",
+        "day/pm-sending-2026-12-02.json",
+        "day/pm-sent-2026-12-03.md",
+        "day/pm-sent-receipt-2026-12-03.json",
+        "day/pm-sent-outcome-2026-12-03.json",
+    ] {
+        let h = home();
+        put(&h, "day/pm-sent-2026-12-02.md", "Sent text");
+        put(&h, "day/pm-sent-receipt-2026-12-02.json", "{");
+        let target = h._dir.path().join("sent-state");
+        fs::write(&target, "{}").unwrap();
+        std::os::unix::fs::symlink(target, h.data.join(rel)).unwrap();
+        let out = run(&h, POST);
+        assert_eq!(out.status.code(), Some(2), "{rel} {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("cannot read the PM sent-state record"),
+            "{rel} {out:?}"
+        );
+        let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        let errors = events
+            .lines()
+            .filter(|line| {
+                serde_json::from_str::<Value>(line).unwrap()["event"] == "day.source.error"
+            })
+            .count();
+        assert_eq!(errors, 0, "{rel} {events}");
+    }
+}
+
+#[test]
 fn next_and_focus_name_a_broken_log() {
     common::strict_here(TODAY);
     for args in [["day", "next"], ["work", "focus"]] {

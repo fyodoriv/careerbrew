@@ -104,7 +104,7 @@ Next and focus can read feed events to suggest an ask in a free window (day/plan
 Check, history, render and run can recover a sent update from the shown draft and both feed files (day/pm_learn.py:223–242).
 Without a saved update, this lookup needs pm_slack and a shown draft to search the feed.
 A saved update with an exact receipt can also select an event.
-The sent-day walk checks links silently. After the input checks, grading and sending log one `day.source.error` for a malformed receipt on the selected update.
+The sent-day walk checks links silently. After the input checks, grading and sending log a `day.source.error` for a malformed receipt on the selected update. Building the draft can log it again, as on main.
 The recorded input-link refusal stays in config/handover-ledger.csv at row 1198.
 Personal job search inputs do not apply on a corporate machine.
 The `search-text` replay uses a job-search goal and a version 1 job-switch plan so focus and PM grading check the damaged `jobs/search.json`.
