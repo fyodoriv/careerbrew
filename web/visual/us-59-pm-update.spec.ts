@@ -1,7 +1,18 @@
 import type { DayLogView } from "../src/api";
 import { addDays, expect, open, patch, shot, test, TODAY } from "./helpers";
 
-// US-59: Copy update next to the day's heading; when the browser refuses the clipboard, the text shows selected to copy.
+test("US-59: daily update placement", async ({ page }) => {
+  await open(page, "dashboard");
+  const dashboard = page.locator('main [data-block="pm-draft-link"]');
+  await shot(dashboard, "dashboard-daily-update");
+  await open(page, "today");
+  const update = page.locator('details[data-section="update"]');
+  if (!(await update.evaluate((el: HTMLDetailsElement) => el.open))) await update.locator(":scope > summary").click();
+  await expect(update.getByLabel("PM update")).toBeVisible();
+  await shot(update, "today-daily-update");
+});
+
+// US-59: Copy update beside the draft; when the browser refuses the clipboard, the text shows selected to copy.
 test("US-59: Copy update when the browser refuses the clipboard", async ({ page }) => {
   await open(page, "today");
   await page.evaluate(() => {
@@ -9,7 +20,7 @@ test("US-59: Copy update when the browser refuses the clipboard", async ({ page 
   });
   await page.getByRole("button", { name: "Copy update", exact: true }).click();
   await expect(page.getByLabel("Update to copy")).toBeVisible();
-  await shot(page.locator(".day-head"), "copy-by-hand");
+  await shot(page.locator("[data-block=pm-update]"), "copy-by-hand");
 });
 
 test("US-59: a restored PM line clears its cut note before saving", async ({ page }) => {

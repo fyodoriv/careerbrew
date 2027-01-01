@@ -25,9 +25,9 @@ test("US-61 US-65 US-97 both views expire without data writes and refresh after 
     const today = await context.newPage(), standup = await context.newPage();
     const initialDayLogs = [trackInitialDayLog(today), trackInitialDayLog(standup)];
     for (const [page, view] of [[today, "today"], [standup, "standup"]] as const) {
-      await page.goto(`${origin}/#token=${TOKEN}`);
-      await expect(page.locator('[data-block="copy-update"]')).toHaveAttribute("data-daylog-fresh", "true");
-      await page.goto(`${origin}/#/${view}`);
+      await page.goto(`${origin}/#/today&token=${TOKEN}`);
+      await expect(page.locator('[data-block="pm-update"]')).toHaveAttribute("data-daylog-fresh", "true");
+      if (view !== "today") await page.goto(`${origin}/#/${view}`);
       await expect(page.getByRole("region", { name: "Work source health" })).toContainText("Work sources are current");
       await expect(page.getByRole("region", { name: "Work source health" })).toContainText("review is due");
       await expect(page.getByRole("region", { name: "Work source health" })).toContainText("Adapters stopped");

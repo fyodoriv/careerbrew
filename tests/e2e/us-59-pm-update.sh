@@ -2,7 +2,7 @@
 # e2e: weight: 70  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
 # e2e: serial: Chromium crashed during geometry startup while other stories ran (#545).
 # US-59: the PM update has one line per project in priority order, naming its work (issue #214); the plan and Next step follow the same priority;
-# the web app copies it in one click from the top of Today and Dashboard.
+# Today copies it in one click beside the draft. Dashboard opens that draft.
 source "$(dirname "$0")/lib.sh"
 source "$(dirname "$0")/mail-body.sh"
 browser_story  # Allocate this invocation's port and output folder.
@@ -137,16 +137,15 @@ touch -t 200001010000 "$edits"
 touch -t 200001020000 "$SCRATCH/unchanged-since"
 cb day watch once >/dev/null
 [ -f "$edits" ] && [ ! "$edits" -nt "$SCRATCH/unchanged-since" ] || fail "an unchanged sent message rewrote the history"
-# 7. The web app (issue #145): Copy update next to the day's heading, at the top of Today and Dashboard, copies the
-#    update in one click: rich Slack links with a plain fallback, the subject first for email, and the text
-#    selected to copy by hand when the browser refuses the clipboard. It runs on its own seeded data root.
+# 7. Copy update in Today uses the current draft, with rich Slack links or an email subject.
+#    The browser checks keyboard navigation from Dashboard, freshness, timing and the manual clipboard fallback.
+#    The web app runs on its own seeded data root.
 cd "$ROOT/web"
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_NOW UV_OFFLINE=1 UV_NO_SYNC=1 UV_PYTHON_DOWNLOADS=never npm_config_offline=true npx --no-install --offline playwright test --reporter=line e2e/pm-copy.spec.ts 2>&1)" || { echo "$out"; fail "Copy update e2e"; }
-expect "$out" "14 passed" "Copy update: six existing cases, the fresh-blocks wait (issue #864), and seven rich link and fallback cases"
+expect "$out" "18 passed" "all daily update browser cases passed"
 [ -s "$CAREERBREW_E2E_OUT/copy-update.png" ] || fail "screenshot of Copy update"
 # 8. The real editor clears a learned cut flag before saving (issue #373).
-# Keep the six Copy cases and their output unchanged. The second invocation
-# has its own server, data and Playwright result directory.
+# The cut test has its own server, data and Playwright result directory.
 copy_out="$CAREERBREW_E2E_OUT"
 browser_story
 # The seed of both servers below, built before Playwright starts its 180 s clock (#2025).

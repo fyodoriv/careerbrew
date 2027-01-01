@@ -12,11 +12,11 @@ import { AgentActivity } from "./agents";
 import { explain, useAct } from "./act";
 import { peek, save } from "./cache";
 import { ActStatus } from "./act-status";
-import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
+import { DayLog, EarlierDays, InboxBlock, PmUpdate, SettingsEditor } from "./daylog";
 import { TaskLinks, TaskWhy } from "./links";
 import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
-import { useHashState } from "./router";
+import { followLink, useHashState } from "./router";
 import { Unread } from "./search";
 import { cardKey, keepDates, withCode, withIds } from "./text";
 import { useData } from "./useData";
@@ -236,12 +236,16 @@ function useFocusBlock(id: string) {
   return useData<FocusBlock>(() => api.focusBlock(id), [id], { live: true, key: `/api/focus/${id}` });
 }
 
-// Issue #146: the order is what you act on first (VIEW_BLOCKS in order.ts): the update to send, the horizons from
-// right now outwards, tomorrow, then the stale sources to check.
+const DAILY_UPDATE = "#/today?update=draft";
+
+// Keep direct access to the update before the horizons and their supporting blocks.
 export function DashboardView() {
   return (
     <>
-      <DashboardCopyBar />
+      <div className="day-head" data-block="pm-draft-link">
+        <a className="button" href={DAILY_UPDATE} onClick={(event) => followLink(event, DAILY_UPDATE)}>Open daily update</a>
+        <About block="pm-draft-link" />
+      </div>
       <FirstRun />
       <div className="stack" data-block="horizons">
         <p className="muted small">The most efficient thing to do at each horizon, with the numbers behind it.</p>
@@ -641,7 +645,9 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
 }
 
 // Issue #146: decisions, the next step and workers, the plan, then the log (VIEW_BLOCKS in order.ts).
-export function TodayView() {
+export function TodayView({ liveStale = false }: { liveStale?: boolean } = {}) {
+  const [state] = useHashState();
+  const focusUpdate = state.update === "draft";
   const health = useFeedHealth();
   const q = useData(api.today, [], { live: true });
   const day = useDayLog();
@@ -720,9 +726,8 @@ export function TodayView() {
         <ActiveNow onChange={q.reload} hideEmpty />
         <p><a href="#/work/projects">All projects</a></p>
       </Disclosure>
-      <Disclosure id="update" title="Daily update" lists={["done", "done-elsewhere", "blockers", "risks", "housekeeping"]}>
-        <PmCopyBar log={day.log} />
-        <PmUpdate log={day.log} />
+      <Disclosure id="update" title="Daily update" focusSummary={focusUpdate} lists={["done", "done-elsewhere", "blockers", "risks", "housekeeping"]}>
+        <PmUpdate log={day.log} liveStale={liveStale} />
         <DayLog log={day.log} />
         <EarlierDays log={day.log} />
       </Disclosure>

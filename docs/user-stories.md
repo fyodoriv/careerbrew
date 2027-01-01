@@ -1222,7 +1222,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given `careerbrew work priority set <project> --rank <n> --match <glob>` (or `config set project_priority "name=glob|glob, name"`), when I change the ranking, then the PM update, the plan, and Next step follow it; `work priority show` lists each project's patterns and what they match.
   - Given two equal tasks in different projects, when the planner ranks them, then the higher project's task comes first and its why says "project <name> (priority r of n)".
   - Given a bad name, a duplicate project, or an empty pattern, when I set the ranking, then it is refused and the error names the fix.
-  - Given the web app, when I click Copy update at the top of Today or Dashboard, then one click copies the current PM draft and shows a toast. With `pm_send_via slack`, supported links keep their labels in the rich clipboard payload. The plain fallback keeps one delimited URL per link. With `email`, the subject line comes first. Copy under the draft uses the same payload (test: `web/e2e/pm-copy.spec.ts`).
+  - Given Today’s Daily update section is open, the only Copy update button sits beside the draft. One click copies the editor text and shows a toast. With `pm_send_via slack`, rich links keep their labels and the plain fallback keeps one delimited URL per link. With `email`, the subject comes first. Dashboard offers one Open daily update link. It opens and focuses the Today section by keyboard or pointer.
+  - Given Today has a cached draft while a fresh read is pending or has failed, the draft stays visible and Copy update waits for a fresh result. After a fresh read, an edit in the box can be copied before its save finishes.
   - Given an update with `•` and `◦` bullets, indentation, and markdown links, when I copy it, then the bullets and indentation stay and each link becomes its label and its plain URL (`the doc (https://...)`), so Slack links it; an edit I have not saved yet is what gets copied.
   - Given a browser that refuses the clipboard, when I click Copy update, then the text shows selected in a box, so Cmd+C (Ctrl+C) copies it.
   - Given the update, when I look next to Copy update, then it says whether it is the generated draft or my edit, and when it last changed: my last saved edit, or the last change of the kept day log ("updated 15:45") (test: `crates/cbcli/tests/pm_projection.rs`).
@@ -1231,14 +1232,14 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given `pm_draft_at` (#43: off by default; `auto` is an hour before `work_end`, or HH:MM), when a watch pass reaches that time on a work day, then it asks once, holds the automatic wrap-up until `careerbrew day end`, and later passes keep the draft current; a `day wrap` choice of mine stays, and then no hold is promised; nothing is sent.
   - Given a line that only says it was shared, a standup item of that day left out of the text, a next item with no object, or a difference from a plugin's `pm_format` file, `day send` gives a hint and still lets the owner send the text; a broken format file gives one warning (issues #53, #44, #252; `crates/day/tests/pm_hints.rs`).
   - Given a saved edit cut a project, Today shows the cut flag only while the draft on screen still omits the project. Restoring the project in an unsaved edit removes the flag before saving (issue #373, `crates/cbcli/tests/rows_issue_373.rs`, `web/issue373/pm-cut-normal.spec.ts`).
-- **Metric**: lines in the PM draft on the 46-row fixture day (`crates/cbcli/tests/wrong_answers_1812c.rs`, `crates/cbcli/tests/rows_issue_68.rs`, `us-59-pm-update.sh`), and clicks from opening Today to a Slack-ready update on the clipboard (`web/e2e/pm-copy.spec.ts`). **Target**: one line per project, with 0 ids; 1 click, with no subject line for Slack.
+- **Metric**: lines in the PM draft on the 46-row fixture day (`crates/cbcli/tests/wrong_answers_1812c.rs`, `crates/cbcli/tests/rows_issue_68.rs`, `us-59-pm-update.sh`), and clicks from the open Daily update section to a Slack-ready update on the clipboard (`web/e2e/pm-copy.spec.ts`). **Target**: one line per project, with 0 ids; 1 click, with no subject line for Slack.
 - **Skill**: `skills/careerbrew-work-companion`
 - **Web views**: Today
 
 | Case | Test | Log event |
 |---|---|---|
 | happy and error | `tests/e2e/us-59-pm-update.sh` | `work.priority`, `config.set` |
-| web app: Copy update at the top of Today and Dashboard | `web/e2e/pm-copy.spec.ts` (run by `tests/e2e/us-59-pm-update.sh`) | `web.api`, `config.set` |
+| web app: one Copy update beside the Today draft and a direct link from Dashboard | `web/e2e/pm-copy.spec.ts` (run by `tests/e2e/us-59-pm-update.sh`) | `web.api`, `config.set` |
 
 ## US-60: Import a team's goal list from a sheet, with parents and links between projects
 
@@ -1538,7 +1539,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a user, **I want** long lists on the panel to stay short and keep my place, **so that** the first screen is the part that matters.
 - **Acceptance criteria**:
   - Given a list longer than a page, when I filter or page it and reload the panel, then the same tab, page and filter return and an impossible page shows the last one.
-  - Given any of the 19 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today that is Copy update, the PM update draft, Next step, open asks, questions, suggestions, the plan, the day log, earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
+  - Given any of the 19 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today the decisions come first, with the desktop worker list before Next step. The plan and projects come before Daily update, the day log and earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
   - Given a list of live data longer than its page (suggestions, questions, open asks, results, the day log's lists, stale sources, notifications, standup rows, Work's tasks, projects, and evidence, Job hunt's suggestions, the jobs board, run pages), when it shows, then it shows one page, "Showing 1–10 of N", and Previous and Next, most important rows first (by priority where a row has one, then by time); a list that fits shows neither.
   - Given a page or a filter I chose, when I reload, then the view keeps it: the hash holds it after `?` (`#/today?suggestions=2&suggestions-filter=goal`), and a link to a view starts on page 1.
   - Given a hand-edited link with a page past the end or text that is not a bare token, when it opens, then the list shows its last page, and the app never writes typed text or a non-token value into the URL (error case).

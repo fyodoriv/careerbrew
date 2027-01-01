@@ -187,6 +187,8 @@ Slack confirmation stops if the destination or message differs from the latest v
 
 The send command uses the selected team's PM settings and saved draft. On a terminal or under a plugin grant, it shows the lines behind content checks. The send command checks the feed and sent-state locks before rebuilding the log. A blocked lock leaves the current log and send records untouched. PM reference checks use the same word boundaries for pasted Unicode text as the Python command.
 
+Today has one Copy update beside the daily draft. Dashboard opens the draft in Today. The copy action waits for a fresh day log and uses the text in the editor.
+
 - **Panel** — Today
 - **Actions** — `day.send`, `day.pm-sent`, `day.pm-grade`, `work.promise.outcomes`
 - **Stories** — `US-59`, `US-88`, `US-110`
