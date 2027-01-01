@@ -164,12 +164,25 @@ fn readers(h: &Home, label: &str, now: &str, errors: &mut Vec<String>) {
         common::restore(h);
         let out = run(h, args);
         let err = String::from_utf8_lossy(&out.stderr);
-        let send = *args == ["day", "send"];
-        let expected = if send { 2 } else { 0 };
+        let (expected, sentence) = match (label, *args) {
+            (_, ["day", "send"]) => (
+                2,
+                Some("not sent: add --yes to post it to Slack (agents: only after the user says yes)"),
+            ),
+            ("loop", ["day", "end"]) => (
+                1,
+                Some("end of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 1 running"),
+            ),
+            _ => (0, None),
+        };
+        let stdout = String::from_utf8_lossy(&out.stdout);
         if out.status.code() != Some(expected)
-            || (send && !String::from_utf8_lossy(&out.stdout).lines().any(|line| line == "not sent: add --yes to post it to Slack (agents: only after the user says yes)"))
+            || sentence.is_some_and(|text| !stdout.lines().any(|line| line == text))
         {
-            errors.push(format!("{label} {now} {args:?} {} {err}", out.status));
+            errors.push(format!(
+                "{label} {now} {args:?} {} {err} {stdout}",
+                out.status
+            ));
         }
     }
     common::restore(h);
