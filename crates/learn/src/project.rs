@@ -1086,18 +1086,19 @@ pub fn answer_with(
     let found = by_id.get(concept).ok_or_else(unknown)?;
     let mut model = model(root, project)?;
     let key = subject(found);
-    let answers = log(root, project)?;
+    let mut answers = log(root, project)?;
     let request = json!([concept, key, result, confidence, level, mode, kind, seconds]);
     let model_file = format!("learn/{}/model.json", slug(project));
-    let finish = |mut model: Value, row: Value, position: usize| -> Result<Value> {
-        if answers.len() == position {
+    let finish = |model: &mut Value, row: Value, tail: &[Value]| -> Result<Value> {
+        // Pretests can append while a card review is pending.
+        if tail.iter().all(|entry| entry["mode"] == "pretest") {
             append_jsonl(
                 root,
                 &format!("learn/{}/log.jsonl", slug(project)),
                 std::slice::from_ref(&row),
             )
             .map_err(|_| error("OSError", "check log.jsonl and retry the answer"))?;
-        } else if answers.get(position) != Some(&row) {
+        } else if !tail.contains(&row) {
             return Err(error(
                 "ValueError",
                 "check log.jsonl before retrying the answer",
@@ -1107,7 +1108,7 @@ pub fn answer_with(
             .as_object_mut()
             .expect("project model")
             .remove(PENDING_ANSWER);
-        write_json(root, &model_file, &model)
+        write_json(root, &model_file, model)
             .map_err(|_| error("OSError", "check model.json and retry the answer"))?;
         Ok(row)
     };
@@ -1118,20 +1119,26 @@ pub fn answer_with(
                 "check model.json and retry the original answer",
             )
         };
-        if pending["request"] != request || !pending["review"].is_object() {
+        let retry = pending["request"] == request;
+        if !pending["review"].is_object() {
             return Err(invalid());
         }
         let position = pending["position"].as_u64().ok_or_else(invalid)? as usize;
         let mut row = pending["answer"].clone();
-        if row["concept"] != concept || position > answers.len() {
+        let original = row["concept"].as_str().ok_or_else(invalid)?.to_owned();
+        if row["concept"] != pending["request"][0] || position > answers.len() {
             return Err(invalid());
         }
         let rating = pending["review"]["rating"]
             .as_str()
             .ok_or_else(invalid)?
             .to_owned();
-        row["leech"] = review(concept, &rating, at, seconds, &mut model)?["leech"].clone();
-        return finish(model, row, position);
+        row["leech"] = review(&original, &rating, at, seconds, &mut model)?["leech"].clone();
+        let recovered = finish(&mut model, row, &answers[position..])?;
+        if retry {
+            return Ok(recovered);
+        }
+        answers = log(root, project)?;
     }
     let history = current_rows(&concepts, &answers)
         .remove(concept)
@@ -1237,7 +1244,7 @@ pub fn answer_with(
         model[PENDING_ANSWER] = json!({"request":request, "position":answers.len(), "answer":row});
         row["leech"] = review(concept, rating, at, seconds, &mut model)?["leech"].clone();
         if model[PENDING_ANSWER].get("review").is_some() {
-            return finish(model, row, answers.len());
+            return finish(&mut model, row, &[]);
         }
         model
             .as_object_mut()

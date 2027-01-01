@@ -1116,16 +1116,39 @@ fn finish_plan<T>(
     )?;
     if let Some((marked, clean)) = pending {
         // An older writer can replace the queue without taking our lock.
-        let mut unreadable = false;
-        ctx.store()
+        let cleared = ctx
+            .store()
             .write_text_checked(&path, clean, |store| {
-                let current = store.read_text(&path, None, false);
-                unreadable = current.is_err();
-                current.ok().flatten().as_deref() == Some(marked)
+                store
+                    .read_text(&path, None, false)
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    == Some(marked)
             })
             .map_err(|_| failed())?;
-        if unreadable {
-            return Err(failed());
+        if !cleared {
+            let current = load(ctx, &path, now.date_naive()).ok_or_else(failed)?;
+            // A replacement before planning was already used. A later one
+            // invalidates both the plan we just wrote and the success text.
+            if current.queue != saved.queue {
+                let latest = day_plan(ctx, teacher, now).ok_or_else(failed)?;
+                save_replan(
+                    ctx,
+                    &latest.path,
+                    latest.write.as_ref(),
+                    latest.blocks,
+                    latest.meetings,
+                )?;
+                return Err(failed());
+            }
+            let text = ctx
+                .store()
+                .read_text(&path, None, false)
+                .map_err(|_| failed())?;
+            if text.is_none_or(|s| s.starts_with("# careerbrew pending ")) {
+                return Err(failed());
+            }
         }
     }
     Ok(answer)

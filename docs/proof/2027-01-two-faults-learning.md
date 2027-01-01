@@ -51,6 +51,11 @@ Blocking the review log and retrying the next day returned 2:0 on both builds. O
 Denying day folder writes and retrying removal changed 1:1 to 1:0.
 The hosted cases are `interrupted_recall_keeps_the_original_grade_across_midnight` and `retry_removed_goal_rebuilds_the_day_after_a_denied_write`.
 
+Review probes outside the count found three more ways to interrupt these retries.
+A pretest between the pending model write and the retry now succeeds. The answer log contains the pretest and the recall.
+After the review is logged, a damaged schedule stops the retry with exit 2. Restoring the schedule lets the retry finish without a duplicate review.
+Replacing the queue with an empty one at plan publication changed exit 0 with three stale entries to exit 1 with zero entries.
+
 | Pair or control | Before | After | Test |
 |---|---|---|---|
 | state | 97 new-8 q97 | 97 new-8 q97 | replay |

@@ -1992,14 +1992,6 @@ mod learnw {
             lp::subject(&serde_json::json!({"title":str_of(row, "title").unwrap_or_default()}));
         let model_path = folder.join("model.json");
         let mut model = read_map(&model_path)?;
-        if mode == "pretest" && get(&model, lp::PENDING_ANSWER).is_some() {
-            return fail(
-                ctx,
-                "learn.answer",
-                "oserror",
-                "retry the unfinished answer in model.json first",
-            );
-        }
         match get(&model, "retests") {
             None => model.push((s("retests"), Canon::Map(Vec::new()))),
             Some(Canon::Map(_)) => {}
@@ -2899,22 +2891,27 @@ mod learnw {
                     return Err(invalid());
                 }
                 let position = pending["reviews"].as_u64().ok_or_else(invalid)? as usize;
-                if history.len() != position {
-                    if history.get(position) == Some(&row) {
-                        return Ok(row);
-                    }
-                    return Err(error(
-                        "ValueError",
-                        "check card-reviews.jsonl before retrying",
-                    ));
-                }
                 let schedule: serde_json::Value =
                     serde_json::from_str(pending["schedule"].as_str().ok_or_else(invalid)?)
                         .map_err(|_| invalid())?;
                 let next = CardState::from_json(&schedule["next"]).map_err(|_| invalid())?;
-                let states = careerbrew_learn::read_json(root, &state, serde_json::json!({}))?;
+                let damaged = || error("ValueError", "check card-state.json before retrying");
+                let states = careerbrew_learn::read_json(root, &state, serde_json::json!({}))
+                    .map_err(|_| damaged())?;
+                if history.len() != position {
+                    if history.get(position) != Some(&row) {
+                        return Err(error(
+                            "ValueError",
+                            "check card-reviews.jsonl before retrying",
+                        ));
+                    }
+                    if states[concept] != schedule["next"] {
+                        return Err(damaged());
+                    }
+                    return Ok(row);
+                }
                 if states[concept] != schedule["previous"] && states[concept] != schedule["next"] {
-                    return Err(error("ValueError", "check card-state.json before retrying"));
+                    return Err(damaged());
                 }
                 (next, row)
             } else {

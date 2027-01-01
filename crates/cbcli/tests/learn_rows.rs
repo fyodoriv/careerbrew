@@ -1021,14 +1021,40 @@ fn interrupted_recall_keeps_the_original_grade_across_midnight() {
     std::fs::create_dir(&lock).unwrap();
     assert_eq!(toy.run(T0, &args).0, 2);
     let first = std::fs::read(&state).unwrap();
+    let mut pretest = args;
+    pretest[5] = "pretest";
+    toy.ok(T0, &pretest);
     std::fs::remove_dir(lock).unwrap();
     toy.ok(DAY_1, &args);
     assert_eq!(std::fs::read(&state).unwrap(), first);
     for log in ["srs/card-reviews.jsonl", "log.jsonl"] {
         let text = std::fs::read_to_string(project.join(log)).unwrap();
-        let row: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(text.lines().count(), if log == "log.jsonl" { 2 } else { 1 });
+        let row: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
         assert_eq!(row["at"], T0);
     }
+    let log_lock = project.join(".log.jsonl.lock");
+    if log_lock.is_file() {
+        std::fs::remove_file(&log_lock).unwrap();
+    }
+    std::fs::create_dir(&log_lock).unwrap();
+    assert_eq!(toy.run(DAY_1, &args).0, 2);
+    std::fs::remove_dir(log_lock).unwrap();
+    let second = std::fs::read(&state).unwrap();
+    assert_ne!(second, first);
+    std::fs::write(&state, "{").unwrap();
+    let (code, message) = toy.run(DAY_1, &args);
+    assert_eq!(code, 2);
+    assert!(message.contains("card-state.json"));
+    std::fs::write(&state, second).unwrap();
     toy.ok(DAY_1, &args);
-    assert_ne!(std::fs::read(state).unwrap(), first);
+    for log in ["srs/card-reviews.jsonl", "log.jsonl"] {
+        assert_eq!(
+            std::fs::read_to_string(project.join(log))
+                .unwrap()
+                .lines()
+                .count(),
+            if log == "log.jsonl" { 3 } else { 2 }
+        );
+    }
 }
