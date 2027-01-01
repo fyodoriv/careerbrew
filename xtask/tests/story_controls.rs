@@ -687,7 +687,9 @@ cp scripts/native-fixture target/release/careerbrew-native"#,
     );
     stub(
         &source.join("scripts/native-fixture"),
-        r#"if [ "$1" = --version ]; then
+        // The installer probes the binary directly. Only the installed
+        // launcher sets the checkout root and earns the receipt.
+        r#"if [ "$1" = --version ] && [ -n "${CAREERBREW_NATIVE_REPO:-}" ]; then
   [ "$HOME" -ef "$CAREERBREW_NATIVE_REPO/client-home" ]
   echo native > "$SETUP_RECEIPT"
 fi"#,
