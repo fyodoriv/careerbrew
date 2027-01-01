@@ -292,6 +292,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     day_plan.remote_calendars = name == "work.focus";
     day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
+    let mut receipt_day = None;
     if grading || sender {
         // Looking up a sent day can log an invalid receipt. Refuse links first.
         let previous = match cfg.inputs.previous_workdays(day.0).next() {
@@ -349,10 +350,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             args.accept(&["again", "via", "record", "json"]);
             return Some(stop);
         }
-        if checked {
-            // Restore receipt diagnostics only after the silent walk and input checks.
-            let _ = careerbrew_day::pm_learn::pm_sent_text_locked(&ctx.root, &prior);
-        }
+        receipt_day = checked.then_some(prior);
     }
     if name == "day.send" {
         let previous_workday = Day(cfg.inputs.previous_workdays(day.0).next()?);
@@ -436,6 +434,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 super::Said::One,
             );
         }
+    }
+    if let Some(prior) = receipt_day {
+        let _ = careerbrew_day::pm_learn::pm_sent_text_locked(&ctx.root, &prior);
     }
     let focus = name == "work.focus";
     // A replacement can keep the built-in name but omit the target level.
