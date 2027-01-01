@@ -646,9 +646,9 @@ fn study_week_counts_screen_time_once_and_card_time_only_from_reviews() {
     home.write(
         "tutor/study-log.jsonl",
         &jsonl(&[
-            json!({"kind":"ask","id":"s1","source":"screen","at":now}),
+            json!({"kind":"ask","id":"s1","item":"screen:q1","at":now}),
             json!({"kind":"answer","id":"s1","at":now,"seconds":60}),
-            json!({"kind":"ask","id":"s2","source":"card","at":now}),
+            json!({"kind":"ask","id":"s2","item":"card:c1","source":"card","at":now}),
             json!({"kind":"answer","id":"s2","at":now,"seconds":60}),
         ]),
     );
@@ -671,7 +671,7 @@ fn screen_time_uses_practice_bounds_and_skips_closed_questions() {
         ("s3", "answer", 14401),
         ("s4", "answer", 14400),
     ] {
-        rows.push(json!({"kind":"ask","id":id,"source":"screen","at":now}));
+        rows.push(json!({"kind":"ask","id":id,"item":"screen:q1","source":"screen","at":now}));
         rows.push(json!({"kind":kind,"id":id,"at":now,"seconds":seconds}));
     }
     home.write("tutor/study-log.jsonl", &jsonl(&rows));

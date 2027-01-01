@@ -758,12 +758,12 @@ pub(crate) fn practice(io: &Io, public: &Path) -> Option<Extras> {
                 };
                 match kind.as_str() {
                     "ask" if open.is_none() => {
-                        let Canon::Str(source) = get(&row, "source")? else {
+                        let Canon::Str(item) = get(&row, "item")? else {
                             return None;
                         };
-                        let screen = match source.as_str() {
-                            "screen" => true,
-                            "card" => false,
+                        let screen = match item.split_once(':')? {
+                            ("screen", key) if !key.is_empty() => true,
+                            ("card", key) if !key.is_empty() => false,
                             _ => return None,
                         };
                         open = Some((id.clone(), screen));
