@@ -438,11 +438,9 @@ textarea:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .task-links li { min-width: 0; }
 
 .pm-body { width: 100%; font: inherit; padding: var(--space-2) var(--space-3); border: 1px solid var(--field-edge); border-radius: var(--radius-control); background: var(--card); color: var(--text); margin-bottom: var(--space-2); }
-/* the day's heading with Copy update, at the top of Today and Dashboard (issue #145) */
+/* Dashboard’s link to the daily draft in Today. */
 /* no margin: the view's stack puts --space-4 between it and the next card (issue #142) */
 .day-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.day-head h2 { font-size: var(--fs-h2); }
-.day-head > .skeleton, .day-head > .block-error { flex-basis: 100%; }
 .manual-copy { flex-basis: 100%; display: grid; gap: var(--space-2); justify-items: start; }
 .manual-copy .pm-body { margin-bottom: 0; }
 .pm-why { margin-top: var(--space-2); }
