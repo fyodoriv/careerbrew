@@ -16,7 +16,7 @@ fn unreadable_project_does_not_hide_this_chat() {
     chat(&h, CLAUDE, "alpha", 160001);
     let other = h.home.join(".claude/projects/other");
     fs::create_dir(&other).unwrap();
-    fs::set_permissions(&other, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o000)).unwrap();
     let saved = report(cmd(&h, CLAUDE, "alpha").args(SAVE), 0);
     fs::set_permissions(&other, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(saved["tokens"], 160001);
