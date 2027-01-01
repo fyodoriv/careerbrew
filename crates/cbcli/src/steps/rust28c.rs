@@ -3064,7 +3064,7 @@ pub(super) fn next_step(
     let Some(next) = parts.now_task else {
         let hint = match next_without_task(ctx, &planner, &today, window, show)? {
             Ok(hint) => hint,
-            Err(stop) => return Some(stop),
+            Err(stop) => return Some((stop, None)),
         };
         let title = if hint.title.is_empty() {
             String::new()
