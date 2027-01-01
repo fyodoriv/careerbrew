@@ -419,6 +419,90 @@ fn previous_sent_text_and_todays_shown_folder_stop_before_writes() {
 }
 
 #[test]
+fn next_and_focus_name_a_broken_log() {
+    common::strict_here(TODAY);
+    for args in [["day", "next"], ["work", "focus"]] {
+        let h = home();
+        put(&h, "day/2026-12-03.jsonl", "{\n");
+        stopped(
+            &h,
+            &args,
+            1,
+            "Cannot read day/2026-12-03.jsonl. Restore it from a good backup.",
+        );
+    }
+}
+
+fn linked_home(rel: &str, text: Option<&[u8]>) -> Home {
+    let h = home();
+    let target = h._dir.path().join("target");
+    if let Some(bytes) = text {
+        fs::write(&target, bytes).unwrap();
+    }
+    let link = h.data.join(rel);
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(target, link).unwrap();
+    h
+}
+
+#[test]
+fn next_and_focus_read_linked_feed() {
+    common::strict_here(TODAY);
+    let file = "work/feed/events.jsonl";
+    for args in [["day", "next"], ["work", "focus"]] {
+        let h = linked_home(
+            file,
+            Some(br#"{"id":"a","source":"mail","title":"Review","at":"2026-12-03T08:00:00Z"}"#),
+        );
+        let out = run(&h, &args);
+        assert_eq!(out.status.code(), Some(0), "{args:?} {out:?}");
+    }
+}
+
+#[test]
+fn next_and_focus_name_a_broken_linked_feed() {
+    common::strict_here(TODAY);
+    for args in [["day", "next"], ["work", "focus"]] {
+        let h = linked_home("work/feed/events.jsonl", Some(b"{\n"));
+        stopped(
+            &h,
+            &args,
+            1,
+            "Cannot read work/feed/events.jsonl. Restore it from a good backup.",
+        );
+    }
+}
+
+#[test]
+fn grade_reads_linked_sent_text() {
+    common::strict_here(TODAY);
+    let h = linked_home("day/pm-sent-2026-12-02.md", Some(b"Shipped the report."));
+    let out = run(&h, &["day", "pm-grade"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+}
+
+#[test]
+fn grade_stops_on_missing_or_unreadable_sent_target() {
+    common::strict_here(TODAY);
+    for text in [None, Some(b"\xff".as_slice())] {
+        let h = linked_home("day/pm-sent-2026-12-02.md", text);
+        stopped(&h, &["day", "pm-grade"], 2, "Cannot read the previous workday's sent PM update (day/pm-sent-2026-12-02.md). Restore it from a good backup before sending.");
+    }
+}
+
+#[test]
+fn send_refuses_a_link_without_claiming_damage() {
+    common::strict_here(TODAY);
+    let h = linked_home("day/pm-sent-2026-12-02.md", Some(b"Shipped the report."));
+    stopped(
+        &h,
+        &["day", "send"],
+        2,
+        "Use a regular file for day/pm-sent-2026-12-02.md before sending.",
+    );
+}
+
+#[test]
 fn focus_reads_feed_asks_in_a_free_window() {
     common::strict_here(TODAY);
     let h = home();
