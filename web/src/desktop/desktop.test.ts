@@ -309,6 +309,19 @@ it("answers one fixed request per connection and refuses the rest", async () => 
   }
 });
 
+// Run the last adapter without the shared terminal lock, including its
+// original command, queue and retirement code.
+function previousAdapter(home: string) {
+  const source = join(home, "old");
+  const revision = "627a4e3aa1e70113db4fd2c0a0c65b62a3020bc8";
+  mkdirSync(source);
+  writeFileSync(join(source, "package.json"), '{"type":"module"}');
+  for (const name of ["host.ts", "interview.ts", "server.ts", "sessions.ts", "work.ts"]) {
+    writeFileSync(join(source, name), execFileSync("git", ["show", revision + ":web/src/desktop/" + name]));
+  }
+  return source;
+}
+
 // A real daemon with a stand-in CLI whose current lesson is exercise "bee".
 // Each data root gets its own daemon under one home, and an Orca stand-in
 // records every terminal request.
@@ -332,17 +345,7 @@ async function lessons(names: string[], run: (at: {
       + '"$(basename "$CAREERBREW_HOME")"\n', { mode:0o755 });
     writeFileSync(join(bin, "orca"), '#!/bin/sh\necho "$*" >>"$HOME/orca.log"\n'
       + 'echo \'{"ok":true,"result":{"terminals":[],"terminal":{"handle":"t"}}}\'\n', { mode:0o755 });
-    // Run the last panel without the cross-process lock, including its
-    // retirement code. The fixture reports only its own child as the listener.
-    const source = previous ? join(home, "old") : __dirname;
-    if (previous) {
-      const revision = "627a4e3aa1e70113db4fd2c0a0c65b62a3020bc8";
-      mkdirSync(source);
-      writeFileSync(join(source, "package.json"), '{"type":"module"}');
-      for (const name of ["host.ts", "interview.ts", "server.ts", "sessions.ts", "work.ts"]) {
-        writeFileSync(join(source, name), execFileSync("git", ["show", revision + ":web/src/desktop/" + name]));
-      }
-    }
+    const source = previous ? previousAdapter(home) : __dirname;
     for (const name of names) {
       const root = name === "private" ? join(checkout, "private") : join(home, name);
       mkdirSync(root, { recursive:true });
@@ -415,7 +418,7 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
   });
 }, 15000);
 
-it.each(["normal", "terminal", "interrupted", "update"])("shares one Orca terminal for the same draft (%s)", async state => {
+it.each(["normal", "terminal", "interrupted", "update", "queued"])("shares one Orca terminal for the same draft (%s)", async state => {
   await lessons(["private"], async ({ home, log, open }) => {
     const file = exerciseFile(home, "bee", "saved draft\n");
     const bin = join(home, "bin");
@@ -446,7 +449,28 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
     const env = { HOME:home, CAREERBREW_HOME:join(home, "checkout/private"),
       PATH:bin + ":/usr/bin:/bin", ORCA_AGENT_SESSION_ID:a };
     const work = join(__dirname, "work.ts");
-    if (state !== "interrupted") {
+    if (state === "queued") {
+      // Release the old command at its first mkdir only when the panel
+      // has already read an empty terminal list.
+      const barrier = join(home, "queued.mjs");
+      writeFileSync(barrier, `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const mkdir = fs.mkdirSync;
+fs.mkdirSync = (path, ...args) => {
+  if (String(path).endsWith("/practice.opening")) {
+    fs.writeFileSync(process.env.HOME + "/waiting", "");
+    for (let n = 0; n < 200 && !fs.existsSync(process.env.HOME + "/first"); n++)
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+  return mkdir(path, ...args);
+};
+syncBuiltinESMExports();
+`);
+      const queued = promisify(execFile)(process.execPath,
+        ["--import", barrier, join(previousAdapter(home), "work.ts"), "exercise"], { env });
+      await expect.poll(() => existsSync(join(home, "waiting")), { interval:10 }).toBe(true);
+      await Promise.all([queued, open("private", {})]);
+    } else if (state !== "interrupted") {
       const caller = state === "terminal" ? { ...env, ORCA_AGENT_SESSION_ID:undefined, ORCA_TERMINAL_HANDLE:"t" } : env;
       const button = open("private", {});
       if (state === "update") await expect.poll(() => existsSync(join(home, "first")), { interval:10 }).toBe(true);
@@ -456,16 +480,12 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
       // Synchronize their reads of the old timestamp without delaying cleanup.
       const dir = join(home, ".local/state/careerbrew/desktop");
       const key = createHash("sha256").update(JSON.stringify(["id:tree", "Interview Vim · bee"])).digest("hex");
-      for (const name of ["practice", "practice-" + key]) {
-        const lock = join(dir, name + ".opening");
-        mkdirSync(lock, { recursive:true });
-        if (name !== "practice") {
-          const marker = join(lock, "2147483647-" + "a".repeat(32));
-          mkdirSync(marker);
-          utimesSync(marker, 1, 1);
-        }
-        utimesSync(lock, 1, 1);
-      }
+      const lock = join(dir, "practice-" + key + ".opening");
+      mkdirSync(lock, { recursive:true });
+      const marker = join(lock, "2147483647-" + "a".repeat(32));
+      mkdirSync(marker);
+      utimesSync(marker, 1, 1);
+      utimesSync(lock, 1, 1);
       const barrier = join(home, "barrier.mjs");
       writeFileSync(barrier, `import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -495,10 +515,11 @@ syncBuiltinESMExports();
   }, state === "update");
 }, 15000);
 
-it("avoids a second terminal while a pre-update chat command still holds its lock", async () => {
+it.each(["fresh", "aged"])("respects a %s lock from a pre-update chat command", async age => {
   await lessons(["private"], async ({ home, log, open }) => {
     const lock = join(home, ".local/state/careerbrew/desktop/practice.opening");
     mkdirSync(lock, { recursive:true });
+    if (age === "aged") utimesSync(lock, 1, 1);
     expect((await open("private", {})).message).toContain("In this app’s terminal");
     expect(existsSync(lock)).toBe(true);
     expect(log()).not.toContain("terminal create");
