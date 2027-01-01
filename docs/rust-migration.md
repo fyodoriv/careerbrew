@@ -1059,6 +1059,13 @@ The December 28 nightly first reported 28 failed cases in shard 1 after the test
 - **Pivot**: If even one case still fails with the worker clock pinned, trace its setup and input separately before changing its recorded expectation.
 - **Anchor**: Nightly run 53141897778 reports 28 failures per share. Push run 53134503430 passed at the same revision without running those shares.
 
+The replay uses the caller's clock and content checks before each worker prepares its home.
+The question approval tests check the new refusal. Replay compares the wording from when the old fixture command could not start.
+The card review replay projects the first card back to the frozen order. The goal-ordering tests cover the current order, and the tutor tests check the private links.
+History reads committed results ahead of the saved index (#3237). The difference list names the exact mutations where that changed the result.
+The list also names cases where the planner counts a failed calendar (#3364) and learning reports an unreadable deck (#3351).
+Check, history and render may give a named refusal for the unreadable sent PM record when the command leaves the home and records intact.
+
 Day planning accepts compact dates and ISO week dates saved as text by `work task`.
 On 26 December 2026 the owner clarified that a value the app can save must remain readable.
 `POST /api/tasks` checks the text form of a due date and saves its original type.

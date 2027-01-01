@@ -311,7 +311,8 @@ fn assert_served(case: &Case, good: &common::Observed) {
 /// narrow the matrix. A new dependency needs a new recording.
 fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
     let files: Vec<PathBuf> =
-        serde_json::from_value(recorded(&format!("reads:{}", case.name)).clone()).unwrap();
+        serde_json::from_value(recorded(&format!("reads:{}", case.name), "read list").clone())
+            .unwrap();
     assert!(
         files.iter().all(|path| {
             (path.starts_with("home") || path.starts_with("records"))
@@ -710,7 +711,12 @@ fn changes(
 ) -> BTreeMap<String, String> {
     let files = |tree| {
         let (mut files, _) = plain_proofs(opened(key, tree));
-        files.retain(|_, node| *node != Node::Folder);
+        files.retain(|name, node| {
+            *node != Node::Folder
+                // Rust keeps these private links. The tutor public_links suite checks them.
+                && !(matches!(home.fixture.as_str(), "cards.grade" | "cards.review")
+                    && name == "records/tutor/public-links.json")
+        });
         files
     };
     let old = files(before);
@@ -755,9 +761,25 @@ fn answer(
     after: BTreeMap<String, Node>,
 ) -> Answer {
     let (_, names) = plain_proofs(opened(key, after.clone()));
+    let mut stdout = common::with_plain_names(&got.stdout, &names);
+    if home.fixture == "day.question.recheck" {
+        // The fixture's saved command used to fail to start. The terminal
+        // approval tests cover the new refusal before trying to start it.
+        stdout = stdout.replace(
+            "(no yes for this command on this machine (saved before the update, or on another machine): run careerbrew day question recheck at a terminal)",
+            "(recheck could not start (FileNotFoundError))",
+        );
+    }
+    if home.fixture == "cards.review" {
+        // The saved interview goal now puts behavioural cards first (#1267).
+        stdout = stdout.replace(
+            "[new] behavioural  (kb-069c1bf33c4f)\nQ: What are your two biggest strengths?\n",
+            "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\n",
+        );
+    }
     (
         got.code,
-        digest(home, &common::with_plain_names(&got.stdout, &names)),
+        digest(home, &stdout),
         digest(home, &serde_json::to_string(&events(got)).unwrap()),
         changes(home, key, before, after),
     )
@@ -765,7 +787,7 @@ fn answer(
 
 /// Only the pinned hosted recorder can supply a reference. Fail before
 /// running the command if the input is new, even when Rust would refuse it.
-fn recorded(name: &str) -> &'static serde_json::Value {
+fn recorded(name: &str, label: &str) -> &'static serde_json::Value {
     static SUITE: LazyLock<serde_json::Value> = LazyLock::new(|| {
         let path = common::repo().join("crates/cbcli/tests/broken_inputs/answers.json");
         let suite: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
@@ -779,7 +801,7 @@ fn recorded(name: &str) -> &'static serde_json::Value {
     let index = SUITE["cases"]
         .get(name)
         .and_then(serde_json::Value::as_u64)
-        .unwrap_or_else(|| panic!("unrecorded damaged input: {name}"));
+        .unwrap_or_else(|| panic!("unrecorded damaged input: {name} ({label})"));
     SUITE["answers"]
         .get(index as usize)
         .expect("invalid answer index")
@@ -935,7 +957,7 @@ fn differs(
     seal: bool,
     label: &str,
 ) -> Option<(String, String, String)> {
-    let want = recorded(&input(home, argv, path, damage, seal));
+    let want = recorded(&input(home, argv, path, damage, seal), label);
     reset(home);
     apply(home, path, damage, seal);
     let key = key(home);
@@ -976,6 +998,11 @@ fn differs(
         && (message.contains(", line ") || message.contains(", item "))
         && message.contains(" (fix: ")
         && message.ends_with("). Nothing was changed.\n");
+    let sent_refusal = matches!(home.fixture.as_str(), "day.check" | "day.history" | "day.render")
+        && path == home.data.join("day/pm-sent-2026-12-02.md")
+        && output.status.code() == Some(2)
+        && output.stdout.is_empty()
+        && message == "Cannot read the previous workday's sent PM update (day/pm-sent-2026-12-02.md). Restore it from a good backup before sending.\n";
     let rust = common::observation(home, output);
     let after = tree(home);
     let unwritten = before == after;
@@ -994,7 +1021,7 @@ fn differs(
     if unwritten
         && (work_day
             || common::named_refusal(&rust)
-            || (named && quiet)
+            || ((named || sent_refusal) && quiet)
             || receipt_refusal(home, path, label, &rust))
     {
         return None;
@@ -1025,9 +1052,22 @@ fn differs(
         if files != saved {
             what.push(format!("files[{}]", apart(&files, &saved)));
         }
-        if matches!(damage, Damage::Nothing) && !what.is_empty() {
+        if !what.is_empty()
+            && (matches!(damage, Damage::Nothing)
+                || matches!(label, "queue[0].minutes_per_day: number" | "a number")
+                    && matches!(
+                        home.fixture.as_str(),
+                        "day.plan" | "work.focus" | "day.pm-grade" | "day.send"
+                    ))
+        {
             let actual = (exit, out, rows, saved);
-            detail = format!(" detail={:016x}", fnv(&format!("{want}|{actual:?}")));
+            eprintln!(
+                "{} [{label}]: expected {want}; got {actual:?}",
+                home.fixture
+            );
+            if matches!(damage, Damage::Nothing) {
+                detail = format!(" detail={:016x}", fnv(&format!("{want}|{actual:?}")));
+            }
         }
     }
     if what.is_empty() {

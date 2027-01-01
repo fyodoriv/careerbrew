@@ -1,3 +1,73 @@
 command,file,damage,outcome,issue
-start,records/work/tasks.yaml,tasks[0].due: empty map,py=0 rust=1 output+events+files[records/day/log-2026-12-03.md],#1995
+day.history,records/day/work-2026-12-02.json,rows: empty list,py=0 rust=0 output,#3237
+day.history,records/day/work-2026-12-02.json,rows[0].seconds: number,py=0 rust=0 output,#3237
+day.history,records/day/work-2026-12-02.json,rows[0].seconds: zero,py=0 rust=0 output,#3237
+day.history,records/day/work-2026-12-02.json,rows[0].status: missing,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,a list,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,a map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,a number,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,a text,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,absent,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.seconds: false,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.seconds: number,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.seconds: zero,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.status: empty list,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.status: empty map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.status: false,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.status: missing,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.status: null,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.status: number,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.status: text,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew.status: zero,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew: empty list,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew: empty map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew: false,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew: list in place of a map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew: missing,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew: null,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew: number,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew: text,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02./careerbrew: zero,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02: empty list,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02: empty map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02: false,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02: list in place of a map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02: missing,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02: null,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02: number,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02: text,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days.2026-12-02: zero,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days: empty list,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days: empty map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days: false,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days: list in place of a map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days: missing,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days: null,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days: number,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days: text,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,days: zero,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,empty list,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,empty map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,false,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,list in place of a map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,null,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,number,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,text,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,zero,py=0 rust=0 output,#3237
+day.plan,records/day/calendars.yaml,calendars[0].path: empty list,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
+day.plan,records/day/calendars.yaml,calendars[0].path: empty map,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
+day.plan,records/day/calendars.yaml,calendars[0].path: false,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
+day.plan,records/day/calendars.yaml,calendars[0].path: missing,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
+day.plan,records/day/calendars.yaml,calendars[0].path: null,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
+day.plan,records/day/calendars.yaml,calendars[0].path: text,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
+day.plan,records/day/calendars.yaml,calendars[0].path: zero,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364
+day.question.check-text,records/day/work-2026-12-03.json,questions[0].recheck: text,py=2 rust=2 output,#3189
+learn.list,records/learn/alpha/srs/decks/concepts.yaml,folder with no read permission,py=0 rust=0 output,#3351
+work.focus,records/day/calendars.yaml,calendars[0].path: empty list,py=0 rust=0 output,#3364
+work.focus,records/day/calendars.yaml,calendars[0].path: empty map,py=0 rust=0 output,#3364
+work.focus,records/day/calendars.yaml,calendars[0].path: false,py=0 rust=0 output,#3364
+work.focus,records/day/calendars.yaml,calendars[0].path: missing,py=0 rust=0 output,#3364
+work.focus,records/day/calendars.yaml,calendars[0].path: null,py=0 rust=0 output,#3364
+work.focus,records/day/calendars.yaml,calendars[0].path: text,py=0 rust=0 output,#3364
+work.focus,records/day/calendars.yaml,calendars[0].path: zero,py=0 rust=0 output,#3364
 work.proofs.save,home/proofs.json,[0].round: huge number,py=0 rust=2 output+events+files[records/work/proofs/records.jsonl],#2073

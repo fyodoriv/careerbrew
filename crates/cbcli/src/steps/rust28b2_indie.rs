@@ -1264,7 +1264,12 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .then(b.recent.cmp(&a.recent))
             .then(a.bet.cmp(&b.bet))
     });
-    let projects = careerbrew_projects::projects::load(root).ok()?;
+    // Only bets eligible for a slot need their work project status.
+    let projects = if cap > 0 && ranked.iter().any(|row| row.order == 1) {
+        careerbrew_projects::projects::load(root).ok()?
+    } else {
+        serde_json::Value::Null
+    };
     let (mut slots, mut enablers) = (0i64, 0);
     for (n, r) in ranked.iter_mut().enumerate() {
         r.rank = n + 1;
