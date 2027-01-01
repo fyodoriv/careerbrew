@@ -1558,6 +1558,7 @@ fn a_draft_runs_only_the_quick_job_and_cannot_report_the_required_check() {
             "lint",
             "handover-ledger",
             "unit-test-map",
+            "release-additions",
             "rust-fmt",
             "rust-inventory"
         ]

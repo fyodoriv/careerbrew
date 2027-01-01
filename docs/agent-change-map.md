@@ -12,7 +12,7 @@ When a Python test file is deleted, its rows in `plans/unit-test-map.csv` and `p
 | Add a log event or metric | the code | `docs/observability.md` event or metric table |
 | Add a dependency | the manifest, plus a check in `scripts/doctor.sh` | `README.md` if setup changes |
 | Record a decision that is hard to undo | a new `docs/decisions/NNNN-*.md` | none |
-| Plan a change bigger than one PR | `docs/plans/YYYY-MM-DD-<topic>.md` | none |
+| Write a plan for a change bigger than one PR or a proof table | Use `docs/proof/` for both. Add no new files to `docs/plans/` except paths kept by `!` in `config/public-release-exclude.txt`. | none |
 | Port a route or review a Rust migration backlog item | Route ports are live again (2026-12-14): follow the build order and activation steps. Add each new native route to `tests/fixtures/frozen-native-routes.txt`. Retirement requires equal output, state and privacy with less than 10% p95 regression. | [Rust ports resumed](rust-migration.md#ports-resumed-2026-12-14) |
 | Record what a shipped change taught us | the pull request body, under Predicted / Observed / Lesson (no new file in the learnings folder: the public tree leaves it out) | none |
 | Add or close a task | a GitHub issue: `gh issue create --label tasks.md --label priority/P2` with the template body (see `## Task Management`); close it with `Closes #N` in the PR body | none |
