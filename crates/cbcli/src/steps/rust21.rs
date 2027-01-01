@@ -432,6 +432,9 @@ fn owner_goal(
             Err(_) => ok("error: could not save long-term goals\n".to_owned(), 1),
         };
     }
+    let plan_error = || {
+        ok(format!("error: check goals.yaml and day/plan-{local_day}.json, then retry the goal change.\n"), 1)
+    };
     if command == "goals.remove" {
         return match careerbrew_web::goals_act::remove_owner_goal(
             vault,
@@ -441,11 +444,7 @@ fn owner_goal(
             Ok(Ok(line)) => ok(format!("{line}\n"), 0),
             Ok(Err(line)) => ok(format!("{line}\n"), 1),
             // The queue may already be saved. Do not repeat this edit.
-            Err(_) => ok(
-                "error: removing the goal did not finish. Check `careerbrew goals show` before you repeat it.\n"
-                    .to_owned(),
-                1,
-            ),
+            Err(_) => plan_error(),
         };
     }
     let raw = args.text("topics").unwrap_or_default();
@@ -481,6 +480,14 @@ fn owner_goal(
     }
     if let Some(date) = goal["date"].as_str() {
         if date < local_day.as_str() {
+            if let Some(result) = repo()
+                .and_then(|path| careerbrew_web::goals_act::resume_dated_goal(vault, &path, &goal))
+            {
+                return match result {
+                    Ok(line) => ok(format!("{line}\n"), 0),
+                    Err(_) => plan_error(),
+                };
+            }
             return ok(
                 format!("{date} is in the past. Your goals are unchanged. Use --date with today ({local_day}) or a later date.\n"),
                 1,
@@ -504,10 +511,7 @@ fn owner_goal(
     )? {
         Ok(line) => ok(format!("{line}\n"), 0),
         // The queue may already be saved. Do not repeat this edit.
-        Err(_) => ok(
-            "error: could not save the goal and today's plan\n".to_owned(),
-            1,
-        ),
+        Err(_) => plan_error(),
     }
 }
 

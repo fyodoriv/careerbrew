@@ -8,8 +8,9 @@ Anchor: #3510, board fault replay (2027).
 
 Card grading had 24 unsafe pairs out of 120 on 6babc6d41ae7 and 0 in the replay after repair.
 Three of its 16 single controls were unsafe before and 0 after.
-Of 57 other checks, 16 failed before and two still fail. Overall, 43 of 193 rows failed before and two after.
-All ten commands saved records. Only the check action of learn replay was exercised.
+Of 57 other checks, 16 failed before, two failed after #3517 and zero failed after the retry repair.
+Overall, 43 of 193 rows failed originally, 2 of 193 on 627a4e3aa and 0 of 193 in the final replay.
+Before and After compare the original and final runs. The extra rows cover ten commands or modes, including only the check action of learn replay.
 
 ## Reading the native replay
 
@@ -21,21 +22,39 @@ Kill stops after the state rename. Rename rejects the metadata rename. The first
 Race starts two grades. Lock holds the folder lock for 350 ms. Key removes plaintext mode without supplying a usable key.
 Midnight advances the clock across a day boundary. Back moves it earlier. Together they move back then forward.
 The local harness mapped native exit 64 to a stand-in that logged the handoff and exited 97.
-Slash separates concurrent exits. Colon separates the retry after clearing kill, rename and permission faults.
+Slash separates concurrent exits in either order. Colon separates the retry after clearing kill or rename and restoring permissions.
 Old and new compare schedule bytes to the seed, so malformed state already shows new.
 Link means metadata remains a link. Susp means suspension was written. The number counts history lines including malformed ones.
 The q suffix gives the queue exit. A successful eighth lapse needs nine rows and suspension.
-On main, an interrupted grade missed suspension. Racing a failed rename produced ten rows. A rename replaced a file link and left its target stale. Folder links and appends that saved correctly still work.
+In the original run, an interrupted grade missed suspension. Racing a failed rename produced ten rows. A rename replaced a file link and left its target stale. Folder links and appends that saved correctly still work.
 
 ## Other native checks
 
 Extra rows give exit codes. File and parent target the command's own record and containing folder. Broken corrupts the record.
 The goals file sits directly under the allowed data root. Study and replay logs append, so the log rename hook did not fire and those two attempts are excluded.
-The replay task deliberately fails. Main appended even to corrupt history. The links rows check grade and recall targets separately. Ordinary grades do not rewrite metadata.
-An interrupted interactive review lost the first grade on main. After recovery two distinct answers had two rows.
-Retry stability changed from 0.0833567 to the first grade's 0.212. Learn recall still gives 0.0833567 instead of 0.212.
-Drill retries after a readiness lock meet a row at the same time. Main doubled both logs. Only a matching score can finish the retry.
-Removing a goal and stopping before replan still leaves three scheduled entries instead of zero on retry.
+The replay task deliberately fails. The original build appended even to corrupt history. The links rows check grade and recall targets separately. Ordinary grades do not rewrite metadata.
+An interrupted interactive review originally lost the first grade. After recovery two distinct answers had two rows.
+Retry stability changed from 0.0833567 to the first grade's 0.212.
+Drill retries after a readiness lock meet a row at the same time. The original build doubled both logs. Only a matching score can finish the retry.
+
+## Two retries after #3517
+
+The learn kill row stops after the schedule rename. Both builds returned 137:0.
+On 627a4e3aa the retry reduced stability to 0.0833567. It now stays at 0.212 with one review and one answer at the original time.
+The project model holds the pending grade until both logs have it. A later identical answer can earn another grade.
+The remove kill row stops after the queue rename. On 627a4e3aa the retry returned 1 and left three schedule entries.
+It now returns 0 and leaves zero entries. A temporary comment in goals.yaml identifies the saved edit until the plan is written.
+The set kill row still returns 137:0 and keeps one new goal and one history entry.
+
+Two additional failure injections check the same causes outside the count.
+Blocking the review log and retrying the next day returned 2:0 on both builds. Only the repaired build kept the first grade.
+Denying day folder writes and retrying removal changed 1:1 to 1:0.
+The hosted cases are `interrupted_recall_keeps_the_original_grade_across_midnight` and `retry_removed_goal_rebuilds_the_day_after_a_denied_write`.
+
+Review probes outside the count found three more ways to interrupt these retries.
+A pretest between the pending model write and the retry now succeeds. The answer log contains the pretest and the recall.
+After the review is logged, a damaged schedule stops the retry with exit 2. Restoring the schedule lets the retry finish without a duplicate review.
+Replacing the queue with an empty one at plan publication changed exit 0 with three stale entries to exit 1 with zero entries.
 
 | Pair or control | Before | After | Test |
 |---|---|---|---|
@@ -203,7 +222,7 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | learn file | **unsafe** 0 | 2 | extra |
 | learn parent | 0 | 0 | extra |
 | learn broken | 2 | 2 | extra |
-| learn kill | **unsafe** 137:0 | **unsafe** 137:0 | extra |
+| learn kill | **unsafe** 137:0 | 137:0 | extra |
 | replay clean | 1 | 1 | extra |
 | replay file | 1 | 1 | extra |
 | replay parent | 97 | 97 | extra |
@@ -220,7 +239,7 @@ Removing a goal and stopping before replan still leaves three scheduled entries 
 | remove clean | 0 | 0 | extra |
 | remove file | 97 | 97 | extra |
 | remove broken | 97 | 97 | extra |
-| remove kill | **unsafe** 137:1 | **unsafe** 137:1 | extra |
+| remove kill | **unsafe** 137:1 | 137:0 | extra |
 | grade state file | **unsafe** 0 | 1 | links |
 | grade ordinary meta | 0 | 0 | links |
 | grade history file | 0 | 0 | links |

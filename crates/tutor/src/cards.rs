@@ -984,7 +984,7 @@ pub(crate) fn deck() -> ReviewFiles<'static> {
 
 /// Caller holds the deck directory lock through publication. Study records
 /// this exact result before writing either file, including the fuzz draw.
-pub(crate) fn prepare<const STUDY: bool>(
+pub fn prepare<const STUDY: bool>(
     root: &Path,
     files: &ReviewFiles,
     topic: &str,
@@ -1053,7 +1053,7 @@ pub(crate) fn prepare<const STUDY: bool>(
     ))
 }
 
-pub(crate) fn publish(
+pub fn publish(
     root: &Path,
     files: &ReviewFiles,
     next: &CardState,

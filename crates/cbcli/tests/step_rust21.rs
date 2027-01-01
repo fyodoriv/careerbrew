@@ -1807,3 +1807,71 @@ fn goals_show_answers_a_lower_case_zone_as_python() {
         "goals.set lower-case zone",
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn retry_removed_goal_rebuilds_the_day_after_a_denied_write() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "retry-goal-plan",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    common::mark_test_owner(&home.data);
+    common::with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    let run = |args: &[&str]| {
+        common::native_command(&home, args)
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    assert_eq!(run(&["goals", "set", "Old", "--kind", "learn"]), Some(0));
+    let day = home.data.join("day");
+    let blocks = || {
+        let plan: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(day.join("plan-2026-11-20.json")).unwrap())
+                .unwrap();
+        plan["schedule"].as_array().unwrap().len()
+    };
+    assert!(blocks() > 0);
+    let remove = ["goals", "remove", "Old"];
+    let original = day.metadata().unwrap().permissions();
+    std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let failed = run(&remove);
+    std::fs::set_permissions(&day, original).unwrap();
+    assert_eq!(failed, Some(1));
+    assert!(std::fs::read_to_string(home.data.join("goals.yaml"))
+        .unwrap()
+        .contains("queue: []"));
+    assert_eq!(run(&remove), Some(0));
+    assert_eq!(blocks(), 0);
+    assert_eq!(run(&remove), Some(1));
+
+    let dated = [
+        "goals",
+        "set",
+        "New",
+        "--kind",
+        "learn",
+        "--date",
+        "2026-11-20",
+    ];
+    let original = day.metadata().unwrap().permissions();
+    std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let failed = run(&dated);
+    std::fs::set_permissions(&day, original).unwrap();
+    assert_eq!(failed, Some(1));
+    let tomorrow = || {
+        common::native_command(&home, &dated)
+            .env("CAREERBREW_NOW", "2026-11-21T09:00:00")
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    assert_eq!(tomorrow(), Some(0));
+    assert!(day.join("plan-2026-11-21.json").is_file());
+    assert_eq!(tomorrow(), Some(1));
+}
