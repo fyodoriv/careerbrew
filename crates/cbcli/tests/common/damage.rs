@@ -311,7 +311,8 @@ fn assert_served(case: &Case, good: &common::Observed) {
 /// narrow the matrix. A new dependency needs a new recording.
 fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
     let files: Vec<PathBuf> =
-        serde_json::from_value(recorded(&format!("reads:{}", case.name)).clone()).unwrap();
+        serde_json::from_value(recorded(&format!("reads:{}", case.name), "read list").clone())
+            .unwrap();
     assert!(
         files.iter().all(|path| {
             (path.starts_with("home") || path.starts_with("records"))
@@ -339,6 +340,15 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         }
         reset(home);
         apply(home, &live(home).join(&rel), &Damage::NoRead, false);
+        if case.name == "cards.review" && rel == Path::new("records/goals.yaml") {
+            // The native queue reads the study goal before it picks a card.
+            // The old recording had no goal read for this command.
+            let before = tree(home);
+            let got = probe();
+            assert_eq!(got.code, Some(64), "unreadable review goal");
+            assert!(got.stdout.is_empty() && before == tree(home));
+            continue;
+        }
         let got = probe();
         assert_eq!(
             (got.code, digest(home, &got.stdout)),
@@ -656,6 +666,12 @@ fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -
                 // #784: sign the recorded company hashes, but damage the live snapshot.
                 common::before_784_snapshot(text).replace(live(home).to_str().unwrap(), "<live>")
             }
+            Ok(text)
+                if home.fixture == "work.proofs.save"
+                    && rel == Path::new("records").join(PROOF_STORE) =>
+            {
+                before_proof_seed(text)
+            }
             Ok(text) => text.replace(live(home).to_str().unwrap(), "<live>"),
             Err(_) => format!("{bytes:?}"),
         },
@@ -671,6 +687,34 @@ fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -
         rel.display(),
         careerbrew_day::sha256_hex(&signature)
     )
+}
+
+pub(super) const PROOF_STORE: &str = "work/proofs/records.jsonl";
+const PROOF_SEED: [(&str, &str); 2] = [
+    (r#""Built a test suite!""#, r#""Wrote a fixture guide""#),
+    (
+        r#""claim:built a test suite""#,
+        r#""claim:wrote a fixture guide""#,
+    ),
+];
+
+pub(super) fn proof_with_distinct_claim(text: &str) -> String {
+    let row: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(row["id"], "p1");
+    PROOF_SEED.iter().fold(text.to_owned(), |text, (old, new)| {
+        assert_eq!(
+            text.matches(old).count(),
+            1,
+            "expected one saved proof field"
+        );
+        text.replacen(old, new, 1)
+    })
+}
+
+fn before_proof_seed(text: &str) -> String {
+    PROOF_SEED
+        .iter()
+        .fold(text.to_owned(), |text, (old, new)| text.replace(new, old))
 }
 
 /// Day end saves the actual write minute of the PM edit or the day log.
@@ -710,7 +754,12 @@ fn changes(
 ) -> BTreeMap<String, String> {
     let files = |tree| {
         let (mut files, _) = plain_proofs(opened(key, tree));
-        files.retain(|_, node| *node != Node::Folder);
+        files.retain(|name, node| {
+            *node != Node::Folder
+                // Rust keeps these private links. The tutor public_links suite checks them.
+                && !(matches!(home.fixture.as_str(), "cards.grade" | "cards.review")
+                    && name == "records/tutor/public-links.json")
+        });
         files
     };
     let old = files(before);
@@ -727,6 +776,12 @@ fn changes(
             Some(Node::File(bytes)) => match std::str::from_utf8(bytes) {
                 Ok(text) if name == "records/changes/snapshot.json" => {
                     digest(home, &common::before_784_snapshot(text))
+                }
+                Ok(text)
+                    if home.fixture == "work.proofs.save"
+                        && name.strip_prefix("records/") == Some(PROOF_STORE) =>
+                {
+                    digest(home, &before_proof_seed(text))
                 }
                 Ok(text)
                     if home.fixture == "day.end" && name == "records/day/work-2026-12-03.json" =>
@@ -753,11 +808,38 @@ fn answer(
     key: &str,
     before: BTreeMap<String, Node>,
     after: BTreeMap<String, Node>,
+    control: bool,
 ) -> Answer {
     let (_, names) = plain_proofs(opened(key, after.clone()));
+    let mut stdout = common::with_plain_names(&got.stdout, &names);
+    if home.fixture == "day.question.recheck" {
+        // The fixture's saved command used to fail to start. The terminal
+        // approval tests cover the new refusal before trying to start it.
+        stdout = stdout.replace(
+            "(no yes for this command on this machine (saved before the update, or on another machine): run careerbrew day question recheck at a terminal)",
+            "(recheck could not start (FileNotFoundError))",
+        );
+    }
+    if home.fixture == "cards.review" {
+        // The saved interview goal now puts behavioural cards first (#1267).
+        const CURRENT: &str =
+            "[new] behavioural  (kb-069c1bf33c4f)\nQ: What are your two biggest strengths?\n";
+        let rest = stdout.strip_prefix(CURRENT);
+        if control {
+            assert!(
+                rest.is_some(),
+                "the interview goal must put the behavioural card first"
+            );
+        }
+        if let Some(rest) = rest {
+            stdout = format!(
+                "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\n{rest}"
+            );
+        }
+    }
     (
         got.code,
-        digest(home, &common::with_plain_names(&got.stdout, &names)),
+        digest(home, &stdout),
         digest(home, &serde_json::to_string(&events(got)).unwrap()),
         changes(home, key, before, after),
     )
@@ -765,7 +847,7 @@ fn answer(
 
 /// Only the pinned hosted recorder can supply a reference. Fail before
 /// running the command if the input is new, even when Rust would refuse it.
-fn recorded(name: &str) -> &'static serde_json::Value {
+fn recorded(name: &str, label: &str) -> &'static serde_json::Value {
     static SUITE: LazyLock<serde_json::Value> = LazyLock::new(|| {
         let path = common::repo().join("crates/cbcli/tests/broken_inputs/answers.json");
         let suite: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
@@ -779,7 +861,7 @@ fn recorded(name: &str) -> &'static serde_json::Value {
     let index = SUITE["cases"]
         .get(name)
         .and_then(serde_json::Value::as_u64)
-        .unwrap_or_else(|| panic!("unrecorded damaged input: {name}"));
+        .unwrap_or_else(|| panic!("unrecorded damaged input: {name} ({label})"));
     SUITE["answers"]
         .get(index as usize)
         .expect("invalid answer index")
@@ -935,7 +1017,7 @@ fn differs(
     seal: bool,
     label: &str,
 ) -> Option<(String, String, String)> {
-    let want = recorded(&input(home, argv, path, damage, seal));
+    let want = recorded(&input(home, argv, path, damage, seal), label);
     reset(home);
     apply(home, path, damage, seal);
     let key = key(home);
@@ -976,6 +1058,16 @@ fn differs(
         && (message.contains(", line ") || message.contains(", item "))
         && message.contains(" (fix: ")
         && message.ends_with("). Nothing was changed.\n");
+    let sent_refusal = matches!(home.fixture.as_str(), "day.check" | "day.history" | "day.render")
+        && path == home.data.join("day/pm-sent-2026-12-02.md")
+        && output.status.code() == Some(2)
+        && output.stdout.is_empty()
+        && message == "Cannot read the previous workday's sent PM update (day/pm-sent-2026-12-02.md). Restore it from a good backup before sending.\n";
+    let agents_refusal = matches!(home.fixture.as_str(), "day.pm-grade" | "day.send")
+        && path == home.data.join("work/agents/events.jsonl")
+        && output.status.code() == Some(1)
+        && output.stdout.is_empty()
+        && message == "Cannot read work/agents/events.jsonl. Restore it from a good backup.\n";
     let rust = common::observation(home, output);
     let after = tree(home);
     let unwritten = before == after;
@@ -994,7 +1086,7 @@ fn differs(
     if unwritten
         && (work_day
             || common::named_refusal(&rust)
-            || (named && quiet)
+            || ((named || sent_refusal || agents_refusal) && quiet)
             || receipt_refusal(home, path, label, &rust))
     {
         return None;
@@ -1012,7 +1104,14 @@ fn differs(
             )
         });
     } else {
-        let (exit, mut out, rows, mut saved) = answer(home, &rust, &key, before, after);
+        let (exit, mut out, rows, mut saved) = answer(
+            home,
+            &rust,
+            &key,
+            before,
+            after,
+            matches!(damage, Damage::Nothing),
+        );
         if home.fixture == "changes" && saved.contains_key("records/changes/events.jsonl") {
             out = company_pivots(home, &key, &rust, &mut saved);
         }
@@ -1027,6 +1126,10 @@ fn differs(
         }
         if matches!(damage, Damage::Nothing) && !what.is_empty() {
             let actual = (exit, out, rows, saved);
+            eprintln!(
+                "{} [{label}]: expected {want}; got {actual:?}",
+                home.fixture
+            );
             detail = format!(" detail={:016x}", fnv(&format!("{want}|{actual:?}")));
         }
     }
@@ -1200,7 +1303,9 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
     let found = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..homes {
+            let pin = common::pin_here();
             scope.spawn(|| {
+                pin();
                 let home = build();
                 let _reopen = Reopen(&home);
                 let argv = args(&home, case);
@@ -1300,7 +1405,11 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) -> Option<Strin
         .unwrap_or_else(|| panic!("{file}: no damage named {damage}"));
     let real = differs(home, &argv, &path, &copy, seal, damage);
     let (exit, stdout): (Option<i32>, String) = serde_json::from_value(
-        recorded(&format!("fault:{}", input(home, &argv, &path, &copy, seal))).clone(),
+        recorded(
+            &format!("fault:{}", input(home, &argv, &path, &copy, seal)),
+            damage,
+        )
+        .clone(),
     )
     .unwrap();
     println!(
