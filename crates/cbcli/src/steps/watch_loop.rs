@@ -766,9 +766,9 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
         || rel.starts_with("day/pm-")
-        // Only the updater reads its stamp. The watcher uses search.json,
-        // never the career center's target or weekly plan.
-        || rel == "work/update-success.json"
+        // A watch turn reads neither the startup stamp nor the render record.
+        || matches!(rel, "work/update-success.json" | "work/update-chat.json")
+        // The watcher uses search.json, never the career center's target or weekly plan.
         || matches!(rel, "jobs/daily-scan.json" | "jobs/inbox.jsonl" | "jobs/target.yaml" | "jobs/search-plan.json")
         || rel.starts_with("career-ops/")
         // The weekly numbers keep their machine id and review rows.

@@ -1580,22 +1580,25 @@ fn day_run_refuses_a_blocked_feed_lock_before_opening_the_sent_lock() {
 }
 
 #[test]
-fn day_run_reports_a_failed_locked_read_without_handing_over() {
+fn day_run_names_an_unreadable_sent_update_before_locking() {
     strict(NOW);
     let home = team_day_home("timezone: Etc/UTC\nselected_team: sample-team\n", false);
     let day = home._dir.path().join("snap/data/day");
     std::fs::create_dir_all(&day).unwrap();
     std::fs::write(day.join("pm-sent-2026-11-18.md"), [0xff]).unwrap();
-    let out = observe(&home, &["day", "run", "--json"], &Side::Native);
-    assert_eq!(out.code, Some(2));
-    assert!(out
-        .stdout
-        .contains("could not finish reading the work-day plan"));
-    assert!(home.data.join("day/.pm-sent-2026-11-18.lock").is_file());
+    restore(&home);
+    let before = data_tree(&home.data);
+    let out = native_command(&home, &["day", "run", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
     assert_eq!(
-        std::fs::read(home.data.join("day/pm-sent-2026-11-18.md")).unwrap(),
-        [0xff]
+        String::from_utf8(out.stderr).unwrap(),
+        "Cannot read the previous workday's sent PM update (day/pm-sent-2026-11-18.md). Restore it from a good backup before sending.\n"
     );
+    assert!(!home.data.join("day/.pm-sent-2026-11-18.lock").exists());
+    assert_eq!(data_tree(&home.data), before);
 }
 
 /// Wait until the command holds the first lock and is blocked on the feed.
