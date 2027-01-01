@@ -545,7 +545,7 @@ fn confirmed_stops(
         return Err("no complete days in this window");
     }
     // Stored rows follow the installed writer's rules. A commit cannot change them.
-    // Noon UTC on 2026-12-31 was the first round hour after we verified the installation.
+    // Noon UTC on 2026-12-31 is about two hours after we verified the installation.
     const PROVEN_REFRESH_FROM: i64 = 1_798_718_400;
     let mut held = HashMap::<&str, (&str, i64, bool)>::new();
     let mut latest = HashMap::<&str, i64>::new();
