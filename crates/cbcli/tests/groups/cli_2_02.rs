@@ -22,6 +22,8 @@ mod map_c_send_cards;
 mod map_c_worker2;
 #[path = "../map_cards.rs"]
 mod map_cards;
+#[path = "../study_coach.rs"]
+mod study_coach;
 #[path = "../map_issue_110.rs"]
 mod map_issue_110;
 #[path = "../map_native_build.rs"]
