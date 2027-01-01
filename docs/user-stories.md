@@ -3304,7 +3304,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given no answers, when I request scores, then I see why each measurement is missing.
 - **Metric**: retention at review in `careerbrew study stats --json`. **Target**: at least 0.80 after 50 answers.
 - **Skill**: `skills/careerbrew-interview-drill` (related practice skill, dedicated study skill in part 2)
-- **Web views**: Practice (shared card schedule only)
+- **Web views**: none (the terminal commands share the card schedule with Practice)
 
 | Case | Test | Log event |
 |---|---|---|
