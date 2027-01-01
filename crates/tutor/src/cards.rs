@@ -967,6 +967,9 @@ pub fn review_in(
     fsrs::rating_of(rating)?;
     let _review = careerbrew_vault::lock::acquire_parent(&root.join(files.state))?;
     let (next, row, _) = prepare::<false>(root, files, topic, id, rating, at, seconds)?;
+    if row["leech"] == true && root.join(files.meta).is_symlink() {
+        return Err(TutorError::value("check the link at card-meta.json"));
+    }
     publish(root, files, &next, &row, None)?;
     Ok(row)
 }

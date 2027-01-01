@@ -935,3 +935,61 @@ fn guesses_and_misses_never_reach_mastery() {
         }
     }
 }
+
+#[test]
+fn damaged_replay_history_stops_before_running_the_task() {
+    let toy = Toy::staged("bad-replay-log");
+    let history = toy.home.data.join("learn/toy/replay.jsonl");
+    std::fs::write(&history, "{").unwrap();
+    let (code, said) = toy.run(T0, &["learn", "replay", "check", "Toy", "7"]);
+    assert_ne!(code, 0);
+    assert!(said.contains("replay.jsonl"), "{said}");
+    assert_eq!(std::fs::read_to_string(history).unwrap(), "{");
+}
+
+#[test]
+fn linked_schedule_folder_accepts_reviews_but_state_link_survives() {
+    let toy = Toy::staged("linked-schedule");
+    let schedule = toy.home.data.join("learn/toy/srs");
+    let outside = toy.home.home.join("outside");
+    std::fs::rename(&schedule, &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &schedule).unwrap();
+    let answer = || {
+        toy.run(
+            T0,
+            &[
+                "learn",
+                "answer",
+                "Toy",
+                "queue",
+                "--mode",
+                "recall",
+                "--result",
+                "wrong",
+                "--confidence",
+                "low",
+                "--level",
+                "understand",
+            ],
+        )
+    };
+    let (code, said) = answer();
+    assert_eq!(code, 0, "{said}");
+    let state = outside.join("card-state.json");
+    let meta = outside.join("card-meta.json");
+    let suspended = outside.join("suspended");
+    std::fs::write(&suspended, r#"{"suspended":["queue"]}"#).unwrap();
+    std::os::unix::fs::symlink(&suspended, &meta).unwrap();
+    let (code, said) = answer();
+    assert_ne!(code, 0);
+    assert!(said.contains("card-meta.json"), "{said}");
+    assert!(meta.is_symlink());
+    std::fs::remove_file(meta).unwrap();
+    let target = outside.join("original");
+    std::fs::rename(&state, &target).unwrap();
+    std::os::unix::fs::symlink(&target, &state).unwrap();
+    let (code, said) = answer();
+    assert_ne!(code, 0);
+    assert!(said.contains("card-state.json"), "{said}");
+    assert!(state.is_symlink());
+}

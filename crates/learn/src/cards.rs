@@ -219,6 +219,9 @@ pub fn is_suspended(root: &Path, folder: &Path, id: &str) -> Result<bool> {
 
 pub fn unsuspend(root: &Path, folder: &Path, id: &str) -> Result<()> {
     let meta_path = path(folder, "card-meta.json");
+    if meta_path.is_symlink() {
+        return Err(ProjectError::value("check the link at card-meta.json"));
+    }
     let mut meta = read_json(root, &relative(root, &meta_path)?, json!({}))?;
     let remaining = suspended(root, folder)?
         .into_iter()

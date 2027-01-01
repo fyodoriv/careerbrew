@@ -1566,7 +1566,7 @@ fn drill_answer(
         }
         return match grade(vault, &repo, item_id, &met, args.int("seconds"))? {
             Ok(lines) => ok(grade_feedback(&lines, terms), 0),
-            Err(()) => ok(super::say_text(UNFINISHED, terms), 1),
+            Err(message) => ok(super::say_text(message, terms), 1),
         };
     }
     let message = format!(
@@ -1605,7 +1605,10 @@ fn grade_ready(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     if !plain_map(&raw) {
         return None;
     }
-    let snapshot = careerbrew_setup::value::from_canon(&raw);
+    let mut snapshot = careerbrew_setup::value::from_canon(&raw);
+    for card in snapshot.as_object_mut()?.values_mut() {
+        card.as_object_mut()?.remove(engine::PENDING_DRILL);
+    }
     if fsrs::states_json(&engine::cards_from_json(&snapshot).ok()?) != snapshot {
         return None;
     }
@@ -1625,7 +1628,7 @@ fn grade(
     item: &str,
     met: &[String],
     seconds: Option<i64>,
-) -> Option<Result<Vec<String>, ()>> {
+) -> Option<Result<Vec<String>, &'static str>> {
     use voice::{Practice, TutorPractice};
 
     grade_ready(vault)?;
@@ -1660,7 +1663,19 @@ fn grade(
     }));
     Some(match result {
         Ok(Ok(lines)) => Ok(lines),
-        _ => Err(()),
+        Ok(Err(e)) => Err(match e.message.as_str() {
+            "check tutor/cards.json" | "check tutor/cards.json for an unfinished grade" => {
+                "error: check tutor/cards.json and retry the original grade."
+            }
+            "check tutor/attempts.jsonl" => {
+                "error: check tutor/attempts.jsonl and retry the grade."
+            }
+            "check tutor/readiness.jsonl" => {
+                "error: check tutor/readiness.jsonl and retry the grade."
+            }
+            _ => UNFINISHED,
+        }),
+        Err(_) => Err(UNFINISHED),
     })
 }
 
@@ -2004,7 +2019,8 @@ fn drill_session(
         }
         match grade(vault, &repo, &id, &met, None) {
             Some(Ok(lines)) => show(&grade_feedback(&lines, terms)),
-            _ => return stopped(UNFINISHED, 1),
+            Some(Err(message)) => return stopped(message, 1),
+            None => return stopped(UNFINISHED, 1),
         }
         done += 1;
     }
