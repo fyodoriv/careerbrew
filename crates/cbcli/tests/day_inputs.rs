@@ -411,23 +411,58 @@ fn previous_sent_text_and_todays_shown_folder_stop_before_writes() {
 }
 
 #[test]
-fn start_accepts_each_pm_and_live_source_sample() {
+fn start_accepts_every_sample_with_and_without_refresh() {
+    let mut errors = Vec::new();
     common::strict_here(TODAY);
     let samples: Value = serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
-    for rel in [
-        "day/pm-2026-12-03.md",
-        "day/pm-edits.jsonl",
-        "day/pm-resets.json",
-        "day/pm-sent-2026-12-02.md",
-        "day/pm-sent-outcome-2026-12-02.json",
-        "day/pm-sent-receipt-2026-12-02.json",
-        "day/pm-shown-2026-12-02.json",
-        "work/live-sources.yaml",
-    ] {
+    for &rel in FIXED.iter().chain(FORMS) {
+        for args in [
+            &["start", "--no-web", "--no-watch"][..],
+            &["start", "--no-refresh", "--no-web", "--no-watch"],
+        ] {
+            let h = home();
+            if rel.starts_with("plugins/") {
+                put(&h, "plugins.lock.json", r#"{"plugins":{}}"#);
+            }
+            put(&h, rel, &sample(&samples, rel));
+            let out = common::native_command(&h, args)
+                .env("CAREERBREW_NATIVE_PYTHON", h.home.join("no-python"))
+                .output()
+                .unwrap();
+            if out.status.code() != Some(0) {
+                errors.push(format!("{rel} {args:?} {out:?}"));
+            }
+        }
+    }
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+#[test]
+fn grade_accepts_an_empty_work_week() {
+    common::strict_here(TODAY);
+    let h = home();
+    put(&h, "settings.yaml", &format!("{SETTINGS}work_days: []\n"));
+    let out = run(&h, &["day", "pm-grade"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn pm_refuses_linked_outcome_before_logging_bad_receipt() {
+    common::strict_here(TODAY);
+    for command in ["pm-grade", "send"] {
         let h = home();
-        put(&h, rel, samples[rel].as_str().unwrap());
-        let out = run(&h, &["start", "--no-refresh", "--no-web", "--no-watch"]);
-        assert_eq!(out.status.code(), Some(0), "{rel} {out:?}");
+        put(&h, "day/pm-sent-2026-12-02.md", "Sent text");
+        put(&h, "day/pm-sent-receipt-2026-12-02.json", "{");
+        let target = h._dir.path().join("outcome");
+        fs::write(&target, "{}").unwrap();
+        std::os::unix::fs::symlink(&target, h.data.join("day/pm-sent-outcome-2026-12-02.json"))
+            .unwrap();
+        let before = common::data_tree(&h.data);
+        let out = run(&h, &["day", command]);
+        assert_eq!(out.status.code(), Some(64), "{command} {out:?}");
+        assert_eq!(common::data_tree(&h.data), before, "{command}");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "{}");
     }
 }
 
