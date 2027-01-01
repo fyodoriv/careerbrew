@@ -307,7 +307,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .is_symlink()
         {
             if grading {
-                return None;
+                return super::rust15::linked_input();
             }
             args.accept(&["again"]);
             let mut stop = super::rust16::fail(
@@ -2831,7 +2831,10 @@ fn next_without_task(
     let day = today.day.to_string().parse().ok()?;
     let rel = results::relative(day);
     let path = ctx.root.join(&rel);
-    if path.is_symlink() || path.is_dir() {
+    if path.is_symlink() {
+        return super::rust15::linked_input();
+    }
+    if path.is_dir() {
         return None;
     }
     let Ok(results) = results::load(&ctx.root, day) else {
@@ -2858,7 +2861,7 @@ fn next_without_task(
     if available >= 5 {
         let rel = "work/feed/events.jsonl";
         if ctx.root.join(rel).is_symlink() {
-            return None;
+            return super::rust15::linked_input();
         }
         let Ok(rows) = feed::load(&ctx.root) else {
             return Some(Err(super::rust15::unread_record(rel)));
@@ -3625,6 +3628,9 @@ fn walk(
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
         } else if meta.is_symlink() {
+            if !crate::handover::checking_watch_inputs() {
+                return super::rust15::linked_input();
+            }
             return crate::handover::watch_blame("data file or folder is a link");
         } else {
             return None;

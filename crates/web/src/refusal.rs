@@ -81,7 +81,9 @@ pub fn sentences(name: &str, reason: &str) -> Vec<&'static str> {
         .filter(|(commands, _)| commands.split(';').any(|pattern| names(pattern, name)))
         .map(|(_, sentence)| sentence.as_str())
         .filter(|sentence| {
-            !sentence.contains(TESTED) && !sentence.starts_with("Manual turn stopped. ")
+            !sentence.contains(TESTED)
+                && !sentence.starts_with("A day input is a symbolic link.")
+                && !sentence.starts_with("Manual turn stopped. ")
         })
         .collect()
 }

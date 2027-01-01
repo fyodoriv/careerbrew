@@ -507,7 +507,7 @@ pub(in crate::steps) fn clock_end_ready(
 /// True when the end reads `body` as Python does. `unlinked_refs` matches
 /// with Python's Unicode tables, so any script, symbol or mark is fine. A
 /// control character or a Unicode line break would change the line count.
-fn read_as_python(body: &str) -> bool {
+fn valid_draft_text(body: &str) -> bool {
     body.chars().all(|c| {
         matches!(c, '\n' | '\t') || !(c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
     })
@@ -551,25 +551,30 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
             stop.stdout = super::say_text(&format!("error: {why} (breaks US-59)"), &terms);
             return Some(stop);
         }
-        // `day log` words this refusal itself; the end hands it to Python.
+        // Check the link before opening the log, even if its target is missing.
         let log = root.join(format!("day/log-{day}.md"));
-        if std::fs::symlink_metadata(&log).is_ok() {
+        if let Ok(meta) = std::fs::symlink_metadata(&log) {
+            if meta.is_symlink() {
+                return super::linked_input();
+            }
             let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
             vault.store().read_text(&log, None, false).ok()?;
         }
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    // An edited PM draft becomes the end's output. One the end cannot read
-    // goes to Python here, before the first write.
+    // An edited PM draft becomes the end's output. Check it before writing.
     let draft = root.join(format!(
         "day/pm-{}.md",
         crate::steps::rust28c::wall_day(wall)
     ));
-    if std::fs::symlink_metadata(&draft).is_ok()
-        && !read_as_python(&store.read_text(&draft, None, false).ok()??)
-    {
-        return None;
+    if let Ok(meta) = std::fs::symlink_metadata(&draft) {
+        if !by_clock && meta.is_symlink() {
+            return super::linked_input();
+        }
+        if !valid_draft_text(&store.read_text(&draft, None, false).ok()??) {
+            return None;
+        }
     }
     let saved = careerbrew_workday::read_yaml(root, "settings.yaml", Value::Null).ok()?;
     let layers = if ctx.plugins_present() {
@@ -674,7 +679,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
             ladder: (&ladder, &level),
         };
         let pm = pm_report::draft(root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
-        read_as_python(pm.answer["body"].as_str()?).then_some(pm)
+        valid_draft_text(pm.answer["body"].as_str()?).then_some(pm)
     };
     let file_ok = |rel: &str| {
         end_file_ok(rel)

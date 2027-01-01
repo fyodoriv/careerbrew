@@ -1748,6 +1748,11 @@ pub(super) fn handoff_copy(rel: &str) -> bool {
         .is_some_and(|(day, suffix)| !suffix.is_empty() && input_date(day))
 }
 
+/// Name the link at the failed read, before the command writes anything.
+pub(super) fn linked_input<T>() -> Option<T> {
+    crate::handover::blame("A day input is a symbolic link")
+}
+
 /// These files don't select a work step or a task. The live collector owns
 /// its configuration and receipts. The job search owns its target and week
 /// plan. Due checks are loaded separately, after the plan is built.
@@ -2056,7 +2061,7 @@ fn plan_home_with(
                 || std::fs::canonicalize(&path).ok().as_deref() != linked_day
                 || linked_day.is_none()
             {
-                return None;
+                return linked_input();
             } else {
                 plan_home_with(root, &path, linked_day, reader, extra)?;
                 continue;
